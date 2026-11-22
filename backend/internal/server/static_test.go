@@ -200,11 +200,11 @@ func TestRootAssetNames(t *testing.T) {
 
 func TestSpaHandler(t *testing.T) {
 	t.Parallel()
-	h := &spaHandler{dist: testFS(t)}
+	h := &spaHandler{dist: testFS(t), login: &authHandlers{store: auth.NewLocalStore()}}
 
 	t.Run("DeepRoute", func(t *testing.T) {
 		t.Parallel()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/some/deep/route", http.NoBody)
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/some/deep/route", http.NoBody)
 		req.Header.Set("Accept-Encoding", "br")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -257,7 +257,7 @@ func TestSpaHandler(t *testing.T) {
 
 	t.Run("BootstrapInjection", func(t *testing.T) {
 		t.Parallel()
-		hb := &spaHandler{dist: testFS(t), authProviders: []string{"github"}}
+		hb := &spaHandler{dist: testFS(t), authProviders: []string{"github"}, login: &authHandlers{store: openTestAuthStore(t)}}
 		// Even with brotli accepted, the personalized document is served
 		// identity-encoded so compressMiddleware can compress it downstream.
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
@@ -302,7 +302,7 @@ func TestSpaHandler(t *testing.T) {
 		t.Run("anonymous", func(t *testing.T) {
 			t.Parallel()
 			// nil authProviders must still marshal to [] so the frontend never sees null.
-			h := &spaHandler{}
+			h := &spaHandler{login: &authHandlers{store: openTestAuthStore(t)}}
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
 			data := parse(t, h.bootstrapSnippet(req))
 			if data.User != nil {
@@ -313,9 +313,20 @@ func TestSpaHandler(t *testing.T) {
 			}
 		})
 
+		t.Run("local operator", func(t *testing.T) {
+			t.Parallel()
+			// The frontend hides account controls when no provider and no user is set.
+			h := &spaHandler{login: &authHandlers{store: auth.NewLocalStore()}}
+			req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/", http.NoBody)
+			data := parse(t, h.bootstrapSnippet(req))
+			if data.User != nil || data.AuthProviders == nil || len(data.AuthProviders) != 0 {
+				t.Errorf("bootstrap = %+v, want no user and no providers", data)
+			}
+		})
+
 		t.Run("user", func(t *testing.T) {
 			t.Parallel()
-			h := &spaHandler{authProviders: []string{"github"}}
+			h := &spaHandler{authProviders: []string{"github"}, login: &authHandlers{store: openTestAuthStore(t)}}
 			u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "alice", AvatarURL: "https://x/a.png"}
 			req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
 			data := parse(t, h.bootstrapSnippet(req))
@@ -330,7 +341,7 @@ func TestSpaHandler(t *testing.T) {
 		t.Run("escapes script terminator", func(t *testing.T) {
 			t.Parallel()
 			// A username containing </script> must not break out of the element.
-			h := &spaHandler{}
+			h := &spaHandler{login: &authHandlers{store: openTestAuthStore(t)}}
 			u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "</script><evil>"}
 			req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
 			snippet := h.bootstrapSnippet(req)

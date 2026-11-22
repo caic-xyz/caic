@@ -1123,23 +1123,21 @@ func (m *mcpTools) authorizeTool(ctx context.Context, name string) (string, bool
 	if ctx.Err() != nil {
 		return "request authority ended", false
 	}
-	if m.accounts != nil {
-		if u, ok := auth.UserFromContext(ctx); ok {
-			current, active := m.accounts.store.ActiveUser(u.ID)
-			if !active || current.AccountEpoch != u.AccountEpoch {
-				return "account authority ended", false
-			}
+	if u, ok := auth.UserFromContext(ctx); ok {
+		current, active := m.taskSvc.authStore.ActiveUser(u.ID)
+		if !active || current.AccountEpoch != u.AccountEpoch {
+			return "account authority ended", false
 		}
-		if id, ok := taskMCPTaskID(ctx); ok {
-			e, found := m.taskSvc.taskMgr.GetEntry(id)
-			if !found {
-				return "task authority unavailable", false
-			}
-			if _, release, err := m.taskSvc.taskMgr.OwnerContext(ctx, e.Task().OwnerID); err != nil {
-				return "task owner authority ended", false
-			} else {
-				release()
-			}
+	}
+	if id, ok := taskMCPTaskID(ctx); ok {
+		e, found := m.taskSvc.taskMgr.GetEntry(id)
+		if !found {
+			return "task authority unavailable", false
+		}
+		if _, release, err := m.taskSvc.taskMgr.OwnerContext(ctx, e.Task().OwnerID); err != nil {
+			return "task owner authority ended", false
+		} else {
+			release()
 		}
 	}
 	if reason, ok := authorizeToolScope(ctx, name); !ok {

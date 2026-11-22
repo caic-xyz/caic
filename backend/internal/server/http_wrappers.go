@@ -16,12 +16,14 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gomodedev/gomode/sse"
+
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	"github.com/gomodedev/gomode/sse"
-	"github.com/maruel/apisdkgen/apidto"
 )
 
 type validatable interface {
@@ -217,9 +219,11 @@ func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, outp
 	}
 }
 
-// userIDFromCtx returns the authenticated user's ID, or "default" in no-auth mode.
+// userIDFromCtx returns the preferences and per-user state key for ctx: the
+// account ID, or "default" for the auth-free local operator. "default" is the
+// stored key of local preferences, so it stays independent of task ownership.
 func userIDFromCtx(ctx context.Context) string {
-	if u, ok := auth.UserFromContext(ctx); ok {
+	if u, ok := auth.UserFromContext(ctx); ok && u.ID != auth.LocalOperatorID {
 		return u.ID
 	}
 	return "default"

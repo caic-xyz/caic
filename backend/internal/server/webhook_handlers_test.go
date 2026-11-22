@@ -18,6 +18,7 @@ import (
 
 	"github.com/maruel/ksid"
 
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
@@ -490,7 +491,8 @@ func minimalRouter(t *testing.T) *testRouter {
 	backend := &mdruntime.Backend{}
 	runtimeRouter := newTestRuntime(t, backend)
 	checkoutRegistry := repo.NewRegistry()
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: ctx, Runtimes: runtimeRouter, Checkouts: checkoutRegistry})
+	authStore := auth.NewLocalStore()
+	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: ctx, Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
 	repoStatus := ci.NewRepoStatusStore()
 	fm := forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
 	prefs := newTestPrefs(t)
@@ -510,6 +512,7 @@ func minimalRouter(t *testing.T) *testRouter {
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
+		AuthStore:       authStore,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

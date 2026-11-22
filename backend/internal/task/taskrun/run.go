@@ -21,7 +21,7 @@ import (
 // and closes recording once. Task.recordingMu serializes those claims.
 type Run struct {
 	ctx             context.Context
-	parent          context.Context
+	parent          context.Context // Replaces the execution after its owner binding is released.
 	cancel          context.CancelCauseFunc
 	releaseOwner    context.CancelFunc
 	records         *agent.Records
@@ -197,6 +197,21 @@ func (r *Run) close() error {
 		r.releaseOwner()
 	}
 	return errors.Join(joinErr, r.records.Close())
+}
+
+// ownerScope keeps an owner binding's values, including its admitted account
+// generation, with the caller's cancellation. Releasing the binding cancels
+// the bound context, yet a replacement execution must still re-admit the
+// original generation rather than a fresh one.
+type ownerScope struct {
+	context.Context
+
+	bound context.Context
+}
+
+// Value reads the owner binding's values.
+func (s ownerScope) Value(key any) any {
+	return s.bound.Value(key)
 }
 
 type titleSealIntent struct{ run *Run }

@@ -81,7 +81,7 @@ type Router struct {
 	webhooks *WebhookHandlers
 
 	// Auth / session middleware deps.
-	authStore     *auth.Store            // nil when auth disabled
+	authStore     *auth.Store            // local when auth disabled
 	sessionSecret []byte                 // nil when auth disabled
 	hostPolicy    *httpserver.HostPolicy // non-nil when ExternalURL is set (static or auto)
 
@@ -147,11 +147,14 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	if err := os.MkdirAll(d.HistorySpoolDir, 0o700); err != nil {
 		return nil, err
 	}
+	if d.AuthStore == nil {
+		return nil, errors.New("account store is required")
+	}
 	log = log.With("cmp", "server")
 	if d.VoiceGateway.Mode == VoiceGatewayModeExternal {
 		switch {
 		case d.VoiceGateway.TokenMode == VoiceTokenModeOAuth:
-			if d.AuthStore != nil && d.OAuthIssuer != "" {
+			if !d.AuthStore.Local() && d.OAuthIssuer != "" {
 				log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", VoiceTokenModeOAuth, "jwks_uri", d.VoiceGateway.Issuer+"/oauth/jwks")
 			} else {
 				log.WarnContext(ctx, "external voice gateway uses oauth tokens without an OAuth authorization server; configure OAuth login with a fixed external_url")
@@ -165,7 +168,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		}
 	}
 	voiceMetadata := voiceGatewayMetadata(&d.VoiceGateway, d.VoiceBridge)
-	goModeSettings := newGoModeSettings(d.Version, voiceMetadata, d.AuthStore != nil)
+	goModeSettings := newGoModeSettings(d.Version, voiceMetadata, !d.AuthStore.Local())
 	goModeHandler, err := gomode.NewHandler(&goModeSettings)
 	if err != nil {
 		return nil, err
@@ -292,7 +295,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	svc.log = s.log.With("handler", "tasks")
 
 	// OAuth server — only when auth and an immutable issuer are configured.
-	if d.AuthStore != nil && d.OAuthIssuer != "" {
+	if !d.AuthStore.Local() && d.OAuthIssuer != "" {
 		var err error
 		s.oauthServer, err = oauthserver.NewServer(oauthserver.ServerConfig{
 			Log:                     s.log.With("cmp", "oauth"),
@@ -317,7 +320,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		if err != nil {
 			return nil, err
 		}
-	} else if d.AuthStore != nil {
+	} else if !d.AuthStore.Local() {
 		log.WarnContext(ctx, "remote MCP OAuth disabled: configure an explicit external_url to provide a stable issuer; MCP remains available to signed-in browser sessions") //nolint:contextcheck // router context derives from the caller and ends at shutdown
 	}
 	s.serverHandlers.mcpOAuthAvailable = s.oauthServer != nil
@@ -327,8 +330,9 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		hostPolicy:  d.HostPolicy,
 		authStore:   d.AuthStore,
 	}
+	// Auth-free mode has no account administration.
 	var accounts *accountService
-	if d.AuthStore != nil {
+	if !d.AuthStore.Local() {
 		accounts = &accountService{store: d.AuthStore, tasks: d.TaskMgr, oauth: s.oauthServer}
 	}
 	registry := &mcpRegistry{
@@ -394,7 +398,7 @@ func (r *Router) Close() {
 // initialisation.
 func (r *Router) Serve(ctx context.Context, ln net.Listener) error {
 	defer r.Close()
-	if r.authStore == nil && !hostIsLoopback(hostOnly(ln.Addr().String())) {
+	if r.authStore.Local() && !hostIsLoopback(hostOnly(ln.Addr().String())) {
 		r.mcpDisabled = true
 		r.log.WarnContext(ctx, "MCP endpoint disabled: no OAuth login configured and the server binds a non-loopback address; configure OAuth login or bind to localhost to enable MCP",
 			"addr", ln.Addr())
@@ -431,8 +435,7 @@ func (r *Router) Serve(ctx context.Context, ln net.Listener) error {
 }
 
 // buildAPIHandler assembles the protected API mux with all route concerns
-// and a 404 catch-all for unmatched /api/ paths. It returns the mux wrapped
-// in RequireUser when auth is enabled.
+// and a 404 catch-all for unmatched /api/ paths, wrapped in RequireUser.
 func (r *Router) buildAPIHandler() http.Handler {
 	apiMux := http.NewServeMux()
 	m := func(suffix string, h http.Handler) {
@@ -465,10 +468,7 @@ func (r *Router) buildAPIHandler() http.Handler {
 	apiMux.Handle("/api/", http.NotFoundHandler())
 	apiMux.Handle("/api", http.NotFoundHandler())
 
-	if r.authStore != nil {
-		return auth.RequireUser(apiMux)
-	}
-	return apiMux
+	return auth.RequireUser(apiMux)
 }
 
 // buildHandler assembles the full HTTP handler. Extracted from Serve so that
@@ -483,9 +483,10 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	// mux. The protected API subtree is mounted at /api/ and gated by
 	// RequireUser.
 	//
-	// Invariant: every route under /api/ requires a credential.
+	// Invariant: every route under /api/ requires a user: the auth-free local
+	// operator, or an authenticated account.
 	//   - /api/caic/v1/mcp accepts an MCP bearer token when remote OAuth is
-	//     configured, or an authenticated browser session otherwise.
+	//     configured, or a browser session or the local operator otherwise.
 	//   - /api/caic/v1/server/{config,version} are mirrored at /server-info/
 	//     for pre-login access; the /api/ variants are session-gated.
 	mux := http.NewServeMux()
@@ -511,7 +512,7 @@ func (r *Router) buildHandler() (http.Handler, error) {
 		mcpHandler := r.mcpHandlers.endpointRoutes()
 		if r.oauthServer != nil {
 			mcpHandler = r.oauthServer.BearerAuth(mcpHandler)
-		} else if r.authStore != nil {
+		} else {
 			mcpHandler = auth.RequireUser(mcpHandler)
 		}
 		mountPrefix(mux, "", "/api/caic/v1/mcp", mcpHandler)
@@ -535,7 +536,7 @@ func (r *Router) buildHandler() (http.Handler, error) {
 
 	// --- Protected API subtrees ---
 	//
-	// All /api/ routes go through RequireUser when auth is enabled. Exact-path
+	// All /api/ routes go through RequireUser. Exact-path
 	// registrations (e.g. /api/caic/v1/mcp for MCP bearer auth) are registered
 	// directly on the root mux and take precedence over this subtree mount.
 	//
@@ -581,7 +582,7 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	for _, name := range rootFiles {
 		mux.Handle("GET /"+name, assets)
 	}
-	mux.Handle("/", &spaHandler{dist: dist, authProviders: r.serverHandlers.authProviders()})
+	mux.Handle("/", &spaHandler{dist: dist, authProviders: r.serverHandlers.authProviders(), login: r.authHandlers})
 
 	// Shared edge policies wrap authentication, decompression and compression.
 	var inner http.Handler = mux

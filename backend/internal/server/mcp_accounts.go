@@ -28,9 +28,6 @@ type accountService struct {
 
 func (s *accountService) setEnabled(ctx context.Context, id string, enabled bool) (mcpschema.AccountEnabledOutput, error) {
 	var out mcpschema.AccountEnabledOutput
-	if s.store == nil {
-		return out, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "account authentication is not configured"}
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.authorize(ctx, false); err != nil {
@@ -99,7 +96,7 @@ func (s *accountService) setRole(ctx context.Context, id string, role mcpschema.
 // changes cannot overtake one another. Task principals never inherit human roles.
 func (s *accountService) authorize(ctx context.Context, superOnly bool) error {
 	p := requestPrincipalFromContext(ctx)
-	if s.store != nil && p.kind == principalUser && ctx.Err() == nil {
+	if p.kind == principalUser && ctx.Err() == nil {
 		current, active := s.store.ActiveUser(p.user.ID)
 		if active && current.AccountEpoch == p.user.AccountEpoch && current.Role.IsAdmin() && (!superOnly || current.Role == auth.RoleSuperAdmin) {
 			return nil

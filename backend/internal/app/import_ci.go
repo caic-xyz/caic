@@ -34,7 +34,7 @@ func (w *importedTaskWiring) WireCIMonitoring(ctx context.Context, entry *taskmg
 		return
 	}
 	f := w.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil && w.authStore != nil {
+	if f == nil {
 		if u, ok := w.authStore.FindByProvider(auth.Provider(checkout.Repository.ForgeKind)); ok {
 			f = w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), checkout.Repository.ForgeKind)
 		}
@@ -64,7 +64,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 		return
 	}
 	f := w.forgeMgr.ForgeForInfo(ctx, checkout.Repository)
-	if f == nil && w.authStore != nil {
+	if f == nil {
 		if u, ok := w.authStore.FindByProvider(auth.Provider(checkout.Repository.ForgeKind)); ok {
 			f = w.forgeMgr.ForgeFor(auth.NewContext(ctx, &u), checkout.Repository.ForgeKind)
 		}

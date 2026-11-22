@@ -1,4 +1,4 @@
-// Tests explicit local authority, current role resolution, and invalid credentials.
+// Tests local operator attachment, current role resolution, and invalid credentials.
 
 package auth
 
@@ -12,37 +12,40 @@ import (
 
 func TestMiddleware(t *testing.T) {
 	t.Parallel()
-	t.Run("disabled with retained credentials", func(t *testing.T) {
+	t.Run("local store ignores retained credentials", func(t *testing.T) {
 		t.Parallel()
-		store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		accounts, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		u, err := store.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "1", Username: "alice"})
+		u, err := accounts.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "1", Username: "alice"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		secret := []byte("0123456789abcdef0123456789abcdef")
-		token, _, err := store.IssueToken(&u, secret, time.Hour, SessionInfo{})
+		token, _, err := accounts.IssueToken(&u, secret, time.Hour, SessionInfo{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, transport := range []string{"bearer", "cookie"} {
+		local := NewLocalStore()
+		for _, transport := range []string{"none", "bearer", "cookie"} {
 			t.Run(transport, func(t *testing.T) {
 				t.Parallel()
-				h := Middleware(nil, secret, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					if _, ok := UserFromContext(r.Context()); ok || SessionIDFromContext(r.Context()) != "" {
-						t.Fatal("disabled authentication injected a session identity")
+				h := Middleware(local, secret, nil)(RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					got, ok := UserFromContext(r.Context())
+					if !ok || got.ID != LocalOperatorID || got.Role != RoleAdmin || got.Provider != "" {
+						t.Fatalf("user = %+v, want local operator", got)
 					}
-					if !LocalOperatorFromContext(r.Context()) {
-						t.Fatal("local authority missing")
+					if SessionIDFromContext(r.Context()) != "" {
+						t.Fatal("local operator carries a login session")
 					}
 					w.WriteHeader(http.StatusNoContent)
-				}))
+				})))
 				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
-				if transport == "cookie" {
+				switch transport {
+				case "cookie":
 					req.AddCookie(&http.Cookie{Name: "caic_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-				} else {
+				case "bearer":
 					req.Header.Set("Authorization", "Bearer "+token)
 				}
 				w := httptest.NewRecorder()
@@ -70,9 +73,6 @@ func TestMiddleware(t *testing.T) {
 		}
 		var role Role
 		h := Middleware(s, secret, nil)(RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if LocalOperatorFromContext(r.Context()) {
-				t.Fatal("authenticated request became local")
-			}
 			u, _ := UserFromContext(r.Context())
 			role = u.Role
 			w.WriteHeader(http.StatusNoContent)

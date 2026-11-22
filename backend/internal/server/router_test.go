@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -147,7 +148,26 @@ func newTestRuntime(t testing.TB, backend testRuntimeBackend) *runtime.Router {
 	return router
 }
 
+// openTestAuthStore opens an empty persisted account store.
+func openTestAuthStore(t testing.TB) *auth.Store {
+	s, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	if err != nil {
+		t.Fatalf("auth.Open: %v", err)
+	}
+	return s
+}
+
+// localOperatorContext returns ctx carrying the auth-free local operator, as
+// auth.Middleware attaches it to every request of a local store.
+func localOperatorContext(ctx context.Context) context.Context {
+	operator, _ := auth.NewLocalStore().FindByID(auth.LocalOperatorID)
+	return auth.NewContext(ctx, &operator)
+}
+
 func newTestTaskManager(t testing.TB, cfg taskmgr.Config) *taskmgr.Manager { //nolint:gocritic // Config mirrors New's value bag in tests.
+	if cfg.OwnerPolicy == nil {
+		cfg.OwnerPolicy = auth.NewLocalStore()
+	}
 	if cfg.Log == nil {
 		cfg.Log = testlog.New(t)
 	}
@@ -202,7 +222,8 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 	runtimeRouter := newTestRuntime(t, backend)
 	checkoutRegistry := repo.NewRegistry()
 	logStore := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
-	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Backends: backends, Checkouts: checkoutRegistry, LogStore: logStore})
+	authStore := auth.NewLocalStore()
+	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Backends: backends, Checkouts: checkoutRegistry, LogStore: logStore, OwnerPolicy: authStore})
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
 	forgeManager := forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
@@ -220,6 +241,7 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
+		AuthStore:       authStore,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -285,8 +307,10 @@ func TestNew(t *testing.T) {
 	validDependencies := func(t *testing.T) Dependencies {
 		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
 		checkoutRegistry := repo.NewRegistry()
-		taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry})
+		authStore := auth.NewLocalStore()
+		taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
 		return Dependencies{
+			AuthStore:       authStore,
 			Checkouts:       checkoutRegistry,
 			RepoStatus:      ci.NewRepoStatusStore(),
 			Runtimes:        runtimeRouter,
@@ -379,6 +403,14 @@ func TestNew(t *testing.T) {
 		d.HistorySpoolDir = ""
 		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "history spool directory is required" {
 			t.Fatalf("New() error = %v, want history spool directory required", err)
+		}
+	})
+	t.Run("missing account store", func(t *testing.T) {
+		t.Parallel()
+		d := validDependencies(t)
+		d.AuthStore = nil
+		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "account store is required" {
+			t.Fatalf("New() error = %v, want account store required", err)
 		}
 	})
 
@@ -488,7 +520,57 @@ func TestRouter(t *testing.T) {
 			}
 		})
 	})
+	t.Run("Serve", func(t *testing.T) {
+		t.Parallel()
+		t.Run("MCP listener policy", func(t *testing.T) {
+			t.Parallel()
+			tests := []struct {
+				name         string
+				account      bool
+				addr         string
+				wantDisabled bool
+			}{
+				{"local operator on loopback", false, "127.0.0.1:8080", false},
+				{"local operator on non-loopback", false, "192.0.2.1:8080", true},
+				{"account store on non-loopback", true, "192.0.2.1:8080", false},
+			}
+			for _, tt := range tests {
+				t.Run(tt.name, func(t *testing.T) {
+					t.Parallel()
+					var s *testRouter
+					if tt.account {
+						store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+						if err != nil {
+							t.Fatalf("auth.Open: %v", err)
+						}
+						s = newTestRouterWithAuthHost(t, store, "", nil)
+					} else {
+						s = newTestRouter(t, nil)
+					}
+					ln := &stoppedListener{addr: netip.MustParseAddrPort(tt.addr)}
+					if err := s.Serve(t.Context(), ln); !errors.Is(err, errStoppedListener) {
+						t.Fatalf("Serve() error = %v, want %v", err, errStoppedListener)
+					}
+					if s.mcpDisabled != tt.wantDisabled {
+						t.Errorf("mcpDisabled = %v, want %v", s.mcpDisabled, tt.wantDisabled)
+					}
+				})
+			}
+		})
+	})
 }
+
+var errStoppedListener = errors.New("listener stopped")
+
+// stoppedListener reports a fixed address and fails the first Accept, so
+// Serve returns right after applying its listener policy.
+type stoppedListener struct {
+	addr netip.AddrPort
+}
+
+func (l *stoppedListener) Accept() (net.Conn, error) { return nil, errStoppedListener }
+func (l *stoppedListener) Close() error              { return nil }
+func (l *stoppedListener) Addr() net.Addr            { return net.TCPAddrFromAddrPort(l.addr) }
 
 func TestHostIsLoopback(t *testing.T) {
 	t.Parallel()
@@ -637,13 +719,15 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 	cacheDir := t.TempDir()
 	logDir := filepath.Join(cacheDir, "tasks")
 	checkoutRegistry := repo.NewRegistry()
+	authStore := auth.NewLocalStore()
 	taskMgr := newTestTaskManager(t, taskmgr.Config{
-		ServerCtx:  t.Context(),
-		LogStore:   taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
-		Runtimes:   runtimeRouter,
-		Backends:   backends,
-		HarnessEnv: harnessEnv,
-		Checkouts:  checkoutRegistry,
+		OwnerPolicy: authStore,
+		ServerCtx:   t.Context(),
+		LogStore:    taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
+		Runtimes:    runtimeRouter,
+		Backends:    backends,
+		HarnessEnv:  harnessEnv,
+		Checkouts:   checkoutRegistry,
 	})
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
@@ -661,6 +745,7 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
+		AuthStore:       authStore,
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -3357,8 +3442,7 @@ func TestPrefsPerUser(t *testing.T) {
 	t.Run("default user in no-auth mode", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		// No auth in context — userIDFromCtx returns "default".
-		id := userIDFromCtx(t.Context())
+		id := userIDFromCtx(localOperatorContext(t.Context()))
 		if id != "default" {
 			t.Errorf("expected 'default', got %q", id)
 		}

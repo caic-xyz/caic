@@ -26,6 +26,9 @@ import (
 	"runtime"
 	"sync/atomic"
 
+	"github.com/gomodedev/gomode/sse"
+	"github.com/maruel/ksid"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
@@ -34,8 +37,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/internal/testlog"
-	"github.com/gomodedev/gomode/sse"
-	"github.com/maruel/ksid"
 )
 
 func TestWriteError(t *testing.T) {
@@ -96,8 +97,10 @@ func TestWriteError(t *testing.T) {
 	})
 }
 
+// testHTTPContext returns a request context as an auth-free server builds it:
+// the local operator and the HTTP logger.
 func testHTTPContext(t *testing.T) context.Context {
-	return context.WithValue(t.Context(), httpLoggerKey{}, testlog.New(t))
+	return context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, testlog.New(t))
 }
 
 type deadlineResponseWriter struct {

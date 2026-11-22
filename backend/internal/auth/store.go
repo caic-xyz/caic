@@ -1,4 +1,4 @@
-// Resolves configured account authority and persists user roles, account fences, and session generations.
+// Resolves account authority, persists roles, fences, and session generations, and holds the auth-free local operator.
 
 package auth
 
@@ -40,11 +40,21 @@ type ownerGeneration struct {
 	epoch int
 }
 
-// Store manages the users.json file with in-memory caching.
+// LocalOperatorID identifies the implicit operator of an auth-free server. It
+// is a stable contract: task ownership may persist it for auth-free work.
+// Generated account IDs carry the "usr_" prefix and Open rejects a users file
+// that claims this ID, so it never names a persisted account.
+const LocalOperatorID = "local"
+
+var errLocalStore = errors.New("auth-free mode has no account or session files")
+
+// Store manages the users.json file with in-memory caching, or the in-memory
+// local operator of an auth-free server.
 // All methods are safe for concurrent use.
 type Store struct {
+	path string // Immutable; empty for the local store
+
 	mu         sync.Mutex
-	path       string
 	file       usersFile
 	sessions   []Session
 	bindings   map[string]map[*accountBinding]struct{}
@@ -54,6 +64,9 @@ type Store struct {
 // Open loads identities and resolves superAdmin from an optional provider:account-id
 // selector. A disabled configured account requires operator recovery, not implicit re-enablement.
 func Open(path, superAdmin string) (*Store, error) {
+	if path == "" {
+		return nil, errors.New("users path is required")
+	}
 	if err := ValidateSuperAdmin(superAdmin); err != nil {
 		return nil, err
 	}
@@ -63,6 +76,9 @@ func Open(path, superAdmin string) (*Store, error) {
 	}
 	for i := range f.Users {
 		u := &f.Users[i]
+		if u.ID == LocalOperatorID {
+			return nil, fmt.Errorf("user ID %q is reserved for the auth-free local operator", LocalOperatorID)
+		}
 		if string(u.Provider)+":"+u.ProviderID == superAdmin && u.Disabled {
 			return nil, errors.New("configured super_admin is disabled; configure another identity and restart to recover through account administration")
 		}
@@ -72,6 +88,22 @@ func Open(path, superAdmin string) (*Store, error) {
 		return nil, err
 	}
 	return &Store{path: path, file: *f, sessions: sessions, bindings: make(map[string]map[*accountBinding]struct{}), superAdmin: superAdmin}, nil
+}
+
+// NewLocalStore returns the account store of an auth-free server. It holds one
+// enabled administrator, LocalOperatorID, without a provider identity, and never
+// reads or writes files. Any change that would persist an account or session
+// fails, so login and account administration are unavailable. Owner bindings
+// work and admit every owner: no account can be disabled, and tasks recorded
+// under an earlier authenticated configuration keep running.
+func NewLocalStore() *Store {
+	operator := User{ID: LocalOperatorID, Role: RoleAdmin, Username: LocalOperatorID}
+	return &Store{file: usersFile{Users: []User{operator}}, bindings: make(map[string]map[*accountBinding]struct{})}
+}
+
+// Local reports whether s is the store of an auth-free server.
+func (s *Store) Local() bool {
+	return s.path == ""
 }
 
 // UpsertUser creates or updates a user matched by (Provider, ProviderID).
@@ -124,7 +156,7 @@ func (s *Store) UpsertUser(u *User) (User, error) {
 		next.Users = append(next.Users, rec)
 	}
 
-	if err := saveUsersFile(&next, s.path); err != nil {
+	if err := s.saveUsersLocked(&next); err != nil {
 		return User{}, err
 	}
 	s.file = next
@@ -174,7 +206,7 @@ func (s *Store) SetRole(id string, role Role) error {
 	}
 	next := usersFile{Users: slices.Clone(s.file.Users)}
 	next.Users[i].Role = role
-	if err := saveUsersFile(&next, s.path); err != nil {
+	if err := s.saveUsersLocked(&next); err != nil {
 		return err
 	}
 	s.file = next
@@ -274,7 +306,7 @@ func (s *Store) RevokeSession(userID, id string) error {
 	for i := range next {
 		if next[i].ID == id && next[i].UserID == userID {
 			next = slices.Delete(next, i, i+1)
-			if err := saveSessions(s.path+".sessions", next); err != nil {
+			if err := s.saveSessionsLocked(next); err != nil {
 				return err
 			}
 			s.sessions = next
@@ -335,7 +367,7 @@ func (s *Store) SetDisabled(id string, disabled bool) error {
 	if disabled {
 		next.Users[i].AccountEpoch++
 	}
-	if err := saveUsersFile(&next, s.path); err != nil {
+	if err := s.saveUsersLocked(&next); err != nil {
 		return err
 	}
 	s.file = next
@@ -397,13 +429,15 @@ func (s *Store) bindOwner(ctx context.Context, id string, epoch *int) (context.C
 	}
 	if id != "" {
 		i := slices.IndexFunc(s.file.Users, func(u User) bool { return u.ID == id })
-		if i < 0 {
+		switch {
+		case i >= 0:
+			if s.file.Users[i].Disabled || (epoch != nil && s.file.Users[i].AccountEpoch != *epoch) {
+				return nil, nil, ErrAccountDisabled
+			}
+			ctx = context.WithValue(ctx, ownerGenerationKey{}, ownerGeneration{id: id, epoch: s.file.Users[i].AccountEpoch})
+		case !s.Local():
 			return nil, nil, os.ErrNotExist
 		}
-		if s.file.Users[i].Disabled || (epoch != nil && s.file.Users[i].AccountEpoch != *epoch) {
-			return nil, nil, ErrAccountDisabled
-		}
-		ctx = context.WithValue(ctx, ownerGenerationKey{}, ownerGeneration{id: id, epoch: s.file.Users[i].AccountEpoch})
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	b := &accountBinding{cancel: cancel, done: make(chan struct{}), work: epoch == nil}
@@ -460,6 +494,22 @@ func (s *Store) effectiveUser(record *User) User {
 	return u
 }
 
+// saveUsersLocked persists f; the local store has no file to write.
+func (s *Store) saveUsersLocked(f *usersFile) error {
+	if s.Local() {
+		return errLocalStore
+	}
+	return saveUsersFile(f, s.path)
+}
+
+// saveSessionsLocked persists sessions; the local store has no file to write.
+func (s *Store) saveSessionsLocked(sessions []Session) error {
+	if s.Local() {
+		return errLocalStore
+	}
+	return saveSessions(s.path+".sessions", sessions)
+}
+
 func (s *Store) sessionUserLocked(userID, sid string) (User, bool) {
 	index := slices.IndexFunc(s.file.Users, func(u User) bool { return u.ID == userID })
 	if index < 0 || s.file.Users[index].Disabled {
@@ -497,7 +547,7 @@ func (s *Store) addSession(p *Session, approver string) error {
 		}
 	}
 	next = append(next, *p)
-	if err := saveSessions(s.path+".sessions", next); err != nil {
+	if err := s.saveSessionsLocked(next); err != nil {
 		return err
 	}
 	s.sessions = next

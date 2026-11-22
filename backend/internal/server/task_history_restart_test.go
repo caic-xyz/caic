@@ -25,6 +25,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -47,7 +48,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 		if err := json.MarshalEncode(jsontext.NewEncoder(os.Stdout), listener.Addr().String()); err != nil {
 			t.Fatal(err)
 		}
-		routes := s.taskHandlers.routes()
+		routes := auth.Middleware(s.authStore, nil, nil)(s.taskHandlers.routes())
 		handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			routes.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), httpLoggerKey{}, testlog.New(t))))
 		})

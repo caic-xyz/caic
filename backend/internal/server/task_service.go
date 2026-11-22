@@ -392,7 +392,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 	}
 
 	var owner string
-	if authStore != nil && t.OwnerID != "" {
+	if t.OwnerID != "" {
 		if u, ok := authStore.FindByID(t.OwnerID); ok {
 			owner = u.Username
 		}
@@ -639,10 +639,7 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 			return nil, tailscaleUnavailable(err)
 		}
 	}
-	var ownerID string
-	if u, ok := auth.UserFromContext(ctx); ok {
-		ownerID = u.ID
-	}
+	ownerID := requestOwnerID(ctx)
 
 	// Container settings and the launch threshold come from the user's preferences; the rest of
 	// validation (unknown repo/harness/model/images) lives in Manager.Create.
@@ -833,15 +830,13 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	// Accepted input survives ordinary disconnects while retaining the original
 	// account generation, so suspension cannot be bypassed by re-enablement.
 	work := context.WithoutCancel(ctx)
-	if s.authStore != nil {
-		if u, ok := auth.UserFromContext(ctx); ok {
-			bound, release, err := s.authStore.BindUser(work, u)
-			if err != nil {
-				return nil, &api.Error{Status: http.StatusUnauthorized, Code: api.CodeUnauthorized, Message: "account session revoked"}
-			}
-			defer release()
-			work = bound
+	if u, ok := auth.UserFromContext(ctx); ok {
+		bound, release, err := s.authStore.BindUser(work, u)
+		if err != nil {
+			return nil, &api.Error{Status: http.StatusUnauthorized, Code: api.CodeUnauthorized, Message: "account session revoked"}
 		}
+		defer release()
+		work = bound
 	}
 
 	prompt, resolveErr := promptToAgent(req.Prompt, images)
@@ -966,10 +961,7 @@ func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	}
 	source := entry.Task()
 
-	var ownerID string
-	if u, ok := auth.UserFromContext(ctx); ok {
-		ownerID = u.ID
-	}
+	ownerID := requestOwnerID(ctx)
 
 	var (
 		selectedHarness harness.Name
@@ -1475,7 +1467,7 @@ func (s *taskService) resolveGitHubTokenForOwner(ownerID string, enabled bool) s
 	if !enabled {
 		return ""
 	}
-	if s.authStore != nil && ownerID != "" {
+	if ownerID != "" {
 		if u, ok := s.authStore.FindByID(ownerID); ok && u.Provider == auth.ProviderGitHub && u.AccessToken != "" {
 			return u.AccessToken
 		}

@@ -108,11 +108,11 @@ func TestNotificationFeed(t *testing.T) {
 			insertTestTask(s, id, tk)
 			feed := newNotificationFeed()
 			svc := testTaskHandlers(s).taskSvc
-			if got := feed.notifications(t.Context(), svc, v1.UsageResp{}, ""); len(got) != 0 {
+			if got := feed.notifications(localOperatorContext(t.Context()), svc, v1.UsageResp{}, ""); len(got) != 0 {
 				t.Fatalf("initial quota baseline=%+v", got)
 			}
 			time.Sleep(2 * time.Hour)
-			got := feed.notifications(t.Context(), svc, v1.UsageResp{}, "")
+			got := feed.notifications(localOperatorContext(t.Context()), svc, v1.UsageResp{}, "")
 			if len(got) != 1 || got[0].Title != "Quota available" {
 				t.Fatalf("captured quota recovery=%+v", got)
 			}
@@ -610,7 +610,7 @@ func TestNotificationFeed(t *testing.T) {
 		if got := notificationSnapshot(t, feed, t.Context(), tasks, nil, v1.UsageResp{}, ""); len(got) != 100 {
 			t.Fatalf("feed bound = %d", len(got))
 		}
-		feed.events["local"][50].ExpiresAt = time.Now().Add(-time.Hour)
+		feed.events[""][50].ExpiresAt = time.Now().Add(-time.Hour)
 		if got := notificationSnapshot(t, feed, t.Context(), tasks, nil, v1.UsageResp{}, ""); len(got) != 99 {
 			t.Fatalf("expired alert retained: %d", len(got))
 		}

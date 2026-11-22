@@ -1,6 +1,7 @@
 // Package preferences manages persistent user preferences with in-memory
 // caching and atomic file persistence. All users' preferences are stored in a
-// single JSON file keyed by user ID ("default" for unauthenticated access).
+// single JSON file keyed by user ID ("default" for the auth-free local
+// operator and unowned work).
 package preferences
 
 import (

@@ -150,11 +150,7 @@ func (h *ciHandlers) fixCI(ctx context.Context, req *v1.BotFixCIReq) (*v1.Task, 
 	result := forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
 	summary := ci.FailureSummary(ctx, h.log, f, h.provider, result)
 
-	var ownerID string
-	if u, ok := auth.UserFromContext(ctx); ok {
-		ownerID = u.ID
-	}
-	taskID, err := h.taskClient.CreateTask(ctx, task.CreateRequest{Repo: checkout.RelPath, Prompt: summary.String(), OwnerID: ownerID})
+	taskID, err := h.taskClient.CreateTask(ctx, task.CreateRequest{Repo: checkout.RelPath, Prompt: summary.String(), OwnerID: requestOwnerID(ctx)})
 	if err != nil {
 		return nil, fmt.Errorf("create task: %w", err)
 	}

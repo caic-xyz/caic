@@ -308,7 +308,7 @@ func TestService(t *testing.T) {
 					t.Fatal(err)
 				}
 				parsers := backends.Default("", nil)
-				manager, err := taskmgr.New(taskmgr.Config{ServerCtx: t.Context(), Log: log,
+				manager, err := taskmgr.New(taskmgr.Config{OwnerPolicy: auth.NewLocalStore(), ServerCtx: t.Context(), Log: log,
 					LogStore: history.NewStore(log, taskslog.NewStore(t.TempDir()), parsers),
 					Runtimes: router, Checkouts: repo.NewRegistry(), Backends: parsers,
 					Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour})

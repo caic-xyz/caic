@@ -40,11 +40,21 @@ func TestTaskAccess(t *testing.T) {
 		}
 	})
 
-	t.Run("unauthenticated", func(t *testing.T) {
+	t.Run("anonymous", func(t *testing.T) {
 		t.Parallel()
-		access := taskAccess{}
-		if !access.canAccess(child) || !access.canAccess(foreign) {
-			t.Fatal("unauthenticated access denied")
+		access := taskAccessFromContext(t.Context())
+		if access.canAccess(child) || access.canAccess(ownedRoot) || access.canInspect(foreign) {
+			t.Fatal("request without a user or task principal has task access")
+		}
+	})
+
+	t.Run("local operator", func(t *testing.T) {
+		t.Parallel()
+		access := taskAccessFromContext(localOperatorContext(t.Context()))
+		for _, tk := range []*taskrun.Task{child, foreign, ownedRoot, {}} {
+			if !access.canAccess(tk) || !access.canInspect(tk) {
+				t.Fatalf("local operator cannot access task owned by %q", tk.OwnerID)
+			}
 		}
 	})
 
@@ -62,52 +72,71 @@ func TestTaskAccess(t *testing.T) {
 		}
 	})
 
-	t.Run("task principal with user", func(t *testing.T) {
+	t.Run("task principal overrides user", func(t *testing.T) {
 		t.Parallel()
-		access := taskAccess{userID: "owner", delegatingTaskID: parentID}
-		if !access.canAccess(ownedRoot) {
-			t.Fatal("task principal cannot access a task owned by its user")
-		}
-		if !access.canAccess(foreignChild) {
-			t.Fatal("task principal cannot access its direct child")
-		}
-		if access.canAccess(foreign) {
-			t.Fatal("task principal can access a task authorized by neither principal")
-		}
-		if !access.canInspect(foreign) {
-			t.Fatal("task principal stable-ID inspection did not bypass user access")
+		for name, ctx := range map[string]context.Context{
+			"local operator": localOperatorContext(t.Context()),
+			"owner":          auth.NewContext(t.Context(), &auth.User{ID: "owner"}),
+		} {
+			ctx = newMCPPrincipalContext(ctx, &mcpPrincipal{TaskID: parentID, Remote: true})
+			access := taskAccessFromContext(ctx)
+			if access.canAccess(ownedRoot) || access.canAccess(&taskrun.Task{}) {
+				t.Fatalf("%s: task principal gained its human context's task access", name)
+			}
+			if !access.canAccess(foreignChild) {
+				t.Fatalf("%s: task principal cannot access its direct child", name)
+			}
+			if !access.canInspect(foreign) {
+				t.Fatalf("%s: task principal cannot inspect a task by stable ID", name)
+			}
 		}
 	})
 }
 
 func TestRequestPrincipalFromContext(t *testing.T) {
 	t.Parallel()
-	t.Run("local and anonymous", func(t *testing.T) {
+	t.Run("anonymous", func(t *testing.T) {
 		t.Parallel()
 		if p := requestPrincipalFromContext(t.Context()); p.kind != principalAnonymous || p.role() != "" {
 			t.Fatalf("anonymous authority=%+v", p)
 		}
-		ctx := auth.NewLocalContext(t.Context())
-		if p := requestPrincipalFromContext(ctx); p.kind != principalLocal || p.role() != auth.RoleAdmin {
-			t.Fatalf("local authority=%+v", p)
-		}
-		ctx = newMCPPrincipalContext(ctx, &mcpPrincipal{Remote: true})
+		ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Remote: true})
 		if p := requestPrincipalFromContext(ctx); p.kind != principalAnonymous || p.role() != "" {
-			t.Fatal("missing remote user became local")
+			t.Fatalf("remote MCP principal without a user has authority %+v", p)
 		}
 	})
 	t.Run("human and task", func(t *testing.T) {
 		t.Parallel()
-		for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleMember} {
-			ctx := auth.NewContext(t.Context(), &auth.User{ID: "user", Role: role})
-			if p := requestPrincipalFromContext(ctx); p.kind != principalUser || p.role() != role {
+		for _, ctx := range []context.Context{
+			localOperatorContext(t.Context()),
+			auth.NewContext(t.Context(), &auth.User{ID: "user", Role: auth.RoleAdmin}),
+			auth.NewContext(t.Context(), &auth.User{ID: "user", Role: auth.RoleMember}),
+		} {
+			u, _ := auth.UserFromContext(ctx)
+			if p := requestPrincipalFromContext(ctx); p.kind != principalUser || p.role() != u.Role {
 				t.Fatalf("user authority=%+v", p)
 			}
 			id := ksid.NewID()
 			ctx = newMCPPrincipalContext(ctx, &mcpPrincipal{TaskID: id})
 			if p := requestPrincipalFromContext(ctx); p.kind != principalTask || p.taskID != id || p.role() != "" {
-				t.Fatal("task inherited human authority")
+				t.Fatalf("task inherited the authority of %s", u.ID)
 			}
+		}
+	})
+}
+
+func TestRequestOwnerID(t *testing.T) {
+	t.Parallel()
+	t.Run("local operator owns no new work", func(t *testing.T) {
+		t.Parallel()
+		if got := requestOwnerID(localOperatorContext(t.Context())); got != "" {
+			t.Fatalf("requestOwnerID(local operator) = %q, want unowned", got)
+		}
+	})
+	t.Run("account", func(t *testing.T) {
+		t.Parallel()
+		if got := requestOwnerID(auth.NewContext(t.Context(), &auth.User{ID: "usr_owner"})); got != "usr_owner" {
+			t.Fatalf("requestOwnerID(account) = %q, want usr_owner", got)
 		}
 	})
 }

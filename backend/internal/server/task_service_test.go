@@ -99,18 +99,18 @@ func TestTaskService(t *testing.T) {
 		taskruntest.SetState(tk, task.StateWaiting)
 		insertTestTask(s, tk.ID, tk)
 		svc := testTaskHandlers(s).taskSvc
-		tasks, replays, _ := svc.taskListSnapshotWithReplay(t.Context(), nil)
+		tasks, replays, _ := svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), nil)
 		if len(tasks) != 1 || replays != nil {
 			t.Fatalf("nil cursor: tasks=%d replays=%+v", len(tasks), replays)
 		}
-		tasks, replays, _ = svc.taskListSnapshotWithReplay(t.Context(), map[string]uint64{})
+		tasks, replays, _ = svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), map[string]uint64{})
 		replay := replays[tk.ID.String()]
 		if len(tasks) != 1 || tasks[0].State != v1.TaskStateWaiting || len(replay.history) != 4 || replay.history[0].State != task.StatePending || replay.history[1].State != task.StateStarting || replay.history[2].State != task.StateRunning || replay.history[3].State != task.StateWaiting || replay.history[3].Seq != replay.seq {
 			t.Fatalf("empty cursor: tasks=%+v replay=%+v", tasks, replay)
 		}
 		cursor := replay.seq
 		taskruntest.SetState(tk, task.StateStopped)
-		tasks, replays, _ = svc.taskListSnapshotWithReplay(t.Context(), map[string]uint64{tk.ID.String(): cursor})
+		tasks, replays, _ = svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), map[string]uint64{tk.ID.String(): cursor})
 		replay = replays[tk.ID.String()]
 		if len(tasks) != 1 || tasks[0].State != v1.TaskStateStopped || len(replay.history) != 1 || replay.history[0].State != task.StateStopped || replay.history[0].Seq != replay.seq || replay.seq <= cursor {
 			t.Fatalf("advanced cursor: tasks=%+v replay=%+v", tasks, replay)
@@ -197,7 +197,7 @@ func TestTaskService(t *testing.T) {
 				taskruntest.SetState(tk, task.StateWaiting)
 				insertTestTask(s, tk.ID, tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
-				session, _ := newGatedInputSession(t, tk, tc.wireFactory, nil)
+				session, _ := newGatedInputSession(t, tk, tc.wireFactory, auth.NewLocalStore())
 				_, err := testTaskHandlers(s).taskSvc.compactContext(t.Context(), entry, &v1.CompactReq{Instructions: "preserve the failing test"})
 				apiError, ok := errors.AsType[*api.Error](err)
 				if !ok || apiError.Status != http.StatusBadRequest || apiError.Message != "the harness does not support custom compaction instructions" {
@@ -325,7 +325,7 @@ func TestTaskService(t *testing.T) {
 		active := mustNewTask(t, activeID, agent.Prompt{Text: "active"}, harness.Claude)
 		insertTestTask(s, activeID, active)
 
-		tasks := testTaskHandlers(s).taskSvc.taskListSnapshot(t.Context())
+		tasks := testTaskHandlers(s).taskSvc.taskListSnapshot(localOperatorContext(t.Context()))
 		if len(tasks) != 2 {
 			t.Fatalf("task count = %d, want 2", len(tasks))
 		}
@@ -444,7 +444,7 @@ func TestTaskService(t *testing.T) {
 				e, _ := s.taskMgr.GetEntry(tk.ID)
 				wake, unsubscribe := tk.SubscribeTimelineWakeups(t.Context())
 				t.Cleanup(unsubscribe)
-				session, conn := newGatedInputSession(t, tk, claudecode.New().NewWire, nil)
+				session, conn := newGatedInputSession(t, tk, claudecode.New().NewWire, auth.NewLocalStore())
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
 				if when == "before_send" {

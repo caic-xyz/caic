@@ -330,7 +330,7 @@ func TestMCPResources(t *testing.T) {
 		registry := &mcpResources{taskSvc: testTaskHandlers(s).taskSvc}
 		keys := []mcpResourceKey{{URI: "caic://tasks/" + id.String(), Kind: mcpResourceTask, TaskID: id}}
 		var yielded bool
-		for resource, err := range registry.resourceDescriptors(t.Context(), keys) {
+		for resource, err := range registry.resourceDescriptors(localOperatorContext(t.Context()), keys) {
 			yielded = true
 			if err != nil {
 				t.Fatal(err)

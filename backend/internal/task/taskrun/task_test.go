@@ -24,11 +24,13 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/internal/testlog"
 
-	"github.com/caic-xyz/caic/backend/internal/tokens"
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/caic-xyz/caic/backend/internal/tokens"
 
 	"github.com/maruel/genai"
 
@@ -62,7 +64,7 @@ func (taskInputWriter) Close() error                  { return nil }
 // mustTaskRun installs the same configured recording owner used before startup.
 func mustTaskRun(t *testing.T, tk *Task) (*AgentRuntime, *Run) {
 	bs := backends.Default("", nil)
-	r := &AgentRuntime{Backends: bs, LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), bs), LogPath: &taskslog.Path{}, Log: testlog.New(t), NotifyTaskChange: func() {}}
+	r := &AgentRuntime{OwnerPolicy: auth.NewLocalStore(), Backends: bs, LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), bs), LogPath: &taskslog.Path{}, Log: testlog.New(t), NotifyTaskChange: func() {}}
 	run, err := r.beginRun(t.Context(), tk, false, false)
 	if err != nil {
 		t.Fatal(err)

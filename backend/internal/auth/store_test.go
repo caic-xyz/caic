@@ -1,4 +1,4 @@
-// Tests account and session persistence, revocation, suspension lifetimes, administrator safety, and publication failures.
+// Tests account and session persistence, the local store, revocation, suspension, admin safety, and save failures.
 
 package auth
 
@@ -718,6 +718,72 @@ func TestStore(t *testing.T) {
 		}
 		if _, err := Open(p, ""); err == nil {
 			t.Fatal("opened invalid authority")
+		}
+	})
+	t.Run("reserved local operator ID", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(t.TempDir(), "users.json")
+		if err := os.WriteFile(p, []byte(`{"version":1,"users":[{"id":"local","provider":"github","providerID":"1"}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Open(p, ""); err == nil || !strings.Contains(err.Error(), "reserved") {
+			t.Fatalf("Open() error = %v, want reserved ID", err)
+		}
+		if _, err := Open("", ""); err == nil {
+			t.Fatal("opened a persisted store without a path")
+		}
+	})
+	t.Run("Local", func(t *testing.T) {
+		t.Parallel()
+		s := NewLocalStore()
+		if !s.Local() {
+			t.Fatal("NewLocalStore() is not local")
+		}
+		users := s.Users()
+		if len(users) != 1 || users[0].ID != LocalOperatorID || users[0].Role != RoleAdmin || users[0].Disabled || users[0].Provider != "" {
+			t.Fatalf("users = %+v, want the enabled local administrator", users)
+		}
+		operator := users[0]
+		if _, err := s.UpsertUser(&User{Provider: ProviderGitHub, ProviderID: "1"}); !errors.Is(err, errLocalStore) {
+			t.Errorf("UpsertUser() error = %v, want %v", err, errLocalStore)
+		}
+		if _, _, err := s.IssueToken(&operator, []byte("secret"), time.Hour, SessionInfo{}); !errors.Is(err, errLocalStore) {
+			t.Errorf("IssueToken() error = %v, want %v", err, errLocalStore)
+		}
+		if err := s.SetRole(LocalOperatorID, RoleMember); err == nil {
+			t.Error("SetRole() demoted the local operator")
+		}
+		if err := s.SetDisabled(LocalOperatorID, true); err == nil {
+			t.Error("SetDisabled() disabled the local operator")
+		}
+		if err := s.RevokeSession(LocalOperatorID, "ses_unknown"); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("RevokeSession() error = %v, want %v", err, os.ErrNotExist)
+		}
+		if got := s.Users(); !reflect.DeepEqual(got, users) {
+			t.Fatalf("users after failed changes = %+v, want %+v", got, users)
+		}
+		if _, release, err := s.BindUser(t.Context(), &operator); err != nil {
+			t.Fatalf("BindUser() error = %v", err)
+		} else {
+			release()
+		}
+		// Unowned work, the operator, and an owner recorded under an earlier
+		// authenticated configuration are all admitted and joined.
+		request := NewContext(t.Context(), &operator)
+		for _, owner := range []string{"", LocalOperatorID, "usr_earlier"} {
+			_, release, err := s.BindOwner(request, owner)
+			if err != nil {
+				t.Fatalf("BindOwner(%q) error = %v", owner, err)
+			}
+			canceled, cancel := context.WithCancel(t.Context())
+			cancel()
+			if err := s.WaitOwner(canceled, owner); !errors.Is(err, context.Canceled) {
+				t.Fatalf("WaitOwner(%q) with admitted work = %v, want %v", owner, err, context.Canceled)
+			}
+			release()
+			if err := s.WaitOwner(t.Context(), owner); err != nil {
+				t.Fatalf("WaitOwner(%q) after release = %v", owner, err)
+			}
 		}
 	})
 	t.Run("WithAccountAuthority", func(t *testing.T) {

@@ -139,7 +139,7 @@ func TestWarningStore(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		w := s.taskHandlers.warnings
-		if err := w.UpdateCI("", ci.WarningCategoryCIPollFailed, "CI unavailable", []ci.WarningDetail{{Repo: "a", Error: "timeout"}}); err != nil {
+		if err := w.UpdateCI(auth.LocalOperatorID, ci.WarningCategoryCIPollFailed, "CI unavailable", []ci.WarningDetail{{Repo: "a", Error: "timeout"}}); err != nil {
 			t.Fatal(err)
 		}
 		if err := w.UpdateCI("other-account", ci.WarningCategoryCIPollFailed, "private alert", []ci.WarningDetail{{Repo: "private", Error: "denied"}}); err != nil {

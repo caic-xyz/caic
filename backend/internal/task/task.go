@@ -12,7 +12,6 @@ import (
 )
 
 // OwnerPolicy binds task work to its owning account's current admission policy.
-// A nil policy in the runtime configuration denotes account-free local use.
 type OwnerPolicy interface {
 	BindOwner(ctx context.Context, owner string) (context.Context, context.CancelFunc, error)
 	WaitOwner(ctx context.Context, owner string) error

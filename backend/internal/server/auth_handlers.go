@@ -241,19 +241,37 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 
 // handleGetMe handles GET /auth/me.
 func (h *authHandlers) handleGetMe(w http.ResponseWriter, r *http.Request) {
-	u, ok := auth.UserFromContext(r.Context())
-	if !ok {
+	resp := h.userResp(r)
+	if resp == nil {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "user" + " not found"})
 		return
 	}
-	writeJSONResponse(r.Context(), w, &v1.UserResp{
+	writeJSONResponse(r.Context(), w, resp, nil)
+}
+
+// loginUser returns the user signed in to r. The auth-free local operator has
+// no login, so login, session, and account interfaces stay hidden for it.
+func (h *authHandlers) loginUser(r *http.Request) (*auth.User, bool) {
+	if h.store.Local() {
+		return nil, false
+	}
+	return auth.UserFromContext(r.Context())
+}
+
+// userResp describes the user signed in to r, or nil.
+func (h *authHandlers) userResp(r *http.Request) *v1.UserResp {
+	u, ok := h.loginUser(r)
+	if !ok {
+		return nil
+	}
+	return &v1.UserResp{
 		ID:        u.ID,
 		Role:      v1.Role(requestPrincipalFromContext(r.Context()).role()),
 		SessionID: auth.SessionIDFromContext(r.Context()),
 		Provider:  string(u.Provider),
 		Username:  u.Username,
 		AvatarURL: u.AvatarURL,
-	}, nil)
+	}
 }
 
 // refreshTokenRefresher returns a TokenRefresher that renews forge access
@@ -295,7 +313,7 @@ func (h *authHandlers) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if !h.sessionMutationAllowed(w, r) {
 		return
 	}
-	u, ok := auth.UserFromContext(r.Context())
+	u, ok := h.loginUser(r)
 	if ok {
 		if err := h.store.RevokeSession(u.ID, auth.SessionIDFromContext(r.Context())); err != nil {
 			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to revoke the session", Cause: err})
@@ -475,7 +493,7 @@ func (h *authHandlers) sessionMutationAllowed(w http.ResponseWriter, r *http.Req
 }
 
 func (h *authHandlers) handleSessions(w http.ResponseWriter, r *http.Request) {
-	u, ok := auth.UserFromContext(r.Context())
+	u, ok := h.loginUser(r)
 	if !ok {
 		writeError(r.Context(), w, &api.Error{Status: 401, Code: api.CodeUnauthorized, Message: "sign in required"})
 		return
@@ -491,7 +509,7 @@ func (h *authHandlers) handleSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *authHandlers) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
-	u, ok := auth.UserFromContext(r.Context())
+	u, ok := h.loginUser(r)
 	if !ok {
 		writeError(r.Context(), w, &api.Error{Status: 401, Code: api.CodeUnauthorized, Message: "sign in required"})
 		return

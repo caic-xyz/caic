@@ -58,7 +58,7 @@ func TestTasksShowOnGlasses(t *testing.T) {
 		if err := json.Unmarshal([]byte(`{"io.modelcontextprotocol/clientCapabilities":`+capabilities+`}`), &meta); err != nil {
 			t.Fatal(err)
 		}
-		return c.handleTasksShowOnGlasses(t.Context(), &mcp.ToolRequest[struct{}]{Params: mcp.RequestParams{Meta: meta}})
+		return c.handleTasksShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{Params: mcp.RequestParams{Meta: meta}})
 	}
 	t.Run("Halo gets a card in the circle with a dot per state", func(t *testing.T) {
 		t.Parallel()
@@ -175,7 +175,20 @@ type glassesRPCResponse struct {
 
 func TestTasksGlassesInput(t *testing.T) {
 	t.Parallel()
-	s := newTestRouter(t, nil)
+	store := openTestAuthStore(t)
+	accounts := map[string]*auth.User{}
+	for _, name := range []string{"reader", "other", "stale-reader"} {
+		u, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetRole(u.ID, auth.RoleAdmin); err != nil {
+			t.Fatal(err)
+		}
+		u, _ = store.ActiveUser(u.ID)
+		accounts[name] = &u
+	}
+	s := newTestRouterWithAuthHost(t, store, "", nil)
 	endpoint := s.mcpHandlers.endpointRoutes()
 	for i := 1; i <= 9; i++ {
 		id := ksid.NewID()
@@ -185,8 +198,8 @@ func TestTasksGlassesInput(t *testing.T) {
 	}
 	// The seeded legacy tasks are visible to both readers. Each follow-up
 	// request must still have task-read scope and use its own visible ordering.
-	reader := func(ctx context.Context, id string, scopes ...string) context.Context {
-		return newMCPPrincipalContext(auth.NewContext(ctx, &auth.User{ID: id}), &mcpPrincipal{Remote: true, Scopes: scopes})
+	reader := func(ctx context.Context, name string, scopes ...string) context.Context {
+		return newMCPPrincipalContext(auth.NewContext(ctx, accounts[name]), &mcpPrincipal{Remote: true, Scopes: scopes})
 	}
 	ctx := reader(t.Context(), "reader", mcpScopeTasksRead)
 	meta := func(display string, inputs string) mcp.RequestMeta {
@@ -300,7 +313,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		t.Fatal("missing navigation audit event")
 	}
 	event := &events[len(events)-1]
-	if event.Operation != "com.fghbuild.gomode/input" || event.Name != "tasks_show_on_glasses" || event.Status != "ok" || event.Decision != "allow" || event.UserID != "reader" || event.Args != "" {
+	if event.Operation != "com.fghbuild.gomode/input" || event.Name != "tasks_show_on_glasses" || event.Status != "ok" || event.Decision != "allow" || event.UserID != accounts["reader"].ID || event.Args != "" {
 		t.Fatalf("unexpected navigation audit event: %+v", event)
 	}
 
@@ -377,7 +390,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		p := mcp.InputParams{Meta: g2, Handle: target(t, &before, gomode.InputYes), Input: gomode.InputYes}
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "Another task"}, harness.Claude)
-		tk.OwnerID = user
+		tk.OwnerID = accounts[user].ID
 		insertTestTask(s, id, tk)
 		var out mcp.InputResult
 		result(t, post(t, owner, mcp.MethodInput, "", &p), &out)

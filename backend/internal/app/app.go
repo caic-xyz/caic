@@ -43,7 +43,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
-	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -193,7 +192,9 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	appLog.InfoContext(ctx, "gitlab", "pat", auth.MaskedToken(cfg.GitLab.Token), "oauth", auth.MaskedToken(cfg.GitLab.OAuthClientID))
 	appLog.InfoContext(ctx, "google", "oauth", auth.MaskedToken(cfg.Google.OAuthClientID))
 
-	var authStore *auth.Store
+	// Without OAuth, every request acts as the auth-free local operator and no
+	// account file is read or written.
+	authStore := auth.NewLocalStore()
 	var githubOAuth *oauthclient.ProviderConfig
 	var gitlabOAuth *oauthclient.ProviderConfig
 	var googleOAuth *oauthclient.ProviderConfig
@@ -298,12 +299,8 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		}
 	}
 	checkoutRegistry := repo.NewRegistry()
-	var ownerPolicy task.OwnerPolicy
-	if authStore != nil {
-		ownerPolicy = authStore
-	}
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
-		OwnerPolicy: ownerPolicy,
+		OwnerPolicy: authStore,
 		ServerCtx:   ctx,
 		Log:         log,
 		LogStore:    logStore,

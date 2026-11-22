@@ -177,9 +177,9 @@ func TestServiceItemsResourceFocus(t *testing.T) {
 	id := ksid.NewID()
 	insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "focused task"}, harness.Claude))
 	svc := testTaskHandlers(s).taskSvc
-	svc.focusTask(t.Context(), id)
+	svc.focusTask(localOperatorContext(t.Context()), id)
 
-	result, err := s.mcpHandlers.protocol.Registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{URI: "caic://conversation/context"})
+	result, err := s.mcpHandlers.protocol.Registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "caic://conversation/context"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,11 +203,11 @@ func TestServiceItemsResourceSessionFocus(t *testing.T) {
 	second := ksid.NewID()
 	insertTestTask(s, second, mustNewTask(t, second, agent.Prompt{Text: "second session task"}, harness.Claude))
 	svc := testTaskHandlers(s).taskSvc
-	svc.focusTask(withMCPClientSession(t.Context(), "tab-a"), first)
-	svc.focusTask(withMCPClientSession(t.Context(), "tab-b"), second)
+	svc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-a"), first)
+	svc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-b"), second)
 
 	read := func(session string) mcpschema.ConversationModel {
-		result, err := s.mcpHandlers.protocol.Registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{
+		result, err := s.mcpHandlers.protocol.Registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{
 			URI:  "caic://conversation/context",
 			Meta: mcp.RequestMeta{OpenAIRequestMeta: mcp.OpenAIRequestMeta{Session: session}},
 		})

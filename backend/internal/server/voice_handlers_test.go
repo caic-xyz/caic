@@ -46,7 +46,7 @@ func externalVoiceGateway(tokenMode VoiceTokenMode) *VoiceGatewayConfig {
 
 func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) (*httptest.ResponseRecorder, voicev2.ServiceAuthorization) {
 	w := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+	req := httptest.NewRequestWithContext(localOperatorContext(testHTTPContext(t)), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
 	voiceTokenHandler(gateway, issuer)(w, req)
 	var service voicev2.ServiceAuthorization
 	if w.Code == http.StatusOK {
@@ -108,9 +108,23 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 	if issuer.ttl != 5*time.Minute {
 		t.Fatalf("issued TTL = %s, want 5m", issuer.ttl)
 	}
-	if issuer.user.ID != "anonymous" {
-		t.Fatalf("issued subject = %q, want anonymous without a session user", issuer.user.ID)
+	if issuer.user.ID != auth.LocalOperatorID {
+		t.Fatalf("issued subject = %q, want the request user %q", issuer.user.ID, auth.LocalOperatorID)
 	}
+}
+
+func TestVoiceTokenHandler(t *testing.T) {
+	t.Run("error", func(t *testing.T) {
+		t.Run("no user", func(t *testing.T) {
+			t.Parallel()
+			w := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+			voiceTokenHandler(externalVoiceGateway(VoiceTokenModeScoped), nil)(w, req)
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("status = %d, want 401", w.Code)
+			}
+		})
+	})
 }
 
 func TestVoiceTokenHandlerOAuthRequiresIssuer(t *testing.T) {

@@ -1,4 +1,4 @@
-// HTTP middleware resolves local or authenticated authority and binds sessions to revocable account lifetimes.
+// HTTP middleware attaches the local operator or an account and binds sessions to revocable account lifetimes.
 
 package auth
 
@@ -14,7 +14,6 @@ import (
 
 type contextKey struct{}
 type sessionContextKey struct{}
-type localOperatorContextKey struct{}
 
 // TokenRefresher is called after loading a user whose access token has expired
 // but still holds a refresh token. On success it returns an updated *User; on
@@ -22,19 +21,25 @@ type localOperatorContextKey struct{}
 // user for this request.
 type TokenRefresher func(ctx context.Context, u *User) *User
 
-// Middleware validates the caic_session cookie (or Authorization: Bearer header
-// as a fallback for Android/API clients). Injects *User into context.
-// When store is nil, resolves the implicit local operator without an identity file.
-// A configured store with a missing secret never becomes local authority.
+// Middleware injects the request's *User into context. A local store attaches
+// its local operator to every request and ignores credentials. Otherwise it
+// validates the caic_session cookie (or Authorization: Bearer header as a
+// fallback for Android/API clients); a missing or invalid credential, including
+// one presented without a secret, leaves the request without a user.
 // When refresh is non-nil, expired tokens with a refresh token are renewed
 // before the user is injected into the context.
 func Middleware(store *Store, secret []byte, refresh TokenRefresher) func(http.Handler) http.Handler {
+	if store.Local() {
+		operator, _ := store.FindByID(LocalOperatorID)
+		return func(next http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				u := operator
+				next.ServeHTTP(w, r.WithContext(NewContext(r.Context(), &u)))
+			})
+		}
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if store == nil {
-				next.ServeHTTP(w, r.WithContext(NewLocalContext(r.Context())))
-				return
-			}
 			token := tokenFromRequest(r)
 			if token != "" && len(secret) != 0 {
 				if claims, err := validateToken(token, secret); err == nil {
@@ -73,9 +78,9 @@ func Middleware(store *Store, secret []byte, refresh TokenRefresher) func(http.H
 	}
 }
 
-// RequireUser returns a 401 JSON error if no authenticated user is in context.
-// The error carries the request ID of the X-Request-ID response header.
-// Used to protect all non-auth API routes when auth is enabled.
+// RequireUser returns a 401 JSON error if no user is in context. The error
+// carries the request ID of the X-Request-ID response header. Used to protect
+// all non-auth API routes.
 func RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := UserFromContext(r.Context()); !ok {
@@ -95,22 +100,11 @@ func NewContext(ctx context.Context, u *User) context.Context {
 	return context.WithValue(ctx, contextKey{}, u)
 }
 
-// UserFromContext returns the authenticated user, or (nil, false) in no-auth mode.
+// UserFromContext returns the request's user: the local operator or an
+// authenticated account. It returns (nil, false) for a request without one.
 func UserFromContext(ctx context.Context) (*User, bool) {
 	u, ok := ctx.Value(contextKey{}).(*User)
 	return u, ok && u != nil
-}
-
-// NewLocalContext marks an auth-free request as the implicit local operator.
-// Only the request boundary that owns disabled authentication may call this.
-func NewLocalContext(ctx context.Context) context.Context {
-	return context.WithValue(ctx, localOperatorContextKey{}, true)
-}
-
-// LocalOperatorFromContext reports explicit auth-free operator authority.
-func LocalOperatorFromContext(ctx context.Context) bool {
-	local, _ := ctx.Value(localOperatorContextKey{}).(bool)
-	return local
 }
 
 // tokenFromRequest extracts the JWT from the request: first from the

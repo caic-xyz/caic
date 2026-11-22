@@ -68,7 +68,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			time.Sleep(time.Until(time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)))
 			s, tk, _ := historyHTTPFixture(t)
 			bootstrap := historyBootstrap(t, s, tk, "")
-			ctx, cancel := context.WithCancel(t.Context())
+			ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 			writer := &deadlineResponseWriter{ResponseRecorder: httptest.NewRecorder()}
 			request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/"+tk.ID.String()+"/history/events?cursor="+bootstrap.Cursor, http.NoBody)
 			var workers sync.WaitGroup
@@ -230,7 +230,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if suffix.Header().Get("ETag") == body.Header().Get("ETag") {
 			t.Fatal("full and suffix resources share ETag")
 		}
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimPrefix(suffixTarget, "/api/caic/v1"), nil)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(suffixTarget, "/api/caic/v1"), nil)
 		r.Header.Set("If-None-Match", body.Header().Get("ETag"))
 		conditional := httptest.NewRecorder()
 		s.taskHandlers.routes().ServeHTTP(conditional, r)
@@ -276,7 +276,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 }
 
 func historyRequest(t testing.TB, s *testRouter, target, user string) *httptest.ResponseRecorder {
-	r := httptest.NewRequestWithContext(context.WithValue(t.Context(), httpLoggerKey{}, testlog.New(t)), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v1"), nil)
+	r := httptest.NewRequestWithContext(context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, testlog.New(t)), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v1"), nil)
 	if user != "" {
 		r = r.WithContext(auth.NewContext(r.Context(), &auth.User{ID: user}))
 	}
@@ -337,7 +337,7 @@ func TestHistoryResources(t *testing.T) {
 		if old.Code != 200 || old.Body.String() != first.Body.String() {
 			t.Fatalf("old range parsed unrelated suffix: %d %s", old.Code, old.Body)
 		}
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
 		r.Header.Set("If-None-Match", first.Header().Get("ETag"))
 		w := httptest.NewRecorder()
 		s.taskHandlers.routes().ServeHTTP(w, r)
@@ -466,7 +466,7 @@ func TestHistoryResources(t *testing.T) {
 		}
 		release()
 		s.taskHandlers.taskSvc.history.invalidate(e, source)
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
 		ctx, cancel := context.WithCancel(r.Context())
 		cancel()
 		r = r.WithContext(context.WithValue(ctx, httpLoggerKey{}, testlog.New(t)))
@@ -503,7 +503,7 @@ func readHistoryFrameIncludingMetadata(t testing.TB, r *bufio.Reader) sseFrame {
 }
 
 func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header string) (*bufio.Reader, context.CancelFunc) {
-	server := httptest.NewServer(s.taskHandlers.routes())
+	server := httptest.NewServer(auth.Middleware(s.authStore, nil, nil)(s.taskHandlers.routes()))
 	t.Cleanup(server.Close)
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
@@ -593,9 +593,9 @@ func TestTaskResourceSnapshot(t *testing.T) {
 					tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(1, 0), CPUQuota: new(0.0), DiskUsed: -1})
 					tk.UpdateDiskUsage(tk.DiskUsageTarget(), 42)
 				}
-				ctx, cancel := context.WithCancel(t.Context())
+				ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 				t.Cleanup(cancel)
-				server := httptest.NewServer(s.taskHandlers.routes())
+				server := httptest.NewServer(auth.Middleware(s.authStore, nil, nil)(s.taskHandlers.routes()))
 				t.Cleanup(server.Close)
 				req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/tasks/"+tk.ID.String()+"/history/events?cursor="+historyCursor{generation: tk.TimelineID(), end: true}.String(), http.NoBody)
 				if err != nil {
@@ -832,7 +832,7 @@ func TestHistorySharedRecovery(t *testing.T) {
 	}
 	// Obtain the resource identity without projecting; concurrent missing-range
 	// requests must create one shared source and parse each native record once.
-	base := "/tasks/" + tk.ID.String() + "/history/" + historyScope(t.Context()) + "/" + historyProjectionVersion + "/" + tk.TimelineID()
+	base := "/tasks/" + tk.ID.String() + "/history/" + historyScope(localOperatorContext(t.Context())) + "/" + historyProjectionVersion + "/" + tk.TimelineID()
 	var wg sync.WaitGroup
 	responses := make(chan *httptest.ResponseRecorder, 8)
 	for range 8 {
@@ -1036,7 +1036,7 @@ func TestHistoryBootstrapAppend(t *testing.T) {
 	t.Parallel()
 	s, tk, p := historyHTTPFixture(t)
 	w := &historyAppendWriter{ResponseRecorder: httptest.NewRecorder(), append: func() { appendHistory(t, p, historyTextRecord) }}
-	s.taskHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/tasks/"+tk.ID.String()+"/history/manifest", nil))
+	s.taskHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/tasks/"+tk.ID.String()+"/history/manifest", nil))
 	var manifest v1.HistoryManifest
 	if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
 		t.Fatal(err)
@@ -1121,7 +1121,7 @@ func TestHistoryRecoveryCancellation(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("recovery did not start")
 	}
-	ctx, cancel := context.WithCancel(context.WithValue(t.Context(), httpLoggerKey{}, s.log))
+	ctx, cancel := context.WithCancel(context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, s.log))
 	cancel()
 	r := httptest.NewRequestWithContext(ctx, http.MethodGet, bURL, nil)
 	w := httptest.NewRecorder()
@@ -1366,7 +1366,7 @@ func BenchmarkHistoryTaskOpen(b *testing.B) {
 						total += writer.bytes
 					}
 				}
-				ctx, cancel := context.WithCancel(b.Context())
+				ctx, cancel := context.WithCancel(localOperatorContext(b.Context()))
 				writer := &historyOpenWriter{header: make(http.Header), cancel: cancel}
 				request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/"+tk.ID.String()+"/history/events?cursor="+bootstrap.Cursor, http.NoBody)
 				handler.ServeHTTP(writer, request)

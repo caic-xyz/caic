@@ -42,6 +42,9 @@ import (
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
+	"github.com/gomodedev/gomode/mcp"
+	"github.com/gomodedev/gomode/mcp/mcptest"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
@@ -60,8 +63,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/metrics"
-	"github.com/gomodedev/gomode/mcp"
-	"github.com/gomodedev/gomode/mcp/mcptest"
 )
 
 type titleProvider struct {
@@ -211,6 +212,9 @@ func appendColdQueryLog(t *testing.T, path, line string) {
 }
 
 func newTestManager(t testing.TB, cfg Config) *Manager { //nolint:gocritic // Config mirrors New's value bag in tests.
+	if cfg.OwnerPolicy == nil {
+		cfg.OwnerPolicy = auth.NewLocalStore()
+	}
 	if cfg.Log == nil {
 		cfg.Log = testlog.New(t)
 	}
@@ -889,6 +893,7 @@ func TestNew(t *testing.T) {
 			{name: "usage rollup", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry()}, want: "task manager usage rollup sink is required"},
 			{name: "runtime start timeout", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}}, want: "task manager runtime start timeout is required"},
 			{name: "logger", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour}, want: "task manager logger is required"},
+			{name: "owner policy", cfg: Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(cacheDir), backends.Default("", nil)), Runtimes: runtimes, Checkouts: repo.NewRegistry(), Rollup: task.DiscardRollup{}, RuntimeStartTimeout: time.Hour, Log: testlog.New(t)}, want: "task manager owner policy is required"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -926,6 +931,7 @@ func TestNew(t *testing.T) {
 		}
 		cacheDir := t.TempDir()
 		cfg := Config{
+			OwnerPolicy:         auth.NewLocalStore(),
 			ServerCtx:           t.Context(),
 			Log:                 testlog.New(t),
 			LogStore:            taskhistory.NewStore(testlog.New(t), taskslog.NewStore(filepath.Join(cacheDir, "tasks")), backends.Default("", nil)),

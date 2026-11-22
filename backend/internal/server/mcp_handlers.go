@@ -23,8 +23,8 @@ import (
 )
 
 // mcpHandlers owns the MCP HTTP endpoint: protocol dispatch, rate limiting, and
-// origin validation. The Router applies remote bearer-token authorization,
-// browser-session authorization, or direct loopback access as configured.
+// origin validation. The Router applies remote bearer-token authorization, or
+// requires the browser-session account or the loopback local operator.
 type mcpHandlers struct {
 	protocol    *mcp.Handler
 	rateLimiter *ratelimit.Limiter
@@ -39,26 +39,23 @@ type mcpHandlers struct {
 // upstream by the Router.
 func (h *mcpHandlers) handleMCP(w http.ResponseWriter, r *http.Request) {
 	incoming := r.Context()
-	if h.authStore != nil {
-		u, ok := auth.UserFromContext(incoming)
-		if !ok {
-			http.Error(w, "authentication required", http.StatusUnauthorized)
-			return
-		}
-		current, ok := h.authStore.ActiveUser(u.ID)
-		if !ok || current.AccountEpoch != u.AccountEpoch {
-			http.Error(w, "account session revoked", http.StatusUnauthorized)
-			return
-		}
-		ctx, release, err := h.authStore.BindUser(incoming, u)
-		if err != nil {
-			http.Error(w, "account session revoked", http.StatusUnauthorized)
-			return
-		}
-		defer release()
-		r = r.WithContext(ctx)
+	u, ok := auth.UserFromContext(incoming)
+	if !ok {
+		http.Error(w, "authentication required", http.StatusUnauthorized)
+		return
 	}
-	r = requestWithMCPPrincipal(r)
+	current, ok := h.authStore.ActiveUser(u.ID)
+	if !ok || current.AccountEpoch != u.AccountEpoch {
+		http.Error(w, "account session revoked", http.StatusUnauthorized)
+		return
+	}
+	ctx, release, err := h.authStore.BindUser(incoming, u)
+	if err != nil {
+		http.Error(w, "account session revoked", http.StatusUnauthorized)
+		return
+	}
+	defer release()
+	r = requestWithMCPPrincipal(r.WithContext(ctx))
 	if err := h.validateMCPOrigin(r); err != nil {
 		http.Error(w, "forbidden: invalid origin", http.StatusForbidden)
 		return
@@ -109,8 +106,6 @@ func mcpSessionOwner(ctx context.Context) (string, error) {
 		return "task:" + p.taskID.String(), nil
 	case principalUser:
 		return "user:" + p.user.ID, nil
-	case principalLocal:
-		return "local", nil
 	default:
 		return "", errors.New("MCP session is missing its principal")
 	}
@@ -167,8 +162,8 @@ func (h *mcpHandlers) mcpRateKey(r *http.Request) string {
 
 // endpointRoutes returns an http.Handler with the JSON-RPC endpoint at
 // /api/caic/v1/mcp. The Router applies remote bearer authentication when MCP
-// OAuth is enabled, browser-session authentication when login uses an automatic
-// external URL, or direct mounting for an auth-disabled loopback server.
+// OAuth is enabled, and otherwise requires the browser-session account or the
+// auth-free loopback local operator.
 func (h *mcpHandlers) endpointRoutes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("POST /api/caic/v1/mcp", h.handleMCP)

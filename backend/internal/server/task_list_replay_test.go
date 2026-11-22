@@ -113,7 +113,7 @@ func BenchmarkTaskListStreamInitialBatch(b *testing.B) {
 				insertTestTask(s, id, mustNewTask(b, id, agent.Prompt{Text: "benchmark task"}, harness.Claude))
 			}
 			s.taskMgr.CompleteRestoration(nil)
-			ctx, cancel := context.WithCancel(context.WithValue(b.Context(), httpLoggerKey{}, testlog.New(b)))
+			ctx, cancel := context.WithCancel(context.WithValue(localOperatorContext(b.Context()), httpLoggerKey{}, testlog.New(b)))
 			cancel()
 			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil)
 			handler := testTaskHandlers(s)

@@ -91,9 +91,7 @@ func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v1.Co
 		cfg.TailscaleAvailable = true
 		cfg.TailscaleAvailableUntil = apidto.FromTime(until)
 	}
-	if h.authStore != nil {
-		cfg.AuthProviders = h.authProviders()
-	}
+	cfg.AuthProviders = h.authProviders()
 	cfg.Runtimes = make([]v1.RuntimeInfo, len(h.runtimes.Runtimes))
 	for i, rt := range h.runtimes.Runtimes {
 		cfg.Runtimes[i] = v1.RuntimeInfo{Name: string(rt.Name())}
@@ -840,14 +838,11 @@ func (h *serverHandlers) tailscaleKey(ctx context.Context) *v1.TailscaleKeyResp 
 	return resp
 }
 
-// authorizeAdmin admits the auth-free local operator and a user who is an
-// active administrator now, not merely when the session was issued.
+// authorizeAdmin admits a user who is an active administrator now, not merely
+// when the session was issued. The auth-free local operator is an administrator.
 func (h *serverHandlers) authorizeAdmin(ctx context.Context) error {
 	p := requestPrincipalFromContext(ctx)
-	if p.kind == principalLocal {
-		return nil
-	}
-	if p.kind == principalUser && h.authStore != nil {
+	if p.kind == principalUser {
 		current, active := h.authStore.ActiveUser(p.user.ID)
 		if active && current.AccountEpoch == p.user.AccountEpoch && current.Role.IsAdmin() {
 			return nil

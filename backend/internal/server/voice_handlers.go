@@ -32,10 +32,12 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 			http.Error(w, "account request ended", http.StatusUnauthorized)
 			return
 		}
-		subject := oauth.User{ID: "anonymous", Username: "anonymous"}
-		if user, ok := auth.UserFromContext(r.Context()); ok {
-			subject = oauth.User{ID: user.ID, Username: user.ID, Authority: accountAuthority(user.AccountEpoch)}
+		user, ok := auth.UserFromContext(r.Context())
+		if !ok {
+			http.Error(w, "authentication required", http.StatusUnauthorized)
+			return
 		}
+		subject := oauth.User{ID: user.ID, Username: user.ID, Authority: accountAuthority(user.AccountEpoch)}
 		token, err := issueVoiceToken(gateway, issuer, subject)
 		if err != nil {
 			httpLogger(r.Context()).ErrorContext(r.Context(), "issue voice gateway token", "err", err)

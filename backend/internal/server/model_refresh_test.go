@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/internal/testlog"
 
@@ -213,6 +214,7 @@ func TestRefreshHarnessModels(t *testing.T) {
 
 func newModelRefreshTestManager(t testing.TB, router *runtime.Router, backends map[harness.Name]agent.Backend) *taskmgr.Manager {
 	m, err := taskmgr.New(taskmgr.Config{
+		OwnerPolicy:         auth.NewLocalStore(),
 		ServerCtx:           t.Context(),
 		Log:                 testlog.New(t),
 		LogStore:            taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil)),

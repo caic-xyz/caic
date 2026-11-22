@@ -288,7 +288,7 @@ func notificationOwner(ctx context.Context) string {
 	if user, ok := auth.UserFromContext(ctx); ok {
 		return user.ID
 	}
-	return "local"
+	return ""
 }
 
 func recentNotifications(events []serviceNotification, now time.Time) []serviceNotification {

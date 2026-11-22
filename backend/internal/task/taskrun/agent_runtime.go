@@ -71,10 +71,10 @@ type AgentRuntime struct {
 
 	Checkout             *repo.Checkout // nil for no-repository tasks
 	RuntimeMetadata      runtime.Metadata
-	RuntimeStartTimeout  time.Duration // Timeout for instance start (image pull). Must be non-zero.
-	EnsureSessionTimeout time.Duration // Timeout for session verification in EnsureSession. Defaults to 10s if <= 0.
-	MCPRegistry          mcp.Registry  // Task-scoped CAIC MCP registry; nil when disabled.
-	OwnerPolicy          task.OwnerPolicy
+	RuntimeStartTimeout  time.Duration    // Timeout for instance start (image pull). Must be non-zero.
+	EnsureSessionTimeout time.Duration    // Timeout for session verification in EnsureSession. Defaults to 10s if <= 0.
+	MCPRegistry          mcp.Registry     // Task-scoped CAIC MCP registry; nil when disabled.
+	OwnerPolicy          task.OwnerPolicy // Required
 }
 
 // Reconnect attaches to the existing relay using validated persistent history.
@@ -1300,17 +1300,13 @@ func (r *AgentRuntime) runtimeDir(t *Task) string {
 }
 
 func (r *AgentRuntime) beginRun(ctx context.Context, t *Task, reopen, warm bool) (*Run, error) {
-	var release context.CancelFunc
-	if r.OwnerPolicy != nil {
-		var err error
-		ctx, release, err = r.OwnerPolicy.BindOwner(ctx, t.OwnerID)
-		if err != nil {
-			return nil, err
-		}
+	bound, release, err := r.OwnerPolicy.BindOwner(ctx, t.OwnerID)
+	if err != nil {
+		return nil, err
 	}
 	keep := false
 	defer func() {
-		if !keep && release != nil {
+		if !keep {
 			release()
 		}
 	}()
@@ -1323,7 +1319,6 @@ func (r *AgentRuntime) beginRun(ctx context.Context, t *Task, reopen, warm bool)
 		return nil, errors.New("execution already active")
 	}
 	var sink agent.LogSink
-	var err error
 	if reopen {
 		sink, err = r.reopenLog(t)
 	} else {
@@ -1332,9 +1327,9 @@ func (r *AgentRuntime) beginRun(ctx context.Context, t *Task, reopen, warm bool)
 	if err != nil {
 		return nil, err
 	}
-	lifetime, cancel := context.WithCancelCause(ctx)
-	run := &Run{parent: ctx, ctx: lifetime, cancel: cancel, releaseOwner: release, runtime: r, task: t, startupDone: make(chan struct{}), pendingMutating: make(map[agent.ToolKey]struct{})}
-	run.records, err = agent.NewRecords(context.WithoutCancel(ctx), agent.ApplyRequestedEffort(r.Backends[t.Harness].NewWire(), t.RequestedEffort), sink, run)
+	lifetime, cancel := context.WithCancelCause(bound)
+	run := &Run{parent: ownerScope{Context: ctx, bound: bound}, ctx: lifetime, cancel: cancel, releaseOwner: release, runtime: r, task: t, startupDone: make(chan struct{}), pendingMutating: make(map[agent.ToolKey]struct{})}
+	run.records, err = agent.NewRecords(context.WithoutCancel(bound), agent.ApplyRequestedEffort(r.Backends[t.Harness].NewWire(), t.RequestedEffort), sink, run)
 	if err != nil {
 		cancel(err)
 		return nil, errors.Join(err, sink.Close())
@@ -1368,7 +1363,7 @@ func (r *AgentRuntime) recordSettled(ctx context.Context, t *Task, messages []ag
 		return err
 	}
 	lifetime, cancel := context.WithCancelCause(ctx)
-	run := &Run{parent: ctx, ctx: lifetime, cancel: cancel, runtime: r, task: t, pendingMutating: make(map[agent.ToolKey]struct{})}
+	run := &Run{ctx: lifetime, cancel: cancel, runtime: r, task: t, pendingMutating: make(map[agent.ToolKey]struct{})}
 	run.records, err = agent.NewRecords(ctx, agent.ApplyRequestedEffort(r.Backends[t.Harness].NewWire(), t.RequestedEffort), sink, run)
 	if err != nil {
 		cancel(err)

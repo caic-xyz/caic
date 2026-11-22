@@ -104,7 +104,7 @@ type Config struct {
 	// Rollup consumes task messages for the cross-task usage rollup. Required.
 	Rollup      task.RollupSink
 	Checkouts   *repo.Registry
-	OwnerPolicy task.OwnerPolicy // nil in auth-free operation
+	OwnerPolicy task.OwnerPolicy // Required
 }
 
 // TaskMCPScoper derives a server-authorized MCP registry for a task.
@@ -231,6 +231,9 @@ func New(cfg Config) (*Manager, error) { //nolint:gocritic // Config is a value 
 	}
 	if cfg.Log == nil {
 		return nil, errors.New("task manager logger is required")
+	}
+	if cfg.OwnerPolicy == nil {
+		return nil, errors.New("task manager owner policy is required")
 	}
 	serverCtx, cancelServerCtx := context.WithCancel(cfg.ServerCtx)
 	// Without an injected pricer, fall back to static quota-provider pricing.
@@ -1132,12 +1135,8 @@ func (m *Manager) BranchAssociated(repoName, branch string) bool {
 	return false
 }
 
-// OwnerContext admits work against the configured account authority. Local
-// operation has no account store and preserves its existing operator workflow.
+// OwnerContext admits work against the configured account authority.
 func (m *Manager) OwnerContext(ctx context.Context, owner string) (context.Context, context.CancelFunc, error) {
-	if m.ownerPolicy == nil {
-		return ctx, func() {}, nil
-	}
 	return m.ownerPolicy.BindOwner(ctx, owner)
 }
 
@@ -1163,10 +1162,7 @@ func (m *Manager) SuspendOwner(ctx context.Context, owner string) error {
 	if err := errors.Join(errs...); err != nil {
 		return err
 	}
-	if m.ownerPolicy != nil {
-		return m.ownerPolicy.WaitOwner(ctx, owner)
-	}
-	return nil
+	return m.ownerPolicy.WaitOwner(ctx, owner)
 }
 
 // coldMessages decodes the task's physical log in recorded order. The consumer

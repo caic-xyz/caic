@@ -341,6 +341,7 @@ func newTestAgentRuntime(t testing.TB, checkout *repo.Checkout, logDir string, b
 		runtimes, _ = value.(*runtime.Router)
 	}
 	return &AgentRuntime{
+		OwnerPolicy:          auth.NewLocalStore(),
 		Backends:             backends,
 		LogStore:             taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agent.Backends(backends)),
 		LogPath:              &taskslog.Path{},
@@ -926,7 +927,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					}
 					ctx, cancel := context.WithCancelCause(t.Context())
 					t.Cleanup(func() { cancel(context.Canceled) })
-					run := &Run{ctx: ctx, parent: t.Context(), cancel: cancel, runtime: r, task: tk, startupDone: make(chan struct{}), pendingMutating: map[agent.ToolKey]struct{}{}}
+					run := &Run{ctx: ctx, cancel: cancel, runtime: r, task: tk, startupDone: make(chan struct{}), pendingMutating: map[agent.ToolKey]struct{}{}}
 					var err error
 					run.records, err = agent.NewRecords(context.WithoutCancel(ctx), claudecode.New().NewWire(), sink, run)
 					if err != nil {
@@ -3387,41 +3388,57 @@ else:
 				t.Fatalf("starts=%d session=%s state=%s", backend.starts, tk.GetSessionID(), tk.GetState())
 			}
 		})
-		t.Run("valid", func(t *testing.T) {
-			t.Parallel()
-			backend := &instantExitBackend{}
-			r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "test"}}), nil)
-			setState(tk, task.StateStopped)
+		// The replacement idle relay starts after the exited execution releases
+		// its owner binding, in both modes.
+		for _, mode := range []string{"local", "account"} {
+			t.Run("valid/"+mode, func(t *testing.T) {
+				t.Parallel()
+				backend := &instantExitBackend{}
+				r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
+				if mode == "account" {
+					store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+					if err != nil {
+						t.Fatal(err)
+					}
+					owner, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "owner"})
+					if err != nil {
+						t.Fatal(err)
+					}
+					r.OwnerPolicy = store
+					tk.OwnerID = owner.ID
+				}
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "test"}}), nil)
+				setState(tk, task.StateStopped)
 
-			previousLog, err := r.openLog(tk)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := previousLog.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
-				t.Fatal(err)
-			}
-			h, err := r.ReviveTask(t.Context(), tk)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if h == nil {
-				t.Fatal("ReviveTask returned nil handle")
-			}
-			// The instantly-exiting session makes EnsureSession replace it with a
-			// fresh idle relay; the task is left waiting for new input.
-			if got := tk.GetState(); got != task.StateWaiting {
-				t.Errorf("state = %v, want %v", got, task.StateWaiting)
-			}
-			if err := r.Shutdown(context.WithoutCancel(t.Context()), tk); err != nil {
-				t.Error(err)
-			}
-		})
+				previousLog, err := r.openLog(tk)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := previousLog.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
+					t.Fatal(err)
+				}
+				h, err := r.ReviveTask(t.Context(), tk)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if h == nil {
+					t.Fatal("ReviveTask returned nil handle")
+				}
+				// The instantly-exiting session makes EnsureSession replace it with a
+				// fresh idle relay; the task is left waiting for new input.
+				if got := tk.GetState(); got != task.StateWaiting {
+					t.Errorf("state = %v, want %v", got, task.StateWaiting)
+				}
+				if err := r.Shutdown(context.WithoutCancel(t.Context()), tk); err != nil {
+					t.Error(err)
+				}
+			})
+		}
 		t.Run("valid/fresh_relay_replays_as_live", func(t *testing.T) {
 			t.Parallel()
 			backend := &instantExitBackend{}

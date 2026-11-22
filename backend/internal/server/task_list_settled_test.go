@@ -336,7 +336,7 @@ func TestTaskListToolFocus(t *testing.T) {
 	insertTestTask(s, second, mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
 	taskSvc := testTaskHandlers(s).taskSvc
 	// One tool call completes before its tab opens a scoped stream.
-	taskSvc.focusTask(withMCPClientSession(t.Context(), "tab-a"), first)
+	taskSvc.focusTask(withMCPClientSession(localOperatorContext(t.Context()), "tab-a"), first)
 	a := connectTaskListStream(t, s, "tab-a")
 	b := connectTaskListStream(t, s, "tab-b")
 	inactive := connectTaskListStream(t, s, "")
@@ -360,7 +360,7 @@ func TestTaskListToolFocus(t *testing.T) {
 	}{{a, "tab-a", second}, {b, "tab-b", first}, {a, "tab-a", first}} {
 		body := mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, tab.id))
 		body = strings.Replace(body, `"_meta":{`, fmt.Sprintf(`"_meta":{"openai/session":%q,`, tab.conversation), 1)
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		req.Header.Set("Mcp-Name", "task_get_detail")

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/internal/testlog"
 
@@ -31,11 +32,11 @@ import (
 	"github.com/invopop/jsonschema"
 	"github.com/maruel/ksid"
 
-	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/metrics"
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
+
+	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
+	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 )
 
 func TestMCPRegistry(t *testing.T) {
@@ -65,17 +66,17 @@ func TestMCPRegistry(t *testing.T) {
 			name string
 			run  func() error
 		}{
-			{"instructions", func() error { _, err := registry.Instructions(t.Context(), &meta); return err }},
+			{"instructions", func() error { _, err := registry.Instructions(localOperatorContext(t.Context()), &meta); return err }},
 			{"tools", func() error {
-				_, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: meta})
+				_, err := registry.CallTool(localOperatorContext(t.Context()), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: meta})
 				return err
 			}},
 			{"resources", func() error {
-				_, err := registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{URI: "caic://catalog", Meta: meta})
+				_, err := registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "caic://catalog", Meta: meta})
 				return err
 			}},
 			{"subscriptions", func() error {
-				_, err := registry.SubscribeResourceUpdates(t.Context(), &mcp.SubscriptionsListenParams{
+				_, err := registry.SubscribeResourceUpdates(localOperatorContext(t.Context()), &mcp.SubscriptionsListenParams{
 					Meta: meta, Notifications: mcp.SubscriptionFilter{ResourceSubscriptions: []string{"caic://catalog"}},
 				})
 				return err
@@ -101,7 +102,7 @@ func TestMCPRegistry(t *testing.T) {
 			return mcp.RequestMeta{Session: session}
 		}
 		focus := func(session string, id ksid.ID) {
-			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{
+			result, err := registry.CallTool(localOperatorContext(t.Context()), &mcp.ToolsCallParams{
 				Name: "task_get_detail", Arguments: fmt.Appendf(nil, `{"task":%q}`, id), Meta: meta(session),
 			})
 			if err != nil || result.IsError {
@@ -110,13 +111,13 @@ func TestMCPRegistry(t *testing.T) {
 		}
 		focus("tab-a", first.ID)
 		focus("tab-b", second.ID)
-		if _, err := registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{URI: "gomode://notifications"}); err != nil {
+		if _, err := registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "gomode://notifications"}); err != nil {
 			t.Fatal(err)
 		}
 		taskruntest.SetState(first, task.StateWaiting)
 		check := func(session string, want ksid.ID) {
 			requestMeta := meta(session)
-			instructions, err := registry.Instructions(t.Context(), &requestMeta)
+			instructions, err := registry.Instructions(localOperatorContext(t.Context()), &requestMeta)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,7 +126,7 @@ func TestMCPRegistry(t *testing.T) {
 					t.Fatalf("%q inherited active instructions: %s", session, instructions)
 				}
 			} else {
-				number := taskNumberForID(testTaskHandlers(s).taskSvc.taskListSnapshot(t.Context()), want.String())
+				number := taskNumberForID(testTaskHandlers(s).taskSvc.taskListSnapshot(localOperatorContext(t.Context())), want.String())
 				if !strings.Contains(instructions, fmt.Sprintf("[Active task: #%d (%s)]", number, want)) {
 					t.Fatalf("%q instructions omit focused task %s", session, want)
 				}
@@ -134,7 +135,7 @@ func TestMCPRegistry(t *testing.T) {
 			if want != 0 {
 				wantID = want.String()
 			}
-			items, err := registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{URI: "caic://conversation/context", Meta: requestMeta})
+			items, err := registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "caic://conversation/context", Meta: requestMeta})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +146,7 @@ func TestMCPRegistry(t *testing.T) {
 			if (wantID == "" && output.CurrentTask != nil) || (wantID != "" && (output.CurrentTask == nil || output.CurrentTask.ID != wantID)) {
 				t.Fatalf("%q generic context focus=%+v, want %q", session, output.CurrentTask, wantID)
 			}
-			alerts, err := registry.ReadResource(t.Context(), &mcp.ResourcesReadParams{URI: "gomode://notifications", Meta: requestMeta})
+			alerts, err := registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "gomode://notifications", Meta: requestMeta})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -156,7 +157,7 @@ func TestMCPRegistry(t *testing.T) {
 			if len(notifications) != 1 || notifications[0].ActiveTaskID != wantID {
 				t.Fatalf("%q alert focus=%+v, want %q", session, notifications, wantID)
 			}
-			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: requestMeta})
+			result, err := registry.CallTool(localOperatorContext(t.Context()), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: requestMeta})
 			if err != nil || result.IsError {
 				t.Fatalf("tasks_list: result=%+v, err=%v", result, err)
 			}
@@ -183,13 +184,13 @@ func TestMCPRegistry(t *testing.T) {
 		id := ksid.NewID()
 		insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "active instruction task"}, harness.Claude))
 		svc := testTaskHandlers(s).taskSvc
-		svc.focusTask(t.Context(), id)
+		svc.focusTask(localOperatorContext(t.Context()), id)
 		registry := &mcpRegistry{
 			mcpTools:     &mcpTools{taskSvc: svc},
 			mcpResources: &mcpResources{taskSvc: svc},
 			prefs:        s.prefs,
 		}
-		instructions, err := registry.Instructions(t.Context(), &mcp.RequestMeta{})
+		instructions, err := registry.Instructions(localOperatorContext(t.Context()), &mcp.RequestMeta{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,7 +203,7 @@ func TestMCPRegistry(t *testing.T) {
 		s := newTestRouter(t, nil)
 		registry := s.TaskMCPScoper.ForTask(ksid.NewID())
 		for _, name := range []string{"task_send_message", "task_answer_question"} {
-			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: name, Arguments: jsontext.Value(`{"task_number":1,"message":"input","answer":"input"}`)})
+			result, err := registry.CallTool(localOperatorContext(t.Context()), &mcp.ToolsCallParams{Name: name, Arguments: jsontext.Value(`{"task_number":1,"message":"input","answer":"input"}`)})
 			if err != nil || !result.IsError || result.Meta[mcp.ToolErrorCodeMetaKey] != string(api.CodeUnauthorized) {
 				t.Fatalf("task capability permitted %s: result=%+v, err=%v", name, result, err)
 			}
@@ -215,9 +216,9 @@ func TestMCPRegistry(t *testing.T) {
 			target := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "target"}, harness.Claude)
 			taskruntest.SetState(target, task.StateAsking)
 			insertTestTask(s, target.ID, target)
-			session, gate := newGatedInputSession(t, target, claudecode.New().NewWire, nil)
-			executor := agent.NewMCPExecutor(t.Context())
-			ctx, cancel := context.WithCancel(t.Context())
+			session, gate := newGatedInputSession(t, target, claudecode.New().NewWire, auth.NewLocalStore())
+			executor := agent.NewMCPExecutor(localOperatorContext(t.Context()))
+			ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 			stdin, input := io.Pipe()
 			stdout, output := io.Pipe()
 			// These local tools deliberately outlive request cancellation. The
@@ -294,11 +295,11 @@ func TestMCPRegistry(t *testing.T) {
 		entry := s.taskMgr.NewEntry(tk, nil)
 		entry.LogPath.Set(path)
 		s.taskMgr.Insert(tk.ID, entry)
-		ctx, cancel := context.WithCancel(t.Context())
-		executor := agent.NewMCPExecutor(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
+		executor := agent.NewMCPExecutor(localOperatorContext(t.Context()))
 		stdout, output := io.Pipe()
 		backend := &mcpSourceBackend{FakeBackend: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire}, stdout: stdout, registry: executor.Wrap(s.mcpHandlers.protocol.Registry)}
-		r := &taskrun.AgentRuntime{Backends: agent.Backends{harness.Claude: backend}, LogStore: s.logStore,
+		r := &taskrun.AgentRuntime{OwnerPolicy: s.authStore, Backends: agent.Backends{harness.Claude: backend}, LogStore: s.logStore,
 			LogPath: &entry.LogPath, Runtimes: s.serverHandlers.runtimes, Log: testlog.New(t), NotifyTaskChange: s.taskMgr.NotifyTaskChange}
 		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "self-stop"), runtime.ConnectionTarget{SSHHost: "self-stop"}, "", 0)
 		h, err := r.StartSession(ctx, tk, agent.Prompt{})
@@ -400,14 +401,15 @@ func TestMCPRegistry(t *testing.T) {
 		})
 		t.Run("error_extra_task_properties", func(t *testing.T) {
 			t.Parallel()
-			registry := &mcpTools{metrics: metrics.NewStore(metrics.Resource{ServiceName: "caic"})}
-			scopedRegistry := (&mcpRegistry{mcpTools: registry}).ForTask(ksid.NewID())
-			result, err := scopedRegistry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: jsontext.Value(`{"prompt":"child","repos":["repo"]}`)})
+			s := newTestRouter(t, nil)
+			delegating := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "delegating"}, harness.Claude)
+			insertTestTask(s, delegating.ID, delegating)
+			result, err := s.TaskMCPScoper.ForTask(delegating.ID).CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: jsontext.Value(`{"prompt":"child","repos":["repo"]}`)})
 			if err != nil {
 				t.Fatalf("CallTool() error: %v", err)
 			}
-			if !result.IsError {
-				t.Fatal("task-scoped create with repos succeeded, want rejection")
+			if !result.IsError || len(testEntries(s)) != 1 {
+				t.Fatalf("task-scoped create with repos = %+v, want rejection without a child", result)
 			}
 		})
 	})

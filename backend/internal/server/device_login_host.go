@@ -22,7 +22,7 @@ type deviceLoginHost struct {
 }
 
 func (h *deviceLoginHost) Enabled() bool {
-	return h.auth.store != nil && (h.auth.githubOAuth != nil || h.auth.gitlabOAuth != nil || h.auth.googleOAuth != nil)
+	return !h.auth.store.Local() && (h.auth.githubOAuth != nil || h.auth.gitlabOAuth != nil || h.auth.googleOAuth != nil)
 }
 
 func (h *deviceLoginHost) ClientIP(r *http.Request) netip.Addr {
@@ -35,7 +35,7 @@ func (h *deviceLoginHost) VerificationURL(r *http.Request) string {
 }
 
 func (h *deviceLoginHost) Identify(r *http.Request) (string, error) {
-	u, ok := auth.UserFromContext(r.Context())
+	u, ok := h.auth.loginUser(r)
 	sid := auth.SessionIDFromContext(r.Context())
 	if !ok || sid == "" {
 		return "", errors.New("sign in required")

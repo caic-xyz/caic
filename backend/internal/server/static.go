@@ -22,7 +22,6 @@ import (
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/caic-xyz/caic/backend/internal/auth"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
@@ -122,10 +121,10 @@ func rootAssetNames(dist fs.FS) ([]string, error) {
 type spaHandler struct {
 	dist fs.FS
 
-	// authProviders is the configured OAuth provider list, fixed at startup. It
-	// is the only auth-config input to the bootstrap; the user varies per
-	// request and comes from the request context.
+	// authProviders is the configured OAuth provider list, fixed at startup.
 	authProviders []string
+	// login resolves the signed-in user of each request.
+	login *authHandlers
 
 	// cache holds the decompressed index document.
 	cache sync.Map
@@ -142,24 +141,15 @@ func (s *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // bootstrapSnippet builds the <script> element that seeds
-// window.__CAIC_BOOTSTRAP__ for the current request. The user, if any, is read
-// from the request context populated by the auth middleware. EscapeForHTML
-// escapes <, > and & so the payload cannot terminate the script element early.
+// window.__CAIC_BOOTSTRAP__ for the current request. The signed-in user, if
+// any, matches GET /auth/me. EscapeForHTML escapes <, > and & so the payload
+// cannot terminate the script element early.
 func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
 	data := v1.AuthBootstrapResp{AuthProviders: s.authProviders}
 	if data.AuthProviders == nil {
 		data.AuthProviders = []string{}
 	}
-	if u, ok := auth.UserFromContext(r.Context()); ok {
-		data.User = &v1.UserResp{
-			Role:      v1.Role(requestPrincipalFromContext(r.Context()).role()),
-			ID:        u.ID,
-			SessionID: auth.SessionIDFromContext(r.Context()),
-			Provider:  string(u.Provider),
-			Username:  u.Username,
-			AvatarURL: u.AvatarURL,
-		}
-	}
+	data.User = s.login.userResp(r)
 	payload, err := json.Marshal(data, jsontext.EscapeForHTML(true))
 	if err != nil {
 		return nil

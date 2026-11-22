@@ -465,25 +465,34 @@ func mcpRequestJSON(method, paramsFields string) string {
 
 func TestMCPEndpointTaskAccessContract(t *testing.T) {
 	t.Parallel()
-	s := newTestRouter(t, nil)
-	owner := &auth.User{ID: "owner"}
-	ownedID := ksid.NewID()
-	owned := mustNewTask(t, ownedID, agent.Prompt{Text: "owned task"}, harness.Claude)
-	owned.OwnerID = owner.ID
-	insertTestTask(s, ownedID, owned)
-	delegatingID := ksid.NewID()
-	delegating := mustNewTask(t, delegatingID, agent.Prompt{Text: "delegating task"}, harness.Claude)
-	insertTestTask(s, delegatingID, delegating)
-	childID := ksid.NewID()
-	child := mustNewTask(t, childID, agent.Prompt{Text: "child task"}, harness.Claude)
-	child.ParentTaskID = delegatingID
-	insertTestTask(s, childID, child)
-	foreignID := ksid.NewID()
-	foreign := mustNewTask(t, foreignID, agent.Prompt{Text: "foreign task"}, harness.Claude)
-	foreign.OwnerID = "other"
-	insertTestTask(s, foreignID, foreign)
+	type fixture struct {
+		s                                         *testRouter
+		ownedID, delegatingID, childID, foreignID ksid.ID
+	}
+	newFixture := func(s *testRouter, ownerID string) fixture {
+		f := fixture{s: s, ownedID: ksid.NewID(), delegatingID: ksid.NewID(), childID: ksid.NewID(), foreignID: ksid.NewID()}
+		owned := mustNewTask(t, f.ownedID, agent.Prompt{Text: "owned task"}, harness.Claude)
+		owned.OwnerID = ownerID
+		insertTestTask(s, f.ownedID, owned)
+		delegating := mustNewTask(t, f.delegatingID, agent.Prompt{Text: "delegating task"}, harness.Claude)
+		insertTestTask(s, f.delegatingID, delegating)
+		child := mustNewTask(t, f.childID, agent.Prompt{Text: "child task"}, harness.Claude)
+		child.ParentTaskID = f.delegatingID
+		insertTestTask(s, f.childID, child)
+		foreign := mustNewTask(t, f.foreignID, agent.Prompt{Text: "foreign task"}, harness.Claude)
+		foreign.OwnerID = "usr_other"
+		insertTestTask(s, f.foreignID, foreign)
+		return f
+	}
+	store := openTestAuthStore(t)
+	owner, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "owner"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticated := newFixture(newTestOAuthRouter(t, store), owner.ID)
+	local := newFixture(newTestRouter(t, nil), "")
 
-	post := func(t *testing.T, ctx context.Context, method, name, params string) string {
+	post := func(t *testing.T, s *testRouter, ctx context.Context, method, name, params string) string {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON(method, params)))
@@ -499,9 +508,9 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 		}
 		return w.Body.String()
 	}
-
 	for _, tc := range []struct {
 		name        string
+		s           *testRouter
 		ctx         context.Context
 		visibleID   ksid.ID
 		hiddenID    ksid.ID
@@ -509,16 +518,27 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 	}{
 		{
 			name:        "user",
-			ctx:         newMCPPrincipalContext(auth.NewContext(t.Context(), owner), &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeTasksRead}}),
-			visibleID:   ownedID,
-			hiddenID:    foreignID,
+			s:           authenticated.s,
+			ctx:         newMCPPrincipalContext(auth.NewContext(t.Context(), &owner), &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeTasksRead}}),
+			visibleID:   authenticated.ownedID,
+			hiddenID:    authenticated.foreignID,
 			createShown: false,
 		},
 		{
-			name:        "task principal",
-			ctx:         newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: delegatingID, Remote: true}),
-			visibleID:   childID,
-			hiddenID:    foreignID,
+			// A task principal never inherits its human context's task access.
+			name:        "task principal over account",
+			s:           authenticated.s,
+			ctx:         newMCPPrincipalContext(auth.NewContext(t.Context(), &owner), &mcpPrincipal{TaskID: authenticated.delegatingID, Remote: true}),
+			visibleID:   authenticated.childID,
+			hiddenID:    authenticated.ownedID,
+			createShown: true,
+		},
+		{
+			name:        "task principal over local operator",
+			s:           local.s,
+			ctx:         newMCPPrincipalContext(localOperatorContext(t.Context()), &mcpPrincipal{TaskID: local.delegatingID, Remote: true}),
+			visibleID:   local.childID,
+			hiddenID:    local.ownedID,
 			createShown: true,
 		},
 	} {
@@ -527,7 +547,7 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 			visibleURI := "caic://tasks/" + tc.visibleID.String()
 			hiddenURI := "caic://tasks/" + tc.hiddenID.String()
 
-			tools := post(t, tc.ctx, "tools/list", "", "{}")
+			tools := post(t, tc.s, tc.ctx, "tools/list", "", "{}")
 			if !strings.Contains(tools, `"name":"tasks_list"`) {
 				t.Fatalf("tools/list does not advertise tasks_list: %s", tools)
 			}
@@ -535,7 +555,7 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 				t.Fatalf("tools/list task_create visibility = %t, want %t: %s", got, tc.createShown, tools)
 			}
 
-			resources := post(t, tc.ctx, "resources/list", "", "{}")
+			resources := post(t, tc.s, tc.ctx, "resources/list", "", "{}")
 			if !strings.Contains(resources, visibleURI) {
 				t.Fatalf("resources/list does not contain visible task resource %s: %s", visibleURI, resources)
 			}
@@ -543,11 +563,11 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 				t.Fatalf("resources/list contains hidden task resource %s: %s", hiddenURI, resources)
 			}
 
-			read := post(t, tc.ctx, "resources/read", visibleURI, `"uri":"`+visibleURI+`"`)
+			read := post(t, tc.s, tc.ctx, "resources/read", visibleURI, `"uri":"`+visibleURI+`"`)
 			if !strings.Contains(read, tc.visibleID.String()) {
 				t.Fatalf("resources/read does not contain visible task %s: %s", tc.visibleID, read)
 			}
-			hiddenRead := post(t, tc.ctx, "resources/read", hiddenURI, `"uri":"`+hiddenURI+`"`)
+			hiddenRead := post(t, tc.s, tc.ctx, "resources/read", hiddenURI, `"uri":"`+hiddenURI+`"`)
 			var hiddenReadResp mcp.JSONRPCResponse
 			if err := json.Unmarshal([]byte(hiddenRead), &hiddenReadResp); err != nil {
 				t.Fatalf("decode hidden resources/read response: %v", err)
@@ -556,7 +576,7 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 				t.Fatalf("resources/read of hidden task succeeded: %s", hiddenRead)
 			}
 
-			list := post(t, tc.ctx, "tools/call", "tasks_list", `"name":"tasks_list","arguments":{}`)
+			list := post(t, tc.s, tc.ctx, "tools/call", "tasks_list", `"name":"tasks_list","arguments":{}`)
 			if !strings.Contains(list, tc.visibleID.String()) {
 				t.Fatalf("tasks_list does not contain visible task %s: %s", tc.visibleID, list)
 			}
@@ -564,11 +584,11 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 				t.Fatalf("tasks_list contains hidden task %s: %s", tc.hiddenID, list)
 			}
 
-			subscription := post(t, tc.ctx, "subscriptions/listen", "", `"notifications":{"resourceSubscriptions":["`+visibleURI+`"]}`)
+			subscription := post(t, tc.s, tc.ctx, "subscriptions/listen", "", `"notifications":{"resourceSubscriptions":["`+visibleURI+`"]}`)
 			if !strings.Contains(subscription, tc.visibleID.String()) {
 				t.Fatalf("subscription initial state does not contain visible task %s: %s", tc.visibleID, subscription)
 			}
-			hiddenSubscription := post(t, tc.ctx, "subscriptions/listen", "", `"notifications":{"resourceSubscriptions":["`+hiddenURI+`"]}`)
+			hiddenSubscription := post(t, tc.s, tc.ctx, "subscriptions/listen", "", `"notifications":{"resourceSubscriptions":["`+hiddenURI+`"]}`)
 			var hiddenSubscriptionResp mcp.JSONRPCResponse
 			if err := json.Unmarshal([]byte(hiddenSubscription), &hiddenSubscriptionResp); err != nil {
 				t.Fatalf("decode hidden subscription response: %v", err)
@@ -584,7 +604,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Parallel()
 
 	postMCP := func(t *testing.T, h *mcpHandlers, method, name, body string) (*httptest.ResponseRecorder, mcp.JSONRPCResponse) {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", method)
 		if name != "" {
@@ -925,7 +945,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("subscriptionsListenAcknowledges", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourcesListChanged":true,"resourceSubscriptions":["caic://catalog"]}`)
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1003,7 +1023,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("subscriptionsListenAcceptsGoModeNotifications", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["gomode://notifications"]}`)
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1047,11 +1067,16 @@ func TestMCPHandlers(t *testing.T) {
 	// is written to the stream, initial state included.
 	t.Run("subscriptionsListenRejectsMissingScope", func(t *testing.T) {
 		t.Parallel()
-		s := newTestRouter(t, nil)
+		store := openTestAuthStore(t)
+		user, err := store.UpsertUser(&auth.User{Provider: auth.ProviderGitHub, ProviderID: "1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newTestOAuthRouter(t, store)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		ctx = newMCPPrincipalContext(ctx, &mcpPrincipal{Scopes: []string{mcpScopeRead}, Remote: true})
-		ctx = auth.NewContext(ctx, &auth.User{ID: "user-1"})
+		ctx = auth.NewContext(ctx, &user)
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1093,7 +1118,7 @@ func TestMCPHandlers(t *testing.T) {
 			insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "subscription initial state item"}, harness.Claude))
 			seeded = append(seeded, id.String())
 		}
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1372,7 +1397,7 @@ func TestMCPHandlers(t *testing.T) {
 		if !ok {
 			t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
 		}
-		ctx, cancel := context.WithCancel(t.Context())
+		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		changes, err := registry.SubscribeResourceUpdates(ctx, &mcp.SubscriptionsListenParams{Notifications: mcp.SubscriptionFilter{ResourceSubscriptions: []string{"caic://catalog"}}})
 		if err != nil {
 			t.Fatal(err)
@@ -1504,7 +1529,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("headerMismatch", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		w := httptest.NewRecorder()
@@ -1538,7 +1563,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		body := mcpRequestJSON("tools/call", `"name":"task_get_detail","arguments":{"task":"`+ksid.NewID().String()+`"}`)
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		req.Header.Set("Mcp-Name", "task_get_detail")
@@ -1568,7 +1593,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		body := strings.ReplaceAll(mcpRequestJSON("tools/list", `{}`), mcp.ProtocolVersion, "2099-01-01")
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", "2099-01-01")
 		req.Header.Set("Mcp-Method", "tools/list")
 		w := httptest.NewRecorder()

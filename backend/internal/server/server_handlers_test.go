@@ -59,13 +59,17 @@ func TestServerHandlers(t *testing.T) {
 		h := &serverHandlers{tailscale: newTestTailscale(t), authStore: store}
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
-			for name, ctx := range map[string]context.Context{
-				"local operator": auth.NewLocalContext(t.Context()),
-				"administrator":  auth.NewContext(t.Context(), &admin),
+			local := &serverHandlers{tailscale: newTestTailscale(t), authStore: auth.NewLocalStore()}
+			for name, tc := range map[string]struct {
+				h   *serverHandlers
+				ctx context.Context
+			}{
+				"local operator": {local, localOperatorContext(t.Context())},
+				"administrator":  {h, auth.NewContext(t.Context(), &admin)},
 			} {
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
-					got, err := h.getTailscaleKey(ctx, &api.EmptyReq{})
+					got, err := tc.h.getTailscaleKey(tc.ctx, &api.EmptyReq{})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -102,7 +106,7 @@ func TestServerHandlers(t *testing.T) {
 			}
 			t.Run("malformed token", func(t *testing.T) {
 				t.Parallel()
-				ctx := auth.NewLocalContext(t.Context())
+				ctx := auth.NewContext(t.Context(), &admin)
 				var apiErr *api.Error
 				if _, err := h.setTailscaleKey(ctx, &v1.SetTailscaleKeyReq{APIKey: "tskey-auth-k-s"}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest { //nolint:gosec // G101: fake token
 					t.Fatalf("setTailscaleKey() error = %v, want bad request", err)

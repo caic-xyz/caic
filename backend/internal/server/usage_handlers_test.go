@@ -94,7 +94,7 @@ func TestLocalUsage(t *testing.T) {
 							entry.Finish(result)
 						}
 						w := httptest.NewRecorder()
-						s.buildAPIHandler().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
+						s.buildAPIHandler().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
 						var dto v1.Task
 						if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil {
 							t.Fatal(err)
@@ -153,7 +153,7 @@ func TestLocalUsage(t *testing.T) {
 						entry.Finish(&task.Result{State: task.StatePurged, CostKnown: known, CostComplete: known})
 					}
 					w := httptest.NewRecorder()
-					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/usage", nil))
+					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", nil))
 					var got v1.UsageResp
 					if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 						t.Fatal(err)
@@ -419,7 +419,7 @@ func TestUsageHandlers(t *testing.T) {
 
 		h := s.buildAPIHandler()
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/usage/dashboard", nil))
+		h.ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage/dashboard", nil))
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}

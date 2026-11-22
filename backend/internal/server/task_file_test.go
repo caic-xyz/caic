@@ -54,7 +54,7 @@ func TestTaskFile(t *testing.T) {
 		s, _, id := newTaskDiffTestRouter(t)
 		testTaskHandlers(s).taskSvc.runtimes = newTestRuntime(t, &failingFileRuntime{})
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := context.WithValue(r.Context(), httpLoggerKey{}, testTaskHandlers(s).log)
+			ctx := context.WithValue(localOperatorContext(r.Context()), httpLoggerKey{}, testTaskHandlers(s).log)
 			testTaskHandlers(s).routes().ServeHTTP(w, r.WithContext(ctx))
 		}))
 		t.Cleanup(server.Close)
