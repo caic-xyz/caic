@@ -1,4 +1,4 @@
-// TurnTimeline draws one turn's model, tool, subagent, and background spans as lanes on one axis, linked to the transcript; a running turn's lanes grow in place.
+// TurnTimeline draws one turn's model, tool, question, subagent, and background spans as lanes on one axis, linked to the transcript; a running turn's lanes grow in place.
 
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
@@ -47,6 +47,10 @@ interface TimelineSpan {
   name: string;
   timing: string;
   linkKeys: readonly string[];
+  // busy marks a question's stretches where other work ran, as shares of the
+  // span; idleMs is the rest, when the turn only waited for the answer.
+  busy: readonly { from: number; length: number }[];
+  idleMs: number;
 }
 
 interface Lane {
@@ -169,28 +173,60 @@ function tickLabel(at: number, step: number): string {
   return `${(at / 1_000).toFixed(step < 100 ? 2 : 1)}s`;
 }
 
+// busyIntervals merges the time tool calls, subagents, and background commands
+// run, clipped to the axis. While they run, an open question is not the only
+// thing the turn waits on, as the server counts a turn's wait for answers.
+function busyIntervals(spans: readonly HistoryTurnSpan[], duration: number): [number, number][] {
+  const intervals = spans
+    .filter((span) => span.kind !== "model" && span.kind !== "ask")
+    .map((span): [number, number] => [span.startMs, Math.min(span.endMs ?? duration, duration)])
+    .filter(([start, end]) => end > start)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [start, end] of intervals) {
+    const last = merged.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
 function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running: boolean): Lane[] {
+  const busy = busyIntervals(timeline.spans ?? [], duration);
   const byLane = new Map<LaneID, TimelineSpan[]>();
   for (const span of timeline.spans ?? []) {
     const lane = laneOf(span);
-    const end = Math.min(span.endMs ?? duration, duration);
+    const end = Math.max(Math.min(span.endMs ?? duration, duration), span.startMs);
+    const length = end - span.startMs;
+    const overlaps =
+      lane === "ask" && length > 0
+        ? busy
+            .map(([from, to]): [number, number] => [Math.max(from, span.startMs), Math.min(to, end)])
+            .filter(([from, to]) => to > from)
+        : [];
+    const busyMs = overlaps.reduce((sum, [from, to]) => sum + to - from, 0);
     const item: TimelineSpan = {
       key: spanKey(span),
       span: { ...span },
       lane,
-      end: Math.max(end, span.startMs),
+      end,
       beyond: span.endMs === undefined || span.endMs > duration,
       name: spanName(span),
-      timing: `${span.startMs > 0 ? `at ${formatExactSeconds(span.startMs)}` : "from the turn start"}, ${endText(span, duration, running)}`,
+      timing: `${span.startMs > 0 ? `at ${formatExactSeconds(span.startMs)}` : "from the turn start"}, ${endText(span, duration, running)}${busyMs > 0 ? `, other work ran ${formatExactSeconds(busyMs)} of it` : ""}`,
       linkKeys: linkKeys(span),
+      busy: overlaps.map(([from, to]) => ({ from: (from - span.startMs) / length, length: (to - from) / length })),
+      idleMs: length - busyMs,
     };
     const list = byLane.get(lane);
     if (list) list.push(item);
     else byLane.set(lane, [item]);
   }
   // Root tool calls and questions cover the turn time the model does not;
-  // questions take theirs out of the tool lane's share.
-  const askMs = (byLane.get("ask") ?? []).reduce((sum, item) => sum + item.end - item.span.startMs, 0);
+  // questions take theirs out of the tool lane's share. The question lane
+  // reports only the time the turn waited on nothing else.
+  const asks = byLane.get("ask") ?? [];
+  const askMs = asks.reduce((sum, item) => sum + item.end - item.span.startMs, 0);
+  const idleMs = asks.reduce((sum, item) => sum + item.idleMs, 0);
   const lanes: Lane[] = [];
   for (const lane of laneOrder) {
     const spans = byLane.get(lane) ?? [];
@@ -203,7 +239,7 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
         : lane === "tools"
           ? `${count} ${count === 1 ? "call" : "calls"} · ${formatTotalDuration(Math.max(0, duration - timeline.modelMs - askMs))}`
           : lane === "ask"
-            ? `${count} ${count === 1 ? "question" : "questions"} · ${formatTotalDuration(askMs)}`
+            ? `${count} ${count === 1 ? "question" : "questions"} · ${formatTotalDuration(idleMs)}`
             : lane === "childTools"
               ? `${count} ${count === 1 ? "call" : "calls"}`
               : String(count);
@@ -397,6 +433,15 @@ export default function TurnTimeline(props: {
                             onFocus={() => setActive(item.key)}
                             onClick={() => activate(item)}
                           >
+                            <For each={item.busy}>
+                              {(part) => (
+                                <span
+                                  class={styles.busy}
+                                  style={{ "--from": part.from, "--length": part.length }}
+                                  data-testid="turn-timeline-busy"
+                                />
+                              )}
+                            </For>
                             <Show when={item.beyond}>
                               <span class={styles.arrow} data-testid="turn-timeline-beyond" />
                             </Show>

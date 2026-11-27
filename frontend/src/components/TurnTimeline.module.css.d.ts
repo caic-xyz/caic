@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "arrow": string;
   readonly "axis": string;
+  readonly "busy": string;
   readonly "caption": string;
   readonly "end": string;
   readonly "endCell": string;

@@ -155,6 +155,36 @@ describe("TurnTimeline", () => {
     expect(span(/^Awaiting you: Question, at 5\.000 s, lasts 30\.000 s$/)).toBeInTheDocument();
   });
 
+  it("hatches a question's stretches where other work ran and counts only the rest", () => {
+    renderTimeline(
+      true,
+      {
+        ...timeline,
+        modelMs: 20_000,
+        spans: [
+          { kind: "subagent", startMs: 0, endMs: 20_000, label: "explore", status: "completed", activityID: "a1" },
+          { kind: "model", startMs: 0, endMs: 5_000 },
+          { kind: "ask", startMs: 5_000, endMs: 35_000, status: "completed", toolUseID: "ask" },
+          { kind: "background", startMs: 25_000, endMs: 30_000, label: "make", status: "completed", commandID: "c" },
+          { kind: "model", startMs: 35_000, endMs: 60_000 },
+        ],
+        omitted: [],
+      },
+      null,
+    );
+
+    const lane = screen.getAllByTestId("turn-timeline-lane").find((item) => item.dataset.lane === "ask");
+    expect(lane?.firstElementChild).toHaveTextContent("Awaiting you 1 question · 0:10");
+    const question = span(/^Awaiting you: Question, at 5\.000 s, lasts 30\.000 s, other work ran 20\.000 s of it$/);
+    const marks = within(question).getAllByTestId("turn-timeline-busy");
+    expect(
+      marks.map((mark) => [mark.style.getPropertyValue("--from"), mark.style.getPropertyValue("--length")]),
+    ).toEqual([
+      ["0", "0.5"],
+      ["0.6666666666666666", "0.16666666666666666"],
+    ]);
+  });
+
   it("marks a running turn's latest model time provisional and grows in place", async () => {
     const user = userEvent.setup();
     const running: HistoryTurnTimeline = {
