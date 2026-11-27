@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/app"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
@@ -38,7 +39,7 @@ func fakeAgentBackends() agent.Backends {
 	agy.QuotaProviderID = agent.QuotaProviderAntigravity
 	agy.Images = false
 	agy.Compact = false
-	backends := agent.Backends{
+	fakes := agent.Backends{
 		harness.Antigravity: &fakeModelBackend{FakeBackend: agy},
 		harness.Claude:      claude,
 	}
@@ -48,24 +49,24 @@ func fakeAgentBackends() agent.Backends {
 	pi := smoketest.NewFakeBackend()
 	pi.HarnessID = harness.Pi
 	pi.QuotaProviderID = ""
-	backends[harness.Codex] = &fakeModelBackend{FakeBackend: codex}
-	backends[harness.Pi] = &fakeModelBackend{FakeBackend: pi}
+	fakes[harness.Codex] = &fakeModelBackend{FakeBackend: codex}
+	fakes[harness.Pi] = &fakeModelBackend{FakeBackend: pi}
 	opencode := smoketest.NewFakeBackend()
 	opencode.HarnessID = harness.OpenCode
 	opencode.QuotaProviderID = ""
-	backends[harness.OpenCode] = &fakeModelBackend{FakeBackend: opencode}
+	fakes[harness.OpenCode] = &fakeModelBackend{FakeBackend: opencode}
 	dsh := smoketest.NewFakeBackend()
 	dsh.HarnessID = harness.Dsh
 	dsh.QuotaProviderID = ""
 	dsh.Images = false
 	dsh.Compact = false
-	backends[harness.Dsh] = &fakeModelBackend{FakeBackend: dsh}
+	fakes[harness.Dsh] = &fakeModelBackend{FakeBackend: dsh}
 	if os.Getenv(visualFixturesEnv) == "1" {
-		for h, b := range backends {
+		for h, b := range fakes {
 			b.SetModelInventory(smoketest.VisualModelInventory(h))
 		}
 	}
-	return backends
+	return fakes
 }
 
 // fakeModelBackend keeps discovery on the normal temporary-runtime/cache path
@@ -86,6 +87,20 @@ func (b *fakeModelBackend) FetchModelInventory(ctx context.Context, _ runtime.Co
 		{ID: "fake-model", ContextWindow: 200_000, EffortOptions: []string{"low", "medium", "high"}},
 		{ID: "fake-model-fast", ContextWindow: 128_000},
 	}}, nil
+}
+
+// useHarnessParsers makes each fake backend parse task logs as the real
+// harness does, so a recorded session replays as it ran.
+func useHarnessParsers(fakes agent.Backends) {
+	harnesses := backends.Default("", nil)
+	for h, b := range fakes {
+		switch b := b.(type) {
+		case *smoketest.FakeBackend:
+			b.Parser = harnesses[h]
+		case *fakeModelBackend:
+			b.Parser = harnesses[h]
+		}
+	}
 }
 
 // serveFake starts the HTTP server with fake container/agent ops and a temp
@@ -178,9 +193,10 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	fc.FixtureDir = os.Getenv("CAIC_E2E_FIXTURE_DIR")
 	cfg.Agent.Backends = fakeAgentBackends()
 
-	// If a trace file is specified, copy it to the tasks log directory so it
-	// gets loaded as a purged task on startup.
+	// If a trace file is specified, link it into the tasks log directory so it
+	// gets loaded as a purged task on startup, parsed as its harness parses it.
 	if traceFile != "" {
+		useHarnessParsers(cfg.Agent.Backends)
 		absTrace, err := filepath.Abs(traceFile)
 		if err != nil {
 			return fmt.Errorf("resolve trace path: %w", err)

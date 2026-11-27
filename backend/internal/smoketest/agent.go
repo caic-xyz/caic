@@ -24,6 +24,11 @@ var fakeScript []byte
 // through canned responses carried in canonical v3 task-log envelopes.
 type FakeBackend struct {
 	agent.Base
+
+	// Parser, when set, parses task logs with a real harness's wire format and
+	// metadata instead of the fixture's, to replay a recorded session. The fake
+	// agent's own output does not parse then.
+	Parser agent.Backend
 }
 
 // NewFakeBackend creates a Claude-compatible fake backend for smoke and e2e testing.
@@ -95,10 +100,18 @@ func (*FakeBackend) AttachRelay(context.Context, *agent.Options) (*agent.Session
 }
 
 // NewMetadataParser creates an independent fixture metadata projection.
-func (*FakeBackend) NewMetadataParser() agent.MessageParser { return &fixtureMetadataParser{} }
+func (b *FakeBackend) NewMetadataParser() agent.MessageParser {
+	if b.Parser != nil {
+		return b.Parser.NewMetadataParser()
+	}
+	return &fixtureMetadataParser{}
+}
 
 // NewWire implements agent.Backend.
-func (*FakeBackend) NewWire() agent.WireFormat {
+func (b *FakeBackend) NewWire() agent.WireFormat {
+	if b.Parser != nil {
+		return b.Parser.NewWire()
+	}
 	return &FakeBackend{}
 }
 

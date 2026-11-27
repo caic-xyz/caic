@@ -2,7 +2,8 @@
 """Run caic development server with a temporary config directory.
 
 Runs a fresh Go build or a caller-supplied binary with a temporary config.toml.
-Supports --fake for testing without real containers.
+Supports --fake for testing without real containers, and --trace to view a
+recorded task log in fake mode.
 
 If --http :0 is used, dynamically finds a free port and writes it to a file.
 """
@@ -42,8 +43,14 @@ def main():
         "--port-file",
         help="Write the actual port to this file (for dynamic ports)",
     )
+    parser.add_argument(
+        "--trace",
+        help="view this recorded task log, parsed by its harness; implies --fake",
+    )
     parser.add_argument("--binary", help="run this prebuilt caic executable instead of go run")
     args = parser.parse_args()
+    if args.trace:
+        args.fake = True
     binary = os.path.abspath(args.binary) if args.binary else None
     if binary and not os.access(binary, os.X_OK):
         parser.error(f"caic binary is not executable: {binary}")
@@ -70,6 +77,8 @@ def main():
             if args.fake:
                 cmd.extend(["-tags", "e2e"])
             cmd.extend(["./backend/cmd/caic", "-config-dir", tmp_dir])
+        if args.trace:
+            cmd.extend(["-trace", os.path.abspath(args.trace)])
 
         proc = subprocess.Popen(cmd, cwd=ROOT_DIR)
 

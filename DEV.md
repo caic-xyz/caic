@@ -48,6 +48,19 @@ restores the recorded baseline. After an abrupt exit or a failed restore, use th
 original quota from the server log with `docker update --cpus` or
 `podman update --cpus` on the affected container.
 
+## View a recorded task log
+
+The fake server shows a recorded task log as a terminal task, parsed by the
+harness that wrote it. It serves the last built bundle, so build first:
+
+```bash
+make build
+scripts/run-dev.py --trace ~/.cache/caic/tasks/<task>.jsonl
+```
+
+Open <http://localhost:2242> and select the task. Fake-agent tasks started in
+this server do not parse.
+
 ## Frontend design
 
 [The frontend design direction](frontend/docs/DESIGN.md) defines caic's brand,

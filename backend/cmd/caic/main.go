@@ -103,7 +103,7 @@ Flags:
 	cfgDirFlag := flag.String("config-dir", "", "config directory (default: ~/.config/caic)")
 	versionFlag := flag.Bool("version", false, "print version and exit")
 	printURLFlag := flag.Bool("print-url", false, "print the server URL and exit")
-	traceFlag := flag.String("trace", "", "preload a JSONL trace file as a terminal task (fake mode only)")
+	traceFlag := flag.String("trace", "", "preload a recorded task log as a terminal task, parsed by its harness (fake mode only)")
 	flag.Parse()
 	if *versionFlag {
 		fmt.Println(autoupdate.Version())
