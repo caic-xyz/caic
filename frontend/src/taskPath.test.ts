@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import { taskIdFromPath, taskPath, taskPathForTask } from "./taskPath";
+import { taskIdFromParam, taskIdFromPath, taskPath, taskPathForTask } from "./taskPath";
 
 describe("taskPath", () => {
   it("builds a task URL with ID and slug", () => {
@@ -37,5 +37,12 @@ describe("taskIdFromPath", () => {
   it("extracts IDs from slugless task subroutes", () => {
     expect(taskIdFromPath("/task/@abc123/info")).toBe("abc123");
     expect(taskIdFromPath("/task/@abc123/perf")).toBe("abc123");
+  });
+
+  it("rejects a task segment without its @, as the route does", () => {
+    expect(taskIdFromPath("/task/abc123/perf/turns/1")).toBeNull();
+    expect(taskIdFromParam("abc123")).toBeNull();
+    expect(taskIdFromPath("/task/@")).toBeNull();
+    expect(taskIdFromParam("@+slug")).toBeNull();
   });
 });

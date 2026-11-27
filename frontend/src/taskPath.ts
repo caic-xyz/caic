@@ -50,21 +50,25 @@ export function taskContextPath(task: string, section: string): string {
   return `${task}/perf/contexts/${section}`;
 }
 
-/** Extract the task ID from a task detail or subview pathname, or null. */
+/**
+ * Extract the task ID from a task detail or subview pathname, or null. It reads
+ * the task segment with the route's parser, so the selected task always matches
+ * the task the workspace shows.
+ */
 export function taskIdFromPath(pathname: string): string | null {
-  const prefix = "/task/@";
+  const prefix = "/task/";
   if (!pathname.startsWith(prefix)) return null;
-  const rest = pathname
-    .slice(prefix.length)
-    .replace(/\/(diff|info|perf(?:\/(?:turns|contexts)\/[^/]+)?|processes|view|vnc)$/, "");
-  const plus = rest.indexOf("+");
-  return plus === -1 ? rest : rest.slice(0, plus);
+  return taskIdFromParam(
+    pathname.slice(prefix.length).replace(/\/(diff|info|perf(?:\/(?:turns|contexts)\/[^/]+)?|processes|view|vnc)$/, ""),
+  );
 }
 
-/** Extract the task ID from a route's :taskId param value (@{id}+{slug}), or null. */
+/**
+ * Extract the task ID from a route's :taskId param value (@{id}+{slug}), or
+ * null. The @ marks the segment as a task ID, so a segment without it is not one.
+ */
 export function taskIdFromParam(param: string | undefined): string | null {
-  if (!param) return null;
-  const id = param.startsWith("@") ? param.slice(1) : param;
-  const plus = id.indexOf("+");
-  return plus === -1 ? id : id.slice(0, plus);
+  if (!param?.startsWith("@")) return null;
+  const plus = param.indexOf("+");
+  return param.slice(1, plus === -1 ? undefined : plus) || null;
 }
