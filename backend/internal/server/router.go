@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -140,6 +141,12 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	if d.Tailscale == nil {
 		return nil, errors.New("tailscale credential is required")
 	}
+	if d.HistorySpoolDir == "" {
+		return nil, errors.New("history spool directory is required")
+	}
+	if err := os.MkdirAll(d.HistorySpoolDir, 0o700); err != nil {
+		return nil, err
+	}
 	log = log.With("cmp", "server")
 	if d.VoiceGateway.Mode == VoiceGatewayModeExternal {
 		switch {
@@ -176,7 +183,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	}()
 	ctx = workers.ctx
 	svc := &taskService{
-		history:    newTaskHistory(ctx, log.With("scope", "task-history"), d.TaskMgr, workers), //nolint:contextcheck // router context derives from the caller and ends at shutdown
+		history:    newTaskHistory(ctx, log.With("scope", "task-history"), d.TaskMgr, d.HistorySpoolDir, workers), //nolint:contextcheck // router context derives from the caller and ends at shutdown
 		ctx:        ctx,
 		workers:    workers,
 		taskMgr:    d.TaskMgr,
@@ -698,9 +705,12 @@ type Dependencies struct {
 	CICache                    *forgecache.Cache
 	Runtimes                   *runtime.Router
 	TaskMgr                    *taskmgr.Manager
-	Provider                   genai.Provider
-	IPGeoChecker               *geoip.Checker
-	TrustedProxies             []netip.Prefix
+	// HistorySpoolDir holds task-history projections' temporary spools, which
+	// the operating system releases with the process.
+	HistorySpoolDir string
+	Provider        genai.Provider
+	IPGeoChecker    *geoip.Checker
+	TrustedProxies  []netip.Prefix
 
 	// App-owned automation services, routed to by HTTP handlers and webhooks.
 	Bot        *bot.Bot

@@ -400,6 +400,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		OAuthIssuer:                oauthIssuer,
 		OAuthRefreshTokenStorePath: filepath.Join(cfg.Dirs.ConfigDir, "oauth_refresh_tokens.json"),
 		AuditLogPath:               filepath.Join(cfg.Dirs.CacheDir, "oauth_audit.jsonl"),
+		HistorySpoolDir:            filepath.Join(cfg.Dirs.CacheDir, "history"),
 		GitHubOAuth:                githubOAuth,
 		GitLabOAuth:                gitlabOAuth,
 		GoogleOAuth:                googleOAuth,

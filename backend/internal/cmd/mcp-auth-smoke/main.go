@@ -217,19 +217,20 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 		return "", "", nil, err
 	}
 	router, err := server.New(ctx, slog.New(slog.NewTextHandler(os.Stderr, nil)), server.Dependencies{
-		Checkouts:     checkoutRegistry,
-		RepoStatus:    ci.NewRepoStatusStore(),
-		Runtimes:      runtimeRouter,
-		TaskMgr:       taskMgr,
-		Preferences:   prefs,
-		IPGeoChecker:  checker,
-		ForgeMgr:      forgemgr.New(slog.New(slog.NewTextHandler(os.Stderr, nil)), "", "", nil, forgemgr.NoOAuthTokenSource()),
-		Warnings:      server.NewWarningStore(taskMgr),
-		CacheSizes:    server.NewCacheSizeStore(slog.New(slog.NewTextHandler(os.Stderr, nil))),
-		Metrics:       metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:   usageRollup,
-		AuthStore:     store,
-		SessionSecret: secret,
+		Checkouts:       checkoutRegistry,
+		RepoStatus:      ci.NewRepoStatusStore(),
+		Runtimes:        runtimeRouter,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: filepath.Join(stateDir, "history"),
+		Preferences:     prefs,
+		IPGeoChecker:    checker,
+		ForgeMgr:        forgemgr.New(slog.New(slog.NewTextHandler(os.Stderr, nil)), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		Warnings:        server.NewWarningStore(taskMgr),
+		CacheSizes:      server.NewCacheSizeStore(slog.New(slog.NewTextHandler(os.Stderr, nil))),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     usageRollup,
+		AuthStore:       store,
+		SessionSecret:   secret,
 	})
 	if err != nil {
 		return "", "", nil, err

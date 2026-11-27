@@ -15,7 +15,6 @@ import (
 	"iter"
 	"math"
 	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -72,10 +71,11 @@ type Source struct {
 }
 
 // NewSource creates a lazy projection source. No task-history replay occurs
-// until Refresh. Projection is a pure function of the ordered physical log:
+// until Refresh. Its temporary spools live in spoolDir, apart from the task
+// log, whose directory may be read-only. Projection is a pure function of the ordered physical log:
 // native costs and usage are retained, while live pricing estimates and the
 // latest-visible-plan lookup belong to revalidated endpoints.
-func NewSource(ctx context.Context, path, taskID string, resolver taskhistory.ParserResolver) (*Source, error) {
+func NewSource(ctx context.Context, path, spoolDir, taskID string, resolver taskhistory.ParserResolver) (*Source, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -83,12 +83,12 @@ func NewSource(ctx context.Context, path, taskID string, resolver taskhistory.Pa
 	if err != nil {
 		return nil, err
 	}
-	f, err := openProjectionSpool(filepath.Dir(path))
+	f, err := openProjectionSpool(spoolDir)
 	if err != nil {
 		return nil, errors.Join(err, cursor.Close())
 	}
 	tracker := apiconv.NewToolTimingTracker(taskID, cursor.Harness, cursor.RequestedModel, nil)
-	journal, err := newCostJournal(filepath.Dir(path))
+	journal, err := newCostJournal(spoolDir)
 	if err != nil {
 		return nil, errors.Join(err, cursor.Close(), f.Close())
 	}

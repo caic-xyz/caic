@@ -496,19 +496,20 @@ func minimalRouter(t *testing.T) *testRouter {
 	prefs := newTestPrefs(t)
 	ciService := ci.NewService(testlog.New(t), cache, nil, &testCIBackend{checkouts: checkoutRegistry, repoStatus: repoStatus, taskMgr: taskMgr, forgeMgr: fm, prefs: prefs})
 	s, err := New(ctx, testlog.New(t), Dependencies{
-		Checkouts:   checkoutRegistry,
-		RepoStatus:  repoStatus,
-		Runtimes:    runtimeRouter,
-		TaskMgr:     taskMgr,
-		Preferences: prefs,
-		CICache:     cache,
-		ForgeMgr:    fm,
-		CIService:   ciService,
-		Warnings:    NewWarningStore(taskMgr),
-		CacheSizes:  NewCacheSizeStore(testlog.New(t)),
-		Metrics:     metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup: newTestUsageRollup(t),
-		Tailscale:   newTestTailscale(t),
+		Checkouts:       checkoutRegistry,
+		RepoStatus:      repoStatus,
+		Runtimes:        runtimeRouter,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: t.TempDir(),
+		Preferences:     prefs,
+		CICache:         cache,
+		ForgeMgr:        fm,
+		CIService:       ciService,
+		Warnings:        NewWarningStore(taskMgr),
+		CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     newTestUsageRollup(t),
+		Tailscale:       newTestTailscale(t),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

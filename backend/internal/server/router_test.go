@@ -207,18 +207,19 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 	prefs := newTestPrefs(t)
 	forgeManager := forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
 	s, err := New(t.Context(), testlog.New(t), Dependencies{
-		Checkouts:    checkoutRegistry,
-		RepoStatus:   repoStatus,
-		Runtimes:     runtimeRouter,
-		TaskMgr:      taskMgr,
-		Preferences:  prefs,
-		IPGeoChecker: checker,
-		ForgeMgr:     forgeManager,
-		Warnings:     NewWarningStore(taskMgr),
-		CacheSizes:   NewCacheSizeStore(testlog.New(t)),
-		Metrics:      metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:  newTestUsageRollup(t),
-		Tailscale:    newTestTailscale(t),
+		Checkouts:       checkoutRegistry,
+		RepoStatus:      repoStatus,
+		Runtimes:        runtimeRouter,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: t.TempDir(),
+		Preferences:     prefs,
+		IPGeoChecker:    checker,
+		ForgeMgr:        forgeManager,
+		Warnings:        NewWarningStore(taskMgr),
+		CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     newTestUsageRollup(t),
+		Tailscale:       newTestTailscale(t),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -246,6 +247,7 @@ func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshToken
 		RepoStatus:                 repoStatus,
 		Runtimes:                   runtimeRouter,
 		TaskMgr:                    taskMgr,
+		HistorySpoolDir:            t.TempDir(),
 		Preferences:                prefs,
 		IPGeoChecker:               checker,
 		ForgeMgr:                   forgeManager,
@@ -285,17 +287,18 @@ func TestNew(t *testing.T) {
 		checkoutRegistry := repo.NewRegistry()
 		taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry})
 		return Dependencies{
-			Checkouts:   checkoutRegistry,
-			RepoStatus:  ci.NewRepoStatusStore(),
-			Runtimes:    runtimeRouter,
-			TaskMgr:     taskMgr,
-			Preferences: newTestPrefs(t),
-			ForgeMgr:    forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
-			Warnings:    NewWarningStore(taskMgr),
-			CacheSizes:  NewCacheSizeStore(testlog.New(t)),
-			Metrics:     metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-			UsageRollup: newTestUsageRollup(t),
-			Tailscale:   newTestTailscale(t),
+			Checkouts:       checkoutRegistry,
+			RepoStatus:      ci.NewRepoStatusStore(),
+			Runtimes:        runtimeRouter,
+			TaskMgr:         taskMgr,
+			HistorySpoolDir: t.TempDir(),
+			Preferences:     newTestPrefs(t),
+			ForgeMgr:        forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+			Warnings:        NewWarningStore(taskMgr),
+			CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+			Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+			UsageRollup:     newTestUsageRollup(t),
+			Tailscale:       newTestTailscale(t),
 		}
 	}
 
@@ -367,6 +370,15 @@ func TestNew(t *testing.T) {
 		d.CacheSizes = nil
 		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "cache size store is required" {
 			t.Fatalf("New() error = %v, want cache size store required", err)
+		}
+	})
+
+	t.Run("missing history spool directory", func(t *testing.T) {
+		t.Parallel()
+		d := validDependencies(t)
+		d.HistorySpoolDir = ""
+		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "history spool directory is required" {
+			t.Fatalf("New() error = %v, want history spool directory required", err)
 		}
 	})
 
@@ -636,18 +648,19 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
 	s, err := New(t.Context(), testlog.New(t), Dependencies{
-		Checkouts:    checkoutRegistry,
-		CheckoutRoot: root,
-		RepoStatus:   repoStatus,
-		Runtimes:     runtimeRouter,
-		TaskMgr:      taskMgr,
-		Preferences:  prefs,
-		ForgeMgr:     forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
-		Warnings:     NewWarningStore(taskMgr),
-		CacheSizes:   NewCacheSizeStore(testlog.New(t)),
-		Metrics:      metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-		UsageRollup:  newTestUsageRollup(t),
-		Tailscale:    newTestTailscale(t),
+		Checkouts:       checkoutRegistry,
+		CheckoutRoot:    root,
+		RepoStatus:      repoStatus,
+		Runtimes:        runtimeRouter,
+		TaskMgr:         taskMgr,
+		HistorySpoolDir: t.TempDir(),
+		Preferences:     prefs,
+		ForgeMgr:        forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		Warnings:        NewWarningStore(taskMgr),
+		CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
+		UsageRollup:     newTestUsageRollup(t),
+		Tailscale:       newTestTailscale(t),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)

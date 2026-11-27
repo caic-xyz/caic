@@ -58,7 +58,7 @@ func newLiveTimeline(t *testing.T) *liveTimeline {
 			return f.records[index].msgs, nil
 		}}
 	}}}
-	source, err := NewSource(t.Context(), f.path, "", resolver)
+	source, err := NewSource(t.Context(), f.path, t.TempDir(), "", resolver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +357,7 @@ func testTurnCalls(t *testing.T) {
 			`{"t":"agent","ts":5.500,"msg":{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"input_tokens":8,"cache_creation_input_tokens":183,"cache_read_input_tokens":18247,"output_tokens":445,"output_tokens_details":{"thinking_tokens":237}}},"session_id":"s","parent_tool_use_id":null}}`,
 			`{"t":"agent","ts":6.000,"msg":{"type":"result","subtype":"success","total_cost_usd":0.5,"num_turns":2,"usage":{"input_tokens":23,"cache_creation_input_tokens":6183,"cache_read_input_tokens":33247,"output_tokens":604},"modelUsage":{"claude-root":{"contextWindow":200000}},"session_id":"s"}}`,
 		)
-		source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 		if err != nil {
 			t.Fatal(err)
 		}

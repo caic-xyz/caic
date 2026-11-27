@@ -211,7 +211,7 @@ func TestUserInputObservationRecovery(t *testing.T) {
 	t.Parallel()
 	path := writeFixture(t, claudeHeader, `{"t":"user_input","text":"unknown"}`, `{"t":"user_input","ts":1234.567,"text":"timed"}`)
 	for attempt := range 2 {
-		source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -259,7 +259,7 @@ func appendFixture(t testing.TB, path, data string) {
 
 func newFixtureSource(t testing.TB, path string) (*Source, *resolverSpy) {
 	resolver := &resolverSpy{backends: backends.Default("", nil)}
-	source, err := NewSource(t.Context(), path, "", resolver)
+	source, err := NewSource(t.Context(), path, t.TempDir(), "", resolver)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +571,7 @@ func TestSource(t *testing.T) {
 	t.Run("spool cleanup", func(t *testing.T) {
 		t.Parallel()
 		path := writeFixture(t, claudeHeader, twoTexts)
-		source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1251,7 +1251,7 @@ func TestSource(t *testing.T) {
 							return c.batches[input["batch"]], nil
 						}}
 					}}}
-					source, err := NewSource(t.Context(), path, "", resolver)
+					source, err := NewSource(t.Context(), path, t.TempDir(), "", resolver)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -1327,7 +1327,7 @@ func TestSource(t *testing.T) {
 		t.Run("setup excludes interleaved transcript", func(t *testing.T) {
 			t.Parallel()
 			path := writeFixture(t, claudeHeader, `{"t":"log","line":"first setup line"}`, twoTexts, `{"t":"log","line":"later setup line"}`)
-			source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+			source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1433,7 +1433,7 @@ func TestSource(t *testing.T) {
 							}}
 						}}}
 						open := func(path string) *Source {
-							source, err := NewSource(t.Context(), path, "", resolver)
+							source, err := NewSource(t.Context(), path, t.TempDir(), "", resolver)
 							if err != nil {
 								t.Fatal(err)
 							}
@@ -1531,7 +1531,7 @@ func TestSource(t *testing.T) {
 				`{"t":"agent","ts":5.000,"msg":{"type":"system","subtype":"compact_boundary","compact_metadata":{"pre_tokens":100}}}`,
 				`{"t":"agent","ts":6.000,"msg":{"type":"system","subtype":"init","session_id":"second","model":"claude-sonnet-4-6"}}`,
 				delta)
-			source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+			source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1584,7 +1584,7 @@ func TestSource(t *testing.T) {
 		t.Run("within one raw record", func(t *testing.T) {
 			t.Parallel()
 			path := writeFixture(t, claudeHeader, twoTexts, noOutput)
-			source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+			source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1932,7 +1932,7 @@ func TestSource(t *testing.T) {
 
 func TestSourceSpoolProcessExit(t *testing.T) {
 	if path := os.Getenv("CAIC_SPOOL_EXIT_FIXTURE"); path != "" {
-		source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), path, os.Getenv("CAIC_SPOOL_EXIT_DIR"), "", backends.Default("", nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1944,21 +1944,22 @@ func TestSourceSpoolProcessExit(t *testing.T) {
 	}
 	t.Parallel()
 	path := writeFixture(t, claudeHeader, twoTexts)
+	spoolDir := t.TempDir()
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestSourceSpoolProcessExit$") //nolint:gosec // Runs this test binary returned by os.Executable, not caller input.
-	cmd.Env = append(os.Environ(), "CAIC_SPOOL_EXIT_FIXTURE="+path)
+	cmd.Env = append(os.Environ(), "CAIC_SPOOL_EXIT_FIXTURE="+path, "CAIC_SPOOL_EXIT_DIR="+spoolDir)
 	output, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	name := strings.TrimSpace(string(output))
-	if filepath.Dir(name) != filepath.Dir(path) {
-		t.Fatal("projection spool was not colocated with the owned log")
+	if filepath.Dir(name) != spoolDir {
+		t.Fatalf("projection spool %q is outside the spool directory", name)
 	}
-	root, err := os.OpenRoot(filepath.Dir(path))
+	root, err := os.OpenRoot(spoolDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2063,7 +2064,7 @@ func TestSourceStickyFailure(t *testing.T) {
 				return []agent.Message{&agent.UserInputMessage{}, &agent.UserInputMessage{Text: "look", Images: []taskslogv4.ImageData{{MediaType: "image/png", Data: "Zmlyc3Q="}, {MediaType: "image/png", Data: "c2Vjb25k"}}}}, nil
 			}}
 		}}}
-		source, err := NewSource(t.Context(), path, "task", resolver)
+		source, err := NewSource(t.Context(), path, t.TempDir(), "task", resolver)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2111,7 +2112,7 @@ func TestSourceStickyFailure(t *testing.T) {
 				return nil, nil
 			}}
 		}}}
-		source, err := NewSource(t.Context(), path, "", resolver)
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", resolver)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2205,7 +2206,7 @@ func benchmarkSource(b *testing.B, path string, appends []string) {
 	b.Run("ColdProjection", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			source, err := NewSource(b.Context(), path, "", resolver)
+			source, err := NewSource(b.Context(), path, b.TempDir(), "", resolver)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -2397,7 +2398,7 @@ func TestSourceLocalChunkSizes(t *testing.T) {
 			t.Fatal(err)
 		}
 		started := time.Now()
-		source, err := NewSource(t.Context(), copyPath, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), copyPath, t.TempDir(), "", backends.Default("", nil))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2533,7 +2534,7 @@ func TestSourceCompressed(t *testing.T) {
 		if err := os.WriteFile(path, compressedBytes[:len(compressedBytes)-4], 0o600); err != nil { //nolint:gosec // Path is generated inside this test's private temporary directory.
 			t.Fatal(err)
 		}
-		source, err := NewSource(t.Context(), path, "", backends.Default("", nil))
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", backends.Default("", nil))
 		if err != nil {
 			return
 		}

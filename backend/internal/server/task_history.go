@@ -30,13 +30,15 @@ type taskHistory struct {
 	ctx     context.Context
 	log     *slog.Logger
 	manager *taskmgr.Manager
-	mu      sync.Mutex
-	sources map[ksid.ID]*taskHistorySource
-	clock   uint64
+	// spoolDir holds the projections' temporary spools.
+	spoolDir string
+	mu       sync.Mutex
+	sources  map[ksid.ID]*taskHistorySource
+	clock    uint64
 }
 
-func newTaskHistory(ctx context.Context, log *slog.Logger, manager *taskmgr.Manager, workers *backgroundWorkers) *taskHistory {
-	h := &taskHistory{ctx: ctx, log: log, manager: manager, sources: make(map[ksid.ID]*taskHistorySource)}
+func newTaskHistory(ctx context.Context, log *slog.Logger, manager *taskmgr.Manager, spoolDir string, workers *backgroundWorkers) *taskHistory {
+	h := &taskHistory{ctx: ctx, log: log, manager: manager, spoolDir: spoolDir, sources: make(map[ksid.ID]*taskHistorySource)}
 	workers.Go(func() {
 		for {
 			_, changed := manager.ChangeSnapshot()
@@ -72,7 +74,7 @@ func (h *taskHistory) acquire(ctx context.Context, entry *taskmgr.Entry) (*histo
 		cached = nil
 	}
 	if cached == nil {
-		source, err := history.NewSource(ctx, path, id.String(), h.manager.Backends)
+		source, err := history.NewSource(ctx, path, h.spoolDir, id.String(), h.manager.Backends)
 		if err != nil {
 			return nil, nil, err
 		}

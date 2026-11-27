@@ -402,7 +402,7 @@ func TestMCPTools(t *testing.T) {
 		}
 		out := taskDetailOutput(t, detail.Structured)
 
-		source, err := serverhistory.NewSource(t.Context(), path, "", resolver)
+		source, err := serverhistory.NewSource(t.Context(), path, t.TempDir(), "", resolver)
 		if err != nil {
 			t.Fatal(err)
 		}

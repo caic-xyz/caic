@@ -49,7 +49,7 @@ func TestTaskHistory(t *testing.T) {
 	t.Cleanup(cancel)
 	workers := newBackgroundWorkers(ctx)
 	t.Cleanup(workers.Close)
-	owner := newTaskHistory(workers.ctx, s.log, s.taskMgr, workers)
+	owner := newTaskHistory(workers.ctx, s.log, s.taskMgr, t.TempDir(), workers)
 	first, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
 		t.Fatal(err)
