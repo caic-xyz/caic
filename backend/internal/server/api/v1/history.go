@@ -98,6 +98,8 @@ type HistorySlice struct {
 
 // HistorySection describes one root context. Only the final section is current.
 // Boundary and EndBoundary contain init/system metadata, never transcript text.
+// DurationMS sums the context's turn durations; AskMS is the part of it that
+// its turns only waited for the user's answers, as in HistoryTurn.
 type HistorySection struct {
 	ID            string           `json:"id"`
 	Body          *HistorySlice    `json:"body,omitzero"`
@@ -108,6 +110,7 @@ type HistorySection struct {
 	TextCount     int              `json:"textCount"`
 	ToolCount     int              `json:"toolCount"`
 	DurationMS    int64            `json:"durationMs"`
+	AskMS         int64            `json:"askMs,omitzero"`
 	Skills        []EventSkillLoad `json:"skills"`
 }
 

@@ -2608,6 +2608,8 @@ export interface HistoryEvent {
 /**
  * HistorySection describes one root context. Only the final section is current.
  * Boundary and EndBoundary contain init/system metadata, never transcript text.
+ * DurationMS sums the context's turn durations; AskMS is the part of it that
+ * its turns only waited for the user's answers, as in HistoryTurn.
  */
 export interface HistorySection {
   id: string;
@@ -2619,6 +2621,7 @@ export interface HistorySection {
   textCount: number /* int */;
   toolCount: number /* int */;
   durationMs: number /* int64 */;
+  askMs?: number /* int64 */;
   skills: EventSkillLoad[];
 }
 

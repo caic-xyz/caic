@@ -47,7 +47,7 @@ describe("TurnDurationLink", () => {
 });
 
 describe("ContextDurationLink", () => {
-  it("links an archived context's time to its Performance view", () => {
+  it("links an archived context's turn time, without answer waits, to its Performance view", () => {
     window.history.replaceState(null, "", "/task/@abc+slug");
     const section: HistorySection = {
       id: "2",
@@ -55,6 +55,7 @@ describe("ContextDurationLink", () => {
       textCount: 4,
       toolCount: 5,
       durationMs: 75_000,
+      askMs: 15_000,
       skills: [],
     };
     render(() => (
@@ -63,7 +64,7 @@ describe("ContextDurationLink", () => {
       </Router>
     ));
 
-    const link = screen.getByRole("link", { name: "Context 2 performance, 1:15" });
+    const link = screen.getByRole("link", { name: "Context 2 performance, 1:00" });
     expect(link).toHaveAttribute("href", "/task/@abc+slug/perf/contexts/2");
   });
 });

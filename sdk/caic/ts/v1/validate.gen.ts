@@ -1253,6 +1253,7 @@ export function validateHistorySection(raw: ValidatorInput): HistorySection {
     textCount: asNumber(obj["textCount"], "HistorySection.textCount"),
     toolCount: asNumber(obj["toolCount"], "HistorySection.toolCount"),
     durationMs: asNumber(obj["durationMs"], "HistorySection.durationMs"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "askMs") ? { askMs: asNumber(obj["askMs"], "HistorySection.askMs") } : {}),
     skills: validateArray(obj["skills"], "HistorySection.skills", (v) => validateEventSkillLoad(v)),
   };
 }

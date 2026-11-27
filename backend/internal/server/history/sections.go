@@ -495,6 +495,7 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 	current.Skills = resolvedSkills(current.Skills)
 	countSection(&current, s.factGroups(s.facts))
 	out = append(out, current)
+	s.addSectionAsks(out)
 	metadata := s.metadata
 	metadata.RoutingRevision = s.routingRevision
 	metadata.Routing = []v1.HistoryRoute{}
@@ -1001,6 +1002,19 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 		}
 	}
 	return counter.normalized()
+}
+
+// addSectionAsks sums each section's turns' waits for answers, the pending
+// turn's included, within the section's duration.
+func (s *sectionIndex) addSectionAsks(sections []v1.HistorySection) {
+	asks := map[string]int64{}
+	for i := range s.turns {
+		asks[s.turns[i].SectionID] += s.turns[i].AskMS
+	}
+	asks[s.current.ID] += s.askMS
+	for i := range sections {
+		sections[i].AskMS = min(asks[sections[i].ID], sections[i].DurationMS)
+	}
 }
 
 type summaryCounter struct {

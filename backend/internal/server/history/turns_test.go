@@ -233,12 +233,16 @@ func testRunningTurn(t *testing.T) {
 		}
 		// A question still open at the result waits until it.
 		f.add(at(7_000, result()))
-		_, _, meta, err := f.source.Sections(t.Context(), "")
+		_, sections, meta, err := f.source.Sections(t.Context(), "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if turn := meta.Turns[0]; turn.DurationMS != 6_000 || turn.AskMS != 4_500 {
 			t.Fatalf("completed: duration = %d, ask = %d; want 6000, 4500", turn.DurationMS, turn.AskMS)
+		}
+		// The context's duration leaves out the same waits.
+		if section := sections[0]; section.DurationMS != 6_000 || section.AskMS != 4_500 {
+			t.Fatalf("context: duration = %d, ask = %d; want 6000, 4500", section.DurationMS, section.AskMS)
 		}
 		got = timeline(f, 1, 60_000)
 		wantSpans = []spanShape{

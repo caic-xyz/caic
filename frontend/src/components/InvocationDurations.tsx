@@ -31,7 +31,7 @@ export function TurnDurationLink(props: { turn: HistoryTurn }) {
 // links to the context's Performance view.
 export function ContextDurationLink(props: { section: HistorySection }) {
   const location = useLocation();
-  const duration = () => formatTotalDuration(props.section.durationMs);
+  const duration = () => formatTotalDuration(turnTimeMs(props.section));
   return (
     <A
       href={taskContextPath(taskPathFromPathname(location.pathname), props.section.id)}

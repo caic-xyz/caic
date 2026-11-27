@@ -2717,6 +2717,8 @@ projection version and timeline generation supplied by HistoryBootstrap.
 
 HistorySection describes one root context. Only the final section is current.
 Boundary and EndBoundary contain init/system metadata, never transcript text.
+DurationMS sums the context's turn durations; AskMS is the part of it that
+its turns only waited for the user's answers, as in HistoryTurn.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
@@ -2729,6 +2731,7 @@ Boundary and EndBoundary contain init/system metadata, never transcript text.
 | `textCount` | `int` |  | yes |
 | `toolCount` | `int` |  | yes |
 | `durationMs` | `int64` |  | yes |
+| `askMs` | `int64` |  |  |
 | `skills` | `EventSkillLoad[]` |  | yes |
 
 ### HistoryRoute

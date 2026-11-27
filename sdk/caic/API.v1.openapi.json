@@ -6360,8 +6360,12 @@
       },
       "HistorySection": {
         "type": "object",
-        "description": "HistorySection describes one root context. Only the final section is current.\nBoundary and EndBoundary contain init/system metadata, never transcript text.",
+        "description": "HistorySection describes one root context. Only the final section is current.\nBoundary and EndBoundary contain init/system metadata, never transcript text.\nDurationMS sums the context's turn durations; AskMS is the part of it that\nits turns only waited for the user's answers, as in HistoryTurn.",
         "properties": {
+          "askMs": {
+            "type": "integer",
+            "format": "int64"
+          },
           "body": {
             "$ref": "#/components/schemas/HistorySlice"
           },

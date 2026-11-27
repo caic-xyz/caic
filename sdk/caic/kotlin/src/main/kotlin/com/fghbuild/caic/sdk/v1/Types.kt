@@ -3743,6 +3743,8 @@ data class HistoryEvent(
 /**
  * HistorySection describes one root context. Only the final section is current.
  * Boundary and EndBoundary contain init/system metadata, never transcript text.
+ * DurationMS sums the context's turn durations; AskMS is the part of it that
+ * its turns only waited for the user's answers, as in HistoryTurn.
  */
 @Serializable
 data class HistorySection(
@@ -3755,6 +3757,7 @@ data class HistorySection(
     val textCount: Int,
     val toolCount: Int,
     val durationMs: Long,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val askMs: Long? = null,
     val skills: List<EventSkillLoad>,
 )
 

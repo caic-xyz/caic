@@ -5139,6 +5139,8 @@ public struct HistoryEvent: Codable {
 
 /// HistorySection describes one root context. Only the final section is current.
 /// Boundary and EndBoundary contain init/system metadata, never transcript text.
+/// DurationMS sums the context's turn durations; AskMS is the part of it that
+/// its turns only waited for the user's answers, as in HistoryTurn.
 public struct HistorySection: Codable {
     public let id: String
     public let body: HistorySlice?
@@ -5149,9 +5151,10 @@ public struct HistorySection: Codable {
     public let textCount: Int
     public let toolCount: Int
     public let durationMs: Int
+    public let askMs: Int?
     public let skills: [EventSkillLoad]
 
-    public init(id: String, body: HistorySlice? = nil, boundary: HistoryEvent? = nil, endBoundary: HistoryEvent? = nil, reportedModel: String? = nil, turnCount: Int, textCount: Int, toolCount: Int, durationMs: Int, skills: [EventSkillLoad]) {
+    public init(id: String, body: HistorySlice? = nil, boundary: HistoryEvent? = nil, endBoundary: HistoryEvent? = nil, reportedModel: String? = nil, turnCount: Int, textCount: Int, toolCount: Int, durationMs: Int, askMs: Int? = nil, skills: [EventSkillLoad]) {
         self.id = id
         self.body = body
         self.boundary = boundary
@@ -5161,6 +5164,7 @@ public struct HistorySection: Codable {
         self.textCount = textCount
         self.toolCount = toolCount
         self.durationMs = durationMs
+        self.askMs = askMs
         self.skills = skills
     }
 }

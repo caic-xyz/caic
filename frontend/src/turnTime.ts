@@ -2,6 +2,7 @@
 
 import type { HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
 
+// turnTimeMs also gives a context's turn time from its section summary.
 export function turnTimeMs(turn: Pick<HistoryTurn, "durationMs" | "askMs">): number {
   return Math.max(0, turn.durationMs - (turn.askMs ?? 0));
 }
