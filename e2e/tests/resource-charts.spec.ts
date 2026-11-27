@@ -1,7 +1,7 @@
 // Browser coverage for task resource levels, throttle status, charts, and live crosshair readings.
 
 import { createServer, type ServerResponse } from "node:http";
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import type { EventStats } from "../../sdk/caic/ts/v1/types.gen";
 import { validateEventStats, validateHistoryStats, validateTaskListEvent } from "../../sdk/caic/ts/v1/validate.gen";
 import { toWire, wireJSON } from "../../frontend/tests/wire";
@@ -101,7 +101,7 @@ test("task-card resources open performance from either icon and the keyboard", a
   await expect(levels).toHaveAccessibleName(/CPU: .*\([\d.]+%\)/);
   await expect(levels).toHaveAccessibleName(/RAM: .*\([\d.]+%\)/);
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await expect(levels).toBeVisible();
     const link = card.getByRole("link", { name: /^Task performance:/ });
     await expect(link).toHaveAttribute("href", `/task/@${id}/perf`);
@@ -159,7 +159,7 @@ test("task CPU charts retain measured usage and configured scales through metada
   const cpu = resources.getByRole("img", { name: "CPU utilization over time" });
   const ticks = cpu.locator('[aria-label="y-axis tick label"] text');
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await expect(resources).toContainText("120.0% · 1.20 CPUs");
     await expect(ticks).toHaveText(["0%", "75%", "150%"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -331,7 +331,7 @@ for (const history of ["clustered", "live"] as const) {
           const { top, height } = svg.getBoundingClientRect();
           return { width: innerWidth, height: Math.floor(top + height / 4) };
         });
-        await page.setViewportSize(viewport);
+        await resizeViewport(page, viewport);
         await expect
           .poll(
             () =>
@@ -463,7 +463,7 @@ for (const history of ["clustered", "live"] as const) {
         { width: 1280, height: 800 },
         { width: 390, height: 844 },
       ]) {
-        await page.setViewportSize(viewport);
+        await resizeViewport(page, viewport);
         await resources.scrollIntoViewIfNeeded();
         for (const label of [
           "CPU utilization over time",

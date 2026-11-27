@@ -1,7 +1,7 @@
 // Browser coverage for native compaction budgets, saved thresholds, settings layout, destination ordering, and mapping edits.
 
 import { ok } from "node:assert/strict";
-import { expect, test } from "../helpers";
+import { expect, test, resizeViewport } from "../helpers";
 import type { ErrorResponse, VersionResp } from "../../sdk/caic/ts/v1/types.gen";
 
 // Settings journeys exercise the server's saved preferences through browser reloads.
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("server model reload shows progress, success, and recoverable failure", async ({ page, api }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await resizeViewport(page, { width: 1600, height: 1000 });
   await page.goto("/settings?section=server");
   const models = page.getByRole("region", { name: "Reload models", exact: true });
   const codex = models.getByRole("button", { name: "codex", exact: true });
@@ -70,7 +70,7 @@ test("server model reload shows progress, success, and recoverable failure", asy
   await expect(codex).toBeEnabled();
   await expect(pi).toBeEnabled();
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
 
   await pi.click();
   await expect(status).toHaveText("pi models refreshed.");
@@ -98,7 +98,7 @@ test("Git tag mirroring saves and survives reload", async ({ page, api }) => {
 });
 
 test("desktop settings tabs keep a consistent frame", async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await resizeViewport(page, { width: 1600, height: 1000 });
   await page.goto("/settings");
   const frames = [];
   for (const section of ["General", "Storage", "Server"]) {
@@ -127,7 +127,7 @@ test("desktop settings tabs keep a consistent frame", async ({ page }) => {
 test("settings layout on desktop and mobile", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await resizeViewport(page, { width: 1600, height: 1000 });
   await page.goto("/settings");
   const container = page.getByRole("region", { name: "Container", exact: true });
   await expect(container).toBeVisible();
@@ -149,7 +149,7 @@ test("settings layout on desktop and mobile", async ({ page }) => {
   }
 
   for (const width of [320, 390, 768]) {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     for (const [control, maximum] of [
       [cores, 160],
       [architecture, 300],
@@ -164,7 +164,7 @@ test("settings layout on desktop and mobile", async ({ page }) => {
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  await page.setViewportSize({ width: 1600, height: 1000 });
+  await resizeViewport(page, { width: 1600, height: 1000 });
   await page.getByRole("link", { name: "Storage", exact: true }).click();
   await expect(page).toHaveURL(/section=storage/);
   await expect(page.getByRole("navigation", { name: "Settings sections" }).locator("[aria-current=page]")).toHaveCount(
@@ -178,7 +178,7 @@ test("settings layout on desktop and mobile", async ({ page }) => {
   await expect(page.getByRole("status", { name: "Settings save status" }).locator("svg")).toHaveCount(0);
 
   for (const width of [320, 390, 768]) {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     for (const testID of ["cache-mapping-row", "custom-mount-row"]) {
       const rows = page.getByTestId(testID);
       for (const row of await rows.all()) {
@@ -293,7 +293,7 @@ test("runtime CPU settings survive browser edits and reload", async ({ page, api
       },
     });
     expect(seeded.settings.runtimeSettings?.[runtimeName]).toEqual({ containerPlatform: "linux/amd64", maxCPUs: 4 });
-    await page.setViewportSize({ width: 320, height: 720 });
+    await resizeViewport(page, { width: 320, height: 720 });
     await page.goto("/settings");
     const group = page.getByRole("group", { name: runtimeName, exact: true });
     const architecture = group.getByRole("combobox", { name: "CPU architecture" });
@@ -330,7 +330,7 @@ test("server version check button sits in a button row and rechecks on demand", 
     { name: "desktop", width: 1600, height: 1000 },
     { name: "mobile", width: 390, height: 800 },
   ]) {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await resizeViewport(page, { width: viewport.width, height: viewport.height });
     await page.goto("/settings?section=server");
     const version = page.getByRole("region", { name: "Version", exact: true });
     const check = version.getByRole("button", { name: "Check for updates" });
@@ -394,7 +394,7 @@ test("token thresholds save independently, validate, persist, and reset", async 
       codex: { autoCompactTokenLimit: 90000 },
     });
   await page.screenshot({ path: test.info().outputPath("compaction-desktop.png") });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await page.reload();
   await expect(claude).toHaveValue("");
   await expect(codex).toHaveValue("90000");
@@ -414,7 +414,7 @@ test("native compaction budgets preserve zero, validate, persist, and reset inde
   try {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.setViewportSize({ width: 1600, height: 1200 });
+    await resizeViewport(page, { width: 1600, height: 1200 });
     await page.goto("/settings");
     const section = page.getByRole("region", { name: "Auto-compaction", exact: true });
     const claude = section.getByRole("spinbutton", { name: "claude threshold (tokens)" });
@@ -521,7 +521,7 @@ test("native compaction budgets preserve zero, validate, persist, and reset inde
       await expect(openKeep).toHaveValue("0");
       await section.screenshot({ path: test.info().outputPath("native-compaction-desktop.png") });
       for (const width of [320, 390, 768]) {
-        await page.setViewportSize({ width, height: 844 });
+        await resizeViewport(page, { width, height: 844 });
         for (const field of fields) {
           await field.scrollIntoViewIfNeeded();
           const box = await field.boundingBox();
@@ -531,7 +531,7 @@ test("native compaction budgets preserve zero, validate, persist, and reset inde
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       }
-      await page.setViewportSize({ width: 390, height: 844 });
+      await resizeViewport(page, { width: 390, height: 844 });
       await section.screenshot({ path: test.info().outputPath("native-compaction-mobile.png") });
       await openKeep.fill("");
       await openKeep.press("Tab");

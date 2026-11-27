@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { Locator } from "@playwright/test";
 import type { ServerHealth, StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
-import { expect, test } from "../helpers";
+import { expect, resizeViewport, test } from "../helpers";
 
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
@@ -18,7 +18,7 @@ for (const width of [320, 390, 1280]) {
     const requests: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("request", (r) => requests.push(r.url()));
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     await page.clock.install();
     await page.clock.pauseAt(new Date());
     const clients = new Set<ServerResponse>();

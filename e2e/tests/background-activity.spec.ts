@@ -2,7 +2,7 @@
 import { ok } from "node:assert/strict";
 import type { Page } from "@playwright/test";
 import type { TaskBackground } from "../../sdk/caic/ts/v1/types.gen";
-import { test, expect, createTaskAPI, type APIClient } from "../helpers";
+import { test, expect, createTaskAPI, type APIClient, resizeViewport } from "../helpers";
 
 const toolCall = (page: Page, tool: string) => page.locator(`[data-testid="tool-call"][data-tool-key$='"${tool}"]']`);
 
@@ -20,7 +20,7 @@ for (const width of [390, 1280]) {
       uniquePrompt,
     }, testInfo) => {
       test.setTimeout(90_000);
-      await page.setViewportSize({ width, height: 844 });
+      await resizeViewport(page, { width, height: 844 });
       const mobile = width < 768;
       const id = await createTaskAPI(api, uniquePrompt("FAKE_BACKGROUND_WORK"));
       const card = page.locator(`[data-task-id="${id}"]`);
@@ -204,7 +204,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     // Instant scrolling keeps the in-viewport checks free of scroll timing.
     await page.emulateMedia({ reducedMotion: "reduce" });
     const id = await createTaskAPI(api, uniquePrompt("FAKE_BACKGROUND_EDGES"));

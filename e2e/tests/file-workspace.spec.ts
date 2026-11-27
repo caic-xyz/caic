@@ -1,6 +1,6 @@
 // Browser coverage for persistent task/document panes, viewport full screen, history, and CAD identity.
 import { type Page } from "@playwright/test";
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import { createPaintedBambu3mfFixture } from "../../frontend/tests/cad-fixture";
 import { toWire } from "../../frontend/tests/wire";
 
@@ -33,7 +33,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await page.route("**/raw?*", (route) =>
       route.fulfill({ contentType: "text/plain", body: "# Guide\n\n[Notes](/notes.md)" }),
     );
@@ -89,7 +89,7 @@ for (const width of [390, 1280]) {
 
 for (const width of [390, 1000, 1440]) {
   test(`document workspace keeps task and viewer state at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const config = await api.getConfig();
     config.voiceGateway = { mode: "embedded", url: "/" };
     await page.route("**/api/caic/v1/server/config", (route) => route.fulfill({ json: toWire(config) }));
@@ -231,14 +231,14 @@ for (const width of [390, 1000, 1440]) {
     await expect(page.getByRole("button", { name: "Full screen", exact: true })).toBeVisible();
     expect(documentReads).toBe(1);
     expect(streams).toBe(initialStreams);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await resizeViewport(page, { width: 1440, height: 900 });
     await expect(page.getByTitle("Collapse sidebar")).toBeVisible();
     await expect(page.getByTestId("conversation-pane")).toBeVisible();
-    await page.setViewportSize({ width: 1000, height: 900 });
+    await resizeViewport(page, { width: 1000, height: 900 });
     await expect(page.getByTitle("Expand sidebar")).toBeVisible();
-    await page.setViewportSize({ width: 390, height: 900 });
+    await resizeViewport(page, { width: 390, height: 900 });
     await expect(page.getByTestId("conversation-pane")).toBeHidden();
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     expect(documentReads).toBe(1);
     expect(await conversation?.evaluate((node) => node.isConnected)).toBe(true);
     await page.keyboard.press("Escape");

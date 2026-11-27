@@ -1,7 +1,7 @@
 // Browser coverage for task-card tooltips, repository layout, and live diff refreshes.
 
 import { ok } from "node:assert/strict";
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import type { ForgeCheck, Repo, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
 
@@ -93,7 +93,7 @@ test("purged-only repos disclose inline while mixed repos keep their task sectio
   await expect(list.locator('[data-task-id="A1"]')).toHaveCount(0);
   await expect(disclosure).toBeFocused();
 
-  await page.setViewportSize({ width: 375, height: 812 });
+  await resizeViewport(page, { width: 375, height: 812 });
   await disclosure.click();
   await expect(list.locator('[data-task-id="A1"]')).toBeVisible();
   await disclosure.click();
@@ -126,7 +126,7 @@ test("task navigation reveals the repository when it fits with the selected card
     (url) => url.pathname === "/api/caic/v1/tasks/events",
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
-  await page.setViewportSize({ width: 1280, height: 720 });
+  await resizeViewport(page, { width: 1280, height: 720 });
   await page.goto(`/task/@${first}`);
   const list = page.getByRole("region", { name: "Tasks" });
   const header = list.getByText(firstRepo, { exact: true }).first();
@@ -170,7 +170,7 @@ test("task navigation reveals the repository when it fits with the selected card
     height: el.clientHeight,
     fade: parseFloat(getComputedStyle(el).scrollPaddingBottom),
   }));
-  await page.setViewportSize({ width: 1280, height: Math.round(720 - height + span + fade / 2) });
+  await resizeViewport(page, { width: 1280, height: Math.round(720 - height + span + fade / 2) });
   await expect.poll(() => list.evaluate((el) => el.clientHeight)).toBeGreaterThan(span);
   await expect.poll(() => list.evaluate((el) => el.clientHeight)).toBeLessThan(span + fade);
   await list.locator(`[data-task-id="${last}"]`).click();
@@ -205,7 +205,7 @@ test("task-card title tooltip follows elision across resizes", async ({ page, ap
     [390, true],
     [1280, false],
   ] as const) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     if (page.url() === "about:blank") await page.goto("/");
     await expect.poll(elided).toBe(expected);
     await heading.hover();
@@ -240,7 +240,7 @@ test("task-card fixtures distinguish known zero from unknown cost", async ({ pag
     route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await page.goto("/");
     const knownCard = page.locator(`[data-task-id="${knownID}"]`);
     const unknownCard = page.locator(`[data-task-id="${unknownID}"]`);
@@ -401,7 +401,7 @@ test("task cards keep single- and multi-repository states coherent", async ({ pa
     .toEqual([true, true]);
 
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     // Return to the list on mobile, where task detail replaces the sidebar.
     await page.goto("/");
     await expect(multiStateRows.nth(1)).toBeVisible();
@@ -455,7 +455,7 @@ test("task cards keep single- and multi-repository states coherent", async ({ pa
   // Purged tasks keep repository labels but no runtime Git markers.
   await api.purgeTask(multiTask.id);
   await waitForTaskState(api, multiTask.id, "purged");
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await resizeViewport(page, { width: 1280, height: 900 });
   await page.goto(`/task/@${multiTask.id}`);
   await expect(multiStateRows.nth(1)).toBeVisible();
   await expect(multiStateRows.nth(1).getByRole("img")).toHaveCount(0);
@@ -574,7 +574,7 @@ test("failed refreshes retain counts and show a stale marker and submodule warni
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(event)}\n\n` }),
   );
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await page.goto("/");
     const card = page.locator(`[data-task-id="${task.id}"]`);
     await expect(card.getByTestId("repo-state-stale")).toBeVisible();

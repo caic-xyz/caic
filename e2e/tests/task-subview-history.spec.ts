@@ -1,10 +1,10 @@
 // Browser coverage for persistent task views, shared history, and full screen on mobile and desktop.
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import { toWire } from "../../frontend/tests/wire";
 
 for (const width of [390, 1280]) {
   test(`task details fill the workspace at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await createTaskAPI(api, uniquePrompt("Check task details full screen"));
     const task = await waitForTaskState(api, id, "waiting");
     const taskURL = `/task/@${id}`;
@@ -142,7 +142,7 @@ for (const width of [390, 1280]) {
 
   for (const subview of ["diff", "info", "perf", "processes", "vnc"]) {
     test(`${subview} preserves the task workspace at ${width}px`, async ({ page, api, uniquePrompt }) => {
-      await page.setViewportSize({ width, height: 844 });
+      await resizeViewport(page, { width, height: 844 });
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const id = await createTaskAPI(api, uniquePrompt("Check task subview navigation"));

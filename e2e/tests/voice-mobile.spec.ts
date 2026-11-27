@@ -8,6 +8,7 @@ import {
   installNativeVoiceBridge,
   invokeFrontendTool,
   type Page,
+  resizeViewport,
 } from "../helpers";
 import type { Config } from "../../sdk/caic/ts/v1/types.gen";
 
@@ -105,7 +106,7 @@ test("browser voice setup reads focus from shared conversation context", async (
 });
 
 test("browser voice selects a text choice on mobile and displays a failed choice once", async ({ page }) => {
-  await page.setViewportSize({ width: 393, height: 851 });
+  await resizeViewport(page, { width: 393, height: 851 });
   await page.addInitScript(() => {
     localStorage.setItem(`gomode.voiceChoice.${location.origin}`, "gemini");
   });
@@ -212,7 +213,7 @@ test("browser voice explains an unavailable microphone without starting a connec
 });
 
 test("mobile voice task links open details and browser back restores the voice list", async ({ page, api }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await installNativeVoiceBridge(page, true);
   const id = await createTaskAPI(api, "Review mobile voice task view");
   const task = await waitForTaskState(api, id, "waiting", 30_000);
@@ -242,7 +243,7 @@ test("mobile voice task links open details and browser back restores the voice l
   await page.goBack();
   await expect(voiceView).toBeVisible();
 
-  await page.setViewportSize({ width: 900, height: 844 });
+  await resizeViewport(page, { width: 900, height: 844 });
   await expect(voiceView).not.toBeVisible();
   await expect(page.getByTestId("task-list")).toBeVisible();
   await invokeFrontendTool(page, "focus_task", { task_number: id });
@@ -251,7 +252,7 @@ test("mobile voice task links open details and browser back restores the voice l
 });
 
 test("six long task titles fit above voice controls on a Pixel 6", async ({ page, api }) => {
-  await page.setViewportSize({ width: 393, height: 851 });
+  await resizeViewport(page, { width: 393, height: 851 });
   await installNativeVoiceBridge(page, true);
 
   const ids = await Promise.all(
@@ -286,7 +287,7 @@ test("mobile task prompt stays above the browser voice panel while reading older
   api,
   uniquePrompt,
 }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await enableBrowserVoice(page);
   // A single long line makes the conversation overflow without rendering one turn per line.
   const prompt = uniquePrompt("Long prompt") + " Describe the change and its expected behavior.".repeat(250);

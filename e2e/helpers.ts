@@ -287,6 +287,16 @@ export async function createTaskAPI(api: APIClient, prompt: string): Promise<str
   return resp.id;
 }
 
+// resizeViewport resizes the page and waits until the browser has delivered
+// the window's resize event. Chrome can deliver it after the next action, and
+// tooltips close on resize: a spec that focuses or hovers a tooltip trigger
+// right after setViewportSize then sees it close. Specs that check tooltips
+// resize through this helper.
+export async function resizeViewport(page: Page, size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+}
+
 // ---------------------------------------------------------------------------
 // Utility: poll until a task reaches the expected state.
 // ---------------------------------------------------------------------------
