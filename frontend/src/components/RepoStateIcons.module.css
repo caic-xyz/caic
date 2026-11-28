@@ -48,6 +48,15 @@
   color: var(--color-warning-text);
 }
 
+.submodules {
+  flex: none;
+  gap: 0.03rem;
+  align-items: center;
+  margin-inline-start: 0.3rem;
+  font-weight: 600;
+  color: var(--color-warning-text);
+}
+
 .ahead {
   color: var(--color-success);
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	goruntime "runtime"
 	"slices"
 	"strings"
@@ -849,8 +850,27 @@ func TestCheckout(t *testing.T) {
 				UncommittedFiles: 2,
 				Conflicts:        1,
 			}}
-			if !slices.Equal(states, wantStates) {
+			if !reflect.DeepEqual(states, wantStates) {
 				t.Errorf("RepoStates = %+v, want %+v", states, wantStates)
+			}
+		})
+
+		t.Run("summarizes changed direct submodule paths", func(t *testing.T) {
+			t.Parallel()
+			_, state := repositorySummary(&runtime.Repo{}, 0, 1, &runtime.RepositoryStatus{
+				ChangedSubmodules: []string{"removed", "vendor/cad tools"},
+				Submodules: []runtime.SubmoduleStatus{
+					{Path: "other", Status: runtime.RepositoryStatus{DiffStat: []runtime.GitFileStat{{Path: "ignored", LinesAdded: 100}}}},
+					{Path: "vendor/cad tools", Status: runtime.RepositoryStatus{DiffStat: []runtime.GitFileStat{{Path: "part.py", LinesAdded: 8, LinesDeleted: 3}}}},
+					{Path: "vendor/cad tools/deps", Status: runtime.RepositoryStatus{DiffStat: []runtime.GitFileStat{{Path: "build.py", LinesAdded: 2}}}},
+				},
+			})
+			want := []v3.SubmoduleDiffStat{
+				{Path: "removed", Unavailable: true},
+				{Path: "vendor/cad tools", Files: 2, Added: 10, Deleted: 3},
+			}
+			if !slices.Equal(state.SubmoduleStats, want) {
+				t.Fatalf("submodule stats = %+v, want %+v", state.SubmoduleStats, want)
 			}
 		})
 

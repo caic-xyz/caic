@@ -27,6 +27,7 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
       manifest_version: 3,
       name: "Page zoom test",
       version: "1.0",
+      permissions: ["fontSettings"],
       background: { service_worker: "background.js" },
     }),
   );
@@ -45,7 +46,27 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
   // layout fixture fixed while native zoom and scrolling are being asserted.
   const snapshot: TaskListEvent = {
     kind: "snapshot",
-    snapshot: [{ ...task, state: "running", pendingInput: { id, prompt: { text: prompt, images: [] } } }],
+    snapshot: [
+      {
+        ...task,
+        state: "running",
+        pendingInput: { id, prompt: { text: prompt, images: [] } },
+        repoStates: task.repos?.map((repo, repository) => ({
+          repository,
+          submodule: "",
+          name: repo.name,
+          branch: repo.branch,
+          ahead: 1,
+          behind: 0,
+          changedFiles: 2,
+          changedSubmodules: 2,
+          linesAdded: 12,
+          linesDeleted: 2,
+          uncommittedFiles: 1,
+          conflicts: 0,
+        })),
+      },
+    ],
     complete: true,
   };
   const events = createServer((_request, response) => {
@@ -108,6 +129,18 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
     await page.goto("/");
     await expect(page.locator(`[data-task-id="${id}"]`).getByText(task.title, { exact: true })).toBeVisible();
     await expect(page.getByTestId("usage-badge")).toHaveCount(8);
+    const card = page.locator(`[data-task-id="${id}"]`);
+    const repo = card.getByTestId("task-card-repo-state");
+    const branch = task.repos?.[0]?.branch;
+    ok(branch);
+    const repoLabel = repo.getByText(branch, { exact: true });
+    const assertRepoFits = async () => {
+      const submodules = repo.getByRole("button", { name: "2 submodules changed", exact: true });
+      await expect(submodules).toBeVisible();
+      await expect(submodules).toHaveText("2");
+      await expect.poll(() => repo.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      await expect.poll(() => repoLabel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    };
 
     for (const zoom of [1.25, 1.5, 2, 4, 1]) {
       await test.step(`${zoom * 100}% zoom`, async () => {
@@ -118,10 +151,11 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
 
         const avatar = page.getByRole("button", { name: "Menu" });
         await expect(avatar).toBeInViewport({ ratio: 1 });
+        await assertRepoFits();
         const elements = [
           page.locator("header"),
           page.getByTestId("new-task-form"),
-          page.locator(`[data-task-id="${id}"]`),
+          card,
           ...(await page.getByTestId("provider-usage").all()),
           ...(await page.getByTestId("usage-badge").all()),
         ];
@@ -132,7 +166,6 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
           expect(box.x + box.width).toBeLessThanOrEqual(960 / zoom);
         }
 
-        const card = page.locator(`[data-task-id="${id}"]`);
         await card.scrollIntoViewIfNeeded();
         await expect(card).toBeInViewport();
 
@@ -146,6 +179,12 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         await expect(avatar).toBeFocused();
       });
     }
+    await test.step("larger default browser font size at 100% zoom", async () => {
+      await worker.evaluate("chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 })");
+      await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("24px");
+      await assertRepoFits();
+      await worker.evaluate("chrome.fontSettings.clearDefaultFontSize({})");
+    });
     // Seeded pending content exercises the same layout with a long prompt;
     // the queue journey itself is covered against the API in queued-input.spec.ts.
     await page.goto(`/task/@${id}`);

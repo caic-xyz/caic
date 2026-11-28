@@ -1287,18 +1287,29 @@ type GitRepositoryState struct {
 	// Repository indexes the task's mapped repositories, independently of response ordering.
 	Repository int `json:"repository"`
 	// Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root.
-	Submodule        string       `json:"submodule"`
-	Stale            bool         `json:"stale,omitempty"` // Last known data retained after a failed refresh.
-	Name             string       `json:"name"`
-	Branch           string       `json:"branch"`
-	Ahead            int          `json:"ahead"`
-	Behind           int          `json:"behind"`
-	ChangedFiles     int          `json:"changedFiles"`
-	LinesAdded       int          `json:"linesAdded"`
-	LinesDeleted     int          `json:"linesDeleted"`
-	UncommittedFiles int          `json:"uncommittedFiles"`
-	Conflicts        int          `json:"conflicts"`
-	Operation        GitOperation `json:"operation,omitempty"`
+	Submodule         string              `json:"submodule"`
+	Stale             bool                `json:"stale,omitempty"` // Last known data retained after a failed refresh.
+	Name              string              `json:"name"`
+	Branch            string              `json:"branch"`
+	Ahead             int                 `json:"ahead"`
+	Behind            int                 `json:"behind"`
+	ChangedFiles      int                 `json:"changedFiles"`
+	ChangedSubmodules int                 `json:"changedSubmodules,omitempty"` // Direct submodules with changed gitlinks or worktrees.
+	LinesAdded        int                 `json:"linesAdded"`
+	LinesDeleted      int                 `json:"linesDeleted"`
+	UncommittedFiles  int                 `json:"uncommittedFiles"`
+	Conflicts         int                 `json:"conflicts"`
+	Operation         GitOperation        `json:"operation,omitempty"`
+	SubmoduleStats    []SubmoduleDiffStat `json:"submoduleStats,omitempty"`
+}
+
+// SubmoduleDiffStat summarizes file changes under one changed direct submodule.
+type SubmoduleDiffStat struct {
+	Path        string `json:"path"`
+	Files       int    `json:"files"`
+	Added       int    `json:"added"`
+	Deleted     int    `json:"deleted"`
+	Unavailable bool   `json:"unavailable,omitempty"` // There was no checkout to inspect.
 }
 
 // TaskRepoStatusResp is the response for GET /api/caic/v1/tasks/{id}/repo-status.

@@ -30,7 +30,7 @@ import { SyncTargetDefault } from "@sdk/types.gen";
 
 import BackgroundKindIcon from "./BackgroundKindIcon";
 import CIDot from "./CIDot";
-import RepoStateIcons, { diffStatState, repoStateLabel } from "./RepoStateIcons";
+import RepoStateIcons, { diffStatState, SubmoduleWarning } from "./RepoStateIcons";
 import TaskActionsMenu from "./TaskActionsMenu";
 import TaskResourceIndicator from "./TaskResourceIndicator";
 import Tooltip from "./Tooltip";
@@ -636,11 +636,10 @@ export default function TaskCard(props: TaskCardProps) {
                 {(repo) => (
                   <span class={styles.repoState} data-testid="task-card-repo-state">
                     <span class={styles.repoStateLabel}>{repoStateText(repo)}</span>
-                    <Show when={repoStateLabel(repo.state)}>
-                      <span class={styles.repoStateSummary}>
-                        <RepoStateIcons state={repo.state} />
-                      </span>
-                    </Show>
+                    <span class={styles.repoStateSummary}>
+                      <SubmoduleWarning state={repo.state} />
+                      <RepoStateIcons state={repo.state} />
+                    </span>
                   </span>
                 )}
               </For>

@@ -5,8 +5,10 @@ package mdruntime
 import (
 	"errors"
 	"fmt"
+	"maps"
 	slashpath "path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +25,8 @@ const (
 	gitOperationMarker    = "caic-git-operation"
 	gitTotalStatMarker    = "caic-git-total-stat"
 	gitWorktreeStatMarker = "caic-git-worktree-stat"
+	gitTotalStatsCommand  = `if [ -n "$comparison" ] || git rev-parse --verify --quiet HEAD >/dev/null; then ` +
+		`untracked_diff git diff "${diff_base:-HEAD}" --raw --numstat --stat -z --ignore-submodules=none -- .; fi`
 )
 
 // gitComparisonRef returns a complete configured comparison, never a partial
@@ -38,7 +42,7 @@ func gitStatusCommand(repo, comparison string) string {
 	return gitStatusHeader(repo, comparison) + ` && ` +
 		untrackedDiffSetup() + ` && ` +
 		`printf '` + gitTotalStatMarker + `\0' && ` +
-		`if [ -n "$comparison" ]; then untracked_diff git diff "$diff_base" --numstat --stat -z -- .; elif git rev-parse --verify --quiet HEAD >/dev/null; then untracked_diff git diff HEAD --numstat --stat -z -- .; fi && ` +
+		gitTotalStatsCommand + ` && ` +
 		`printf '\0` + gitWorktreeStatMarker + `\0' && ` +
 		`untracked_diff git diff HEAD --numstat --stat -z -- . && ` +
 		`printf '\0` + gitLogMarker + `\0' && ` +
@@ -54,7 +58,7 @@ func compactGitStatusCommand(repo, comparison string) string {
 	return gitStatusHeader(repo, comparison) + ` && ` +
 		untrackedDiffSetup() + ` && ` +
 		`printf '` + gitTotalStatMarker + `\0' && ` +
-		`if [ -n "$comparison" ]; then untracked_diff git diff "$diff_base" --numstat --stat -z -- .; elif git rev-parse --verify --quiet HEAD >/dev/null; then untracked_diff git diff HEAD --numstat --stat -z -- .; fi && ` +
+		gitTotalStatsCommand + ` && ` +
 		`printf '\0` + gitWorktreeStatMarker + `\0'`
 }
 
@@ -242,11 +246,10 @@ func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
 			continue
 		}
 		if record == gitTotalStatMarker {
-			stats, consumed, err := parseGitNumstats(records[i+1:], gitWorktreeStatMarker)
+			consumed, err := parseGitTotalStats(&status, records[i+1:])
 			if err != nil {
 				return runtime.RepositoryStatus{}, err
 			}
-			status.DiffStat = stats
 			i += consumed + 1
 			continue
 		}
@@ -313,11 +316,10 @@ func parseCompactGitStatus(out string) (runtime.RepositoryStatus, error) {
 			break // the compact report ends after the numstat section
 		}
 		if records[i] == gitTotalStatMarker {
-			stats, consumed, err := parseGitNumstats(records[i+1:], gitWorktreeStatMarker)
+			consumed, err := parseGitTotalStats(&status, records[i+1:])
 			if err != nil {
 				return runtime.RepositoryStatus{}, err
 			}
-			status.DiffStat = stats
 			i += consumed + 1
 			continue
 		}
@@ -405,6 +407,41 @@ func parseGitWorktreeStats(status *runtime.RepositoryStatus, records []string) (
 		}
 	}
 	return consumed, nil
+}
+
+// parseGitTotalStats reads raw diff records before the matching numstat section.
+// Gitlink modes identify changed pins and dirty submodule worktrees even when
+// the numstat for that path is zero or the submodule is uninitialized.
+func parseGitTotalStats(status *runtime.RepositoryStatus, records []string) (int, error) {
+	var paths map[string]struct{}
+	i := 0
+	for i < len(records) && strings.HasPrefix(records[i], ":") {
+		fields := strings.Fields(records[i][1:])
+		if len(fields) != 5 {
+			return 0, fmt.Errorf("invalid raw Git diff record %q", records[i])
+		}
+		n := 2
+		if fields[4][0] == 'R' || fields[4][0] == 'C' {
+			n++
+		}
+		if len(records)-i < n {
+			return 0, errors.New("missing path in raw Git diff record")
+		}
+		if fields[0] == "160000" || fields[1] == "160000" {
+			if paths == nil {
+				paths = map[string]struct{}{}
+			}
+			paths[records[i+n-1]] = struct{}{}
+		}
+		i += n
+	}
+	stats, consumed, err := parseGitNumstats(records[i:], gitWorktreeStatMarker)
+	if err != nil {
+		return 0, err
+	}
+	status.DiffStat = stats
+	status.ChangedSubmodules = slices.Sorted(maps.Keys(paths))
+	return i + consumed, nil
 }
 
 func parseGitNumstats(records []string, endMarker string) ([]runtime.GitFileStat, int, error) {

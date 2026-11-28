@@ -2192,6 +2192,17 @@ data class DiffFileStat(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diff: String? = null,
 )
 
+/** SubmoduleDiffStat summarizes file changes under one changed direct submodule. */
+@Serializable
+data class SubmoduleDiffStat(
+    val path: String,
+    val files: Int,
+    val added: Int,
+    val deleted: Int,
+    /** There was no checkout to inspect. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val unavailable: Boolean? = null,
+)
+
 /** GitRepositoryState summarizes the compact Git state of one task repository. */
 @Serializable
 data class GitRepositoryState(
@@ -2206,11 +2217,14 @@ data class GitRepositoryState(
     val ahead: Int,
     val behind: Int,
     val changedFiles: Int,
+    /** Direct submodules with changed gitlinks or worktrees. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val changedSubmodules: Int? = null,
     val linesAdded: Int,
     val linesDeleted: Int,
     val uncommittedFiles: Int,
     val conflicts: Int,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val operation: GitOperation? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val submoduleStats: List<SubmoduleDiffStat>? = null,
 )
 
 /** TaskStartupFailure identifies the failed startup phase and original agent diagnostic. */

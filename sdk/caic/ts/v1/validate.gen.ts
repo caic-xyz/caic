@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, ISOTimestamp, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, ISOTimestamp, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -120,6 +120,21 @@ export function validateDiffFileStat(raw: ValidatorInput): DiffFileStat {
   };
 }
 
+export function validateSubmoduleDiffStat(raw: ValidatorInput): SubmoduleDiffStat {
+  const obj = asObject(raw, "SubmoduleDiffStat");
+  if (!Object.prototype.hasOwnProperty.call(obj, "path")) throw new TypeError("missing required field: SubmoduleDiffStat.path");
+  if (!Object.prototype.hasOwnProperty.call(obj, "files")) throw new TypeError("missing required field: SubmoduleDiffStat.files");
+  if (!Object.prototype.hasOwnProperty.call(obj, "added")) throw new TypeError("missing required field: SubmoduleDiffStat.added");
+  if (!Object.prototype.hasOwnProperty.call(obj, "deleted")) throw new TypeError("missing required field: SubmoduleDiffStat.deleted");
+  return {
+    path: asString(obj["path"], "SubmoduleDiffStat.path"),
+    files: asNumber(obj["files"], "SubmoduleDiffStat.files"),
+    added: asNumber(obj["added"], "SubmoduleDiffStat.added"),
+    deleted: asNumber(obj["deleted"], "SubmoduleDiffStat.deleted"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "unavailable") ? { unavailable: asBoolean(obj["unavailable"], "SubmoduleDiffStat.unavailable") } : {}),
+  };
+}
+
 export function validateGitRepositoryState(raw: ValidatorInput): GitRepositoryState {
   const obj = asObject(raw, "GitRepositoryState");
   if (!Object.prototype.hasOwnProperty.call(obj, "repository")) throw new TypeError("missing required field: GitRepositoryState.repository");
@@ -142,11 +157,13 @@ export function validateGitRepositoryState(raw: ValidatorInput): GitRepositorySt
     ahead: asNumber(obj["ahead"], "GitRepositoryState.ahead"),
     behind: asNumber(obj["behind"], "GitRepositoryState.behind"),
     changedFiles: asNumber(obj["changedFiles"], "GitRepositoryState.changedFiles"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "changedSubmodules") ? { changedSubmodules: asNumber(obj["changedSubmodules"], "GitRepositoryState.changedSubmodules") } : {}),
     linesAdded: asNumber(obj["linesAdded"], "GitRepositoryState.linesAdded"),
     linesDeleted: asNumber(obj["linesDeleted"], "GitRepositoryState.linesDeleted"),
     uncommittedFiles: asNumber(obj["uncommittedFiles"], "GitRepositoryState.uncommittedFiles"),
     conflicts: asNumber(obj["conflicts"], "GitRepositoryState.conflicts"),
     ...(Object.prototype.hasOwnProperty.call(obj, "operation") ? { operation: (asString(obj["operation"], "GitRepositoryState.operation") as GitOperation) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "submoduleStats") ? { submoduleStats: validateArray(obj["submoduleStats"], "GitRepositoryState.submoduleStats", (v) => validateSubmoduleDiffStat(v)) } : {}),
   };
 }
 

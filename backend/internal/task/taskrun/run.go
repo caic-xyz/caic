@@ -5,6 +5,7 @@ package taskrun
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"sync"
 
@@ -104,7 +105,7 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 		t.mu.Lock()
 		valid := r.prepared.Read.InstanceID != "" && r.prepared.Read.InstanceID == t.runtimeInstanceID && r.prepared.Read.NewerThan(t.lastGitRead)
 		stats, states := r.prepared.Summary(t.liveDiffStat, t.liveRepoStates)
-		changed := !slices.Equal(t.liveDiffStat, stats) || len(states) > 0 && !slices.Equal(t.liveRepoStates, states)
+		changed := !slices.Equal(t.liveDiffStat, stats) || len(states) > 0 && !reflect.DeepEqual(t.liveRepoStates, states)
 		t.mu.Unlock()
 		if valid && changed {
 			derived = append([]agent.Message{agent.NewDiffStatMessage(stats, states)}, derived...)
@@ -204,7 +205,7 @@ func (i *repositoryIntent) PrepareRecords(context.Context) ([]agent.Message, err
 		return nil, nil
 	}
 	stats, states := i.read.Summary(t.liveDiffStat, t.liveRepoStates)
-	i.changed = !slices.Equal(t.liveDiffStat, stats) || len(states) > 0 && !slices.Equal(t.liveRepoStates, states)
+	i.changed = !slices.Equal(t.liveDiffStat, stats) || len(states) > 0 && !reflect.DeepEqual(t.liveRepoStates, states)
 	if !i.changed {
 		return nil, nil
 	}

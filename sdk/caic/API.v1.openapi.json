@@ -5704,6 +5704,11 @@
             "type": "integer",
             "format": "int64"
           },
+          "changedSubmodules": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Direct submodules with changed gitlinks or worktrees."
+          },
           "conflicts": {
             "type": "integer",
             "format": "int64"
@@ -5734,6 +5739,12 @@
           "submodule": {
             "type": "string",
             "description": "Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root."
+          },
+          "submoduleStats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmoduleDiffStat"
+            }
           },
           "uncommittedFiles": {
             "type": "integer",
@@ -8052,6 +8063,37 @@
         },
         "required": [
           "time"
+        ]
+      },
+      "SubmoduleDiffStat": {
+        "type": "object",
+        "description": "SubmoduleDiffStat summarizes file changes under one changed direct submodule.",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "path": {
+            "type": "string"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "There was no checkout to inspect."
+          }
+        },
+        "required": [
+          "path",
+          "files",
+          "added",
+          "deleted"
         ]
       },
       "SyncReq": {

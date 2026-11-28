@@ -21,6 +21,7 @@ interface TooltipTrigger {
 interface Props {
   /** A formatter receives a fixed wall-clock time for each opening. */
   text?: string | ((openedAt: number) => string);
+  label?: string;
   /** Attach to a control that owns its own activation and focus. */
   trigger?: (attributes: TooltipTrigger) => JSX.Element;
   children?: JSX.Element;
@@ -178,6 +179,7 @@ export default function Tooltip(props: Props) {
             <span
               {...trigger}
               class={wrapperClass()}
+              aria-label={props.label}
               role="button"
               tabIndex={0}
               onClick={toggle}

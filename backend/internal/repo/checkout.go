@@ -724,18 +724,57 @@ func repositorySummary(repo *runtime.Repo, i, repoCount int, status *runtime.Rep
 		}
 	}
 	state := v3.RepoState{
-		RepoIndex:        i,
-		Branch:           status.Branch,
-		Operation:        string(status.Operation),
-		Ahead:            status.Ahead,
-		Behind:           status.Behind,
-		ChangedFiles:     len(files),
-		LinesAdded:       added,
-		LinesDeleted:     deleted,
-		UncommittedFiles: len(uncommitted),
-		Conflicts:        conflicts,
+		RepoIndex:         i,
+		Branch:            status.Branch,
+		Operation:         string(status.Operation),
+		Ahead:             status.Ahead,
+		Behind:            status.Behind,
+		ChangedFiles:      len(files),
+		ChangedSubmodules: len(status.ChangedSubmodules),
+		SubmoduleStats:    summarizeChangedSubmodules(status),
+		LinesAdded:        added,
+		LinesDeleted:      deleted,
+		UncommittedFiles:  len(uncommitted),
+		Conflicts:         conflicts,
 	}
 	return result, state
+}
+
+func summarizeChangedSubmodules(status *runtime.RepositoryStatus) []v3.SubmoduleDiffStat {
+	if len(status.ChangedSubmodules) == 0 {
+		return nil
+	}
+	stats := make([]v3.SubmoduleDiffStat, len(status.ChangedSubmodules))
+	byPath := make(map[string]*v3.SubmoduleDiffStat, len(stats))
+	for i, path := range status.ChangedSubmodules {
+		stats[i] = v3.SubmoduleDiffStat{Path: path, Unavailable: true}
+		byPath[path] = &stats[i]
+	}
+	for i := range status.Submodules {
+		child := &status.Submodules[i]
+		root := child.Path
+		stat := byPath[root]
+		for stat == nil {
+			parent, _, nested := strings.CutLast(root, "/")
+			if !nested {
+				break
+			}
+			root = parent
+			stat = byPath[root]
+		}
+		if stat == nil {
+			continue
+		}
+		if root == child.Path {
+			stat.Unavailable = false
+		}
+		stat.Files += len(child.Status.DiffStat)
+		for _, file := range child.Status.DiffStat {
+			stat.Added += file.LinesAdded
+			stat.Deleted += file.LinesDeleted
+		}
+	}
+	return stats
 }
 
 // repositoryFiles expands child changes under their mapped path. Gitlinks

@@ -121,6 +121,8 @@ const (
 type RepositoryStatus struct {
 	// Submodules contains initialized descendants, identified relative to this mapped repository.
 	Submodules []SubmoduleStatus
+	// ChangedSubmodules lists direct submodule paths with changed gitlinks or worktrees in the branch diff.
+	ChangedSubmodules []string
 
 	Branch      string
 	Upstream    string

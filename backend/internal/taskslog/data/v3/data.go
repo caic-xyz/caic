@@ -25,17 +25,28 @@ type DiffFileStat struct {
 
 // RepoState is the persisted RepoState representation.
 type RepoState struct {
-	Stale            bool   `json:"stale,omitempty"` // A failed probe retained the last known data.
-	RepoIndex        int    `json:"repo_index"`
-	Branch           string `json:"branch"`
-	Operation        string `json:"operation,omitempty"` // runtime.RepositoryOperation while a merge/rebase is in progress.
-	Ahead            int    `json:"ahead"`
-	Behind           int    `json:"behind"`
-	ChangedFiles     int    `json:"changed_files"`
-	LinesAdded       int    `json:"added"`
-	LinesDeleted     int    `json:"deleted"`
-	UncommittedFiles int    `json:"uncommitted"`
-	Conflicts        int    `json:"conflicts"`
+	Stale             bool                `json:"stale,omitempty"` // A failed probe retained the last known data.
+	RepoIndex         int                 `json:"repo_index"`
+	Branch            string              `json:"branch"`
+	Operation         string              `json:"operation,omitempty"` // runtime.RepositoryOperation while a merge/rebase is in progress.
+	Ahead             int                 `json:"ahead"`
+	Behind            int                 `json:"behind"`
+	ChangedFiles      int                 `json:"changed_files"`
+	ChangedSubmodules int                 `json:"changed_submodules,omitempty"`
+	LinesAdded        int                 `json:"added"`
+	LinesDeleted      int                 `json:"deleted"`
+	UncommittedFiles  int                 `json:"uncommitted"`
+	Conflicts         int                 `json:"conflicts"`
+	SubmoduleStats    []SubmoduleDiffStat `json:"submodule_stats,omitempty"`
+}
+
+// SubmoduleDiffStat records file changes under one changed direct dependency.
+type SubmoduleDiffStat struct {
+	Path        string `json:"path"`
+	Files       int    `json:"files"`
+	Added       int    `json:"added"`
+	Deleted     int    `json:"deleted"`
+	Unavailable bool   `json:"unavailable,omitempty"`
 }
 
 // MetaRepo is the persisted MetaRepo representation.

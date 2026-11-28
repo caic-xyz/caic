@@ -482,7 +482,7 @@ test("turn completion refreshes the diff and preserves task-card agreement", asy
   }
 });
 
-test("failed refreshes retain counts and show a stale marker at desktop and mobile widths", async ({
+test("failed refreshes retain counts and show a stale marker and submodule warning on one row", async ({
   page,
   api,
   uniquePrompt,
@@ -511,6 +511,11 @@ test("failed refreshes retain counts and show a stale marker at desktop and mobi
       ahead: 1,
       behind: 0,
       changedFiles: 2,
+      changedSubmodules: 2,
+      submoduleStats: [
+        { path: "cad_tools", files: 2, added: 7, deleted: 1 },
+        { path: "vendor/old data", files: 0, added: 0, deleted: 0, unavailable: true },
+      ],
       linesAdded: 9,
       linesDeleted: 3,
       uncommittedFiles: 0,
@@ -529,6 +534,22 @@ test("failed refreshes retain counts and show a stale marker at desktop and mobi
     await expect(card.getByTestId("repo-state-stale")).toBeVisible();
     await expect(card.getByRole("img", { name: /Refresh failed; showing last known changes/ })).toBeVisible();
     await expect(card.getByTestId("repo-state-diff-stats")).toContainText("+9");
+    const row = card.getByTestId("task-card-repo-state");
+    const submodules = row.getByRole("button", { name: "2 submodules changed", exact: true });
+    await expect(submodules).toBeVisible();
+    await expect(submodules).toHaveText("2");
+    const warningBox = await submodules.boundingBox();
+    const statsBox = await row.getByTestId("repo-state-diff-stats").boundingBox();
+    ok(warningBox);
+    ok(statsBox);
+    expect(warningBox.x + warningBox.width).toBeLessThanOrEqual(statsBox.x);
+    await submodules.focus();
+    await expect(page.getByRole("tooltip")).toHaveText(
+      "cad_tools · 2 files +7 −1\nvendor/old data · file stats unavailable",
+    );
+    await submodules.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
 });

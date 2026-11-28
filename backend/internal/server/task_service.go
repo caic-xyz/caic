@@ -1382,18 +1382,19 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 			deleted += file.LinesDeleted
 		}
 		out[i] = v1.GitRepositoryState{
-			Repository:       view.Repository,
-			Submodule:        view.Submodule,
-			Name:             view.Name,
-			Branch:           status.Branch,
-			Ahead:            status.Ahead,
-			Behind:           status.Behind,
-			ChangedFiles:     len(status.DiffStat),
-			LinesAdded:       added,
-			LinesDeleted:     deleted,
-			UncommittedFiles: len(status.Uncommitted),
-			Conflicts:        conflicts,
-			Operation:        v1.GitOperation(status.Operation),
+			Repository:        view.Repository,
+			Submodule:         view.Submodule,
+			Name:              view.Name,
+			Branch:            status.Branch,
+			Ahead:             status.Ahead,
+			Behind:            status.Behind,
+			ChangedFiles:      len(status.DiffStat),
+			ChangedSubmodules: len(status.ChangedSubmodules),
+			LinesAdded:        added,
+			LinesDeleted:      deleted,
+			UncommittedFiles:  len(status.Uncommitted),
+			Conflicts:         conflicts,
+			Operation:         v1.GitOperation(status.Operation),
 		}
 	}
 	return &v1.TaskRepoStatusResp{Repositories: out}, nil

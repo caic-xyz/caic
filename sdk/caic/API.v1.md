@@ -1186,6 +1186,18 @@ are -1 for text files, with 0 on the side where the path is added or removed.
 
 `type DiffStat = DiffFileStat[]`
 
+### SubmoduleDiffStat
+
+SubmoduleDiffStat summarizes file changes under one changed direct submodule.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `path` | `string` |  | yes |
+| `files` | `int` |  | yes |
+| `added` | `int` |  | yes |
+| `deleted` | `int` |  | yes |
+| `unavailable` | `boolean` | There was no checkout to inspect. |  |
+
 ### GitRepositoryState
 
 GitRepositoryState summarizes the compact Git state of one task repository.
@@ -1200,11 +1212,13 @@ GitRepositoryState summarizes the compact Git state of one task repository.
 | `ahead` | `int` |  | yes |
 | `behind` | `int` |  | yes |
 | `changedFiles` | `int` |  | yes |
+| `changedSubmodules` | `int` | Direct submodules with changed gitlinks or worktrees. |  |
 | `linesAdded` | `int` |  | yes |
 | `linesDeleted` | `int` |  | yes |
 | `uncommittedFiles` | `int` |  | yes |
 | `conflicts` | `int` |  | yes |
 | `operation` | `GitOperation` |  |  |
+| `submoduleStats` | `SubmoduleDiffStat[]` |  |  |
 
 ### TaskStartupFailure
 

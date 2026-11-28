@@ -1137,6 +1137,16 @@ export interface DiffFileStat {
   diff?: string;
 }
 
+/** SubmoduleDiffStat summarizes file changes under one changed direct submodule. */
+export interface SubmoduleDiffStat {
+  path: string;
+  files: number /* int */;
+  added: number /* int */;
+  deleted: number /* int */;
+  /** There was no checkout to inspect. */
+  unavailable?: boolean;
+}
+
 /** GitRepositoryState summarizes the compact Git state of one task repository. */
 export interface GitRepositoryState {
   /** Repository indexes the task's mapped repositories, independently of response ordering. */
@@ -1150,11 +1160,14 @@ export interface GitRepositoryState {
   ahead: number /* int */;
   behind: number /* int */;
   changedFiles: number /* int */;
+  /** Direct submodules with changed gitlinks or worktrees. */
+  changedSubmodules?: number /* int */;
   linesAdded: number /* int */;
   linesDeleted: number /* int */;
   uncommittedFiles: number /* int */;
   conflicts: number /* int */;
   operation?: GitOperation;
+  submoduleStats?: SubmoduleDiffStat[];
 }
 
 /** TaskStartupFailure identifies the failed startup phase and original agent diagnostic. */

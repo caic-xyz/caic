@@ -232,7 +232,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 		if !strings.HasPrefix(cmd, `cd '/work/repo'"'"'s copy'`) {
 			t.Errorf("compactGitStatusCommand() does not safely quote repo: %q", cmd)
 		}
-		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", `git diff "$diff_base" --numstat --stat -z`, "GIT_OPTIONAL_LOCKS=0", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker} {
+		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "GIT_OPTIONAL_LOCKS=0", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker} {
 			if !strings.Contains(cmd, fragment) {
 				t.Errorf("compactGitStatusCommand() missing %q", fragment)
 			}
@@ -293,6 +293,47 @@ func TestCompactGitStatusCommand(t *testing.T) {
 		if cached := runTestGitOutput(t, dir, "diff", "--cached", "--name-only"); cached != "staged.txt" {
 			t.Errorf("cached diff after status = %q, want staged.txt", cached)
 		}
+	})
+
+	t.Run("identifies changed submodule paths", func(t *testing.T) {
+		t.Parallel()
+		dir, source := initStatusRepo(t), initStatusRepo(t)
+		for _, name := range []string{"cad_tools", "vendor/data lib"} {
+			runTestGit(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", source, name)
+		}
+		runTestGit(t, dir, "commit", "-m", "pin submodules")
+		runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+		check := func(want ...string) {
+			t.Helper()
+			out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/main")).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := parseCompactGitStatus(string(out))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.ChangedSubmodules, want) {
+				t.Fatalf("changed submodules = %q, want %q", got.ChangedSubmodules, want)
+			}
+		}
+		check()
+		module := filepath.Join(dir, "cad_tools")
+		if err := os.WriteFile(filepath.Join(module, "new.txt"), []byte("new\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		check("cad_tools")
+		runTestGit(t, module, "add", "new.txt")
+		runTestGit(t, module, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "submodule commit")
+		runTestGit(t, dir, "add", "cad_tools")
+		runTestGit(t, dir, "commit", "-m", "update pin")
+		check("cad_tools")
+		for _, path := range []string{"cad_tools/new.txt", "vendor/data lib/new.txt"} {
+			if err := os.WriteFile(filepath.Join(dir, path), []byte("pending\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		check("cad_tools", "vendor/data lib")
 	})
 
 	t.Run("uses tracking upstream instead of configured base", func(t *testing.T) {
@@ -662,7 +703,7 @@ func TestGitStatusCommand(t *testing.T) {
 		if !strings.HasPrefix(cmd, `cd '/work/repo'"'"'s copy'`) {
 			t.Errorf("gitStatusCommand() does not safely quote repo: %q", cmd)
 		}
-		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git add -N", `git diff "$diff_base" --numstat --stat -z`, "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
+		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git add -N", "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
 			if !strings.Contains(cmd, fragment) {
 				t.Errorf("gitStatusCommand() missing %q", fragment)
 			}

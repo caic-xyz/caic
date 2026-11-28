@@ -1,7 +1,8 @@
 // Tests for the compact task card summary.
 
 import { describe, it } from "node:test";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { ok } from "node:assert/strict";
+import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { MemoryRouter, Route } from "@solidjs/router";
 import userEvent from "@testing-library/user-event";
 import { createSignal, type JSX } from "solid-js";
@@ -362,6 +363,8 @@ describe("TaskCard", () => {
               ahead: 3,
               behind: 2,
               changedFiles: 1,
+              changedSubmodules: 1,
+              submoduleStats: [{ path: "vendor/cad_tools", files: 1, added: 3, deleted: 2 }],
               linesAdded: 5,
               linesDeleted: 1,
               uncommittedFiles: 0,
@@ -372,9 +375,17 @@ describe("TaskCard", () => {
       />
     ));
 
-    const rows = screen.getAllByTestId("task-card-repo-state");
-    expect(rows[0]).toHaveTextContent("primary · caic-1");
-    expect(rows[1]).toHaveTextContent("secondary · caic-2");
+    const [primary, secondary] = screen.getAllByTestId("task-card-repo-state");
+    ok(primary);
+    ok(secondary);
+    expect(primary).toHaveTextContent("primary · caic-1");
+    expect(secondary).toHaveTextContent("secondary · caic-2");
+    const name = "1 submodule changed";
+    expect(within(primary).queryByRole("button", { name })).not.toBeInTheDocument();
+    const warning = within(secondary).getByRole("button", { name });
+    expect(warning.textContent).toBe("1");
+    fireEvent.mouseEnter(warning);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("vendor/cad_tools · 1 file +3 −2");
     expect(screen.getByRole("img")).toHaveAccessibleName(
       "1 changed file, 5 additions, 1 deletion, 3 commits ahead of upstream, 2 commits behind upstream",
     );
@@ -390,6 +401,7 @@ describe("TaskCard", () => {
         ahead: 1,
         behind: 0,
         changedFiles: 2,
+        changedSubmodules: 2,
         linesAdded: 12,
         linesDeleted: 3,
         uncommittedFiles: 1,
@@ -401,6 +413,10 @@ describe("TaskCard", () => {
     expect(await screen.findByRole("img")).toHaveAccessibleName(
       "2 changed files, 12 additions, 3 deletions, 1 uncommitted file, 1 commit ahead of upstream",
     );
+    const warning = screen.getByRole("button", { name: "2 submodules changed" });
+    expect(warning.textContent).toBe("2");
+    fireEvent.mouseEnter(warning);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("2 submodules changed · details unavailable");
 
     // The backend probe pushed a newer state; the card re-renders reactively
     // without any client-side fetch.
@@ -422,6 +438,7 @@ describe("TaskCard", () => {
     expect(await screen.findByRole("img")).toHaveAccessibleName(
       "5 changed files, 20 additions, 4 deletions, 3 commits ahead of upstream",
     );
+    expect(screen.queryByRole("button", { name: "2 submodules changed" })).not.toBeInTheDocument();
   });
 
   it("falls back to the task diff stat while repository states are not pushed yet", () => {

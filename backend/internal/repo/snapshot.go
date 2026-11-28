@@ -85,9 +85,9 @@ func (s *GitSnapshot) Summary(previous v3.DiffStat, states []v3.RepoState) (v3.D
 		if failed || len(s.RepoStates) == 0 {
 			candidates = states
 		}
-		for _, old := range candidates {
-			if old.RepoIndex == i {
-				state = old
+		for j := range candidates {
+			if candidates[j].RepoIndex == i {
+				state = candidates[j]
 				break
 			}
 		}

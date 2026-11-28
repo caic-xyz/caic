@@ -410,7 +410,7 @@ func TestGitReadsRefreshTaskSummary(t *testing.T) {
 				t.Fatal("empty snapshot did not notify subscribers")
 			}
 			snap = tk.Snapshot()
-			if len(snap.DiffStat) != 0 || len(snap.RepoStates) != 1 || snap.RepoStates[0] != (logv3.RepoState{Branch: "caic-1"}) {
+			if len(snap.DiffStat) != 0 || !reflect.DeepEqual(snap.RepoStates, []logv3.RepoState{{Branch: "caic-1"}}) {
 				t.Fatalf("clean snapshot kept stale stats: %+v, %+v", snap.DiffStat, snap.RepoStates)
 			}
 		})

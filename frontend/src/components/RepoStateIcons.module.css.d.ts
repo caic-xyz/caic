@@ -12,5 +12,6 @@ declare const classes: {
   readonly "link": string;
   readonly "operation": string;
   readonly "stale": string;
+  readonly "submodules": string;
 };
 export default classes;

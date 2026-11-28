@@ -156,6 +156,7 @@ it("links a state marker to its repository diff", () => {
         ahead: 1,
         behind: 0,
         changedFiles: 1,
+        changedSubmodules: 1,
         linesAdded: 1,
         linesDeleted: 0,
         uncommittedFiles: 0,
@@ -170,6 +171,7 @@ it("links a state marker to its repository diff", () => {
     }),
   ).toHaveAttribute("href", "/task/@abc+task/diff");
   expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "1 submodule changed" })).not.toBeInTheDocument();
 });
 
 it("reports keyboard and pointer navigation intent", () => {

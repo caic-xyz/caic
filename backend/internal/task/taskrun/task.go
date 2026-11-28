@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"iter"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -623,7 +624,7 @@ func (t *Task) RestoreRepositorySummary(snapshot *repo.GitSnapshot) bool {
 		return false
 	}
 	stats, states := snapshot.Summary(t.liveDiffStat, t.liveRepoStates)
-	if slices.Equal(t.liveDiffStat, stats) && (len(states) == 0 || slices.Equal(t.liveRepoStates, states)) {
+	if slices.Equal(t.liveDiffStat, stats) && (len(states) == 0 || reflect.DeepEqual(t.liveRepoStates, states)) {
 		return false
 	}
 	t.setLiveDiffStatLocked(stats)

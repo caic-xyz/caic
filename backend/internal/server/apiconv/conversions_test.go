@@ -183,20 +183,23 @@ func TestRepoStates(t *testing.T) {
 		t.Parallel()
 		repos := []v1.TaskRepo{{Name: "caic"}, {Name: "genai"}}
 		states := []logv3.RepoState{
-			{RepoIndex: 0, Branch: "caic-3", Ahead: 2, Behind: 1, ChangedFiles: 4, LinesAdded: 10, LinesDeleted: 3, UncommittedFiles: 2, Conflicts: 1, Operation: "merge"},
+			{RepoIndex: 0, Branch: "caic-3", Ahead: 2, Behind: 1, ChangedFiles: 4, ChangedSubmodules: 1, LinesAdded: 10, LinesDeleted: 3, UncommittedFiles: 2, Conflicts: 1, Operation: "merge",
+				SubmoduleStats: []logv3.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}}},
 			{RepoIndex: 5, Branch: "orphan"},
 		}
 		want := []v1.GitRepositoryState{{
-			Name:             "caic",
-			Branch:           "caic-3",
-			Ahead:            2,
-			Behind:           1,
-			ChangedFiles:     4,
-			LinesAdded:       10,
-			LinesDeleted:     3,
-			UncommittedFiles: 2,
-			Conflicts:        1,
-			Operation:        "merge",
+			Name:              "caic",
+			Branch:            "caic-3",
+			Ahead:             2,
+			Behind:            1,
+			ChangedFiles:      4,
+			ChangedSubmodules: 1,
+			SubmoduleStats:    []v1.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}},
+			LinesAdded:        10,
+			LinesDeleted:      3,
+			UncommittedFiles:  2,
+			Conflicts:         1,
+			Operation:         "merge",
 		}}
 		if got := RepoStates(states, repos); !reflect.DeepEqual(got, want) {
 			t.Errorf("RepoStates() = %#v, want %#v", got, want)

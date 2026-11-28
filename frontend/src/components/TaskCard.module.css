@@ -322,7 +322,7 @@ a.featureIconBadge:focus-visible {
 }
 
 .repoStateLabel {
-  min-width: 0;
+  min-width: min(6ch, 25%);
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--color-text-muted);
@@ -332,6 +332,7 @@ a.featureIconBadge:focus-visible {
 .repoStateSummary {
   display: flex;
   align-items: center;
+  min-width: 0;
   margin-left: auto;
 
   /* The card's dense summary row keeps its own line metric instead of the card's

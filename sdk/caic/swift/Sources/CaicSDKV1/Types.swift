@@ -2192,6 +2192,24 @@ public struct DiffFileStat: Codable {
     }
 }
 
+/// SubmoduleDiffStat summarizes file changes under one changed direct submodule.
+public struct SubmoduleDiffStat: Codable {
+    public let path: String
+    public let files: Int
+    public let added: Int
+    public let deleted: Int
+    /// There was no checkout to inspect.
+    public let unavailable: Bool?
+
+    public init(path: String, files: Int, added: Int, deleted: Int, unavailable: Bool? = nil) {
+        self.path = path
+        self.files = files
+        self.added = added
+        self.deleted = deleted
+        self.unavailable = unavailable
+    }
+}
+
 /// GitRepositoryState summarizes the compact Git state of one task repository.
 public struct GitRepositoryState: Codable {
     /// Repository indexes the task's mapped repositories, independently of response ordering.
@@ -2205,13 +2223,16 @@ public struct GitRepositoryState: Codable {
     public let ahead: Int
     public let behind: Int
     public let changedFiles: Int
+    /// Direct submodules with changed gitlinks or worktrees.
+    public let changedSubmodules: Int?
     public let linesAdded: Int
     public let linesDeleted: Int
     public let uncommittedFiles: Int
     public let conflicts: Int
     public let operation: GitOperation?
+    public let submoduleStats: [SubmoduleDiffStat]?
 
-    public init(repository: Int, submodule: String, stale: Bool? = nil, name: String, branch: String, ahead: Int, behind: Int, changedFiles: Int, linesAdded: Int, linesDeleted: Int, uncommittedFiles: Int, conflicts: Int, operation: GitOperation? = nil) {
+    public init(repository: Int, submodule: String, stale: Bool? = nil, name: String, branch: String, ahead: Int, behind: Int, changedFiles: Int, changedSubmodules: Int? = nil, linesAdded: Int, linesDeleted: Int, uncommittedFiles: Int, conflicts: Int, operation: GitOperation? = nil, submoduleStats: [SubmoduleDiffStat]? = nil) {
         self.repository = repository
         self.submodule = submodule
         self.stale = stale
@@ -2220,11 +2241,13 @@ public struct GitRepositoryState: Codable {
         self.ahead = ahead
         self.behind = behind
         self.changedFiles = changedFiles
+        self.changedSubmodules = changedSubmodules
         self.linesAdded = linesAdded
         self.linesDeleted = linesDeleted
         self.uncommittedFiles = uncommittedFiles
         self.conflicts = conflicts
         self.operation = operation
+        self.submoduleStats = submoduleStats
     }
 }
 

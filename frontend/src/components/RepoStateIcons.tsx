@@ -1,4 +1,4 @@
-// RepoStateIcons renders compact Git-state markers and marks stale summaries on optional repository-diff links.
+// RepoStateIcons renders compact Git markers, including optional submodule warnings and stale summaries.
 
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { A } from "@solidjs/router";
@@ -8,8 +8,10 @@ import AheadIcon from "@material-symbols/svg-400/outlined/arrow_upward.svg?solid
 import BehindIcon from "@material-symbols/svg-400/outlined/arrow_downward.svg?solid";
 import ConflictIcon from "@material-symbols/svg-400/outlined/warning.svg?solid";
 import OperationIcon from "@material-symbols/svg-400/outlined/sync.svg?solid";
+import SubmoduleIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
 
 import type { DiffFileStat, GitRepositoryState } from "@sdk/types.gen";
+import Tooltip from "./Tooltip";
 
 import styles from "./RepoStateIcons.module.css";
 
@@ -20,24 +22,30 @@ interface Props {
   onNavigateIntent?: () => void;
 }
 
-function countLabel(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-export function repoStateLabel(state?: GitRepositoryState): string {
-  if (!state) return "";
+function repoStateLabels(state: GitRepositoryState | undefined): string[] {
+  if (!state) return [];
   const labels: string[] = [];
+  const addCount = (count: number, noun: string, suffix: string) => {
+    if (count > 0) labels.push(countLabel(count, noun) + suffix);
+  };
   if (state.stale) labels.push("Refresh failed; showing last known changes");
-  if (state.changedFiles > 0) labels.push(countLabel(state.changedFiles, "changed file", "changed files"));
-  if (state.linesAdded > 0) labels.push(countLabel(state.linesAdded, "addition", "additions"));
-  if (state.linesDeleted > 0) labels.push(countLabel(state.linesDeleted, "deletion", "deletions"));
-  if (state.conflicts > 0) labels.push(countLabel(state.conflicts, "conflict", "conflicts"));
+  addCount(state.changedFiles, "changed file", "");
+  addCount(state.linesAdded, "addition", "");
+  addCount(state.linesDeleted, "deletion", "");
+  addCount(state.conflicts, "conflict", "");
   if (state.operation) labels.push(`${state.operation} in progress`);
-  if (state.uncommittedFiles > 0)
-    labels.push(countLabel(state.uncommittedFiles, "uncommitted file", "uncommitted files"));
-  if (state.ahead > 0) labels.push(countLabel(state.ahead, "commit ahead of upstream", "commits ahead of upstream"));
-  if (state.behind > 0) labels.push(countLabel(state.behind, "commit behind upstream", "commits behind upstream"));
-  return labels.join(", ");
+  addCount(state.uncommittedFiles, "uncommitted file", "");
+  addCount(state.ahead, "commit", " ahead of upstream");
+  addCount(state.behind, "commit", " behind upstream");
+  return labels;
+}
+
+export function repoStateLabel(state: GitRepositoryState | undefined): string {
+  return repoStateLabels(state).join(", ");
 }
 
 // diffStatState adapts a task-level diff stat when live repository status is unavailable.
@@ -60,12 +68,56 @@ export function diffStatState(files?: readonly DiffFileStat[]): GitRepositorySta
 
 function DiffStats(props: { state?: GitRepositoryState }) {
   return (
-    <Show when={(props.state?.changedFiles ?? 0) > 0}>
-      <span class={styles.diffStats} data-testid="repo-state-diff-stats">
-        {props.state?.changedFiles}f <span class={styles.added}>+{props.state?.linesAdded}</span>{" "}
-        <span class={styles.deleted}>&minus;{props.state?.linesDeleted}</span>
-      </span>
+    <>
+      {(props.state?.changedFiles ?? 0) > 0 && (
+        <span class={styles.diffStats} data-testid="repo-state-diff-stats">
+          {props.state?.changedFiles}f <span class={styles.added}>+{props.state?.linesAdded}</span>{" "}
+          <span class={styles.deleted}>&minus;{props.state?.linesDeleted}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+export function SubmoduleWarning(props: { state: GitRepositoryState | undefined }) {
+  return (
+    <Show when={props.state?.changedSubmodules}>
+      {(count) => {
+        const label = () => `${countLabel(count(), "submodule")} changed`;
+        return (
+          <Tooltip
+            class={styles.submodules}
+            label={label()}
+            stopActivationPropagation
+            text={() =>
+              props.state?.submoduleStats
+                ?.map((stat) =>
+                  stat.unavailable
+                    ? `${stat.path} · file stats unavailable`
+                    : `${stat.path} · ${countLabel(stat.files, "file")} +${stat.added} −${stat.deleted}`,
+                )
+                .join("\n") || `${label()} · details unavailable`
+            }
+          >
+            <SubmoduleIcon class={styles.icon} aria-hidden="true" />
+            {count()}
+          </Tooltip>
+        );
+      }}
     </Show>
+  );
+}
+
+function CountMarker(props: { count: number | undefined; icon: typeof ConflictIcon; class: string }) {
+  return (
+    <>
+      {(props.count ?? 0) > 0 && (
+        <span class={props.class}>
+          <props.icon class={styles.icon} aria-hidden="true" />
+          {props.count}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -95,46 +147,25 @@ export default function RepoStateIcons(props: Props) {
   });
 
   const label = () => repoStateLabel(props.state);
-  const shouldElideDiffStats = () => props.elideDiffStats || elideDiffStats();
+  const elideAttribute = () => (props.elideDiffStats || elideDiffStats() ? "" : undefined);
+  const navigateIntent = () => props.onNavigateIntent?.();
   const markers = () => (
     <>
-      <Show when={label()}>
-        <Show when={props.state?.stale}>
-          <span class={styles.stale} data-testid="repo-state-stale">
-            <ConflictIcon class={styles.icon} aria-hidden="true" />
-          </span>
-        </Show>
-        <DiffStats state={props.state} />
-        <Show when={(props.state?.conflicts ?? 0) > 0}>
-          <span class={styles.conflict}>
-            <ConflictIcon class={styles.icon} aria-hidden="true" />
-            {props.state?.conflicts}
-          </span>
-        </Show>
-        <Show when={props.state?.operation}>
-          <span class={styles.operation}>
-            <OperationIcon class={styles.icon} aria-hidden="true" />
-          </span>
-        </Show>
-        <Show when={(props.state?.uncommittedFiles ?? 0) > 0}>
-          <span class={styles.dirty}>
-            <EditIcon class={styles.icon} aria-hidden="true" />
-            {props.state?.uncommittedFiles}
-          </span>
-        </Show>
-        <Show when={(props.state?.ahead ?? 0) > 0}>
-          <span class={styles.ahead}>
-            <AheadIcon class={styles.icon} aria-hidden="true" />
-            {props.state?.ahead}
-          </span>
-        </Show>
-        <Show when={(props.state?.behind ?? 0) > 0}>
-          <span class={styles.behind}>
-            <BehindIcon class={styles.icon} aria-hidden="true" />
-            {props.state?.behind}
-          </span>
-        </Show>
-      </Show>
+      {props.state?.stale && (
+        <span class={styles.stale} data-testid="repo-state-stale">
+          <ConflictIcon class={styles.icon} aria-hidden="true" />
+        </span>
+      )}
+      <DiffStats state={props.state} />
+      <CountMarker count={props.state?.conflicts} icon={ConflictIcon} class={styles.conflict} />
+      {props.state?.operation && (
+        <span class={styles.operation}>
+          <OperationIcon class={styles.icon} aria-hidden="true" />
+        </span>
+      )}
+      <CountMarker count={props.state?.uncommittedFiles} icon={EditIcon} class={styles.dirty} />
+      <CountMarker count={props.state?.ahead} icon={AheadIcon} class={styles.ahead} />
+      <CountMarker count={props.state?.behind} icon={BehindIcon} class={styles.behind} />
     </>
   );
 
@@ -145,7 +176,7 @@ export default function RepoStateIcons(props: Props) {
         fallback={
           <span
             class={styles.icons}
-            data-elide-diff-stats={shouldElideDiffStats() ? "" : undefined}
+            data-elide-diff-stats={elideAttribute()}
             ref={markerRef}
             role="img"
             aria-label={label()}
@@ -157,13 +188,13 @@ export default function RepoStateIcons(props: Props) {
         {(href) => (
           <A
             class={styles.link}
-            data-elide-diff-stats={shouldElideDiffStats() ? "" : undefined}
+            data-elide-diff-stats={elideAttribute()}
             href={href()}
             ref={(element) => (markerRef = element)}
             aria-label={props.state?.name ? `${props.state.name}: ${label()}` : label()}
-            onFocus={() => props.onNavigateIntent?.()}
-            onPointerEnter={() => props.onNavigateIntent?.()}
-            onPointerDown={() => props.onNavigateIntent?.()}
+            onFocus={navigateIntent}
+            onPointerEnter={navigateIntent}
+            onPointerDown={navigateIntent}
           >
             <span class={styles.icons} aria-hidden="true">
               {markers()}

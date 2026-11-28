@@ -303,23 +303,30 @@ func RepoStates(states []logv3.RepoState, repos []v1.TaskRepo) []v1.GitRepositor
 		return nil
 	}
 	out := make([]v1.GitRepositoryState, 0, len(states))
-	for _, state := range states {
+	for i := range states {
+		state := &states[i]
 		if state.RepoIndex < 0 || state.RepoIndex >= len(repos) {
 			continue
 		}
+		var submodules []v1.SubmoduleDiffStat
+		for _, stat := range state.SubmoduleStats {
+			submodules = append(submodules, v1.SubmoduleDiffStat(stat))
+		}
 		out = append(out, v1.GitRepositoryState{
-			Repository:       state.RepoIndex,
-			Name:             repos[state.RepoIndex].Name,
-			Stale:            state.Stale,
-			Branch:           state.Branch,
-			Ahead:            state.Ahead,
-			Behind:           state.Behind,
-			ChangedFiles:     state.ChangedFiles,
-			LinesAdded:       state.LinesAdded,
-			LinesDeleted:     state.LinesDeleted,
-			UncommittedFiles: state.UncommittedFiles,
-			Conflicts:        state.Conflicts,
-			Operation:        v1.GitOperation(state.Operation),
+			Repository:        state.RepoIndex,
+			Name:              repos[state.RepoIndex].Name,
+			Stale:             state.Stale,
+			Branch:            state.Branch,
+			Ahead:             state.Ahead,
+			Behind:            state.Behind,
+			ChangedFiles:      state.ChangedFiles,
+			ChangedSubmodules: state.ChangedSubmodules,
+			SubmoduleStats:    submodules,
+			LinesAdded:        state.LinesAdded,
+			LinesDeleted:      state.LinesDeleted,
+			UncommittedFiles:  state.UncommittedFiles,
+			Conflicts:         state.Conflicts,
+			Operation:         v1.GitOperation(state.Operation),
 		})
 	}
 	if len(out) == 0 {
