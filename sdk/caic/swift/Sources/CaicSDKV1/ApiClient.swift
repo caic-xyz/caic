@@ -269,10 +269,20 @@ public final class ApiClient {
         self.urlSession = URLSession(configuration: .default)
     }
 
+    // 16 random bytes in unpadded base64url: 22 characters. The system generator is cryptographically secure.
+    private static func randomID() -> String {
+        let bytes = (0..<16).map { _ in UInt8.random(in: .min ... .max) }
+        return Data(bytes).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
     private func request<T: Decodable>(_ method: String, path: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> T {
         var req = URLRequest(url: URL(string: baseURL + path)!)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.randomID(), forHTTPHeaderField: "X-Request-ID")
+        if method != "GET" && method != "HEAD" {
+            req.setValue("\"\(Self.randomID())\"", forHTTPHeaderField: "Idempotency-Key")
+        }
         for (name, value) in headers {
             req.setValue(value, forHTTPHeaderField: name)
         }

@@ -41,12 +41,21 @@ export class APIError extends Error {
 
 export type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** 16 random bytes in unpadded base64url: 22 characters. */
+function randomID(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
 function makeRequester(fetchFn: FetchFn) {
   return async function request<T>(method: string, path: string, body: unknown, headers: Record<string, string> | undefined, callerSignal?: AbortSignal): Promise<T> {
     const deadline = AbortSignal.timeout(60_000);
     const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
     signal.throwIfAborted();
-    const init: RequestInit = { method, headers: { "Content-Type": "application/json", ...headers }, signal };
+    // A new X-Request-ID for each call and, on a write, a new Idempotency-Key, which a retry
+    // resending this request keeps, so the server can recognize a repeated write.
+    const ids: Record<string, string> = { "X-Request-ID": randomID() };
+    if (method !== "GET" && method !== "HEAD") ids["Idempotency-Key"] = `"${randomID()}"`;
+    const init: RequestInit = { method, headers: { "Content-Type": "application/json", ...ids, ...headers }, signal };
     if (body !== undefined) init.body = JSON.stringify(body);
     const res = await fetchFn(path, init);
     if (!res.ok) {

@@ -49,6 +49,10 @@ class ApiClient(
     private val baseURL: String = baseURL.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonMediaType = "application/json".toMediaType()
+    private val secureRandom = java.security.SecureRandom()
+
+    /** 16 random bytes in unpadded base64url: 22 characters. */
+    private fun randomID(): String = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(16).also { secureRandom.nextBytes(it) })
 
     private suspend inline fun <reified T> request(method: String, path: String, body: String? = null, headers: Map<String, String> = emptyMap(), crossinline decode: (String) -> T = { json.decodeFromString<T>(it) }): T {
         val url = "$baseURL$path"
@@ -60,6 +64,8 @@ class ApiClient(
             .method(method, requestBody)
             .header("Content-Type", "application/json")
             .apply {
+                header("X-Request-ID", randomID())
+                if (method != "GET" && method != "HEAD") header("Idempotency-Key", "\"${randomID()}\"")
                 headers.forEach { (name, value) -> header(name, value) }
                 tokenProvider?.invoke()?.let { header("Authorization", "Bearer $it") }
             }
