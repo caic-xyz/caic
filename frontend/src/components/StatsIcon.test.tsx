@@ -43,7 +43,10 @@ afterEach(() => vi.restoreAllMocks());
 function renderIcon(history: EventStats[]) {
   return render(() => (
     <MemoryRouter>
-      <Route path="*" component={() => <StatsIcon href="/task/@task/perf" stats={history} usage={usage} />} />
+      <Route
+        path="*"
+        component={() => <StatsIcon href="/task/@task/perf" stats={history} usage={usage} cpuThrottled={false} />}
+      />
     </MemoryRouter>
   ));
 }

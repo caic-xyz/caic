@@ -1,5 +1,6 @@
 // Compact CPU and memory levels link to task performance with container-relative readings, colored by host contribution.
 
+import { Show } from "solid-js";
 import { A } from "@solidjs/router";
 
 import CPUIcon from "@material-symbols/svg-400/outlined/memory.svg?solid";
@@ -8,6 +9,7 @@ import type { EventStats } from "@sdk/types.gen";
 
 import { formatBytes } from "../formatting";
 import { isSampleFresh, taskLevel, type HostPressure, type ResourceLevel } from "../resourceLevel";
+import CPUThrottleBadge, { cpuThrottleDescription } from "./CPUThrottleBadge";
 import styles from "./TaskResourceIndicator.module.css";
 import Tooltip from "./Tooltip";
 
@@ -21,6 +23,7 @@ const levelClass: Record<ResourceLevel, string> = {
 export default function TaskResourceIndicator(props: {
   href: string;
   sample: EventStats | null;
+  cpuThrottled: boolean;
   now: number;
   hostPressure: HostPressure;
 }) {
@@ -46,12 +49,13 @@ export default function TaskResourceIndicator(props: {
   };
   const description = () => {
     const s = props.sample;
-    if (!s) return "Resources: pending";
+    if (!s) return props.cpuThrottled ? `Resources: pending\n${cpuThrottleDescription}` : "Resources: pending";
     const c = cpu();
     const m = memory();
     return [
       `CPU: ${(s.cpuPerc / 100).toFixed(2)} / ${s.cpuCeiling ?? "??"} CPUs (${c === null ? "??" : `${c.toFixed(1)}%`})`,
       `RAM: ${formatBytes(s.memUsed)} / ${s.memLimit > 0 ? formatBytes(s.memLimit) : "??"} (${m === null ? "??" : `${m.toFixed(1)}%`})`,
+      ...(props.cpuThrottled ? [cpuThrottleDescription] : []),
       ...(s.cpuError ? ["CPU metadata: unavailable"] : []),
       ...(fresh() ? [] : ["Sample: stale"]),
     ].join("\n");
@@ -73,6 +77,9 @@ export default function TaskResourceIndicator(props: {
         >
           <span class={levelClass[cpuLevel()]} data-testid="task-cpu-level">
             <CPUIcon aria-hidden="true" />
+            <Show when={props.cpuThrottled}>
+              <CPUThrottleBadge />
+            </Show>
           </span>
           <span class={levelClass[memoryLevel()]} data-testid="task-memory-level">
             <MemoryIcon aria-hidden="true" />

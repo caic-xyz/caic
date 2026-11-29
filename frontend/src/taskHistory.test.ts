@@ -105,7 +105,7 @@ describe("section history owner", () => {
       handlers.onStatsSnapshot?.({ samples: [sample(1), sample(2)], retained: 2 });
       handlers.onStats?.(sample(3));
       assert.deepEqual(
-        owner.stats().map((s) => s.ts),
+        owner.resources().samples.map((s) => s.ts),
         [2, 3],
       );
     } finally {

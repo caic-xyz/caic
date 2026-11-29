@@ -19,7 +19,7 @@ function setup(readCosts: TaskHistory["readCosts"]) {
     const history: TaskHistory = {
       manifest,
       messages: () => [],
-      stats: () => [],
+      resources: () => ({ samples: [] }),
       through: () => 0,
       epoch: () => 0,
       loading: () => false,

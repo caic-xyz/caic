@@ -302,11 +302,17 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		ownerPolicy = authStore
 	}
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
-		OwnerPolicy:         ownerPolicy,
-		ServerCtx:           ctx,
-		Log:                 log,
-		LogStore:            logStore,
-		Runtimes:            runtimes,
+		OwnerPolicy: ownerPolicy,
+		ServerCtx:   ctx,
+		Log:         log,
+		LogStore:    logStore,
+		Runtimes:    runtimes,
+		CPUThrottle: &taskmgr.CPUThrottlePreferences{
+			TriggerMemoryFraction:  0.80,
+			RecoveryMemoryFraction: 0.75,
+			TriggerDuration:        5 * time.Second,
+			RecoveryDuration:       15 * time.Second,
+		},
 		Checkouts:           checkoutRegistry,
 		Backends:            agentBackends,
 		HarnessEnv:          cfg.Agent.HarnessEnv,

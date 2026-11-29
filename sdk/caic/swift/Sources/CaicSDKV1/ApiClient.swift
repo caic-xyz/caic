@@ -636,7 +636,7 @@ public final class ApiClient {
             }
         }
     }
-    /// Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error.
+    /// Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error.
     public func historyEvents(id: String, cursor: String, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
         namedSSEStream(path: "/api/caic/v1/tasks/\(id)/history/events?cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", lastEventID: lastEventID, onEventID: onEventID) { type, data in
             switch type {

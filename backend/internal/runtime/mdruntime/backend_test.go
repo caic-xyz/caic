@@ -251,7 +251,16 @@ func (*idleEventsClient) WatchEvents(ctx context.Context, _ runtime.EventFilter)
 }
 
 func newTestBackend(tb testing.TB, c mdClient) *Backend {
-	return &Backend{log: testlog.New(tb), client: c, Tailscale: newTestTailscale(tb, "", nil), containers: make(map[string]mdContainer), vncPorts: make(map[string]int32)}
+	log := testlog.New(tb)
+	quotas := &cpuQuotaControl{engine: &cpuQuotaRuntime{}, log: log}
+	if a, ok := c.(mdClientAdapter); ok {
+		quotas = a.quotas
+	}
+	return &Backend{log: log, client: c, quotas: quotas, Tailscale: newTestTailscale(tb, "", nil), containers: make(map[string]mdContainer), vncPorts: make(map[string]int32)}
+}
+
+func newTestMDClientAdapter(log *slog.Logger, rt containers.Runtime) mdClientAdapter {
+	return mdClientAdapter{log: log, c: &md.Client{Runtime: rt, Logger: log}, quotas: &cpuQuotaControl{engine: rt, log: log}}
 }
 
 // newTestTailscale returns a credential holding secret as the saved token.
@@ -324,7 +333,7 @@ func (r *cpuInfoRuntime) InspectInfo(_ context.Context, name string) (*container
 	if r.infoCalls == 2 {
 		quota = 0.5
 	}
-	return &containers.InspectInfo{CPULimit: quota, CPUSet: []int{1, 3}}, nil
+	return &containers.InspectInfo{ID: "container-id", State: "running", CPULimit: quota, CPUSet: []int{1, 3}}, nil
 }
 
 func (r *cpuInfoRuntime) WatchStats(_ context.Context, names []string) (iter.Seq2[containers.StatsSample, error], error) {
@@ -381,7 +390,7 @@ func TestMDClientAdapter(t *testing.T) {
 				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {
 					log := testlog.New(t)
-					a := mdClientAdapter{log: log, c: &md.Client{Runtime: &tc.r, Logger: log}}
+					a := newTestMDClientAdapter(log, &tc.r)
 					seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"})
 					if err != nil {
 						t.Fatal(err)
@@ -405,7 +414,7 @@ func TestMDClientAdapter(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := &cpuInfoRuntime{}
 			log := testlog.New(t)
-			a := mdClientAdapter{log: log, c: &md.Client{Runtime: r, Logger: log}}
+			a := newTestMDClientAdapter(log, r)
 			b := newTestBackend(t, a)
 			seq, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"})
 			if err != nil {
@@ -444,7 +453,7 @@ func TestMDClientAdapter(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			r := &cpuInfoRuntime{delay: 5 * time.Second}
 			log := testlog.New(t)
-			a := mdClientAdapter{log: log, c: &md.Client{Runtime: r, Logger: log}}
+			a := newTestMDClientAdapter(log, r)
 			start := time.Now()
 			seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"})
 			if err != nil {

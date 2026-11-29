@@ -109,6 +109,22 @@
   overflow-wrap: anywhere;
 }
 
+.cpuHeading,
+.throttleLegend {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.throttleLegend::before {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+  content: "";
+  background: var(--color-cpu-throttle-band);
+  border: 1px solid var(--color-cpu-throttle);
+}
+
 @container (width <= 620px) {
   .resourceGrid {
     grid-template-columns: 1fr;

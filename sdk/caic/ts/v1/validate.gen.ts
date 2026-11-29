@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, ISOTimestamp, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, ISOTimestamp, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -375,6 +375,7 @@ export function validateTask(raw: ValidatorInput): Task {
     ...(Object.prototype.hasOwnProperty.call(obj, "currentPlan") ? { currentPlan: validateTaskPlan(obj["currentPlan"]) } : {}),
     runtime: validateRuntimeInstance(obj["runtime"]),
     ...(Object.prototype.hasOwnProperty.call(obj, "resourceUsage") ? { resourceUsage: validateEventStats(obj["resourceUsage"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "cpuThrottled") ? { cpuThrottled: asBoolean(obj["cpuThrottled"], "Task.cpuThrottled") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "rateLimit") ? { rateLimit: validateTaskRateLimit(obj["rateLimit"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "background") ? { background: validateTaskBackground(obj["background"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "backgroundItems") ? { backgroundItems: validateArray(obj["backgroundItems"], "Task.backgroundItems", (v) => validateTaskBackgroundItem(v)) } : {}),
@@ -1391,6 +1392,15 @@ export function validateHistoryCheckpoint(raw: ValidatorInput): HistoryCheckpoin
   };
 }
 
+export function validateCPUThrottlePeriod(raw: ValidatorInput): CPUThrottlePeriod {
+  const obj = asObject(raw, "CPUThrottlePeriod");
+  if (!Object.prototype.hasOwnProperty.call(obj, "startedAt")) throw new TypeError("missing required field: CPUThrottlePeriod.startedAt");
+  return {
+    startedAt: asString(obj["startedAt"], "CPUThrottlePeriod.startedAt") as ISOTimestamp,
+    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asString(obj["endedAt"], "CPUThrottlePeriod.endedAt") as ISOTimestamp } : {}),
+  };
+}
+
 export function validateHistoryStats(raw: ValidatorInput): HistoryStats {
   const obj = asObject(raw, "HistoryStats");
   if (!Object.prototype.hasOwnProperty.call(obj, "samples")) throw new TypeError("missing required field: HistoryStats.samples");
@@ -1398,6 +1408,7 @@ export function validateHistoryStats(raw: ValidatorInput): HistoryStats {
   return {
     samples: (obj["samples"] === null ? null : validateArray(obj["samples"], "HistoryStats.samples", (v) => validateEventStats(v))),
     retained: asNumber(obj["retained"], "HistoryStats.retained"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "cpuThrottlePeriods") ? { cpuThrottlePeriods: validateArray(obj["cpuThrottlePeriods"], "HistoryStats.cpuThrottlePeriods", (v) => validateCPUThrottlePeriod(v)) } : {}),
   };
 }
 

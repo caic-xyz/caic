@@ -236,7 +236,7 @@ export default function TurnDetail(props: {
             <>
               <TurnTimeline timeline={ready()} runningMs={viewedRunningMs()} conversationHref={props.conversationHref}>
                 <TurnResources
-                  stats={history.stats()}
+                  stats={history.resources().samples}
                   startMs={Date.parse(ready().startedAt)}
                   durationMs={axisMs(ready())}
                   tickShare={axisMs(ready()) > 0 ? durationTickStep(axisMs(ready()), 5) / axisMs(ready()) : 1}

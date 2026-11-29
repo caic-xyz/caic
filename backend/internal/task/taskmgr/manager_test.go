@@ -6724,7 +6724,7 @@ func TestManager(t *testing.T) {
 		ticker := time.NewTicker(10 * time.Millisecond)
 		t.Cleanup(ticker.Stop)
 		for {
-			history, _ := tk.StatsSince(0)
+			history := tk.StatsSince(0).Samples
 			if len(history) > 0 {
 				if history[0].CPUPerc != 2.5 || history[0].MemUsed != 200 || history[0].DiskUsed != -1 {
 					t.Fatalf("streamed stats = %+v", history[0])
@@ -6846,7 +6846,7 @@ func TestManager(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
 		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 		taskruntest.SetState(tk, task.StateRunning)
-		tk.PushStats(&runtime.Stats{CPUPerc: 2.5, DiskUsed: -1})
+		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 2.5, DiskUsed: -1})
 		m.Insert(tk.ID, m.NewEntry(tk, nil))
 
 		var workers sync.WaitGroup
@@ -6874,7 +6874,7 @@ func TestManager(t *testing.T) {
 			t.Fatal("timed out waiting for final disk usage")
 		}
 
-		history, _ := tk.StatsSince(0)
+		history := tk.StatsSince(0).Samples
 		if len(history) != 1 || history[0].DiskUsed != 700 {
 			t.Fatalf("stopped task stats = %+v, want disk usage 700", history)
 		}

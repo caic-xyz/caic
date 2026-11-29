@@ -159,6 +159,7 @@ const maxCredibleSetupDurationMs = 60 * 60 * 1000;
 interface Props {
   taskId: string;
   taskState: string;
+  cpuThrottled: boolean;
   autoFocusPrompt: boolean;
   startedAt?: string;
   title?: string;
@@ -660,7 +661,6 @@ export default function TaskDetail(props: Props) {
     const event = turn.groups.flatMap((group) => group.events).find((item) => item.result === turn.result);
     return event ? turnForEvent(event) : undefined;
   };
-  const statsHistory = timeline.stats;
   const hasInitialPromptEvent = () => metadata()?.hasInitialPrompt ?? false;
   const currentSessionCompletedTurns = createMemo(() => conversation().turns);
   const currentBoundary = createMemo<HistoryEvent | null>((previous) => {
@@ -1537,7 +1537,8 @@ export default function TaskDetail(props: Props) {
               </Show>
               <StatsIcon
                 href={taskPerformancePath(taskPath())}
-                stats={statsHistory()}
+                stats={timeline.resources().samples}
+                cpuThrottled={isActive() && props.cpuThrottled}
                 usage={{
                   inputTokens: props.cumulativeInputTokens ?? 0,
                   cacheWriteInputTokens: props.cumulativeCacheCreationInputTokens ?? 0,

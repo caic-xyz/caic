@@ -92,16 +92,18 @@ type mdContainer interface {
 }
 
 var (
-	_ mdClient       = mdClientAdapter{}
-	_ mdContainer    = mdContainerAdapter{}
-	_ runtime.System = (*Backend)(nil)
+	_ mdClient                   = mdClientAdapter{}
+	_ mdContainer                = mdContainerAdapter{}
+	_ runtime.System             = (*Backend)(nil)
+	_ runtime.CPUThrottleControl = (*Backend)(nil)
 )
 
 // mdClientAdapter adapts *md.Client to mdClient.
 type mdClientAdapter struct {
 	// Immutable.
-	log *slog.Logger
-	c   *md.Client
+	log    *slog.Logger
+	c      *md.Client
+	quotas *cpuQuotaControl
 }
 
 // Runtime returns the underlying container runtime name ("docker" or "podman").
@@ -139,9 +141,14 @@ func (a mdClientAdapter) List(ctx context.Context) ([]runtime.Instance, error) {
 }
 
 func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*runtime.InstanceInspect, error) {
+	at := time.Now()
+	target := a.quotas.target(string(id))
 	info, err := (&md.Container{Client: a.c, Name: string(id)}).Inspect(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if info.ID != "" {
+		a.quotas.observe(string(id), target, at, info.ID, info.CPULimit, info.State == "running")
 	}
 	mounts := make([]runtime.Mount, len(info.Mounts))
 	for i, m := range info.Mounts {
@@ -323,8 +330,13 @@ func (a mdClientAdapter) readCPUInfo(ctx context.Context, names []string) map[st
 			c.runtimeCPUs = info.CPUs
 			c.ceiling = float64(info.CPUs)
 		}
+		observedAt := time.Now()
+		target := a.quotas.target(name)
 		ins, err := a.c.Runtime.InspectInfo(ctx, name)
 		if err == nil {
+			if ins.ID != "" {
+				a.quotas.observe(name, target, observedAt, ins.ID, ins.CPULimit, ins.State == "running")
+			}
 			c.quota = new(ins.CPULimit)
 			for _, limit := range []float64{ins.CPULimit, float64(len(ins.CPUSet))} {
 				if limit > 0 && (c.ceiling == 0 || limit < c.ceiling) {
@@ -410,6 +422,7 @@ type Backend struct {
 	// Immutable.
 	log    *slog.Logger
 	client mdClient
+	quotas *cpuQuotaControl
 
 	// Guarded by mu.
 	mu                sync.Mutex
@@ -425,9 +438,11 @@ func NewBackend(log *slog.Logger, client *md.Client) *Backend {
 		panic("logger is required")
 	}
 	log = log.With("cmp", "md", "runtime", client.Runtime.Name())
+	quotas := &cpuQuotaControl{engine: client.Runtime, log: log}
 	return &Backend{
 		log:        log,
-		client:     mdClientAdapter{log: log, c: client},
+		client:     mdClientAdapter{log: log, c: client, quotas: quotas},
+		quotas:     quotas,
 		containers: make(map[string]mdContainer),
 		vncPorts:   make(map[string]int32),
 	}
@@ -470,6 +485,7 @@ func (b *Backend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtim
 		return "", err
 	}
 	name := c.Name()
+	b.quotas.forget(name)
 	b.log.DebugContext(ctx, "launch succeeded", "ctr", name)
 	b.mu.Lock()
 	if b.pendingContainers == nil {
@@ -835,7 +851,11 @@ func (b *Backend) Stop(ctx context.Context, id runtime.ID) error {
 	if err != nil {
 		return err
 	}
-	return ct.Stop(ctx)
+	if err := ct.Stop(ctx); err != nil {
+		return err
+	}
+	b.quotas.stop(name)
+	return nil
 }
 
 // Purge implements runtime.Lifecycle.
@@ -1002,6 +1022,7 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 		return "", runtime.ConnectionInfo{}, err
 	}
 	forkName := forked.Name()
+	b.quotas.forget(forkName)
 	b.log.DebugContext(ctx, "fork succeeded", "source", name, "fork", forkName)
 	b.rememberContainer(forkName, forked)
 	return runtime.NewID(b.Name(), runtime.InstanceID(forkName)), runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: forkName}}, nil
@@ -1097,6 +1118,23 @@ func (b *Backend) Inspect(ctx context.Context, id runtime.ID) (*runtime.Instance
 	}
 	info.ID = runtime.NewID(b.Name(), info.ID.InstanceID())
 	return info, nil
+}
+
+// CanThrottleCPU reports whether this instance has an established quota baseline.
+func (b *Backend) CanThrottleCPU(id runtime.ID) bool {
+	localID, err := b.localID(id)
+	if err != nil {
+		return false
+	}
+	return b.quotas.available(string(localID))
+}
+
+// SetCPUThrottled changes the established container's quota without inspecting it.
+func (b *Backend) SetCPUThrottled(ctx context.Context, id runtime.ID, enabled bool) (bool, error) {
+	if _, err := b.localID(id); err != nil {
+		return false, err
+	}
+	return b.quotas.set(ctx, id, enabled)
 }
 
 // WatchStats streams resource stats for the named runtime instances.
@@ -1573,6 +1611,7 @@ func (b *Backend) rememberContainerLocked(name string, c mdContainer) {
 }
 
 func (b *Backend) forgetContainer(name string) {
+	b.quotas.forget(name)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	delete(b.containers, name)

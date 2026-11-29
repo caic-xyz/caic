@@ -354,6 +354,28 @@ func (r *Router) DiskUsage(ctx context.Context, ids []ID) (usage map[ID]int64, e
 	return result, resultErr
 }
 
+// CanThrottleCPU reports whether the owning runtime can throttle the instance.
+func (r *Router) CanThrottleCPU(id ID) bool {
+	rt, err := r.runtimeForInstance(id)
+	if err != nil {
+		return false
+	}
+	c, ok := rt.(CPUThrottleControl)
+	return ok && c.CanThrottleCPU(id)
+}
+
+// SetCPUThrottled changes or restores the instance's quota via its owning runtime.
+func (r *Router) SetCPUThrottled(ctx context.Context, id ID, enabled bool) (bool, error) {
+	rt, err := r.runtimeForInstance(id)
+	if err != nil {
+		return false, err
+	}
+	if c, ok := rt.(CPUThrottleControl); ok {
+		return c.SetCPUThrottled(ctx, id, enabled)
+	}
+	return false, nil
+}
+
 // WatchStats streams stats across the requested runtime instances.
 func (r *Router) WatchStats(ctx context.Context, ids []ID) (iter.Seq2[StatsSample, error], error) {
 	groups := map[Name][]ID{}

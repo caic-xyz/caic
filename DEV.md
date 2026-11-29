@@ -25,6 +25,29 @@ fingerprint recorded by the last successful build.
 The checkout and tool caches must be writable. On Linux, relay tests also
 require child processes to write `/proc/self/oom_score_adj`.
 
+## CPU throttling under host memory pressure
+
+After 5 seconds with at least 80% of host RAM in use, caic roughly halves
+the CPU quota of every eligible task, with a floor of one CPU. As memory
+samples arrive, it ranks tasks across Docker and Podman and restores quotas
+for tasks using less than half as much RAM as the largest measured task.
+Tasks with missing or stale readings stay throttled. On macOS with Docker
+Desktop, the pressure signal comes from the Mac running caic. Throttling
+requires an engine ID and a baseline above one CPU from an existing
+metadata read, and issues no inspection commands.
+
+After 15 seconds with host RAM usage at or below 75%, caic restores the
+original quotas. Quotas survive stats stream reconnects. The down-arrow
+badge follows confirmed quota changes even while container samples are
+stalled. The Performance CPU chart shades confirmed throttle periods within
+the retained sample window.
+
+caic also attempts to restore quotas when a task leaves monitoring and
+during graceful shutdown. caic owns a quota while the task is throttled and
+restores the recorded baseline. After an abrupt exit or a failed restore, use the
+original quota from the server log with `docker update --cpus` or
+`podman update --cpus` on the affected container.
+
 ## Frontend design
 
 [The frontend design direction](frontend/docs/DESIGN.md) defines caic's brand,

@@ -2398,6 +2398,8 @@ data class Task(
     val runtime: RuntimeInstance,
     /** Latest runtime sample; absent before sampling. Not persisted. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val resourceUsage: EventStats? = null,
+    /** Confirmed runtime CPU quota reduction, independent of resource samples. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val cpuThrottled: Boolean? = null,
     /** Current quota block resolved by the backend. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val rateLimit: TaskRateLimit? = null,
     /** Running background work; absent when none runs. */
@@ -4021,7 +4023,14 @@ data class HistoryTurnTimeline(
 data class HistoryCheckpoint(val cursor: String, val through: Long)
 
 /**
- * HistoryStats contains the bounded runtime ring, oldest first.
+ * CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
+ * to host memory pressure. The end is omitted while the quota remains reduced.
+ */
+@Serializable
+data class CPUThrottlePeriod(val startedAt: Instant, @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val endedAt: Instant? = null)
+
+/**
+ * HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.
  * Replace samples sharing a timestamp: disk usage can revise the latest sample.
  * These host observations are separate from immutable raw task history.
  */
@@ -4034,6 +4043,7 @@ data class HistoryStats(
      * many while live samples arrive.
      */
     val retained: Int,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val cpuThrottlePeriods: List<CPUThrottlePeriod>? = null,
 )
 
 /** HistoryReset tells an SSE client to close the stream and rediscover bootstrap. */

@@ -511,6 +511,7 @@ type Task struct {
 	CurrentPlan     *TaskPlan       `json:"currentPlan,omitempty"`
 	Runtime         RuntimeInstance `json:"runtime"`
 	ResourceUsage   *EventStats     `json:"resourceUsage,omitempty"` // Latest runtime sample; absent before sampling. Not persisted.
+	CPUThrottled    bool            `json:"cpuThrottled,omitempty"`  // Confirmed runtime CPU quota reduction, independent of resource samples.
 	RateLimit       TaskRateLimit   `json:"rateLimit,omitzero"`      // Current quota block resolved by the backend.
 	Background      TaskBackground  `json:"background,omitzero"`     // Running background work; absent when none runs.
 

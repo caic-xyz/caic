@@ -1,0 +1,20 @@
+/* Blue down-arrow badge for a confirmed CPU quota reduction. */
+
+.badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-inline-start: 0.125rem;
+  color: var(--color-cpu-throttle);
+  background: var(--color-cpu-throttle-band);
+  border-radius: 50%;
+}
+
+.badge svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: currentcolor;
+}

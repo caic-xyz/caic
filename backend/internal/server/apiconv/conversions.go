@@ -478,12 +478,14 @@ func Stats(cs *runtime.Stats) v1.EventStats {
 	}
 }
 
-// StatsSnapshot converts the bounded resource ring, including an empty array,
-// with its capacity.
-func StatsSnapshot(samples []runtime.Stats) v1.HistoryStats {
-	out := v1.HistoryStats{Samples: make([]v1.EventStats, len(samples)), Retained: taskrun.StatsRingSize}
-	for i := range samples {
-		out.Samples[i] = Stats(&samples[i])
+// StatsSnapshot converts the bounded resource history and its sample capacity.
+func StatsSnapshot(update taskrun.StatsUpdate) v1.HistoryStats {
+	out := v1.HistoryStats{Samples: make([]v1.EventStats, len(update.Samples)), Retained: taskrun.StatsRingSize}
+	for i := range update.Samples {
+		out.Samples[i] = Stats(&update.Samples[i])
+	}
+	for _, period := range update.CPUThrottlePeriods {
+		out.CPUThrottlePeriods = append(out.CPUThrottlePeriods, v1.CPUThrottlePeriod(period))
 	}
 	return out
 }

@@ -89,7 +89,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[] \| null` |
 | GET | `/api/caic/v1/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[] \| null` |
 | GET | `/api/caic/v1/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
-| GET | `/api/caic/v1/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
+| GET | `/api/caic/v1/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
 
 ## Processes
 
@@ -1371,6 +1371,7 @@ Task is the JSON representation sent to the frontend.
 | `currentPlan` | `TaskPlan` |  |  |
 | `runtime` | `RuntimeInstance` |  | yes |
 | `resourceUsage` | `EventStats` | Latest runtime sample; absent before sampling. Not persisted. |  |
+| `cpuThrottled` | `boolean` | Confirmed runtime CPU quota reduction, independent of resource samples. |  |
 | `rateLimit` | `TaskRateLimit` | Current quota block resolved by the backend. |  |
 | `background` | `TaskBackground` | Running background work; absent when none runs. |  |
 | `backgroundItems` | `TaskBackgroundItem[]` | Short preview of running work; Background has the full counts. |  |
@@ -3055,9 +3056,19 @@ cursor query on reconnect. Named stats events never replace this raw cursor.
 | `cursor` | `string` |  | yes |
 | `through` | `uint64` |  | yes |
 
+### CPUThrottlePeriod
+
+CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
+to host memory pressure. The end is omitted while the quota remains reduced.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `startedAt` | `ISOTimestamp` |  | yes |
+| `endedAt` | `ISOTimestamp` |  |  |
+
 ### HistoryStats
 
-HistoryStats contains the bounded runtime ring, oldest first.
+HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.
 Replace samples sharing a timestamp: disk usage can revise the latest sample.
 These host observations are separate from immutable raw task history.
 
@@ -3065,6 +3076,7 @@ These host observations are separate from immutable raw task history.
 |-------|------|-------------|----------|
 | `samples` | `EventStats[] \| null` |  | yes |
 | `retained` | `int` | Retained is the ring's capacity: the server keeps at most this many latest samples, so a full ring has dropped older ones. Clients keep as many while live samples arrive. | yes |
+| `cpuThrottlePeriods` | `CPUThrottlePeriod[]` |  |  |
 
 ### HistoryReset
 

@@ -418,7 +418,7 @@ func TestHistoryResources(t *testing.T) {
 		t.Parallel()
 		s, tk, _ := historyHTTPFixture(t)
 		for i := range 75 {
-			tk.PushStats(&runtime.Stats{Ts: time.Unix(int64(i+1), 0), DiskUsed: -1})
+			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(int64(i+1), 0), DiskUsed: -1})
 		}
 		tk.UpdateDiskUsage(123)
 		b := historyBootstrap(t, s, tk, "")
@@ -528,7 +528,7 @@ func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header
 	return bufio.NewReader(resp.Body), cancel
 }
 
-func assertStatsSnapshot(t testing.TB, r *bufio.Reader) {
+func assertStatsSnapshot(t testing.TB, r *bufio.Reader) v1.HistoryStats {
 	f := readHistoryFrame(t, r)
 	if f.name != "statsSnapshot" || f.id != "" {
 		t.Fatalf("resource snapshot: %+v", f)
@@ -543,10 +543,44 @@ func assertStatsSnapshot(t testing.TB, r *bufio.Reader) {
 	if stats.Retained != taskrun.StatsRingSize {
 		t.Fatalf("retained = %d, want the ring size %d", stats.Retained, taskrun.StatsRingSize)
 	}
+	return stats
 }
 
 func TestTaskResourceSnapshot(t *testing.T) {
 	t.Parallel()
+	t.Run("throttle changes between resource samples", func(t *testing.T) {
+		t.Parallel()
+		s, tk, _ := historyHTTPFixture(t)
+		id := runtime.NewID("docker", "container")
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		tk.PushStats(id, &runtime.Stats{Ts: time.Unix(1, 0), CPUPerc: 23})
+		b := historyBootstrap(t, s, tk, "")
+		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		baseline := assertStatsSnapshot(t, r)
+		for readHistoryFrame(t, r).name != "checkpoint" {
+		}
+		tk.SetCPUThrottled(id, true)
+		active := assertStatsSnapshot(t, r)
+		if len(active.CPUThrottlePeriods) != 1 || active.CPUThrottlePeriods[0].StartedAt.IsZero() || !active.CPUThrottlePeriods[0].EndedAt.IsZero() {
+			t.Fatalf("expected an open throttle period: %+v", active)
+		}
+		tk.SetCPUThrottled(id, false)
+		closed := assertStatsSnapshot(t, r)
+		start := active.CPUThrottlePeriods[0].StartedAt
+		if len(closed.CPUThrottlePeriods) != 1 || !closed.CPUThrottlePeriods[0].StartedAt.Equal(start) || closed.CPUThrottlePeriods[0].EndedAt.Before(start) {
+			t.Fatalf("expected the same throttle period to close: %+v", closed)
+		}
+		if !slices.Equal(baseline.Samples, active.Samples) || !slices.Equal(baseline.Samples, closed.Samples) {
+			t.Fatalf("throttle changes must leave resource history intact: %+v, %+v, %+v", baseline, active, closed)
+		}
+		cancel()
+		r, cancel = historyStream(t, s, tk, b.Cursor, "")
+		reconnect := assertStatsSnapshot(t, r)
+		cancel()
+		if !slices.Equal(closed.CPUThrottlePeriods, reconnect.CPUThrottlePeriods) {
+			t.Fatalf("reconnect must replay the closed period: %+v", reconnect)
+		}
+	})
 	for _, state := range []task.State{task.StatePurged, task.StateStopped} {
 		for _, retained := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/retained=%v", state, retained), func(t *testing.T) {
@@ -556,7 +590,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				s, tk, _ := historyHTTPFixture(t)
 				taskruntest.SetState(tk, state)
 				if retained {
-					tk.PushStats(&runtime.Stats{Ts: time.Unix(1, 0), CPUQuota: new(0.0), DiskUsed: -1})
+					tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(1, 0), CPUQuota: new(0.0), DiskUsed: -1})
 					tk.UpdateDiskUsage(42)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
@@ -594,7 +628,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				for frame.name != "checkpoint" {
 					frame = readHistoryFrame(t, reader)
 				}
-				tk.PushStats(&runtime.Stats{Ts: time.Unix(2, 0), DiskUsed: -1})
+				tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(2, 0), DiskUsed: -1})
 				frame = readHistoryFrame(t, reader)
 				if frame.name != "stats" || frame.id != "" {
 					t.Fatalf("live resource update: %+v", frame)
@@ -678,7 +712,7 @@ func TestHistoryStream(t *testing.T) {
 			}
 		}
 		now := time.Unix(20, 0)
-		tk.PushStats(&runtime.Stats{Ts: now, DiskUsed: 1})
+		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: now, DiskUsed: 1})
 		f := readHistoryFrame(t, r)
 		if f.name != "stats" || f.id != "" {
 			t.Fatalf("stats replaced raw cursor: %+v", f)

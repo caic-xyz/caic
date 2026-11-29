@@ -2523,6 +2523,8 @@ public struct Task: Codable {
     public let runtime: RuntimeInstance
     /// Latest runtime sample; absent before sampling. Not persisted.
     public let resourceUsage: EventStats?
+    /// Confirmed runtime CPU quota reduction, independent of resource samples.
+    public let cpuThrottled: Bool?
     /// Current quota block resolved by the backend.
     public let rateLimit: TaskRateLimit?
     /// Running background work; absent when none runs.
@@ -2587,13 +2589,14 @@ public struct Task: Codable {
         case currentPlan
         case runtime
         case resourceUsage
+        case cpuThrottled
         case rateLimit
         case background
         case backgroundItems
         case gitHubToken
     }
 
-    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: ISOTimestamp, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: ISOTimestamp? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: ISOTimestamp? = nil, turnStartedAt: ISOTimestamp? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
+    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: ISOTimestamp, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: ISOTimestamp? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: ISOTimestamp? = nil, turnStartedAt: ISOTimestamp? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
         self.pendingInput = pendingInput
         self.id = id
         self.initialPrompt = initialPrompt
@@ -2648,6 +2651,7 @@ public struct Task: Codable {
         self.currentPlan = currentPlan
         self.runtime = runtime
         self.resourceUsage = resourceUsage
+        self.cpuThrottled = cpuThrottled
         self.rateLimit = rateLimit
         self.background = background
         self.backgroundItems = backgroundItems
@@ -2710,6 +2714,7 @@ public struct Task: Codable {
         self.currentPlan = try c.decodeIfPresent(TaskPlan.self, forKey: .currentPlan)
         self.runtime = try c.decode(RuntimeInstance.self, forKey: .runtime)
         self.resourceUsage = try c.decodeIfPresent(EventStats.self, forKey: .resourceUsage)
+        self.cpuThrottled = try c.decodeIfPresent(Bool.self, forKey: .cpuThrottled)
         self.rateLimit = try c.decodeIfPresent(TaskRateLimit.self, forKey: .rateLimit)
         self.background = try c.decodeIfPresent(TaskBackground.self, forKey: .background)
         self.backgroundItems = try c.decodeIfPresent([TaskBackgroundItem].self, forKey: .backgroundItems)
@@ -2772,6 +2777,7 @@ public struct Task: Codable {
         try c.encodeIfPresent(self.currentPlan, forKey: .currentPlan)
         try c.encode(self.runtime, forKey: .runtime)
         try c.encodeIfPresent(self.resourceUsage, forKey: .resourceUsage)
+        try c.encodeIfPresent(self.cpuThrottled, forKey: .cpuThrottled)
         try c.encodeIfPresent(self.rateLimit, forKey: .rateLimit)
         try c.encodeIfPresent(self.background, forKey: .background)
         try c.encodeIfPresent(self.backgroundItems, forKey: .backgroundItems)
@@ -5958,7 +5964,19 @@ public struct HistoryCheckpoint: Codable {
     }
 }
 
-/// HistoryStats contains the bounded runtime ring, oldest first.
+/// CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
+/// to host memory pressure. The end is omitted while the quota remains reduced.
+public struct CPUThrottlePeriod: Codable {
+    public let startedAt: ISOTimestamp
+    public let endedAt: ISOTimestamp?
+
+    public init(startedAt: ISOTimestamp, endedAt: ISOTimestamp? = nil) {
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+}
+
+/// HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.
 /// Replace samples sharing a timestamp: disk usage can revise the latest sample.
 /// These host observations are separate from immutable raw task history.
 public struct HistoryStats: Codable {
@@ -5967,27 +5985,32 @@ public struct HistoryStats: Codable {
     /// latest samples, so a full ring has dropped older ones. Clients keep as
     /// many while live samples arrive.
     public let retained: Int
+    public let cpuThrottlePeriods: [CPUThrottlePeriod]?
 
     private enum CodingKeys: String, CodingKey {
         case samples
         case retained
+        case cpuThrottlePeriods
     }
 
-    public init(samples: [EventStats]?, retained: Int) {
+    public init(samples: [EventStats]?, retained: Int, cpuThrottlePeriods: [CPUThrottlePeriod]? = nil) {
         self.samples = samples
         self.retained = retained
+        self.cpuThrottlePeriods = cpuThrottlePeriods
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Self.CodingKeys.self)
         self.samples = try c.decode([EventStats]?.self, forKey: .samples)
         self.retained = try c.decode(Int.self, forKey: .retained)
+        self.cpuThrottlePeriods = try c.decodeIfPresent([CPUThrottlePeriod].self, forKey: .cpuThrottlePeriods)
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Self.CodingKeys.self)
         try c.encode(self.samples, forKey: .samples)
         try c.encode(self.retained, forKey: .retained)
+        try c.encodeIfPresent(self.cpuThrottlePeriods, forKey: .cpuThrottlePeriods)
     }
 }
 

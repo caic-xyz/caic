@@ -350,6 +350,7 @@ export default function TaskList(props: TaskListProps) {
         inPlanMode={t().inPlanMode}
         runtime={t().runtime}
         resourceUsage={t().resourceUsage}
+        cpuThrottled={t().cpuThrottled === true}
         hostPressure={pressure()}
         gitHubToken={t().gitHubToken}
         forgePR={t().forgePR}

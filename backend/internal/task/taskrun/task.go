@@ -126,11 +126,15 @@ type Task struct {
 	mu                     sync.Mutex
 	runtimeInstanceID      runtime.ID
 	runtimeConnection      runtime.ConnectionTarget
+	cpuThrottleMemory      uint64
+	cpuThrottleSampleAt    time.Time
+	cpuThrottlePeriods     []CPUThrottlePeriod
+	cpuThrottleSeq         uint64
 	statsRing              [StatsRingSize]runtime.Stats
 	statsRingSeq           [StatsRingSize]uint64 // statsSeq at each slot's last write
 	statsLen               int
 	statsHead              int
-	statsSeq               uint64          // counts ring writes, including disk revisions
+	statsSeq               uint64          // counts sample writes, disk revisions, and throttle changes
 	statsWakeSubs          []chan struct{} // active coalescing stats wakeup subscribers
 	diskUsed               int64
 	diskKnown              bool
@@ -308,6 +312,9 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.runtimeInstanceID != id {
+		t.cpuThrottleMemory = 0
+		t.cpuThrottleSampleAt = time.Time{}
+		t.setCPUThrottledLocked(false)
 		t.lastGitRead = repo.NewGitRead(id)
 	}
 	t.runtimeInstanceID = id
@@ -723,6 +730,7 @@ type Snapshot struct {
 	RepoStates         []v3.RepoState // Compact per-repo git state from the latest diff probe.
 	DiskUsed           int64
 	DiskKnown          bool
+	CPUThrottled       bool           // Confirmed CPU throttling independent of stats.
 	ResourceUsage      *runtime.Stats // Latest sample from the bounded resource ring; nil before sampling.
 	ForgeOwner         string
 	ForgeRepo          string
@@ -1226,10 +1234,39 @@ func (t *Task) RateLimitsSince(next int) (rateLimits []*agent.RateLimitMessage, 
 	return rateLimits, view.Len()
 }
 
-// PushStats records a runtime stats snapshot and wakes stats subscribers.
-func (t *Task) PushStats(s *runtime.Stats) {
+// CPUThrottleInputs reads the current instance and its last positive RAM sample.
+func (t *Task) CPUThrottleInputs() (runtime.ID, task.State, uint64, time.Time) {
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.runtimeInstanceID, t.stateLocked(), t.cpuThrottleMemory, t.cpuThrottleSampleAt
+}
+
+// SetCPUThrottled publishes a confirmed state for the current runtime instance.
+func (t *Task) SetCPUThrottled(id runtime.ID, throttled bool) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return id != "" && t.runtimeInstanceID == id && t.setCPUThrottledLocked(throttled)
+}
+
+// CPUThrottlePeriod records a confirmed quota reduction. A zero end time
+// indicates that the quota is still reduced.
+type CPUThrottlePeriod struct {
+	StartedAt time.Time
+	EndedAt   time.Time
+}
+
+// PushStats records a stats snapshot for the current instance and wakes subscribers.
+func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
+	t.mu.Lock()
+	if id != t.runtimeInstanceID {
+		t.mu.Unlock()
+		return
+	}
 	val := *s
+	if val.MemUsed > 0 {
+		t.cpuThrottleMemory = val.MemUsed
+		t.cpuThrottleSampleAt = val.Ts
+	}
 	if val.DiskUsed >= 0 {
 		t.diskUsed = val.DiskUsed
 		t.diskKnown = true
@@ -1269,7 +1306,7 @@ func (t *Task) UpdateDiskUsage(bytes int64) {
 }
 
 // SubscribeStatsWakeups returns a channel that receives a coalesced signal
-// after each stats ring write. Read the ring with StatsSince; subscribe first
+// after each sample write or throttle change. Read with StatsSince; subscribe first
 // so a write between the two still wakes the reader. The channel is never
 // closed. unsubFn is idempotent and safe after ctx cancellation.
 func (t *Task) SubscribeStatsWakeups(ctx context.Context) (wake <-chan struct{}, unsubFn func()) {
@@ -1280,20 +1317,31 @@ func (t *Task) SubscribeStatsWakeups(ctx context.Context) (wake <-chan struct{},
 	return ch, unsubscribe(t, ctx, &t.statsWakeSubs, ch, func() {})
 }
 
-// StatsSince returns, oldest first, the retained samples written or revised
-// after the write numbered after, and the number to pass to the next call.
-// Start at 0 for the whole ring. A reader that falls behind the ring loses
-// only evicted samples.
-func (t *Task) StatsSince(after uint64) (samples []runtime.Stats, through uint64) {
+// StatsUpdate carries incremental samples, or a full replacement when
+// CPUThrottlePeriods is present. Samples and periods are oldest first.
+type StatsUpdate struct {
+	Samples            []runtime.Stats
+	CPUThrottlePeriods []CPUThrottlePeriod
+	Through            uint64
+}
+
+// StatsSince returns the resource changes after the given sequence. Pass zero
+// for a full snapshot, then pass the preceding update's Through for changes.
+func (t *Task) StatsSince(after uint64) StatsUpdate {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	u := StatsUpdate{Through: t.statsSeq}
+	if t.cpuThrottleSeq > after {
+		u.CPUThrottlePeriods = slices.Clone(t.cpuThrottlePeriods)
+		after = 0
+	}
 	for i := range t.statsLen {
 		idx := (t.statsHead + i) % StatsRingSize
 		if t.statsRingSeq[idx] > after {
-			samples = append(samples, t.statsRing[idx])
+			u.Samples = append(u.Samples, t.statsRing[idx])
 		}
 	}
-	return samples, t.statsSeq
+	return u
 }
 
 // wakeLocked signals each coalescing wakeup subscriber without blocking.
@@ -1624,6 +1672,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		DiskUsed:           t.diskUsed,
 		DiskKnown:          t.diskKnown,
 		ResourceUsage:      sample,
+		CPUThrottled:       t.cpuThrottledLocked(),
 		ForgeOwner:         t.forgeOwner,
 		ForgeRepo:          t.forgeRepo,
 		ForgePR:            t.forgePR,
@@ -1813,6 +1862,30 @@ func (t *Task) observeUsageLocked(msg agent.Message) {
 			t.liveUsage.Add(m.Usage)
 		}
 	}
+}
+
+func (t *Task) cpuThrottledLocked() bool {
+	n := len(t.cpuThrottlePeriods)
+	return n > 0 && t.cpuThrottlePeriods[n-1].EndedAt.IsZero()
+}
+
+func (t *Task) setCPUThrottledLocked(throttled bool) bool {
+	if t.cpuThrottledLocked() == throttled {
+		return false
+	}
+	now := time.Now().UTC()
+	if throttled {
+		if len(t.cpuThrottlePeriods) == StatsRingSize {
+			t.cpuThrottlePeriods = slices.Delete(t.cpuThrottlePeriods, 0, 1)
+		}
+		t.cpuThrottlePeriods = append(t.cpuThrottlePeriods, CPUThrottlePeriod{StartedAt: now})
+	} else {
+		t.cpuThrottlePeriods[len(t.cpuThrottlePeriods)-1].EndedAt = now
+	}
+	t.statsSeq++
+	t.cpuThrottleSeq = t.statsSeq
+	wakeLocked(t.statsWakeSubs)
+	return true
 }
 
 // stateLocked derives the published state: the lifecycle, or the activity the

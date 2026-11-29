@@ -1333,6 +1333,8 @@ export interface Task {
   runtime: RuntimeInstance;
   /** Latest runtime sample; absent before sampling. Not persisted. */
   resourceUsage?: EventStats;
+  /** Confirmed runtime CPU quota reduction, independent of resource samples. */
+  cpuThrottled?: boolean;
   /** Current quota block resolved by the backend. */
   rateLimit?: TaskRateLimit;
   /** Running background work; absent when none runs. */
@@ -2923,7 +2925,16 @@ export interface HistoryCheckpoint {
 }
 
 /**
- * HistoryStats contains the bounded runtime ring, oldest first.
+ * CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
+ * to host memory pressure. The end is omitted while the quota remains reduced.
+ */
+export interface CPUThrottlePeriod {
+  startedAt: ISOTimestamp;
+  endedAt?: ISOTimestamp;
+}
+
+/**
+ * HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.
  * Replace samples sharing a timestamp: disk usage can revise the latest sample.
  * These host observations are separate from immutable raw task history.
  */
@@ -2935,6 +2946,7 @@ export interface HistoryStats {
    * many while live samples arrive.
    */
   retained: number /* int */;
+  cpuThrottlePeriods?: CPUThrottlePeriod[];
 }
 
 /** HistoryReset tells an SSE client to close the stream and rediscover bootstrap. */

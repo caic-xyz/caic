@@ -382,6 +382,17 @@ type System interface {
 	PrivilegeInfo
 }
 
+// CPUThrottleControl is an optional runtime capability for temporary CPU quota
+// reductions. Both methods use baseline metadata already owned by the runtime.
+type CPUThrottleControl interface {
+	// CanThrottleCPU reports whether the runtime has a usable quota baseline.
+	CanThrottleCPU(id ID) bool
+	// SetCPUThrottled changes or restores the quota and returns whether the
+	// reduction is confirmed. Repeated calls must be safe after an uncertain
+	// outcome, and a restore must use the original baseline.
+	SetCPUThrottled(ctx context.Context, id ID, enabled bool) (bool, error)
+}
+
 // FileChunkSize bounds each runtime file chunk to 64 KiB.
 const FileChunkSize = 64 << 10
 

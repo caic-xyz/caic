@@ -1,9 +1,88 @@
-// Browser coverage for task-card resource levels, resource-chart snapshots, and live crosshair readings.
+// Browser coverage for task resource levels, throttle status, charts, and live crosshair readings.
 
 import { createServer, type ServerResponse } from "node:http";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
 import type { EventStats } from "../../sdk/caic/ts/v1/types.gen";
-import { validateEventStats, validateHistoryStats } from "../../sdk/caic/ts/v1/validate.gen";
+import { validateEventStats, validateHistoryStats, validateTaskListEvent } from "../../sdk/caic/ts/v1/validate.gen";
+
+test("task status updates show and clear throttling while resource samples stay stale", async ({ page, api }) => {
+  const id = await createTaskAPI(api, "Watch CPU throttle status during a resource stall");
+  const task = await waitForTaskState(api, id, "waiting");
+  const { through } = (await api.getHistoryManifest(id)).bootstrap;
+  const ts = 1;
+  const sample = validateEventStats({
+    ts,
+    cpuPerc: 50,
+    cpuCeiling: 2,
+    cpuQuota: 2,
+    runtimeCPUs: 8,
+    memUsed: 512,
+    memLimit: 1024,
+    memPerc: 50,
+    netRx: 0,
+    netTx: 0,
+    blockRead: 0,
+    blockWrite: 0,
+    diskUsed: -1,
+  });
+  const snapshot = validateTaskListEvent({
+    kind: "snapshot",
+    snapshot: [{ ...task, resourceUsage: sample }],
+    complete: true,
+  });
+  const clients = new Set<ServerResponse>();
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
+    clients.add(response);
+    response.on("close", () => clients.delete(response));
+    response.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+  });
+  const setThrottled = (cpuThrottled: true | null) => {
+    const event = validateTaskListEvent({ kind: "patch", patch: { id, cpuThrottled } });
+    expect(clients.size).toBe(1);
+    for (const client of clients) client.write(`data: ${JSON.stringify(event)}\n\n`);
+  };
+  try {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Task fixture server did not start");
+    await page.route("**/api/caic/v1/tasks/events", (route) =>
+      route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
+    );
+    await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples: [sample], retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+      }),
+    );
+
+    await page.goto("/");
+    const levels = page.locator(`[data-task-id="${id}"]`).getByTestId("task-resource-levels");
+    await expect(levels).toHaveAccessibleName(/Sample: stale/);
+    const cardBadge = levels.getByTestId("cpu-throttle-badge");
+    await expect(cardBadge).toHaveCount(0);
+    setThrottled(true);
+    await expect(cardBadge).toBeVisible();
+    await expect(levels).toHaveAccessibleName(/CPU throttled.*Sample: stale/);
+    setThrottled(null);
+    await expect(cardBadge).toHaveCount(0);
+
+    await levels.click();
+    await expect(page).toHaveURL(new RegExp(`/task/@${id}/perf$`));
+    await expect(page.getByTestId("exact-samples").getByRole("table").locator("tbody tr")).toHaveCount(1);
+    setThrottled(true);
+    const perf = page
+      .getByRole("link", { name: /Task performance.*CPU throttled/ })
+      .filter({ has: page.locator("rect") });
+    await expect(perf.getByTestId("cpu-throttle-badge")).toBeVisible();
+    setThrottled(null);
+    await expect(perf).toHaveCount(0);
+    await expect(page.getByTestId("exact-samples").getByRole("table").locator("tbody tr")).toHaveCount(1);
+  } finally {
+    for (const client of clients) client.end();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
 
 test("task-card resources open performance from either icon and the keyboard", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Monitor container resource limits");
@@ -174,6 +253,43 @@ for (const history of ["clustered", "live"] as const) {
           "177.0%",
         );
         await expect(cpu.locator('[aria-label="dot"] circle')).toHaveCount(3);
+
+        // The first period starts and ends between measurements. The second
+        // is still active, so shading reaches the newest sample.
+        const timestamp = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+        const shaded = validateHistoryStats({
+          samples: [...samples, sample],
+          retained: 60,
+          cpuThrottlePeriods: [
+            { startedAt: timestamp(-10), endedAt: timestamp(-5) },
+            { startedAt: timestamp(5), endedAt: timestamp(10) },
+            { startedAt: timestamp(30) },
+          ],
+        });
+        const bandSelector = 'g[aria-label="rect"] > rect';
+        const rectangles = cpu.locator(bandSelector);
+        await expect(rectangles).toHaveCount(0);
+        for (const client of clients) client.write(`event: statsSnapshot\ndata: ${JSON.stringify(shaded)}\n\n`);
+        await expect(rectangles).toHaveCount(2);
+        await expect(resources.getByText("Throttled", { exact: true })).toBeVisible();
+        await expect(page.getByLabel("Memory utilization over time").locator(bandSelector)).toHaveCount(0);
+        const bounds = await cpu.evaluate((svg, selector) => {
+          const dots = [...svg.querySelectorAll('[aria-label="dot"] circle')];
+          const first = dots[0];
+          const last = dots.at(-1);
+          if (!first || !last) throw new Error("Missing CPU sample dots");
+          const left = Number(first.getAttribute("cx"));
+          const span = Number(last.getAttribute("cx")) - left;
+          return Array.from(svg.querySelectorAll(selector), (rect) => {
+            const x = Number(rect.getAttribute("x"));
+            const width = Number(rect.getAttribute("width"));
+            return { start: (x - left) / span, end: (x + width - left) / span };
+          });
+        }, bandSelector);
+        expect(bounds).toEqual([
+          { start: expect.closeTo(0.125, 3), end: expect.closeTo(0.25, 3) },
+          { start: expect.closeTo(0.75, 3), end: expect.closeTo(1, 3) },
+        ]);
       }
 
       // Read the crosshair and its table from the same browser snapshot.

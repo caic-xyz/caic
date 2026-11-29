@@ -1,4 +1,4 @@
-// Package taskmgr coordinates account-fenced execution, pending prompts, attachments, runtime history, and resource invalidations.
+// Package taskmgr coordinates account-fenced execution, task history, and runtime resource monitoring.
 //
 // It sits between the HTTP adapter (internal/server) and task execution
 // (internal/task/taskrun). Manager owns the registry of running tasks and
@@ -89,7 +89,9 @@ type Config struct {
 	// must be non-nil.
 	LogStore *taskhistory.Store
 	// Runtimes validates runtime selection and dispatches task runtime operations.
-	Runtimes             *runtime.Router
+	Runtimes *runtime.Router
+	// CPUThrottle sets the host memory policy when configured.
+	CPUThrottle          *CPUThrottlePreferences
 	Backends             agent.Backends
 	HarnessEnv           map[string][]string
 	RuntimeMetadata      runtime.Metadata
@@ -136,7 +138,7 @@ type PendingInput struct {
 }
 
 // Manager owns task lifecycle state, durable prompt queues, runtime import, session watching, and
-// stats streaming.
+// stats streaming and memory-triggered CPU throttling.
 type Manager struct {
 	// Immutable.
 	agent.Backends
@@ -145,6 +147,7 @@ type Manager struct {
 	QuotaTracker *quotausage.Tracker
 	Checkouts    *repo.Registry
 	ownerPolicy  task.OwnerPolicy
+	cpuThrottle  *CPUThrottlePreferences
 
 	log                  *slog.Logger
 	serverCtx            context.Context // lifetime of the Manager; for goroutines that outlive requests
@@ -237,6 +240,7 @@ func New(cfg Config) (*Manager, error) { //nolint:gocritic // Config is a value 
 	}
 	m := &Manager{
 		Runtimes:             cfg.Runtimes,
+		cpuThrottle:          cfg.CPUThrottle,
 		QuotaTracker:         quotausage.NewTracker(),
 		log:                  cfg.Log.With("cmp", "taskmgr"),
 		serverCtx:            serverCtx,
@@ -340,6 +344,9 @@ func (m *Manager) Start(scoper TaskMCPScoper) error {
 	events, err := m.Runtimes.WatchEvents(m.serverCtx, runtime.EventFilter{MetadataKey: runtime.MetadataLegacyTaskID})
 	m.background.Go(func() { m.watchRuntimeEvents(m.serverCtx, events) })
 	m.background.Go(func() { m.watchStats(m.serverCtx) })
+	if m.cpuThrottle != nil {
+		m.background.Go(func() { watchCPUThrottle(m.serverCtx, m, *m.cpuThrottle) })
+	}
 	m.background.Go(func() { m.watchInputQueue(m.serverCtx) })
 	m.background.Go(func() { m.watchDiskUsage(m.serverCtx) })
 	if err != nil {
@@ -1814,7 +1821,7 @@ func (m *Manager) pushStatsSample(sample *runtime.StatsSample) {
 	}
 	s := sample.Stats
 	s.Ts = time.Now()
-	target.PushStats(&s)
+	target.PushStats(sample.InstanceID, &s)
 }
 
 func statsStateActive(st task.State) bool {

@@ -80,6 +80,7 @@ export interface TaskCardProps {
   inPlanMode?: boolean;
   runtime?: RuntimeInstance;
   resourceUsage?: EventStats;
+  cpuThrottled: boolean;
   hostPressure: HostPressure;
   gitHubToken?: boolean;
   forgePR?: number;
@@ -523,6 +524,7 @@ export default function TaskCard(props: TaskCardProps) {
                 <TaskResourceIndicator
                   href={taskPerformancePath(`/task/@${props.id}`)}
                   sample={props.resourceUsage ?? null}
+                  cpuThrottled={props.cpuThrottled}
                   now={props.now()}
                   hostPressure={props.hostPressure}
                 />

@@ -38,6 +38,7 @@ function props(overrides: Partial<TaskCardProps> = {}): TaskCardProps {
     contextWindowLimit: 200_000,
     autoCompactTokenLimit: 0,
     runtime: { id: "rt" },
+    cpuThrottled: false,
     hostPressure: { cpu: null, memory: null },
     selected: false,
     tabIndex: 0,
@@ -67,7 +68,10 @@ describe("TaskCard", () => {
   it("shows container-relative resource levels, unknown capacity, stale samples, and terminal state", () => {
     const [sample, setSample] = createSignal<EventStats | undefined>();
     const [state, setState] = createSignal<TaskCardProps["state"]>("running");
-    renderCard(() => <TaskCard {...props({ resourceUsage: sample(), state: state() })} />);
+    const [cpuThrottled, setCPUThrottled] = createSignal(false);
+    renderCard(() => (
+      <TaskCard {...props({ resourceUsage: sample(), state: state(), cpuThrottled: cpuThrottled() })} />
+    ));
     const levels = screen.getByTestId("task-resource-levels");
     const cpu = screen.getByTestId("task-cpu-level");
     const memory = screen.getByTestId("task-memory-level");
@@ -91,6 +95,12 @@ describe("TaskCard", () => {
     setSample(initial);
     expect(levels).toHaveAccessibleName(/CPU: .*\(50\.0%\)/);
     expect(levels).toHaveAccessibleName(/RAM: .*\(75\.0%\)/);
+    expect(screen.queryByTestId("cpu-throttle-badge")).not.toBeInTheDocument();
+    setCPUThrottled(true);
+    expect(within(cpu).getByTestId("cpu-throttle-badge")).toBeInTheDocument();
+    expect(levels).toHaveAccessibleName(/CPU throttled due to host memory pressure/);
+    setCPUThrottled(false);
+    expect(screen.queryByTestId("cpu-throttle-badge")).not.toBeInTheDocument();
     const warning = cpu.getAttribute("class");
     const high = memory.getAttribute("class");
     expect(warning).not.toBe(unavailable);
@@ -119,6 +129,8 @@ describe("TaskCard", () => {
     expect(memory).toHaveAttribute("class", high);
     expect(levels).toHaveAccessibleName(/CPU metadata: unavailable/);
     setSample({ ...initial, ts: now() - 16_000 });
+    setCPUThrottled(true);
+    expect(within(cpu).getByTestId("cpu-throttle-badge")).toBeInTheDocument();
     expect(cpu).toHaveAttribute("class", unavailable);
     expect(memory).toHaveAttribute("class", unavailable);
     expect(levels).toHaveAccessibleName(/Sample: stale/);

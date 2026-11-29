@@ -138,7 +138,7 @@ export function createTaskAnalytics(history: TaskHistory) {
     snapshot,
     running,
     sections,
-    stats: history.stats,
+    resources: history.resources,
     loading: () => history.manifest() === null,
     pricing: () => currentPricing()?.pending ?? false,
     error: () => history.error() ?? currentPricing()?.error ?? null,

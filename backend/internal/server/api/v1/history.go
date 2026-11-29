@@ -62,7 +62,7 @@ type HistoryTurnEstimate struct {
 	TotalUSD float64   `json:"totalUSD"`
 }
 
-// HistoryStats contains the bounded runtime ring, oldest first.
+// HistoryStats contains bounded resource samples and CPU throttle periods, oldest first.
 // Replace samples sharing a timestamp: disk usage can revise the latest sample.
 // These host observations are separate from immutable raw task history.
 type HistoryStats struct {
@@ -70,7 +70,15 @@ type HistoryStats struct {
 	// Retained is the ring's capacity: the server keeps at most this many
 	// latest samples, so a full ring has dropped older ones. Clients keep as
 	// many while live samples arrive.
-	Retained int `json:"retained"`
+	Retained           int                 `json:"retained"`
+	CPUThrottlePeriods []CPUThrottlePeriod `json:"cpuThrottlePeriods,omitempty"`
+}
+
+// CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
+// to host memory pressure. The end is omitted while the quota remains reduced.
+type CPUThrottlePeriod struct {
+	StartedAt time.Time `json:"startedAt"`
+	EndedAt   time.Time `json:"endedAt,omitzero"`
 }
 
 // HistoryManifest discovers context sections without downloading their bodies.

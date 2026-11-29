@@ -110,6 +110,7 @@ const pushedRepoStates = [
 ];
 
 const baseProps = {
+  cpuThrottled: false,
   taskId: "abc",
   taskState: "running",
   autoFocusPrompt: true,

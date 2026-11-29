@@ -11,8 +11,7 @@ import type {
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
 import { isChildEvent } from "./grouping";
-import { mergeStats } from "./taskStats";
-import type { TaskHistory } from "./taskEventTimeline";
+import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
 import { api } from "./api";
 import { readHistoryBatches } from "./historyStream";
 import { compareHistoryPosition, historyChunkFirst } from "./historyPosition";
@@ -41,15 +40,23 @@ interface HistoryAttempt {
 
 // RetainedStats is the resource ring as the stream delivered it: its samples
 // and the server's capacity, which bounds the samples kept.
-interface RetainedStats {
-  samples: EventStats[];
+interface RetainedStats extends TaskResourceHistory {
   retained: number;
+}
+
+const emptyStats: RetainedStats = { samples: [], retained: 0 };
+
+// Keep the latest revision of each timestamp, bounded by the server ring size.
+function mergeStats(first: readonly EventStats[], latest: readonly EventStats[], retained: number): EventStats[] {
+  const values = new Map(first.map((sample) => [sample.ts, sample]));
+  for (const sample of latest) values.set(sample.ts, sample);
+  return [...values.values()].sort((a, b) => a.ts - b.ts).slice(-retained);
 }
 
 export function createTaskHistory(id: string): TaskHistory {
   const [messages, setMessages] = createSignal<EventMessage[]>([], { equals: false });
   const [manifest, setManifest] = createSignal<HistoryManifest | null>(null);
-  const [stats, setStats] = createSignal<EventStats[]>([]);
+  const [resources, setResources] = createSignal(emptyStats);
   const [through, setThrough] = createSignal(0);
   const [epoch, setEpoch] = createSignal(0);
   const [loading, setLoading] = createSignal(true);
@@ -229,7 +236,7 @@ export function createTaskHistory(id: string): TaskHistory {
         )
           setEpoch((revision) => revision + 1);
         setManifest(owner.manifest ?? value);
-        setStats(owner.incomingStats?.samples ?? (sameScope ? untrack(stats) : []));
+        setResources(owner.incomingStats ?? (sameScope ? untrack(resources) : emptyStats));
         setThrough(owner.observedThrough);
         setMessages(decoded);
         publish(owner);
@@ -351,9 +358,11 @@ export function createTaskHistory(id: string): TaskHistory {
         onStatsSnapshot: (snapshot) => {
           if (current(owner)) {
             alive(owner);
-            const retained = snapshot.retained;
-            owner.incomingStats = { samples: mergeStats([], snapshot.samples ?? [], retained), retained };
-            if (owner.bootstrap.kind === "live") setStats(owner.incomingStats?.samples ?? []);
+            owner.incomingStats = {
+              ...snapshot,
+              samples: mergeStats([], snapshot.samples ?? [], snapshot.retained),
+            };
+            if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
           }
         },
         onStats: (sample) => {
@@ -363,7 +372,7 @@ export function createTaskHistory(id: string): TaskHistory {
           if (current(owner) && incoming) {
             alive(owner);
             owner.incomingStats = { ...incoming, samples: mergeStats(incoming.samples, [sample], incoming.retained) };
-            if (owner.bootstrap.kind === "live") setStats(owner.incomingStats.samples);
+            if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
           }
         },
         onReset: () => {
@@ -426,14 +435,14 @@ export function createTaskHistory(id: string): TaskHistory {
     batch(() => {
       setMessages([]);
       setManifest(null);
-      setStats([]);
+      setResources(emptyStats);
     });
   });
   void discover();
   return {
     messages,
     manifest,
-    stats,
+    resources,
     through,
     epoch,
     loading,

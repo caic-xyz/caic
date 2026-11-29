@@ -399,7 +399,7 @@ func TestTask(t *testing.T) {
 		if err != nil || got.ResourceUsage != nil {
 			t.Fatalf("unsampled resource usage = %+v, %v", got.ResourceUsage, err)
 		}
-		tk.PushStats(&runtime.Stats{Ts: time.Unix(123, 0), CPUPerc: 160, CPUCeiling: 2, MemUsed: 900, MemLimit: 1000})
+		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(123, 0), CPUPerc: 160, CPUCeiling: 2, MemUsed: 900, MemLimit: 1000})
 		got, err = Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
 		if err != nil {
 			t.Fatal(err)
@@ -407,6 +407,17 @@ func TestTask(t *testing.T) {
 		s := got.ResourceUsage
 		if s == nil || s.Ts != 123000 || s.CPUPerc != 160 || s.CPUCeiling == nil || *s.CPUCeiling != 2 || s.MemUsed != 900 || s.MemLimit != 1000 {
 			t.Fatalf("resource usage = %+v", s)
+		}
+	})
+	t.Run("CPUThrottleWithoutResourceUsage", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})
+		id := runtime.NewID("docker", "container")
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		tk.SetCPUThrottled(id, true)
+		got, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
+		if err != nil || !got.CPUThrottled || got.ResourceUsage != nil {
+			t.Fatalf("throttle = %t, resources = %+v, err = %v", got.CPUThrottled, got.ResourceUsage, err)
 		}
 	})
 	t.Run("NativeContextOccupancy", func(t *testing.T) {

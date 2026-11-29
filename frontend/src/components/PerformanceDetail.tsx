@@ -4,7 +4,7 @@ import { loadCode } from "../codeLoad";
 import { createMemo, lazy, onCleanup, onMount, Show, Suspense, type JSX } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 
-import type { EventStats } from "@sdk/types.gen";
+import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
 import { formatTokens, formatUSD } from "../formatting";
 import type { ToolTimingSummary } from "../taskStats";
@@ -37,6 +37,7 @@ interface UsageDetails extends TaskUsageSummary {
 interface PerformanceContentProps {
   tools: readonly ToolTimingSummary[];
   stats: EventStats[];
+  cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
   turns: readonly HistoryTurn[];
   usage?: TaskUsageSummary;
   // Sections that lead the scrolling content, such as the turn strip.
@@ -232,7 +233,13 @@ export default function PerformanceContent(props: PerformanceContentProps) {
       <PerformanceSection title="Resources">
         <Show when={props.stats.length > 0} fallback={<div class={styles.noData}>No data yet</div>}>
           <Suspense fallback={<div class={styles.noData}>Loading resource history…</div>}>
-            <StatsCharts samples={false} stats={props.stats} turns={noTurns} tools={noTools} />
+            <StatsCharts
+              samples={false}
+              stats={props.stats}
+              cpuThrottlePeriods={props.cpuThrottlePeriods}
+              turns={noTurns}
+              tools={noTools}
+            />
           </Suspense>
         </Show>
       </PerformanceSection>

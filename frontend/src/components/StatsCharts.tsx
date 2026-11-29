@@ -3,7 +3,7 @@
 import * as Plot from "@observablehq/plot";
 import { createMemo, Show } from "solid-js";
 
-import type { EventStats } from "@sdk/types.gen";
+import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
 import { basePlot, crosshairMarks, labelMargin, tickMargin } from "../chartPlot";
 import { formatBytes, formatTokens } from "../formatting";
@@ -27,6 +27,12 @@ interface ResourceDatum {
   value: number | null;
 }
 
+interface CPUThrottleBand {
+  start: number;
+  end: number;
+  label: string;
+}
+
 interface ResourceChartOptions {
   axisAnchor: "left" | "right" | null;
   axisFormat: ((value: number) => string) | null;
@@ -35,6 +41,7 @@ interface ResourceChartOptions {
   height: number;
   label: string;
   maxValue: number | null;
+  throttleBands?: readonly CPUThrottleBand[];
 }
 
 const tokenCategories = ["New input", "Cache write", "Cache read", "Output"];
@@ -80,6 +87,21 @@ function throughputScaleMax(data: readonly ResourceDatum[]): number {
 
 function formatExactSampleTime(ts: number): string {
   return new Date(ts).toLocaleString();
+}
+
+function cpuThrottleBands(data: readonly ResourceDatum[], periods: readonly CPUThrottlePeriod[]): CPUThrottleBand[] {
+  const first = data[0];
+  const last = data.at(-1);
+  if (!first || !last) return [];
+  return periods.flatMap((period) => {
+    const started = Date.parse(period.startedAt);
+    const ended = period.endedAt === undefined ? null : Date.parse(period.endedAt);
+    const start = Math.max(first.ts, started);
+    const end = Math.min(last.ts, ended ?? last.ts);
+    if (!(start < end)) return [];
+    const finish = ended === null ? "ongoing" : formatExactSampleTime(ended);
+    return [{ start, end, label: `CPU throttled: ${formatExactSampleTime(started)} – ${finish}` }];
+  });
 }
 
 const tokenCounts = (turn: HistoryTurn): readonly (readonly [string, number])[] => [
@@ -233,6 +255,16 @@ function drawResourceChart(data: readonly ResourceDatum[], width: number, option
         ? { axis: null, zero: true }
         : { axis: null, domain: [0, options.maxValue], zero: true },
     marks: [
+      options.throttleBands?.length
+        ? Plot.rect(options.throttleBands, {
+            x1: "start",
+            x2: "end",
+            fill: "var(--color-cpu-throttle-band)",
+            stroke: "var(--color-cpu-throttle)",
+            strokeOpacity: 0.65,
+            title: "label",
+          })
+        : null,
       Plot.lineY(data, { x: "ts", y: "value", stroke: options.color, strokeWidth: 1.5 }),
       Plot.dot(available, { x: "ts", y: "value", fill: options.color, r: 1.8 }),
       // Samples with no measurement (disk before it reports, throughput before a
@@ -250,6 +282,7 @@ export interface ResourceSample extends EventStats {
 export function ResourceCharts(props: {
   stats: readonly ResourceSample[];
   scope: "machine" | "task";
+  cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
   // A page that renders the sample table itself, after later sections, turns it
   // off here instead of showing it twice.
   samples?: boolean;
@@ -270,6 +303,9 @@ export function ResourceCharts(props: {
       props.stats.map((sample) => ({ ts: sample.ts, value: sample.cpuPerc })),
       props.scope,
     );
+  const throttleBands = createMemo(() =>
+    props.cpuThrottlePeriods?.length ? cpuThrottleBands(cpu(), props.cpuThrottlePeriods) : [],
+  );
   const memory = () =>
     windowAnchored(
       props.stats.map((sample) => ({ ts: sample.ts, value: sample.memPerc })),
@@ -298,7 +334,12 @@ export function ResourceCharts(props: {
     <div class={styles.resourceGrid} data-testid="resource-charts">
       <div class={styles.resourceRow}>
         <div class={styles.resourceHeader}>
-          <strong>CPU</strong>
+          <div class={styles.cpuHeading}>
+            <strong>CPU</strong>
+            <Show when={throttleBands().length > 0}>
+              <span class={styles.throttleLegend}>Throttled</span>
+            </Show>
+          </div>
           <span>
             {latest()?.cpuPerc.toFixed(1)}% · {(Number(latest()?.cpuPerc ?? 0) / 100).toFixed(2)}
             <Show when={cpuCount() !== null}> / {cpuCount()}</Show> CPUs
@@ -315,6 +356,7 @@ export function ResourceCharts(props: {
               height: heights().value,
               label: "CPU utilization",
               maxValue: cpuScaleMax(),
+              throttleBands: throttleBands(),
             })
           }
         />
@@ -514,6 +556,7 @@ export function ResourceSamples(props: { stats: readonly ResourceSample[]; scope
 
 export default function StatsCharts(props: {
   stats: readonly EventStats[];
+  cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
   turns: readonly HistoryTurn[];
   tools: readonly ToolTimingSummary[];
   // A page that renders the sample table in its own block turns it off here.
@@ -546,7 +589,12 @@ export default function StatsCharts(props: {
   return (
     <>
       <Show when={stats().length > 0}>
-        <ResourceCharts samples={props.samples} stats={stats()} scope="task" />
+        <ResourceCharts
+          samples={props.samples}
+          stats={stats()}
+          cpuThrottlePeriods={props.cpuThrottlePeriods}
+          scope="task"
+        />
       </Show>
       <Show when={turns().length > 0}>
         <div class={styles.figure} data-testid="turn-token-chart">

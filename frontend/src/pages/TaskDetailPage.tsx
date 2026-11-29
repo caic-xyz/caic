@@ -22,6 +22,7 @@ export default function TaskDetailPage() {
             <TaskDetail
               taskId={taskId}
               taskState={t()?.state ?? "pending"}
+              cpuThrottled={t()?.cpuThrottled === true}
               autoFocusPrompt={s.claimInitialTaskFocus(taskId)}
               startedAt={t()?.startedAt}
               title={t()?.title}

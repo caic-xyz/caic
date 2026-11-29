@@ -4208,30 +4208,32 @@ func TestTask(t *testing.T) {
 		t.Run("StatsSince", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.PushStats(&runtime.Stats{CPUPerc: 50.0, MemUsed: 1024, DiskUsed: -1})
-			tk.PushStats(&runtime.Stats{CPUPerc: 75.0, MemUsed: 2048, DiskUsed: -1})
+			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 50.0, MemUsed: 1024, DiskUsed: -1})
+			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 75.0, MemUsed: 2048, DiskUsed: -1})
 
 			wake, unsub := tk.SubscribeStatsWakeups(t.Context())
 			t.Cleanup(unsub)
-			history, seq := tk.StatsSince(0)
+			initial := tk.StatsSince(0)
+			history := initial.Samples
 			if len(history) != 2 || history[0].CPUPerc != 50.0 || history[1].CPUPerc != 75.0 {
 				t.Fatalf("history = %+v, want CPU 50 then 75", history)
 			}
 
-			tk.PushStats(&runtime.Stats{CPUPerc: 100.0, MemUsed: 4096, DiskUsed: -1})
+			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 100.0, MemUsed: 4096, DiskUsed: -1})
 			select {
 			case <-wake:
 			case <-time.After(time.Second):
 				t.Fatal("timed out waiting for stats wakeup")
 			}
-			live, seq := tk.StatsSince(seq)
+			update := tk.StatsSince(initial.Through)
+			live := update.Samples
 			if len(live) != 1 || live[0].CPUPerc != 100.0 {
 				t.Fatalf("live = %+v, want only CPU 100", live)
 			}
 			// A disk revision resends the latest sample with the same timestamp.
 			tk.UpdateDiskUsage(700)
 			<-wake
-			if revised, _ := tk.StatsSince(seq); len(revised) != 1 || revised[0].CPUPerc != 100.0 || revised[0].DiskUsed != 700 {
+			if revised := tk.StatsSince(update.Through).Samples; len(revised) != 1 || revised[0].CPUPerc != 100.0 || revised[0].DiskUsed != 700 {
 				t.Fatalf("revised = %+v, want CPU 100 with disk 700", revised)
 			}
 		})
@@ -4239,13 +4241,13 @@ func TestTask(t *testing.T) {
 		t.Run("SlowReaderGetsRetainedSamples", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			_, seq := tk.StatsSince(0)
+			seq := tk.StatsSince(0).Through
 			// A reader that misses more writes than a channel buffer or the ring
 			// holds still receives the newest samples.
 			for i := range 100 {
-				tk.PushStats(&runtime.Stats{CPUPerc: float64(i)})
+				tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: float64(i)})
 			}
-			got, _ := tk.StatsSince(seq)
+			got := tk.StatsSince(seq).Samples
 			if len(got) != StatsRingSize || got[0].CPUPerc != 40 || got[len(got)-1].CPUPerc != 99 {
 				t.Fatalf("got %d samples from CPU %v to %v, want %d from 40 to 99", len(got), got[0].CPUPerc, got[len(got)-1].CPUPerc, StatsRingSize)
 			}
@@ -4258,9 +4260,9 @@ func TestTask(t *testing.T) {
 				t.Fatal("resource usage present before first sample")
 			}
 			for i := range 65 {
-				tk.PushStats(&runtime.Stats{CPUPerc: float64(i)})
+				tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: float64(i)})
 			}
-			history, _ := tk.StatsSince(0)
+			history := tk.StatsSince(0).Samples
 			if len(history) != StatsRingSize {
 				t.Errorf("history len = %d, want %d (ring capped at size)", len(history), StatsRingSize)
 			}
@@ -4274,7 +4276,7 @@ func TestTask(t *testing.T) {
 			if snap.ResourceUsage == nil || snap.ResourceUsage.CPUPerc != 64 {
 				t.Fatalf("latest resource usage = %+v", snap.ResourceUsage)
 			}
-			tk.PushStats(&runtime.Stats{CPUPerc: 99})
+			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 99})
 			if snap.ResourceUsage.CPUPerc != 64 || tk.Snapshot().ResourceUsage.CPUPerc != 99 {
 				t.Fatal("snapshot must retain its sample independently of subsequent updates")
 			}
@@ -4284,12 +4286,12 @@ func TestTask(t *testing.T) {
 	t.Run("UpdateDiskUsage", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
-		tk.PushStats(&runtime.Stats{CPUPerc: 50, DiskUsed: -1})
+		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 50, DiskUsed: -1})
 
 		tk.UpdateDiskUsage(700)
-		tk.PushStats(&runtime.Stats{CPUPerc: 75, DiskUsed: -1})
+		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 75, DiskUsed: -1})
 
-		history, _ := tk.StatsSince(0)
+		history := tk.StatsSince(0).Samples
 		if len(history) != 2 {
 			t.Fatalf("history len = %d, want 2", len(history))
 		}
@@ -4306,7 +4308,7 @@ func TestTask(t *testing.T) {
 		if snapshot := tk.Snapshot(); !snapshot.DiskKnown || snapshot.DiskUsed != 700 {
 			t.Fatalf("disk usage = (%d, %t), want (700, true)", snapshot.DiskUsed, snapshot.DiskKnown)
 		}
-		history, _ := tk.StatsSince(0)
+		history := tk.StatsSince(0).Samples
 		if len(history) != 0 {
 			t.Fatalf("stats history = %+v, want none", history)
 		}

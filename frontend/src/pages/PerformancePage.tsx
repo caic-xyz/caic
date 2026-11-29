@@ -179,7 +179,8 @@ export function PerformanceOverview() {
   return (
     <PerformanceContent
       tools={snapshot().tools}
-      stats={perf.analytics.stats()}
+      stats={perf.analytics.resources().samples}
+      cpuThrottlePeriods={perf.analytics.resources().cpuThrottlePeriods}
       turns={snapshot().turns}
       usage={{
         inputTokens: task()?.cumulativeInputTokens ?? 0,

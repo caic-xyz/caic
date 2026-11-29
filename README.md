@@ -6,6 +6,10 @@ Coding Agents in Containers. Manage multiple coding agents locally in isolated D
 
 ## Installation
 
+Run caic and Docker on the same machine. Docker Desktop on the Mac running
+caic is a local setup. Remote Docker engines are unsupported, including
+connections through a remote Docker context or a remote `DOCKER_HOST`.
+
 ```bash
 curl -fsSL https://caic.xyz/install.sh | bash
 ```

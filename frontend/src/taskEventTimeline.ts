@@ -1,6 +1,7 @@
 // Shares current-context history, server summaries, disclosure reads, and turn timelines across selected-task subviews.
 import { createMemo, untrack, type Accessor } from "solid-js";
 import type {
+  CPUThrottlePeriod,
   EventMessage,
   EventStats,
   HistoryActivity,
@@ -13,11 +14,16 @@ import type {
 } from "@sdk/types.gen";
 import { createTaskHistory } from "./taskHistory";
 
+export interface TaskResourceHistory {
+  samples: EventStats[];
+  cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
+}
+
 export interface TaskHistory {
   // Read-only owner view: live publications append in place; context replacement changes epoch.
   messages: Accessor<readonly EventMessage[]>;
   manifest: Accessor<HistoryManifest | null>;
-  stats: Accessor<EventStats[]>;
+  resources: Accessor<TaskResourceHistory>;
   through: Accessor<number>;
   epoch: Accessor<number>;
   loading: Accessor<boolean>;
@@ -51,7 +57,7 @@ export function createTaskEventTimeline(options: { taskId: Accessor<string> }): 
   return {
     messages: () => source().messages(),
     manifest: () => source().manifest(),
-    stats: () => source().stats(),
+    resources: () => source().resources(),
     through: () => source().through(),
     epoch,
     loading: () => source().loading(),

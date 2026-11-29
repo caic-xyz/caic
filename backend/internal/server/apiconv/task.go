@@ -105,6 +105,7 @@ func Task(in *TaskInput) (v1.Task, error) {
 		CostKnown:       costKnown,
 		CostComplete:    costComplete,
 		NumTurns:        numTurns,
+		CPUThrottled:    snap.CPUThrottled,
 		Duration:        duration.Seconds(),
 	}
 	if snap.PlanExitID != "" && snap.PlanContent != "" {

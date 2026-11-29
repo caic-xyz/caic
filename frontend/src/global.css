@@ -193,6 +193,8 @@
      memory 5.3:1 on the chart surface; hue separates the two. */
   --color-chart-cpu: var(--color-primary);
   --color-chart-memory: var(--color-success);
+  --color-cpu-throttle: #085ec4;
+  --color-cpu-throttle-band: color-mix(in srgb, var(--color-cpu-throttle) 18%, transparent);
 
   /* User messages and nested session controls use progressively deeper accent tints. */
   --color-user-msg-bg: #e0edfb;
@@ -253,6 +255,7 @@
     --color-primary-border: #446282;
     --color-on-primary-container: #cbe4ff;
     --color-link: #7ebcff;
+    --color-cpu-throttle: #6eb8ff;
 
     /* Status foregrounds also work as button fills with their own paired text. */
     --color-success: #7cdea0;
