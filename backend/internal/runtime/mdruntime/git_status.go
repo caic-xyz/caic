@@ -1,4 +1,4 @@
-// Git probes report merge-base status, history, patches, and coherent fetched-turn statistics.
+// Git probes compare worktrees against upstream merge bases or parent Gitlinks and measure fetched turns.
 
 package mdruntime
 
@@ -6,13 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	slashpath "path"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/caic-xyz/md"
 )
 
 const (
@@ -22,11 +23,12 @@ const (
 	gitBehindCommitMarker = gitCommitMarker + "<"
 	gitComparisonMarker   = "# caic.branch.upstream "
 	gitDivergenceMarker   = "# caic.branch.ab "
+	gitDiffBaseMarker     = "# caic.diff.base "
 	gitOperationMarker    = "caic-git-operation"
 	gitTotalStatMarker    = "caic-git-total-stat"
 	gitWorktreeStatMarker = "caic-git-worktree-stat"
-	gitTotalStatsCommand  = `if [ -n "$comparison" ] || git rev-parse --verify --quiet HEAD >/dev/null; then ` +
-		`untracked_diff git diff "${diff_base:-HEAD}" --raw --numstat --stat -z --ignore-submodules=none -- .; fi`
+	gitTotalStatsCommand  = `if [ -n "$diff_base" ]; then ` +
+		`untracked_diff git diff "$diff_base" --raw --numstat --stat -z --ignore-submodules=none -- .; fi`
 )
 
 // gitComparisonRef returns a complete configured comparison, never a partial
@@ -38,8 +40,15 @@ func gitComparisonRef(remote, branch string) string {
 	return remote + "/" + branch
 }
 
-func gitStatusCommand(repo, comparison string) string {
-	return gitStatusHeader(repo, comparison) + ` && ` +
+// gitProbe selects a checkout and its configured comparison. For a submodule,
+// it can read the Gitlink from the exact tree used for the parent's diff.
+type gitProbe struct {
+	repo, comparison   string
+	parent, base, link string
+}
+
+func (p *gitProbe) fullStatus() string {
+	return p.statusHeader() + ` && ` +
 		untrackedDiffSetup() + ` && ` +
 		`printf '` + gitTotalStatMarker + `\0' && ` +
 		gitTotalStatsCommand + ` && ` +
@@ -47,47 +56,53 @@ func gitStatusCommand(repo, comparison string) string {
 		`untracked_diff git diff HEAD --numstat --stat -z -- . && ` +
 		`printf '\0` + gitLogMarker + `\0' && ` +
 		`if [ -n "$comparison" ]; then git log --left-right --date-order --decorate=short --no-color ` +
-		`--format='%x00` + gitCommitMarker + `%m%x00%H%x00%as%x00%D%x00%s%x00' --numstat --stat -z "$comparison...HEAD"; fi`
+		`--format='%x00` + gitCommitMarker + `%m%x00%H%x00%as%x00%D%x00%s%x00' --numstat --stat -z "$comparison_commit...HEAD"; fi`
 }
 
-// compactGitStatusCommand returns the status, divergence, operation, and
+// compactStatus returns the status, divergence, operation, and
 // branch-diff numstat sections of the full status report in one probe. It
 // omits the per-commit log and per-file worktree stats that only the diff
 // view needs, so periodic callers avoid the per-commit log.
-func compactGitStatusCommand(repo, comparison string) string {
-	return gitStatusHeader(repo, comparison) + ` && ` +
+func (p *gitProbe) compactStatus() string {
+	return p.statusHeader() + ` && ` +
 		untrackedDiffSetup() + ` && ` +
 		`printf '` + gitTotalStatMarker + `\0' && ` +
 		gitTotalStatsCommand + ` && ` +
 		`printf '\0` + gitWorktreeStatMarker + `\0'`
 }
 
-// gitStatusHeader returns the status porcelain, tracking-upstream comparison,
-// and operation detection shared by the full and compact status commands. A
-// configured task base is used only when the checked-out branch has no usable
-// tracking upstream, so the task card and diff agree with git status.
-// Detached modules fall back to their integration point, then a cached remote
-// HEAD for modules initialized after provisioning. Missing comparison refs still
-// report pending file statistics against HEAD.
-// Branch stats use the merge-base, falling back to the comparison tip only
-// when rewritten histories have no common ancestor (merge-base exit code 1).
-func gitStatusHeader(repo, configuredComparison string) string {
-	return "cd " + shellQuote(repo) + ` && export GIT_OPTIONAL_LOCKS=0 LC_ALL=C && ` +
-		`git status --porcelain=v2 --branch -z --untracked-files=all && ` +
-		`upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true) && ` +
-		`comparison=$upstream && fallback=` + shellQuote(configuredComparison) + ` && ` +
-		`if ! git rev-parse --verify --quiet "$comparison^{commit}" >/dev/null; then comparison=$fallback; fi && ` +
-		`if ! git rev-parse --verify --quiet "$comparison^{commit}" >/dev/null; then comparison=; fi && ` +
-		`if [ -z "$comparison" ] && [ "$fallback" = refs/md/sync/HEAD ]; then ` +
+// selectBase uses the exact Gitlink when a child has no tracking upstream.
+// The exact tree also exposes rollbacks to an ancestor of the pin. Where no
+// usable parent pin exists, keep the integration point and remote HEAD fallbacks.
+func (p *gitProbe) selectBase() string {
+	cmd := "cd " + shellQuote(p.repo) + ` && export GIT_OPTIONAL_LOCKS=0 LC_ALL=C && ` +
+		`comparison=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true) && ` +
+		`{ comparison_commit=$(git rev-parse --verify --quiet "$comparison^{commit}") || comparison_commit=; } && pin= && `
+	if p.base != "" {
+		cmd += `if [ -z "$comparison_commit" ]; then ` +
+			`entry=$(git -C ` + shellQuote(p.parent) + ` --literal-pathspecs ls-tree --format='%(objectmode) %(objectname)' ` + shellQuote(p.base) + ` -- ` + shellQuote(p.link) + `) && ` +
+			`case "$entry" in '160000 '*) ` +
+			`if comparison_commit=$(git rev-parse --verify --quiet "${entry#160000 }^{commit}"); then pin=$comparison_commit; comparison="parent pin"; fi ;; esac; fi && `
+	}
+	return cmd + `fallback=` + shellQuote(p.comparison) + ` && ` +
+		`if [ -z "$comparison_commit" ]; then comparison=$fallback; comparison_commit=$(git rev-parse --verify --quiet "$comparison^{commit}") || comparison=; fi && ` +
+		`if [ -z "$comparison_commit" ] && [ "$fallback" = refs/md/sync/HEAD ]; then ` +
 		`remote_heads=$(git for-each-ref --format='%(refname)' refs/remotes) && ` +
 		`for candidate in refs/remotes/origin/HEAD $remote_heads; do ` +
-		`case "$candidate" in */HEAD) if git rev-parse --verify --quiet "$candidate^{commit}" >/dev/null; then comparison=$candidate; break; fi ;; esac; done; fi && ` +
+		`case "$candidate" in */HEAD) if comparison_commit=$(git rev-parse --verify --quiet "$candidate^{commit}"); then comparison=$candidate; break; fi ;; esac; done; fi && ` +
+		`diff_base=$comparison_commit && ` +
+		`if [ -z "$diff_base" ]; then diff_base=$(git rev-parse --verify --quiet HEAD) || diff_base=; ` +
+		`elif [ -z "$pin" ]; then ` +
+		`if merge_base=$(git merge-base "$comparison_commit" HEAD); then diff_base=$merge_base; ` +
+		`else merge_base_status=$?; [ "$merge_base_status" -eq 1 ] || exit "$merge_base_status"; fi; fi`
+}
+
+func (p *gitProbe) statusHeader() string {
+	return p.selectBase() + ` && git status --porcelain=v2 --branch -z --untracked-files=all && ` +
+		`printf '` + gitDiffBaseMarker + `%s\0' "$diff_base" && ` +
 		`if [ -n "$comparison" ]; then ` +
-		`divergence=$(git rev-list --left-right --count "$comparison...HEAD") && ` +
+		`divergence=$(git rev-list --left-right --count "$comparison_commit...HEAD") && ` +
 		`printf '` + gitComparisonMarker + `%s\0` + gitDivergenceMarker + `%s\0' "$comparison" "$divergence"; ` +
-		`fi && diff_base=$comparison && if [ -n "$comparison" ]; then ` +
-		`if merge_base=$(git merge-base "$comparison" HEAD); then diff_base=$merge_base; ` +
-		`else merge_base_status=$?; [ "$merge_base_status" -eq 1 ] || exit "$merge_base_status"; fi; ` +
 		`fi && git_dir=$(git rev-parse --git-dir) && operation= && ` +
 		`if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ]; then operation=rebase; ` +
 		`elif git rev-parse --verify --quiet MERGE_HEAD >/dev/null; then operation=merge; ` +
@@ -95,6 +110,25 @@ func gitStatusHeader(repo, configuredComparison string) string {
 		`elif git rev-parse --verify --quiet REVERT_HEAD >/dev/null; then operation=revert; ` +
 		`elif [ -f "$git_dir/BISECT_LOG" ]; then operation=bisect; fi && ` +
 		`if [ -n "$operation" ]; then printf '` + gitOperationMarker + `\0%s\0' "$operation"; fi`
+}
+
+// walkSubmodules passes the immediate parent's resolved base to each child.
+func (p *gitProbe) walkSubmodules(prefix, base string, modules md.SubmoduleTree, visit func(string, *md.Submodule, *gitProbe) (string, error)) error {
+	for _, module := range modules {
+		mp := path.Join(prefix, module.GitlinkPath)
+		child := gitProbe{
+			repo: module.ContainerPath, comparison: "refs/md/sync/HEAD",
+			parent: p.repo, base: base, link: module.GitlinkPath,
+		}
+		childBase, err := visit(mp, module, &child)
+		if err != nil {
+			return fmt.Errorf("submodule %s: %w", mp, err)
+		}
+		if err := child.walkSubmodules(mp, childBase, module.Children, visit); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // workspaceSteps are shell steps that leave the shell in a clean checkout of
@@ -113,7 +147,7 @@ func workspaceSteps(repo, commit string, sub *runtime.PushSubmodule) []string {
 			`gd=$(git rev-parse --path-format=absolute --git-common-dir)/modules/`+shellQuote(sub.GitDir),
 			`repo_git() { git --git-dir="$gd" --work-tree="$root" "$@"; }`,
 		)
-		name = shellQuote(slashpath.Base(sub.Path))
+		name = shellQuote(path.Base(sub.Path))
 	} else {
 		steps = append(steps, `repo_git() { git -C "$root" "$@"; }`)
 	}
@@ -145,7 +179,7 @@ func prePushCommand(repo, commit string, dest runtime.PushRefs) (string, error) 
 	update := "refs/heads/" + dest.Branch + " " + commit + " refs/heads/" + dest.Branch + " " + dest.RemoteCommit
 	if sub := dest.Submodule; sub != nil {
 		for _, p := range []string{sub.Path, sub.GitDir} {
-			if p != "" && (!filepath.IsLocal(filepath.FromSlash(p)) || slashpath.Clean(p) != p || p == ".") {
+			if p != "" && (!filepath.IsLocal(filepath.FromSlash(p)) || path.Clean(p) != p || p == ".") {
 				return "", fmt.Errorf("invalid pre-push submodule path %q", p)
 			}
 		}
@@ -153,7 +187,7 @@ func prePushCommand(repo, commit string, dest runtime.PushRefs) (string, error) 
 			return "", errors.New("pre-push submodule path is required")
 		}
 		if sub.GitDir == "" {
-			repo = slashpath.Join(repo, sub.Path)
+			repo = path.Join(repo, sub.Path)
 		}
 	}
 	steps := append([]string{"exec 2>&1", "{ stty -onlcr 2>/dev/null || :; }", "export GIT_OPTIONAL_LOCKS=0 LC_ALL=C"}, workspaceSteps(repo, commit, dest.Submodule)...)
@@ -168,8 +202,8 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-func gitFileDiffCommand(repo, commit, path, originalPath string) (string, error) {
-	if path == "" {
+func gitFileDiffCommand(repo, commit, p, originalPath string) (string, error) {
+	if p == "" {
 		return "", errors.New("git file diff path is required")
 	}
 	if commit != "" && !isGitObjectID(commit) {
@@ -180,13 +214,13 @@ func gitFileDiffCommand(repo, commit, path, originalPath string) (string, error)
 		"export GIT_OPTIONAL_LOCKS=0 LC_ALL=C",
 	}
 	if commit == "" {
-		pathspec := shellQuote(path)
-		if originalPath != "" && originalPath != path {
+		pathspec := shellQuote(p)
+		if originalPath != "" && originalPath != p {
 			pathspec = shellQuote(originalPath) + " " + pathspec
 		}
 		commands = append(commands, untrackedDiffSetup(), "untracked_diff "+gitPatchCommand("diff")+" HEAD -- "+pathspec)
 	} else {
-		commands = append(commands, gitPatchCommand("show")+" --format= --diff-merges=first-parent --follow "+shellQuote(commit)+" -- "+shellQuote(path))
+		commands = append(commands, gitPatchCommand("show")+" --format= --diff-merges=first-parent --follow "+shellQuote(commit)+" -- "+shellQuote(p))
 	}
 	return strings.Join(commands, " && "), nil
 }
@@ -227,8 +261,23 @@ func isGitObjectID(s string) bool {
 	return true
 }
 
-func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
-	var status runtime.RepositoryStatus
+// gitStatus carries the parsed repository status and the commit used for its
+// worktree diff. The backend uses the commit when probing child repositories.
+type gitStatus struct {
+	runtime.RepositoryStatus
+
+	base string
+}
+
+func parseDiffBase(s string) (string, error) {
+	if s != "" && !isGitObjectID(s) {
+		return "", fmt.Errorf("invalid Git diff base %q", s)
+	}
+	return s, nil
+}
+
+func parseGitStatus(out string) (gitStatus, error) {
+	var status gitStatus
 	records := strings.Split(out, "\x00")
 	logStart := -1
 	for i := 0; i < len(records); {
@@ -238,29 +287,29 @@ func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
 			break
 		}
 		if record == gitWorktreeStatMarker {
-			consumed, err := parseGitWorktreeStats(&status, records[i+1:])
+			consumed, err := parseGitWorktreeStats(&status.RepositoryStatus, records[i+1:])
 			if err != nil {
-				return runtime.RepositoryStatus{}, err
+				return gitStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		if record == gitTotalStatMarker {
-			consumed, err := parseGitTotalStats(&status, records[i+1:])
+			consumed, err := parseGitTotalStats(&status.RepositoryStatus, records[i+1:])
 			if err != nil {
-				return runtime.RepositoryStatus{}, err
+				return gitStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		consumed, err := parseGitStatusRecord(&status, records[i:])
 		if err != nil {
-			return runtime.RepositoryStatus{}, err
+			return gitStatus{}, err
 		}
 		i += consumed
 	}
 	if logStart == -1 {
-		return runtime.RepositoryStatus{}, errors.New("git status output is missing log marker")
+		return gitStatus{}, errors.New("git status output is missing log marker")
 	}
 	for i := logStart; i < len(records); {
 		if records[i] == "" {
@@ -268,10 +317,10 @@ func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
 			continue
 		}
 		if records[i] != gitAheadCommitMarker && records[i] != gitBehindCommitMarker {
-			return runtime.RepositoryStatus{}, fmt.Errorf("unknown git log record %q", records[i])
+			return gitStatus{}, fmt.Errorf("unknown git log record %q", records[i])
 		}
 		if i+5 >= len(records) {
-			return runtime.RepositoryStatus{}, errors.New("incomplete git commit record")
+			return gitStatus{}, errors.New("incomplete git commit record")
 		}
 		commit := runtime.GitCommit{
 			SHA:          records[i+1],
@@ -292,7 +341,7 @@ func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
 				// git log --numstat --stat appends a --stat block after each
 				// commit's numstat records; attach its binary sizes by position.
 				if !attachGitStatSizes(commit.Stat, records[i]) {
-					return runtime.RepositoryStatus{}, err
+					return gitStatus{}, err
 				}
 				i++
 				continue
@@ -308,24 +357,24 @@ func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
 // parseCompactGitStatus parses the compact status report: status records,
 // comparison divergence, operation, and the branch-diff numstat section. It
 // has no per-file worktree stats and no commit-log section.
-func parseCompactGitStatus(out string) (runtime.RepositoryStatus, error) {
-	var status runtime.RepositoryStatus
+func parseCompactGitStatus(out string) (gitStatus, error) {
+	var status gitStatus
 	records := strings.Split(out, "\x00")
 	for i := 0; i < len(records); {
 		if records[i] == gitWorktreeStatMarker {
 			break // the compact report ends after the numstat section
 		}
 		if records[i] == gitTotalStatMarker {
-			consumed, err := parseGitTotalStats(&status, records[i+1:])
+			consumed, err := parseGitTotalStats(&status.RepositoryStatus, records[i+1:])
 			if err != nil {
-				return runtime.RepositoryStatus{}, err
+				return gitStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		consumed, err := parseGitStatusRecord(&status, records[i:])
 		if err != nil {
-			return runtime.RepositoryStatus{}, err
+			return gitStatus{}, err
 		}
 		i += consumed
 	}
@@ -523,17 +572,17 @@ func parseGitNumstatRecord(records []string) (runtime.GitFileStat, int, error) {
 	if len(fields) != 3 {
 		return runtime.GitFileStat{}, 0, fmt.Errorf("parse git numstat record %q", record)
 	}
-	path := fields[2]
+	p := fields[2]
 	consumed := 1
-	if path == "" {
+	if p == "" {
 		if len(records) < 3 {
 			return runtime.GitFileStat{}, 0, fmt.Errorf("parse renamed git numstat record %q", record)
 		}
-		path = records[2]
+		p = records[2]
 		consumed = 3
 	}
 	if fields[0] == "-" && fields[1] == "-" {
-		return runtime.GitFileStat{Path: path, Binary: true}, consumed, nil
+		return runtime.GitFileStat{Path: p, Binary: true}, consumed, nil
 	}
 	added, err := strconv.Atoi(fields[0])
 	if err != nil {
@@ -543,10 +592,10 @@ func parseGitNumstatRecord(records []string) (runtime.GitFileStat, int, error) {
 	if err != nil {
 		return runtime.GitFileStat{}, 0, fmt.Errorf("parse git deletions %q: %w", fields[1], err)
 	}
-	return runtime.GitFileStat{Path: path, LinesAdded: added, LinesDeleted: deleted}, consumed, nil
+	return runtime.GitFileStat{Path: p, LinesAdded: added, LinesDeleted: deleted}, consumed, nil
 }
 
-func parseGitStatusRecord(status *runtime.RepositoryStatus, records []string) (int, error) {
+func parseGitStatusRecord(status *gitStatus, records []string) (int, error) {
 	record := records[0]
 	switch {
 	case strings.HasPrefix(record, "# branch.head "):
@@ -557,6 +606,12 @@ func parseGitStatusRecord(status *runtime.RepositoryStatus, records []string) (i
 		if _, err := fmt.Sscanf(strings.TrimPrefix(record, "# branch.ab "), "+%d -%d", &status.Ahead, &status.Behind); err != nil {
 			return 0, fmt.Errorf("parse branch divergence %q: %w", record, err)
 		}
+	case strings.HasPrefix(record, gitDiffBaseMarker):
+		base, err := parseDiffBase(strings.TrimPrefix(record, gitDiffBaseMarker))
+		if err != nil {
+			return 0, err
+		}
+		status.base = base
 	case strings.HasPrefix(record, gitComparisonMarker):
 		status.Upstream = strings.TrimPrefix(record, gitComparisonMarker)
 	case strings.HasPrefix(record, gitDivergenceMarker):
@@ -603,12 +658,12 @@ func parseGitStatusRecord(status *runtime.RepositoryStatus, records []string) (i
 	return 1, nil
 }
 
-func fileStatus(code, path, originalPath string) runtime.GitFileStatus {
+func fileStatus(code, p, originalPath string) runtime.GitFileStatus {
 	if len(code) != 2 {
-		return runtime.GitFileStatus{Path: path, OriginalPath: originalPath}
+		return runtime.GitFileStatus{Path: p, OriginalPath: originalPath}
 	}
 	return runtime.GitFileStatus{
-		Path:           path,
+		Path:           p,
 		OriginalPath:   originalPath,
 		IndexStatus:    statusCode(code[0]),
 		WorktreeStatus: statusCode(code[1]),
@@ -622,15 +677,15 @@ func statusCode(code byte) string {
 	return string(code)
 }
 
-// turnGitCommand measures branch and committed-turn changes in one container command.
+// turnStatus measures branch and committed-turn changes in one container command.
 // Both commit comparisons use the fetched tip. A moving HEAD invalidates the
 // probe instead of combining stats from different revisions.
-func turnGitCommand(repo, comparison, from, to string) (string, error) {
+func (p *gitProbe) turnStatus(from, to string) (string, error) {
 	if !isGitObjectID(to) || from != "" && !isGitObjectID(from) {
 		return "", errors.New("turn snapshot requires full object IDs")
 	}
 	guard := `test "$(git rev-parse HEAD)" = ` + shellQuote(to)
-	cmd := "cd " + shellQuote(repo) + " && " + guard + " && " + compactGitStatusCommand(repo, comparison)
+	cmd := "cd " + shellQuote(p.repo) + " && " + guard + " && " + p.compactStatus()
 	cmd += ` && printf '\0caic-git-turn-stat\0' && `
 	if from == "" {
 		cmd += `printf 'unavailable\0'`
@@ -640,24 +695,24 @@ func turnGitCommand(repo, comparison, from, to string) (string, error) {
 	return cmd + " && " + guard, nil
 }
 
-func parseTurnGit(out string) (runtime.RepositoryStatus, []runtime.GitFileStat, error) {
+func parseTurnGit(out string) (gitStatus, []runtime.GitFileStat, error) {
 	header, delta, found := strings.Cut(out, "\x00caic-git-turn-stat\x00")
 	if !found {
-		return runtime.RepositoryStatus{}, nil, errors.New("missing turn stat section")
+		return gitStatus{}, nil, errors.New("missing turn stat section")
 	}
 	status, err := parseCompactGitStatus(header)
 	if err != nil {
-		return runtime.RepositoryStatus{}, nil, err
+		return gitStatus{}, nil, err
 	}
 	availability, body, found := strings.Cut(delta, "\x00")
 	if !found {
-		return runtime.RepositoryStatus{}, nil, errors.New("missing turn stat availability")
+		return gitStatus{}, nil, errors.New("missing turn stat availability")
 	}
 	if availability == "unavailable" {
 		return status, nil, nil
 	}
 	if availability != "available" {
-		return runtime.RepositoryStatus{}, nil, errors.New("invalid turn stat availability")
+		return gitStatus{}, nil, errors.New("invalid turn stat availability")
 	}
 	stats, _, err := parseGitNumstats(strings.Split(body, "\x00"), "caic-end-of-turn")
 	if err == nil && stats == nil {

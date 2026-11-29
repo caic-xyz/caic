@@ -117,7 +117,7 @@ func TestParseGitStatus(t *testing.T) {
 				{Path: "assets/photo.jpg", WorktreeStatus: "M", Binary: true, OldSize: 400, NewSize: 500},
 			},
 		}
-		if !reflect.DeepEqual(got, want) {
+		if !reflect.DeepEqual(got.RepositoryStatus, want) {
 			t.Errorf("parseGitStatus() = %#v, want %#v", got, want)
 		}
 	})
@@ -196,7 +196,7 @@ func TestParseCompactGitStatus(t *testing.T) {
 				{Path: "notes/new.txt", IndexStatus: "?", WorktreeStatus: "?"},
 			},
 		}
-		if !reflect.DeepEqual(got, want) {
+		if !reflect.DeepEqual(got.RepositoryStatus, want) {
 			t.Errorf("parseCompactGitStatus() = %#v, want %#v", got, want)
 		}
 	})
@@ -224,22 +224,22 @@ func TestParseCompactGitStatus(t *testing.T) {
 	})
 }
 
-func TestCompactGitStatusCommand(t *testing.T) {
+func TestCompactGitStatusReport(t *testing.T) {
 	t.Parallel()
 	t.Run("quotes repository and omits the history walk", func(t *testing.T) {
 		t.Parallel()
-		cmd := compactGitStatusCommand("/work/repo's copy", "upstream/trunk")
+		cmd := (&gitProbe{repo: "/work/repo's copy", comparison: "upstream/trunk"}).compactStatus()
 		if !strings.HasPrefix(cmd, `cd '/work/repo'"'"'s copy'`) {
-			t.Errorf("compactGitStatusCommand() does not safely quote repo: %q", cmd)
+			t.Errorf("compactStatus() does not safely quote repo: %q", cmd)
 		}
 		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "GIT_OPTIONAL_LOCKS=0", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker} {
 			if !strings.Contains(cmd, fragment) {
-				t.Errorf("compactGitStatusCommand() missing %q", fragment)
+				t.Errorf("compactStatus() missing %q", fragment)
 			}
 		}
 		for _, fragment := range []string{gitLogMarker, gitCommitMarker, "git log"} {
 			if strings.Contains(cmd, fragment) {
-				t.Errorf("compactGitStatusCommand() includes history-walk fragment %q", fragment)
+				t.Errorf("compactStatus() includes history-walk fragment %q", fragment)
 			}
 		}
 	})
@@ -264,7 +264,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/main")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -305,7 +305,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 		runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 		check := func(want ...string) {
 			t.Helper()
-			out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/main")).Output()
+			out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()).Output()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -354,7 +354,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 		runTestGit(t, dir, "add", "task.txt")
 		runTestGit(t, dir, "commit", "-m", "task change")
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/usage")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/usage"}).compactStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -375,7 +375,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "missing/branch")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "missing/branch"}).compactStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -416,7 +416,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 			t.Fatal("expected the merge to conflict")
 		}
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/main")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -452,7 +452,7 @@ func TestCompactGitStatusCommand(t *testing.T) {
 		}
 		runTestGit(t, dir, "add", "staged.txt")
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", compactGitStatusCommand(dir, "origin/main")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -566,11 +566,11 @@ func TestGitStatusMergeBase(t *testing.T) {
 	t.Parallel()
 	for _, probe := range []struct {
 		name    string
-		command func(string, string) string
-		parse   func(string) (runtime.RepositoryStatus, error)
+		command func(*gitProbe) string
+		parse   func(string) (gitStatus, error)
 	}{
-		{name: "compact", command: compactGitStatusCommand, parse: parseCompactGitStatus},
-		{name: "normal", command: gitStatusCommand, parse: parseGitStatus},
+		{name: "compact", command: (*gitProbe).compactStatus, parse: parseCompactGitStatus},
+		{name: "normal", command: (*gitProbe).fullStatus, parse: parseGitStatus},
 	} {
 		t.Run(probe.name, func(t *testing.T) {
 			t.Parallel()
@@ -612,7 +612,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 						)
 					}
 
-					out, err := newIsolatedGitCommand(t, "bash", "-c", probe.command(dir, "origin/main")).Output()
+					out, err := newIsolatedGitCommand(t, "bash", "-c", probe.command(&gitProbe{repo: dir, comparison: "origin/main"})).Output()
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -660,7 +660,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 				if err := os.WriteFile(filepath.Join(dir, "untracked.txt"), []byte("working change\n"), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				out, err := newIsolatedGitCommand(t, "bash", "-c", probe.command(dir, "origin/main")).Output()
+				out, err := newIsolatedGitCommand(t, "bash", "-c", probe.command(&gitProbe{repo: dir, comparison: "origin/main"})).Output()
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -683,7 +683,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 				t.Parallel()
 				dir := initStatusRepo(t)
 				shim := gitShim(t, `if [ "$1" = "merge-base" ]; then echo 'injected merge-base failure' >&2; exit 128; fi`)
-				cmd := newIsolatedGitCommand(t, "bash", "-c", probe.command(dir, "origin/main"))
+				cmd := newIsolatedGitCommand(t, "bash", "-c", probe.command(&gitProbe{repo: dir, comparison: "origin/main"}))
 				cmd.Env = append(cmd.Env, "PATH="+shim)
 				out, err := cmd.CombinedOutput()
 				exitErr, ok := errors.AsType[*exec.ExitError](err)
@@ -695,17 +695,17 @@ func TestGitStatusMergeBase(t *testing.T) {
 	}
 }
 
-func TestGitStatusCommand(t *testing.T) {
+func TestFullGitStatusReport(t *testing.T) {
 	t.Parallel()
 	t.Run("quotes repository and includes protocol", func(t *testing.T) {
 		t.Parallel()
-		cmd := gitStatusCommand("/work/repo's copy", "upstream/trunk")
+		cmd := (&gitProbe{repo: "/work/repo's copy", comparison: "upstream/trunk"}).fullStatus()
 		if !strings.HasPrefix(cmd, `cd '/work/repo'"'"'s copy'`) {
-			t.Errorf("gitStatusCommand() does not safely quote repo: %q", cmd)
+			t.Errorf("fullStatus() does not safely quote repo: %q", cmd)
 		}
-		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git add -N", "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
+		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison_commit...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git add -N", "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
 			if !strings.Contains(cmd, fragment) {
-				t.Errorf("gitStatusCommand() missing %q", fragment)
+				t.Errorf("fullStatus() missing %q", fragment)
 			}
 		}
 	})
@@ -744,7 +744,7 @@ func TestGitStatusCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		out, err := newIsolatedGitCommand(t, "bash", "-c", gitStatusCommand(dir, "origin/main")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).fullStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -776,7 +776,7 @@ func TestGitStatusCommand(t *testing.T) {
 			t.Errorf("cached diff after status = %q, want staged.txt", cached)
 		}
 
-		out, err = newIsolatedGitCommand(t, "bash", "-c", gitStatusCommand(dir, "missing/branch")).Output()
+		out, err = newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "missing/branch"}).fullStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -885,7 +885,7 @@ fi`)
 		runTestGit(t, dir, "commit", "-m", "Host-only commit")
 		runTestGit(t, dir, "update-ref", "refs/md/submodule-head", "HEAD")
 		runTestGit(t, dir, "checkout", "--detach", base)
-		out, err := newIsolatedGitCommand(t, "bash", "-c", gitStatusCommand(dir, "refs/md/sync/HEAD")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "refs/md/sync/HEAD"}).fullStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -908,7 +908,7 @@ fi`)
 		}
 		runTestGit(t, dir, "add", ".")
 		runTestGit(t, dir, "commit", "-m", "Task change")
-		out, err := newIsolatedGitCommand(t, "bash", "-c", gitStatusCommand(dir, "refs/md/sync/HEAD")).Output()
+		out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "refs/md/sync/HEAD"}).fullStatus()).Output()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1098,6 +1098,11 @@ func assertFileDiffContains(t *testing.T, dir, commit, path string, want ...stri
 
 func initFileDiffRepo(t *testing.T) string {
 	dir := t.TempDir()
+	initGitRepoAt(t, dir)
+	return dir
+}
+
+func initGitRepoAt(t testing.TB, dir string) {
 	runTestGit(t, dir, "init", "-b", "main")
 	runTestGit(t, dir, "config", "user.email", "caic@example.com")
 	runTestGit(t, dir, "config", "user.name", "caic test")
@@ -1106,7 +1111,6 @@ func initFileDiffRepo(t *testing.T) string {
 	}
 	runTestGit(t, dir, "add", "tracked.txt")
 	runTestGit(t, dir, "commit", "-m", "base")
-	return dir
 }
 
 func runFileDiffCommand(t *testing.T, command string) string {
@@ -1122,22 +1126,19 @@ func runTestGit(t testing.TB, dir string, args ...string) {
 	_ = runTestGitOutput(t, dir, args...)
 }
 
-// initStatusRepo creates a repository that gitStatusCommand can inspect: one
+// initStatusRepo creates a repository that a status probe can inspect: one
 // commit on main tracking origin/main, matching a container's primary branch.
 func initStatusRepo(t testing.TB) string {
 	dir := t.TempDir()
-	runTestGit(t, dir, "init", "-b", "main")
-	runTestGit(t, dir, "config", "user.email", "caic@example.com")
-	runTestGit(t, dir, "config", "user.name", "caic test")
-	if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("base\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	runTestGit(t, dir, "add", "tracked.txt")
-	runTestGit(t, dir, "commit", "-m", "base")
+	initStatusRepoAt(t, dir)
+	return dir
+}
+
+func initStatusRepoAt(t testing.TB, dir string) {
+	initGitRepoAt(t, dir)
 	runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 	runTestGit(t, dir, "remote", "add", "origin", ".")
 	runTestGit(t, dir, "branch", "--set-upstream-to=origin/main", "main")
-	return dir
 }
 
 // gitShim writes a git wrapper that runs inject before delegating to the real
@@ -1163,7 +1164,7 @@ func gitShim(t *testing.T, inject string) string {
 }
 
 func runGitStatusCommand(t *testing.T, dir string, env []string) (stdout, stderr string) {
-	cmd := newIsolatedGitCommand(t, "bash", "-c", gitStatusCommand(dir, "origin/main"))
+	cmd := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).fullStatus())
 	cmd.Env = append(slices.Clone(env), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull)
 	var out, errOut bytes.Buffer
 	cmd.Stdout = &out
@@ -1193,7 +1194,7 @@ func newIsolatedGitCommand(t testing.TB, name string, args ...string) *exec.Cmd 
 	return cmd
 }
 
-func TestTurnGitCommand(t *testing.T) {
+func TestFetchedTurnStatus(t *testing.T) {
 	t.Parallel()
 	dir := initStatusRepo(t)
 	from := runTestGitOutput(t, dir, "rev-parse", "HEAD")
@@ -1223,7 +1224,7 @@ func TestTurnGitCommand(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				cmd, err := turnGitCommand(dir, "origin/main", tc.from, tc.to)
+				cmd, err := (&gitProbe{repo: dir, comparison: "origin/main"}).turnStatus(tc.from, tc.to)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1257,7 +1258,7 @@ func TestTurnGitCommand(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				cmd, err := turnGitCommand(dir, "origin/main", tc.from, tc.to)
+				cmd, err := (&gitProbe{repo: dir, comparison: "origin/main"}).turnStatus(tc.from, tc.to)
 				if err != nil {
 					return
 				}
@@ -1269,7 +1270,7 @@ func TestTurnGitCommand(t *testing.T) {
 	})
 }
 
-func TestTurnGitCommandRewrittenExistingTip(t *testing.T) {
+func TestFetchedTurnStatusAfterRewrite(t *testing.T) {
 	t.Parallel()
 	dir := initStatusRepo(t)
 	base := runTestGitOutput(t, dir, "rev-parse", "HEAD")
@@ -1287,7 +1288,7 @@ func TestTurnGitCommandRewrittenExistingTip(t *testing.T) {
 	runTestGit(t, dir, "add", ".")
 	runTestGit(t, dir, "commit", "-m", "rewritten tip")
 	to := runTestGitOutput(t, dir, "rev-parse", "HEAD")
-	cmd, err := turnGitCommand(dir, "origin/main", old, to)
+	cmd, err := (&gitProbe{repo: dir, comparison: "origin/main"}).turnStatus(old, to)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1344,10 +1345,10 @@ func BenchmarkParseGitStatus(b *testing.B) {
 	}
 }
 
-// BenchmarkTurnGitCommands compares equivalent branch and turn measurements
+// BenchmarkFetchedTurnStatus compares equivalent branch and turn measurements
 // with separate commands versus one probe. It uses local Bash processes, so it
 // excludes SSH latency and the additional reference sync removed in production.
-func BenchmarkTurnGitCommands(b *testing.B) {
+func BenchmarkFetchedTurnStatus(b *testing.B) {
 	dir := initStatusRepo(b)
 	from := runTestGitOutput(b, dir, "rev-parse", "HEAD")
 	if err := os.WriteFile(filepath.Join(dir, "turn.txt"), []byte("turn\n"), 0o600); err != nil {
@@ -1357,7 +1358,7 @@ func BenchmarkTurnGitCommands(b *testing.B) {
 	runTestGit(b, dir, "commit", "-m", "turn")
 	to := runTestGitOutput(b, dir, "rev-parse", "HEAD")
 	b.Run("separate", func(b *testing.B) {
-		branch := compactGitStatusCommand(dir, "origin/main")
+		branch := (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()
 		turn := "cd " + shellQuote(dir) + " && git diff --numstat --stat -z " + shellQuote(from) + " " + shellQuote(to) + " --"
 		b.ReportAllocs()
 		for b.Loop() {
@@ -1369,7 +1370,7 @@ func BenchmarkTurnGitCommands(b *testing.B) {
 		}
 	})
 	b.Run("combined", func(b *testing.B) {
-		cmd, err := turnGitCommand(dir, "origin/main", from, to)
+		cmd, err := (&gitProbe{repo: dir, comparison: "origin/main"}).turnStatus(from, to)
 		if err != nil {
 			b.Fatal(err)
 		}

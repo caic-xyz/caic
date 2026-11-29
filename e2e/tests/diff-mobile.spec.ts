@@ -350,9 +350,9 @@ for (const width of [390, 1280]) {
               {
                 ...repository,
                 submodule: module,
-                upstream: "refs/md/sync/HEAD",
+                upstream: "parent pin",
                 name: `repo/${module}`,
-                branch: "",
+                branch: "(detached)",
                 commits: [{ ...commit, subject: "Nested module commit" }],
               },
               repository,
@@ -381,8 +381,8 @@ for (const width of [390, 1280]) {
     await page.goto(`/task/@${id}/diff`);
     const child = page.getByRole("region", { name: `repo/${module}`, exact: true });
     const root = page.getByRole("region", { name: "repo", exact: true });
-    await expect(child.getByText("detached HEAD")).toBeVisible();
-    await expect(child.getByText("last sync")).toBeVisible();
+    await expect(child.getByText("(detached)", { exact: true })).toBeVisible();
+    await expect(child.getByText("parent pin", { exact: true })).toBeVisible();
     expect(requests).toEqual([]);
     await child.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
     await expect(child.getByText("+nested module content", { exact: true })).toBeVisible();

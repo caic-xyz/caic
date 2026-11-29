@@ -116,8 +116,8 @@ const (
 	RepositoryOperationBisect     RepositoryOperation = "bisect"
 )
 
-// RepositoryStatus describes the checked-out branch and its changes relative
-// to the host checkout's original tracking branch.
+// RepositoryStatus describes a checkout and its changes relative to the
+// selected comparison.
 type RepositoryStatus struct {
 	// Submodules contains initialized descendants, identified relative to this mapped repository.
 	Submodules []SubmoduleStatus
@@ -125,7 +125,7 @@ type RepositoryStatus struct {
 	ChangedSubmodules []string
 
 	Branch      string
-	Upstream    string
+	Upstream    string // Comparison label, such as a tracking ref or "parent pin".
 	Operation   RepositoryOperation
 	Ahead       int
 	Behind      int

@@ -568,23 +568,50 @@ func (b *Backend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch ru
 	if err != nil {
 		return "", err
 	}
-	for modulePath, module := range modules.ParentFirst() {
+	if !slices.ContainsFunc(modules, func(module *md.Submodule) bool {
+		_, ok := childPatch(patch, module.GitlinkPath)
+		return ok
+	}) {
+		return stdout.String(), nil
+	}
+	r := &repos[repoIdx]
+	root := gitProbe{repo: r.ContainerPath, comparison: gitComparisonRef(r.DefaultRemote, r.DefaultBranch)}
+	res, err := b.commandOutput(ctx, ct, root.selectBase()+` && printf '%s' "$diff_base"`)
+	if err != nil {
+		return "", commandOutputError("git diff base", ct, err, res.Stderr)
+	}
+	base, err := parseDiffBase(string(res.Stdout))
+	if err != nil {
+		return "", err
+	}
+	err = root.walkSubmodules("", base, modules, func(modulePath string, _ *md.Submodule, p *gitProbe) (string, error) {
 		child, ok := childPatch(patch, modulePath)
 		if !ok {
-			continue
+			return "", nil
 		}
 		args := patchArgs(child)
-		quoted := make([]string, len(args))
-		for i, arg := range args {
-			quoted[i] = shellQuote(arg)
+		for i := range args {
+			args[i] = shellQuote(args[i])
 		}
-		cmd := "{ " + gitStatusHeader(module.ContainerPath, "refs/md/sync/HEAD") + "; } >/dev/null && " + untrackedDiffSetup() +
-			` && untracked_diff ` + gitPatchCommand("diff") + ` "${diff_base:-HEAD}" ` + strings.Join(quoted, " ")
-		res, err := b.commandOutput(ctx, ct, cmd)
+		cmd := p.selectBase() + ` && printf '%s\0' "$diff_base" && ` + untrackedDiffSetup() +
+			` && untracked_diff ` + gitPatchCommand("diff") + ` "${diff_base:-HEAD}" ` + strings.Join(args, " ")
+		out, err := b.commandOutput(ctx, ct, cmd)
 		if err != nil {
-			return "", fmt.Errorf("diff submodule %s: %w", modulePath, commandOutputError("git diff", ct, err, res.Stderr))
+			return "", commandOutputError("git diff", ct, err, out.Stderr)
 		}
-		stdout.Write(res.Stdout)
+		record, body, ok := bytes.Cut(out.Stdout, []byte{0})
+		if !ok {
+			return "", errors.New("git diff output is missing base")
+		}
+		base, err := parseDiffBase(string(record))
+		if err != nil {
+			return "", err
+		}
+		stdout.Write(body)
+		return base, nil
+	})
+	if err != nil {
+		return "", err
 	}
 	return stdout.String(), nil
 }
@@ -645,14 +672,14 @@ func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, subm
 
 // RepositoryStatus implements runtime.Repository.
 func (b *Backend) RepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
-	return b.repositoryStatusFromProbe(ctx, id, repoIdx, gitStatusCommand, parseGitStatus)
+	return b.repositoryStatusFromProbe(ctx, id, repoIdx, (*gitProbe).fullStatus, parseGitStatus)
 }
 
 // CompactRepositoryStatus returns branch, divergence, working-tree counts,
 // any in-progress operation, and the branch-diff numstat for one repository
 // in a single container probe, without the per-commit log walk.
 func (b *Backend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
-	return b.repositoryStatusFromProbe(ctx, id, repoIdx, compactGitStatusCommand, parseCompactGitStatus)
+	return b.repositoryStatusFromProbe(ctx, id, repoIdx, (*gitProbe).compactStatus, parseCompactGitStatus)
 }
 
 // TurnSnapshot fetches each repository once, then reads its branch and turn
@@ -693,53 +720,52 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 				break
 			}
 		}
-		cmd, err := turnGitCommand(r.ContainerPath, gitComparisonRef(r.DefaultRemote, r.DefaultBranch), from, to)
+		root := gitProbe{repo: r.ContainerPath, comparison: gitComparisonRef(r.DefaultRemote, r.DefaultBranch)}
+		cmd, err := root.turnStatus(from, to)
+		var base string
 		if err == nil {
 			res, runErr := b.commandOutput(ctx, ct, cmd)
 			if runErr != nil {
 				err = commandOutputError("turn git snapshot", ct, runErr, res.Stderr)
 			} else {
-				entry.Status, entry.TurnDiff, err = parseTurnGit(string(res.Stdout))
+				var status gitStatus
+				status, entry.TurnDiff, err = parseTurnGit(string(res.Stdout))
+				entry.Status, base = status.RepositoryStatus, status.base
 			}
 		}
 		if err == nil {
-			for _, child := range entry.Branches {
-				if child.Submodule == "" {
-					continue
-				}
+			err = root.walkSubmodules("", base, fetched.Submodules, func(modulePath string, child *md.Submodule, p *gitProbe) (string, error) {
 				childFrom := ""
 				for _, prior := range previous {
-					if prior.RepositoryPath == child.RepositoryPath {
+					if prior.RepositoryPath == child.ContainerPath {
 						childFrom = prior.CommitHash
 						break
 					}
 				}
-				childCmd, childErr := turnGitCommand(child.RepositoryPath, "refs/md/sync/HEAD", childFrom, child.CommitHash)
-				var childStatus runtime.RepositoryStatus
-				var childDiff []runtime.GitFileStat
-				if childErr == nil {
-					result, runErr := b.commandOutput(ctx, ct, childCmd)
-					if runErr != nil {
-						childErr = commandOutputError("turn submodule snapshot", ct, runErr, result.Stderr)
-					} else {
-						childStatus, childDiff, childErr = parseTurnGit(string(result.Stdout))
-					}
+				cmd, err := p.turnStatus(childFrom, child.CommitHash)
+				if err != nil {
+					return "", err
 				}
-				if childErr != nil {
-					err = fmt.Errorf("submodule %s: %w", child.Submodule, childErr)
-					break
+				out, err := b.commandOutput(ctx, ct, cmd)
+				if err != nil {
+					return "", commandOutputError("turn submodule snapshot", ct, err, out.Stderr)
 				}
-				entry.Status.Submodules = append(entry.Status.Submodules, runtime.SubmoduleStatus{Path: child.Submodule, Status: childStatus})
-				if childFrom == "" || childDiff == nil {
+				status, delta, err := parseTurnGit(string(out.Stdout))
+				if err != nil {
+					return "", err
+				}
+				entry.Status.Submodules = append(entry.Status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: status.RepositoryStatus})
+				if childFrom == "" || delta == nil {
 					entry.TurnDiff = nil
 					from = ""
 				} else if entry.TurnDiff != nil {
-					for _, file := range childDiff {
-						file.Path = child.Submodule + "/" + file.Path
+					for _, file := range delta {
+						file.Path = modulePath + "/" + file.Path
 						entry.TurnDiff = append(entry.TurnDiff, file)
 					}
 				}
-			}
+				return status.base, nil
+			})
 		}
 		if err == nil && from != "" && entry.TurnDiff == nil {
 			errs = append(errs, fmt.Errorf("turn baseline %s unavailable for %s", from, r.ContainerPath))
@@ -1534,8 +1560,8 @@ func (b *Backend) repositoryStatusFromProbe(
 	ctx context.Context,
 	id runtime.ID,
 	repoIdx int,
-	command func(repo, comparison string) string,
-	parse func(string) (runtime.RepositoryStatus, error),
+	command func(*gitProbe) string,
+	parse func(string) (gitStatus, error),
 ) (runtime.RepositoryStatus, error) {
 	localID, err := b.localID(id)
 	if err != nil {
@@ -1550,7 +1576,8 @@ func (b *Backend) repositoryStatusFromProbe(
 		return runtime.RepositoryStatus{}, fmt.Errorf("repo index %d out of range for %d repos", repoIdx, len(repos))
 	}
 	repo := &repos[repoIdx]
-	res, err := b.commandOutput(ctx, ct, command(repo.ContainerPath, gitComparisonRef(repo.DefaultRemote, repo.DefaultBranch)))
+	root := gitProbe{repo: repo.ContainerPath, comparison: gitComparisonRef(repo.DefaultRemote, repo.DefaultBranch)}
+	res, err := b.commandOutput(ctx, ct, command(&root))
 	if err != nil {
 		return runtime.RepositoryStatus{}, commandOutputError("git status", ct, err, res.Stderr)
 	}
@@ -1562,18 +1589,22 @@ func (b *Backend) repositoryStatusFromProbe(
 	if err != nil {
 		return runtime.RepositoryStatus{}, err
 	}
-	for modulePath, module := range modules.ParentFirst() {
-		res, err := b.commandOutput(ctx, ct, command(module.ContainerPath, "refs/md/sync/HEAD"))
+	err = root.walkSubmodules("", status.base, modules, func(modulePath string, _ *md.Submodule, p *gitProbe) (string, error) {
+		out, err := b.commandOutput(ctx, ct, command(p))
 		if err != nil {
-			return runtime.RepositoryStatus{}, fmt.Errorf("submodule %s: %w", modulePath, commandOutputError("git status", ct, err, res.Stderr))
+			return "", commandOutputError("git status", ct, err, out.Stderr)
 		}
-		child, err := parse(string(res.Stdout))
+		child, err := parse(string(out.Stdout))
 		if err != nil {
-			return runtime.RepositoryStatus{}, fmt.Errorf("submodule %s: %w", modulePath, err)
+			return "", err
 		}
-		status.Submodules = append(status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: child})
+		status.Submodules = append(status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: child.RepositoryStatus})
+		return child.base, nil
+	})
+	if err != nil {
+		return runtime.RepositoryStatus{}, err
 	}
-	return status, nil
+	return status.RepositoryStatus, nil
 }
 
 func (b *Backend) container(ctx context.Context, name string) (mdContainer, error) {

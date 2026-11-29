@@ -1010,6 +1010,140 @@ func TestBackend(t *testing.T) {
 			t.Fatalf("delta paths: %+v", measured[0].TurnDiff)
 		}
 	})
+	t.Run("detached submodules follow the parent diff base", func(t *testing.T) {
+		t.Parallel()
+		root := initStatusRepo(t)
+		const childPath = "lib with space"
+		child := filepath.Join(root, childPath)
+		nested := filepath.Join(child, "nested")
+		if err := os.MkdirAll(nested, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		initStatusRepoAt(t, child)
+		initStatusRepoAt(t, nested)
+		nestedBase := runTestGitOutput(t, nested, "rev-parse", "HEAD")
+		runTestGit(t, nested, "update-ref", "refs/md/sync/HEAD", nestedBase)
+		runTestGit(t, nested, "checkout", "--detach")
+		runTestGit(t, child, "update-index", "--add", "--cacheinfo", "160000,"+nestedBase+",nested")
+		runTestGit(t, child, "commit", "-m", "Pin nested module")
+		childBase := runTestGitOutput(t, child, "rev-parse", "HEAD")
+		runTestGit(t, child, "update-ref", "refs/md/sync/HEAD", childBase)
+		runTestGit(t, child, "checkout", "--detach")
+		runTestGit(t, root, "update-index", "--add", "--cacheinfo", "160000,"+childBase+","+childPath)
+		runTestGit(t, root, "commit", "-m", "Pin child module")
+		runTestGit(t, root, "update-ref", "refs/remotes/origin/main", "HEAD")
+		rootBase := runTestGitOutput(t, root, "rev-parse", "HEAD")
+
+		if err := os.WriteFile(filepath.Join(nested, "tracked.txt"), []byte("updated dependency\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runTestGit(t, nested, "commit", "-am", "Update dependency")
+		nestedTip := runTestGitOutput(t, nested, "rev-parse", "HEAD")
+		runTestGit(t, child, "commit", "-am", "Advance nested pin")
+		childTip := runTestGitOutput(t, child, "rev-parse", "HEAD")
+		runTestGit(t, root, "commit", "-am", "Advance child pin")
+		rootTip := runTestGitOutput(t, root, "rev-parse", "HEAD")
+		for _, dir := range []string{child, nested} {
+			runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+			runTestGit(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+		}
+
+		ct := &gitCommandContainer{fakeMDContainer{
+			repo: []md.Repo{{ContainerPath: root, Branches: []string{"main"}, DefaultRemote: "origin", DefaultBranch: "main"}},
+			modules: md.SubmoduleTree{{
+				GitlinkPath: childPath, ContainerPath: child, CommitHash: childTip,
+				Children: md.SubmoduleTree{{GitlinkPath: "nested", ContainerPath: nested, CommitHash: nestedTip}},
+			}},
+			fetchResults: [][]md.FetchedBranch{{{BranchName: "main", CommitHash: rootTip}}},
+		}}
+		b := newTestBackend(t, &fakeMDClient{getResult: ct})
+		const id = "docker:ctr"
+		previous := []runtime.FetchedBranch{
+			{RepositoryPath: root, BranchName: "main", CommitHash: rootBase},
+			{RepositoryPath: child, CommitHash: childBase},
+			{RepositoryPath: nested, CommitHash: nestedBase},
+		}
+		for _, tc := range []struct {
+			name, patchLine   string
+			publish, rollback bool
+			ahead, behind     int
+			want              []runtime.GitFileStat
+		}{
+			{
+				name: "parent still pins previous version", patchLine: "+updated dependency", ahead: 1,
+				want: []runtime.GitFileStat{{Path: "tracked.txt", LinesAdded: 1, LinesDeleted: 1}},
+			},
+			{name: "parent has published new pin", publish: true},
+			{
+				name: "nested checkout rolled back", patchLine: "-updated dependency", publish: true, rollback: true, behind: 1,
+				want: []runtime.GitFileStat{{Path: "tracked.txt", LinesAdded: 1, LinesDeleted: 1}},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) { //nolint:paralleltest // The cases update refs and a checkout in the shared fixture.
+				if tc.publish {
+					runTestGit(t, root, "update-ref", "refs/remotes/origin/main", rootTip)
+				}
+				if tc.rollback {
+					runTestGit(t, nested, "checkout", "--detach", nestedBase)
+					ct.modules[0].Children[0].CommitHash = nestedBase
+				}
+				full, err := b.RepositoryStatus(t.Context(), id, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				compact, err := b.CompactRepositoryStatus(t.Context(), id, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				turn, err := b.TurnSnapshot(t.Context(), id, previous)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, status := range []runtime.RepositoryStatus{full, compact, turn[0].Status} {
+					if len(status.Submodules) != 2 {
+						t.Fatalf("submodules: %+v", status.Submodules)
+					}
+					got := status.Submodules[1].Status
+					if got.Upstream != "parent pin" || got.Ahead != tc.ahead || got.Behind != tc.behind || !slices.Equal(got.DiffStat, tc.want) {
+						t.Fatalf("nested status: %+v", got)
+					}
+					direct := status.Submodules[0].Status
+					var wantDirect []runtime.GitFileStat
+					if tc.patchLine != "" {
+						wantDirect = []runtime.GitFileStat{{Path: "nested", LinesAdded: 1, LinesDeleted: 1}}
+					}
+					if direct.Upstream != "parent pin" || direct.Ahead != tc.ahead || direct.Behind != 0 || !slices.Equal(direct.DiffStat, wantDirect) {
+						t.Fatalf("direct child status: %+v", direct)
+					}
+				}
+				if tc.patchLine == "" && len(compact.DiffStat) != 0 {
+					t.Fatalf("published parent still reports changes: %+v", compact)
+				}
+				if tc.behind == 0 && (len(turn[0].TurnDiff) != 3 || turn[0].TurnDiff[2].Path != childPath+"/nested/tracked.txt") {
+					t.Fatalf("turn lost its independent delta: %+v", turn[0].TurnDiff)
+				}
+				patch, err := b.Diff(t.Context(), id, 0, runtime.DiffPatch{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (tc.patchLine == "" && patch != "") || (tc.patchLine != "" && !strings.Contains(patch, "\n"+tc.patchLine+"\n")) {
+					t.Fatalf("patch: %q", patch)
+				}
+			})
+		}
+		t.Run("attached module follows its tracking upstream", func(t *testing.T) { //nolint:paralleltest // Changes the shared checkout after the detached cases.
+			runTestGit(t, root, "update-ref", "refs/remotes/origin/main", rootBase)
+			runTestGit(t, nested, "checkout", "-B", "main", nestedTip)
+			status, err := b.RepositoryStatus(t.Context(), id, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := status.Submodules[1].Status; got.Upstream != "origin/main" || got.Ahead != 0 || got.Behind != 0 || len(got.DiffStat) != 0 {
+				t.Fatalf("attached submodule status: %+v", got)
+			}
+		})
+	})
+
 	t.Run("RefreshRefs", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
