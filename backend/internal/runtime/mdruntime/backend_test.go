@@ -172,6 +172,7 @@ type fakeMDClient struct {
 	diskCalls      int
 	diskIDs        []runtime.InstanceID
 	diskSizes      map[runtime.InstanceID]int64
+	diskErr        error
 }
 
 func (f *fakeMDClient) Runtime() string {
@@ -228,7 +229,7 @@ func (*fakeMDClient) Inspect(context.Context, runtime.InstanceID) (*runtime.Inst
 func (f *fakeMDClient) DiskUsage(_ context.Context, ids []runtime.InstanceID) (map[runtime.InstanceID]int64, error) {
 	f.diskCalls++
 	f.diskIDs = slices.Clone(ids)
-	return maps.Clone(f.diskSizes), nil
+	return maps.Clone(f.diskSizes), f.diskErr
 }
 
 func (*fakeMDClient) WatchStats(context.Context, []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error) {
@@ -341,8 +342,27 @@ func (r *cpuInfoRuntime) WatchStats(_ context.Context, names []string) (iter.Seq
 	}, nil
 }
 
+type partialDiskRuntime struct {
+	containers.Runtime
+
+	err error
+}
+
+func (r *partialDiskRuntime) DiskUsageBatch(_ context.Context, names []string) (map[string]int64, error) {
+	return map[string]int64{names[0]: 10, "unrequested": 1}, r.err
+}
+
 func TestMDClientAdapter(t *testing.T) {
 	t.Parallel()
+	t.Run("disk_usage", func(t *testing.T) {
+		t.Parallel()
+		errDisk := errors.New("some sizes unavailable")
+		a := mdClientAdapter{c: &md.Client{Runtime: &partialDiskRuntime{err: errDisk}}}
+		got, err := a.DiskUsage(t.Context(), []runtime.InstanceID{"one", "two"})
+		if !errors.Is(err, errDisk) || !maps.Equal(got, map[runtime.InstanceID]int64{"one": 10}) {
+			t.Fatalf("usage = %v, error = %v, want only the requested available size with the runtime error", got, err)
+		}
+	})
 	t.Run("metadata_observations", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
@@ -786,34 +806,19 @@ func TestBackend(t *testing.T) {
 			t.Fatalf("read %d bytes, error reported %v", bytesRead, seenErr)
 		}
 	})
-	t.Run("parse disk usage", func(t *testing.T) {
-		t.Parallel()
-		usage, err := parseDiskUsage("/one\t376657501\ntwo\t0", "docker")
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := map[runtime.InstanceID]int64{"one": 376657501, "two": 0}
-		if !reflect.DeepEqual(usage, want) {
-			t.Fatalf("usage = %v, want %v", usage, want)
-		}
-		for _, out := range []string{"missing-tab", "one\tnull", "one\t-1", "one\tnot-json"} {
-			if _, err := parseDiskUsage(out, "docker"); err == nil {
-				t.Errorf("parseDiskUsage(%q) succeeded, want error", out)
-			}
-		}
-	})
 	t.Run("batch disk usage", func(t *testing.T) {
 		t.Parallel()
-		client := &fakeMDClient{diskSizes: map[runtime.InstanceID]int64{"one": 10, "two": 20}}
+		errDisk := errors.New("size for two unavailable")
+		client := &fakeMDClient{diskSizes: map[runtime.InstanceID]int64{"one": 10}, diskErr: errDisk}
 		backend := newTestBackend(t, client)
 		usage, err := backend.DiskUsage(t.Context(), []runtime.ID{"docker:one", "docker:two"})
-		if err != nil {
-			t.Fatal(err)
+		if !errors.Is(err, errDisk) {
+			t.Fatalf("error = %v, want %v", err, errDisk)
 		}
 		if client.diskCalls != 1 || !slices.Equal(client.diskIDs, []runtime.InstanceID{"one", "two"}) {
 			t.Fatalf("disk calls = %d ids = %v, want one call for [one two]", client.diskCalls, client.diskIDs)
 		}
-		want := map[runtime.ID]int64{"docker:one": 10, "docker:two": 20}
+		want := map[runtime.ID]int64{"docker:one": 10}
 		if !reflect.DeepEqual(usage, want) {
 			t.Fatalf("usage = %v, want %v", usage, want)
 		}
@@ -1904,20 +1909,6 @@ func TestTurnSnapshotBackend(t *testing.T) {
 func TestMain(m *testing.M) {
 	gittest.Isolate()
 	os.Exit(m.Run())
-}
-
-func BenchmarkParseDiskUsage(b *testing.B) {
-	lines := make([]string, 0, 20)
-	for i := range 20 {
-		lines = append(lines, fmt.Sprintf("/md-caic-task-%d\t%d", i, 100_000_000+i))
-	}
-	out := strings.Join(lines, "\n")
-	b.ReportAllocs()
-	for b.Loop() {
-		if _, err := parseDiskUsage(out, "docker"); err != nil {
-			b.Fatal(err)
-		}
-	}
 }
 
 func BenchmarkReadFile(b *testing.B) {

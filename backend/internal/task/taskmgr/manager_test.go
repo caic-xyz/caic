@@ -6840,6 +6840,7 @@ func TestManager(t *testing.T) {
 		fake := &runtimetest.FakeInfo{
 			DiskSizes:        map[runtime.ID]int64{id: 700},
 			DiskUsageStarted: started,
+			DiskErr:          errors.New("partial disk usage"),
 		}
 		m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")

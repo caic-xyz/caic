@@ -333,17 +333,25 @@ func (r *Router) DiskUsage(ctx context.Context, ids []ID) (usage map[ID]int64, e
 		groups[rt.Name()] = append(groups[rt.Name()], id)
 	}
 	result := make(map[ID]int64, len(ids))
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var resultErr error
 	for runtimeName, runtimeIDs := range groups {
-		usage, err := r.ByName[runtimeName].DiskUsage(ctx, runtimeIDs)
-		if err != nil {
-			return nil, fmt.Errorf("disk usage %s: %w", runtimeName, err)
-		}
-		maps.Copy(result, usage)
+		wg.Go(func() {
+			usage, runtimeErr := r.ByName[runtimeName].DiskUsage(ctx, runtimeIDs)
+			mu.Lock()
+			defer mu.Unlock()
+			if runtimeErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("disk usage %s: %w", runtimeName, runtimeErr))
+			}
+			maps.Copy(result, usage)
+		})
 	}
+	wg.Wait()
 	for id, size := range result {
 		r.metrics.Record(ctx, metricContainerDiskSize, metrics.OutcomeOK, metrics.Bytes(size), r.runtimeAttrs(id.RuntimeName())...)
 	}
-	return result, nil
+	return result, resultErr
 }
 
 // WatchStats streams stats across the requested runtime instances.

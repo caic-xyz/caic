@@ -18,6 +18,8 @@ import (
 type FakeInfo struct {
 	// DiskSizes is returned by DiskUsage.
 	DiskSizes map[runtime.ID]int64
+	// DiskErr is returned alongside the measurements.
+	DiskErr error
 	// DiskUsageStarted, when set, receives the instance ids passed to DiskUsage.
 	DiskUsageStarted chan []runtime.ID
 	// Meta answers Metadata, keyed by string(id)+"\x00"+string(key).
@@ -45,7 +47,7 @@ func (f *FakeInfo) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.I
 	if f.DiskUsageStarted != nil {
 		f.DiskUsageStarted <- slices.Clone(ids)
 	}
-	return maps.Clone(f.DiskSizes), nil
+	return maps.Clone(f.DiskSizes), f.DiskErr
 }
 
 // WatchEvents implements runtime.Monitor.

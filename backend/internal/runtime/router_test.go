@@ -134,6 +134,21 @@ func TestRouter(t *testing.T) {
 		}
 	})
 
+	t.Run("keeps disk readings across runtime errors", func(t *testing.T) {
+		t.Parallel()
+		docker := newRouterFakeBackend("docker")
+		podman := newRouterFakeBackend("podman")
+		podman.diskErr = errors.New("size query failed")
+		router, err := runtime.NewRouter([]runtime.System{docker, podman}, metrics.Nop{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		usage, err := router.DiskUsage(t.Context(), []runtime.ID{"docker:one", "podman:two"})
+		if !errors.Is(err, podman.diskErr) || len(usage) != 1 || usage["docker:one"] != 1 {
+			t.Fatalf("usage = %v, error = %v, want the Docker size and Podman error", usage, err)
+		}
+	})
+
 	t.Run("rejects unqualified instance IDs", func(t *testing.T) {
 		t.Parallel()
 		backend := newRouterFakeBackend("docker")
@@ -532,6 +547,7 @@ type routerFakeBackend struct {
 	name      string
 	launches  int
 	lastID    runtime.ID
+	diskErr   error
 	diskCalls int
 	diskIDs   []runtime.ID
 }
@@ -577,6 +593,9 @@ func (f *routerFakeBackend) WatchStats(context.Context, []runtime.ID) (iter.Seq2
 func (f *routerFakeBackend) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
 	f.diskCalls++
 	f.diskIDs = slices.Clone(ids)
+	if f.diskErr != nil {
+		return nil, f.diskErr
+	}
 	usage := make(map[runtime.ID]int64, len(ids))
 	for _, id := range ids {
 		usage[id] = 1

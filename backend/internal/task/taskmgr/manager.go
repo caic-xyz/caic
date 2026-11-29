@@ -1658,7 +1658,10 @@ func (m *Manager) activeStatsIDs() (ids []runtime.ID, changed <-chan struct{}) {
 	return ids, m.changed
 }
 
-const diskUsageInterval = 5 * time.Second
+const (
+	diskUsageInterval = time.Minute
+	diskUsageTimeout  = 45 * time.Second
+)
 
 // watchDiskUsage periodically samples all active writable layers in one batch.
 // A final sample is taken after an instance stops, then the timer remains
@@ -1720,10 +1723,11 @@ func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
 	if len(ids) == 0 {
 		return
 	}
-	usage, err := m.Runtimes.DiskUsage(ctx, ids)
+	pollCtx, cancel := context.WithTimeout(ctx, diskUsageTimeout)
+	defer cancel()
+	usage, err := m.Runtimes.DiskUsage(pollCtx, ids)
 	if err != nil {
 		m.log.WarnContext(ctx, "disk usage poll failed", "err", err)
-		return
 	}
 	m.mu.Lock()
 	tasks := make(map[runtime.ID]*taskrun.Task, len(usage))

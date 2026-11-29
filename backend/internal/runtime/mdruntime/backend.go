@@ -5,7 +5,6 @@ package mdruntime
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -178,39 +177,18 @@ func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*r
 }
 
 func (a mdClientAdapter) DiskUsage(ctx context.Context, ids []runtime.InstanceID) (map[runtime.InstanceID]int64, error) {
-	args := make([]string, 0, 4+len(ids))
-	args = append(args, "inspect", "--size", "--format", "{{.Name}}\t{{json .SizeRw}}")
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = string(id)
+	}
+	sizes, err := a.c.Runtime.DiskUsageBatch(ctx, names)
+	usage := make(map[runtime.InstanceID]int64, len(ids))
 	for _, id := range ids {
-		args = append(args, string(id))
+		if sz, ok := sizes[string(id)]; ok {
+			usage[id] = sz
+		}
 	}
-	out, err := a.c.Runtime.Run(ctx, "", args...)
-	if err != nil {
-		return nil, fmt.Errorf("%s inspect --size: %w", a.c.Runtime.Name(), err)
-	}
-	return parseDiskUsage(out, a.c.Runtime.Name())
-}
-
-func parseDiskUsage(out, runtimeName string) (map[runtime.InstanceID]int64, error) {
-	usage := make(map[runtime.InstanceID]int64, strings.Count(out, "\n")+1)
-	for line := range strings.SplitSeq(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		parts := strings.SplitN(line, "\t", 2)
-		if len(parts) != 2 {
-			return nil, fmt.Errorf("parse %s inspect --size line %q", runtimeName, line)
-		}
-		var size *int64
-		if err := json.Unmarshal([]byte(parts[1]), &size); err != nil {
-			return nil, fmt.Errorf("parse %s inspect --size for %q: %w", runtimeName, parts[0], err)
-		}
-		if size == nil || *size < 0 {
-			return nil, fmt.Errorf("parse %s inspect --size for %q: invalid size %s", runtimeName, parts[0], parts[1])
-		}
-		usage[runtime.InstanceID(strings.TrimPrefix(parts[0], "/"))] = *size
-	}
-	return usage, nil
+	return usage, err
 }
 
 func (a mdClientAdapter) WatchStats(ctx context.Context, ids []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error) {
@@ -1160,14 +1138,11 @@ func (b *Backend) DiskUsage(ctx context.Context, ids []runtime.ID) (map[runtime.
 		localIDs[i] = localID
 	}
 	usage, err := b.client.DiskUsage(ctx, localIDs)
-	if err != nil {
-		return nil, err
-	}
 	out := make(map[runtime.ID]int64, len(usage))
 	for id, size := range usage {
 		out[runtime.NewID(b.Name(), id)] = size
 	}
-	return out, nil
+	return out, err
 }
 
 // SudoPassword fetches the sudo password for a runtime instance over SSH.
