@@ -34,13 +34,12 @@ interface CPUThrottleBand {
 }
 
 interface ResourceChartOptions {
-  axisAnchor: "left" | "right" | null;
-  axisFormat: ((value: number) => string) | null;
+  axisFormat: (value: number) => string;
   color: string;
   formatValue: (value: number) => string;
   height: number;
   label: string;
-  maxValue: number | null;
+  maxValue: number;
   throttleBands?: readonly CPUThrottleBand[];
 }
 
@@ -76,7 +75,7 @@ function formatPercent(value: number): string {
   return `${value.toFixed(1)}%`;
 }
 
-function throughputScaleMax(data: readonly ResourceDatum[]): number {
+function byteScaleMax(data: readonly ResourceDatum[]): number {
   const max = Math.max(0, ...data.flatMap((sample) => (sample.value === null ? [] : [sample.value])));
   if (max === 0) return 1;
   const unit = Math.pow(1024, Math.max(0, Math.floor(Math.log2(max) / 10)));
@@ -198,21 +197,19 @@ function drawResourceChart(data: readonly ResourceDatum[], width: number, option
   const last = data.at(-1);
   const domain: [number, number] | undefined = first && last ? [first.ts, last.ts] : undefined;
   const available = data.filter((sample): sample is ResourceDatum & { value: number } => sample.value !== null);
-  const valueAxis = options.axisFormat !== null && options.maxValue !== null;
-  const showAxis = options.axisAnchor !== null && valueAxis;
-  const axisMargin =
-    options.axisFormat !== null && options.maxValue !== null
-      ? Math.max(40, labelMargin(options.axisFormat(0)), labelMargin(options.axisFormat(options.maxValue)))
-      : 3;
+  const valueMarginLeft = Math.max(
+    40,
+    labelMargin(options.axisFormat(0)),
+    labelMargin(options.axisFormat(options.maxValue / 2)),
+    labelMargin(options.axisFormat(options.maxValue)),
+  );
   const span = domain ? domain[1] - domain[0] : 0;
-  const valueMarginLeft = showAxis && options.axisAnchor === "left" ? axisMargin : 3;
-  const valueMarginRight = showAxis && options.axisAnchor === "right" ? axisMargin : 3;
-  const timeTicks = domain ? resourceTimeTicks(span, width - valueMarginLeft - valueMarginRight) : [];
+  const timeTicks = domain ? resourceTimeTicks(span, width - valueMarginLeft - 3) : [];
   // A tick label is centered on its tick, so the end labels need half a label of
   // room beyond the plot area or the frame clips them.
   const timeLabels = timeTicks.map(formatSampleAge);
   const marginLeft = Math.max(valueMarginLeft, tickMargin(timeLabels[0]));
-  const marginRight = Math.max(valueMarginRight, tickMargin(timeLabels.at(-1)));
+  const marginRight = Math.max(3, tickMargin(timeLabels.at(-1)));
   const crosshair = crosshairMarks(
     data.map((sample) => ({
       x: sample.ts,
@@ -227,7 +224,7 @@ function drawResourceChart(data: readonly ResourceDatum[], width: number, option
     marginBottom: 22,
     marginLeft,
     marginRight,
-    marginTop: showAxis ? 8 : 3,
+    marginTop: 8,
     x: {
       domain,
       // The newest sample is the right edge, so ages count back from it. The
@@ -239,21 +236,17 @@ function drawResourceChart(data: readonly ResourceDatum[], width: number, option
       tickPadding: 2,
       tickSize: 2,
     },
-    y: showAxis
-      ? {
-          axis: options.axisAnchor,
-          domain: [0, options.maxValue ?? 0],
-          label: null,
-          grid: true,
-          tickFormat: options.axisFormat,
-          tickPadding: 2,
-          ticks: [0, (options.maxValue ?? 0) / 2, options.maxValue ?? 0],
-          tickSize: 2,
-          zero: true,
-        }
-      : options.maxValue === null
-        ? { axis: null, zero: true }
-        : { axis: null, domain: [0, options.maxValue], zero: true },
+    y: {
+      axis: "left",
+      domain: [0, options.maxValue],
+      label: null,
+      grid: true,
+      tickFormat: options.axisFormat,
+      tickPadding: 2,
+      ticks: [0, options.maxValue / 2, options.maxValue],
+      tickSize: 2,
+      zero: true,
+    },
     marks: [
       options.throttleBands?.length
         ? Plot.rect(options.throttleBands, {
@@ -283,9 +276,6 @@ export function ResourceCharts(props: {
   stats: readonly ResourceSample[];
   scope: "machine" | "task";
   cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
-  // A page that renders the sample table itself, after later sections, turns it
-  // off here instead of showing it twice.
-  samples?: boolean;
 }) {
   const latest = () => props.stats.at(-1);
   // A page has room to draw the same charts taller than a pane does.
@@ -308,9 +298,14 @@ export function ResourceCharts(props: {
   );
   const memory = () =>
     windowAnchored(
-      props.stats.map((sample) => ({ ts: sample.ts, value: sample.memPerc })),
+      props.stats.map((sample) => ({ ts: sample.ts, value: sample.memUsed })),
       props.scope,
     );
+  const memoryScaleMax = () => {
+    const limit = Math.max(0, ...props.stats.map((sample) => sample.memLimit));
+    const observed = Math.max(0, ...props.stats.map((sample) => sample.memUsed));
+    return limit > 0 ? Math.max(limit, observed) : byteScaleMax(memory());
+  };
   const disk = () =>
     windowAnchored(
       props.stats.map((sample) => ({
@@ -319,6 +314,11 @@ export function ResourceCharts(props: {
       })),
       props.scope,
     );
+  const diskScaleMax = () => {
+    const total = Math.max(0, ...props.stats.map((sample) => sample.diskTotal ?? 0));
+    const observed = Math.max(0, ...props.stats.map((sample) => (sample.diskUsed >= 0 ? sample.diskUsed : 0)));
+    return total > 0 ? Math.max(total, observed) : byteScaleMax(disk());
+  };
   const networkRates = createMemo(() => deriveNetworkRates(props.stats));
   const rx = () =>
     windowAnchored(
@@ -349,7 +349,6 @@ export function ResourceCharts(props: {
           label="CPU utilization over time"
           draw={(width) =>
             drawResourceChart(cpu(), width, {
-              axisAnchor: "left",
               axisFormat: (value) => `${Math.round(value)}%`,
               color: "var(--color-chart-cpu)",
               formatValue: (value) => `${value.toFixed(1)}%`,
@@ -377,13 +376,12 @@ export function ResourceCharts(props: {
           label="Memory utilization over time"
           draw={(width) =>
             drawResourceChart(memory(), width, {
-              axisAnchor: "left",
-              axisFormat: (value) => `${Math.round(value)}%`,
+              axisFormat: formatBytes,
               color: "var(--color-chart-memory)",
-              formatValue: (value) => `${value.toFixed(1)}%`,
+              formatValue: formatBytes,
               height: heights().value,
               label: "Memory utilization",
-              maxValue: 100,
+              maxValue: memoryScaleMax(),
             })
           }
         />
@@ -414,19 +412,18 @@ export function ResourceCharts(props: {
                 label="Network receive throughput over time"
                 draw={(width) =>
                   drawResourceChart(rx(), width, {
-                    axisAnchor: "left",
                     axisFormat: formatThroughput,
                     color: "var(--color-primary)",
                     formatValue: (value) => `RX ${formatThroughput(value)}`,
                     height: heights().network,
                     label: "Network receive throughput",
-                    maxValue: throughputScaleMax(rx()),
+                    maxValue: byteScaleMax(rx()),
                   })
                 }
               />
             </div>
             <div class={styles.networkSeries}>
-              <div class={`${styles.networkSeriesHeader} ${styles.networkSeriesHeaderTx}`}>
+              <div class={styles.networkSeriesHeader}>
                 <strong class={styles.networkTx}>TX/s</strong>
                 <span>
                   {networkRates().at(-1)?.txBytesPerSecond === null
@@ -438,13 +435,12 @@ export function ResourceCharts(props: {
                 label="Network transmit throughput over time"
                 draw={(width) =>
                   drawResourceChart(tx(), width, {
-                    axisAnchor: "right",
                     axisFormat: formatThroughput,
                     color: "var(--color-plan)",
                     formatValue: (value) => `TX ${formatThroughput(value)}`,
                     height: heights().network,
                     label: "Network transmit throughput",
-                    maxValue: throughputScaleMax(tx()),
+                    maxValue: byteScaleMax(tx()),
                   })
                 }
               />
@@ -471,24 +467,17 @@ export function ResourceCharts(props: {
             label="Writable disk usage over time"
             draw={(width) =>
               drawResourceChart(disk(), width, {
-                // The used bytes sit in a narrow band under a much larger total,
-                // so this chart scales to the data and puts the total in its
-                // caption instead of flattening the trend against a fixed axis.
-                axisAnchor: null,
-                axisFormat: null,
+                axisFormat: formatBytes,
                 color: "var(--color-warning-text)",
                 formatValue: formatBytes,
                 height: heights().value,
                 label: "Writable disk usage",
-                maxValue: null,
+                maxValue: diskScaleMax(),
               })
             }
           />
         </Show>
       </div>
-      <Show when={props.samples !== false}>
-        <ResourceSamples scope={props.scope} stats={props.stats} />
-      </Show>
     </div>
   );
 }
@@ -507,46 +496,24 @@ function windowAnchored(data: readonly ResourceDatum[], scope: "machine" | "task
   return [{ ts: last.ts - machineWindowMs, value: null }, ...data];
 }
 
-// ResourceSamples lists every sample behind the resource charts. A page that
-// places the table itself, below other sections, turns it off on the charts.
-// Task sample tables omit throughput columns to fit the pane. The charts show the rates.
-export function ResourceSamples(props: { stats: readonly ResourceSample[]; scope: "machine" | "task" }) {
-  const machine = () => props.scope === "machine";
-  const networkRates = createMemo(() => deriveNetworkRates(props.stats));
+// ResourceSamples lists every task sample behind the resource charts, omitting
+// throughput columns to fit the pane. The charts show the rates.
+export function ResourceSamples(props: { stats: readonly ResourceSample[] }) {
   const rows = () =>
-    props.stats
-      .map((sample, index) => {
-        const rate = networkRates()[index];
-        if (!rate) throw new Error("Resource sample has no matching network rate");
-        return { rate, sample };
-      })
+    [...props.stats]
       .reverse()
-      .map(({ rate, sample }) => [
+      .map((sample) => [
         formatExactSampleTime(sample.ts),
         formatPercent(sample.cpuPerc),
-        ...(machine() ? [sample.cpuCount === undefined ? "Unknown" : String(sample.cpuCount)] : []),
         formatPercent(sample.memPerc),
-        ...(machine()
-          ? [
-              rate.rxBytesPerSecond === null ? "—" : formatThroughput(rate.rxBytesPerSecond),
-              rate.txBytesPerSecond === null ? "—" : formatThroughput(rate.txBytesPerSecond),
-            ]
-          : []),
         sample.diskUsed < 0 ? "—" : formatBytes(sample.diskUsed),
       ]);
 
   return (
     <section class={styles.samples} data-testid="exact-samples">
       <DataTable
-        columns={[
-          "Time",
-          "CPU",
-          ...(machine() ? ["CPUs"] : []),
-          "Memory",
-          ...(machine() ? ["RX/s", "TX/s"] : []),
-          "Disk",
-        ]}
-        fit={props.scope === "task"}
+        columns={["Time", "CPU", "Memory", "Disk"]}
+        fit={true}
         regionLabel="Exact resource samples"
         rows={rows()}
       />
@@ -559,8 +526,6 @@ export default function StatsCharts(props: {
   cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
   turns: readonly HistoryTurn[];
   tools: readonly ToolTimingSummary[];
-  // A page that renders the sample table in its own block turns it off here.
-  samples?: boolean;
 }) {
   const stats = createMemo<readonly EventStats[]>((previous) => {
     const next = props.stats.slice(-maxResourceSamples);
@@ -589,12 +554,7 @@ export default function StatsCharts(props: {
   return (
     <>
       <Show when={stats().length > 0}>
-        <ResourceCharts
-          samples={props.samples}
-          stats={stats()}
-          cpuThrottlePeriods={props.cpuThrottlePeriods}
-          scope="task"
-        />
+        <ResourceCharts stats={stats()} cpuThrottlePeriods={props.cpuThrottlePeriods} scope="task" />
       </Show>
       <Show when={turns().length > 0}>
         <div class={styles.figure} data-testid="turn-token-chart">

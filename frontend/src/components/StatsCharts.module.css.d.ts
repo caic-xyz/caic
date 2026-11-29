@@ -6,7 +6,6 @@ declare const classes: {
   readonly "networkRx": string;
   readonly "networkSeries": string;
   readonly "networkSeriesHeader": string;
-  readonly "networkSeriesHeaderTx": string;
   readonly "networkTx": string;
   readonly "note": string;
   readonly "resourceGrid": string;

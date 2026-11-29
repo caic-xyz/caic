@@ -1,7 +1,7 @@
-// SystemPage is Monitoring's live whole-machine resource history and logical-CPU view.
+// SystemPage is Monitoring's live whole-machine resource history view.
 
 import { loadCode } from "../codeLoad";
-import { For, Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import RefreshIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
 import type { SystemStatsResp } from "@sdk/types.gen";
 
@@ -11,9 +11,9 @@ import type { ResourceSample } from "../components/StatsCharts";
 import SectionControls from "../components/SectionControls";
 import styles from "./SystemPage.module.css";
 
-const statsCharts = () => loadCode(import("../components/StatsCharts"));
-const ResourceCharts = lazy(() => statsCharts().then((m) => ({ default: m.ResourceCharts })));
-const ResourceSamples = lazy(() => statsCharts().then((m) => ({ default: m.ResourceSamples })));
+const ResourceCharts = lazy(() =>
+  loadCode(import("../components/StatsCharts")).then((m) => ({ default: m.ResourceCharts })),
+);
 
 export default function SystemPage() {
   const [data, setData] = createSignal<SystemStatsResp | null>(null);
@@ -74,7 +74,6 @@ export default function SystemPage() {
       diskTotal: s.diskTotal,
     }));
   }, []);
-  const latest = () => data()?.samples?.at(-1);
   return (
     <section class={styles.page} aria-label="System">
       <SectionControls>
@@ -91,20 +90,7 @@ export default function SystemPage() {
       </Show>
       <Show when={stats().length > 0} fallback={<p>Waiting for system samples…</p>}>
         <Suspense fallback={<p>Loading charts…</p>}>
-          <ResourceCharts samples={false} stats={stats()} scope="machine" />
-          <h3 class={styles.cpuTitle}>Logical CPUs ({latest()?.cpus?.length ?? 0})</h3>
-          <div class={styles.cpuGrid}>
-            <For each={latest()?.cpus ?? []}>
-              {(cpu) => (
-                <div class={styles.cpuRow}>
-                  <span>{cpu.id}</span>
-                  <meter min={0} max={100} value={cpu.usagePerc} aria-label={`${cpu.id} utilization`} />
-                  <span>{cpu.usagePerc.toFixed(1)}%</span>
-                </div>
-              )}
-            </For>
-          </div>
-          <ResourceSamples scope="machine" stats={stats()} />
+          <ResourceCharts stats={stats()} scope="machine" />
         </Suspense>
       </Show>
     </section>

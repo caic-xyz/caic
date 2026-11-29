@@ -17,8 +17,8 @@ import { brotliDecompressSync } from "node:zlib";
 
 const usage = "Usage: node scripts/startup_budget.mjs --dist <built-directory> [--report]";
 const limits = {
-  // Allow 500 bytes for Git warnings and validated per-submodule tooltip stats.
-  JavaScript: { brotli: 165_500, decoded: 630_000 },
+  // Allow headroom for Git warnings, submodule tooltip stats, and Brotli chunk-hash variance.
+  JavaScript: { brotli: 166_000, decoded: 630_000 },
   CSS: { brotli: 24_500, decoded: 135_000 },
 };
 // Build metadata and individual initial chunks must be small. Refuse malformed

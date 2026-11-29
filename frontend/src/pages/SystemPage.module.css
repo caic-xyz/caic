@@ -1,4 +1,4 @@
-/* Styles for Monitoring's whole-machine resource history and CPU meters. */
+/* Styles for Monitoring's whole-machine resource history. */
 
 .page {
   min-width: 0;
@@ -12,30 +12,4 @@
 
 .error {
   color: var(--color-error);
-}
-
-.cpuTitle {
-  margin: 1rem 0 0;
-  font-size: 0.9rem;
-}
-
-.cpuGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.5rem 1rem;
-  max-height: 20rem;
-  margin-top: 0.75rem;
-  overflow: auto;
-}
-
-.cpuRow {
-  display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr) 3.5rem;
-  gap: 0.5rem;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.cpuRow meter {
-  width: 100%;
 }

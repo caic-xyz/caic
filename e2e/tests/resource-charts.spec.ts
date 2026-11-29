@@ -376,6 +376,7 @@ for (const history of ["clustered", "live"] as const) {
         await resources.scrollIntoViewIfNeeded();
         for (const label of [
           "CPU utilization over time",
+          "Memory utilization over time",
           "Network receive throughput over time",
           "Network transmit throughput over time",
         ]) {

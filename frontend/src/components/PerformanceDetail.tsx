@@ -234,7 +234,6 @@ export default function PerformanceContent(props: PerformanceContentProps) {
         <Show when={props.stats.length > 0} fallback={<div class={styles.noData}>No data yet</div>}>
           <Suspense fallback={<div class={styles.noData}>Loading resource history…</div>}>
             <StatsCharts
-              samples={false}
               stats={props.stats}
               cpuThrottlePeriods={props.cpuThrottlePeriods}
               turns={noTurns}
@@ -246,7 +245,7 @@ export default function PerformanceContent(props: PerformanceContentProps) {
       <Show when={props.stats.length > 0}>
         <section class={styles.section} aria-label="Exact resource samples">
           <Suspense fallback={<div class={styles.noData}>Loading samples…</div>}>
-            <SampleTable scope="task" stats={props.stats} />
+            <SampleTable stats={props.stats} />
           </Suspense>
         </section>
       </Show>

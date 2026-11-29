@@ -55,9 +55,15 @@ for (const width of [390, 1280]) {
     await expect(page.getByTestId("resource-charts")).toContainText("127.0% · 1.27 / 4 CPUs");
     await expect(page.getByTestId("resource-charts")).toContainText("31.8% of capacity");
     await expect(page.getByTestId("resource-charts")).toContainText("2428 GiB / 3662 GiB");
-    const sampleTable = page.getByTestId("exact-samples");
-    await expect(sampleTable.getByRole("columnheader", { name: "CPU", exact: true })).toBeVisible();
-    await expect(sampleTable.getByRole("columnheader", { name: "CPUs", exact: true })).toBeVisible();
+    await expect(
+      page.getByLabel("Memory utilization over time").locator('[aria-label="y-axis tick label"] text'),
+    ).toHaveText(["0 B", "16 GiB", "32 GiB"]);
+    await expect(
+      page.getByLabel("Writable disk usage over time").locator('[aria-label="y-axis tick label"] text'),
+    ).toHaveText(["0 B", "1831 GiB", "3662 GiB"]);
+    await expect(
+      page.getByLabel("Network transmit throughput over time").locator('[aria-label="y-axis tick label"]'),
+    ).toHaveAttribute("text-anchor", "end");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (width < 620) {
       const cpu = await page.getByLabel("CPU utilization over time").boundingBox();
@@ -65,13 +71,6 @@ for (const width of [390, 1280]) {
       if (!cpu || !memory) throw new Error("Resource charts are not visible");
       expect(memory.y).toBeGreaterThanOrEqual(cpu.y + cpu.height);
     }
-
-    // The logical CPUs are always expanded, so their meters are reachable.
-    await expect(page.getByRole("meter", { name: "cpu0 utilization", exact: true })).toHaveAttribute("value", "100");
-    await expect(page.getByRole("meter", { name: "cpu3 utilization", exact: true })).toHaveAttribute("value", "27");
-    const lastCPU = page.getByRole("meter", { name: "cpu7 utilization", exact: true });
-    await lastCPU.scrollIntoViewIfNeeded();
-    await expect(lastCPU).toBeInViewport();
 
     // The refresh action forces a sample fetch between scheduled polls.
     const before = requests;

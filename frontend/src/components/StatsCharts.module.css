@@ -60,10 +60,6 @@
   color: var(--color-text-muted);
 }
 
-.networkSeriesHeaderTx {
-  flex-direction: row-reverse;
-}
-
 .networkSeriesHeader strong {
   font-size: 0.64rem;
 }

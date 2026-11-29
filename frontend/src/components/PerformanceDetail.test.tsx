@@ -194,7 +194,11 @@ describe("PerformanceContent", () => {
     // Every value axis carries zero, its midpoint, and its maximum, so the grid
     // reads the same on every chart.
     expect(cpuScaleLabels).toEqual(["0%", "200%", "400%"]);
-    expect(await findByLabelText("Memory utilization over time")).toBeInTheDocument();
+    const memoryChart = await findByLabelText("Memory utilization over time");
+    expect(
+      Array.from(memoryChart.querySelectorAll('[aria-label="y-axis tick label"] text'), (label) => label.textContent),
+    ).toEqual(["0 B", "2.0 KiB", "4.0 KiB"]);
+    expect(memoryChart.querySelector('[aria-label="y-axis tick label"]')).toHaveAttribute("text-anchor", "end");
     const rxChart = await findByLabelText("Network receive throughput over time");
     const txChart = await findByLabelText("Network transmit throughput over time");
     expect(resources).toHaveTextContent("RX/s1.0 KiB/s");
@@ -207,8 +211,12 @@ describe("PerformanceContent", () => {
       Array.from(txChart.querySelectorAll('[aria-label="y-axis tick label"] text'), (label) => label.textContent),
     ).toEqual(["0 B/s", "512 B/s", "1.0 KiB/s"]);
     expect(rxChart.querySelector('[aria-label="y-axis tick label"]')).toHaveAttribute("text-anchor", "end");
-    expect(txChart.querySelector('[aria-label="y-axis tick label"]')).toHaveAttribute("text-anchor", "start");
-    expect(await findByLabelText("Writable disk usage over time")).toBeInTheDocument();
+    expect(txChart.querySelector('[aria-label="y-axis tick label"]')).toHaveAttribute("text-anchor", "end");
+    const diskChart = await findByLabelText("Writable disk usage over time");
+    expect(
+      Array.from(diskChart.querySelectorAll('[aria-label="y-axis tick label"] text'), (label) => label.textContent),
+    ).toEqual(["0 B", "512 KiB", "1.0 MiB"]);
+    expect(diskChart.querySelector('[aria-label="y-axis tick label"]')).toHaveAttribute("text-anchor", "end");
     // Both charts sample the same instants, so one pointer position reads both.
     hover(rxChart, 140);
     hover(txChart, 140);
