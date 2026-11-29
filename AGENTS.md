@@ -89,7 +89,9 @@ documented beside their source and are not part of `make benchmark`.
 
 `make test-e2e` runs the Playwright suite against the fake backend server; see
 the header of `e2e/playwright.config.ts` for the constraints (frontend-build
-sharing, targeted runs, screenshot rendering).
+sharing, targeted runs, screenshot rendering). A Go Mode or apisdkgen roll
+regenerates the browser clients and the embedded frontend; run `make test-e2e`
+for it.
 
 ### Smoke Tests
 

@@ -121,7 +121,6 @@ test-e2e: frontend-deps generate-sdks playwright-browser
 	@case "$(ROUNDS)" in \
 	  ''|*[!0-9]*|0) echo "ROUNDS must be a positive integer, got '$(ROUNDS)'"; exit 2 ;; \
 	esac
-	@[ -z "$(SPEC)" ] || { echo "SPEC is now FILES: make test-e2e FILES=$(SPEC)"; exit 2; }
 	@pnpm --silent build
 	@status=0; \
 	for round in $$(seq 1 $(ROUNDS)); do \
