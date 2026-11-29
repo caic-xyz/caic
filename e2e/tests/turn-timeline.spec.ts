@@ -325,10 +325,7 @@ for (const width of [1280, 390]) {
     await page.goto(`/task/@${id}/perf/turns/1`);
     const resources = page.getByTestId("task-view-pane").getByTestId("turn-resources");
     const lanes = resources.getByTestId("turn-resource-lane");
-    await expect(lanes).toHaveText([
-      "CPU peak 310.0% · scale 0–400%, 100% = 1 CPU",
-      /^Memory peak 24\.\d% of limit · scale 0–100%$/,
-    ]);
+    await expect(lanes).toHaveText(["CPU peak 310.0% · scale 0–400%", /^Memory peak 24\.\d% of limit · scale 0–100%$/]);
     const tracks = await page.getByTestId("turn-timeline-plot").evaluate((plot) => {
       const box = (el: Element | null | undefined) => {
         if (!el) throw new Error("missing track");
@@ -348,7 +345,7 @@ for (const width of [1280, 390]) {
     await expectContained(page);
     await resources.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`turn-resources-${width}.png`) });
-    await resources.getByText("Resource samples, CPU 100% per CPU (5)").click();
+    await resources.getByText("Resource samples (5)").click();
     const table = resources.getByRole("region", { name: "Resource samples in this turn" });
     await expect(table.getByRole("row")).toHaveCount(6);
     expect(await table.evaluate((wrap) => wrap.scrollWidth <= wrap.clientWidth)).toBe(true);

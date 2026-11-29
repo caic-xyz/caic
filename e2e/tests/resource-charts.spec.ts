@@ -41,60 +41,48 @@ test("task-card resources open performance from either icon and the keyboard", a
   expect(errors).toEqual([]);
 });
 
-test("task CPU configured ceilings and metadata failures stay distinct", async ({ page, api }) => {
+test("task CPU charts retain measured usage and configured scales through metadata failures", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Inspect fractional CPU constraints");
   const { through } = (await api.getHistoryManifest(id)).bootstrap;
-  const ts = Date.UTC(2026, 9, 4);
-  const event = {
-    kind: "stats",
+  await waitForTaskState(api, id, "waiting");
+  const ts = Date.now();
+  const stats = validateEventStats({
     ts,
-    stats: {
-      ts,
-      cpuPerc: 150,
-      cpuCeiling: 1.5,
-      cpuQuota: 1.5 as number | null,
-      runtimeCPUs: 8,
-      cpuError: "",
-      memUsed: 512,
-      memLimit: 1024,
-      memPerc: 50,
-      netRx: 0,
-      netTx: 0,
-      blockRead: 0,
-      blockWrite: 0,
-      diskUsed: -1,
-    },
-  };
+    cpuPerc: 120,
+    cpuCeiling: 1.5,
+    cpuQuota: 1.5,
+    runtimeCPUs: 8,
+    memUsed: 512,
+    memLimit: 1024,
+    memPerc: 50,
+    netRx: 0,
+    netTx: 0,
+    blockRead: 0,
+    blockWrite: 0,
+    diskUsed: -1,
+  });
   await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
     route.fulfill({
       contentType: "text/event-stream",
-      body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples: [event.stats], retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+      body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples: [stats], retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
     }),
   );
   await page.goto(`/task/@${id}/perf`);
   const resources = page.getByTestId("resource-charts");
+  const cpu = resources.getByRole("img", { name: "CPU utilization over time" });
+  const ticks = cpu.locator('[aria-label="y-axis tick label"] text');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(resources).toContainText("150.0% · 1.50 CPUs");
-    await expect(resources).toContainText("effective capacity unknown · configured ceiling ≤ 1.5 CPUs");
-    await expect(resources).toContainText("Runtime: 8 CPUs · quota 1.5 CPUs");
-    await expect(resources).toContainText("Inherited CPU limits and process affinity are unreported.");
-    await expect(resources).not.toContainText("of capacity");
+    await expect(resources).toContainText("120.0% · 1.20 CPUs");
+    await expect(ticks).toHaveText(["0%", "75%", "150%"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
-  // The sample table keeps the measured values; the ceiling and quota live in
-  // the chart caption above it.
-  const samples = page.getByTestId("exact-samples");
-  await expect(samples.getByRole("table")).toContainText("Disk");
-  await expect(samples.getByRole("table")).not.toContainText("Configured CPU ceiling");
-  event.stats.cpuQuota = null;
-  event.stats.cpuCeiling = 8;
-  event.stats.cpuError = "inspect unavailable";
+  stats.cpuQuota = null;
+  stats.cpuCeiling = 8;
+  stats.cpuError = "inspect unavailable";
   await page.reload();
-  await expect(resources).toContainText("quota unknown");
-  await expect(resources).toContainText("configured ceiling ≤ 8 CPUs");
-  await resources.getByText("CPU metadata warning").click();
-  await expect(resources.getByText("inspect unavailable")).toBeVisible();
+  await expect(resources).toContainText("120.0% · 1.20 CPUs");
+  await expect(ticks).toHaveText(["0%", "400%", "800%"]);
 });
 
 for (const history of ["clustered", "live"] as const) {
@@ -146,7 +134,6 @@ for (const history of ["clustered", "live"] as const) {
       const resources = page.getByTestId("resource-charts");
       const sampleTable = page.getByTestId("exact-samples");
       await expect(resources).toBeVisible();
-      await expect(resources).toContainText("configured ceiling ≤ 4 CPUs");
       await expect(sampleTable.getByRole("table").locator("tbody tr")).toHaveCount(samples.length);
       const cpu = page.getByLabel("CPU utilization over time");
       await expect(cpu).toBeVisible();

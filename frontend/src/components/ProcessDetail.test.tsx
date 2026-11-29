@@ -65,7 +65,7 @@ describe("ProcessDetail", () => {
     expect(screen.getByText("17")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "CPU AVG %" })).toHaveAttribute(
       "title",
-      "CPU use averaged over the process lifetime; 100% equals one core",
+      "CPU use averaged over the process lifetime",
     );
   });
   it("shows executable basenames on the left and times for an all-today snapshot", async () => {

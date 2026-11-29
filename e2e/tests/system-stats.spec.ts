@@ -55,6 +55,9 @@ for (const width of [390, 1280]) {
     await expect(page.getByTestId("resource-charts")).toContainText("127.0% · 1.27 / 4 CPUs");
     await expect(page.getByTestId("resource-charts")).toContainText("31.8% of capacity");
     await expect(page.getByTestId("resource-charts")).toContainText("2428 GiB / 3662 GiB");
+    const sampleTable = page.getByTestId("exact-samples");
+    await expect(sampleTable.getByRole("columnheader", { name: "CPU", exact: true })).toBeVisible();
+    await expect(sampleTable.getByRole("columnheader", { name: "CPUs", exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     if (width < 620) {
       const cpu = await page.getByLabel("CPU utilization over time").boundingBox();

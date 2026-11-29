@@ -44,7 +44,7 @@ export default function TurnResources(props: {
       {
         key: "cpu",
         name: "CPU",
-        summary: `peak ${percent(cpuPeak)} · scale 0–${cpuMax}%, 100% = 1 CPU`,
+        summary: `peak ${percent(cpuPeak)} · scale 0–${cpuMax}%`,
         points: shown.map((sample) => ({ x: share(sample.ts), y: sample.cpuPerc / cpuMax })),
       },
       {
@@ -87,7 +87,7 @@ export default function TurnResources(props: {
           </For>
         </div>
         <ChartDataTable
-          caption="Resource samples, CPU 100% per CPU"
+          caption="Resource samples"
           regionLabel="Resource samples in this turn"
           columns={columns}
           rows={rows()}

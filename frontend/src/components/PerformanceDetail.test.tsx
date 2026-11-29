@@ -180,7 +180,6 @@ describe("PerformanceContent", () => {
     ));
     const resources = await findByTestId("resource-charts");
     expect(resources).toHaveTextContent("CPU50.0% · 0.50 CPUs");
-    expect(resources).toHaveTextContent("configured ceiling ≤ 4 CPUs");
     expect(resources).toHaveTextContent("Memory3.0 KiB / 4.0 KiB");
     expect(resources).toHaveTextContent("NetworkRX 3.0 KiB · TX 1.0 KiB");
     expect(resources).toHaveTextContent("DiskUnavailable");
@@ -225,8 +224,7 @@ describe("PerformanceContent", () => {
     scroller.focus();
     expect(scroller).toHaveFocus();
     const table = within(samples).getByRole("table");
-    // A task pane keeps the measured values: the throughput and CPU-metadata
-    // columns its charts and caption already state stay out.
+    // The task pane shows measured values and charts the throughput rates.
     expect(table).toHaveTextContent("CPU");
     expect(table).not.toHaveTextContent("RX/s");
     expect(table).not.toHaveTextContent("Configured CPU ceiling");
@@ -235,7 +233,7 @@ describe("PerformanceContent", () => {
   });
 
   it("shows CPU equivalents without inventing unknown capacity", async () => {
-    const { findByTestId } = render(() => (
+    const { findByLabelText, findByTestId } = render(() => (
       <PerformanceContent
         tools={[]}
         stats={[{ ...stats[0], cpuPerc: 150, cpuCeiling: null }]}
@@ -245,57 +243,10 @@ describe("PerformanceContent", () => {
     ));
     const resources = await findByTestId("resource-charts");
     expect(resources).toHaveTextContent("CPU150.0% · 1.50 CPUs");
-    expect(resources).toHaveTextContent("capacity unknown");
-    expect(resources).toHaveTextContent("quota unknown");
-  });
-
-  it("distinguishes a fractional quota and configured ceiling from effective capacity", async () => {
-    const { findByTestId } = render(() => (
-      <PerformanceContent
-        tools={[]}
-        stats={[
-          {
-            ...stats[0],
-            cpuPerc: 150,
-            cpuCeiling: 1.5,
-            cpuQuota: 1.5,
-            runtimeCPUs: 8,
-          },
-        ]}
-        turns={[]}
-        usage={usage}
-      />
-    ));
-    const resources = await findByTestId("resource-charts");
-    expect(resources).toHaveTextContent("effective capacity unknown · configured ceiling ≤ 1.5 CPUs");
-    expect(resources).toHaveTextContent("Runtime: 8 CPUs · quota 1.5 CPUs");
-    expect(resources).toHaveTextContent("Inherited CPU limits and process affinity are unreported.");
-    expect(resources).not.toHaveTextContent("of capacity");
-  });
-
-  it("keeps an unrestricted quota distinct from the configured ceiling", async () => {
-    const { findByTestId } = render(() => (
-      <PerformanceContent tools={[]} stats={[{ ...stats[0], cpuQuota: 0, runtimeCPUs: 8 }]} turns={[]} usage={usage} />
-    ));
-    const resources = await findByTestId("resource-charts");
-    expect(resources).toHaveTextContent("no explicit quota");
-    expect(resources).toHaveTextContent("configured ceiling ≤ 4 CPUs");
-  });
-
-  it("explains a metadata failure while preserving usage and the runtime ceiling", async () => {
-    const { findByTestId } = render(() => (
-      <PerformanceContent
-        tools={[]}
-        stats={[{ ...stats[0], cpuQuota: null, runtimeCPUs: 4, cpuError: "inspect unavailable" }]}
-        turns={[]}
-        usage={usage}
-      />
-    ));
-    const resources = await findByTestId("resource-charts");
-    expect(resources).toHaveTextContent("quota unknown");
-    const warning = within(resources).getByText("CPU metadata warning");
-    await userEvent.click(warning);
-    expect(resources).toHaveTextContent("inspect unavailable");
+    const chart = await findByLabelText("CPU utilization over time");
+    expect(
+      Array.from(chart.querySelectorAll('[aria-label="y-axis tick label"] text'), (label) => label.textContent),
+    ).toEqual(["0%", "75%", "150%"]);
   });
 
   it("reads resource samples through the crosshair without clipping the readout", async () => {

@@ -306,7 +306,6 @@ export function ResourceCharts(props: {
         </div>
         <PlotHost
           label="CPU utilization over time"
-          description="100% is one fully busy logical CPU. The scale includes the machine CPU count or configured task ceiling. Task ceilings exclude inherited limits and process affinity."
           draw={(width) =>
             drawResourceChart(cpu(), width, {
               axisAnchor: "left",
@@ -319,34 +318,10 @@ export function ResourceCharts(props: {
             })
           }
         />
-        <div class={styles.note}>
-          100% = 1 logical CPU
-          <Show when={cpuCount()}>
-            {(capacity) => <> · {((latest()?.cpuPerc ?? 0) / capacity()).toFixed(1)}% of capacity</>}
-          </Show>
-          <Show when={props.scope === "task"}>
-            {" · effective capacity unknown"}
-            <Show when={latest()?.cpuCeiling}>{(ceiling) => <> · configured ceiling ≤ {ceiling()} CPUs</>}</Show>
-          </Show>
-        </div>
-        <Show when={props.scope === "task"}>
-          <div class={styles.note}>
-            Runtime: {latest()?.runtimeCPUs ?? "unknown"} CPUs ·{" "}
-            {(latest()?.cpuQuota ?? null) === null
-              ? "quota unknown"
-              : latest()?.cpuQuota === 0
-                ? "no explicit quota"
-                : `quota ${latest()?.cpuQuota} CPUs`}
-          </div>
-          <div class={styles.note}>Inherited CPU limits and process affinity are unreported.</div>
-          <Show when={latest()?.cpuError}>
-            {(warning) => (
-              <details class={styles.note}>
-                <summary>CPU metadata warning</summary>
-                {warning()}
-              </details>
-            )}
-          </Show>
+        <Show when={props.scope === "machine" && cpuCount()}>
+          {(capacity) => (
+            <div class={styles.note}>{((latest()?.cpuPerc ?? 0) / capacity()).toFixed(1)}% of capacity</div>
+          )}
         </Show>
       </div>
       <div class={styles.resourceRow}>
@@ -492,8 +467,7 @@ function windowAnchored(data: readonly ResourceDatum[], scope: "machine" | "task
 
 // ResourceSamples lists every sample behind the resource charts. A page that
 // places the table itself, below other sections, turns it off on the charts.
-// A task pane is too narrow for the machine-only columns: its throughput charts
-// carry the rates, and its CPU ceiling, quota, and runtime barely move.
+// Task sample tables omit throughput columns to fit the pane. The charts show the rates.
 export function ResourceSamples(props: { stats: readonly ResourceSample[]; scope: "machine" | "task" }) {
   const machine = () => props.scope === "machine";
   const networkRates = createMemo(() => deriveNetworkRates(props.stats));
@@ -524,9 +498,7 @@ export function ResourceSamples(props: { stats: readonly ResourceSample[]; scope
       <DataTable
         columns={[
           "Time",
-          // The parenthetical explains the multi-CPU scale, which the machine
-          // view needs beside its CPU count; a task sample spans one ceiling.
-          machine() ? "CPU (100% per CPU)" : "CPU",
+          "CPU",
           ...(machine() ? ["CPUs"] : []),
           "Memory",
           ...(machine() ? ["RX/s", "TX/s"] : []),

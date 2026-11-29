@@ -411,7 +411,7 @@ export default function ProcessDetail(props: Props) {
                       <th scope="col">NI</th>
                       <th scope="col">THREADS</th>
                       <th scope="col">FDS</th>
-                      <th scope="col" title="CPU use averaged over the process lifetime; 100% equals one core">
+                      <th scope="col" title="CPU use averaged over the process lifetime">
                         CPU AVG %
                       </th>
                       <th scope="col">MEM</th>
