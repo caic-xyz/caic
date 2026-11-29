@@ -17,16 +17,27 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 
+import brotli
+
 # Suffixes produced by this script and by earlier runs, never compressed again.
 COMPRESSION_SUFFIXES = (".br", ".gz", ".zst")
 
 
 def encode_brotli(source: Path, destination: Path) -> None:
-    subprocess.run(
-        ["brotli", "--best", "--keep", "-o", str(destination), "--", str(source)],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    with source.open("rb") as contents:
+        size = os.fstat(contents.fileno()).st_size
+        # Match the CLI's smallest window that can cover the input (2**lgwin - 16).
+        window_bits = min(24, max(10, (size + 15).bit_length()))
+        compressor = brotli.Compressor(quality=11, lgwin=window_bits)
+        output = destination.open("xb")
+        try:
+            with output:
+                while chunk := contents.read(64 * 1024):
+                    output.write(compressor.process(chunk))
+                output.write(compressor.finish())
+        except (OSError, brotli.error):
+            destination.unlink(missing_ok=True)
+            raise
 
 
 def encode_zstd(source: Path, destination: Path) -> None:

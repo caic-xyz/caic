@@ -12,6 +12,7 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+  "brotli==1.2.1",
   "ruff==0.16.8",
 ]
 

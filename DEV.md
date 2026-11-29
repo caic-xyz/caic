@@ -3,10 +3,10 @@
 Dependencies to build locally from scratch including the frontend:
 
 - Go
-- brotli
 - make
 - Node.js 26
 - pnpm 12.17.0
+- uv
 
 From the repository root:
 
