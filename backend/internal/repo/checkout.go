@@ -3,13 +3,16 @@
 package repo
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime/trace"
 	"slices"
 	"strconv"
@@ -25,10 +28,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// errBranchCheckedOut reports that a task branch could not be deleted because it
-// is the currently checked-out branch of the host repo. Expected when caic hosts
-// its own repository, so callers log it below warning level.
-var errBranchCheckedOut = errors.New("branch is currently checked out")
+// errBranchInUse reports that a host worktree has the branch checked out or
+// reserved by a Git operation. Expected when caic hosts its own repository.
+var errBranchInUse = errors.New("branch is in use by a host worktree")
 
 // ParseDiffNumstat parses git diff --numstat output into a DiffStat.
 // Each line has the format: <added>\t<deleted>\t<path>.
@@ -446,48 +448,43 @@ func (w *Checkout) RepositoryStatuses(ctx context.Context, runtimes *runtime.Rou
 	return GitSnapshot{Read: NewGitRead(id), Target: GitTarget{InstanceID: id, Repos: repos}, DiffStat: stats, RepoStates: states, Statuses: statuses}, nil
 }
 
-// DeleteUnmodifiedTaskBranches deletes generated task branches that never diverged from their base.
-func (w *Checkout) DeleteUnmodifiedTaskBranches(ctx context.Context, log *slog.Logger, t TaskView) {
+// DeleteUnmodifiedTaskBranches deletes verified clean branches whose host ref
+// still matches the observed runtime commit and is reachable from the base.
+func (w *Checkout) DeleteUnmodifiedTaskBranches(ctx context.Context, log *slog.Logger, branches []UnmodifiedBranch) {
 	log = log.With("repo", w.RelPath)
-	repos := t.GitTarget().Repos
-	if len(repos) == 0 {
+	if len(branches) == 0 {
 		return
 	}
 	gitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.GitTimeout)
 	defer cancel()
 	w.branchMu.Lock()
 	defer w.branchMu.Unlock()
-	for i := range repos {
-		repo := &repos[i]
-		dir := repo.GitRoot
-		if dir == "" && i == 0 {
-			dir = w.Dir
-		}
-		if dir == "" {
+	for i := range branches {
+		b := &branches[i]
+		if b.repo.GitRoot == "" {
 			continue
 		}
-		baseBranch := w.BaseBranch
-		if repo.BaseBranch != "" {
-			baseBranch = repo.BaseBranch
+		baseBranch := b.repo.BaseBranch
+		if baseBranch == "" && b.index == 0 {
+			baseBranch = w.BaseBranch
 		}
-		if repo.Branch == baseBranch {
+		if b.repo.Branch == baseBranch {
 			continue
 		}
-		checkout := &git.Checkout{Root: dir, Logger: log}
-		deleted, err := deleteLocalBranchIfUnmodified(gitCtx, checkout, repo.Branch, baseBranch)
+		checkout := &git.Checkout{Root: b.repo.GitRoot, Logger: log}
+		deleted, err := deleteLocalBranchIfUnmodified(gitCtx, checkout, b.repo.Branch, baseBranch, b.tip)
+		if deleted {
+			log.InfoContext(ctx, "deleted empty task branch", "br", b.repo.Branch)
+		}
 		if err != nil {
 			// A checked-out task branch is expected when caic hosts its own repo
 			// (the developer's working branch shares the task namespace); it is not
 			// a fault, so keep it out of the warning stream.
-			if errors.Is(err, errBranchCheckedOut) {
-				log.DebugContext(ctx, "delete empty task branch skipped: checked out", "br", repo.Branch)
+			if errors.Is(err, errBranchInUse) {
+				log.DebugContext(ctx, "delete empty task branch skipped: in use", "br", b.repo.Branch)
 			} else {
-				log.WarnContext(ctx, "delete empty task branch skipped", "br", repo.Branch, "err", err)
+				log.WarnContext(ctx, "clean up empty task branch failed", "br", b.repo.Branch, "err", err)
 			}
-			continue
-		}
-		if deleted {
-			log.InfoContext(ctx, "deleted empty task branch", "br", repo.Branch)
 		}
 	}
 }
@@ -665,6 +662,7 @@ func (w *Checkout) DiffStat(ctx context.Context, log *slog.Logger, runtimes *run
 	var states []v3.RepoState
 	var errs []error
 	var failed []int
+	statuses := make([]runtime.RepositoryStatus, len(repos))
 	for i := range repos {
 		repo := &repos[i]
 		status, err := runtimes.CompactRepositoryStatus(ctx, id, i)
@@ -674,11 +672,12 @@ func (w *Checkout) DiffStat(ctx context.Context, log *slog.Logger, runtimes *run
 			failed = append(failed, i)
 			continue
 		}
+		statuses[i] = status
 		stat, state := repositorySummary(repo, i, len(repos), &status)
 		result = append(result, stat...)
 		states = append(states, state)
 	}
-	return GitSnapshot{Read: NewGitRead(id), Target: GitTarget{InstanceID: id, Repos: repos}, FailedRepos: failed, DiffStat: result, RepoStates: states}, errors.Join(errs...)
+	return GitSnapshot{Read: NewGitRead(id), Target: GitTarget{InstanceID: id, Repos: repos}, FailedRepos: failed, DiffStat: result, RepoStates: states, Statuses: statuses}, errors.Join(errs...)
 }
 
 // summarizeRepositoryStatuses derives card statistics from the same snapshots
@@ -957,16 +956,14 @@ func (b *AllocatedBranch) rollbackLocked(ctx context.Context, log *slog.Logger) 
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), w.GitTimeout)
 	defer cancel()
 	g := &git.Checkout{Root: w.Dir, Logger: log}
-	out, err := g.RunGit(ctx, "worktree", "list", "--porcelain", "-z")
+	inUse, err := branchInUse(ctx, g, b.Name)
 	if err != nil {
-		return fmt.Errorf("inspect worktrees for %s: %w", b.Name, err)
+		return err
+	}
+	if inUse {
+		return nil
 	}
 	ref := "refs/heads/" + b.Name
-	for field := range strings.SplitSeq(out, "\x00") {
-		if field == "branch "+ref {
-			return nil
-		}
-	}
 	if _, err := g.RunGit(ctx, "update-ref", "-d", ref, b.tip); err != nil {
 		// A failed compare means another writer owns this branch now. Inspect
 		// only to distinguish that harmless race from a genuine Git failure.
@@ -974,7 +971,7 @@ func (b *AllocatedBranch) rollbackLocked(ctx context.Context, log *slog.Logger) 
 			if exit, ok := errors.AsType[*exec.ExitError](missing); ok && exit.ExitCode() == 1 {
 				// The name is free: nobody owns its config either, and leaving the
 				// section behind would attach it to a later branch of that name.
-				return b.removeConfig(ctx, g)
+				return removeLocalBranchConfig(ctx, g, b.Name)
 			}
 			return errors.Join(err, missing)
 		}
@@ -984,15 +981,16 @@ func (b *AllocatedBranch) rollbackLocked(ctx context.Context, log *slog.Logger) 
 		}
 		return errors.Join(fmt.Errorf("remove prepared branch %s: %w", b.Name, err), readErr)
 	}
-	return b.removeConfig(ctx, g)
+	return removeLocalBranchConfig(ctx, g, b.Name)
 }
 
-// removeConfig drops the branch section this allocation owns. A missing section
-// is not an error.
-func (b *AllocatedBranch) removeConfig(ctx context.Context, g *git.Checkout) error {
-	if _, err := g.RunGit(ctx, "config", "--local", "--remove-section", "branch."+b.Name); err != nil {
-		if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 5 {
-			return fmt.Errorf("remove prepared branch config %s: %w", b.Name, err)
+// removeLocalBranchConfig drops the section for a removed branch.
+func removeLocalBranchConfig(ctx context.Context, g *git.Checkout, branch string) error {
+	if _, err := g.RunGit(ctx, "config", "--local", "--remove-section", "branch."+branch); err != nil {
+		// Git versions use different exit codes when the section is absent.
+		_, checkErr := g.RunGit(ctx, "config", "--local", "--get-regexp", "^"+regexp.QuoteMeta("branch."+branch)+`\.`)
+		if exit, ok := errors.AsType[*exec.ExitError](checkErr); !ok || exit.ExitCode() != 1 {
+			return fmt.Errorf("remove branch config %s: %w", branch, errors.Join(err, checkErr))
 		}
 	}
 	return nil
@@ -1145,60 +1143,120 @@ func caicBranchNumber(name string) (int, bool) {
 	return n, true
 }
 
-func branchNameExists(branches [][2]string, name string) bool {
-	for _, branch := range branches {
-		if branch[0] == name {
-			return true
+func branchInUse(ctx context.Context, checkout *git.Checkout, branch string) (bool, error) {
+	out, err := checkout.RunGit(ctx, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return false, fmt.Errorf("inspect worktrees for %s: %w", branch, err)
+	}
+	for field := range strings.SplitSeq(out, "\x00") {
+		if field == "branch refs/heads/"+branch {
+			return true, nil
 		}
 	}
-	return false
+	// Git checks operation state for every worktree, including after HEAD
+	// is reattached and before a rebase has updated its reserved refs.
+	commonDir, err := checkout.RunGit(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return false, err
+	}
+	if inUse, err := worktreeOperationUsesBranch(commonDir, branch); inUse || err != nil {
+		return inUse, err
+	}
+	linkedDir := filepath.Join(commonDir, "worktrees")
+	entries, err := os.ReadDir(linkedDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		if inUse, err := worktreeOperationUsesBranch(filepath.Join(linkedDir, entry.Name()), branch); inUse || err != nil {
+			return inUse, err
+		}
+	}
+	return false, nil
 }
 
-func deleteLocalBranchIfUnmodified(ctx context.Context, checkout *git.Checkout, branch, baseBranch string) (bool, error) {
-	if branch == "" || baseBranch == "" {
-		return false, nil
-	}
-	localBranches, err := checkout.ListBranches(ctx, "")
-	if err != nil {
-		return false, err
-	}
-	if !branchNameExists(localBranches, branch) {
-		return false, nil
-	}
-	branchRef := "refs/heads/" + branch
-	current, err := checkout.RunGit(ctx, "branch", "--show-current")
-	if err != nil {
-		return false, err
-	}
-	if current == branch {
-		return false, errBranchCheckedOut
-	}
-	baseRef := "refs/remotes/origin/" + baseBranch
-	remoteBranches, remoteErr := checkout.ListBranches(ctx, "origin")
-	if !branchNameExists(remoteBranches, baseBranch) {
-		baseRef = "refs/heads/" + baseBranch
-		if !branchNameExists(localBranches, baseBranch) {
-			if remoteErr != nil {
-				return false, fmt.Errorf("list origin branches: %w", remoteErr)
-			}
-			return false, fmt.Errorf("base branch %q not found", baseBranch)
+// A rebase or bisect detaches HEAD while retaining a branch to return to.
+// Rebase can also reserve other refs to update when it finishes.
+func worktreeOperationUsesBranch(gitDir, branch string) (bool, error) {
+	for _, name := range []string{"rebase-merge/head-name", "rebase-apply/head-name", "rebase-merge/update-refs", "BISECT_START"} {
+		inUse, err := gitStateContainsBranch(filepath.Join(gitDir, name), branch)
+		if inUse || err != nil {
+			return inUse, err
 		}
 	}
-	out, err := checkout.RunGit(ctx, "rev-list", "--count", branchRef, "--not", baseRef)
-	if err != nil {
-		return false, err
-	}
-	count, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil {
-		return false, fmt.Errorf("parse unique commit count: %w", err)
-	}
-	if count != 0 {
+	return false, nil
+}
+
+func gitStateContainsBranch(path, branch string) (bool, error) {
+	f, err := os.Open(path) //nolint:gosec // The path is fixed Git metadata located in a host worktree.
+	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
-	if _, err := checkout.RunGit(ctx, "branch", "-D", "--", branch); err != nil {
+	if err != nil {
 		return false, err
 	}
-	return true, nil
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		if ref := s.Text(); ref == branch || ref == "refs/heads/"+branch {
+			return true, f.Close()
+		}
+	}
+	return false, errors.Join(s.Err(), f.Close())
+}
+
+func deleteLocalBranchIfUnmodified(ctx context.Context, checkout *git.Checkout, branch, baseBranch, expected string) (bool, error) {
+	ref := "refs/heads/" + branch
+	out, err := checkout.RunGit(ctx, "for-each-ref", "--format=%(objectname)%09%(symref)%09%(upstream)%09%(refname)", ref)
+	if err != nil {
+		return false, err
+	}
+	// Filter exact names because for-each-ref also lists refs below its pattern.
+	var upstream string
+	var matches bool
+	for line := range strings.SplitSeq(out, "\n") {
+		fields := strings.Split(line, "\t")
+		if len(fields) == 4 && fields[0] == expected && fields[1] == "" && fields[3] == ref {
+			matches, upstream = true, fields[2]
+		}
+	}
+	if !matches {
+		return false, nil
+	}
+	baseRefs := []string{"refs/heads/" + baseBranch, "refs/remotes/origin/" + baseBranch}
+	if baseBranch == "" {
+		// Additional repositories with no explicit base use the upstream set
+		// at branch creation. A task's own remote branch is not its base.
+		if upstream == "" || strings.HasSuffix(upstream, "/"+branch) {
+			return false, nil
+		}
+		baseRefs = []string{upstream}
+	}
+	out, err = checkout.RunGit(ctx, append([]string{"for-each-ref", "--contains=" + expected, "--format=%(refname)"}, baseRefs...)...)
+	if err != nil {
+		return false, err
+	}
+	if !slices.ContainsFunc(strings.Split(out, "\n"), func(ref string) bool {
+		return slices.Contains(baseRefs, ref)
+	}) {
+		return false, nil
+	}
+	inUse, err := branchInUse(ctx, checkout, branch)
+	if err != nil {
+		return false, err
+	}
+	if inUse {
+		return false, errBranchInUse
+	}
+	if _, err := checkout.RunGit(ctx, "update-ref", "--no-deref", "-d", ref, expected); err != nil {
+		return false, err
+	}
+	return true, removeLocalBranchConfig(ctx, checkout, branch)
 }
 
 func diffRepoPrefix(repo *runtime.Repo) string {

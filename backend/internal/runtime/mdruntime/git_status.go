@@ -600,6 +600,10 @@ func parseGitStatusRecord(status *gitStatus, records []string) (int, error) {
 	switch {
 	case strings.HasPrefix(record, "# branch.head "):
 		status.Branch = strings.TrimPrefix(record, "# branch.head ")
+	case strings.HasPrefix(record, "# branch.oid "):
+		if oid := strings.TrimPrefix(record, "# branch.oid "); isGitObjectID(oid) {
+			status.Head = oid
+		}
 	case strings.HasPrefix(record, "# branch.upstream "):
 		status.Upstream = strings.TrimPrefix(record, "# branch.upstream ")
 	case strings.HasPrefix(record, "# branch.ab "):
@@ -651,7 +655,7 @@ func parseGitStatusRecord(status *gitStatus, records []string) (int, error) {
 		status.Uncommitted = append(status.Uncommitted, fileStatus(fields[1], fields[10], ""))
 	case strings.HasPrefix(record, "? "):
 		status.Uncommitted = append(status.Uncommitted, fileStatus("??", strings.TrimPrefix(record, "? "), ""))
-	case record == "", strings.HasPrefix(record, "# branch.oid "):
+	case record == "":
 	default:
 		return 0, fmt.Errorf("unknown git status record %q", record)
 	}

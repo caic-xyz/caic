@@ -23,7 +23,7 @@ func TestParseGitStatus(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		out := strings.Join([]string{
-			"# branch.oid 0123456789abcdef",
+			"# branch.oid 0123456789abcdef0123456789abcdef01234567",
 			"# branch.head caic-42",
 			"# branch.upstream host/caic-42",
 			"# branch.ab +0 -0",
@@ -78,6 +78,7 @@ func TestParseGitStatus(t *testing.T) {
 		}
 		want := runtime.RepositoryStatus{
 			Branch:    "caic-42",
+			Head:      "0123456789abcdef0123456789abcdef01234567",
 			Upstream:  "origin/main",
 			Operation: runtime.RepositoryOperationRebase,
 			Ahead:     2,
@@ -154,7 +155,7 @@ func TestParseCompactGitStatus(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		out := strings.Join([]string{
-			"# branch.oid 0123456789abcdef",
+			"# branch.oid 0123456789abcdef0123456789abcdef01234567",
 			"# branch.head caic-42",
 			"1 .M N... 100644 100644 100644 abc def src/working.go",
 			"2 R. N... 100644 100644 100644 abc def R100 src/new name.go",
@@ -181,6 +182,7 @@ func TestParseCompactGitStatus(t *testing.T) {
 		}
 		want := runtime.RepositoryStatus{
 			Branch:    "caic-42",
+			Head:      "0123456789abcdef0123456789abcdef01234567",
 			Upstream:  "origin/main",
 			Operation: runtime.RepositoryOperationRebase,
 			Ahead:     2,

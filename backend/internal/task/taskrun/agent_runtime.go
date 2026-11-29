@@ -22,13 +22,14 @@ import (
 
 	"github.com/caic-xyz/md"
 
+	"github.com/gomodedev/gomode/mcp"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	"github.com/gomodedev/gomode/mcp"
 )
 
 // MakeMetadata builds runtime metadata for a task instance.
@@ -324,27 +325,16 @@ func (r *AgentRuntime) Cleanup(ctx context.Context, t *Task) task.Result {
 		}
 	}
 
-	// Positively confirm the branch is empty against the live instance before
-	// deleting it below. branchConfirmedEmpty is set only when this cleanup
-	// fetched the instance's branch diff and observed it empty. A lost or absent
-	// signal (dead instance, fetch failure, or no instance at all) must never
-	// authorize deletion: unsynced work lives only in the container's branch, and
-	// the host branch's own commit count says nothing about it.
-	branchConfirmedEmpty := false
+	// The normal purge path already stopped the container, so reuse the check
+	// made while it was reachable. A direct purge can still probe a live
+	// instance. A failed probe never authorizes deletion.
+	branches := t.stoppedBranchCandidates()
 	var summaryErr error
-	if !t.DiffCreated() && name != "" && r.Checkout != nil {
-		snapshot, err := r.Checkout.DiffStat(ctx, r.Log, r.Runtimes, t.GitTarget())
-		switch {
-		case err != nil:
-			tlog.WarnContext(ctx, "verify empty task branch failed", "err", err)
-		case len(snapshot.DiffStat) > 0:
-			_, summaryErr = r.RecordRepositorySummary(ctx, t, &snapshot)
-		default:
-			branchConfirmedEmpty = true
-		}
+	if branches == nil && gsErr == nil {
+		branches, summaryErr = r.checkUnmodifiedBranches(ctx, t, tlog)
 	}
 
-	runtimeRemovedOrAbsent := name == ""
+	runtimeRemoved := false
 	if name != "" {
 		tlog.InfoContext(ctx, "cleanup: purging instance")
 		pStart := time.Now()
@@ -358,7 +348,7 @@ func (r *AgentRuntime) Cleanup(ctx context.Context, t *Task) task.Result {
 		if err != nil {
 			tlog.WarnContext(ctx, "purge instance failed", "err", err, "dur", time.Since(pStart).Round(time.Millisecond))
 		} else {
-			runtimeRemovedOrAbsent = true
+			runtimeRemoved = true
 			tlog.DebugContext(ctx, "cleanup: instance purged", "dur", time.Since(pStart).Round(time.Millisecond))
 		}
 	} else {
@@ -390,10 +380,8 @@ func (r *AgentRuntime) Cleanup(ctx context.Context, t *Task) task.Result {
 	if ds := snapshot.DiffStat; len(ds) > 0 {
 		res.DiffStat = ds
 	}
-	if runtimeRemovedOrAbsent && branchConfirmedEmpty {
-		if r.Checkout != nil {
-			r.Checkout.DeleteUnmodifiedTaskBranches(ctx, r.Log, t)
-		}
+	if runtimeRemoved && len(branches) != 0 && !t.DiffCreated() {
+		r.Checkout.DeleteUnmodifiedTaskBranches(ctx, r.Log, branches)
 	}
 	var recordErr error
 	if h != nil {
@@ -446,6 +434,14 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 		}
 	}
 
+	var branches []repo.UnmodifiedBranch
+	if gsErr == nil {
+		var err error
+		branches, err = r.checkUnmodifiedBranches(ctx, t, tlog)
+		if err != nil {
+			tlog.WarnContext(ctx, "record repository summary before stop failed", "err", err)
+		}
+	}
 	tlog.InfoContext(ctx, "stop: stopping instance")
 	if name != "" {
 		cStart := time.Now()
@@ -474,7 +470,7 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 		tlog.DebugContext(ctx, "stop: session drained", "dur", time.Since(dStart).Round(time.Millisecond))
 	}
 
-	if !t.Transition(task.StateStopped) {
+	if !t.markStopped(branches) {
 		// A purge or a crash already settled this incarnation and owns its record
 		// owner, so a stop must not record a result over it.
 		tlog.InfoContext(ctx, "stop abandoned", "state", t.GetState())
@@ -811,6 +807,28 @@ func (r *AgentRuntime) FinishSession(ctx context.Context, t *Task, h *SessionHan
 	t.run.Store(nil)
 	closeErr := h.Run.close() //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
 	return true, errors.Join(joinErr, appendErr, closeErr)
+}
+
+// checkUnmodifiedBranches probes a reachable instance after graceful agent
+// shutdown. It also records a previously unobserved diff while it is readable.
+func (r *AgentRuntime) checkUnmodifiedBranches(ctx context.Context, t *Task, log *slog.Logger) ([]repo.UnmodifiedBranch, error) {
+	if r.Checkout == nil || t.DiffCreated() {
+		return nil, nil
+	}
+	target := t.GitTarget()
+	if target.InstanceID == "" || len(target.Repos) == 0 {
+		return nil, nil
+	}
+	snapshot, err := r.Checkout.DiffStat(ctx, r.Log, r.Runtimes, target)
+	if err != nil {
+		log.WarnContext(ctx, "verify empty task branch failed", "err", err)
+		return nil, nil
+	}
+	if len(snapshot.DiffStat) != 0 {
+		_, err := r.RecordRepositorySummary(ctx, t, &snapshot)
+		return nil, err
+	}
+	return snapshot.UnmodifiedBranches(), nil
 }
 
 func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {

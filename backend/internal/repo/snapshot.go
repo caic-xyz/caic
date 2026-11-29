@@ -1,4 +1,4 @@
-// Git targets and ordered snapshots preserve repository summaries across partial failures.
+// Git targets and ordered snapshots preserve repository summaries and identify clean task branches.
 
 package repo
 
@@ -44,7 +44,7 @@ type GitTarget struct {
 }
 
 // GitSnapshot contains owned, immutable data from one full, compact, or numstat
-// probe. Full probes include Statuses; compact and full probes include RepoStates.
+// probe. Compact and full probes include Statuses and RepoStates.
 // Partial probe failures can return populated data together with an error.
 type GitSnapshot struct {
 	Read        GitRead
@@ -53,6 +53,21 @@ type GitSnapshot struct {
 	DiffStat    v3.DiffStat
 	RepoStates  []v3.RepoState
 	Statuses    []runtime.RepositoryStatus
+}
+
+// UnmodifiedBranches identifies generated branches with no pending changes or
+// commits ahead of their reported upstream. Deletion also checks that the
+// host's branch matches the observed commit and has no commits outside its base.
+func (s *GitSnapshot) UnmodifiedBranches() []UnmodifiedBranch {
+	var branches []UnmodifiedBranch
+	for i := range s.Statuses {
+		r, status := &s.Target.Repos[i], &s.Statuses[i]
+		if _, generated := caicBranchNumber(r.Branch); generated && r.Branch != r.BaseBranch &&
+			r.Branch == status.Branch && status.Head != "" && cleanRepository(status) {
+			branches = append(branches, UnmodifiedBranch{repo: *r, tip: status.Head, index: i})
+		}
+	}
+	return branches
 }
 
 // Summary retains the last known files and state for failed repositories.
@@ -104,4 +119,25 @@ func (s *GitSnapshot) Summary(previous v3.DiffStat, states []v3.RepoState) (v3.D
 		merged = append(merged, state)
 	}
 	return stats, merged
+}
+
+func cleanRepository(s *runtime.RepositoryStatus) bool {
+	if s.Ahead != 0 || s.Operation != "" || len(s.Uncommitted) != 0 || len(s.DiffStat) != 0 || len(s.ChangedSubmodules) != 0 {
+		return false
+	}
+	for i := range s.Submodules {
+		child := &s.Submodules[i].Status
+		if child.Upstream == "" || !cleanRepository(child) {
+			return false
+		}
+	}
+	return true
+}
+
+// UnmodifiedBranch identifies a verified clean runtime branch and its commit.
+// Only a successful repository probe can produce one.
+type UnmodifiedBranch struct {
+	repo  runtime.Repo
+	tip   string
+	index int
 }

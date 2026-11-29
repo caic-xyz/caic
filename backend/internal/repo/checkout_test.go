@@ -784,7 +784,13 @@ func TestCheckout(t *testing.T) {
 		if err := r.FetchAndCreateBranch(t.Context(), logtest.Logger(t), tv, "local-work"); err != nil {
 			t.Fatal(err)
 		}
-		r.DeleteUnmodifiedTaskBranches(t.Context(), logtest.Logger(t), tv)
+		g := &git.Checkout{Root: clone, Logger: logtest.Logger(t)}
+		tip, err := g.RevParse(t.Context(), "refs/heads/local-work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		read := GitSnapshot{Target: tv.GitTarget(), Statuses: []runtime.RepositoryStatus{{Branch: "local-work", Head: tip}}}
+		r.DeleteUnmodifiedTaskBranches(t.Context(), logtest.Logger(t), read.UnmodifiedBranches())
 		if _, err := (&git.Checkout{Root: clone, Logger: logtest.Logger(t)}).RevParse(t.Context(), "refs/heads/local-work"); err != nil {
 			t.Fatalf("adopted branch was deleted: %v", err)
 		}
@@ -1254,12 +1260,19 @@ func TestDeleteLocalBranchIfUnmodified(t *testing.T) {
 		cmd := exec.CommandContext(t.Context(), "git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch) //nolint:gosec // test helper with controlled args
 		return cmd.Run() == nil
 	}
+	branchTip := func(t *testing.T, dir, branch string) string {
+		tip, err := newCheckout(dir).RevParse(t.Context(), "refs/heads/"+branch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tip
+	}
 
 	t.Run("valid_deletes_unmodified", func(t *testing.T) {
 		t.Parallel()
 		clone := initTestRepo(t)
 		runGit(t, clone, "branch", "caic-1", "main")
-		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-1", "main")
+		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-1", "main", branchTip(t, clone, "caic-1"))
 		if err != nil {
 			t.Fatalf("err = %v, want nil", err)
 		}
@@ -1281,7 +1294,7 @@ func TestDeleteLocalBranchIfUnmodified(t *testing.T) {
 		runGit(t, clone, "add", ".")
 		runGit(t, clone, "commit", "-m", "work")
 		runGit(t, clone, "checkout", "main")
-		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-2", "main")
+		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-2", "main", branchTip(t, clone, "caic-2"))
 		if err != nil {
 			t.Fatalf("err = %v, want nil", err)
 		}
@@ -1293,19 +1306,72 @@ func TestDeleteLocalBranchIfUnmodified(t *testing.T) {
 		}
 	})
 
-	t.Run("error_checked_out", func(t *testing.T) {
+	t.Run("valid_deletes_unmodified_with_local_upstream", func(t *testing.T) {
 		t.Parallel()
 		clone := initTestRepo(t)
-		runGit(t, clone, "checkout", "-b", "caic-3", "main")
-		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-3", "main")
-		if !errors.Is(err, errBranchCheckedOut) {
-			t.Fatalf("err = %v, want errBranchCheckedOut", err)
+		runGit(t, clone, "branch", "trunk", "main")
+		runGit(t, clone, "branch", "--track", "caic-4", "trunk")
+		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-4", "", branchTip(t, clone, "caic-4"))
+		if err != nil || !deleted || branchExists(t, clone, "caic-4") {
+			t.Fatalf("upstream-based deletion = %t, %v", deleted, err)
+		}
+	})
+
+	t.Run("error_checked_out_in_linked_worktree", func(t *testing.T) {
+		t.Parallel()
+		clone := initTestRepo(t)
+		runGit(t, clone, "worktree", "add", "-b", "caic-3", filepath.Join(t.TempDir(), "linked"), "main")
+		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-3", "main", branchTip(t, clone, "caic-3"))
+		if !errors.Is(err, errBranchInUse) {
+			t.Fatalf("err = %v, want errBranchInUse", err)
 		}
 		if deleted {
 			t.Error("deleted = true, want false for a checked-out branch")
 		}
 		if !branchExists(t, clone, "caic-3") {
 			t.Error("checked-out branch caic-3 was deleted")
+		}
+	})
+
+	t.Run("error_bisect_in_linked_worktree", func(t *testing.T) {
+		t.Parallel()
+		clone := initTestRepo(t)
+		runGit(t, clone, "commit", "--allow-empty", "-m", "first change")
+		runGit(t, clone, "commit", "--allow-empty", "-m", "second change")
+		linked := filepath.Join(t.TempDir(), "linked")
+		runGit(t, clone, "worktree", "add", "-b", "caic-5", linked, "main")
+		runGit(t, linked, "bisect", "start", "HEAD", "HEAD~2")
+		deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-5", "main", branchTip(t, clone, "caic-5"))
+		if deleted || !errors.Is(err, errBranchInUse) || !branchExists(t, clone, "caic-5") {
+			t.Fatalf("deletion during bisect = %t, %v", deleted, err)
+		}
+	})
+
+	t.Run("error_branch_reserved_by_rebase", func(t *testing.T) {
+		t.Parallel()
+		for _, phase := range []string{"detached", "post_rewrite"} {
+			t.Run(phase, func(t *testing.T) {
+				t.Parallel()
+				clone := initTestRepo(t)
+				runGit(t, clone, "commit", "--allow-empty", "-m", "task change")
+				runGit(t, clone, "branch", "caic-6")
+				runGit(t, clone, "commit", "--allow-empty", "-m", "another change")
+				cmd := exec.CommandContext(t.Context(), "git", "rebase", "--update-refs", "--exec", "false", "HEAD~2")
+				cmd.Dir = clone
+				cmd.Env = append(os.Environ(), "LC_ALL=C")
+				if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "execution failed: false") {
+					t.Fatalf("rebase did not pause at exec: %v\n%s", err, out)
+				}
+				if phase == "post_rewrite" {
+					// Git reattaches HEAD before running post-rewrite, while
+					// the rebase still has outstanding ref reservations.
+					runGit(t, clone, "symbolic-ref", "HEAD", "refs/heads/main")
+				}
+				deleted, err := deleteLocalBranchIfUnmodified(t.Context(), newCheckout(clone), "caic-6", "main", branchTip(t, clone, "caic-6"))
+				if deleted || !errors.Is(err, errBranchInUse) || !branchExists(t, clone, "caic-6") {
+					t.Fatalf("deletion of branch reserved by rebase = %t, %v", deleted, err)
+				}
+			})
 		}
 	})
 }

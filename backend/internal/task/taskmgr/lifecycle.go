@@ -135,7 +135,10 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 				// state transition journal is what guarantees the transition is
 				// delivered.
 				goruntime.Gosched()
-				if _, err := r.agentRuntime.StopTask(purgeCtx, t); err != nil {
+				r.operationMu.Lock()
+				_, err := r.agentRuntime.StopTask(purgeCtx, t)
+				r.operationMu.Unlock()
+				if err != nil {
 					r.manager.log.ErrorContext(purgeCtx, "stop before purge failed", "task", t.ID, "err", err)
 					return
 				}

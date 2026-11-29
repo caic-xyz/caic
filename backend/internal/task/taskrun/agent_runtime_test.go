@@ -57,6 +57,17 @@ func (*statusFailingRuntime) CompactRepositoryStatus(context.Context, runtime.ID
 	return runtime.RepositoryStatus{}, errors.New("probe failed")
 }
 
+type liveStatusRuntime struct {
+	*runtimetest.FakeBackend
+}
+
+func (r *liveStatusRuntime) CompactRepositoryStatus(ctx context.Context, id runtime.ID, index int) (runtime.RepositoryStatus, error) {
+	if r.Status(id) != runtimetest.StatusRunning {
+		return runtime.RepositoryStatus{}, errors.New("runtime is unreachable")
+	}
+	return r.FakeBackend.CompactRepositoryStatus(ctx, id, index)
+}
+
 // titleProviderSpy records title requests and returns a replacement title.
 type titleProviderSpy struct {
 	genai.Provider
@@ -2693,21 +2704,70 @@ else:
 			}
 		})
 
-		t.Run("DeletesUnmodifiedEmptyBranch", func(t *testing.T) {
+		t.Run("DeletesUnmodifiedBranchAfterStop", func(t *testing.T) {
 			t.Parallel()
-			clone := initTestRepo(t)
-			runGit(t, clone, "branch", "caic-0", "origin/main")
-			checkout := newTestCheckout(t, "main", clone, &runtimetest.FakeBackend{})
-			r := newTestAgentRuntime(t, checkout, "", nil)
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.Repos = []repo.Mount{{Name: "org/repo", Branch: "caic-0", GitRoot: clone}}
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			setState(tk, task.StateStopped)
-
-			r.Cleanup(t.Context(), tk)
-
-			if caic0BranchExists(t, clone) {
-				t.Fatal("caic-0 still exists, want deleted")
+			for _, scenario := range []string{"clean", "uncommitted", "empty_commit", "host_moved", "revived"} {
+				t.Run(scenario, func(t *testing.T) {
+					t.Parallel()
+					clone := initTestRepo(t)
+					runGit(t, clone, "branch", "caic-0", "origin/main")
+					cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "refs/heads/caic-0")
+					cmd.Dir = clone
+					out, err := cmd.Output()
+					if err != nil {
+						t.Fatal(err)
+					}
+					status := runtime.RepositoryStatus{Branch: "caic-0", Head: strings.TrimSpace(string(out))}
+					switch scenario {
+					case "uncommitted":
+						status.Uncommitted = []runtime.GitFileStatus{{Path: "pending.txt", IndexStatus: "??"}}
+					case "empty_commit":
+						status.Ahead = 1
+					}
+					fake := &liveStatusRuntime{FakeBackend: &runtimetest.FakeBackend{RepositoryStatusValue: status}}
+					r := newTestAgentRuntime(t, newTestCheckout(t, "main", clone, fake), "", nil)
+					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+					tk.Repos = []repo.Mount{{Name: "org/repo", Branch: "caic-0", GitRoot: clone}}
+					w, err := r.openLog(tk)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := w.Close(); err != nil {
+						t.Fatal(err)
+					}
+					id := runtime.NewID("test-runtime", "ctr-1")
+					if err := r.Runtimes.Revive(t.Context(), id); err != nil {
+						t.Fatal(err)
+					}
+					tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+					setState(tk, task.StateStopping)
+					if _, err := r.StopTask(t.Context(), tk); err != nil {
+						t.Fatal(err)
+					}
+					if !caic0BranchExists(t, clone) {
+						t.Fatal("stop prematurely deleted caic-0")
+					}
+					switch scenario {
+					case "host_moved":
+						runGit(t, clone, "commit", "--allow-empty", "-m", "new base")
+						// Even a move to a commit reachable from the base must preserve the branch.
+						runGit(t, clone, "branch", "-f", "caic-0", "main")
+					case "revived":
+						if !tk.RuntimeStarted() {
+							t.Fatal("task could not resume")
+						}
+						if _, stopped := tk.RuntimeExited(); !stopped {
+							t.Fatal("task could not record runtime exit")
+						}
+					}
+					if !tk.Transition(task.StatePurging) {
+						t.Fatal("task could not enter purging")
+					}
+					r.Cleanup(t.Context(), tk)
+					if got, want := caic0BranchExists(t, clone), scenario != "clean"; got != want {
+						t.Fatalf("caic-0 exists after purge = %t, want %t", got, want)
+					}
+				})
 			}
 		})
 

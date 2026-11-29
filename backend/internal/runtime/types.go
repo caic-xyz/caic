@@ -125,6 +125,7 @@ type RepositoryStatus struct {
 	ChangedSubmodules []string
 
 	Branch      string
+	Head        string // Full commit ID of HEAD, or empty for an unborn branch.
 	Upstream    string // Comparison label, such as a tracking ref or "parent pin".
 	Operation   RepositoryOperation
 	Ahead       int

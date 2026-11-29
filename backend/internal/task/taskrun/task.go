@@ -182,6 +182,8 @@ type Task struct {
 	liveDiffStat   v3.DiffStat  // Updated by DiffStatMessage from relay.
 	lastGitRead    repo.GitRead // Rejects deferred snapshots older than the applied Git state.
 	liveRepoStates []v3.RepoState
+
+	stoppedBranches []repo.UnmodifiedBranch // Clean branch tips verified immediately before the current stop.
 	// Compact per-repo git state, updated by the backend's post-tool probe.
 	diffCreated  bool // True after any non-empty diff was reported for the task.
 	exitStatus   task.ExitStatus
@@ -312,6 +314,7 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.runtimeInstanceID != id {
+		t.stoppedBranches = nil
 		t.cpuThrottleMemory = 0
 		t.cpuThrottleSampleAt = time.Time{}
 		t.setCPUThrottledLocked(false)
@@ -1902,6 +1905,24 @@ func (t *Task) stateLocked() task.State {
 	}
 }
 
+// markStopped publishes successful stop and its branch checks together.
+func (t *Task) markStopped(branches []repo.UnmodifiedBranch) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.transitionLocked(task.StateStopped) {
+		return false
+	}
+	t.stoppedBranches = branches
+	return true
+}
+
+// stoppedBranchCandidates reads the checks kept across the stop-to-purge delay.
+func (t *Task) stoppedBranchCandidates() []repo.UnmodifiedBranch {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.stoppedBranches
+}
+
 // transitionLocked moves the lifecycle to `to` when lifecycleSources allows it.
 // Callers hold t.mu.
 func (t *Task) transitionLocked(to task.State) bool {
@@ -1917,6 +1938,9 @@ func (t *Task) transitionLocked(to task.State) bool {
 // goes live keeps the activity it already reported. Callers hold t.mu.
 func (t *Task) moveLocked(to task.State) {
 	prev := t.stateLocked()
+	if to != task.StateStopped && to != task.StatePurging {
+		t.stoppedBranches = nil
+	}
 	if t.lifecycle != task.StateStarting || to != live {
 		t.activity = ""
 	}
