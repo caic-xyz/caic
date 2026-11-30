@@ -65,6 +65,7 @@ jobs:
           PATH="/usr/lib/llvm-18/bin:$PATH" scripts/package_release.sh "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
       - uses: actions/upload-artifact@v7
         with:
+          retention-days: 1
           name: archives
           path: ${{ runner.temp }}/archives
           compression-level: 0
