@@ -65,7 +65,7 @@ type Result struct {
 
 // File contains results and notification deduplication timestamps.
 type File struct {
-	Results                      map[string]Result    `json:"results"`
-	Notified                     map[string]time.Time `json:"notified,omitempty"`
-	RunnerAvailabilityClassified bool                 `json:"runnerAvailabilityClassified,omitempty"`
+	CompleteGitHubChecks bool                 `json:"completeGitHubChecks,omitempty"`
+	Results              map[string]Result    `json:"results"`
+	Notified             map[string]time.Time `json:"notified,omitempty"`
 }

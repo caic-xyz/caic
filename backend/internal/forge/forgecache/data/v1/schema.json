@@ -143,6 +143,12 @@
       "type": "object",
       "description": "File contains results and notification deduplication timestamps.",
       "properties": {
+        "completeGitHubChecks": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "notified": {
           "type": [
             "object",
@@ -175,12 +181,6 @@
               }
             ]
           }
-        },
-        "runnerAvailabilityClassified": {
-          "type": [
-            "boolean",
-            "null"
-          ]
         }
       }
     },

@@ -1,4 +1,4 @@
-// Tests for GitHub API error handling and log extraction.
+// Tests GitHub check pagination, annotation retries, API errors, and job log extraction.
 
 package github
 
@@ -8,9 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 // NewClientForTest creates a Client pointing at baseURL instead of api.github.com.
@@ -27,15 +31,27 @@ func TestClient(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
 			case "/repos/owner/repo/commits/sha/check-runs":
-				_, _ = io.WriteString(w, `{"check_runs":[
-					{"id":42,"name":"macOS","status":"completed","conclusion":"cancelled","html_url":"https://github.com/owner/repo/actions/runs/1/job/42","output":{"annotations_count":2}},
-					{"id":43,"name":"Linux","status":"completed","conclusion":"failure","html_url":"https://github.com/owner/repo/actions/runs/1/job/43","output":{"annotations_count":1}}
-				]}`)
+				switch r.URL.Query().Get("page") {
+				case "1":
+					w.Header().Set("Link", `<https://api.github.com/repos/owner/repo/commits/sha/check-runs?page=2>; rel="next", <https://api.github.com/repos/owner/repo/commits/sha/check-runs?page=2>; rel="last"`)
+					_, _ = io.WriteString(w, `{"check_runs":[{"id":42,"name":"macOS","status":"completed","conclusion":"cancelled","html_url":"https://github.com/owner/repo/actions/runs/1/job/42","output":{"annotations_count":2}}]}`)
+				case "2":
+					_, _ = io.WriteString(w, `{"check_runs":[{"id":43,"name":"Linux","status":"completed","conclusion":"failure","html_url":"https://github.com/owner/repo/actions/runs/1/job/43","output":{"annotations_count":1}}]}`)
+				default:
+					t.Errorf("unexpected page: %s", r.URL.RawQuery)
+					http.NotFound(w, r)
+				}
 			case "/repos/owner/repo/check-runs/42/annotations":
-				_, _ = io.WriteString(w, `[
-					{"annotation_level":"failure","path":".github","message":"The job was not acquired by Runner of type hosted even after multiple attempts"},
-					{"annotation_level":"notice","path":".github","message":"Jobs may experience longer queue times"}
-				]`)
+				switch r.URL.Query().Get("page") {
+				case "1":
+					w.Header().Set("Link", `<https://api.github.com/repos/owner/repo/check-runs/42/annotations?page=2>; rel="next"`)
+					_, _ = io.WriteString(w, `[{"annotation_level":"notice","path":".github","message":"Jobs may experience longer queue times"}]`)
+				case "2":
+					_, _ = io.WriteString(w, `[{"annotation_level":"failure","path":".github","message":"The job was not acquired by Runner of type hosted even after multiple attempts"}]`)
+				default:
+					t.Errorf("unexpected annotation page: %s", r.URL.RawQuery)
+					http.NotFound(w, r)
+				}
 			default:
 				t.Errorf("unexpected request: %s", r.URL.Path)
 				http.NotFound(w, r)
@@ -50,6 +66,84 @@ func TestClient(t *testing.T) {
 			t.Fatalf("unexpected check runs: %+v", runs)
 		}
 	})
+	t.Run("GetCheckRuns annotation retry", func(t *testing.T) {
+		t.Parallel()
+		for _, name := range []string{"timeout", "rate limit", "forbidden rate limit", "unavailable", "ordinary cancellation"} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					var calls atomic.Int32
+					c := NewClient("token", checkRunsTransport(func(r *http.Request) (*http.Response, error) {
+						resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}
+						body := `{"check_runs":[{"id":42,"status":"completed","conclusion":"cancelled","html_url":"https://github.com/owner/repo/actions/runs/1/job/42","output":{"annotations_count":1}}]}`
+						if strings.HasSuffix(r.URL.Path, "/annotations") {
+							n := calls.Add(1)
+							switch {
+							case name == "timeout" && n == 1:
+								<-r.Context().Done()
+								return nil, r.Context().Err()
+							case name == "rate limit" && n == 1:
+								resp.StatusCode = http.StatusTooManyRequests
+								resp.Header.Set("Retry-After", "1")
+								body = ""
+							case name == "forbidden rate limit" && n == 1:
+								resp.StatusCode = http.StatusForbidden
+								resp.Header.Set("Retry-After", "1")
+								body = ""
+							case name == "unavailable":
+								resp.StatusCode = http.StatusServiceUnavailable
+								body = ""
+							case name == "ordinary cancellation":
+								body = `[]`
+							default:
+								body = `[{"annotation_level":"failure","path":".github","message":"The job was not acquired by Runner of type hosted even after multiple attempts"}]`
+							}
+						}
+						resp.Body = io.NopCloser(strings.NewReader(body))
+						return resp, nil
+					}))
+					runs, err := c.GetCheckRuns(t.Context(), "owner", "repo", "sha")
+					if name == "unavailable" {
+						if err == nil || len(runs) != 0 || calls.Load() < 2 {
+							t.Fatalf("unavailable annotations returned %v, %v after %d requests", runs, err, calls.Load())
+						}
+						return
+					}
+					want := "runner_unavailable"
+					if name == "ordinary cancellation" {
+						want = "cancelled"
+					}
+					if err != nil || len(runs) != 1 || string(runs[0].Conclusion) != want {
+						t.Fatalf("check runs = %v, %v, want %s", runs, err, want)
+					}
+				})
+			})
+		}
+	})
+
+	t.Run("GetCheckRuns defers an exhausted rate limit", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			c := NewClient("token", checkRunsTransport(func(r *http.Request) (*http.Response, error) {
+				head := make(http.Header)
+				status := http.StatusOK
+				body := `{"check_runs":[{"id":42,"status":"completed","conclusion":"cancelled","html_url":"https://github.com/owner/repo/actions/runs/1/job/42","output":{"annotations_count":1}}]}`
+				if strings.HasSuffix(r.URL.Path, "/annotations") {
+					head.Set("X-Ratelimit-Remaining", "0")
+					head.Set("X-Ratelimit-Reset", strconv.FormatInt(time.Now().Add(time.Minute).Unix(), 10))
+					status = http.StatusForbidden
+					body = ""
+				}
+				return &http.Response{StatusCode: status, Header: head, Body: io.NopCloser(strings.NewReader(body))}, nil
+			}))
+			start := time.Now()
+			runs, err := c.GetCheckRuns(t.Context(), "owner", "repo", "sha")
+			if err == nil || len(runs) != 0 || time.Since(start) != 0 {
+				t.Fatalf("long rate limit returned %v, %v after %s", runs, err, time.Since(start))
+			}
+		})
+	})
+
 	t.Run("GetJobLog", func(t *testing.T) {
 		t.Parallel()
 		t.Run("follows redirect without Authorization header", func(t *testing.T) {
@@ -154,3 +248,7 @@ func TestClient(t *testing.T) {
 		}
 	})
 }
+
+type checkRunsTransport func(*http.Request) (*http.Response, error)
+
+func (f checkRunsTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

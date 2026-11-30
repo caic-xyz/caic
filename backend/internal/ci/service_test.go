@@ -1,4 +1,4 @@
-// Tests CI service shutdown, owner admission, and journal-first pull request publication.
+// Tests CI monitoring and retries, service shutdown, owner admission, and journal-first pull request publication.
 
 package ci
 
@@ -172,6 +172,73 @@ func TestService(t *testing.T) {
 		})
 	})
 
+	t.Run("MonitorCI", func(t *testing.T) {
+		t.Parallel()
+		for _, name := range []string{"rerun", "cached incomplete", "branch advanced", "temporary lookup failure"} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				_, entry, _, _ := ownedCIEntry(t)
+				entry.SetMonitorBranch("work")
+				entry.Task().SetPR("owner", "repo", 42)
+				synctest.Test(t, func(t *testing.T) {
+					cache, err := forgecache.Open("")
+					if err != nil {
+						t.Fatal(err)
+					}
+					client := &rerunForge{head: "abc"}
+					switch name {
+					case "cached incomplete":
+						if err := cache.Put("owner", "repo", "abc", forgecache.Result{Status: forge.CIStatusIncomplete}); err != nil {
+							t.Fatal(err)
+						}
+						client.runs = 1 // The next lookup observes the rerun.
+					case "temporary lookup failure":
+						client.firstErr = errors.New("annotations unavailable")
+					}
+					svc := NewService(testlog.New(t), cache, nil, &notificationBackend{})
+					t.Cleanup(svc.Close)
+					ctx, cancel := context.WithCancel(t.Context())
+					t.Cleanup(cancel)
+					var wg sync.WaitGroup
+					wg.Go(func() { svc.MonitorCI(ctx, entry, client, "owner", "repo", "abc") })
+					synctest.Wait()
+
+					delay := time.Minute
+					want := forge.CIStatusIncomplete
+					if name == "temporary lookup failure" {
+						want = forge.CIStatusNone
+						delay = 15 * time.Second
+						if _, ok := cache.Get("owner", "repo", "abc"); ok {
+							t.Fatal("failed lookup entered the terminal cache")
+						}
+					}
+					if got := entry.Task().Snapshot().CIStatus; got != want || client.merged {
+						t.Fatalf("CI status before rerun = %q, merged = %t", got, client.merged)
+					}
+					if name == "branch advanced" {
+						client.head = "def"
+					}
+					time.Sleep(delay - time.Second)
+					synctest.Wait()
+					if client.runs != 1 {
+						t.Fatalf("monitor rechecked too early, calls = %d", client.runs)
+					}
+					time.Sleep(time.Second)
+					synctest.Wait()
+					if name == "branch advanced" {
+						if client.runs != 1 || client.merged {
+							t.Fatal("monitor processed CI after the branch advanced")
+						}
+					} else if got := entry.Task().Snapshot().CIStatus; got != forge.CIStatusSuccess || !client.merged {
+						t.Fatalf("CI status after retry = %q, merged = %t", got, client.merged)
+					}
+					cancel()
+					wg.Wait()
+				})
+			})
+		}
+	})
+
 	t.Run("ApplyMonitorCIResult", func(t *testing.T) {
 		t.Parallel()
 		t.Run("incomplete CI does not trigger automation", func(t *testing.T) {
@@ -308,7 +375,8 @@ func (prCreatedTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 type notificationBackend struct{ Backend }
 
-func (*notificationBackend) NotifyTaskChange(ksid.ID) {}
+func (*notificationBackend) NotifyTaskChange(ksid.ID)   {}
+func (*notificationBackend) GitHubApp() GitHubAppClient { return nil }
 
 type ownerMergeForge struct {
 	forge.Forge
@@ -321,6 +389,30 @@ func (*ownerMergeForge) PRLabel(int) string { return "PR" }
 func (f *ownerMergeForge) MergePR(context.Context, string, string, int, string, string) error {
 	f.merged = true
 	return nil
+}
+
+type rerunForge struct {
+	ownerMergeForge
+
+	head     string
+	runs     int
+	firstErr error
+}
+
+func (f *rerunForge) GetDefaultBranchSHA(context.Context, string, string, string) (string, error) {
+	return f.head, nil
+}
+
+func (f *rerunForge) GetCheckRuns(context.Context, string, string, string) ([]forge.CheckRun, error) {
+	f.runs++
+	conclusion := forge.CheckRunConclusionSuccess
+	if f.runs == 1 {
+		if f.firstErr != nil {
+			return nil, f.firstErr
+		}
+		conclusion = forge.CheckRunConclusionRunnerUnavailable
+	}
+	return []forge.CheckRun{{Name: "test", Status: forge.CheckRunStatusCompleted, Conclusion: conclusion}}, nil
 }
 
 func ownedCIEntry(t *testing.T) (*taskmgr.Manager, *taskmgr.Entry, *auth.Store, auth.User) {

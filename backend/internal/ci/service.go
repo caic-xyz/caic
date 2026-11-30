@@ -108,12 +108,13 @@ func (svc *Service) StartPRFlow(ctx context.Context, entry TaskEntry, f forge.Fo
 	return pr.Number, nil
 }
 
-// MonitorCI watches CI check-runs for a task's PR head SHA until all checks
-// complete, then injects a summary into the agent via SendInput.
-//
-// With a GitHub App configured, it performs a single initial check and returns;
-// subsequent updates are delivered via check_suite webhook events.
-// Without an App, it polls every 15 s.
+// MonitorCI watches a task's PR head until CI passes or fails. Incomplete
+// runs are rechecked at a lower cadence when operating without webhooks.
+// With the GitHub App, subsequent updates arrive via webhook events.
+// TODO: Schedule a deferred refresh when an App annotation lookup exhausts its
+// retries. MonitorCI's checkOnce and server.WebhookHandlers.handleCheckSuiteEvent
+// and webhookOnCI log the error and stop. Recovery currently requires a later
+// webhook, a new push, or a restart that starts MonitorCI again.
 func (svc *Service) MonitorCI(ctx context.Context, entry TaskEntry, f forge.Forge, owner, repoName, sha string) {
 	ctx, release, err := entry.AutomationContext(ctx)
 	if err != nil {
@@ -122,94 +123,83 @@ func (svc *Service) MonitorCI(ctx context.Context, entry TaskEntry, f forge.Forg
 	}
 	defer release()
 	t := entry.Task()
-	svc.log.InfoContext(ctx, "monitor started", "task", t.ID, "owner", owner, "repo", repoName, "sha", sha, "hasApp", svc.backend.GitHubApp() != nil)
+	hasApp := svc.backend.GitHubApp() != nil
+	branch := entry.MonitorBranch()
+	svc.log.InfoContext(ctx, "monitor started", "task", t.ID, "owner", owner, "repo", repoName, "sha", sha, "hasApp", hasApp)
 
-	// Fast path: result already cached (e.g. after a server restart).
-	if cached, ok := svc.cache.Get(owner, repoName, sha); ok {
-		svc.log.InfoContext(ctx, "cache hit", "task", t.ID, "status", cached.Status)
-		svc.ApplyMonitorCIResult(ctx, entry, f, owner, repoName, sha, cached)
-		return
-	}
-
-	// With GitHub App: do one initial check to seed pending state, then rely on
-	// check_suite webhook events for the terminal result.
-	if svc.backend.GitHubApp() != nil {
-		runs, err := f.GetCheckRuns(ctx, owner, repoName, sha)
-		if err != nil {
-			if !errors.Is(err, forge.ErrNotFound) {
-				svc.log.WarnContext(ctx, "initial check runs", "task", t.ID, "err", err)
-			} else {
-				svc.log.InfoContext(ctx, "check runs not found (404)", "task", t.ID)
-			}
-			return // webhook will handle completion
-		}
-		svc.log.InfoContext(ctx, "initial check runs", "task", t.ID, "runs", len(runs))
-		if len(runs) > 0 {
-			result, done := EvaluateCheckRuns(owner, repoName, runs)
-			if done {
-				if err := svc.cache.Put(owner, repoName, sha, result); err != nil {
-					svc.log.WarnContext(ctx, "cache write failed", "err", err)
-				}
-				svc.log.InfoContext(ctx, "completed via GitHub App", "task", t.ID, "status", result.Status)
-				svc.ApplyMonitorCIResult(ctx, entry, f, owner, repoName, sha, result)
-				return
-			}
-			status := InterimCIStatus(runs)
-			svc.log.InfoContext(ctx, "interim status via GitHub App", "task", t.ID, "status", status, "checks", len(result.Checks))
-			t.SetCIStatus(status, result.Checks)
-			svc.backend.NotifyTaskChange(t.ID)
-		}
-		return // check_suite webhook delivers the terminal result
-	}
-
-	// Without App: immediate check then poll every 15 s.
-	//
-	// checkOnce fetches and applies CI status. It returns true when
-	// monitoring should stop (terminal result or permanent error).
+	var incomplete bool
 	checkOnce := func() (stop bool) {
 		runs, err := f.GetCheckRuns(ctx, owner, repoName, sha)
 		if err != nil {
-			if errors.Is(err, forge.ErrNotFound) {
+			if ctx.Err() != nil || errors.Is(err, forge.ErrNotFound) {
 				return true
 			}
 			svc.log.WarnContext(ctx, "get check runs", "task", t.ID, "err", err)
-			return false
+			return hasApp
 		}
 		if len(runs) == 0 {
-			return false
+			return hasApp
 		}
 		result, done := EvaluateCheckRuns(owner, repoName, runs)
 		if !done {
-			status := InterimCIStatus(runs)
-			t.SetCIStatus(status, result.Checks)
+			t.SetCIStatus(InterimCIStatus(runs), result.Checks)
 			svc.backend.NotifyTaskChange(t.ID)
-			return false
+			return hasApp
 		}
 		if err := svc.cache.Put(owner, repoName, sha, result); err != nil {
 			svc.log.WarnContext(ctx, "cache write failed", "err", err)
 		}
 		svc.ApplyMonitorCIResult(ctx, entry, f, owner, repoName, sha, result)
-		return true
+		incomplete = result.Status == forge.CIStatusIncomplete
+		return hasApp || !incomplete
 	}
 
-	// Always run one immediate check (e.g. after server restart) so CI
-	// status shows up in the task card even for stopped/running tasks.
-	if checkOnce() {
+	if cached, ok := svc.cache.Get(owner, repoName, sha); ok {
+		svc.ApplyMonitorCIResult(ctx, entry, f, owner, repoName, sha, cached)
+		incomplete = cached.Status == forge.CIStatusIncomplete
+		if hasApp || !incomplete {
+			return
+		}
+	} else if checkOnce() {
 		return
 	}
 
-	// Continue polling only while the task is waiting for CI.
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
 	for {
+		delay := 15 * time.Second
+		if incomplete {
+			delay = time.Minute
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
-		st := t.GetState()
-		if st != task.StateWaiting && st != task.StateAsking && st != task.StateHasPlan {
+		switch t.GetState() {
+		case task.StateWaiting, task.StateAsking, task.StateHasPlan:
+		case task.StateRunning:
+			if !incomplete {
+				return
+			}
+		default:
 			return
+		}
+		if entry.MonitorBranch() != branch {
+			return
+		}
+		if incomplete && branch != "" {
+			head, err := f.GetDefaultBranchSHA(ctx, owner, repoName, branch)
+			if err != nil {
+				if errors.Is(err, forge.ErrNotFound) {
+					return
+				}
+				svc.log.WarnContext(ctx, "get monitored branch head", "task", t.ID, "err", err)
+				continue
+			}
+			if head != sha {
+				return
+			}
 		}
 		if checkOnce() {
 			return

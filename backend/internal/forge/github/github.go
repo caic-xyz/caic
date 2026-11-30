@@ -6,11 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,62 +157,49 @@ func (c *Client) GetDefaultBranchSHA(ctx context.Context, owner, repo, branch st
 // GetCheckRuns returns all check runs for the given commit SHA.
 func (c *Client) GetCheckRuns(ctx context.Context, owner, repo, sha string) ([]forge.CheckRun, error) {
 	url := fmt.Sprintf("%s/repos/%s/%s/commits/%s/check-runs", c.apiBase(), owner, repo, sha)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := c.HTTPClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("github get check-runs: %w", forge.ErrNotFound)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("github get check-runs: status %d: %s", resp.StatusCode, data)
-	}
-	var r checkRunsResponse
-	if err := json.Unmarshal(data, &r); err != nil {
-		return nil, err
-	}
-	runs := make([]forge.CheckRun, len(r.CheckRuns))
-	for i, cr := range r.CheckRuns {
-		var runID int64
-		if m := actionsRunRe.FindStringSubmatch(cr.HTMLURL); m != nil {
-			runID, _ = strconv.ParseInt(m[1], 10, 64)
+	var runs []forge.CheckRun
+	for page := 1; ; page++ {
+		var r checkRunsResponse
+		next, err := c.getCheckPage(ctx, url, page, &r)
+		if err != nil {
+			if status, ok := errors.AsType[*checkPageStatusError](err); ok && status.code == http.StatusNotFound && page == 1 {
+				return nil, fmt.Errorf("github get check-runs: %w", forge.ErrNotFound)
+			}
+			return nil, fmt.Errorf("github get check-runs page %d: %w", page, err)
 		}
-		var queuedAt, startedAt, completedAt time.Time
-		if cr.CreatedAt != nil {
-			queuedAt = *cr.CreatedAt
+		if r.CheckRuns == nil {
+			return nil, fmt.Errorf("github get check-runs page %d: missing check runs", page)
 		}
-		if cr.StartedAt != nil {
-			startedAt = *cr.StartedAt
+		for i := range r.CheckRuns {
+			cr := &r.CheckRuns[i]
+			run := forge.CheckRun{
+				JobID:       cr.ID,
+				Name:        cr.Name,
+				Status:      cr.Status,
+				Conclusion:  cr.Conclusion,
+				QueuedAt:    cr.CreatedAt,
+				StartedAt:   cr.StartedAt,
+				CompletedAt: cr.CompletedAt,
+			}
+			if m := actionsRunRe.FindStringSubmatch(cr.HTMLURL); m != nil {
+				run.RunID, _ = strconv.ParseInt(m[1], 10, 64)
+			}
+			if run.RunID != 0 && run.Status == forge.CheckRunStatusCompleted &&
+				run.Conclusion == forge.CheckRunConclusionCancelled && cr.Output.AnnotationsCount > 0 {
+				unavailable, err := c.runnerUnavailable(ctx, owner, repo, run.JobID)
+				if err != nil {
+					return nil, fmt.Errorf("github get annotations for check %d: %w", run.JobID, err)
+				}
+				if unavailable {
+					run.Conclusion = forge.CheckRunConclusionRunnerUnavailable
+				}
+			}
+			runs = append(runs, run)
 		}
-		if cr.CompletedAt != nil {
-			completedAt = *cr.CompletedAt
-		}
-		conclusion := cr.Conclusion
-		if runID != 0 && cr.Status == forge.CheckRunStatusCompleted && conclusion == forge.CheckRunConclusionCancelled &&
-			cr.Output.AnnotationsCount > 0 && c.runnerUnavailable(ctx, owner, repo, cr.ID) {
-			conclusion = forge.CheckRunConclusionRunnerUnavailable
-		}
-		runs[i] = forge.CheckRun{
-			JobID:       cr.ID,
-			RunID:       runID,
-			Name:        cr.Name,
-			Status:      cr.Status,
-			Conclusion:  conclusion,
-			QueuedAt:    queuedAt,
-			StartedAt:   startedAt,
-			CompletedAt: completedAt,
+		if !next {
+			return runs, nil
 		}
 	}
-	return runs, nil
 }
 
 // GetJobLog fetches the log for a GitHub Actions job, capped at 100 MB. When
@@ -378,35 +368,82 @@ func (c *Client) PostComment(ctx context.Context, owner, repo string, issueNumbe
 // Name returns "GitHub".
 func (c *Client) Name() string { return "GitHub" }
 
-// runnerUnavailable recognizes the GitHub Actions annotation for a job that
-// never acquired a runner. An unavailable annotation leaves the original
-// conclusion in place.
-func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobID int64) bool {
+// runnerUnavailable requires a successful annotation lookup before interpreting a cancellation.
+func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobID int64) (bool, error) {
 	url := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d/annotations", c.apiBase(), owner, repo, jobID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	for page := 1; ; page++ {
+		var annotations []checkRunAnnotation
+		next, err := c.getAnnotationPage(ctx, url, page, &annotations)
+		if err != nil {
+			return false, err
+		}
+		if annotations == nil {
+			return false, errors.New("missing check annotations")
+		}
+		for _, a := range annotations {
+			if a.Level == "failure" && a.Path == ".github" &&
+				strings.HasPrefix(a.Message, "The job was not acquired by Runner of type ") &&
+				strings.HasSuffix(a.Message, " even after multiple attempts") {
+				return true, nil
+			}
+		}
+		if !next {
+			return false, nil
+		}
+	}
+}
+
+// getAnnotationPage bounds the request, and retries a timeout or a short
+// rate-limit delay. The transport already retries HTTP 429 and gateway errors.
+func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, annotations *[]checkRunAnnotation) (bool, error) {
+	const timeout = 15 * time.Second
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
+	next, err := c.getCheckPage(reqCtx, url, page, annotations)
+	cancel()
+	if ctx.Err() != nil || err == nil {
+		return next, err
+	}
+	if status, ok := errors.AsType[*checkPageStatusError](err); ok && !status.retryAt.IsZero() {
+		delay := time.Until(status.retryAt)
+		if delay > timeout {
+			return false, err
+		}
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-timer.C:
+		}
+	} else if timeoutErr, ok := errors.AsType[net.Error](err); !ok || !timeoutErr.Timeout() {
+		return false, err
+	}
+	reqCtx, cancel = context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return c.getCheckPage(reqCtx, url, page, annotations)
+}
+
+// getCheckPage uses GitHub's next-page relation and constructs each request at
+// the configured API origin so pagination cannot send credentials elsewhere.
+func (c *Client) getCheckPage(ctx context.Context, url string, page int, dst any) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s?per_page=30&page=%d", url, page), http.NoBody)
 	if err != nil {
-		return false
+		return false, err
 	}
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return false
+		return false, newCheckPageStatusError(resp)
 	}
-	var annotations []checkRunAnnotation
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&annotations); err != nil {
-		return false
+	// A check page includes summaries and text for every run, even
+	// though only their metadata is decoded here.
+	if err := jsonv2.UnmarshalRead(io.LimitReader(resp.Body, 64<<20), dst); err != nil {
+		return false, err
 	}
-	for _, a := range annotations {
-		if a.Level == "failure" && a.Path == ".github" &&
-			strings.HasPrefix(a.Message, "The job was not acquired by Runner of type ") &&
-			strings.HasSuffix(a.Message, " even after multiple attempts") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(resp.Header.Values("Link"), nextPageLink.MatchString), nil
 }
 
 // apiBase returns the GitHub API base URL, using the override if set.
@@ -454,18 +491,49 @@ type checkRunAnnotation struct {
 
 // checkRunsResponse is the relevant subset of the GitHub check-runs list response.
 type checkRunsResponse struct {
-	CheckRuns []struct {
-		ID          int64                    `json:"id"`
-		Name        string                   `json:"name"`
-		Status      forge.CheckRunStatus     `json:"status"`
-		Conclusion  forge.CheckRunConclusion `json:"conclusion"`
-		HTMLURL     string                   `json:"html_url"` // e.g. https://github.com/owner/repo/actions/runs/{runID}/job/{jobID}
-		CreatedAt   *time.Time               `json:"created_at"`
-		StartedAt   *time.Time               `json:"started_at"`
-		CompletedAt *time.Time               `json:"completed_at"`
-		Output      checkRunOutput           `json:"output"`
-	} `json:"check_runs"`
+	CheckRuns []checkRunResponse `json:"check_runs"`
 }
+
+type checkRunResponse struct {
+	ID          int64                    `json:"id"`
+	Name        string                   `json:"name"`
+	Status      forge.CheckRunStatus     `json:"status"`
+	Conclusion  forge.CheckRunConclusion `json:"conclusion"`
+	HTMLURL     string                   `json:"html_url"`
+	CreatedAt   time.Time                `json:"created_at"`
+	StartedAt   time.Time                `json:"started_at"`
+	CompletedAt time.Time                `json:"completed_at"`
+	Output      checkRunOutput           `json:"output"`
+}
+
+type checkPageStatusError struct {
+	code    int
+	retryAt time.Time
+}
+
+func newCheckPageStatusError(resp *http.Response) *checkPageStatusError {
+	e := &checkPageStatusError{code: resp.StatusCode}
+	// GitHub also uses 403 for rate limits. A regular permissions error has
+	// neither a retry hint nor an exhausted rate-limit window.
+	if e.code != http.StatusForbidden {
+		return e
+	}
+	header := resp.Header.Get("Retry-After")
+	if seconds, err := strconv.ParseInt(header, 10, 32); err == nil && seconds >= 0 {
+		e.retryAt = time.Now().Add(time.Duration(seconds) * time.Second)
+	} else if at, err := http.ParseTime(header); err == nil {
+		e.retryAt = at
+	} else if resp.Header.Get("X-Ratelimit-Remaining") == "0" {
+		if reset, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64); err == nil {
+			e.retryAt = time.Unix(reset, 0)
+		}
+	}
+	return e
+}
+
+func (e *checkPageStatusError) Error() string { return fmt.Sprintf("status %d", e.code) }
+
+var nextPageLink = regexp.MustCompile(`>;[ 	]*rel="next"(?:[ 	]*[,;]|[ 	]*$)`)
 
 // jobResponse is the relevant subset of the GitHub Actions job detail response.
 type jobResponse struct {

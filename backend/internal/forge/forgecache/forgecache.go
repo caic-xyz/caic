@@ -74,13 +74,14 @@ func Open(path string) (*Cache, error) {
 			continue
 		}
 		result := resultFromData(r)
-		// Refresh cancellations cached before GitHub runner availability was checked.
-		// TODO(2026-12-07): delete the filter and RunnerAvailabilityClassified
-		// once this date has passed and two release tags contain the classification.
-		if !f.RunnerAvailabilityClassified && result.Status == forge.CIStatusFailure &&
-			slices.ContainsFunc(result.Checks, func(c forge.Check) bool {
+		// Older GitHub reads stopped at 30 jobs and treated missing annotations
+		// as a cancellation. Recheck these entries while preserving deduplication.
+		// TODO(2026-12-07): delete this filter once this date has passed and two
+		// release tags contain complete GitHub check reads.
+		if !f.CompleteGitHubChecks && (len(result.Checks) == 30 ||
+			result.Status == forge.CIStatusFailure && slices.ContainsFunc(result.Checks, func(c forge.Check) bool {
 				return c.RunID != 0 && c.Conclusion == forge.CheckRunConclusionCancelled
-			}) {
+			})) {
 			continue
 		}
 		c.data[k] = result
@@ -150,7 +151,7 @@ func (c *Cache) save() error {
 	for k, r := range c.data {
 		results[k] = resultToData(r)
 	}
-	raw, err := json.Marshal(forgecachev1.File{Results: results, Notified: c.notified, RunnerAvailabilityClassified: true}, json.Deterministic(true), jsontext.WithIndent("  "))
+	raw, err := json.Marshal(forgecachev1.File{CompleteGitHubChecks: true, Results: results, Notified: c.notified}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("forgecache marshal: %w", err)
 	}
