@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -284,6 +285,30 @@ type RepoSummary struct {
 type TaskCursor struct {
 	Revision string `json:"revision"`
 	TaskID   string `json:"taskID"`
+}
+
+// TaskGlassesCursor identifies a page by visible task order and zero-based
+// start offset. Its handle is the ordering revision, a dot, and the offset
+// in decimal. The server checks the revision and bounds on each request.
+type TaskGlassesCursor struct {
+	Revision string
+	Start    int
+}
+
+// ParseTaskGlassesCursor decodes the handle. The caller checks the decoded
+// position against its visible task list and page size.
+func ParseTaskGlassesCursor(handle string) (TaskGlassesCursor, error) {
+	revision, offset, _ := strings.Cut(handle, ".")
+	start, err := strconv.Atoi(offset)
+	if err != nil {
+		return TaskGlassesCursor{}, err
+	}
+	return TaskGlassesCursor{Revision: revision, Start: start}, nil
+}
+
+// Handle returns the wire form of the cursor.
+func (c *TaskGlassesCursor) Handle() string {
+	return c.Revision + "." + strconv.Itoa(c.Start)
 }
 
 // ServiceItem is caic public task context; MCP instructions own its interpretation.

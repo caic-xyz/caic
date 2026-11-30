@@ -1,4 +1,4 @@
-// Draws the tasks_show_on_glasses card: task numbers, states, and titles fitted to the declared glasses display.
+// Draws task list pages for the declared glasses display and offers page navigation.
 
 package server
 
@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"slices"
 	"strings"
 	"sync"
 
@@ -34,23 +35,73 @@ const glassesMaxSide = 1024
 // card with smaller rows is sent as text.
 const glassesMinRow = 10
 
-// glassesFont parses the Go font that the card draws with, once.
-var glassesFont = sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(goregular.TTF) })
+// glassesTaskPage holds one request's visible order and display layout.
+type glassesTaskPage struct {
+	cursor        mcpschema.TaskGlassesCursor
+	keys          []mcpTaskKey
+	inputs        []gomode.Input
+	display       *gomode.Display
+	width, height int // Zero for text cards.
+}
 
-// glassesTasksCard returns the glasses block that shows tasks on d: an image
-// where d draws PNG images large enough for legible rows, and lines of text
-// otherwise, which the client lays out and pages.
-func glassesTasksCard(d *gomode.Display, tasks []mcpschema.TaskSummary) (mcp.ContentBlock, error) {
+func newGlassesTaskPage(d *gomode.Display, keys []mcpTaskKey, cursor mcpschema.TaskGlassesCursor, inputs []gomode.Input) glassesTaskPage {
+	p := glassesTaskPage{cursor: cursor, keys: keys, inputs: inputs, display: d}
 	width, height := glassesCardSize(d)
-	if !d.DrawsImages("image/png") || glassesArea(d.Shape, width, height).Dy()/glassesTaskLimit < glassesMinRow {
+	if d.DrawsImages("image/png") && glassesArea(d.Shape, width, height).Dy()/glassesTaskLimit >= glassesMinRow {
+		p.width, p.height = width, height
+	}
+	return p
+}
+
+func (p *glassesTaskPage) target() mcp.MetaObject {
+	var inputs []gomode.Input
+	for _, in := range []gomode.Input{gomode.InputDown, gomode.InputNo, gomode.InputUp, gomode.InputYes} {
+		if p.step(in) != 0 {
+			inputs = append(inputs, in)
+		}
+	}
+	if len(inputs) == 0 {
+		return nil
+	}
+	return mcp.MetaObject{gomode.InputExtension: gomode.InputTarget{
+		Handle: p.cursor.Handle(), Inputs: inputs,
+	}}
+}
+
+// step returns the page movement permitted by the display, declared inputs,
+// and list bounds. Text swipes stay available for local scroll.
+func (p *glassesTaskPage) step(in gomode.Input) int {
+	if !slices.Contains(p.inputs, in) || (p.width == 0 && (in == gomode.InputUp || in == gomode.InputDown)) {
+		return 0
+	}
+	switch in {
+	case gomode.InputDown, gomode.InputYes:
+		if len(p.keys)-p.cursor.Start > glassesTaskLimit {
+			return glassesTaskLimit
+		}
+	case gomode.InputNo, gomode.InputUp:
+		if p.cursor.Start > 0 {
+			return -glassesTaskLimit
+		}
+	}
+	return 0
+}
+
+// card draws an image where the display fits legible PNG rows, or text that
+// the client lays out and pages.
+func (p *glassesTaskPage) card(tasks []mcpschema.TaskSummary) (mcp.ContentBlock, error) {
+	if p.width == 0 {
 		return mcp.GlassesText(glassesTasksText(tasks)), nil
 	}
-	img, err := drawGlassesTasks(d.Shape, width, height, tasks)
+	img, err := drawGlassesTasks(p.display.Shape, p.width, p.height, tasks)
 	if err != nil {
 		return mcp.ContentBlock{}, err
 	}
-	return mcp.GlassesImage(d, img)
+	return mcp.GlassesImage(p.display, img)
 }
+
+// glassesFont parses the Go font that the card draws with, once.
+var glassesFont = sync.OnceValues(func() (*opentype.Font, error) { return opentype.Parse(goregular.TTF) })
 
 // glassesTasksText is one line per task: its number, its state, and its title.
 func glassesTasksText(tasks []mcpschema.TaskSummary) string {

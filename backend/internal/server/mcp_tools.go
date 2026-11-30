@@ -114,6 +114,62 @@ func (m *mcpTools) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (m
 	return mcp.RawToolResult{}, mcp.ErrInvalidParams("unknown tool: %s", params.Name)
 }
 
+// HandleInput navigates the task list page held on the glasses. Gestures only
+// read tasks, and use the same authorization and order as the initial tool call.
+func (m *mcpTools) HandleInput(ctx context.Context, p *mcp.InputParams) (mcp.InputResult, error) {
+	const tool = "tasks_show_on_glasses"
+	if decision, ok := m.authorizeTool(ctx, tool); !ok {
+		m.audit.record(ctx, &auditv1.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: decision})
+		return mcp.InputResult{}, mcp.ErrInvalidParams("tasks_show_on_glasses is unavailable")
+	}
+	start := time.Now()
+	status := "error"
+	defer func() {
+		outcome := metrics.OutcomeError
+		if status == "ok" {
+			outcome = metrics.OutcomeOK
+		}
+		m.metrics.Record(ctx, "mcp.input."+tool, outcome, metrics.Duration(time.Since(start)))
+		m.audit.record(ctx, &auditv1.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: "allow", Status: status})
+	}()
+	cursor, err := mcpschema.ParseTaskGlassesCursor(p.Handle)
+	if err != nil || cursor.Start < 0 || cursor.Start%glassesTaskLimit != 0 {
+		return mcp.InputResult{}, mcp.ErrInvalidParams("invalid task page cursor")
+	}
+	display, ok, err := mcp.ClientDisplay(&p.Meta)
+	if !ok || err != nil {
+		return mcp.InputResult{}, mcp.ErrInvalidParams("no glasses are connected")
+	}
+	device, ok, err := mcp.ClientInput(&p.Meta)
+	if !ok || err != nil {
+		return mcp.InputResult{}, mcp.ErrInvalidParams("glasses input capability is missing or invalid")
+	}
+	keys, revision := taskKeys(ctx, m.taskSvc)
+	if cursor.Revision != revision {
+		status = "tool_error"
+		return mcp.InputResult{Content: []mcp.ContentBlock{mcp.GlassesText("Task list changed. Ask to see it again.")}}, nil
+	}
+	if cursor.Start >= len(keys) {
+		return mcp.InputResult{}, mcp.ErrInvalidParams("invalid task page cursor")
+	}
+	page := newGlassesTaskPage(&display, keys, cursor, device.Inputs)
+	step := page.step(p.Input)
+	if step == 0 {
+		return mcp.InputResult{}, mcp.ErrInvalidParams("task page does not take this input")
+	}
+	page.cursor.Start += step
+	card, apiErr := m.renderGlassesTaskPage(ctx, &page)
+	if apiErr != nil {
+		status = "tool_error"
+		return mcp.InputResult{Content: []mcp.ContentBlock{mcp.GlassesText(apiErr.Message)}}, nil
+	}
+	status = "ok"
+	return mcp.InputResult{
+		Meta:    page.target(),
+		Content: []mcp.ContentBlock{card},
+	}, nil
+}
+
 // specs returns the caic MCP tool catalog.
 //
 // Voice tool-call mode: the Gemini Live adapter currently declares every tool
@@ -141,7 +197,7 @@ func (m *mcpTools) specs() []mcp.ToolSpec {
 
 	specs := []mcp.ToolSpec{
 		annotateTool(mcp.NewToolSpec("tasks_list", "List tasks", "List coding tasks in stable active-first order. A task-scoped agent lists only the tasks it created; task_get_detail accepts any stable task ID. A response-size limit may return fewer tasks than limit; pass nextCursor as cursor until it is absent.", m.handleTasksList), mcp.ToolAnnotations{Title: "List tasks", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
-		annotateTool(mcp.NewToolSpec("tasks_show_on_glasses", "Show tasks on glasses", "Show the user's tasks on their connected glasses: number, state, and title of the first tasks in tasks_list order. Call when the user asks to see their tasks. Returns which tasks the glasses show; do not read them out. Fails when no glasses are connected.", m.handleTasksShowOnGlasses), mcp.ToolAnnotations{Title: "Show tasks on glasses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
+		annotateTool(mcp.NewToolSpec("tasks_show_on_glasses", "Show tasks on glasses", "Show the user's tasks on their connected glasses: number, state, and title, beginning with the first tasks in tasks_list order. Call when the user asks to see their tasks. Returns which tasks the glasses show; do not read them out. Fails when no glasses are connected.", m.handleTasksShowOnGlasses), mcp.ToolAnnotations{Title: "Show tasks on glasses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		annotateTool(mcp.NewToolSpec("repos_list", "List repositories", "List repositories in stable path order. Defaults to at most 200 repositories; a response-size limit may shorten the page, so pass nextCursor as cursor until it is absent.", m.handleReposList), mcp.ToolAnnotations{Title: "List repositories", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		annotateTool(mcp.NewToolSpec("harnesses_list", "List harnesses", "List available coding-agent harnesses and the models each accepts, with the reasoning effort values every model supports. Call this to choose a valid model or effort for task_create.", m.handleHarnessesList), mcp.ToolAnnotations{Title: "List harnesses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		createSpec,
@@ -236,10 +292,8 @@ func (m *mcpTools) handleTasksList(ctx context.Context, call *mcp.ToolRequest[mc
 	return mcp.TypedToolResult(mcpschema.TaskListOutput{Tasks: tasks, NextCursor: next})
 }
 
-// handleTasksShowOnGlasses draws the first tasks on the glasses the client
-// declares, as gomode.DisplayExtension documents, and tells the model which
-// ones it drew. A malformed declaration counts as no glasses, as that contract
-// requires.
+// handleTasksShowOnGlasses draws the first tasks and, when the glasses can
+// advance to another page, exposes a navigation target to the client alone.
 func (m *mcpTools) handleTasksShowOnGlasses(ctx context.Context, call *mcp.ToolRequest[struct{}]) mcp.ToolResult[mcp.TextOutput] {
 	display, ok, err := mcp.ClientDisplay(&call.Params.Meta)
 	if err != nil {
@@ -249,18 +303,31 @@ func (m *mcpTools) handleTasksShowOnGlasses(ctx context.Context, call *mcp.ToolR
 		return mcp.ToolErrorWithMeta[mcp.TextOutput]("No glasses are connected.", mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeBadRequest)})
 	}
 	keys, revision := taskKeys(ctx, m.taskSvc)
-	tasks, err := taskSummaries(ctx, m.taskSvc, keys[:min(len(keys), glassesTaskLimit)], 0, revision)
-	if err != nil {
-		return mcp.ToolErrorWithMeta[mcp.TextOutput]("Task ordering changed while reading. Try again.", mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeConflict)})
+	// Missing or invalid input declarations return an empty device.
+	device, _, _ := mcp.ClientInput(&call.Params.Meta)
+	page := newGlassesTaskPage(&display, keys, mcpschema.TaskGlassesCursor{Revision: revision}, device.Inputs)
+	card, apiErr := m.renderGlassesTaskPage(ctx, &page)
+	if apiErr != nil {
+		return domainToolError[mcp.TextOutput](apiErr)
 	}
-	card, err := glassesTasksCard(&display, tasks)
+	res := mcp.TypedToolResult(mcp.TextOutput{Result: glassesTasksSummary(min(len(keys), glassesTaskLimit), len(keys))})
+	res.Content = []mcp.ContentBlock{card}
+	res.Meta = page.target()
+	return res
+}
+
+func (m *mcpTools) renderGlassesTaskPage(ctx context.Context, p *glassesTaskPage) (mcp.ContentBlock, *api.Error) {
+	start := p.cursor.Start
+	tasks, err := taskSummaries(ctx, m.taskSvc, p.keys[start:min(len(p.keys), start+glassesTaskLimit)], start, p.cursor.Revision)
+	if err != nil {
+		return mcp.ContentBlock{}, &api.Error{Code: api.CodeConflict, Message: "Task ordering changed while reading. Try again."}
+	}
+	card, err := p.card(tasks)
 	if err != nil {
 		m.taskSvc.log.ErrorContext(ctx, "draw glasses task card", "err", err)
-		return mcp.ToolErrorWithMeta[mcp.TextOutput]("The task card could not be drawn.", mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeInternalError)})
+		return mcp.ContentBlock{}, &api.Error{Code: api.CodeInternalError, Message: "The task card could not be drawn."}
 	}
-	res := mcp.TypedToolResult(mcp.TextOutput{Result: glassesTasksSummary(len(tasks), len(keys))})
-	res.Content = []mcp.ContentBlock{card}
-	return res
+	return card, nil
 }
 
 func (m *mcpTools) handleReposList(_ context.Context, call *mcp.ToolRequest[mcpschema.RepoListArgs]) mcp.ToolResult[mcpschema.RepoListOutput] {

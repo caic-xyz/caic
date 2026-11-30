@@ -1,21 +1,28 @@
-// Tests tasks_show_on_glasses: a PNG card on Halo, text on Even G2, and an error without glasses.
+// Tests task cards on glasses, including display selection and authenticated paging over MCP.
 
 package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 )
@@ -158,4 +165,232 @@ func TestTasksShowOnGlasses(t *testing.T) {
 			}
 		})
 	}
+}
+
+type glassesRPCResponse struct {
+	Result json.RawMessage   `json:"result"`
+	Error  *mcp.JSONRPCError `json:"error"`
+}
+
+func TestTasksGlassesInput(t *testing.T) {
+	t.Parallel()
+	s := newTestRouter(t, nil)
+	endpoint := s.mcpHandlers.endpointRoutes()
+	for i := 1; i <= 9; i++ {
+		id := ksid.NewID()
+		tk := mustNewTask(t, id, agent.Prompt{Text: fmt.Sprintf("Task %d", i)}, harness.Claude)
+		taskruntest.SetState(tk, task.StateRunning)
+		insertTestTask(s, id, tk)
+	}
+	// The seeded legacy tasks are visible to both readers. Each follow-up
+	// request must still have task-read scope and use its own visible ordering.
+	reader := func(ctx context.Context, id string, scopes ...string) context.Context {
+		return newMCPPrincipalContext(auth.NewContext(ctx, &auth.User{ID: id}), &mcpPrincipal{Remote: true, Scopes: scopes})
+	}
+	ctx := reader(t.Context(), "reader", mcpScopeTasksRead)
+	meta := func(display string, inputs string) mcp.RequestMeta {
+		ext := map[string]json.RawMessage{gomode.DisplayExtension: json.RawMessage(display)}
+		if inputs != "" {
+			ext[gomode.InputExtension] = json.RawMessage(inputs)
+		}
+		return mcp.RequestMeta{
+			ProtocolVersion:    mcp.ProtocolVersion,
+			ClientInfo:         mcp.Implementation{Name: "glasses-test", Version: "1"},
+			ClientCapabilities: mcp.ClientCapabilities{Extensions: ext},
+		}
+	}
+	post := func(t *testing.T, ctx context.Context, method mcp.Method, name string, params any) glassesRPCResponse {
+		b, err := json.Marshal(params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := json.Marshal(mcp.JSONRPCRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: method, Params: b})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", bytes.NewReader(body))
+		r.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
+		r.Header.Set("Mcp-Method", string(method))
+		if name != "" {
+			r.Header.Set("Mcp-Name", name)
+		}
+		w := httptest.NewRecorder()
+		endpoint.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s HTTP status = %d: %s", method, w.Code, w.Body.String())
+		}
+		var response glassesRPCResponse
+		if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+			t.Fatal(err)
+		}
+		return response
+	}
+	result := func(t *testing.T, response glassesRPCResponse, out any) {
+		if response.Error != nil {
+			t.Fatalf("JSON-RPC error: %+v", response.Error)
+		}
+		if err := json.Unmarshal(response.Result, out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show := func(t *testing.T, ctx context.Context, m *mcp.RequestMeta) mcp.InputResult {
+		const tool = "tasks_show_on_glasses"
+		var out mcp.InputResult
+		result(t, post(t, ctx, mcp.MethodToolsCall, tool, &mcp.ToolsCallParams{
+			Name: tool,
+			Meta: *m,
+		}), &out)
+		return out
+	}
+	target := func(t *testing.T, out *mcp.InputResult, inputs ...gomode.Input) string {
+		v, ok := out.Meta[gomode.InputExtension]
+		if len(inputs) == 0 {
+			if ok {
+				t.Fatalf("unexpected navigation target: %+v", v)
+			}
+			return ""
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var next gomode.InputTarget
+		if err := json.Unmarshal(b, &next); err != nil {
+			t.Fatal(err)
+		}
+		if err := next.Validate(); err != nil || !slices.Equal(next.Inputs, inputs) {
+			t.Fatalf("target inputs = %v, want %v with a valid target: %v", next.Inputs, inputs, err)
+		}
+		return next.Handle
+	}
+	const allInputs = `{"inputs":["yes","no","up","down"]}`
+	g2 := meta(g2DisplayJSON, allInputs)
+	g2Call := g2
+	g2Call.Session = "conversation"
+	var discover mcp.ServerDiscoverResult
+	result(t, post(t, ctx, mcp.MethodServerDiscover, "", &mcp.RequestParams{Meta: g2Call}), &discover)
+	if !bytes.Equal(discover.Capabilities.Extensions[gomode.InputExtension], []byte(`{}`)) {
+		t.Fatalf("server/discover extensions = %v", discover.Capabilities.Extensions)
+	}
+	first := show(t, ctx, &g2Call)
+	firstHandle := target(t, &first, gomode.InputYes)
+	advance := mcp.InputParams{Meta: g2Call, Handle: firstHandle, Input: gomode.InputYes, Source: gomode.InputSourceHead}
+	var last mcp.InputResult
+	result(t, post(t, ctx, mcp.MethodInput, "", &advance), &last)
+	if last.ResultType != mcp.ResultTypeComplete || len(last.Content) != 1 || last.Content[0].Text != "9 running: Task 9" || !slices.Equal(last.Content[0].Annotations.Audience, []mcp.Role{mcp.RoleUser}) {
+		t.Fatalf("last page = %+v, want user-only task nine", last)
+	}
+	back := mcp.InputParams{Meta: g2, Handle: target(t, &last, gomode.InputNo), Input: gomode.InputNo}
+	var again mcp.InputResult
+	result(t, post(t, ctx, mcp.MethodInput, "", &back), &again)
+	if len(again.Content) != 1 || again.Content[0].Text != strings.Join([]string{
+		"1 running: Task 1", "2 running: Task 2", "3 running: Task 3", "4 running: Task 4",
+		"5 running: Task 5", "6 running: Task 6", "7 running: Task 7", "8 running: Task 8",
+	}, "\n") {
+		t.Fatalf("first page again = %+v", again.Content)
+	}
+	target(t, &again, gomode.InputYes)
+	registry, ok := s.mcpHandlers.protocol.Registry.(*mcpRegistry)
+	if !ok {
+		t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
+	}
+	events := registry.mcpTools.audit.snapshot()
+	if len(events) == 0 {
+		t.Fatal("missing navigation audit event")
+	}
+	event := &events[len(events)-1]
+	if event.Operation != "com.fghbuild.gomode/input" || event.Name != "tasks_show_on_glasses" || event.Status != "ok" || event.Decision != "allow" || event.UserID != "reader" || event.Args != "" {
+		t.Fatalf("unexpected navigation audit event: %+v", event)
+	}
+
+	t.Run("capabilities and card format", func(t *testing.T) {
+		t.Parallel()
+		legacy := meta(g2DisplayJSON, "")
+		out := show(t, ctx, &legacy)
+		target(t, &out)
+		if got := out.Content[len(out.Content)-1].Text; got != again.Content[0].Text {
+			t.Fatalf("legacy card = %q", got)
+		}
+		stock := meta(g2DisplayJSON, `{"inputs":["yes","up","down","future"]}`)
+		out = show(t, ctx, &stock)
+		p := mcp.InputParams{Meta: stock, Handle: target(t, &out, gomode.InputYes), Input: gomode.InputYes}
+		var next mcp.InputResult
+		result(t, post(t, ctx, mcp.MethodInput, "", &p), &next)
+		target(t, &next)
+
+		imageDisplay := meta(haloDisplayJSON, `{"inputs":["up","down"]}`)
+		out = show(t, ctx, &imageDisplay)
+		p = mcp.InputParams{Meta: imageDisplay, Handle: target(t, &out, gomode.InputDown), Input: gomode.InputDown, Source: gomode.InputSourceTemple, Side: gomode.InputSideLeft}
+		next = mcp.InputResult{}
+		result(t, post(t, ctx, mcp.MethodInput, "", &p), &next)
+		target(t, &next, gomode.InputUp)
+		if len(next.Content) != 1 || next.Content[0].Type != mcp.ContentTypeImage || next.Content[0].Data == out.Content[len(out.Content)-1].Data {
+			t.Fatal("swipe did not advance to another image card")
+		}
+	})
+
+	t.Run("handle and authorization", func(t *testing.T) {
+		t.Parallel()
+		revision, _, _ := strings.Cut(firstHandle, ".")
+		noOnly := meta(g2DisplayJSON, `{"inputs":["no"]}`)
+		for _, tc := range []struct {
+			name   string
+			ctx    context.Context
+			meta   *mcp.RequestMeta
+			input  gomode.Input
+			handle string
+		}{
+			{name: "text swipe", ctx: ctx, meta: &g2, input: gomode.InputDown, handle: firstHandle},
+			{name: "input no longer declared", ctx: ctx, meta: &noOnly, input: gomode.InputYes, handle: firstHandle},
+			{name: "malformed cursor", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: "invalid"},
+			{name: "negative offset", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: revision + ".-8"},
+			{name: "unaligned offset", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: revision + ".1"},
+			{name: "offset past end", ctx: ctx, meta: &g2, input: gomode.InputNo, handle: revision + ".16"},
+			{name: "advance past last page", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: back.Handle},
+			{name: "missing task read scope", ctx: reader(t.Context(), "reader"), meta: &g2, input: gomode.InputYes, handle: firstHandle},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				p := mcp.InputParams{Meta: *tc.meta, Handle: tc.handle, Input: tc.input}
+				r := post(t, tc.ctx, mcp.MethodInput, "", &p)
+				if r.Error == nil || r.Error.Code != mcp.InvalidParamsCode || len(r.Result) != 0 {
+					t.Fatalf("invalid continuation returned %+v", r)
+				}
+			})
+		}
+	})
+	t.Run("cursor accepted for same visible tasks", func(t *testing.T) {
+		t.Parallel()
+		var out mcp.InputResult
+		result(t, post(t, reader(t.Context(), "other", mcpScopeTasksRead), mcp.MethodInput, "", &advance), &out)
+		if len(out.Content) != 1 || out.Content[0].Text != "9 running: Task 9" {
+			t.Fatalf("other reader's page = %+v", out.Content)
+		}
+	})
+
+	t.Run("stale task order", func(t *testing.T) {
+		t.Parallel()
+		const user = "stale-reader"
+		owner := reader(t.Context(), user, mcpScopeTasksRead)
+		before := show(t, owner, &g2Call)
+		p := mcp.InputParams{Meta: g2, Handle: target(t, &before, gomode.InputYes), Input: gomode.InputYes}
+		id := ksid.NewID()
+		tk := mustNewTask(t, id, agent.Prompt{Text: "Another task"}, harness.Claude)
+		tk.OwnerID = user
+		insertTestTask(s, id, tk)
+		var out mcp.InputResult
+		result(t, post(t, owner, mcp.MethodInput, "", &p), &out)
+		target(t, &out)
+		if len(out.Content) != 1 || out.Content[0].Text != "Task list changed. Ask to see it again." {
+			t.Fatalf("stale result = %+v", out)
+		}
+		after := show(t, owner, &g2Call)
+		p.Handle = target(t, &after, gomode.InputYes)
+		out = mcp.InputResult{}
+		result(t, post(t, reader(t.Context(), "reader", mcpScopeTasksRead), mcp.MethodInput, "", &p), &out)
+		target(t, &out)
+		if len(out.Content) != 1 || out.Content[0].Text != "Task list changed. Ask to see it again." {
+			t.Fatalf("cursor for a different visible list returned %+v", out)
+		}
+	})
 }

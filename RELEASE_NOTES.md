@@ -2,6 +2,7 @@
 
 ## Features
 
+- When you ask to see your tasks on connected glasses, supported yes and no gestures move between pages of tasks. Image cards also support paging by swipe. On text cards, swipes scroll within the page. Paging requires a Go Mode client with glasses input support.
 - Task cards show how many submodules changed. The changes view compares a detached submodule with the commit pinned by its parent, clearing already-pushed changes when the parent advances.
 - Under sustained host memory pressure, caic reduces eligible tasks' CPU quotas. Task badges and the performance history show when throttling took effect.
 - Purging a task cleans up its host branch when the observed tip is clean, merged, unchanged, and unused by host worktrees.
@@ -22,6 +23,7 @@
 ## Documentation updates
 
 - In `docs.caic.xyz/caic/voice.md`, explain that task navigation follows the browser tab or hosted Go Mode page for the active voice conversation.
+- In `docs.caic.xyz/caic/voice.md`, document task card paging. Explain yes/no for the next/previous page, swipes for paging on image cards and line scrolling on text cards, and that available gestures depend on the glasses and firmware. If the task list changes during paging, ask to see the tasks again.
 - In `docs.caic.xyz/caic/tasks.md`, explain the submodule count and the parent commit used for the diff. In the performance section, explain that memory pressure on the host can temporarily lower a task's CPU quota and where to see it.
 - In the “Stop or purge” section of `docs.caic.xyz/caic/recovery.md`, explain the host branch cleanup conditions and why a branch with a changed tip or an active worktree is retained. Clarify that revival cancels the previous scheduled purge and a new purge can be requested once the session is ready.
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
