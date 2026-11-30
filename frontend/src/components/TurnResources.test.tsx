@@ -9,16 +9,18 @@ import TurnResources from "./TurnResources";
 
 const start = Date.parse("2026-01-01T00:00:00Z");
 
-function sample(atMs: number, cpuPerc: number, memPerc: number): EventStats {
+function sample(atMs: number, cpuPerc: number, memUsedMiB: number): EventStats {
+  const memLimit = 2 ** 30;
+  const memUsed = memUsedMiB * 2 ** 20;
   return {
     ts: start + atMs,
     cpuPerc,
     cpuCeiling: 4,
     cpuQuota: 0,
     runtimeCPUs: 8,
-    memUsed: 512 * 2 ** 20,
-    memLimit: 2 ** 30,
-    memPerc,
+    memUsed,
+    memLimit,
+    memPerc: (memUsed / memLimit) * 100,
     netRx: 0,
     netTx: 0,
     blockRead: 0,
@@ -48,7 +50,7 @@ function dots(lane: HTMLElement | undefined): { x: string; y: string }[] {
 
 describe("TurnResources", () => {
   it("places the samples within the turn on the timeline's axis with exact values", () => {
-    renderResources([sample(-2_000, 50, 10), sample(0, 100, 25), sample(5_000, 300, 50), sample(12_000, 10, 10)]);
+    renderResources([sample(-2_000, 50, 128), sample(0, 100, 256), sample(5_000, 300, 512), sample(12_000, 10, 128)]);
 
     const [cpu, memory] = screen.getAllByTestId("turn-resource-lane");
     // CPU reaches the 4-CPU ceiling: 100% per CPU.
@@ -57,14 +59,14 @@ describe("TurnResources", () => {
       { x: "0", y: "0.25" },
       { x: "0.5", y: "0.75" },
     ]);
-    expect(memory).toHaveTextContent("Memory peak 50.0% of limit · scale 0–100%");
+    expect(memory).toHaveTextContent("Memory peak 512 MiB · scale 0–1.0 GiB");
     expect(dots(memory)).toEqual([
       { x: "0", y: "0.25" },
       { x: "0.5", y: "0.5" },
     ]);
     expect(rows()).toEqual([
-      ["0.000 s", "100.0%", "25.0%", "512.0 MiB"],
-      ["5.000 s", "300.0%", "50.0%", "512.0 MiB"],
+      ["0.000 s", "100.0%", "256 MiB"],
+      ["5.000 s", "300.0%", "512 MiB"],
     ]);
   });
 

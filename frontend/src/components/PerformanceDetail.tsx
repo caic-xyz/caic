@@ -239,16 +239,10 @@ export default function PerformanceContent(props: PerformanceContentProps) {
               turns={noTurns}
               tools={noTools}
             />
+            <SampleTable stats={props.stats} />
           </Suspense>
         </Show>
       </PerformanceSection>
-      <Show when={props.stats.length > 0}>
-        <section class={styles.section} aria-label="Exact resource samples">
-          <Suspense fallback={<div class={styles.noData}>Loading samples…</div>}>
-            <SampleTable stats={props.stats} />
-          </Suspense>
-        </section>
-      </Show>
     </PerformanceBody>
   );
 }

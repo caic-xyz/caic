@@ -69,7 +69,7 @@ test("task status updates show and clear throttling while resource samples stay 
 
     await levels.click();
     await expect(page).toHaveURL(new RegExp(`/task/@${id}/perf$`));
-    await expect(page.getByTestId("exact-samples").getByRole("table").locator("tbody tr")).toHaveCount(1);
+    await expect(page.getByTestId("exact-samples").locator("summary")).toHaveText("Resource samples (1)");
     setThrottled(true);
     const perf = page
       .getByRole("link", { name: /Task performance.*CPU throttled/ })
@@ -77,7 +77,7 @@ test("task status updates show and clear throttling while resource samples stay 
     await expect(perf.getByTestId("cpu-throttle-badge")).toBeVisible();
     setThrottled(null);
     await expect(perf).toHaveCount(0);
-    await expect(page.getByTestId("exact-samples").getByRole("table").locator("tbody tr")).toHaveCount(1);
+    await expect(page.getByTestId("exact-samples").locator("summary")).toHaveText("Resource samples (1)");
   } finally {
     for (const client of clients) client.end();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -213,6 +213,7 @@ for (const history of ["clustered", "live"] as const) {
       const resources = page.getByTestId("resource-charts");
       const sampleTable = page.getByTestId("exact-samples");
       await expect(resources).toBeVisible();
+      await sampleTable.locator("summary").click();
       await expect(sampleTable.getByRole("table").locator("tbody tr")).toHaveCount(samples.length);
       const cpu = page.getByLabel("CPU utilization over time");
       await expect(cpu).toBeVisible();

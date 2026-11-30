@@ -3,11 +3,12 @@
 import { createMemo, For, Show } from "solid-js";
 
 import type { EventStats } from "@sdk/types.gen";
+import { formatBytes } from "../formatting";
 import { formatExactSeconds } from "../timing";
 import ChartDataTable from "./ChartDataTable";
 import styles from "./TurnResources.module.css";
 
-const columns = ["At", "CPU", "Memory", "Memory used"] as const;
+const columns = ["At", "CPU", "Memory"] as const;
 
 interface Series {
   key: "cpu" | "memory";
@@ -39,7 +40,9 @@ export default function TurnResources(props: {
     const cpuPeak = Math.max(0, ...shown.map((sample) => sample.cpuPerc));
     const ceiling = shown.at(-1)?.cpuCeiling ?? 0;
     const cpuMax = Math.max(100, Math.ceil(cpuPeak), ceiling * 100);
-    const memoryPeak = Math.max(0, ...shown.map((sample) => sample.memPerc));
+    const memoryPeak = Math.max(0, ...shown.map((sample) => sample.memUsed));
+    const memoryLimit = Math.max(0, ...shown.map((sample) => sample.memLimit));
+    const memoryMax = memoryLimit > 0 ? Math.max(memoryLimit, memoryPeak) : Math.max(1, memoryPeak);
     return [
       {
         key: "cpu",
@@ -50,8 +53,8 @@ export default function TurnResources(props: {
       {
         key: "memory",
         name: "Memory",
-        summary: `peak ${percent(memoryPeak)} of limit · scale 0–100%`,
-        points: shown.map((sample) => ({ x: share(sample.ts), y: sample.memPerc / 100 })),
+        summary: `peak ${formatBytes(memoryPeak)} · scale 0–${formatBytes(memoryMax)}`,
+        points: shown.map((sample) => ({ x: share(sample.ts), y: sample.memUsed / memoryMax })),
       },
     ];
   });
@@ -59,8 +62,7 @@ export default function TurnResources(props: {
     samples().map((sample) => [
       formatExactSeconds(sample.ts - props.startMs),
       percent(sample.cpuPerc),
-      percent(sample.memPerc),
-      `${(sample.memUsed / 2 ** 20).toFixed(1)} MiB`,
+      formatBytes(sample.memUsed),
     ]);
 
   // A turn without samples in its window draws nothing: no empty lanes.

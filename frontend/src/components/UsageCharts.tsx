@@ -21,6 +21,9 @@ interface TrendSeries {
 interface TrendOptions {
   series: TrendSeries[];
   y: string;
+  // Minimum y-axis tick step so discrete counts and cent-rounded costs never
+  // repeat identical tick labels at small values.
+  minTickStep: number;
   // The single-series charts fill under their line.
   area: boolean;
 }
@@ -120,10 +123,34 @@ function readoutLabel(series: readonly TrendSeries[], item: UsageDailyPoint): st
   return `${formatDayTick(utcDay(item.day))} · ${values}${item.inProgress ? " (in progress)" : ""}`;
 }
 
+// yTicks picks clean, distinct axis ticks starting at zero with at least
+// minStep between adjacent ticks so rounded labels never duplicate.
+function yTicks(max: number, minStep: number): number[] {
+  if (!(max > 0)) return [0];
+  if (max < minStep) return [0, max];
+  const raw = Math.max(minStep, max / 5);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const norm = raw / mag;
+  const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 5 ? 5 : 10) * mag;
+  const count = Math.ceil(max / step);
+  const ticks: number[] = [];
+  for (let i = 0; i <= count; i++) ticks.push(Math.round(i * step * 1e9) / 1e9);
+  return ticks;
+}
+
 function drawDailyTrend(data: readonly UsageDailyPoint[], width: number, options: TrendOptions): Element {
   const primary = options.series[0];
   if (!primary) throw new Error("A daily trend needs one series");
   const legend = options.series.length > 1;
+  let max = 0;
+  for (const series of options.series) {
+    for (const item of data) {
+      const value = series.value(item);
+      if (Number.isFinite(value) && value > max) max = value;
+    }
+  }
+  const ticks = yTicks(max, options.minTickStep);
+  const top = ticks.at(-1) ?? 0;
   return Plot.plot({
     ...basePlot(width, plotHeight),
     marginTop: plotMarginTop,
@@ -141,7 +168,15 @@ function drawDailyTrend(data: readonly UsageDailyPoint[], width: number, options
       tickFormat: formatDayTick,
     },
     // The direction arrow repeats the axis label, which already names the unit.
-    y: { grid: true, label: options.y, labelArrow: false, tickFormat: primary.format, zero: true },
+    y: {
+      ...(top > 0 ? { domain: [0, top] } : {}),
+      grid: true,
+      label: options.y,
+      labelArrow: false,
+      ticks,
+      tickFormat: primary.format,
+      zero: true,
+    },
     // A second series needs its name on screen; the axis cannot carry two.
     color: {
       domain: options.series.map((series) => series.label),
@@ -246,7 +281,9 @@ export default function UsageCharts(props: {
           <PlotHost
             label="Total tokens per day"
             description={description("Total tokens")}
-            draw={(width) => drawDailyTrend(data(), width, { area: true, series: [tokens], y: "Tokens" })}
+            draw={(width) =>
+              drawDailyTrend(data(), width, { area: true, minTickStep: 1, series: [tokens], y: "Tokens" })
+            }
           />
         </section>
         <section class={styles.figure}>
@@ -264,7 +301,9 @@ export default function UsageCharts(props: {
             description={description(
               "Cost in US dollars; readouts distinguish reports, estimates, and lower bounds, and unknown costs are gaps",
             )}
-            draw={(width) => drawDailyTrend(data(), width, { area: false, series: [cost], y: "USD" })}
+            draw={(width) =>
+              drawDailyTrend(data(), width, { area: false, minTickStep: 0.01, series: [cost], y: "USD" })
+            }
           />
         </section>
         <section class={styles.figure}>
@@ -278,7 +317,7 @@ export default function UsageCharts(props: {
             label="Turns and compactions per day"
             description={description("Turns, with compactions drawn beside them")}
             // One scale carries both counts, so it names the unit, not a series.
-            draw={(width) => drawDailyTrend(data(), width, { area: false, series: turns, y: "Count" })}
+            draw={(width) => drawDailyTrend(data(), width, { area: false, minTickStep: 1, series: turns, y: "Count" })}
           />
         </section>
         <section class={styles.figure}>
@@ -291,7 +330,9 @@ export default function UsageCharts(props: {
           <PlotHost
             label="Subagent spawns per day"
             description={description("Subagent spawns")}
-            draw={(width) => drawDailyTrend(data(), width, { area: false, series: [spawns], y: "Subagents" })}
+            draw={(width) =>
+              drawDailyTrend(data(), width, { area: false, minTickStep: 1, series: [spawns], y: "Subagents" })
+            }
           />
         </section>
       </div>

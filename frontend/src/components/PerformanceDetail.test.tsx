@@ -222,9 +222,11 @@ describe("PerformanceContent", () => {
     hover(txChart, 140);
     expect(rxChart).toHaveTextContent("RX 2.0 KiB/s");
     expect(txChart).toHaveTextContent("TX 1.0 KiB/s");
-    // The samples sit in their own block, outside the resource charts.
+    // The samples sit behind a collapsed disclosure, outside the chart grid.
     expect(within(resources).queryByTestId("exact-samples")).toBeNull();
+    const user = userEvent.setup();
     const samples = await findByTestId("exact-samples");
+    await user.click(within(samples).getByText("Resource samples (3)"));
     const scroller = within(samples).getByRole("region", {
       name: "Exact resource samples",
     });
@@ -237,6 +239,7 @@ describe("PerformanceContent", () => {
     expect(table).not.toHaveTextContent("RX/s");
     expect(table).not.toHaveTextContent("Configured CPU ceiling");
     expect(table).not.toHaveTextContent("Runtime CPUs");
+    expect(table).toHaveTextContent("3.0 KiB");
     expect(table).toHaveTextContent("1.0 MiB");
   });
 
@@ -303,17 +306,20 @@ describe("PerformanceContent", () => {
         diskUsed: 1_537,
       },
     ];
+    const user = userEvent.setup();
     const { findByTestId } = render(() => (
       <PerformanceContent tools={[]} stats={irregularStats} turns={[]} usage={usage} />
     ));
-    const table = within(await findByTestId("exact-samples")).getByRole("table");
-    // Local time, one decimal per percentage, and whole bytes per rate.
+    const samples = await findByTestId("exact-samples");
+    await user.click(within(samples).getByText("Resource samples (2)"));
+    const table = within(samples).getByRole("table");
+    // Local time, one decimal per CPU percentage, and byte units for memory and disk.
     expect(table).toHaveTextContent(new Date(3_234).toLocaleString());
     expect(table).not.toHaveTextContent("1970-01-01T");
     expect(table).toHaveTextContent("87.7%");
-    expect(table).toHaveTextContent("76.5%");
+    expect(table).toHaveTextContent("2.0 KiB");
     expect(table).toHaveTextContent("12.3%");
-    expect(table).toHaveTextContent("23.5%");
+    expect(table).toHaveTextContent("1.0 KiB");
     expect(table).toHaveTextContent("1.5 KiB");
   });
 

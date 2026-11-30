@@ -199,4 +199,15 @@ describe("UsageCharts", () => {
       expect(readoutText(charts)).not.toContain("(in progress)");
     }
   });
+
+  it("avoids duplicate y-axis tick labels at small count and cost values", async () => {
+    const single = { ...day(utcDay(-1), 500, 0.01), turns: 1, subagentSpawns: 1 };
+    const { findByLabelText } = renderCharts(usageDailySeries([single], "all", null));
+    const yLabels = (svg: Element) =>
+      Array.from(svg.querySelectorAll('[aria-label="y-axis tick label"] text'), (node) => node.textContent ?? "");
+
+    expect(yLabels(await findByLabelText("Cost per day in US dollars"))).toEqual(["$0", "$0.01"]);
+    expect(yLabels(await findByLabelText("Turns and compactions per day"))).toEqual(["0", "1"]);
+    expect(yLabels(await findByLabelText("Subagent spawns per day"))).toEqual(["0", "1"]);
+  });
 });

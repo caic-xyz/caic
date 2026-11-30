@@ -99,13 +99,6 @@
   color: var(--color-text-secondary);
 }
 
-.note {
-  margin-top: 0.15rem;
-  font-size: 0.68rem;
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
-}
-
 .cpuHeading,
 .throttleLegend {
   display: flex;
@@ -146,11 +139,6 @@
 
 .machine .networkSeriesHeader,
 .machine .networkSeriesHeader strong {
-  font-size: 0.75rem;
-}
-
-.machine .note {
-  margin-top: 0.25rem;
   font-size: 0.75rem;
 }
 

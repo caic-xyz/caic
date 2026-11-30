@@ -9,7 +9,7 @@ import { basePlot, crosshairMarks, labelMargin, tickMargin } from "../chartPlot"
 import { formatBytes, formatTokens } from "../formatting";
 import { deriveNetworkRates, type ToolTimingSummary } from "../taskStats";
 import type { HistoryTurn } from "@sdk/types.gen";
-import ChartDataTable, { DataTable } from "./ChartDataTable";
+import ChartDataTable from "./ChartDataTable";
 import PlotHost from "./PlotHost";
 import TurnTools from "./TurnTools";
 import styles from "./StatsCharts.module.css";
@@ -346,6 +346,9 @@ export function ResourceCharts(props: {
           <span>
             {latest()?.cpuPerc.toFixed(1)}% · {(Number(latest()?.cpuPerc ?? 0) / 100).toFixed(2)}
             <Show when={cpuCount() !== null}> / {cpuCount()}</Show> CPUs
+            <Show when={props.scope === "machine" && cpuCount()}>
+              {(capacity) => ` · ${((latest()?.cpuPerc ?? 0) / capacity()).toFixed(1)}% of capacity`}
+            </Show>
           </span>
         </div>
         <PlotHost
@@ -362,11 +365,6 @@ export function ResourceCharts(props: {
             })
           }
         />
-        <Show when={props.scope === "machine" && cpuCount()}>
-          {(capacity) => (
-            <div class={styles.note}>{((latest()?.cpuPerc ?? 0) / capacity()).toFixed(1)}% of capacity</div>
-          )}
-        </Show>
       </div>
       <div class={styles.resourceRow}>
         <div class={styles.resourceHeader}>
@@ -499,8 +497,8 @@ function windowAnchored(data: readonly ResourceDatum[], scope: "machine" | "task
   return [{ ts: last.ts - machineWindowMs, value: null }, ...data];
 }
 
-// ResourceSamples lists every task sample behind the resource charts, omitting
-// throughput columns to fit the pane. The charts show the rates.
+// ResourceSamples lists every task sample behind a collapsed disclosure,
+// matching Turn tokens and TurnResources.
 export function ResourceSamples(props: { stats: readonly ResourceSample[] }) {
   const rows = () =>
     [...props.stats]
@@ -508,19 +506,20 @@ export function ResourceSamples(props: { stats: readonly ResourceSample[] }) {
       .map((sample) => [
         formatExactSampleTime(sample.ts),
         formatPercent(sample.cpuPerc),
-        formatPercent(sample.memPerc),
+        formatBytes(sample.memUsed),
         sample.diskUsed < 0 ? "—" : formatBytes(sample.diskUsed),
       ]);
 
   return (
-    <section class={styles.samples} data-testid="exact-samples">
-      <DataTable
+    <div class={styles.samples} data-testid="exact-samples">
+      <ChartDataTable
+        caption="Resource samples"
         columns={["Time", "CPU", "Memory", "Disk"]}
         fit={true}
         regionLabel="Exact resource samples"
         rows={rows()}
       />
-    </section>
+    </div>
   );
 }
 

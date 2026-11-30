@@ -5,6 +5,7 @@
 - Task cards show how many submodules changed. The changes view compares a detached submodule with the commit pinned by its parent, clearing already-pushed changes when the parent advances.
 - Under sustained host memory pressure, caic reduces eligible tasks' CPU quotas. Task badges and the performance history show when throttling took effect.
 - Purging a task cleans up its host branch when the observed tip is clean, merged, unchanged, and unused by host worktrees.
+- Monitoring System and task Performance charts now share consistent card styling, left-anchored byte Y axes for Memory and Disk, left-aligned Network TX/s, and collapsed exact-sample disclosures on task Performance. The System tab drops the per-CPU meter grid and bottom sample table, and daily Usage charts no longer repeat Y-axis tick labels at small values.
 
 ## Upgrading
 
