@@ -26,13 +26,15 @@ export default function ServerHealthIndicator(props: { health: ServerHealth | nu
   const description = () => {
     const h = props.health;
     if (!h) return `Waiting for the first system sample${!props.connected ? "\nUpdates unavailable" : ""}`;
-    const percent = (p: number | null) => (p === null ? "capacity unknown" : `${p.toFixed(1)}%`);
+    const percent = (p: number | null) => (p === null ? "—" : `${p.toFixed(1)}%`);
     const cpu = percent(hostCPUPercent(h));
     const memory = percent(hostMemoryPercent(h));
     const status = [h.error ? `Sampling error: ${h.error}` : "", !props.connected ? "Updates unavailable" : ""]
       .filter(Boolean)
       .join("\n");
-    return `CPU: ${h.cpuPerc.toFixed(1)}% · ${(h.cpuPerc / 100).toFixed(2)} / ${h.cpuCount} CPUs (${cpu})\nRAM: ${formatBytes(h.memUsed)} / ${formatBytes(h.memTotal)} (${memory})${status ? `\n${status}` : ""}`;
+    const cpus = h.cpuCount > 0 ? h.cpuCount : "—";
+    const memTotal = h.memTotal > 0 ? formatBytes(h.memTotal) : "—";
+    return `CPU: ${h.cpuPerc.toFixed(1)}% · ${(h.cpuPerc / 100).toFixed(2)} / ${cpus} CPUs (${cpu})\nRAM: ${formatBytes(h.memUsed)} / ${memTotal} (${memory})${status ? `\n${status}` : ""}`;
   };
   const label = () => `CPU ${cpuLevel()}, memory ${memoryLevel()} — open System`;
   return (

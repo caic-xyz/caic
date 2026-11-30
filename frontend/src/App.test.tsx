@@ -2571,7 +2571,7 @@ describe("App repo chips: No repository", () => {
     const region = await screen.findByRole("region", { name: "Tool durations" });
     expect(within(region).getByRole("columnheader", { name: "Median" })).toBeInTheDocument();
     // The mean of Read is 10s; two calls inside 5s put the median at the bound.
-    expect(within(region).getByRole("row", { name: /Read/ })).toHaveTextContent("5.0 s");
+    expect(within(region).getByRole("row", { name: /Read/ })).toHaveTextContent("0:05");
     // A call recorded before the rollup kept a distribution has no median.
     expect(within(region).getByRole("row", { name: /Bash/ })).toHaveTextContent("—");
   });

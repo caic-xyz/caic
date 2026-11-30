@@ -98,7 +98,7 @@ export default function MetricsPage() {
           </ActionButton>
         </div>
       </SectionControls>
-      <div class={styles.metricsPanel}>
+      <div class={`surface-card ${styles.metricsPanel}`}>
         <Show when={meta()}>
           <p class={styles.metricsMeta}>{meta()}</p>
         </Show>

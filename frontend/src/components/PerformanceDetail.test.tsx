@@ -222,25 +222,6 @@ describe("PerformanceContent", () => {
     hover(txChart, 140);
     expect(rxChart).toHaveTextContent("RX 2.0 KiB/s");
     expect(txChart).toHaveTextContent("TX 1.0 KiB/s");
-    // The samples sit behind a collapsed disclosure, outside the chart grid.
-    expect(within(resources).queryByTestId("exact-samples")).toBeNull();
-    const user = userEvent.setup();
-    const samples = await findByTestId("exact-samples");
-    await user.click(within(samples).getByText("Resource samples (3)"));
-    const scroller = within(samples).getByRole("region", {
-      name: "Exact resource samples",
-    });
-    expect(scroller).toHaveAttribute("tabindex", "0");
-    scroller.focus();
-    expect(scroller).toHaveFocus();
-    const table = within(samples).getByRole("table");
-    // The task pane shows measured values and charts the throughput rates.
-    expect(table).toHaveTextContent("CPU");
-    expect(table).not.toHaveTextContent("RX/s");
-    expect(table).not.toHaveTextContent("Configured CPU ceiling");
-    expect(table).not.toHaveTextContent("Runtime CPUs");
-    expect(table).toHaveTextContent("3.0 KiB");
-    expect(table).toHaveTextContent("1.0 MiB");
   });
 
   it("shows CPU equivalents without inventing unknown capacity", async () => {
@@ -284,43 +265,6 @@ describe("PerformanceContent", () => {
     expect(diskChart).not.toHaveTextContent("MB");
     hover(diskChart, 140);
     expect(diskChart).toHaveTextContent("1.0 MiB");
-  });
-
-  it("rounds the exact sample table to readable precision", async () => {
-    const irregularStats: [EventStats, EventStats] = [
-      {
-        ...stats[0],
-        ts: 1_234,
-        cpuPerc: 12.34567,
-        memPerc: 23.45678,
-        netRx: 100,
-        netTx: 200,
-      },
-      {
-        ...stats[1],
-        ts: 3_234,
-        cpuPerc: 87.65432,
-        memPerc: 76.54321,
-        netRx: 1_601,
-        netTx: 201,
-        diskUsed: 1_537,
-      },
-    ];
-    const user = userEvent.setup();
-    const { findByTestId } = render(() => (
-      <PerformanceContent tools={[]} stats={irregularStats} turns={[]} usage={usage} />
-    ));
-    const samples = await findByTestId("exact-samples");
-    await user.click(within(samples).getByText("Resource samples (2)"));
-    const table = within(samples).getByRole("table");
-    // Local time, one decimal per CPU percentage, and byte units for memory and disk.
-    expect(table).toHaveTextContent(new Date(3_234).toLocaleString());
-    expect(table).not.toHaveTextContent("1970-01-01T");
-    expect(table).toHaveTextContent("87.7%");
-    expect(table).toHaveTextContent("2.0 KiB");
-    expect(table).toHaveTextContent("12.3%");
-    expect(table).toHaveTextContent("1.0 KiB");
-    expect(table).toHaveTextContent("1.5 KiB");
   });
 
   it("does not infer network throughput from one sample", async () => {

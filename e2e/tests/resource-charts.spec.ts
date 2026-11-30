@@ -69,7 +69,7 @@ test("task status updates show and clear throttling while resource samples stay 
 
     await levels.click();
     await expect(page).toHaveURL(new RegExp(`/task/@${id}/perf$`));
-    await expect(page.getByTestId("exact-samples").locator("summary")).toHaveText("Resource samples (1)");
+    await expect(page.getByLabel("CPU utilization over time")).toBeVisible();
     setThrottled(true);
     const perf = page
       .getByRole("link", { name: /Task performance.*CPU throttled/ })
@@ -77,7 +77,7 @@ test("task status updates show and clear throttling while resource samples stay 
     await expect(perf.getByTestId("cpu-throttle-badge")).toBeVisible();
     setThrottled(null);
     await expect(perf).toHaveCount(0);
-    await expect(page.getByTestId("exact-samples").locator("summary")).toHaveText("Resource samples (1)");
+    await expect(page.getByLabel("CPU utilization over time")).toBeVisible();
   } finally {
     for (const client of clients) client.end();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -105,7 +105,7 @@ test("task-card resources open performance from either icon and the keyboard", a
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await link.focus();
     await expect(link).toBeFocused();
-    await expect(link).toHaveAccessibleDescription(/CPU: [\d.]+ \/ [\d.]+ CPUs.*RAM: /);
+    await expect(link).toHaveAccessibleDescription(/CPU: [\d.]+% · [\d.]+ \/ [\d.]+ CPUs.*RAM: /);
     await page.screenshot({ path: `test-results/task-card-resources-${width}.png` });
     expect(histories).toEqual([]);
     await card.getByTestId(width === 1280 ? "task-cpu-level" : "task-memory-level").click();
@@ -211,10 +211,7 @@ for (const history of ["clustered", "live"] as const) {
       await expect(page).toHaveURL(new RegExp(`/task/@${id}/perf$`));
 
       const resources = page.getByTestId("resource-charts");
-      const sampleTable = page.getByTestId("exact-samples");
       await expect(resources).toBeVisible();
-      await sampleTable.locator("summary").click();
-      await expect(sampleTable.getByRole("table").locator("tbody tr")).toHaveCount(samples.length);
       const cpu = page.getByLabel("CPU utilization over time");
       await expect(cpu).toBeVisible();
       if (history === "clustered") {
@@ -249,10 +246,6 @@ for (const history of ["clustered", "live"] as const) {
         expect(clients.size).toBe(1);
         for (const client of clients) client.write(`event: stats\ndata: ${JSON.stringify(sample)}\n\n`);
         await expect(resources).toContainText("177.0%");
-        await expect(sampleTable.getByRole("table").locator("tbody tr")).toHaveCount(3);
-        await expect(sampleTable.getByRole("table").locator("tbody tr").first().locator("td").nth(1)).toHaveText(
-          "177.0%",
-        );
         await expect(cpu.locator('[aria-label="dot"] circle')).toHaveCount(3);
 
         // The first period starts and ends between measurements. The second
@@ -293,7 +286,8 @@ for (const history of ["clustered", "live"] as const) {
         ]);
       }
 
-      // Read the crosshair and its table from the same browser snapshot.
+      const expectedLeft = 118;
+      const expectedRight = history === "live" ? 177 : 120;
       async function readAt(edge: "left" | "right"): Promise<string> {
         // A visible chart can still have its midpoint below the viewport.
         await cpu.scrollIntoViewIfNeeded();
@@ -325,30 +319,17 @@ for (const history of ["clustered", "live"] as const) {
         await page.mouse.move(aim.x, aim.y);
         const snapshot = await cpu.evaluate((svg) => {
           const text = svg.querySelector('[aria-label="text"] text');
-          const rows = Array.from(document.querySelectorAll('[data-testid="exact-samples"] table tbody tr'));
-          const samples = rows.map((row) => {
-            const cells = row.querySelectorAll("td");
-            return { ts: Date.parse(cells[0]?.textContent ?? ""), cpu: Number.parseFloat(cells[1]?.textContent ?? "") };
-          });
           return {
-            samples,
             value: text?.textContent ?? null,
             transform: text?.getAttribute("transform") ?? "",
             width: text instanceof SVGElement ? (text as SVGElement & { getBBox(): DOMRect }).getBBox().width : 0,
           };
         });
         if (snapshot.value === null) return `missing ${edge} edge readout at ${position}`;
-        if (snapshot.samples.length < 2) return `missing samples at ${position}`;
-        const timestamps = snapshot.samples.map((sample) => sample.ts);
-        const targetTs = edge === "left" ? Math.min(...timestamps) : Math.max(...timestamps);
-        const oppositeTs = edge === "left" ? Math.max(...timestamps) : Math.min(...timestamps);
-        const expected = snapshot.samples.filter((sample) => sample.ts === targetTs).map((sample) => sample.cpu);
-        const opposite = snapshot.samples.filter((sample) => sample.ts === oppositeTs).map((sample) => sample.cpu);
-        if (expected.some((value) => opposite.includes(value)))
-          return `waiting for distinct edge samples at ${position}`;
+        const expected = edge === "left" ? expectedLeft : expectedRight;
         const actual = Number.parseFloat(snapshot.value);
-        if (!expected.includes(actual)) {
-          return `wrong ${edge} edge readout ${JSON.stringify(snapshot.value)}, expected ${expected.join(" or ")} at ${position}`;
+        if (actual !== expected) {
+          return `wrong ${edge} edge readout ${JSON.stringify(snapshot.value)}, expected ${expected} at ${position}`;
         }
         if (edge === "right") {
           // The readout is centered on the focused sample, so half of the text

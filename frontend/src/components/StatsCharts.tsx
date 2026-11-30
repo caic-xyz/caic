@@ -71,10 +71,6 @@ function formatThroughput(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`;
 }
 
-function formatPercent(value: number): string {
-  return `${value.toFixed(1)}%`;
-}
-
 function byteScaleMax(data: readonly ResourceDatum[]): number {
   const max = Math.max(0, ...data.flatMap((sample) => (sample.value === null ? [] : [sample.value])));
   if (max === 0) return 1;
@@ -330,12 +326,13 @@ export function ResourceCharts(props: {
       networkRates().map((sample) => ({ ts: sample.ts, value: sample.txBytesPerSecond })),
       props.scope,
     );
+  const cardClass = () => (props.scope === "machine" ? `surface-card ${styles.resourceRow}` : styles.resourceRow);
   return (
     <div
       class={props.scope === "machine" ? `${styles.resourceGrid} ${styles.machine}` : styles.resourceGrid}
       data-testid="resource-charts"
     >
-      <div class={styles.resourceRow}>
+      <div class={cardClass()}>
         <div class={styles.resourceHeader}>
           <div class={styles.cpuHeading}>
             <strong>CPU</strong>
@@ -366,7 +363,7 @@ export function ResourceCharts(props: {
           }
         />
       </div>
-      <div class={styles.resourceRow}>
+      <div class={cardClass()}>
         <div class={styles.resourceHeader}>
           <strong>Memory</strong>
           <span>
@@ -387,7 +384,7 @@ export function ResourceCharts(props: {
           }
         />
       </div>
-      <div class={styles.resourceRow}>
+      <div class={`${cardClass()} ${styles.fullRow}`}>
         <div class={styles.resourceHeader} title="Cumulative network totals">
           <strong>Network</strong>
           <span>
@@ -449,7 +446,7 @@ export function ResourceCharts(props: {
           </div>
         </Show>
       </div>
-      <div class={styles.resourceRow}>
+      <div class={`${cardClass()} ${styles.fullRow}`}>
         <div class={styles.resourceHeader}>
           <strong>Disk</strong>
           <span>
@@ -495,32 +492,6 @@ function windowAnchored(data: readonly ResourceDatum[], scope: "machine" | "task
   const last = data.at(-1);
   if (scope !== "machine" || !first || !last || last.ts - first.ts >= machineWindowMs) return data;
   return [{ ts: last.ts - machineWindowMs, value: null }, ...data];
-}
-
-// ResourceSamples lists every task sample behind a collapsed disclosure,
-// matching Turn tokens and TurnResources.
-export function ResourceSamples(props: { stats: readonly ResourceSample[] }) {
-  const rows = () =>
-    [...props.stats]
-      .reverse()
-      .map((sample) => [
-        formatExactSampleTime(sample.ts),
-        formatPercent(sample.cpuPerc),
-        formatBytes(sample.memUsed),
-        sample.diskUsed < 0 ? "—" : formatBytes(sample.diskUsed),
-      ]);
-
-  return (
-    <div class={styles.samples} data-testid="exact-samples">
-      <ChartDataTable
-        caption="Resource samples"
-        columns={["Time", "CPU", "Memory", "Disk"]}
-        fit={true}
-        regionLabel="Exact resource samples"
-        rows={rows()}
-      />
-    </div>
-  );
 }
 
 export default function StatsCharts(props: {

@@ -271,7 +271,7 @@ export default function UsageCharts(props: {
   return (
     <div data-testid="usage-charts">
       <div class={styles.grid}>
-        <section class={styles.figure}>
+        <section class={`surface-card ${styles.figure}`}>
           <header class={styles.header}>
             <h2>Tokens per day</h2>
             <strong aria-label={`Total ${formatTokens(props.totals.tokens)}`} title="Total over the selected range">
@@ -286,7 +286,7 @@ export default function UsageCharts(props: {
             }
           />
         </section>
-        <section class={styles.figure}>
+        <section class={`surface-card ${styles.figure}`}>
           <header class={styles.header}>
             <h2>Cost per day</h2>
             <strong
@@ -306,7 +306,7 @@ export default function UsageCharts(props: {
             }
           />
         </section>
-        <section class={styles.figure}>
+        <section class={`surface-card ${styles.figure}`}>
           <header class={styles.header}>
             <h2>Turns per day</h2>
             <strong aria-label={`Total ${count(props.totals.turns)}`} title="Total over the selected range">
@@ -320,7 +320,7 @@ export default function UsageCharts(props: {
             draw={(width) => drawDailyTrend(data(), width, { area: false, minTickStep: 1, series: turns, y: "Count" })}
           />
         </section>
-        <section class={styles.figure}>
+        <section class={`surface-card ${styles.figure}`}>
           <header class={styles.header}>
             <h2>Subagents per day</h2>
             <strong aria-label={`Total ${count(props.totals.subagentSpawns)}`} title="Total over the selected range">

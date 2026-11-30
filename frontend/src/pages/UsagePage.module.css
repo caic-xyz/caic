@@ -76,14 +76,6 @@
   margin: 1rem 0;
 }
 
-.metrics div,
-.panel {
-  padding: 0.75rem;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-lg);
-}
-
 .metrics span {
   display: block;
   font-size: 0.72rem;
@@ -169,6 +161,23 @@
 
 .incomplete {
   color: var(--color-text-muted);
+}
+
+.toolName {
+  position: relative;
+}
+
+/* Scales each tool's total duration bar to the longest tool in the table, matching TurnTools. */
+.toolBar {
+  --share: 0;
+
+  position: absolute;
+  bottom: 0.1rem;
+  left: 0.4rem;
+  width: calc(var(--share) * (100% - 0.8rem));
+  min-width: 1px;
+  height: 3px;
+  background: var(--color-primary);
 }
 
 .visuallyHidden {

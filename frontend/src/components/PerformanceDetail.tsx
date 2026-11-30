@@ -12,9 +12,7 @@ import type { HistoryTurn } from "@sdk/types.gen";
 import { isEditing } from "./KeyboardShortcuts";
 import styles from "./PerformanceDetail.module.css";
 
-const statsCharts = () => loadCode(import("./StatsCharts"));
-const StatsCharts = lazy(() => statsCharts().then((module) => ({ default: module.default })));
-const SampleTable = lazy(() => statsCharts().then((module) => ({ default: module.ResourceSamples })));
+const StatsCharts = lazy(() => loadCode(import("./StatsCharts")));
 const noStats: readonly EventStats[] = [];
 const noTools: readonly ToolTimingSummary[] = [];
 const noTurns: readonly HistoryTurn[] = [];
@@ -126,7 +124,7 @@ type PerformanceSectionProps = (
 export function PerformanceSection(props: PerformanceSectionProps) {
   return (
     <section
-      class={styles.section}
+      class={`surface-card ${styles.section}`}
       aria-label={props.title === undefined ? props.label : undefined}
       data-testid={props.testId}
     >
@@ -239,7 +237,6 @@ export default function PerformanceContent(props: PerformanceContentProps) {
               turns={noTurns}
               tools={noTools}
             />
-            <SampleTable stats={props.stats} />
           </Suspense>
         </Show>
       </PerformanceSection>

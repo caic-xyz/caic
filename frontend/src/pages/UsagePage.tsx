@@ -15,6 +15,7 @@ import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
 import { formatCostShort, formatTokens } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
+import { formatTotalDuration } from "../timing";
 import {
   formatUsageCost,
   summarizeUsageDays,
@@ -29,13 +30,6 @@ import {
 import styles from "./UsagePage.module.css";
 
 const UsageCharts = lazy(() => loadCode(import("../components/UsageCharts")));
-
-function formatUsageDuration(ms: number): string {
-  if (ms < 1000) return `${ms.toFixed(1)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)} min`;
-  return `${(ms / 3_600_000).toFixed(1)} h`;
-}
 
 export default function UsagePage() {
   const [dashboard, setDashboard] = createSignal<UsageDashboardResp | null>(null);
@@ -126,23 +120,23 @@ export default function UsagePage() {
             </p>
           </Show>
           <section class={styles.metrics} aria-label="Usage summary">
-            <div>
+            <div class="surface-card">
               <span>Cache hit rate</span>
               <strong>{(cacheHitRate() * 100).toFixed(1)}%</strong>
             </div>
-            <div>
+            <div class="surface-card">
               <span>Compactions</span>
               <strong>{summary().compactions}</strong>
             </div>
-            <div>
+            <div class="surface-card">
               <span>API time</span>
-              <strong>{formatUsageDuration(summary().apiMs)}</strong>
+              <strong>{formatTotalDuration(summary().apiMs)}</strong>
             </div>
-            <div>
+            <div class="surface-card">
               <span>Turn wall time</span>
-              <strong>{formatUsageDuration(summary().wallMs)}</strong>
+              <strong>{formatTotalDuration(summary().wallMs)}</strong>
             </div>
-            <div>
+            <div class="surface-card">
               <span>Errored turns</span>
               <strong>{summary().erroredTurns}</strong>
             </div>
@@ -163,23 +157,23 @@ export default function UsagePage() {
           </Suspense>
 
           <div class={styles.lowerGrid}>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <h2>Models</h2>
               <Leaderboard entries={summary().models} showCost kind="model" onSelect={selectModel} />
             </section>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <h2>Harnesses</h2>
               <Leaderboard entries={summary().harnesses} showCost showCache kind="harness" onSelect={selectHarness} />
             </section>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <h2>Tools</h2>
               <ToolTable entries={summary().tools} />
             </section>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <h2>Repositories</h2>
               <CountList entries={summary().repos} empty="No repository activity." />
             </section>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <header class={styles.panelHeader}>
                 <h2>Skills</h2>
                 <strong
@@ -191,7 +185,7 @@ export default function UsagePage() {
               </header>
               <CountList entries={summary().skills} empty="No skill use." />
             </section>
-            <section class={styles.panel}>
+            <section class={`surface-card ${styles.panel}`}>
               <h2>Daily totals</h2>
               <DailyTotals points={points()} />
             </section>
@@ -305,6 +299,7 @@ function DailyTotals(props: { points: readonly UsageDailyPoint[] }) {
 }
 
 function ToolTable(props: { entries: ReturnType<typeof summarizeUsageDays>["tools"] }) {
+  const longest = () => Math.max(1, ...props.entries.map((entry) => entry.durationMs));
   return (
     <Show when={props.entries.length > 0} fallback={<p class={styles.noRows}>No tool calls in this range.</p>}>
       <Table class={styles.tableWrap} label="Tool durations">
@@ -321,13 +316,16 @@ function ToolTable(props: { entries: ReturnType<typeof summarizeUsageDays>["tool
           <For each={props.entries}>
             {(entry) => (
               <tr>
-                <th scope="row" title={entry.name}>
+                <th scope="row" class={styles.toolName} title={entry.name}>
                   {entry.name}
+                  <Show when={entry.timedCalls > 0}>
+                    <span class={styles.toolBar} style={{ "--share": entry.durationMs / longest() }} />
+                  </Show>
                 </th>
                 <td>{entry.calls}</td>
                 <td>{entry.timedCalls}</td>
-                <td>{entry.timedCalls ? formatUsageDuration(entry.durationMs) : "—"}</td>
-                <td>{entry.medianMs === null ? "—" : formatUsageDuration(entry.medianMs)}</td>
+                <td>{entry.timedCalls ? formatTotalDuration(entry.durationMs) : "—"}</td>
+                <td>{entry.medianMs === null ? "—" : formatTotalDuration(entry.medianMs)}</td>
               </tr>
             )}
           </For>

@@ -53,8 +53,8 @@ export default function TaskResourceIndicator(props: {
     const c = cpu();
     const m = memory();
     return [
-      `CPU: ${(s.cpuPerc / 100).toFixed(2)} / ${s.cpuCeiling ?? "??"} CPUs (${c === null ? "??" : `${c.toFixed(1)}%`})`,
-      `RAM: ${formatBytes(s.memUsed)} / ${s.memLimit > 0 ? formatBytes(s.memLimit) : "??"} (${m === null ? "??" : `${m.toFixed(1)}%`})`,
+      `CPU: ${s.cpuPerc.toFixed(1)}% · ${(s.cpuPerc / 100).toFixed(2)} / ${s.cpuCeiling ?? "—"} CPUs (${c === null ? "—" : `${c.toFixed(1)}%`})`,
+      `RAM: ${formatBytes(s.memUsed)} / ${s.memLimit > 0 ? formatBytes(s.memLimit) : "—"} (${m === null ? "—" : `${m.toFixed(1)}%`})`,
       ...(props.cpuThrottled ? [cpuThrottleDescription] : []),
       ...(s.cpuError ? ["CPU metadata: unavailable"] : []),
       ...(fresh() ? [] : ["Sample: stale"]),

@@ -15,6 +15,8 @@ declare const classes: {
   readonly "panelHeader": string;
   readonly "rowButton": string;
   readonly "tableWrap": string;
+  readonly "toolBar": string;
+  readonly "toolName": string;
   readonly "visuallyHidden": string;
 };
 export default classes;

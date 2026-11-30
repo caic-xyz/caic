@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "cpuHeading": string;
   readonly "figure": string;
+  readonly "fullRow": string;
   readonly "machine": string;
   readonly "networkCharts": string;
   readonly "networkRx": string;
@@ -12,7 +13,6 @@ declare const classes: {
   readonly "resourceHeader": string;
   readonly "resourceRow": string;
   readonly "resourceUnavailable": string;
-  readonly "samples": string;
   readonly "throttleLegend": string;
   readonly "title": string;
 };

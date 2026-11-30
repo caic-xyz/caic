@@ -73,12 +73,6 @@
   color: var(--color-plan);
 }
 
-/* The sample table sits in its own block, so it caps its width there instead of
-   widening whatever it is placed beside. */
-.samples {
-  min-width: 0;
-}
-
 .resourceUnavailable {
   display: flex;
   align-items: center;
@@ -121,11 +115,14 @@
   gap: 1rem;
 }
 
-.machine .resourceRow {
-  padding: 0.75rem;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-lg);
+.machine .fullRow {
+  grid-column: 1 / -1;
+}
+
+.machine .networkCharts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .machine .resourceHeader {
@@ -143,7 +140,8 @@
 }
 
 @container (width <= 620px) {
-  .resourceGrid {
+  .resourceGrid,
+  .machine .networkCharts {
     grid-template-columns: 1fr;
   }
 }

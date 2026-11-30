@@ -122,8 +122,8 @@ describe("TaskCard", () => {
     setSample({ ...initial, cpuCeiling: null, memLimit: 0 });
     expect(cpu).toHaveAttribute("class", unavailable);
     expect(memory).toHaveAttribute("class", unavailable);
-    expect(levels).toHaveAccessibleName(/CPU: .*\/ \?\? CPUs \(\?\?\)/);
-    expect(levels).toHaveAccessibleName(/RAM: .*\/ \?\? \(\?\?\)/);
+    expect(levels).toHaveAccessibleName(/CPU: .*\/ — CPUs \(—\)/);
+    expect(levels).toHaveAccessibleName(/RAM: .*\/ — \(—\)/);
     setSample({ ...initial, cpuError: "inspect failed" });
     expect(cpu).toHaveAttribute("class", unavailable);
     expect(memory).toHaveAttribute("class", high);
