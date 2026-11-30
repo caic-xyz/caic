@@ -487,6 +487,25 @@ func (b *blockingReviveBackend) Revive(ctx context.Context, id runtime.ID) error
 	}
 }
 
+type gatedReviveRepository struct {
+	runtimetest.FakeBackend
+
+	firstRead sync.Once
+	reading   chan struct{}
+	release   chan struct{}
+}
+
+func (b *gatedReviveRepository) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
+	b.firstRead.Do(func() {
+		close(b.reading)
+		select {
+		case <-b.release:
+		case <-ctx.Done():
+		}
+	})
+	return b.FakeBackend.CompactRepositoryStatus(ctx, id, repoIdx)
+}
+
 // reconnectInputBackend drives a real relay session for reconnect tests. It
 // inherits metadata from the embedded fake and overrides AttachRelay/NewWire.
 type reconnectInputBackend struct {
@@ -4425,6 +4444,88 @@ func TestManager(t *testing.T) {
 				t.Fatal("runtime was purged after revive")
 			}
 		})
+		t.Run("cancelled_purge_keeps_stopped_runtime", func(t *testing.T) {
+			t.Parallel()
+			fake := &runtimetest.FakeBackend{}
+			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+			id, err := fake.Launch(t.Context(), nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := fake.Stop(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, harness.Claude, "")
+			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			taskruntest.SetState(tk, task.StateStopped)
+			entry := m.NewEntry(tk, nil)
+			m.Insert(tk.ID, entry)
+			recordTestTaskLog(t, m, entry)
+
+			// A cancelled purge can acquire the operation lock after a later stop.
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			entry.Lifecycle.finishPurge(ctx, tk, false)
+			if got := fake.Status(id); got != runtimetest.StatusStopped {
+				t.Fatalf("runtime status = %s, want stopped", got)
+			}
+			if got := tk.GetState(); got != task.StateStopped {
+				t.Fatalf("task state = %s, want stopped", got)
+			}
+		})
+		for _, initialState := range []task.State{task.StateStopped, task.StateProvisioning} {
+			t.Run("purge_survives_session_restoration_from_"+string(initialState), func(t *testing.T) {
+				t.Parallel()
+				fake := &gatedReviveRepository{reading: make(chan struct{}), release: make(chan struct{}, 1)}
+				backend := &localProcessBackend{
+					FakeBackend: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
+					command:     []string{"python3", "-c", "import sys; sys.stdin.buffer.read(1)"},
+				}
+				m := newTestManager(t, Config{
+					ServerCtx: t.Context(),
+					Runtimes:  newTestRuntime(t, fake, nil),
+					Backends:  agent.Backends{harness.Claude: backend},
+				})
+				registerCheckout(t, m.Checkouts, "repo", &repo.Checkout{Dir: t.TempDir(), GitTimeout: 5 * time.Second})
+				t.Cleanup(func() {
+					close(fake.release)
+					if err := m.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, harness.Claude, "")
+				tk.Repos = []repo.Mount{{Name: "repo", Branch: "caic-0", ContainerPath: "/repo"}}
+				id := runtime.NewID("test-runtime", "ctr-1")
+				tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "accepted"}}), nil)
+				taskruntest.SetState(tk, initialState)
+				entry := m.NewEntry(tk, nil)
+				m.Insert(tk.ID, entry)
+				recordTestTaskLog(t, m, entry)
+
+				if initialState == task.StateProvisioning {
+					entry.Lifecycle.scheduleImportedRecovery()
+				} else if err := entry.Lifecycle.Revive(t.Context()); err != nil {
+					t.Fatalf("Revive: %v", err)
+				}
+				select {
+				case <-fake.reading:
+				case <-time.After(5 * time.Second):
+					t.Fatal("revival did not reach the repository refresh")
+				}
+				if err := entry.Lifecycle.Purge(t.Context(), 0); err != nil {
+					t.Fatalf("Purge: %v", err)
+				}
+				fake.release <- struct{}{}
+				entry.Lifecycle.wg.Wait()
+				if got := tk.GetState(); got != task.StatePurged {
+					t.Fatalf("task state = %s, want purged", got)
+				}
+				if got := fake.Status(id); got != runtimetest.StatusPurged {
+					t.Fatalf("runtime status = %s, want purged", got)
+				}
+			})
+		}
 		t.Run("error_negative_delay", func(t *testing.T) {
 			t.Parallel()
 			m := newTestManager(t, Config{ServerCtx: t.Context()})

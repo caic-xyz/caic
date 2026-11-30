@@ -2981,6 +2981,45 @@ else:
 		})
 	})
 
+	t.Run("RecordReviveIntent", func(t *testing.T) {
+		t.Parallel()
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			t.Run("unaccepted_initial_prompt", func(t *testing.T) {
+				t.Parallel()
+				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, t.TempDir())
+				prompt := agent.Prompt{Text: "recover this task", Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
+				tk := mustNewTask(t, ksid.NewID(), prompt, "test", "", "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				setState(tk, task.StateStopped)
+				if err := r.RecordReviveIntent(t.Context(), tk); !errors.Is(err, ErrInitialPromptNotAccepted) {
+					t.Fatalf("RecordReviveIntent error = %v, want unaccepted initial prompt", err)
+				}
+			})
+			t.Run("no_instance", func(t *testing.T) {
+				t.Parallel()
+				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, t.TempDir())
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, "test", "", "")
+				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "accepted"}}), nil)
+				setState(tk, task.StateStopped)
+				if err := r.RecordReviveIntent(t.Context(), tk); err == nil || err.Error() != "no instance to revive" {
+					t.Fatalf("RecordReviveIntent error = %v, want missing instance", err)
+				}
+			})
+			t.Run("wrong_state", func(t *testing.T) {
+				t.Parallel()
+				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, t.TempDir())
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, "test", "", "")
+				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "accepted"}}), nil)
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				setState(tk, task.StateRunning)
+				if err := r.RecordReviveIntent(t.Context(), tk); err == nil || err.Error() != "cannot revive in state running" {
+					t.Fatalf("RecordReviveIntent error = %v, want rejection of running task", err)
+				}
+			})
+		})
+	})
+
 	t.Run("ReviveTask", func(t *testing.T) {
 		t.Parallel()
 
@@ -3008,6 +3047,9 @@ else:
 				t.Fatal(err)
 			}
 			if err := previousLog.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
 				t.Fatal(err)
 			}
 			h, err := r.ReviveTask(t.Context(), tk)
@@ -3047,22 +3089,6 @@ else:
 				t.Errorf("Title = %q, want existing title", got)
 			}
 		})
-		t.Run("rejects_task_that_never_accepted_initial_prompt", func(t *testing.T) {
-			t.Parallel()
-			backend := &reviveCaptureBackend{FakeBackend: &agenttest.FakeBackend{}}
-			r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
-			prompt := agent.Prompt{Text: "recover this task", Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
-			tk := mustNewTask(t, ksid.NewID(), prompt, "test", "", "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			setState(tk, task.StateStopped)
-
-			if _, err := r.ReviveTask(t.Context(), tk); err == nil || !strings.Contains(err.Error(), "did not accept its initial prompt") {
-				t.Fatalf("ReviveTask error = %v, want incomplete-startup error", err)
-			}
-			if len(backend.starts) != 0 {
-				t.Fatalf("backend starts = %d, want 0", len(backend.starts))
-			}
-		})
 		t.Run("does_not_duplicate_an_accepted_initial_prompt", func(t *testing.T) {
 			t.Parallel()
 			backend := &reviveCaptureBackend{FakeBackend: &agenttest.FakeBackend{}}
@@ -3081,6 +3107,9 @@ else:
 				t.Fatal(err)
 			}
 			if err := previousLog.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
 				t.Fatal(err)
 			}
 			_, err = r.ReviveTask(t.Context(), tk)
@@ -3107,35 +3136,6 @@ else:
 			if got := len(tk.Messages()); got != 1 {
 				t.Errorf("len(Messages()) = %d, want 1", got)
 			}
-		})
-		t.Run("error", func(t *testing.T) {
-			t.Parallel()
-			t.Run("no_runtime", func(t *testing.T) {
-				t.Parallel()
-				r := newTestAgentRuntimeWithRuntime(t, nil, nil, "")
-				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-				if _, err := r.ReviveTask(t.Context(), tk); err == nil {
-					t.Fatal("want error")
-				}
-			})
-			t.Run("no_instance", func(t *testing.T) {
-				t.Parallel()
-				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, "")
-				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-				if _, err := r.ReviveTask(t.Context(), tk); err == nil {
-					t.Fatal("want error")
-				}
-			})
-			t.Run("wrong_state", func(t *testing.T) {
-				t.Parallel()
-				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, "")
-				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-				setState(tk, task.StateRunning)
-				if _, err := r.ReviveTask(t.Context(), tk); err == nil {
-					t.Fatal("want error")
-				}
-			})
 		})
 		t.Run("failure_stops_runtime_and_preserves_revivable_log", func(t *testing.T) {
 			t.Parallel()
@@ -3182,6 +3182,9 @@ else:
 					if err := log.Close(); err != nil {
 						t.Fatal(err)
 					}
+					if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
+						t.Fatal(err)
+					}
 					if _, err := r.ReviveTask(t.Context(), tk); err == nil {
 						t.Fatal("ReviveTask succeeded, want failure")
 					}
@@ -3226,6 +3229,9 @@ else:
 			if err := log.Close(); err != nil {
 				t.Fatal(err)
 			}
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := r.ReviveTask(t.Context(), tk); err == nil || !strings.Contains(err.Error(), "agent session exited") {
 				t.Fatalf("resume error=%v", err)
 			}
@@ -3247,6 +3253,9 @@ else:
 				t.Fatal(err)
 			}
 			if err := previousLog.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
 				t.Fatal(err)
 			}
 			h, err := r.ReviveTask(t.Context(), tk)
@@ -3288,6 +3297,9 @@ else:
 				t.Fatalf("fixture state = %s, want asking", got)
 			}
 			setState(tk, task.StateStopped)
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
+				t.Fatal(err)
+			}
 			if _, err := r.ReviveTask(t.Context(), tk); err != nil {
 				t.Fatal(err)
 			}

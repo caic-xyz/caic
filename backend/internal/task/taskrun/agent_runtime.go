@@ -515,23 +515,27 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 	return &res, recordErr
 }
 
-// ReviveTask restarts a stopped or crashed instance and resumes the agent session.
-// The instance's filesystem is preserved from the previous run.
-func (r *AgentRuntime) ReviveTask(ctx context.Context, t *Task) (*SessionHandle, error) {
+// RecordReviveIntent validates a stopped or crashed task and durably reserves it for revival.
+func (r *AgentRuntime) RecordReviveIntent(ctx context.Context, t *Task) error {
 	if (t.InitialPrompt.Text != "" || len(t.InitialPrompt.Images) > 0) && !t.HasAcceptedInputEvidence() {
-		return nil, ErrInitialPromptNotAccepted
+		return ErrInitialPromptNotAccepted
 	}
-	id := t.RuntimeInstanceID()
-	if id == "" {
-		return nil, errors.New("no instance to revive")
+	if t.RuntimeInstanceID() == "" {
+		return errors.New("no instance to revive")
 	}
 	_, accepted, err := r.RecordLifecycleIntent(ctx, t, task.StateProvisioning, task.StateProvisioning, task.StateStopped, task.StateCrashed)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !accepted {
-		return nil, fmt.Errorf("cannot revive in state %s", t.GetState())
+		return fmt.Errorf("cannot revive in state %s", t.GetState())
 	}
+	return nil
+}
+
+// ReviveTask uses the reservation from RecordReviveIntent to restore the runtime
+// and agent session with the previous run's filesystem.
+func (r *AgentRuntime) ReviveTask(ctx context.Context, t *Task) (*SessionHandle, error) {
 	run, err := r.beginRun(ctx, t, true, false)
 	if err != nil {
 		t.Transition(task.StateCrashed)

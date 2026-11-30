@@ -152,7 +152,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 				return
 			}
 		}
-		r.finishPurge(context.WithoutCancel(purgeCtx), t, purgeStoppedImmediately)
+		r.finishPurge(purgeCtx, t, purgeStoppedImmediately)
 	})
 	return nil
 }
@@ -846,7 +846,6 @@ func (r *Lifecycle) recoverImportedSession() error {
 		r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 		return err
 	}
-	r.cancelScheduledPurge()
 	r.entry.Reset()
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	r.watchSession(h)
@@ -861,14 +860,20 @@ func (r *Lifecycle) reviveLocked() {
 		defer r.operationMu.Unlock()
 		ctx, span := trace.NewTask(r.ctx, "task.revive:"+t.ID.String())
 		defer span.End()
-		h, err := r.agentRuntime.ReviveTask(ctx, t)
+		err := r.agentRuntime.RecordReviveIntent(ctx, t)
+		var h *taskrun.SessionHandle
+		if err == nil {
+			// Provisioning excludes purge requests. Cancel the old schedule
+			// before ReviveTask can publish a session that accepts a new purge.
+			r.cancelScheduledPurge()
+			h, err = r.agentRuntime.ReviveTask(ctx, t)
+		}
 		if err != nil {
 			r.manager.log.WarnContext(ctx, "revive failed", "task", t.ID, "err", err)
 			r.entry.Finish(&task.Result{State: t.GetState(), Err: internalErr(err, "revive task")})
 			r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 			return
 		}
-		r.cancelScheduledPurge()
 		r.entry.Reset()
 		r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 		r.watchSession(h)
@@ -1031,13 +1036,14 @@ func (r *Lifecycle) finishPurge(ctx context.Context, t *taskrun.Task, stoppedImm
 	r.operationMu.Lock()
 	defer r.operationMu.Unlock()
 	if !stoppedImmediately {
-		if !t.Transition(task.StatePurging) {
+		// Revival can cancel the purge while the worker waits for operationMu.
+		if ctx.Err() != nil || !t.Transition(task.StatePurging) {
 			r.manager.log.InfoContext(ctx, "scheduled purge cancelled", "task", t.ID, "state", t.GetState())
 			return
 		}
 		r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	}
-	r.cleanup(ctx)
+	r.cleanup(context.WithoutCancel(ctx))
 	r.manager.log.InfoContext(ctx, "purge completed", "task", t.ID, "final_state", t.GetState())
 }
 
