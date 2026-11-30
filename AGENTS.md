@@ -21,11 +21,13 @@ Corrections for released behavior can go straight to the site.
 
 Choose the version and run `go tool release preview vX.Y.Z` to review the upstream
 commit, public notes, expected downloads and queued guide edits. Start that commit
-with `go tool release start vX.Y.Z --commit <previewed-sha>`. The workflow waits for
-its `ci.yml` push run, builds the four platform archives and publishes them with the GitHub release
-and tag. To retry publication, rerun the failed job in the same Actions run.
-Merge the queued caic guide edits after publication, then clear the shipped entries
-from the pending notes and retain any entries added since the cut.
+with `go tool release start vX.Y.Z --commit <previewed-sha>`. The workflow builds
+the four platform archives from a child that clears the pending notes and tags
+that child. If the branch moves before the cleanup push, preview the new tip and
+start again. If publication fails after the push, rerun the failed job in the same
+Actions run to reuse the staged archives.
+After publication, recover the guide checklist with
+`git show 'vX.Y.Z^:RELEASE_NOTES.md'` and merge the queued caic guide edits.
 
 ## Project Overview
 

@@ -58,8 +58,9 @@ build: frontend-build
 # The Go lint lane typechecks the smoke-tagged tests without starting containers.
 verify: custom-gcl frontend-deps git-hooks
 	@./scripts/run-concurrently.sh \
-		contracts,workflows,go,js,ts,eslint,python,shell,misc \
+		contracts,release-notes,workflows,go,js,ts,eslint,python,shell,misc \
 		'cd ./backend/internal/server/api/v1 && go run ../../../cmd/gen-contracts -check' \
+		'go tool release check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
 		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \

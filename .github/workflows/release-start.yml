@@ -2,7 +2,7 @@
 # Use of this source code is governed under the Apache License, Version 2.0
 # that can be found in the LICENSE file.
 
-# Stage caic archives and publish them after the selected commit passes push CI.
+# Stage caic archives from the release commit and publish them after push CI.
 name: Release
 run-name: Release ${{ inputs.version }} at ${{ inputs.commit }}
 
@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       commit:
-        description: Full published commit SHA selected by release preview
+        description: Full default-branch tip SHA selected by release preview
         required: true
         type: string
 
@@ -36,6 +36,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      release_sha: ${{ steps.prepare.outputs.release_sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,17 +47,22 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Require successful push CI for the selected commit
+      - name: Require successful push CI and prepare the release commit
+        id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go tool release check-ci "$VERSION" --commit "$COMMIT" --require-ci ci.yml
+        run: |
+          release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --require-ci ci.yml)
+          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
       - name: Build the four release archives
+        env:
+          RELEASE_SHA: ${{ steps.prepare.outputs.release_sha }}
         run: |
           if [[ ! -x /usr/lib/llvm-18/bin/llvm-lipo ]]; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends llvm-18
           fi
-          PATH="/usr/lib/llvm-18/bin:$PATH" scripts/package_release.sh "$VERSION" "$COMMIT" "$RUNNER_TEMP/archives"
+          PATH="/usr/lib/llvm-18/bin:$PATH" scripts/package_release.sh "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
       - uses: actions/upload-artifact@v7
         with:
           name: archives
@@ -88,4 +95,7 @@ jobs:
       - name: Verify push CI, stage downloads and publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: go tool release publish-assets "$VERSION" --commit "$COMMIT" --require-ci ci.yml --assets "$RUNNER_TEMP/assets"
+          RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
+        run: >-
+          go tool release publish-assets "$VERSION" --commit "$COMMIT"
+          --release-commit "$RELEASE_SHA" --require-ci ci.yml --assets "$RUNNER_TEMP/assets"
