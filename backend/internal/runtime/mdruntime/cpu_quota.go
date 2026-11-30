@@ -113,7 +113,7 @@ func (c *cpuQuotaControl) set(ctx context.Context, id runtime.ID, enabled bool) 
 	quota := original
 	if enabled {
 		// Use whole CPU units to round-trip Podman's quota/period representation.
-		quota = max(1, math.Floor(original/2))
+		quota = min(2, max(1, math.Floor(original/2)))
 	}
 	c.mu.Unlock()
 

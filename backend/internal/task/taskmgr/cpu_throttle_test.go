@@ -51,6 +51,7 @@ func TestCPUThrottlePolicy(t *testing.T) {
 			TriggerDuration: 5 * time.Second, RecoveryDuration: 15 * time.Second,
 		},
 		requests: make(map[runtime.ID]cpuThrottleRequest),
+		last:     now,
 	}
 	p.poll(t.Context(), m, now, 0.80)
 	p.poll(t.Context(), m, now.Add(4*time.Second), 0.80)
@@ -113,5 +114,52 @@ func TestCPUThrottlePolicy(t *testing.T) {
 	p.restore(ctx, m)
 	if docker.Throttled(dockerID) {
 		t.Fatal("shutdown context prevented quota restoration")
+	}
+}
+
+func TestCPUThrottlePolicyMissingHostSamples(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		firstRatio float64
+	}{
+		{name: "unavailable at startup", firstRatio: -1},
+		{name: "unavailable after a healthy sample", firstRatio: 0.70},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			now := time.Unix(1, 0)
+			p := cpuThrottlePolicy{
+				prefs: CPUThrottlePreferences{
+					TriggerMemoryFraction: 0.80, RecoveryMemoryFraction: 0.75,
+					TriggerDuration: 5 * time.Second, RecoveryDuration: 15 * time.Second,
+				},
+				last: now,
+			}
+			p.observe(now, tc.firstRatio)
+			p.observe(now.Add(29*time.Second), -1)
+			if p.active {
+				t.Fatal("throttled before the host sample timeout")
+			}
+			p.observe(now.Add(30*time.Second), -1)
+			if !p.active {
+				t.Fatal("did not throttle after the host sample timeout")
+			}
+			p.observe(now.Add(60*time.Second), -1)
+			if !p.active {
+				t.Fatal("released throttling while host samples were still unavailable")
+			}
+			p.observe(now.Add(65*time.Second), 0.70)
+			p.observe(now.Add(70*time.Second), -1)
+			p.observe(now.Add(75*time.Second), 0.70)
+			p.observe(now.Add(80*time.Second), 0.70)
+			if !p.active {
+				t.Fatal("restored quotas before a full recovery window with valid samples")
+			}
+			p.observe(now.Add(90*time.Second), 0.70)
+			if p.active {
+				t.Fatal("still throttling after host readings recovered")
+			}
+		})
 	}
 }

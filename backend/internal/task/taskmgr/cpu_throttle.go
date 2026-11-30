@@ -35,7 +35,7 @@ type CPUThrottlePreferences struct {
 type cpuThrottlePolicy struct {
 	prefs    CPUThrottlePreferences
 	requests map[runtime.ID]cpuThrottleRequest
-	last     time.Time
+	last     time.Time // Watch start, then time of the last valid host memory sample.
 	since    time.Time
 	active   bool
 }
@@ -82,8 +82,12 @@ func (p *cpuThrottlePolicy) apply(ctx context.Context, m *Manager, id runtime.ID
 	if e := m.entryForRuntime(id); e != nil {
 		t := e.Task()
 		if t.SetCPUThrottled(id, confirmed) {
-			if confirmed && ratio >= 0 {
-				m.log.InfoContext(ctx, "task CPU throttled for host memory pressure", "container", id, "hostMemoryPercent", math.Round(1000*ratio)/10)
+			if confirmed {
+				if ratio < 0 {
+					m.log.InfoContext(ctx, "task CPU throttled with host memory readings unavailable", "container", id)
+				} else {
+					m.log.InfoContext(ctx, "task CPU throttled by host memory policy", "container", id, "hostMemoryPercent", math.Round(1000*ratio)/10)
+				}
 			}
 			m.NotifyTaskUpdate(t.ID)
 		}
@@ -109,7 +113,7 @@ func (p *cpuThrottlePolicy) observe(now time.Time, ratio float64) {
 		p.since = time.Time{}
 	}
 	if now.Sub(p.last) >= cpuThrottleHostTimeout {
-		p.active = false
+		p.active = true
 	}
 	if ratio < 0 {
 		p.since = time.Time{}
@@ -139,7 +143,7 @@ type cpuThrottleRequest struct {
 }
 
 func watchCPUThrottle(ctx context.Context, m *Manager, prefs CPUThrottlePreferences) {
-	p := cpuThrottlePolicy{prefs: prefs, requests: make(map[runtime.ID]cpuThrottleRequest)}
+	p := cpuThrottlePolicy{prefs: prefs, requests: make(map[runtime.ID]cpuThrottleRequest), last: time.Now()}
 	defer p.restore(ctx, m)
 	ticker := time.NewTicker(cpuThrottlePollInterval)
 	defer ticker.Stop()
