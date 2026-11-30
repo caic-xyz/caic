@@ -274,6 +274,7 @@ type forkLogRuntime struct {
 	*runtimetest.FakeBackend
 
 	forkErr       error
+	forkFQDN      string
 	metadata      runtime.Metadata
 	capturedRepos []runtime.ForkRepo // opts.Repos seen by Fork.
 }
@@ -288,7 +289,9 @@ func (r *forkLogRuntime) Fork(ctx context.Context, id runtime.ID, opts *runtime.
 		return "", runtime.ConnectionInfo{}, r.forkErr
 	}
 	// The real runtime creates DestPrimary verbatim; no repo echo is needed.
-	return r.FakeBackend.Fork(ctx, id, opts)
+	forkID, conn, err := r.FakeBackend.Fork(ctx, id, opts)
+	conn.TailscaleFQDN = r.forkFQDN
+	return forkID, conn, err
 }
 
 // destPrimary returns the captured destination primary branch for hostPath.
@@ -3516,9 +3519,11 @@ else:
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			backend := &testBackend{FakeBackend: &agenttest.FakeBackend{}}
-			r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
+			const forkFQDN = "fork.example.ts.net"
+			rt := &forkLogRuntime{FakeBackend: testContainer(), forkFQDN: forkFQDN}
+			r := newTestAgentRuntimeWithRuntime(t, rt, map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
 			source := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
-			source.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-src"), runtime.ConnectionTarget{SSHHost: "ctr-src"}, "", 0)
+			source.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-src"), runtime.ConnectionTarget{SSHHost: "ctr-src"}, "source.example.ts.net", 0)
 			fork := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "fork prompt"}, "test", "", "")
 
 			h, err := r.ForkTask(t.Context(), source, fork, &runtime.ForkOptions{}, "")
@@ -3530,6 +3535,9 @@ else:
 			}
 			if fork.RuntimeInstanceID() != runtime.NewID("test-runtime", "fake-fork") {
 				t.Errorf("fork instance = %q, want test-runtime:fake-fork", fork.RuntimeInstanceID())
+			}
+			if got := fork.Snapshot().TailscaleFQDN; got != forkFQDN {
+				t.Errorf("fork TailscaleFQDN = %q, want %q", got, forkFQDN)
 			}
 			if got := fork.GetState(); got != task.StateRunning {
 				t.Errorf("state = %v, want %v", got, task.StateRunning)

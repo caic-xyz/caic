@@ -46,6 +46,7 @@ type fakeMDContainer struct {
 	repo    []md.Repo
 	modules md.SubmoduleTree
 	diffIdx int
+	node    md.TailscaleNode
 
 	launchOpts  *md.StartOpts
 	launchErr   error
@@ -74,6 +75,8 @@ func (*fakeMDContainer) SSHCommand([]string, string) []string {
 	return nil
 }
 func (f *fakeMDContainer) Repos() []md.Repo { return f.repo }
+
+func (f *fakeMDContainer) TailscaleNode(context.Context) md.TailscaleNode { return f.node }
 
 func (f *fakeMDContainer) AgentMounts(paths ...md.AgentPaths) ([]md.Mount, error) {
 	f.agentPaths = append([]md.AgentPaths(nil), paths...)
@@ -1549,12 +1552,17 @@ func TestBackend(t *testing.T) {
 		})
 		for _, enabled := range []bool{false, true} {
 			want := ""
+			wantFQDN := ""
 			var wantTags []string
 			if enabled {
 				want = "tskey-api-k-s"
 				wantTags = []string{"tag:ci"}
+				wantFQDN = "fork.example.ts.net"
 			}
-			src := &fakeMDContainer{forkResult: &fakeMDContainer{name: "fork-1"}}
+			src := &fakeMDContainer{
+				node:       md.TailscaleNode{FQDN: "source.example.ts.net"},
+				forkResult: &fakeMDContainer{name: "fork-1", node: md.TailscaleNode{FQDN: wantFQDN}},
+			}
 			b := newTestBackend(t, &fakeMDClient{getResult: src})
 			b.Tailscale = newTestTailscale(t, "tskey-api-k-s", []string{"tag:ci"})
 			opts, err := b.mdStartOpts(&fakeMDContainer{}, &runtime.StartOptions{Harness: harness.Claude, Tailscale: enabled})
@@ -1564,8 +1572,12 @@ func TestBackend(t *testing.T) {
 			if opts.TailscaleAPIKey != want || !slices.Equal(opts.TailscaleTags, wantTags) {
 				t.Errorf("enabled=%v: StartOpts TailscaleAPIKey = %q, TailscaleTags = %q, want %q, %q", enabled, opts.TailscaleAPIKey, opts.TailscaleTags, want, wantTags)
 			}
-			if _, _, err := b.Fork(t.Context(), "docker:src", &runtime.ForkOptions{Harness: harness.Claude, Tailscale: enabled}); err != nil {
+			_, conn, err := b.Fork(t.Context(), "docker:src", &runtime.ForkOptions{Harness: harness.Claude, Tailscale: enabled})
+			if err != nil {
 				t.Fatal(err)
+			}
+			if conn.TailscaleFQDN != wantFQDN {
+				t.Errorf("enabled=%v: fork TailscaleFQDN = %q, want %q", enabled, conn.TailscaleFQDN, wantFQDN)
 			}
 			if src.forkOpts.TailscaleAPIKey != want || !slices.Equal(src.forkOpts.TailscaleTags, wantTags) {
 				t.Errorf("enabled=%v: ForkOpts TailscaleAPIKey = %q, TailscaleTags = %q, want %q, %q", enabled, src.forkOpts.TailscaleAPIKey, src.forkOpts.TailscaleTags, want, wantTags)

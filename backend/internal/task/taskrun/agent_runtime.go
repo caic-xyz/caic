@@ -658,7 +658,7 @@ func (r *AgentRuntime) ForkTask(ctx context.Context, source, fork *Task, forkOpt
 		return nil, r.finishStartupFailure(ctx, fork, run, fmt.Errorf("fork instance: %w", err))
 	}
 	tlog.Debug("checkout", "msg", "instance.Fork succeeded", "source", sourceInstanceID, "fork", forkName)
-	fork.SetRuntimeConnectionInfo(forkName, forkConn.AgentTarget, "", r.Runtimes.VNCPort(ctx, forkName))
+	fork.SetRuntimeConnectionInfo(forkName, forkConn.AgentTarget, forkConn.TailscaleFQDN, r.Runtimes.VNCPort(ctx, forkName))
 	// Branch names need no sync from the fork result: the runtime is contracted
 	// to create DestPrimary verbatim, so the reserved names set before the log
 	// opened remain authoritative, matching the launch path.

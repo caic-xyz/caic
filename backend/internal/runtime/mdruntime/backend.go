@@ -77,6 +77,7 @@ type mdContainer interface {
 	SetName(name string)
 	VNCPort() int32
 	Repos() []md.Repo
+	TailscaleNode(ctx context.Context) md.TailscaleNode
 	DiscoverSubmodules(ctx context.Context, repoIdx int) (md.SubmoduleTree, error)
 	FetchRecursive(ctx context.Context, stdout, stderr io.Writer, repoIdx int, opts *md.FetchOpts) (md.FetchedRepository, error)
 	AgentMounts(paths ...md.AgentPaths) ([]md.Mount, error)
@@ -463,6 +464,9 @@ func (a mdContainerAdapter) Name() string        { return a.c.Name }
 func (a mdContainerAdapter) SetName(name string) { a.c.Name = name }
 func (a mdContainerAdapter) VNCPort() int32      { return a.c.VNCPort }
 func (a mdContainerAdapter) Repos() []md.Repo    { return a.c.Repos }
+func (a mdContainerAdapter) TailscaleNode(ctx context.Context) md.TailscaleNode {
+	return a.c.TailscaleNode(ctx)
+}
 func (a mdContainerAdapter) AgentMounts(paths ...md.AgentPaths) ([]md.Mount, error) {
 	return a.c.AgentMounts(paths...)
 }
@@ -1153,7 +1157,10 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 	b.quotas.forget(forkName)
 	b.log.DebugContext(ctx, "fork succeeded", "source", name, "fork", forkName)
 	b.rememberContainer(forkName, forked)
-	return runtime.NewID(b.Name(), runtime.InstanceID(forkName)), runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: forkName}}, nil
+	return runtime.NewID(b.Name(), runtime.InstanceID(forkName)), runtime.ConnectionInfo{
+		AgentTarget:   runtime.ConnectionTarget{SSHHost: forkName},
+		TailscaleFQDN: forked.TailscaleNode(ctx).FQDN,
+	}, nil
 }
 
 // VNCPort implements runtime.Lifecycle.
