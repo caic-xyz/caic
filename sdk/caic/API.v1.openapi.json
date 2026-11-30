@@ -505,10 +505,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HarnessInfo"
                   }
@@ -734,10 +731,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Repo"
                   }
@@ -1272,10 +1266,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/Task"
                   }
@@ -2004,10 +1995,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HistoryTurnEstimate"
                   }
@@ -2415,10 +2403,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HistoryEvent"
                   }
@@ -2502,10 +2487,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HistoryEvent"
                   }
@@ -2613,10 +2595,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/HistoryEvent"
                   }
@@ -3678,10 +3657,7 @@
             "type": "boolean"
           },
           "options": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/AskOption"
             }
@@ -3700,10 +3676,7 @@
         "description": "AuthBootstrapResp is injected into the SPA document before the frontend\nhydrates. It mirrors the auth-related fields otherwise fetched from\n/server-info/config and /auth/me.",
         "properties": {
           "authProviders": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -3797,10 +3770,12 @@
         "description": "CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due\nto host memory pressure. The end is omitted while the quota remains reduced.",
         "properties": {
           "endedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -3855,7 +3830,8 @@
         "description": "CacheSize describes the most recent size snapshot for a well-known cache.",
         "properties": {
           "calculatedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "error": {
             "type": "string"
@@ -3878,10 +3854,7 @@
         "description": "CacheSizesResp is the response for GET /api/caic/v1/server/cache-sizes.",
         "properties": {
           "wellKnown": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/CacheSize"
             }
@@ -4030,7 +4003,8 @@
             "description": "TailscaleAvailableUntil is when new tasks stop being able to enable\nTailscale, ahead of the API access token expiry. Zero when Tailscale is\nunavailable or the token never expires.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -4166,10 +4140,7 @@
             "type": "string"
           },
           "stat": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DiffIndexFileStat"
             }
@@ -4278,10 +4249,7 @@
             "type": "string"
           },
           "commits": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DiffIndexCommit"
             }
@@ -4299,10 +4267,7 @@
             "description": "Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root."
           },
           "uncommitted": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DiffIndexFileStatus"
             }
@@ -4330,10 +4295,7 @@
             "type": "string"
           },
           "repositories": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitRepositoryStatus"
             }
@@ -4412,10 +4374,7 @@
         "description": "EventAsk is emitted when the agent asks the user a question.",
         "properties": {
           "questions": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/AskQuestion"
             }
@@ -4520,10 +4479,7 @@
             "$ref": "#/components/schemas/EventChangeStat"
           },
           "repositoryCommits": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/EventRepositoryCommit"
             }
@@ -4885,7 +4841,8 @@
             "description": "When overage resets; zero if not using overage.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -4897,7 +4854,8 @@
             "description": "When the limit resets; zero if unknown.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -5336,10 +5294,7 @@
         "description": "EventTodo is emitted when the agent writes/updates its todo list.",
         "properties": {
           "todos": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/TodoItem"
             }
@@ -5579,7 +5534,8 @@
             "description": "When execution finished.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -5602,7 +5558,8 @@
             "description": "When the check was created/queued.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -5618,7 +5575,8 @@
             "description": "When execution began.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -5716,14 +5674,7 @@
             "type": "string"
           },
           "stat": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DiffStat"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/DiffStat"
           },
           "subject": {
             "type": "string"
@@ -5890,10 +5841,7 @@
             "type": "string"
           },
           "commits": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitCommit"
             }
@@ -5911,10 +5859,7 @@
             "description": "Submodule is an initialized descendant path relative to that mapping, or empty for the mapped root."
           },
           "uncommitted": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitFileStatus"
             }
@@ -5955,10 +5900,7 @@
             "description": "Absolute URL path to the harness logo, e.g. \"/logos/codex.svg\"; empty when none exists."
           },
           "models": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/Model"
             }
@@ -6017,7 +5959,8 @@
         "description": "HistoryActivity is one native subagent's payload-free lifecycle and routing\nstate. Prompt, result, and child transcripts are fetched through the finite\nactivity resource only on disclosure. BodyThrough is a stable finite prefix\ncontaining all actor payload and ownership observations known at the\nmanifest snapshot. Unrelated task records do not change it, allowing\ndisclosures to reuse the HTTP cache. OwnershipThrough advances only for\nrelated routing/namespace observations; clients use it to distinguish\nownership revisions from new actor output.",
         "properties": {
           "anchorAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "background": {
             "type": "boolean"
@@ -6027,7 +5970,8 @@
             "minimum": 0
           },
           "endedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "first": {
             "$ref": "#/components/schemas/HistoryPosition"
@@ -6064,7 +6008,8 @@
             "$ref": "#/components/schemas/EventMessageSource"
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "status": {
             "type": "string"
@@ -6088,7 +6033,8 @@
         "description": "HistoryBackgroundCommand is a detached command's folded, payload-free\nlifecycle. Clients attach it to the tool call identified by Source and\nToolUseID; OutputRef names the container file holding its output.",
         "properties": {
           "endedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "exitCode": {
             "type": "integer",
@@ -6107,7 +6053,8 @@
             "$ref": "#/components/schemas/EventMessageSource"
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "status": {
             "type": "string"
@@ -6216,10 +6163,7 @@
             "$ref": "#/components/schemas/HistoryMetadata"
           },
           "sections": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistorySection"
             }
@@ -6236,19 +6180,13 @@
         "description": "HistoryMetadata contains compact task-wide facts needed without archived\nbodies. Setup bounds the separately disclosed, filtered getHistorySetup\nresource; it must not be fetched as an unfiltered slice. InitialInput\nidentifies the first root input, permitting prompt deduplication by position.",
         "properties": {
           "activities": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryActivity"
             }
           },
           "backgroundCommands": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryBackgroundCommand"
             }
@@ -6263,10 +6201,7 @@
             "$ref": "#/components/schemas/HistoryPosition"
           },
           "routing": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryRoute"
             }
@@ -6283,25 +6218,20 @@
             "$ref": "#/components/schemas/HistorySlice"
           },
           "setupEndedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "todo": {
             "$ref": "#/components/schemas/EventTodo"
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryToolTiming"
             }
           },
           "turns": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryTurn"
             }
@@ -6374,7 +6304,8 @@
             "format": "int64"
           },
           "askingSince": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "number": {
             "type": "integer",
@@ -6384,7 +6315,8 @@
             "type": "string"
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -6417,10 +6349,7 @@
             "type": "string"
           },
           "skills": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/EventSkillLoad"
             }
@@ -6479,10 +6408,7 @@
             "description": "Retained is the ring's capacity: the server keeps at most this many\nlatest samples, so a full ring has dropped older ones. Clients keep as\nmany while live samples arrive."
           },
           "samples": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/EventStats"
             }
@@ -6524,7 +6450,8 @@
             "format": "int64"
           },
           "at": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "changeStat": {
             "$ref": "#/components/schemas/EventChangeStat"
@@ -6565,7 +6492,8 @@
             "type": "string"
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "usage": {
             "$ref": "#/components/schemas/EventUsage"
@@ -6796,10 +6724,7 @@
         "description": "HistoryTurnTimeline places one root turn's work on one time axis of\nDurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match\nits HistoryTurn's StartedAt and At. For the HistoryRunningTurn, EndedAt is absent and the axis\nends at the later of the server's clock and the turn's latest observation\nwhen the server derived the timeline; open spans and model time then grow\nwith each request. It includes tool calls\nthat start in the turn, from the root agent and from child actors, and the\nsubagents and detached commands that start in it, including those that\noutlive it. Model spans fill the turn time outside root tool calls; ModelMS\nis their exact total. Background work and child calls run beside the root\nagent, so they do not reduce model time.\n\nSpans holds at most 500 spans sorted by start: the longest ones, with spans\nlacking an end kept first. Omitted counts the shorter spans left out, per\nkind. The server derives the timeline from its own history index, so archived\ncontext sections need no transcript download. Durations within the turn count\nup to the axis end.\n\nCalls holds at most 500 API calls sorted by Number: those with the most\ntokens. OmittedCalls sums the rest. Calls is empty when the harness reports\nusage only per turn. Unattributed sums the root agent's usage reports that\ncover no single call, such as cumulative deltas spanning several requests\nafter a missed event; they are not priced per call. Tools sums every tool\ncall in the turn by name, longest total first, including calls that Spans\nomits.",
         "properties": {
           "calls": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryTurnCall"
             }
@@ -6809,7 +6734,8 @@
             "format": "int64"
           },
           "endedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "modelMs": {
             "type": "integer",
@@ -6820,10 +6746,7 @@
             "format": "int64"
           },
           "omitted": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryTurnOmission"
             }
@@ -6832,22 +6755,17 @@
             "$ref": "#/components/schemas/HistoryTurnCallOmission"
           },
           "spans": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryTurnSpan"
             }
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryTurnTool"
             }
@@ -6932,10 +6850,7 @@
         "description": "ImageConstraints describes image-picker byte budgets and supported MIME types.",
         "properties": {
           "allowedMediaTypes": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -7028,10 +6943,7 @@
         "description": "LocalUsage is the aggregated cost across all tasks within recent time windows.",
         "properties": {
           "windows": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/LocalWindow"
             }
@@ -7187,10 +7099,7 @@
             "description": "Resource identifies the process that produced the observations."
           },
           "series": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "Series holds per-operation aggregates, slowest p95 first.",
             "items": {
               "$ref": "#/components/schemas/MetricSeries"
@@ -7200,7 +7109,8 @@
             "description": "Since is the earliest retained observation in the aggregate.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           }
@@ -7215,10 +7125,7 @@
         "description": "Model describes the configuration choices supported by a harness model.",
         "properties": {
           "effortOptions": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -7272,28 +7179,29 @@
             "type": "string"
           },
           "createdAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "expiresAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "type": "string"
           },
           "lastUsedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "resource": {
             "type": "string"
           },
           "revokedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "scopes": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -7327,10 +7235,7 @@
         "description": "OAuthGrantsResp is the response for GET /api/caic/v1/oauth/grants.",
         "properties": {
           "grants": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/OAuthGrantResp"
             }
@@ -7434,10 +7339,7 @@
           "efforts": {
             "type": "object",
             "additionalProperties": {
-              "type": [
-                "object",
-                "null"
-              ],
+              "type": "object",
               "additionalProperties": {
                 "type": "string"
               }
@@ -7453,10 +7355,7 @@
             }
           },
           "repositories": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/RepoPrefsResp"
             }
@@ -7484,9 +7383,13 @@
             "description": "CPU is the lifetime-average CPU percentage reported by ps (100% per core)."
           },
           "cpuTime": {
-            "type": "integer",
-            "format": "int64",
-            "description": "CPUTime is the cumulative user and system CPU time in nanoseconds."
+            "description": "CPUTime is the cumulative user and system CPU time in nanoseconds.",
+            "allOf": [
+              {
+                "type": "number",
+                "description": "Seconds, with millisecond precision."
+              }
+            ]
           },
           "mem": {
             "type": "number",
@@ -7532,7 +7435,8 @@
             "description": "StartedAt is when the process started.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -7572,10 +7476,7 @@
         "description": "ProcessListResp is the response for GET /api/caic/v1/tasks/{id}/processes.",
         "properties": {
           "processes": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProcessInfo"
             }
@@ -7651,7 +7552,8 @@
             "description": "PricingTransitionAt is when PricingPhase next changes; zero for\noff-peak. Clients should interpolate between snapshots, which arrive\nat the usage cache TTL cadence.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -7766,7 +7668,8 @@
             "description": "zero when unknown",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -7801,7 +7704,8 @@
             "type": "string"
           },
           "checksDate": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "ci": {
             "$ref": "#/components/schemas/CIStatus"
@@ -7834,10 +7738,7 @@
         "description": "RepoBranchesResp is the response for GET /api/caic/v1/server/repos/branches.",
         "properties": {
           "branches": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/BranchInfo"
             }
@@ -8040,7 +7941,8 @@
             "minimum": 0
           },
           "time": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -8057,13 +7959,15 @@
         "description": "SessionResp describes an active host login without exposing its credential.",
         "properties": {
           "createdAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "current": {
             "type": "boolean"
           },
           "expiresAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "id": {
             "type": "string"
@@ -8093,10 +7997,7 @@
         "description": "SessionsResp lists the signed-in user's sessions.",
         "properties": {
           "sessions": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/SessionResp"
             }
@@ -8124,10 +8025,7 @@
         "description": "SetTailscaleTagsReq is the request for POST /api/caic/v1/server/tailscale-tags.",
         "properties": {
           "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "Tags replace the node tags of new tasks; none restores \"tag:caic\". Each is\n\"tag:\" followed by a letter, then letters, digits, or dashes.",
             "items": {
               "type": "string"
@@ -8171,7 +8069,8 @@
             "description": "UTC server observation time for this heartbeat.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           }
@@ -8266,10 +8165,7 @@
         "description": "SystemSample measures the machine running caic, including all processes.\nMemory excludes available/reclaimable pages. Network sums all interfaces,\nincluding virtual interfaces; traffic crossing several interfaces is counted on each.\nDisk measures the filesystem containing the server working directory.",
         "properties": {
           "cpus": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/CPUUsage"
             }
@@ -8303,7 +8199,8 @@
             "minimum": 0
           },
           "time": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -8326,10 +8223,7 @@
             "type": "string"
           },
           "samples": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/SystemSample"
             }
@@ -8347,7 +8241,8 @@
             "description": "AvailableUntil is when new tasks stop being able to enable Tailscale,\nahead of ExpiresAt. Zero when Error is set or the token never expires.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8363,7 +8258,8 @@
             "description": "ExpiresAt is zero when the token never expires or its expiry is unknown.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8375,10 +8271,7 @@
             "$ref": "#/components/schemas/TailscaleKeySource"
           },
           "tags": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "Tags are the tags of new tasks' Tailscale nodes; \"tag:caic\" unless an\nadministrator saved others.",
             "items": {
               "type": "string"
@@ -8436,7 +8329,8 @@
             "description": "When the prompt cache expires.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8617,7 +8511,8 @@
             "description": "When the task was created.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8631,7 +8526,8 @@
             "description": "When the task state last changed.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8651,7 +8547,8 @@
             "description": "When the current turn started; zero when not running.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           }
@@ -8728,7 +8625,8 @@
             "description": "Start of the agent's current run, when known.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           }
@@ -8752,10 +8650,7 @@
         "description": "TaskDiffIndexResp is the response for GET /api/caic/v1/tasks/{id}/diff/index.",
         "properties": {
           "repositories": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/DiffIndexRepository"
             }
@@ -8776,7 +8671,8 @@
             "description": "Modified is the modification time, absent when the runtime cannot report it.",
             "allOf": [
               {
-                "description": "ISOTimestamp"
+                "type": "number",
+                "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
           },
@@ -8800,10 +8696,7 @@
         "description": "TaskDirListing is the raw endpoint's directory representation.",
         "properties": {
           "entries": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "Entries are the immediate children, sorted by name.",
             "items": {
               "$ref": "#/components/schemas/TaskDirEntry"
@@ -9051,13 +8944,15 @@
             "type": "string"
           },
           "startedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "state": {
             "$ref": "#/components/schemas/TaskState"
           },
           "stateUpdatedAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           }
         },
         "required": [
@@ -9191,7 +9086,8 @@
             "$ref": "#/components/schemas/QuotaProvider"
           },
           "resetsAt": {
-            "description": "ISOTimestamp"
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
           },
           "window": {
             "type": "string"
@@ -9232,10 +9128,7 @@
         "description": "TaskRepoStatusResp is the response for GET /api/caic/v1/tasks/{id}/repo-status.",
         "properties": {
           "repositories": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/GitRepositoryState"
             }
@@ -9467,37 +9360,25 @@
             "format": "int64"
           },
           "harnesses": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardHarness"
             }
           },
           "models": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardModel"
             }
           },
           "repos": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardRepo"
             }
           },
           "skills": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9514,19 +9395,13 @@
             "$ref": "#/components/schemas/UsageDashboardTokens"
           },
           "toolTimings": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardToolTiming"
             }
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9587,28 +9462,19 @@
             "type": "string"
           },
           "models": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardModel"
             }
           },
           "repos": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardRepo"
             }
           },
           "skills": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9621,19 +9487,13 @@
             "$ref": "#/components/schemas/UsageDashboardTokens"
           },
           "toolTimings": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardToolTiming"
             }
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9696,19 +9556,13 @@
             "type": "string"
           },
           "repos": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardRepo"
             }
           },
           "skills": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9721,19 +9575,13 @@
             "$ref": "#/components/schemas/UsageDashboardTokens"
           },
           "toolTimings": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardToolTiming"
             }
           },
           "tools": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardCount"
             }
@@ -9790,10 +9638,7 @@
             "type": "string"
           },
           "days": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardDay"
             }
@@ -9870,10 +9715,7 @@
         "description": "UsageDashboardToolTiming measures completed tool calls with known duration.\nBuckets keeps the duration distribution that a range-wide median needs; rows\nwritten before the distribution existed contribute counts without buckets.",
         "properties": {
           "buckets": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/UsageDashboardToolDuration"
             }
@@ -9981,9 +9823,13 @@
             "description": "Harnesses holds the settings for each configured agent harness."
           },
           "purgeDelay": {
-            "type": "integer",
-            "format": "int64",
-            "description": "PurgeDelay is the recovery window in nanoseconds before a stopped task is\npermanently deleted."
+            "description": "PurgeDelay is the recovery window in nanoseconds before a stopped task is\npermanently deleted.",
+            "allOf": [
+              {
+                "type": "number",
+                "description": "Seconds, with millisecond precision."
+              }
+            ]
           },
           "runtimeName": {
             "type": "string",
@@ -10081,10 +9927,7 @@
             "$ref": "#/components/schemas/WarningCategory"
           },
           "details": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/WarningDetail"
             }
@@ -10163,10 +10006,7 @@
             "type": "string"
           },
           "mounts": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "List of runtime mount paths",
             "items": {
               "type": "string"
@@ -10187,20 +10027,14 @@
         "description": "WellKnownCachesResp is the response for GET /api/caic/v1/server/caches.",
         "properties": {
           "harnessMounts": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "description": "e.g. \"~/.claude\", \"~/.codex\"",
             "items": {
               "type": "string"
             }
           },
           "wellKnown": {
-            "type": [
-              "array",
-              "null"
-            ],
+            "type": "array",
             "items": {
               "$ref": "#/components/schemas/WellKnownCache"
             }

@@ -5,13 +5,13 @@ package pi
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/buger/jsonparser"
 	"github.com/maruel/genai/providers/pi"
@@ -19,47 +19,30 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-// decodeEventType validates the whole event before dispatch, including fields
-// ignored by lifecycle handlers. ObjectEach borrows values instead of copying
-// skipped payloads. The first type wins, but every duplicate must be a string
-// or null, matching the streaming decoder's historical behavior.
+// decodeEventType reads the event type before dispatch. ObjectEach borrows
+// values instead of copying skipped payloads. A null type reads as empty.
 func decodeEventType(line []byte) (pi.EventType, error) {
-	if !json.Valid(line) {
-		return "", errors.New("invalid JSON event")
-	}
 	var typ pi.EventType
-	var found bool
 	err := jsonparser.ObjectEach(line, func(key, value []byte, kind jsonparser.ValueType, _ int) error {
 		if string(key) != "type" {
 			return nil
 		}
-		var decoded string
 		switch kind {
 		case jsonparser.String:
-			var err error
-			decoded, err = jsonparser.ParseString(value)
-			if err != nil {
-				return err
-			}
-			if !utf8.ValidString(decoded) {
-				// encoding/json replaces each invalid byte with U+FFFD.
-				decoded = string([]rune(decoded))
-			}
+			decoded, err := jsonparser.ParseString(value)
+			typ = pi.EventType(decoded)
+			return err
 		case jsonparser.Null:
+			return nil
 		default:
 			return fmt.Errorf("event type is %v, want string or null", kind)
 		}
-		if !found {
-			typ = pi.EventType(decoded)
-			found = true
-		}
-		return nil
 	})
 	return typ, err
 }
 
-// decodeMessageUpdateEvent borrows the first assistantMessageEvent field from
-// an event already validated by decodeEventType. Pi can resend the accumulated
+// decodeMessageUpdateEvent borrows the assistantMessageEvent field from an
+// event already checked against RFC 7493. Pi can resend the accumulated
 // message on each delta; skipping it avoids copies and quadratic decoding.
 func decodeMessageUpdateEvent(line []byte) (pi.MessageUpdateEvent, error) {
 	var ev pi.MessageUpdateEvent
@@ -254,7 +237,7 @@ func parseToolExecStart(line []byte) ([]agent.Message, *pi.ToolExecStartEvent, e
 	}
 	name := normalizeToolName(ev.ToolName)
 
-	var input json.RawMessage
+	var input jsontext.Value
 	if ev.Args != nil {
 		var err error
 		input, err = json.Marshal(ev.Args)
@@ -272,7 +255,7 @@ func parseToolExecStart(line []byte) ([]agent.Message, *pi.ToolExecStartEvent, e
 
 // inferredSkillReads reports the skills a Pi tool call opens as files. Pi has
 // no Skill tool: it reads the path with its read tool, or opens it in a shell.
-func inferredSkillReads(name string, input json.RawMessage, sourceID string) []agent.Message {
+func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case "Read":
 		var in struct {
@@ -344,7 +327,7 @@ func parseToolExecEnd(line []byte) ([]agent.Message, *pi.ToolExecEndEvent, error
 	return append(msgs, res), &ev, nil
 }
 
-func newToolUseMessage(id, rawName, name string, input json.RawMessage) *agent.ToolUseMessage {
+func newToolUseMessage(id, rawName, name string, input jsontext.Value) *agent.ToolUseMessage {
 	use := &agent.ToolUseMessage{
 		ToolUseID: id,
 		Name:      name,
@@ -373,7 +356,7 @@ func newToolUseMessage(id, rawName, name string, input json.RawMessage) *agent.T
 	return use
 }
 
-func parseEditArgs(raw json.RawMessage) (string, []agent.TextReplacement, bool) {
+func parseEditArgs(raw jsontext.Value) (string, []agent.TextReplacement, bool) {
 	var args pi.EditToolArgs
 	if len(raw) == 0 || json.Unmarshal(raw, &args) != nil || args.Path == "" {
 		return "", nil, false
@@ -418,7 +401,7 @@ type subagentInfo struct {
 // view. It recognises the single, parallel-batch, chain, and workflow-script
 // orchestration shapes, and the action-based introspection calls (list/status)
 // which spawn no subagents.
-func parseSubagentArgs(raw json.RawMessage) subagentInfo {
+func parseSubagentArgs(raw jsontext.Value) subagentInfo {
 	var args pi.SubagentToolArgs
 	if len(raw) == 0 || json.Unmarshal(raw, &args) != nil {
 		return subagentInfo{}

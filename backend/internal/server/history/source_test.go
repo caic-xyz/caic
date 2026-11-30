@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -35,7 +35,7 @@ import (
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 type parsingSpy struct {
@@ -444,7 +444,7 @@ func TestSource(t *testing.T) {
 			}
 			if event.Message.Kind == v1.EventKindText {
 				found = true
-				origin := logv3.MessageSource(event.Message.Source)
+				origin := logv4.MessageSource(event.Message.Source)
 				if !origin.IsChild() || origin.RootThreadID != "root" || origin.ThreadID != "child" {
 					t.Fatalf("lost earlier ownership: %+v", origin)
 				}
@@ -601,7 +601,7 @@ func TestSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			origin := logv3.MessageSource(event.Message.Source)
+			origin := logv4.MessageSource(event.Message.Source)
 			if event.Message.Result != nil && origin.IsChild() {
 				childResult = true
 			}
@@ -883,7 +883,7 @@ func TestSourceStickyFailure(t *testing.T) {
 		path := writeFixture(t, claudeHeader, `{"t":"agent","ts":1.000,"msg":{"prompt":true}}`)
 		resolver := agent.Backends{harness.Claude: &agenttest.FakeBackend{WireFactory: func() agent.WireFormat {
 			return &agenttest.Wire{Output: func([]byte) ([]agent.Message, error) {
-				return []agent.Message{&agent.UserInputMessage{}, &agent.UserInputMessage{Text: "look", Images: []logv3.ImageData{{MediaType: "image/png", Data: "Zmlyc3Q="}, {MediaType: "image/png", Data: "c2Vjb25k"}}}}, nil
+				return []agent.Message{&agent.UserInputMessage{}, &agent.UserInputMessage{Text: "look", Images: []logv4.ImageData{{MediaType: "image/png", Data: "Zmlyc3Q="}, {MediaType: "image/png", Data: "c2Vjb25k"}}}}, nil
 			}}
 		}}}
 		source, err := NewSource(t.Context(), path, "task", resolver)

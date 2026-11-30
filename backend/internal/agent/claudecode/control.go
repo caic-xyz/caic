@@ -3,7 +3,8 @@
 package claudecode
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -11,7 +12,7 @@ import (
 
 	"github.com/maruel/ksid"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/genai/providers/claudecode"
 
@@ -26,10 +27,10 @@ const subagentAskDenial = "caic cannot route a subagent's question to the user. 
 type pendingControlAsk struct {
 	requestID string
 	toolUseID string
-	questions []v3.AskQuestion
+	questions []v4.AskQuestion
 }
 
-func pendingAskFromUserAction(action v3.PendingUserAction) pendingControlAsk {
+func pendingAskFromUserAction(action v4.PendingUserAction) pendingControlAsk {
 	cp := agent.ClonePendingUserAction(action)
 	return pendingControlAsk{
 		requestID: cp.RequestID,
@@ -192,7 +193,7 @@ func (c *controlConn) handleControlRequest(raw []byte) (response []byte, handled
 // restorePendingActions restores user-facing actions captured before reconnect.
 // Claude Code currently supports only one AskUserQuestion action because it has
 // a single prompt channel and no action selector.
-func (c *controlConn) restorePendingActions(actions []v3.PendingUserAction) error {
+func (c *controlConn) restorePendingActions(actions []v4.PendingUserAction) error {
 	var restoredAsk pendingControlAsk
 	hasRestoredAsk := false
 	for _, action := range actions {
@@ -345,9 +346,9 @@ func (c *startupConn) AcknowledgesStartup(m agent.Message) bool {
 	return json.Unmarshal(raw.Raw, &reply) == nil && reply.Response.RequestID == c.requestID && reply.Response.Subtype == claudecode.ControlResponseSuccess
 }
 
-func allowControlResponse(requestID string, updatedInput json.RawMessage) ([]byte, error) {
+func allowControlResponse(requestID string, updatedInput jsontext.Value) ([]byte, error) {
 	if len(updatedInput) == 0 {
-		updatedInput = json.RawMessage(`{}`)
+		updatedInput = jsontext.Value(`{}`)
 	}
 	return marshalControlResponse(&claudecode.ControlResponse{Subtype: claudecode.ControlResponseSuccess, RequestID: requestID, Response: claudecode.ControlResponsePayload{Behavior: claudecode.ControlCanUseToolBehaviorAllow, UpdatedInput: updatedInput}})
 }
@@ -362,14 +363,14 @@ func controlError(requestID, msg string) ([]byte, error) {
 	return marshalControlResponse(&claudecode.ControlResponse{Subtype: claudecode.ControlResponseError, RequestID: requestID, Error: msg})
 }
 
-func rawObjectOrEmpty(m map[string]json.RawMessage) (json.RawMessage, error) {
+func rawObjectOrEmpty(m map[string]jsontext.Value) (jsontext.Value, error) {
 	if m == nil {
-		return json.RawMessage(`{}`), nil
+		return jsontext.Value(`{}`), nil
 	}
 	return rawObject(m)
 }
 
-func askQuestionsToClaude(in []v3.AskQuestion) []claudecode.AskUserQuestion {
+func askQuestionsToClaude(in []v4.AskQuestion) []claudecode.AskUserQuestion {
 	out := make([]claudecode.AskUserQuestion, len(in))
 	for i := range in {
 		out[i] = claudecode.AskUserQuestion{

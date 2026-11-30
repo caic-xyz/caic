@@ -23,10 +23,11 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 	"github.com/caic-xyz/caic/internal/testlog"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -170,7 +171,7 @@ func TestStore(t *testing.T) {
 				`{"type":"agent_end","messages":[{"role":"assistant","usage":{"input":7}}]}`,
 			}
 			for range 2 {
-				header, err := taskslog.EncodeHeader(&v3.MetaMessage{MessageType: "caic_meta", Version: 3, Harness: string(harness.Pi), Prompt: "usage", StartedAt: usageAt(5), RequestedModel: "anthropic/claude-opus-4-6"})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: string(harness.Pi), Prompt: "usage", StartedAt: apitime.FromTime(usageAt(5)), RequestedModel: "anthropic/claude-opus-4-6"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -394,14 +395,14 @@ func writeUsageLog(t *testing.T, dir, id string, at, startedAt time.Time, extra 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	meta := v3.MetaMessage{
+	meta := v4.MetaMessage{
 		MessageType:    "caic_meta",
-		Version:        3,
+		Version:        4,
 		Prompt:         "backfill",
-		Repos:          []v3.MetaRepo{{Name: "org/repo"}},
+		Repos:          []v4.MetaRepo{{Name: "org/repo"}},
 		Harness:        string(harness.Claude),
 		RequestedModel: "claude-test",
-		StartedAt:      startedAt,
+		StartedAt:      apitime.FromTime(startedAt),
 	}
 	header, err := taskslog.EncodeHeader(&meta)
 	if err != nil {
@@ -468,11 +469,11 @@ func BenchmarkUsageBackfill(b *testing.B) {
 }
 
 func writeUsageBenchmarkLog(b *testing.B, dir, id string, times []time.Time) int {
-	meta := v3.MetaMessage{
+	meta := v4.MetaMessage{
 		MessageType:    "caic_meta",
-		Version:        3,
+		Version:        4,
 		Prompt:         "backfill benchmark",
-		Repos:          []v3.MetaRepo{{Name: "org/repo"}},
+		Repos:          []v4.MetaRepo{{Name: "org/repo"}},
 		Harness:        string(harness.Claude),
 		RequestedModel: "claude-test",
 	}

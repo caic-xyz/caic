@@ -3,7 +3,7 @@
 package taskmgr
 
 import (
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -112,7 +112,7 @@ const (
 type SyncResult struct {
 	Status       string // "synced", "blocked", or "empty" when no destination ref moved
 	Branch       string
-	DiffStat     v3.DiffStat
+	DiffStat     v4.DiffStat
 	SafetyIssues []repo.SafetyIssue
 }
 
@@ -122,5 +122,5 @@ type ToolInputQuery struct {
 	ToolUseID string
 	// Source scopes the ID to one provider origin. Its zero value accepts any
 	// origin and reports ErrToolUseAmbiguous instead of guessing.
-	Source v3.MessageSource
+	Source v4.MessageSource
 }

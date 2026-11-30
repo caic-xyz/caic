@@ -14,7 +14,7 @@ import (
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 const (
@@ -42,9 +42,9 @@ const syncInterruptedError = "interrupted: the server stopped during the push"
 func endInterruptedSync(ctx context.Context, log *slog.Logger, e *Entry, syncID string) {
 	end := &agent.SyncActivityMessage{
 		SyncID: syncID,
-		Phase:  v3.SyncPhaseEnd,
+		Phase:  v4.SyncPhaseEnd,
 		Ts:     float64(time.Now().UnixMilli()) / 1000,
-		Status: v3.SyncStatusFailed,
+		Status: v4.SyncStatusFailed,
 		Error:  syncInterruptedError,
 	}
 	if err := e.RecordHost(ctx, end); err != nil {
@@ -87,7 +87,7 @@ func startSyncRecorder(ctx context.Context, log *slog.Logger, record func(contex
 		wake:    make(chan struct{}, 1),
 		done:    make(chan struct{}),
 	}
-	s.append(&agent.SyncActivityMessage{Phase: v3.SyncPhaseStart, Target: string(target), Branch: branch})
+	s.append(&agent.SyncActivityMessage{Phase: v4.SyncPhaseStart, Target: string(target), Branch: branch})
 	s.wg.Go(s.flushLoop)
 	return s
 }
@@ -121,9 +121,9 @@ func (s *syncRecorder) finish(status string, err error) {
 	dropped := s.dropped
 	s.mu.Unlock()
 	if dropped > 0 {
-		s.append(&agent.SyncActivityMessage{Phase: v3.SyncPhaseOutput, Truncated: true, Output: fmt.Sprintf("[output truncated: %d bytes omitted after the first %d]\n", dropped, maxSyncOutputBytes)})
+		s.append(&agent.SyncActivityMessage{Phase: v4.SyncPhaseOutput, Truncated: true, Output: fmt.Sprintf("[output truncated: %d bytes omitted after the first %d]\n", dropped, maxSyncOutputBytes)})
 	}
-	end := &agent.SyncActivityMessage{Phase: v3.SyncPhaseEnd, Status: status, DurationMS: time.Since(s.started).Milliseconds()}
+	end := &agent.SyncActivityMessage{Phase: v4.SyncPhaseEnd, Status: status, DurationMS: time.Since(s.started).Milliseconds()}
 	if err != nil {
 		end.Error = truncateUTF8(err.Error(), maxSyncErrorBytes)
 	}
@@ -154,6 +154,7 @@ func (s *syncRecorder) flush(final bool) {
 	if !final {
 		n = completeUTF8Prefix(s.pending)
 	}
+	// git output from arbitrary repositories may hold invalid UTF-8.
 	chunk := strings.ToValidUTF8(string(s.pending[:n]), "�")
 	s.pending = append(s.pending[:0], s.pending[n:]...)
 	s.mu.Unlock()
@@ -162,7 +163,7 @@ func (s *syncRecorder) flush(final bool) {
 		for end < len(chunk) && !utf8.RuneStart(chunk[end]) {
 			end--
 		}
-		if !s.append(&agent.SyncActivityMessage{Phase: v3.SyncPhaseOutput, Output: chunk[:end]}) {
+		if !s.append(&agent.SyncActivityMessage{Phase: v4.SyncPhaseOutput, Output: chunk[:end]}) {
 			return
 		}
 		chunk = chunk[end:]

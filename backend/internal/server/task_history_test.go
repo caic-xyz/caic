@@ -4,7 +4,8 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -114,7 +115,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 		&agent.TurnStartedMessage{},
 		&agent.ToolUseMessage{ToolUseID: "enter", Name: "EnterPlanMode"},
-		&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"first plan"}`)},
+		&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"first plan"}`)},
 		&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
 	}), nil)
 	if snap := tk.Snapshot(); snap.PlanExitID != "exit" || snap.PlanContent != "first plan" {

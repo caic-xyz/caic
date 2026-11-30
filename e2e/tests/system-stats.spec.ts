@@ -3,7 +3,8 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { Route } from "@playwright/test";
 import { expect, test } from "../helpers";
-import type { ISOTimestamp, ServerHealth, SystemStatsResp, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { ServerHealth, SystemStatsResp, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import { toWire, wireJSON } from "../../frontend/tests/wire";
 
 for (const width of [390, 1280]) {
   test(`system utilization at ${width}px`, async ({ page, api }) => {
@@ -17,7 +18,7 @@ for (const width of [390, 1280]) {
     expect(Array.isArray(response.samples)).toBe(true);
     for (const sample of response.samples ?? []) {
       expect(sample).toMatchObject({
-        time: expect.any(String),
+        time: expect.any(Date),
         cpus: expect.any(Array),
         memUsed: expect.any(Number),
         memTotal: expect.any(Number),
@@ -29,7 +30,7 @@ for (const width of [390, 1280]) {
       });
     }
     const samples = [0, 1, 2].map((i) => ({
-      time: new Date(Date.UTC(2026, 9, 19) + i * 5000).toISOString() as ISOTimestamp,
+      time: new Date(Date.UTC(2026, 9, 19) + i * 5000),
       cpus: [
         { id: "cpu0", usagePerc: 100 },
         { id: "cpu3", usagePerc: 25 + i },
@@ -46,7 +47,7 @@ for (const width of [390, 1280]) {
     }));
     let fixture: SystemStatsResp = { samples: [] };
     const clients = new Set<ServerResponse>();
-    const send = (client: ServerResponse, event: TaskListEvent) => client.write(`data: ${JSON.stringify(event)}\n\n`);
+    const send = (client: ServerResponse, event: TaskListEvent) => client.write(`data: ${wireJSON(event)}\n\n`);
     let health: ServerHealth = {
       cpuPerc: 0,
       cpuCount: 0,
@@ -76,7 +77,7 @@ for (const width of [390, 1280]) {
     const appendSample = () => {
       const last = samples.at(-1);
       if (!last) throw new Error("No system sample fixture");
-      const time = new Date(Date.parse(last.time) + 5000).toISOString() as ISOTimestamp;
+      const time = new Date(last.time.getTime() + 5000);
       samples.push({ ...last, time, cpus: [{ id: "cpu0", usagePerc: 42 }] });
       return time;
     };
@@ -92,7 +93,7 @@ for (const width of [390, 1280]) {
         if (holdNext) {
           holdNext = false;
           pending = route;
-        } else await route.fulfill({ json: fixture });
+        } else await route.fulfill({ json: toWire(fixture) });
       });
       await page.goto("/monitoring?section=system");
       await expect(page.getByRole("region", { name: "System", exact: true })).toBeVisible();
@@ -154,7 +155,7 @@ for (const width of [390, 1280]) {
         publish({ time: appendSample(), cpuLevel: "high" });
         await expect(page.getByRole("link", { name: "CPU high, memory normal — open System" })).toBeVisible();
         expect(requests).toBe(4);
-        await pending?.fulfill({ json: fixture });
+        await pending?.fulfill({ json: toWire(fixture) });
         await expect(page.getByRole("alert")).toHaveCount(0);
         await expect(charts).toContainText("42.0% · 0.42 / 1 CPUs");
         expect(await mountedCharts?.evaluate((el) => el.isConnected)).toBe(true);

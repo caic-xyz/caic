@@ -6,10 +6,11 @@ import { fileURLToPath } from "url";
 import { validateHistoryEvent, validateHistoryManifest, validateTask } from "../sdk/caic/ts/v1/validate.gen";
 import { createApiClient } from "../sdk/caic/ts/v1/api.gen";
 import type {
+  EventStats,
   HistoryManifest,
   HistoryStats,
   ImageRefreshStatus,
-  ISOTimestamp,
+  ServerHealth,
   Task,
 } from "../sdk/caic/ts/v1/types.gen";
 import {
@@ -23,6 +24,7 @@ import {
   visualTurnLengthMs,
 } from "./visual-fixtures";
 import { historyArray } from "../frontend/tests/history";
+import { toWire, type Wire } from "../frontend/tests/wire";
 
 export const screenshotRoot =
   process.env.CAIC_SCREENSHOT_DIR ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "screenshots", "frontend");
@@ -48,8 +50,8 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   // fixed clock: running work reads 0ms unless its scene moves the history.
   const historyStartByTask = new Map<string, number>();
   const historyClock = (task: Task) => {
-    const taskStart = Date.parse(task.startedAt ?? "");
-    if (!Number.isFinite(taskStart)) throw new Error("Visual task has no start timestamp");
+    const taskStart = task.startedAt?.getTime();
+    if (taskStart === undefined) throw new Error("Visual task has no start timestamp");
     return { taskStart, start: historyStartByTask.get(task.id) ?? taskStart };
   };
   // Freeze demonstration inputs at the API seam. The product keeps its real
@@ -69,14 +71,14 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     const client = createApiClient((url, init) => fetch(new URL(url, route.request().url()), init));
     const config = await client.getConfig();
     config.runtimes = [{ name: "md" }];
-    await route.fulfill({ json: config });
+    await route.fulfill({ json: toWire(config) });
   });
   await page.route("**/api/caic/v1/server/runtimes/*/image/refresh", (route) => {
     const status: ImageRefreshStatus = { state: "succeeded" };
     return route.fulfill({ json: status });
   });
-  await page.route("**/api/caic/v1/usage/dashboard", (route) => route.fulfill({ json: usageHistory() }));
-  await page.route("**/api/caic/v1/server/system-stats", (route) => route.fulfill({ json: systemStats() }));
+  await page.route("**/api/caic/v1/usage/dashboard", (route) => route.fulfill({ json: toWire(usageHistory()) }));
+  await page.route("**/api/caic/v1/server/system-stats", (route) => route.fulfill({ json: toWire(systemStats()) }));
   const historyResponse = async (route: Route) => {
     const response = await route.fetch();
     if (!response.ok()) throw new Error(`Visual history fetch failed: ${response.status()}`);
@@ -122,7 +124,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           start,
           timestamps,
           lifecycles,
-          manifest,
+          manifest: toWire(manifest) as Wire<HistoryManifest>,
         },
       );
       await route.fulfill({ json: normalized });
@@ -163,10 +165,10 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     if (!turn) throw new Error(`Visual manifest has no turn ${number}`);
     const at = visualPositionTime(historyClock(task).start, turn);
     const length = visualTurnLengthMs(turn);
-    const trim = Date.parse(turn.at) - Date.parse(turn.startedAt) - length;
+    const trim = turn.at.getTime() - turn.startedAt.getTime() - length;
     const offset = (ms: number) => Math.max(0, ms - trim);
-    timeline.startedAt = new Date(at - length).toISOString() as ISOTimestamp;
-    if (timeline.endedAt) timeline.endedAt = new Date(at).toISOString() as ISOTimestamp;
+    timeline.startedAt = new Date(at - length);
+    if (timeline.endedAt) timeline.endedAt = new Date(at);
     timeline.durationMs = offset(timeline.durationMs);
     // The prompt delay precedes the first tool call, so it is model time.
     timeline.modelMs = offset(timeline.modelMs);
@@ -175,13 +177,17 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       if (span.endMs !== undefined) span.endMs = offset(span.endMs);
     }
     for (const call of timeline.calls ?? []) call.atMs = offset(call.atMs);
-    await route.fulfill({ json: timeline });
+    await route.fulfill({ json: toWire(timeline) });
   });
   // Preserve real SSE ordering and checkpoints while matching finite fixture
   // bodies and payload-free metadata to the same deterministic raw positions.
   // The health events are replaced too: the server samples the real host, so a
   // capture would record whichever CPU level the machine happened to report.
-  const fixtures = { samples: resourceHistory(), health: serverHealth(), stride: visualRecordStrideMs };
+  const fixtures = {
+    samples: toWire(resourceHistory()) as Wire<EventStats[]>,
+    health: toWire(serverHealth()) as Wire<ServerHealth>,
+    stride: visualRecordStrideMs,
+  };
   await page.addInitScript(({ samples, health, stride }) => {
     type Lifecycle = { recordID: number; index: number; id: string; status: string };
     type History = {
@@ -191,7 +197,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       lifecycles: Lifecycle[];
     };
     const histories = new Map<string, History>();
-    function normalize(id: string, manifest: HistoryManifest) {
+    function normalize(id: string, manifest: Wire<HistoryManifest>) {
       const history = histories.get(id);
       if (!history) throw new Error(`Visual task has no timestamp map: ${id}`);
       const positionTime = (position: { recordID: number; index: number }) =>
@@ -199,7 +205,9 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       for (const section of manifest.sections ?? []) {
         for (const event of [section.boundary, section.endBoundary]) if (event) event.message.ts = positionTime(event);
       }
-      const iso = (milliseconds: number) => new Date(milliseconds).toISOString() as ISOTimestamp;
+      // Wire times are seconds; positions are milliseconds.
+      const seconds = (milliseconds: number) => milliseconds / 1000;
+      const milliseconds = (seconds: number) => Math.round(seconds * 1000);
       const metadata = manifest.metadata;
       if (metadata.initialInit) metadata.initialInit.message.ts = positionTime(metadata.initialInit);
       if (metadata.setupEndedAt) {
@@ -208,13 +216,13 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           .map(positionTime);
         if (setupEnd.length === 0) throw new Error("Visual setup has no end position");
         // Setup is timed from the task's API start, which a moved history keeps.
-        metadata.setupEndedAt = iso(Math.min(...setupEnd) - history.start + history.taskStart);
+        metadata.setupEndedAt = seconds(Math.min(...setupEnd) - history.start + history.taskStart);
       }
       for (const turn of metadata.turns ?? []) {
         // Mirrors visualTurnLengthMs; the page cannot import it.
-        const length = Math.min(Date.parse(turn.at) - Date.parse(turn.startedAt), turn.durationMs);
-        turn.startedAt = iso(positionTime(turn) - length);
-        turn.at = iso(positionTime(turn));
+        const length = Math.min(milliseconds(turn.at) - milliseconds(turn.startedAt), turn.durationMs);
+        turn.startedAt = seconds(positionTime(turn) - length);
+        turn.at = seconds(positionTime(turn));
         if (turn.waitInput) turn.waitMs = positionTime(turn.waitInput) - positionTime(turn);
       }
       for (const activity of metadata.activities ?? []) {
@@ -223,11 +231,11 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         // Producer milliseconds can repeat. Anchor at the exact first position
         // and preserve the server's elapsed lifecycle times as one offset.
         const offset = positionTime(activity.first) - original;
-        activity.anchorAt = iso(Date.parse(activity.anchorAt) + offset);
+        activity.anchorAt = seconds(milliseconds(activity.anchorAt) + offset);
         if (activity.startedAt) {
-          activity.startedAt = iso(Date.parse(activity.startedAt) + offset);
+          activity.startedAt = seconds(milliseconds(activity.startedAt) + offset);
         }
-        if (activity.endedAt) activity.endedAt = iso(Date.parse(activity.endedAt) + offset);
+        if (activity.endedAt) activity.endedAt = seconds(milliseconds(activity.endedAt) + offset);
       }
       // A command starts at its first running record and ends at its first
       // terminal record, both anchored on the task start like every position.
@@ -237,11 +245,11 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         const ended = records.find((record) => record.status !== "running");
         if (command.startedAt) {
           if (!started) throw new Error(`Visual command has no running record: ${command.id}`);
-          command.startedAt = iso(positionTime(started));
+          command.startedAt = seconds(positionTime(started));
         }
         if (command.endedAt) {
           if (!ended) throw new Error(`Visual command has no terminal record: ${command.id}`);
-          command.endedAt = iso(positionTime(ended));
+          command.endedAt = seconds(positionTime(ended));
         }
       }
     }
@@ -253,7 +261,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           start: number;
           timestamps: [number, number, number][];
           lifecycles: [number, number, string, string][];
-          manifest: HistoryManifest;
+          manifest: Wire<HistoryManifest>;
         }>
       ).detail;
       const map = new Map<string, number>();
@@ -310,12 +318,12 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           Object.defineProperty(event, "data", { value: JSON.stringify(value) });
         });
         this.addEventListener("manifest", (event) => {
-          const value = JSON.parse(event.data) as HistoryManifest;
+          const value = JSON.parse(event.data) as Wire<HistoryManifest>;
           normalize(id, value);
           Object.defineProperty(event, "data", { value: JSON.stringify(value) });
         });
         this.addEventListener("statsSnapshot", (event) => {
-          const value = JSON.parse(event.data) as HistoryStats;
+          const value = JSON.parse(event.data) as Wire<HistoryStats>;
           Object.defineProperty(event, "data", { value: JSON.stringify({ ...value, samples }) });
         });
         this.addEventListener("stats", (event) => event.stopImmediatePropagation());

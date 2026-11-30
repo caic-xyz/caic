@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
@@ -43,7 +44,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := json.NewEncoder(os.Stdout).Encode(listener.Addr().String()); err != nil {
+		if err := json.MarshalEncode(jsontext.NewEncoder(os.Stdout), listener.Addr().String()); err != nil {
 			t.Fatal(err)
 		}
 		routes := s.taskHandlers.routes()
@@ -91,7 +92,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 		}
 		t.Cleanup(stop)
 		var actual string
-		if err := json.NewDecoder(output).Decode(&actual); err != nil {
+		if err := json.UnmarshalDecode(jsontext.NewDecoder(output), &actual); err != nil {
 			t.Fatal(err)
 		}
 		return actual, stop

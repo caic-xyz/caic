@@ -4,7 +4,7 @@ package server
 
 import (
 	"crypto/ed25519"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -50,7 +50,7 @@ func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceToke
 	voiceTokenHandler(gateway, issuer)(w, req)
 	var service voicev2.ServiceAuthorization
 	if w.Code == http.StatusOK {
-		if err := json.NewDecoder(w.Body).Decode(&service); err != nil {
+		if err := json.UnmarshalRead(w.Body, &service); err != nil {
 			t.Fatalf("decode service authorization: %v", err)
 		}
 	}

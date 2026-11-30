@@ -62,12 +62,11 @@ export function NativeAgentCard(props: {
   const [open, setOpen] = createSignal(false);
   const duration = createLiveDuration(
     () => {
-      const at = activity().startedAt;
-      return at ? Date.parse(at) : null;
+      return activity().startedAt?.getTime() ?? null;
     },
     () => {
       const { startedAt, endedAt } = activity();
-      return startedAt && endedAt ? Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)) : null;
+      return startedAt && endedAt ? Math.max(0, endedAt.getTime() - startedAt.getTime()) : null;
     },
     () => !props.settled && activity().status === "running",
   );

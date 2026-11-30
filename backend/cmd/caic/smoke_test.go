@@ -13,7 +13,8 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -118,7 +119,7 @@ func TestSmoke(t *testing.T) {
 			if os.Getenv("CAIC_TEST_RUNTIME_FAILURE") == "1" {
 				id := ksid.NewID()
 				s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					if err := json.NewEncoder(w).Encode([]v1.Task{{ID: id, State: v1.TaskStateFailed, Error: "building image: installer unavailable"}}); err != nil {
+					if err := json.MarshalWrite(w, []v1.Task{{ID: id, State: v1.TaskStateFailed, Error: "building image: installer unavailable"}}); err != nil {
 						t.Error(err)
 					}
 				}))
@@ -269,7 +270,7 @@ func TestSmoke(t *testing.T) {
 				t.Fatalf("read task log: %v", err)
 			}
 			for i, line := range strings.FieldsFunc(string(logData), func(r rune) bool { return r == '\n' }) {
-				var record map[string]json.RawMessage
+				var record map[string]jsontext.Value
 				if err := json.Unmarshal([]byte(line), &record); err != nil {
 					t.Fatalf("decode task log line %d: %v", i+1, err)
 				}
@@ -1145,7 +1146,7 @@ func getJSON(t *testing.T, baseURL, path string, dst any) {
 		_ = resp.Body.Close()
 		t.Fatalf("GET %s: status %d: %s", path, resp.StatusCode, body)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+	if err := json.UnmarshalRead(resp.Body, dst); err != nil {
 		_ = resp.Body.Close()
 		t.Fatalf("decode %s: %v", path, err)
 	}
@@ -1181,7 +1182,7 @@ func postJSON(t *testing.T, baseURL, path string, reqBody, dst any) {
 		t.Fatalf("POST %s: status %d: %s", path, resp.StatusCode, respBody)
 	}
 	if dst != nil {
-		if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		if err := json.UnmarshalRead(resp.Body, dst); err != nil {
 			_ = resp.Body.Close()
 			t.Fatalf("decode %s: %v", path, err)
 		}
@@ -1207,7 +1208,7 @@ func smokeHistoryStreamURL(ctx context.Context, baseURL, taskID string) (_ strin
 		return "", fmt.Errorf("history manifest status %d", resp.StatusCode)
 	}
 	var manifest v1.HistoryManifest
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&manifest); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 64<<10), &manifest); err != nil {
 		return "", err
 	}
 	bootstrap := manifest.Bootstrap

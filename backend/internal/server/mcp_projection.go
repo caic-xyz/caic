@@ -1,4 +1,4 @@
-// Shared MCP task/repository projections, structured details, caller-local timestamps, pagination, and field budgets.
+// Shared MCP task/repository projections, structured details, caller-local notification times, pagination, and field budgets.
 
 package server
 
@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -140,8 +140,8 @@ func taskMCPSummary(number int, task *v1.Task) mcpschema.TaskSummary {
 		TaskNumber:      number,
 		TaskID:          task.ID.String(),
 		Title:           truncateUTF8(taskTitle(task), maxMCPTaskTitle),
-		State:           task.State,
-		Harness:         task.Harness,
+		State:           mcpschema.TaskState(task.State),
+		Harness:         mcpschema.Harness(task.Harness),
 		Model:           truncateUTF8(model, maxTaskSummaryModel),
 		Effort:          truncateUTF8(effort, maxTaskSummaryEffort),
 		RuntimeName:     truncateUTF8(task.Runtime.RuntimeName, maxTaskSummaryRuntime),
@@ -150,7 +150,7 @@ func taskMCPSummary(number int, task *v1.Task) mcpschema.TaskSummary {
 		Additions:       additions,
 		Deletions:       deletions,
 		ForgePR:         task.ForgePR,
-		CIStatus:        task.CIStatus,
+		CIStatus:        mcpschema.CIStatus(task.CIStatus),
 		DurationSeconds: task.Duration,
 		CostUSD:         task.CostUSD,
 		CostKnown:       task.CostKnown,
@@ -165,16 +165,16 @@ type mcpTaskRuntime struct {
 }
 
 // taskMCPDetail projects independently bounded fields without sharing mutable task data.
-func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (v1.MCPTaskDetail, error) {
+func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (mcpschema.TaskDetail, error) {
 	model, effort := taskMCPModelAndEffort(task)
-	out := v1.MCPTaskDetail{
-		TaskNumber: number, TaskID: task.ID.String(), State: task.State,
-		Harness: task.Harness, NumTurns: task.NumTurns, DurationSeconds: task.Duration, CostUSD: task.CostUSD,
+	out := mcpschema.TaskDetail{
+		TaskNumber: number, TaskID: task.ID.String(), State: mcpschema.TaskState(task.State),
+		Harness: mcpschema.Harness(task.Harness), NumTurns: task.NumTurns, DurationSeconds: task.Duration, CostUSD: task.CostUSD,
 		CostKnown:    task.CostKnown,
 		CostComplete: task.CostComplete,
 		ChangedFiles: len(task.DiffStat), ChangedPaths: []string{},
-		BackgroundItems: []v1.MCPBackgroundItem{},
-		Background: v1.TaskBackground{
+		BackgroundItems: []mcpschema.BackgroundItem{},
+		Background: mcpschema.TaskBackground{
 			Commands: rt.background.Counts.Commands, Watches: rt.background.Counts.Watches, Agents: rt.background.Counts.Agents,
 		},
 	}
@@ -190,7 +190,7 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (v1.MCPTaskDet
 	} {
 		value, cut, err := boundedMCPDetailText(field.src, field.limit)
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
 		*field.dst = value
 		if cut {
@@ -203,10 +203,11 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (v1.MCPTaskDet
 			out.ChangedPathsTruncated = true
 			break
 		}
+		// git paths from arbitrary repositories may hold invalid UTF-8.
 		path := strings.ToValidUTF8(file.Path, "\ufffd")
 		ok, err := budget.take(path, len(out.ChangedPaths), len(path))
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
 		if !ok {
 			out.ChangedPathsTruncated = true
@@ -222,33 +223,33 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (v1.MCPTaskDet
 		}
 		label, cut, err := boundedMCPDetailText(item.Label, maxMCPBackgroundLabel)
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
 		out.BackgroundItemsTruncated = out.BackgroundItemsTruncated || cut
 		kind, err := mcpBackgroundKind(item.Kind)
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
-		out.BackgroundItems = append(out.BackgroundItems, v1.MCPBackgroundItem{Kind: kind, Label: label, StartedAt: item.StartedAt})
+		out.BackgroundItems = append(out.BackgroundItems, mcpschema.BackgroundItem{Kind: kind, Label: label, StartedAt: item.StartedAt})
 	}
 	if p := task.PendingInput; p != nil {
-		pending := &v1.MCPPendingInput{
-			ID: p.ID.String(), State: v1.MCPPendingInputQueued,
+		pending := &mcpschema.PendingInput{
+			ID: p.ID.String(), State: mcpschema.PendingInputQueued,
 			OriginalTextBytes: len(p.Prompt.Text), ImageCount: len(p.Prompt.Images),
 		}
 		if p.Delivered {
-			pending.State = v1.MCPPendingInputDelivered
+			pending.State = mcpschema.PendingInputDelivered
 		} else if p.Delivering {
-			pending.State = v1.MCPPendingInputDelivering
+			pending.State = mcpschema.PendingInputDelivering
 		}
 		var err error
 		pending.Text, pending.TextTruncated, err = boundedMCPDetailText(p.Prompt.Text, mcpTextOutputMaxBytes)
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
 		pending.Error, pending.ErrorTruncated, err = boundedMCPDetailText(p.Error, 4<<10)
 		if err != nil {
-			return v1.MCPTaskDetail{}, err
+			return mcpschema.TaskDetail{}, err
 		}
 		out.PendingInput = pending
 	}
@@ -278,14 +279,14 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (v1.MCPTaskDet
 }
 
 // mcpBackgroundKind converts a background item kind to its MCP DTO value.
-func mcpBackgroundKind(k taskrun.BackgroundKind) (v1.MCPBackgroundKind, error) {
+func mcpBackgroundKind(k taskrun.BackgroundKind) (mcpschema.BackgroundKind, error) {
 	switch k {
 	case taskrun.BackgroundKindAgent:
-		return v1.MCPBackgroundKindAgent, nil
+		return mcpschema.BackgroundKindAgent, nil
 	case taskrun.BackgroundKindCommand:
-		return v1.MCPBackgroundKindCommand, nil
+		return mcpschema.BackgroundKindCommand, nil
 	case taskrun.BackgroundKindWatch:
-		return v1.MCPBackgroundKindWatch, nil
+		return mcpschema.BackgroundKindWatch, nil
 	default:
 		return "", fmt.Errorf("unknown background kind %q", k)
 	}
@@ -319,6 +320,8 @@ func taskMCPModelAndEffort(task *v1.Task) (model, effort string) {
 
 // boundedMCPDetailText limits the JSON-encoded string, including escaping and quotes.
 func boundedMCPDetailText(text string, limit int) (value string, truncated bool, err error) {
+	// Task errors and results can quote git output from arbitrary repositories,
+	// which may hold invalid UTF-8.
 	valid := strings.ToValidUTF8(truncateUTF8(text, limit-2), "\ufffd")
 	candidate := truncateUTF8(valid, limit-2)
 	encoded, err := json.Marshal(candidate)
@@ -378,8 +381,8 @@ func (b *mcpJSONFieldBudget) take(value any, count, textBytes int) (bool, error)
 
 // taskMCPDiffstat limits serialized diff detail independently from other task fields.
 // Complete totals are computed before any rows are omitted.
-func taskMCPDiffstat(idx *v1.TaskDiffIndexResp) (*v1.MCPTaskDiffstat, error) {
-	out := &v1.MCPTaskDiffstat{Repositories: []v1.DiffIndexRepository{}}
+func taskMCPDiffstat(idx *v1.TaskDiffIndexResp) (*mcpschema.TaskDiffstat, error) {
+	out := &mcpschema.TaskDiffstat{Repositories: []mcpschema.DiffRepository{}}
 	for i := range idx.Repositories {
 		repo := &idx.Repositories[i]
 		for _, commit := range repo.Commits {
@@ -409,8 +412,11 @@ func taskMCPDiffstat(idx *v1.TaskDiffIndexResp) (*v1.MCPTaskDiffstat, error) {
 repositories:
 	for i := range idx.Repositories {
 		repo := &idx.Repositories[i]
-		r := *repo
-		r.Commits, r.Uncommitted = []v1.DiffIndexCommit{}, []v1.DiffIndexFileStatus{}
+		r := mcpschema.DiffRepository{
+			Repository: repo.Repository, Submodule: repo.Submodule, Name: repo.Name, Branch: repo.Branch,
+			Upstream: repo.Upstream, Ahead: repo.Ahead, Behind: repo.Behind,
+			Commits: []mcpschema.DiffCommit{}, Uncommitted: []mcpschema.DiffFileStatus{},
+		}
 		ok, err := budget.take(r, len(out.Repositories), len(r.Submodule)+len(r.Name)+len(r.Branch)+len(r.Upstream))
 		if err != nil {
 			return nil, err
@@ -422,8 +428,10 @@ repositories:
 		out.Repositories = append(out.Repositories, r)
 		dst := &out.Repositories[len(out.Repositories)-1]
 		for _, commit := range repo.Commits {
-			c := commit
-			c.Stat = []v1.DiffIndexFileStat{}
+			c := mcpschema.DiffCommit{
+				SHA: commit.SHA, Subject: commit.Subject, Decorations: commit.Decorations,
+				AuthoredDate: commit.AuthoredDate, Behind: commit.Behind, Stat: []mcpschema.DiffFileStat{},
+			}
 			ok, err := budget.take(c, len(dst.Commits), len(c.SHA)+len(c.Subject)+len(c.Decorations)+len(c.AuthoredDate))
 			if err != nil {
 				return nil, err
@@ -433,7 +441,8 @@ repositories:
 				break repositories
 			}
 			dst.Commits = append(dst.Commits, c)
-			for _, file := range commit.Stat {
+			for _, apiFile := range commit.Stat {
+				file := mcpschema.DiffFileStat{Path: apiFile.Path, LinesAdded: apiFile.LinesAdded, LinesDeleted: apiFile.LinesDeleted, OldSize: apiFile.OldSize, NewSize: apiFile.NewSize}
 				stat := &dst.Commits[len(dst.Commits)-1].Stat
 				ok, err := budget.take(file, len(*stat), len(file.Path))
 				if err != nil {
@@ -446,7 +455,11 @@ repositories:
 				*stat = append(*stat, file)
 			}
 		}
-		for _, file := range repo.Uncommitted {
+		for _, apiFile := range repo.Uncommitted {
+			file := mcpschema.DiffFileStatus{
+				Path: apiFile.Path, OriginalPath: apiFile.OriginalPath, IndexStatus: apiFile.IndexStatus, WorktreeStatus: apiFile.WorktreeStatus,
+				LinesAdded: apiFile.LinesAdded, LinesDeleted: apiFile.LinesDeleted, OldSize: apiFile.OldSize, NewSize: apiFile.NewSize,
+			}
 			ok, err := budget.take(file, len(dst.Uncommitted), len(file.Path)+len(file.OriginalPath)+len(file.IndexStatus)+len(file.WorktreeStatus))
 			if err != nil {
 				return nil, err
@@ -549,10 +562,10 @@ func repositorySummary(config *serverHandlers, checkout *repodomain.Checkout) (m
 	remoteURL, remoteURLTruncated := truncateMCPRepoField(git.RemoteToHTTPS(remote))
 	return mcpschema.RepoSummary{
 		Path:       checkout.RelPath,
-		BaseBranch: v1.BranchInfo{Name: baseBranch, Remote: baseBranchRemote},
-		Forge:      forgeKind,
+		BaseBranch: mcpschema.BranchInfo{Name: baseBranch, Remote: baseBranchRemote},
+		Forge:      mcpschema.Forge(forgeKind),
 		RemoteURL:  remoteURL,
-		CI:         ciStatus,
+		CI:         mcpschema.CIStatus(ciStatus),
 	}, baseBranchTruncated || baseBranchRemoteTruncated || remoteURLTruncated, nil
 }
 
@@ -763,6 +776,7 @@ const mcpTruncatedMetaKey = "xyz.caic/truncated"
 // field; the boolean reports any repair or truncation.
 func truncateMCPRepoField(value string) (string, bool) {
 	original := value
+	// Branch names and remotes from arbitrary repositories may hold invalid UTF-8.
 	value = strings.ToValidUTF8(value, "�")
 	truncated := truncateUTF8(value, maxMCPRepoField)
 	return truncated, truncated != original
@@ -869,10 +883,22 @@ func truncateMCPText(text string) (string, bool) {
 	return text[:end] + suffix, true
 }
 
+// mcpResourceJSON is a resource payload encoded by encodeMCPResource.
+type mcpResourceJSON struct {
+	data []byte
+	err  error
+}
+
+// encodeMCPResource encodes value, an MCP resource payload.
+func encodeMCPResource[T mcpschema.ResourcePayload](value T, opts ...json.Options) mcpResourceJSON {
+	data, err := json.Marshal(value, opts...)
+	return mcpResourceJSON{data: data, err: err}
+}
+
 // boundedResourceJSON wraps JSON as a private, cacheable resource read.
 // Values exceeding the byte budget are rejected rather than partially encoded.
-func boundedResourceJSON(uri string, value any) (mcp.ResourcesReadResult, error) {
-	data, err := json.Marshal(value)
+func boundedResourceJSON(uri string, payload mcpResourceJSON) (mcp.ResourcesReadResult, error) {
+	data, err := payload.data, payload.err
 	if err != nil {
 		return mcp.ResourcesReadResult{}, err
 	}
@@ -921,43 +947,9 @@ func mcpRequestLocation(meta *mcp.RequestMeta) *time.Location {
 	return time.UTC
 }
 
-// mcpUsageInLocation converts usage timestamps while cloning the provider and
-// rate-limit slices so the shared response retains its original timestamps.
-func mcpUsageInLocation(usage v1.UsageResp, loc *time.Location) v1.UsageResp {
-	usage.Providers = slices.Clone(usage.Providers)
-	for i := range usage.Providers {
-		p := &usage.Providers[i]
-		p.PricingTransitionAt = mcpTimeInLocation(p.PricingTransitionAt, loc)
-		p.RateLimits = slices.Clone(p.RateLimits)
-		for j := range p.RateLimits {
-			p.RateLimits[j].ResetsAt = mcpTimeInLocation(p.RateLimits[j].ResetsAt, loc)
-		}
-	}
-	return usage
-}
-
-// mcpTaskInLocation returns caller-local task timestamps and clones the CI
-// checks before converting them, leaving the source snapshot unchanged.
-func mcpTaskInLocation(source *v1.Task, loc *time.Location) v1.Task {
-	task := *source
-	task.CacheExpiresAt = mcpTimeInLocation(task.CacheExpiresAt, loc)
-	task.StartedAt = mcpTimeInLocation(task.StartedAt, loc)
-	task.StateUpdatedAt = mcpTimeInLocation(task.StateUpdatedAt, loc)
-	task.TurnStartedAt = mcpTimeInLocation(task.TurnStartedAt, loc)
-	task.RateLimit.ResetsAt = mcpTimeInLocation(task.RateLimit.ResetsAt, loc)
-	task.CIChecks = slices.Clone(task.CIChecks)
-	for i := range task.CIChecks {
-		c := &task.CIChecks[i]
-		c.QueuedAt = mcpTimeInLocation(c.QueuedAt, loc)
-		c.StartedAt = mcpTimeInLocation(c.StartedAt, loc)
-		c.CompletedAt = mcpTimeInLocation(c.CompletedAt, loc)
-	}
-	return task
-}
-
 // mcpNotificationsInLocation clones notification events before converting
 // their timestamps, preserving the shared feed's timestamps.
-func mcpNotificationsInLocation(events []mcpschema.ServiceNotification, loc *time.Location) []mcpschema.ServiceNotification {
+func mcpNotificationsInLocation(events []mcpschema.ServiceNotification, loc *time.Location) mcpschema.ServiceNotifications {
 	events = slices.Clone(events)
 	for i := range events {
 		events[i].ExpiresAt = mcpTimeInLocation(events[i].ExpiresAt, loc)
@@ -973,12 +965,20 @@ func mcpTimeInLocation(t time.Time, loc *time.Location) time.Time {
 	return t.In(loc)
 }
 
-// mcpSystemStatsInLocation clones the sample slice before converting its
-// timestamps, leaving the shared sampler snapshot unchanged.
-func mcpSystemStatsInLocation(stats v1.SystemStatsResp, loc *time.Location) v1.SystemStatsResp {
-	stats.Samples = slices.Clone(stats.Samples)
-	for i := range stats.Samples {
-		stats.Samples[i].Time = mcpTimeInLocation(stats.Samples[i].Time, loc)
+// systemStatsMCP converts the API snapshot to the tool result, whose times
+// are RFC 3339 in the caller's location for the model.
+func systemStatsMCP(in v1.SystemStatsResp, loc *time.Location) mcpschema.SystemStats {
+	out := mcpschema.SystemStats{Samples: make([]mcpschema.SystemSample, len(in.Samples)), Error: in.Error}
+	for i := range in.Samples {
+		s := &in.Samples[i]
+		cpus := make([]mcpschema.CPUUsage, len(s.CPUs))
+		for j, c := range s.CPUs {
+			cpus[j] = mcpschema.CPUUsage{ID: c.ID, UsagePerc: c.UsagePerc}
+		}
+		out.Samples[i] = mcpschema.SystemSample{
+			Time: mcpTimeInLocation(s.Time.AsTime(), loc), CPUs: cpus, MemUsed: s.MemUsed, MemTotal: s.MemTotal, MemPerc: s.MemPerc,
+			NetRx: s.NetRx, NetTx: s.NetTx, DiskUsed: s.DiskUsed, DiskTotal: s.DiskTotal,
+		}
 	}
-	return stats
+	return out
 }

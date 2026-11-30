@@ -5,7 +5,8 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/gomodedev/gomode/sse"
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 type validatable interface {
@@ -135,9 +137,8 @@ func readAndDecodeBody[In any](w http.ResponseWriter, r *http.Request, input *In
 	}
 	body := http.MaxBytesReader(w, r.Body, maxJSONRequestBytes)
 	reader := requestBodyReader{ctx: r.Context(), r: body}
-	d := json.NewDecoder(&reader)
-	d.DisallowUnknownFields()
-	decodeErr := d.Decode(input)
+	d := jsontext.NewDecoder(&reader)
+	decodeErr := json.UnmarshalDecode(d, input, json.RejectUnknownMembers(true))
 	// Drain the remainder without parsing it: historical callers accept trailing
 	// bytes, but a size overflow or late transport/checksum error must fail.
 	_, drainErr := io.Copy(io.Discard, &reader)
@@ -152,7 +153,7 @@ func readAndDecodeBody[In any](w http.ResponseWriter, r *http.Request, input *In
 		writeError(r.Context(), w, &api.Error{Status: status, Code: api.CodeBadRequest, Message: message})
 		return false
 	}
-	if decodeErr != nil && (decodeErr != io.EOF || reader.n != 0) {
+	if decodeErr != nil && (!errors.Is(decodeErr, io.EOF) || reader.n != 0) {
 		httpLogger(r.Context()).ErrorContext(r.Context(), "failed to decode request body", "err", fmt.Sprintf("%T", decodeErr), "offset", d.InputOffset())
 		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "invalid request body"})
 		return false
@@ -219,7 +220,7 @@ func writeError(ctx context.Context, w http.ResponseWriter, err error) {
 		Error:   api.ErrorDetails{Code: code, Message: err.Error()},
 		Details: details,
 	}
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
+	if err := json.MarshalWrite(w, resp); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode error response", "err", err)
 	}
 }
@@ -232,7 +233,7 @@ func writeJSONResponse[Out any](ctx context.Context, w http.ResponseWriter, outp
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(output); err != nil {
+	if err := json.MarshalWrite(w, output); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode JSON response", "err", err)
 	}
 }
@@ -248,15 +249,15 @@ func userIDFromCtx(ctx context.Context) string {
 // computeTaskPatch returns a sparse map containing only the fields that differ
 // between oldJSON and newJSON, always including "id". Fields present in oldJSON
 // but absent in newJSON are set to null so clients can clear them.
-func computeTaskPatch(oldJSON, newJSON []byte) (map[string]json.RawMessage, error) {
-	var oldMap, newMap map[string]json.RawMessage
+func computeTaskPatch(oldJSON, newJSON []byte) (map[string]jsontext.Value, error) {
+	var oldMap, newMap map[string]jsontext.Value
 	if err := json.Unmarshal(oldJSON, &oldMap); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(newJSON, &newMap); err != nil {
 		return nil, err
 	}
-	patch := map[string]json.RawMessage{"id": newMap["id"]}
+	patch := map[string]jsontext.Value{"id": newMap["id"]}
 	for k, newVal := range newMap {
 		if oldVal, ok := oldMap[k]; !ok || !bytes.Equal(oldVal, newVal) {
 			patch[k] = newVal
@@ -264,7 +265,7 @@ func computeTaskPatch(oldJSON, newJSON []byte) (map[string]json.RawMessage, erro
 	}
 	for k := range oldMap {
 		if _, ok := newMap[k]; !ok {
-			patch[k] = json.RawMessage("null")
+			patch[k] = jsontext.Value("null")
 		}
 	}
 	return patch, nil
@@ -273,7 +274,7 @@ func computeTaskPatch(oldJSON, newJSON []byte) (map[string]json.RawMessage, erro
 // taskStatePatch returns a sparse task-list patch carrying one state
 // transition, so a client observes a short-lived state that the next snapshot
 // diff would otherwise overwrite.
-func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]json.RawMessage, error) {
+func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]jsontext.Value, error) {
 	idJSON, err := json.Marshal(id)
 	if err != nil {
 		return nil, err
@@ -282,11 +283,11 @@ func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]jso
 	if err != nil {
 		return nil, err
 	}
-	atJSON, err := json.Marshal(at)
+	atJSON, err := json.Marshal(apitime.FromTime(at))
 	if err != nil {
 		return nil, err
 	}
-	return map[string]json.RawMessage{"id": idJSON, "state": stateJSON, "stateUpdatedAt": atJSON}, nil
+	return map[string]jsontext.Value{"id": idJSON, "state": stateJSON, "stateUpdatedAt": atJSON}, nil
 }
 
 // emitTaskListEvent marshals ev and writes it as an SSE message event.
@@ -326,7 +327,7 @@ func httpLogger(ctx context.Context) *slog.Logger {
 }
 
 // requestBodyReader counts bytes to distinguish empty bodies from whitespace
-// and preserves read errors that json.Decoder can mask after a complete value.
+// and preserves read errors that jsontext.Decoder can mask after a complete value.
 type requestBodyReader struct {
 	ctx context.Context
 	r   io.Reader

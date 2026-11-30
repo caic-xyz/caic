@@ -1,6 +1,6 @@
 // RepoStateIcons renders compact Git markers, including optional submodule warnings and stale summaries.
 
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { A } from "@solidjs/router";
 
 import EditIcon from "@material-symbols/svg-400/outlined/edit_note.svg?solid";
@@ -138,7 +138,6 @@ export default function RepoStateIcons(props: Props) {
   }
 
   onMount(() => {
-    scheduleDiffStatsElision();
     window.addEventListener("resize", scheduleDiffStatsElision);
     onCleanup(() => {
       window.removeEventListener("resize", scheduleDiffStatsElision);
@@ -147,6 +146,8 @@ export default function RepoStateIcons(props: Props) {
   });
 
   const label = () => repoStateLabel(props.state);
+  // The label names every marker, so a new label can change the markers' width.
+  createEffect(on(label, scheduleDiffStatsElision));
   const elideAttribute = () => (props.elideDiffStats || elideDiffStats() ? "" : undefined);
   const navigateIntent = () => props.onNavigateIntent?.();
   const markers = () => (

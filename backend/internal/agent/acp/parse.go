@@ -3,7 +3,8 @@
 package acp
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path"
@@ -57,7 +58,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, *
 }
 
 // parseSessionUpdate dispatches on the sessionUpdate discriminator.
-func parseSessionUpdate(params json.RawMessage, line []byte) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
+func parseSessionUpdate(params jsontext.Value, line []byte) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
 	update, err := agent.JSONField(params, "update")
 	if err != nil {
 		return nil, nil, fmt.Errorf("session/update params: %w", err)
@@ -209,7 +210,7 @@ func AddEditInputView(use *agent.ToolUseMessage) {
 	use.InputView = agent.FileChangesInputViewFromReplacements(p, replacements)
 }
 
-func parseEditInput(raw json.RawMessage) (string, []agent.TextReplacement, bool) {
+func parseEditInput(raw jsontext.Value) (string, []agent.TextReplacement, bool) {
 	var input acp.EditInput
 	if len(raw) == 0 || json.Unmarshal(raw, &input) != nil || input.FilePath == "" || input.OldString == "" {
 		return "", nil, false
@@ -270,14 +271,14 @@ func ToolOutput(u *acp.ToolCallUpdateUpdate) string {
 	return ""
 }
 
-func decodeToolCallRawOutput(data json.RawMessage) toolCallRawOutput {
+func decodeToolCallRawOutput(data jsontext.Value) toolCallRawOutput {
 	var raw toolCallRawOutput
 	_ = json.Unmarshal(data, &raw)
 	return raw
 }
 
 // parsePlanUpdate converts a plan update to a TodoMessage.
-func parsePlanUpdate(data json.RawMessage) ([]agent.Message, error) {
+func parsePlanUpdate(data jsontext.Value) ([]agent.Message, error) {
 	var u acp.PlanUpdate
 	if err := json.Unmarshal(data, &u); err != nil {
 		return nil, fmt.Errorf("plan: %w", err)

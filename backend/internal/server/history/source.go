@@ -7,7 +7,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +19,7 @@ import (
 	"slices"
 	"time"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
@@ -164,15 +165,15 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 		}
 		encoded.Reset()
 		encoded.WriteByte('[')
-		encoder := json.NewEncoder(&encoded)
 		for i := range events {
 			if i != 0 {
 				encoded.WriteByte(',')
 			}
-			if err := encoder.Encode(&events[i]); err != nil {
+			if err := json.MarshalWrite(&encoded, &events[i]); err != nil {
 				s.err = fmt.Errorf("encode projected history: %w", err)
 				return Snapshot{}, s.err
 			}
+			encoded.WriteByte('\n')
 		}
 		encoded.WriteByte(']')
 		payload := encoded.Bytes()
@@ -213,18 +214,18 @@ func (s *Source) Events(ctx context.Context, snapshot Snapshot, first, last uint
 					yield(v1.HistoryEvent{}, err)
 					return
 				}
-				dec := json.NewDecoder(bytes.NewReader(encoded))
-				if _, err := dec.Token(); err != nil {
+				dec := jsontext.NewDecoder(bytes.NewReader(encoded))
+				if _, err := dec.ReadToken(); err != nil {
 					yield(v1.HistoryEvent{}, err)
 					return
 				}
-				for dec.More() {
+				for dec.PeekKind() != ']' {
 					if err := ctx.Err(); err != nil {
 						yield(v1.HistoryEvent{}, err)
 						return
 					}
 					var event v1.HistoryEvent
-					if err := dec.Decode(&event); err != nil {
+					if err := json.UnmarshalDecode(dec, &event); err != nil {
 						yield(v1.HistoryEvent{}, err)
 						return
 					}
@@ -285,8 +286,8 @@ func (s *Source) TurnCosts(ctx context.Context, snapshot Snapshot, last uint64, 
 				yield(TurnEstimate{}, err)
 				return
 			}
-			cost, known := tracker.Observe(message, fact.At, pricer)
-			source := taskslogv3.MessageSource(fact.Source)
+			cost, known := tracker.Observe(message, fact.At.AsTime(), pricer)
+			source := taskslogv4.MessageSource(fact.Source)
 			if fact.Kind != data.KindResult || source.IsChild() {
 				continue
 			}

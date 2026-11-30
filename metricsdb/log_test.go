@@ -3,7 +3,7 @@
 package metricsdb
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -17,10 +17,11 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/caic-xyz/caic/metrics"
-	v2 "github.com/caic-xyz/caic/metricsdb/data/v2"
+	v3 "github.com/caic-xyz/caic/metricsdb/data/v3"
 )
 
 func testResource() metrics.Resource {
@@ -105,7 +106,7 @@ func TestNewLog(t *testing.T) {
 func TestLog(t *testing.T) {
 	t.Parallel()
 
-	t.Run("restores historical v2 and appends to its header", func(t *testing.T) {
+	t.Run("restores historical v2 and migrates it before appending", func(t *testing.T) {
 		t.Parallel()
 		const historical = `{"type":"metrics","version":2,"resource":{"service":"caic","version":"1.2.3","host":"host-1"}}` + "\n" + `{"time":"2026-09-21T10:00:00.123456789Z","name":"repo.diff","outcome":"error","kind":"histogram","unit":"s","amount":0.25,"attrs":{"repo":"caic"}}` + "\n"
 		at := time.Date(2026, 9, 21, 10, 0, 0, 123456789, time.UTC)
@@ -128,8 +129,11 @@ func TestLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const added = `{"time":"2026-09-21T10:00:00.123456789Z","name":"container.launch","outcome":"ok","kind":"counter","unit":"1","amount":1,"attrs":{"a":"1","b":"2","c":"3"}}` + "\n"
-		if string(raw) != historical+added {
+		// Times truncate to milliseconds.
+		const migrated = `{"type":"metrics","version":3,"resource":{"service":"caic","version":"1.2.3","host":"host-1"}}` + "\n" +
+			`{"time":1789984800.123,"name":"repo.diff","outcome":"error","kind":"histogram","unit":"s","amount":0.25,"attrs":{"repo":"caic"}}` + "\n" +
+			`{"time":1789984800.123,"name":"container.launch","outcome":"ok","kind":"counter","unit":"1","amount":1,"attrs":{"a":"1","b":"2","c":"3"}}` + "\n"
+		if string(raw) != migrated {
 			t.Fatalf("historical append = %s", raw)
 		}
 	})
@@ -150,48 +154,44 @@ func TestLog(t *testing.T) {
 		if len(lines) != 3 {
 			t.Fatalf("lines = %d, want 3", len(lines))
 		}
-		wantHeader := `{"type":"metrics","version":2,"resource":{"service":"caic","version":"1.2.3","host":"host-1"}}`
+		wantHeader := `{"type":"metrics","version":3,"resource":{"service":"caic","version":"1.2.3","host":"host-1"}}`
 		if lines[0] != wantHeader {
 			t.Fatalf("header = %s, want %s", lines[0], wantHeader)
 		}
-		var header v2.FileHeader
+		var header v3.FileHeader
 		if err := json.Unmarshal([]byte(lines[0]), &header); err != nil {
 			t.Fatalf("decode header: %v", err)
 		}
 		if header != log.header() {
 			t.Fatalf("header = %+v, want %+v", header, log.header())
 		}
-		wantLine := `{"time":"2026-09-21T10:30:00Z","name":"container.launch","outcome":"ok",` +
+		wantLine := `{"time":1789986600,"name":"container.launch","outcome":"ok",` +
 			`"kind":"histogram","unit":"s","amount":1.5,"attrs":{"container.runtime":"podman"}}`
 		if lines[1] != wantLine {
 			t.Fatalf("first observation = %s, want %s", lines[1], wantLine)
 		}
-		var got v2.Record
+		var got v3.Record
 		if err := json.Unmarshal([]byte(lines[1]), &got); err != nil {
 			t.Fatalf("decode first observation: %v", err)
 		}
-		want := v2.Record{
-			Time:    day,
+		want := v3.Record{
+			Time:    apitime.FromTime(day),
 			Name:    "container.launch",
-			Outcome: v2.Outcome(metrics.OutcomeOK),
-			Kind:    v2.Kind(metrics.KindHistogram),
-			Unit:    v2.Unit(metrics.UnitSeconds),
+			Outcome: v3.Outcome(metrics.OutcomeOK),
+			Kind:    v3.Kind(metrics.KindHistogram),
+			Unit:    v3.Unit(metrics.UnitSeconds),
 			Amount:  metrics.Duration(1500 * time.Millisecond).Amount,
 			Attrs:   map[string]string{"container.runtime": "podman"},
 		}
-		if !got.Time.Equal(want.Time) {
-			t.Fatalf("time = %v, want %v", got.Time, want.Time)
-		}
-		got.Time, want.Time = time.Time{}, time.Time{}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("record = %+v, want %+v", got, want)
 		}
 
-		var second v2.Record
+		var second v3.Record
 		if err := json.Unmarshal([]byte(lines[2]), &second); err != nil {
 			t.Fatalf("decode second line: %v", err)
 		}
-		if second.Name != "repo.diff" || second.Outcome != v2.Outcome(metrics.OutcomeError) || second.Attrs != nil {
+		if second.Name != "repo.diff" || second.Outcome != v3.Outcome(metrics.OutcomeError) || second.Attrs != nil {
 			t.Fatalf("second record = %+v, want an attribute-free repo.diff error", second)
 		}
 	})
@@ -211,18 +211,18 @@ func TestLog(t *testing.T) {
 		if len(lines) != 3 {
 			t.Fatalf("lines = %d, want 3", len(lines))
 		}
-		var size v2.Record
+		var size v3.Record
 		if err := json.Unmarshal([]byte(lines[1]), &size); err != nil {
 			t.Fatalf("decode size: %v", err)
 		}
-		if size.Kind != v2.Kind(metrics.KindHistogram) || size.Unit != v2.Unit(metrics.UnitBytes) || size.Amount != 4096 {
+		if size.Kind != v3.Kind(metrics.KindHistogram) || size.Unit != v3.Unit(metrics.UnitBytes) || size.Amount != 4096 {
 			t.Fatalf("size record = %+v, want a 4096 byte histogram", size)
 		}
-		var gauge v2.Record
+		var gauge v3.Record
 		if err := json.Unmarshal([]byte(lines[2]), &gauge); err != nil {
 			t.Fatalf("decode gauge: %v", err)
 		}
-		if gauge.Kind != v2.Kind(metrics.KindGauge) || gauge.Unit != v2.Unit(metrics.UnitCount) || gauge.Amount != 3 {
+		if gauge.Kind != v3.Kind(metrics.KindGauge) || gauge.Unit != v3.Unit(metrics.UnitCount) || gauge.Amount != 3 {
 			t.Fatalf("gauge record = %+v, want a gauge at 3", gauge)
 		}
 	})
@@ -256,7 +256,7 @@ func TestLog(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		day := time.Now().UTC().AddDate(0, 0, -10).Format(dayLayout)
-		resourceDir := filepath.Join(dir, resourceID(v2.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
+		resourceDir := filepath.Join(dir, resourceID(v3.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
 		if err := os.MkdirAll(resourceDir, dirMode); err != nil {
 			t.Fatalf("create resource directory: %v", err)
 		}
@@ -288,7 +288,7 @@ func TestLog(t *testing.T) {
 		dir := t.TempDir()
 		expired := time.Now().UTC().AddDate(0, 0, -100).Format(dayLayout)
 		recent := time.Now().UTC().AddDate(0, 0, -10).Format(dayLayout)
-		resourceDir := filepath.Join(dir, resourceID(v2.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
+		resourceDir := filepath.Join(dir, resourceID(v3.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
 		if err := os.MkdirAll(resourceDir, dirMode); err != nil {
 			t.Fatalf("create resource directory: %v", err)
 		}
@@ -322,7 +322,7 @@ func TestLog(t *testing.T) {
 		dir := t.TempDir()
 		now := time.Now().UTC()
 		expired := now.AddDate(0, 0, -100).Format(dayLayout)
-		resourceDir := filepath.Join(dir, resourceID(v2.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
+		resourceDir := filepath.Join(dir, resourceID(v3.Resource{Service: "caic", Version: "1.2.3", Host: "host-1"}))
 		if err := os.MkdirAll(resourceDir, dirMode); err != nil {
 			t.Fatalf("create resource directory: %v", err)
 		}
@@ -397,10 +397,10 @@ func TestLog(t *testing.T) {
 	t.Run("rejects a mismatched metadata header", func(t *testing.T) {
 		t.Parallel()
 		log := newTestLog(t, t.TempDir(), time.Time{})
-		header, err := json.Marshal(v2.FileHeader{
+		header, err := json.Marshal(v3.FileHeader{
 			Type:     "metrics",
 			Version:  currentVersion,
-			Resource: v2.Resource{Service: "caic-voice-gateway"},
+			Resource: v3.Resource{Service: "caic-voice-gateway"},
 		})
 		if err != nil {
 			t.Fatalf("marshal header: %v", err)

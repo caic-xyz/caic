@@ -3,7 +3,8 @@
 package codex
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"path"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 	"github.com/maruel/genai/providers/codex"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // parseMessage decodes a single line from the codex app-server output into one
@@ -70,7 +71,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		if err != nil {
 			return nil, decodedItem{}, fmt.Errorf("turn/started turn id: %w", err)
 		}
-		return []agent.Message{&agent.TurnStartedMessage{}}, decodedItem{source: v3.MessageSource{ThreadID: threadID, TurnID: turnID}}, nil
+		return []agent.Message{&agent.TurnStartedMessage{}}, decodedItem{source: v4.MessageSource{ThreadID: threadID, TurnID: turnID}}, nil
 
 	case codex.MethodTurnCompleted:
 		var p codex.TurnCompletedNotification
@@ -93,13 +94,13 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				IsError:     true,
 				Result:      errMsg,
 				DurationMs:  durationMs,
-			}}, decodedItem{turnCompleted: &p, source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
+			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
 		default: // completed, inProgress
 			return []agent.Message{&agent.ResultMessage{
 				MessageType: "result",
 				Subtype:     "result",
 				DurationMs:  durationMs,
-			}}, decodedItem{turnCompleted: &p, source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
+			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
 		}
 
 	case codex.MethodItemStarted, codex.MethodItemCompleted:
@@ -125,7 +126,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		if sourceErr != nil {
 			return nil, decodedItem{}, fmt.Errorf("%s item id: %w", msg.Method, sourceErr)
 		}
-		source := v3.MessageSource{ThreadID: threadID, TurnID: turnID, ItemID: itemID}
+		source := v4.MessageSource{ThreadID: threadID, TurnID: turnID, ItemID: itemID}
 		for _, m := range msgs {
 			*m.Provenance() = source
 		}
@@ -144,7 +145,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			return nil, decodedItem{}, fmt.Errorf("item/agentMessage/delta params: %w", err)
 		}
-		return []agent.Message{&agent.TextDeltaMessage{Text: p.Delta, Source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}}}, decodedItem{}, nil
+		return []agent.Message{&agent.TextDeltaMessage{Text: p.Delta, Source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}}}, decodedItem{}, nil
 
 	case codex.MethodErrorNotification:
 		var p codex.ErrorNotification
@@ -162,14 +163,14 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				detail += ": " + p.Error.AdditionalDetails
 			}
 			return []agent.Message{&agent.SystemMessage{
-				Source:      v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
+				Source:      v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
 				MessageType: "system",
 				Subtype:     agent.SystemSubtypeError,
 				Detail:      detail,
 			}}, decodedItem{}, nil
 		}
 		return []agent.Message{&agent.ResultMessage{
-			Source:      v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
+			Source:      v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
 			MessageType: "result",
 			Subtype:     "result",
 			IsError:     true,
@@ -195,35 +196,35 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			return nil, decodedItem{}, fmt.Errorf("item/reasoning/summaryTextDelta params: %w", err)
 		}
-		return []agent.Message{&agent.ThinkingDeltaMessage{Text: p.Delta, Source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}}}, decodedItem{}, nil
+		return []agent.Message{&agent.ThinkingDeltaMessage{Text: p.Delta, Source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}}}, decodedItem{}, nil
 
 	case codex.MethodCommandOutputDelta:
 		var p codex.CommandExecutionOutputDeltaNotification
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			return nil, decodedItem{}, fmt.Errorf("commandExecution/outputDelta params: %w", err)
 		}
-		return []agent.Message{&agent.ToolOutputDeltaMessage{Source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}, ToolUseID: p.ItemID, Delta: p.Delta}}, decodedItem{}, nil
+		return []agent.Message{&agent.ToolOutputDeltaMessage{Source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}, ToolUseID: p.ItemID, Delta: p.Delta}}, decodedItem{}, nil
 
 	case codex.MethodMcpToolCallProgress:
 		var p codex.McpToolCallProgressNotification
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			return nil, decodedItem{}, fmt.Errorf("mcpToolCall/progress params: %w", err)
 		}
-		return []agent.Message{&agent.ToolOutputDeltaMessage{Source: v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}, ToolUseID: p.ItemID, Delta: p.Message}}, decodedItem{}, nil
+		return []agent.Message{&agent.ToolOutputDeltaMessage{Source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID, ItemID: p.ItemID}, ToolUseID: p.ItemID, Delta: p.Message}}, decodedItem{}, nil
 
 	case codex.MethodThreadStatusChanged:
 		var p codex.ThreadStatusChangedNotification
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			return nil, decodedItem{}, fmt.Errorf("thread/status/changed params: %w", err)
 		}
-		item := decodedItem{statusChanged: &p, source: v3.MessageSource{ThreadID: p.ThreadID}}
+		item := decodedItem{statusChanged: &p, source: v4.MessageSource{ThreadID: p.ThreadID}}
 		// Task state and native subagent cards already track activity; only a
 		// system error carries information the transcript lacks.
 		if p.Status.Type != codex.ThreadStatusTypeSystemError {
 			return nil, item, nil
 		}
 		return []agent.Message{&agent.SystemMessage{
-			Source:      v3.MessageSource{ThreadID: p.ThreadID},
+			Source:      v4.MessageSource{ThreadID: p.ThreadID},
 			MessageType: "system",
 			Subtype:     agent.SystemSubtypeError,
 			Detail:      "Codex thread entered a system error state",
@@ -239,7 +240,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 			detail += " (" + string(p.Reason) + ")"
 		}
 		return []agent.Message{&agent.SystemMessage{
-			Source:        v3.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
+			Source:        v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
 			MessageType:   "system",
 			Subtype:       agent.SystemSubtypeModelRerouted,
 			Detail:        detail,
@@ -266,7 +267,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 	}
 }
 
-func parseAccountRateLimitsUpdated(params json.RawMessage) ([]agent.Message, error) {
+func parseAccountRateLimitsUpdated(params jsontext.Value) ([]agent.Message, error) {
 	var p codexRateLimitsUpdatedNotification
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("account/rateLimits/updated params: %w", err)
@@ -287,7 +288,7 @@ type codexRateLimitSnapshot struct {
 	SpendControlReached *bool `json:"spendControlReached"`
 }
 
-func parseThreadGoalUpdated(params json.RawMessage) ([]agent.Message, error) {
+func parseThreadGoalUpdated(params jsontext.Value) ([]agent.Message, error) {
 	var p codex.ThreadGoalUpdatedNotification
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("thread/goal/updated params: %w", err)
@@ -448,7 +449,7 @@ func codexReachedQuotaWindow(reason codex.RateLimitReachedType) string {
 // notification: the raw item for the typed decode, and the item type that routes
 // it. The stateful native-subagent adapter reads that item, so the conversion
 // hands it over instead of making the adapter decode the notification again.
-func decodeItem(method codex.Method, params json.RawMessage) (json.RawMessage, codex.ItemType, error) {
+func decodeItem(method codex.Method, params jsontext.Value) (jsontext.Value, codex.ItemType, error) {
 	raw, err := agent.JSONField(params, "item")
 	if err != nil {
 		return nil, "", fmt.Errorf("%s params: %w", method, err)
@@ -461,7 +462,7 @@ func decodeItem(method codex.Method, params json.RawMessage) (json.RawMessage, c
 }
 
 // parseItemStarted handles item/started notifications.
-func parseItemStarted(msg *codex.JSONRPCMessage, raw json.RawMessage, typ codex.ItemType) ([]agent.Message, error) {
+func parseItemStarted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.ItemType) ([]agent.Message, error) {
 	switch typ {
 	case codex.ItemTypeUserMessage:
 		var item codex.UserMessageItem
@@ -475,7 +476,8 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw json.RawMessage, typ codex.
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return nil, fmt.Errorf("item/started commandExecution: %w", err)
 		}
-		input, err := json.Marshal(map[string]string{"command": item.Command, "cwd": item.Cwd})
+		// Sorted members keep replayed history bytes stable.
+		input, err := json.Marshal(map[string]string{"command": item.Command, "cwd": item.Cwd}, json.Deterministic(true))
 		if err != nil {
 			return nil, fmt.Errorf("marshal Bash input: %w", err)
 		}
@@ -570,7 +572,7 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw json.RawMessage, typ codex.
 }
 
 // parseItemCompleted handles item/completed notifications.
-func parseItemCompleted(msg *codex.JSONRPCMessage, raw json.RawMessage, typ codex.ItemType) ([]agent.Message, error) {
+func parseItemCompleted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.ItemType) ([]agent.Message, error) {
 	switch typ {
 	case codex.ItemTypeUserMessage:
 		// Codex emits userMessage for both item/started and item/completed.
@@ -710,7 +712,7 @@ func userInputFromContent(content []codex.UserInput) *agent.UserInputMessage {
 			}
 		case codex.TurnInputTypeImage:
 			if mediaType, data, ok := agent.ParseImageDataURL(b.URL); ok {
-				ui.Images = append(ui.Images, v3.ImageData{MediaType: mediaType, Data: data})
+				ui.Images = append(ui.Images, v4.ImageData{MediaType: mediaType, Data: data})
 			}
 		// caic sends text and data URL images only. Local paths, audio,
 		// skills, and mentions carry no bytes this canonical input can show.

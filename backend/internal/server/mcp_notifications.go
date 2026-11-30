@@ -242,7 +242,7 @@ func (f *notificationFeed) outputLocked(owner string, tasks []v1.Task, activeTas
 		active := newActiveTask(tasks, activeTaskID)
 		for i := range output {
 			output[i] = f.events[owner][i].ServiceNotification
-			output[i].ServiceActiveTask = active
+			output[i].ServiceActiveTask = mcpschema.ServiceActiveTask{ActiveTaskID: active.ActiveTaskID, ActiveTaskNumber: active.ActiveTaskNumber}
 		}
 	}
 	return output
@@ -315,7 +315,7 @@ func isBlocked(taskIDs map[string]struct{}, id string) bool {
 }
 
 func taskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Time) (blocked, known bool) {
-	if task.RateLimit.Blocked && task.RateLimit.ResetsAt.After(now) {
+	if task.RateLimit.Blocked && task.RateLimit.ResetsAt.AsTime().After(now) {
 		return true, true
 	}
 	if task.Harness == v1.HarnessAntigravity {
@@ -327,7 +327,7 @@ func taskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Time) (blocke
 			continue
 		}
 		for _, limit := range provider.RateLimits {
-			if limit.Utilization >= 1 && limit.ResetsAt.After(now) {
+			if limit.Utilization >= 1 && limit.ResetsAt.AsTime().After(now) {
 				return true, true
 			}
 		}
@@ -380,7 +380,7 @@ func antigravityTaskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Ti
 				continue
 			}
 			if limit.Utilization >= 1 {
-				if limit.ResetsAt.IsZero() || limit.ResetsAt.After(now) {
+				if limit.ResetsAt.IsZero() || limit.ResetsAt.AsTime().After(now) {
 					return true, true
 				}
 				expired = true

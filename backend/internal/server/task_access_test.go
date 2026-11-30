@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -145,7 +145,7 @@ func TestTaskAccessTransportMatrix(t *testing.T) {
 		var tasks []struct {
 			ID ksid.ID `json:"id"`
 		}
-		if err := json.NewDecoder(w.Body).Decode(&tasks); err != nil {
+		if err := json.UnmarshalRead(w.Body, &tasks); err != nil {
 			t.Fatalf("decode task list: %v", err)
 		}
 		if len(tasks) != 1 || tasks[0].ID != mineID {

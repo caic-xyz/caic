@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -763,7 +763,7 @@ func (h *taskHandlers) writeTaskDir(w http.ResponseWriter, r *http.Request, entr
 		return true
 	}
 	listing := v1.TaskDirListing{Path: resolved, Entries: apiconv.TaskDirEntries(entries), Truncated: truncated}
-	if err := json.NewEncoder(w).Encode(listing); err != nil {
+	if err := json.MarshalWrite(w, listing); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode directory listing", "task", entry.Task().ID, "err", err)
 	}
 	return true

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readHistoryBatches } from "./historyStream";
+import { wireJSON } from "@tests/wire";
 
 const first = {
   recordID: 2,
@@ -25,14 +26,14 @@ describe("readHistoryBatches", () => {
       },
     });
     const reader = readHistoryBatches(stream, new AbortController().signal);
-    const encoded = new TextEncoder().encode("[\n" + JSON.stringify(first) + "\n");
+    const encoded = new TextEncoder().encode("[\n" + wireJSON(first) + "\n");
     for (let i = 0; i < encoded.length; i++) controller.enqueue(encoded.slice(i, i + 1));
     const a = (await reader.next()).value;
     assert.equal(a?.length, 1);
     assert.equal(a?.[0]?.recordID, 2);
     assert.equal(a?.[0]?.index, 0);
     assert.equal(a?.[0]?.message.text?.text, first.message.text.text);
-    controller.enqueue(new TextEncoder().encode("," + JSON.stringify(second) + "\n]\n"));
+    controller.enqueue(new TextEncoder().encode("," + wireJSON(second) + "\n]\n"));
     controller.close();
     const b = (await reader.next()).value;
     assert.equal(b?.length, 1);
@@ -44,7 +45,7 @@ describe("readHistoryBatches", () => {
 
   it("keeps batches bounded when one raw record emits thousands of outputs", async () => {
     const events = Array.from({ length: 2600 }, (_, index) => ({ ...first, index }));
-    const stream = body("[\n" + events.map((event) => JSON.stringify(event)).join("\n,") + "\n]\n");
+    const stream = body("[\n" + events.map((event) => wireJSON(event)).join("\n,") + "\n]\n");
     const received = [];
     let batches = 0;
     for await (const batch of readHistoryBatches(stream, new AbortController().signal)) {
@@ -61,7 +62,7 @@ describe("readHistoryBatches", () => {
 
   it("preserves an oversized event split across many response reads", async () => {
     const event = { ...first, message: { ...first.message, text: { text: "x".repeat(3 << 20) } } };
-    const encoded = new TextEncoder().encode("[\n" + JSON.stringify(event) + "\n]\n");
+    const encoded = new TextEncoder().encode("[\n" + wireJSON(event) + "\n]\n");
     let offset = 0;
     const stream = new ReadableStream<Uint8Array>({
       pull(controller) {
@@ -82,7 +83,7 @@ describe("readHistoryBatches", () => {
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode("[\n" + JSON.stringify(first) + "\n"));
+        controller.enqueue(new TextEncoder().encode("[\n" + wireJSON(first) + "\n"));
       },
       cancel() {
         cancelled = true;
@@ -137,10 +138,10 @@ describe("readHistoryBatches", () => {
     "[\n{}\n]\n",
     "[\n,{}\n]\n",
     "[\n]\n{}\n",
-    "[\n" + JSON.stringify(first) + "\n" + JSON.stringify(second) + "\n]\n",
-    "[\n" + JSON.stringify(first) + ",\n]\n",
-    "[\n" + JSON.stringify(first) + "\n,]\n",
-    "[\n" + JSON.stringify(first) + "\n",
+    "[\n" + wireJSON(first) + "\n" + wireJSON(second) + "\n]\n",
+    "[\n" + wireJSON(first) + ",\n]\n",
+    "[\n" + wireJSON(first) + "\n,]\n",
+    "[\n" + wireJSON(first) + "\n",
     '[\n{"recordID":1,"index":0,"message":{"kind":"text","ts":0}}\n]\n',
   ])
     it(`rejects malformed, truncated, or invalid history: ${text}`, async () => {

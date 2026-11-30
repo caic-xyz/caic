@@ -1,0 +1,715 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CacheMount": {
+      "type": "object",
+      "description": "CacheMount preserves the cached CacheMount fields.",
+      "properties": {
+        "container_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Resolved target path in the runtime container."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "read_only": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "shallow": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "CacheWrite": {
+      "type": "object",
+      "description": "CacheWrite preserves an applied lifetime in seconds and its token count.",
+      "properties": {
+        "tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "ttl_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "CompactionBudget": {
+      "type": "object",
+      "description": "CompactionBudget stores selected native headroom and retained-history overrides.",
+      "properties": {
+        "keep_recent_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reserve_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "DiffFileStat": {
+      "type": "object",
+      "description": "DiffFileStat preserves the cached DiffFileStat fields.",
+      "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "binary": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "deleted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "newSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Byte size of the binary post-image; zero for deleted paths."
+        },
+        "oldSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Byte size of the binary pre-image; zero for added paths."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Entry": {
+      "type": "object",
+      "description": "Entry stores one task snapshot and the log identity used for invalidation.",
+      "properties": {
+        "log_mtime_unix_nano": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "log_size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Task"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Version identifies the format and its projection semantics. A reader\ndiscards an entry whose Version differs, or that fails to decode, and\nrebuilds it from the log, with no migration."
+        }
+      }
+    },
+    "Mount": {
+      "type": "object",
+      "description": "Mount preserves the cached Mount fields.",
+      "properties": {
+        "container_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Resolved target path in the runtime container."
+        },
+        "host_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "read_only": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "Repo": {
+      "type": "object",
+      "description": "Repo preserves the cached RepoMount fields.",
+      "properties": {
+        "base_branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "branch to fork from; empty = checkout default"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "allocated branch, e.g. \"caic-0\""
+        },
+        "container_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "path inside the runtime instance"
+        },
+        "git_root": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "absolute host path; empty in purged-task entries"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "relative path, e.g. \"github/caic\""
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "description": "Result stores the last recorded completion outcome.",
+      "properties": {
+        "agent_result": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cost_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cost_known": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "diff_stat": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DiffFileStat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "disk_used_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "duration": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds, with millisecond precision."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "num_turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "startup_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartupFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StartupFailure": {
+      "type": "object",
+      "description": "StartupFailure preserves the cached StartupFailure fields.",
+      "properties": {
+        "cause": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Task": {
+      "type": "object",
+      "description": "Task is the bounded snapshot reconstructed from a task log.",
+      "properties": {
+        "agent_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_compact_token_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "base_image": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cache_mounts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CacheMount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "caic_mcp": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "container_platform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "diff_created": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "display": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forge_issue": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "forge_owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forge_pr": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "forge_repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forked_from_task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "github_token": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_activity_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "log_size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "max_cpus": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mounts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Mount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "owner_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reported_effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reported_model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Repo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "requested_auto_compact_token_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "requested_compaction_budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Result"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runtime_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "started_at": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sudo": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tailscale": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usb": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "Usage": {
+      "type": "object",
+      "description": "Usage preserves the cached Usage fields.",
+      "properties": {
+        "cache_creation_input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_read_input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_ttl_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Effective cache TTL from last API call; 0 = unknown."
+        },
+        "cache_writes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CacheWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reasoning_output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

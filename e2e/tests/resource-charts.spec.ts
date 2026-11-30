@@ -4,6 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
 import type { EventStats } from "../../sdk/caic/ts/v1/types.gen";
 import { validateEventStats, validateHistoryStats, validateTaskListEvent } from "../../sdk/caic/ts/v1/validate.gen";
+import { toWire, wireJSON } from "../../frontend/tests/wire";
 
 test("task status updates show and clear throttling while resource samples stay stale", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Watch CPU throttle status during a resource stall");
@@ -25,22 +26,24 @@ test("task status updates show and clear throttling while resource samples stay 
     blockWrite: 0,
     diskUsed: -1,
   });
-  const snapshot = validateTaskListEvent({
-    kind: "snapshot",
-    snapshot: [{ ...task, resourceUsage: sample }],
-    complete: true,
-  });
+  const snapshot = validateTaskListEvent(
+    toWire({
+      kind: "snapshot",
+      snapshot: [{ ...task, resourceUsage: sample }],
+      complete: true,
+    }),
+  );
   const clients = new Set<ServerResponse>();
   const server = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
     clients.add(response);
     response.on("close", () => clients.delete(response));
-    response.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+    response.write(`data: ${wireJSON(snapshot)}\n\n`);
   });
   const setThrottled = (cpuThrottled: true | null) => {
     const event = validateTaskListEvent({ kind: "patch", patch: { id, cpuThrottled } });
     expect(clients.size).toBe(1);
-    for (const client of clients) client.write(`data: ${JSON.stringify(event)}\n\n`);
+    for (const client of clients) client.write(`data: ${wireJSON(event)}\n\n`);
   };
   try {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -52,7 +55,7 @@ test("task status updates show and clear throttling while resource samples stay 
     await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
       route.fulfill({
         contentType: "text/event-stream",
-        body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples: [sample], retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+        body: `event: statsSnapshot\ndata: ${wireJSON(validateHistoryStats({ samples: [sample], retained: 60 }))}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`,
       }),
     );
 
@@ -148,7 +151,7 @@ test("task CPU charts retain measured usage and configured scales through metada
   await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
     route.fulfill({
       contentType: "text/event-stream",
-      body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples: [stats], retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+      body: `event: statsSnapshot\ndata: ${wireJSON(validateHistoryStats({ samples: [stats], retained: 60 }))}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`,
     }),
   );
   await page.goto(`/task/@${id}/perf`);
@@ -199,13 +202,13 @@ test("task Disk shows the first poll outcome without moving the chart slot", asy
     clients.add(response);
     response.on("close", () => clients.delete(response));
     response.write(
-      `event: statsSnapshot\ndata: ${JSON.stringify(snapshot)}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+      `event: statsSnapshot\ndata: ${wireJSON(snapshot)}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`,
     );
   });
   const send = (stats: EventStats) => {
     const event = validateEventStats(stats);
     expect(clients.size).toBe(1);
-    for (const client of clients) client.write(`event: stats\ndata: ${JSON.stringify(event)}\n\n`);
+    for (const client of clients) client.write(`event: stats\ndata: ${wireJSON(event)}\n\n`);
   };
   try {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -295,7 +298,7 @@ for (const history of ["clustered", "live"] as const) {
       diskUsed: -1,
     }));
     const snapshot = () =>
-      `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples, retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`;
+      `event: statsSnapshot\ndata: ${wireJSON(validateHistoryStats({ samples, retained: 60 }))}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`;
     const clients = new Set<ServerResponse>();
     // Keep the snapshot stream open so a disconnect banner cannot move the chart.
     const server = createServer((_request, response) => {
@@ -350,13 +353,13 @@ for (const history of ["clustered", "live"] as const) {
           netTx: 32_000,
         });
         expect(clients.size).toBe(1);
-        for (const client of clients) client.write(`event: stats\ndata: ${JSON.stringify(sample)}\n\n`);
+        for (const client of clients) client.write(`event: stats\ndata: ${wireJSON(sample)}\n\n`);
         await expect(resources).toContainText("177.0%");
         await expect(cpu.locator('[aria-label="dot"] circle')).toHaveCount(3);
 
         // The first period starts and ends between measurements. The second
         // is still active, so shading reaches the newest sample.
-        const timestamp = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+        const timestamp = (seconds: number) => start / 1000 + seconds;
         const shaded = validateHistoryStats({
           samples: [...samples, sample],
           retained: 60,
@@ -369,7 +372,7 @@ for (const history of ["clustered", "live"] as const) {
         const bandSelector = 'g[aria-label="rect"] > rect';
         const rectangles = cpu.locator(bandSelector);
         await expect(rectangles).toHaveCount(0);
-        for (const client of clients) client.write(`event: statsSnapshot\ndata: ${JSON.stringify(shaded)}\n\n`);
+        for (const client of clients) client.write(`event: statsSnapshot\ndata: ${wireJSON(shaded)}\n\n`);
         await expect(rectangles).toHaveCount(2);
         await expect(resources.getByText("Throttled", { exact: true })).toBeVisible();
         await expect(page.getByLabel("Memory utilization over time").locator(bandSelector)).toHaveCount(0);

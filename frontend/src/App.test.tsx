@@ -5,19 +5,12 @@ import { historyManifest } from "@tests/history";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSignal, Show, useContext } from "solid-js";
 import { expect, vi } from "@tests/expect";
+import { wireJSON } from "@tests/wire";
+import { validateTaskListEvent, validateUsageResp } from "@sdk/validate.gen";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 
-import type {
-  Config,
-  Repo,
-  PreferencesResp,
-  HarnessInfo,
-  Task,
-  ISOTimestamp,
-  Warning,
-  TaskListEvent,
-} from "@sdk/types.gen";
+import type { Config, Repo, PreferencesResp, HarnessInfo, Task, Warning, TaskListEvent } from "@sdk/types.gen";
 
 // Structured HTTP errors preserve the transport status used by route recovery.
 function apiError(status: number): Error & { status: number } {
@@ -31,7 +24,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
     initialPrompt: "do something",
     title: "do something",
     state: "branching",
-    stateUpdatedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+    stateUpdatedAt: new Date("2026-01-01T00:00:00Z"),
     costUSD: 0,
     costKnown: false,
     costComplete: false,
@@ -126,7 +119,7 @@ let initialTaskSnapshot: Task[] | null = [];
 function dispatchSSE(data: TaskListEvent) {
   requireLiveSubscription(fakeESListeners, "dispatchSSE");
   const payload = {
-    data: JSON.stringify(data.kind === "snapshot" ? { ...data, complete: data.complete ?? true } : data),
+    data: wireJSON(data.kind === "snapshot" ? { ...data, complete: data.complete ?? true } : data),
   };
   fakeESListeners.forEach((fn) => fn(payload));
 }
@@ -137,7 +130,7 @@ function dispatchWarning(warning: Warning) {
 
 function dispatchUsageSSE(data: unknown) {
   requireLiveSubscription(fakeUsageESListeners, "dispatchUsageSSE");
-  const payload = { data: JSON.stringify(data) };
+  const payload = { data: wireJSON(data) };
   fakeUsageESListeners.forEach((fn) => fn(payload));
 }
 
@@ -305,8 +298,10 @@ beforeEach(() => {
   delete window.goModeHost;
   const taskEvents: typeof api.globalTaskEvents = (handlers) => {
     const es = new FakeEventSource();
-    // Mirror the real client: parse the SSE payload before invoking the handler.
-    es.addEventListener("message", (e: { data: string }) => handlers.onMessage(JSON.parse(e.data)));
+    // Mirror the real client: validate the SSE payload before invoking the handler.
+    es.addEventListener("message", (e: { data: string }) =>
+      handlers.onMessage(validateTaskListEvent(JSON.parse(e.data))),
+    );
     taskEventSubscriptions += 1;
     const initial = initialTaskSnapshot;
     if (initial !== null)
@@ -317,7 +312,7 @@ beforeEach(() => {
   vi.mocked(api.conversationTaskEvents).mockImplementation((_conversationID, handlers) => taskEvents(handlers));
   vi.mocked(api.globalUsageEvents).mockImplementation(((handlers: { onMessage: (event: unknown) => void }) => {
     const es = new FakeEventSource("", fakeUsageESListeners);
-    es.addEventListener("message", (e: { data: string }) => handlers.onMessage(JSON.parse(e.data)));
+    es.addEventListener("message", (e: { data: string }) => handlers.onMessage(validateUsageResp(JSON.parse(e.data))));
     return es;
   }) as unknown as typeof api.globalUsageEvents);
   vi.mocked(api.listCaches).mockResolvedValue(null as never);
@@ -331,7 +326,7 @@ beforeEach(() => {
     repositories: [{ path: "repos/a" }],
     models: {},
     harness: "",
-    settings: { baseImage: "", purgeDelay: 15_000_000_000 },
+    settings: { baseImage: "", purgeDelay: 15 },
   } as unknown as PreferencesResp);
   vi.mocked(api.updatePreferences).mockImplementation(
     async (request) =>
@@ -408,7 +403,7 @@ function preparationBridge(voiceSessionCapable?: true) {
       if (request.authChanged === true && request.nativeAccess === true) {
         // Synchronous acknowledgement deliberately stresses subtree replacement.
         bridge.onmessage?.({
-          data: JSON.stringify({
+          data: wireJSON({
             ...request,
             frontendToken: `identity-${auth.length}`,
             ...(voiceSessionCapable && { voiceSessionVersion: 1 }),
@@ -427,7 +422,7 @@ function preparationBridge(voiceSessionCapable?: true) {
       if (!binding?.ready) throw new Error("Frontend preparation is not ready");
       const { scope, token } = binding;
       window.gomodeFrontendReadiness?.onmessage?.({
-        data: JSON.stringify({ document: "app-document", scope, token, voiceSessionVersion: 1, sessionID }),
+        data: wireJSON({ document: "app-document", scope, token, voiceSessionVersion: 1, sessionID }),
       });
     },
   };
@@ -1153,8 +1148,8 @@ describe("Performance turn view", () => {
       index: 0,
       number: i + 1,
       sectionID: "1",
-      startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
-      at: "2026-01-01T00:00:00Z" as ISOTimestamp,
+      startedAt: new Date("2026-01-01T00:00:00Z"),
+      at: new Date("2026-01-01T00:00:00Z"),
       model: "model",
       durationMs: (i + 1) * 1000,
       durationAPIMs: 0,
@@ -1833,7 +1828,7 @@ describe("App Tailscale availability", () => {
       },
       displayName: "test",
       tailscaleAvailable: true,
-      tailscaleAvailableUntil: new Date(Date.now() + 60_000).toISOString() as ISOTimestamp,
+      tailscaleAvailableUntil: new Date(Date.now() + 60_000),
       usbAvailable: false,
       displayAvailable: false,
       sudoAvailable: false,
@@ -2630,7 +2625,7 @@ describe("App repo chips: No repository", () => {
 
   it("renders operation latency as a routed page", async () => {
     vi.mocked(api.getMetrics).mockResolvedValue({
-      since: "2026-01-01T00:00:00Z" as ISOTimestamp,
+      since: new Date("2026-01-01T00:00:00Z"),
       resource: { serviceName: "caic", serviceVersion: "1.2.3", host: "host-1" },
       series: [
         {
@@ -2894,7 +2889,7 @@ describe("App repo chips: No repository", () => {
       repositories: [],
       models: {},
       harness: "",
-      settings: { baseImage: "", purgeDelay: 90_000_000_000 },
+      settings: { baseImage: "", purgeDelay: 90 },
     } as unknown as PreferencesResp);
     renderApp("/settings");
 
@@ -2904,7 +2899,7 @@ describe("App repo chips: No repository", () => {
 
     await waitFor(() =>
       expect(api.updatePreferences).toHaveBeenCalledWith({
-        settings: expect.objectContaining({ purgeDelay: 91_000_000_000 }),
+        settings: expect.objectContaining({ purgeDelay: 91 }),
       }),
     );
   });
@@ -3301,7 +3296,7 @@ describe("App repo chips: No repository", () => {
               blocked: true,
               quotaGroup: "claudecode",
               window: "5h",
-              resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+              resetsAt: new Date("2026-07-08T12:42:00Z"),
             },
           }),
         ],
@@ -3383,7 +3378,7 @@ describe("App repo chips: No repository", () => {
             blocked: true,
             quotaGroup: "claudecode",
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         }),
       ],
@@ -3475,7 +3470,7 @@ describe("App repo chips: No repository", () => {
           rateLimit: {
             blocked: true,
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         }),
       ],
@@ -3518,7 +3513,7 @@ describe("App repo chips: No repository", () => {
             blocked: true,
             quotaGroup: "claudecode",
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         }),
         makeTask({
@@ -3602,13 +3597,13 @@ describe("App repo chips: No repository", () => {
       kind: "upsert",
       upsert: makeTask({
         state: "waiting",
-        stateUpdatedAt: "2026-01-01T00:00:01Z" as ISOTimestamp,
+        stateUpdatedAt: new Date("2026-01-01T00:00:01Z"),
       }),
     });
     createResponse.resolve(
       makeTask({
         state: "pending",
-        stateUpdatedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+        stateUpdatedAt: new Date("2026-01-01T00:00:00Z"),
       }),
     );
 
@@ -3869,7 +3864,7 @@ it("edits CPU settings independently for each runtime", async () => {
     settings: {
       autoFixOnCIFailure: false,
       autoFixOnPROpen: false,
-      purgeDelay: 15_000_000_000,
+      purgeDelay: 15,
       runtimeName: "docker",
       runtimeSettings: {
         docker: { containerPlatform: "linux/amd64", maxCPUs: 4 },
@@ -4325,13 +4320,13 @@ it("preserves offline drafts through partial restoration, ignores the old connec
     networkOnline(true);
     await waitFor(() => expect(taskEventSubscriptions).toBe(2));
     fakeESListeners.forEach((listener) =>
-      listener({ data: JSON.stringify({ kind: "snapshot", snapshot: [], complete: null }) }),
+      listener({ data: wireJSON({ kind: "snapshot", snapshot: [], complete: false }) }),
     );
     expect(revoke).not.toHaveBeenCalled();
     expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
     dispatchSSE({ kind: "snapshot", snapshot: [], complete: false });
     dispatchSSE({ kind: "status", status: { loading: false, error: "Runtime restoration incomplete" } });
-    oldMessages.forEach((listener) => listener({ data: JSON.stringify({ kind: "delete", delete: "task1" }) }));
+    oldMessages.forEach((listener) => listener({ data: wireJSON({ kind: "delete", delete: "task1" }) }));
     expect(revoke).not.toHaveBeenCalled();
     expect(within(form).getByRole("textbox")).toHaveTextContent("keep this offline draft");
     expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
@@ -4444,7 +4439,7 @@ it("rejects task image adoption at the owner boundary before SSE introduction an
 });
 
 const highHealth = {
-  time: "2026-01-01T00:00:00Z" as ISOTimestamp,
+  time: new Date("2026-01-01T00:00:00Z"),
   cpuPerc: 750,
   cpuCount: 8,
   memUsed: 30 * 2 ** 30,
@@ -4522,10 +4517,10 @@ it("retains warnings during silence and retries only when task-stream heartbeats
   dispatchSSE({ kind: "heartbeat" });
   vi.mocked(api.globalUsageEvents)
     .mock.calls.at(-1)?.[0]
-    .onHeartbeat?.({ time: "2026-01-01T00:00:00Z" as ISOTimestamp });
+    .onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
   vi.advanceTimersByTime(30_000);
   expect(link).toBeInTheDocument();
-  dispatchUsageSSE({ providers: [] });
+  dispatchUsageSSE({ providers: [], local: { windows: [] } });
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
   expect(taskStream.close).not.toHaveBeenCalled();
   vi.advanceTimersByTime(15_000);
@@ -4589,12 +4584,12 @@ it("keeps usage heartbeat traffic alive and retires its timer offline", async ()
     for (let i = 0; i < 4; i++) {
       await vi.advanceTimersByTimeAsync(15_000);
       dispatchSSE({ kind: "heartbeat" });
-      handlers?.onHeartbeat?.({ time: "2026-01-01T00:00:00Z" as ISOTimestamp });
+      handlers?.onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
     }
     expect(usage.close).not.toHaveBeenCalled();
     networkOnline(false);
     expect(usage.close).toHaveBeenCalledOnce();
-    handlers?.onHeartbeat?.({ time: "2026-01-01T00:00:00Z" as ISOTimestamp });
+    handlers?.onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
     await vi.advanceTimersByTimeAsync(90_000);
     expect(api.globalUsageEvents).toHaveBeenCalledTimes(1);
   } finally {
@@ -4707,7 +4702,7 @@ it("retains health across task reconnects and ignores retired streams", async ()
   networkOnline(true);
   await waitFor(() => expect(taskEventSubscriptions).toBe(2));
   retired.forEach((listener) =>
-    listener({ data: JSON.stringify({ kind: "health", health: { ...highHealth, cpuPerc: 0, memUsed: 0 } }) }),
+    listener({ data: wireJSON({ kind: "health", health: { ...highHealth, cpuPerc: 0, memUsed: 0 } }) }),
   );
   expect(screen.getByRole("link", { name: "CPU high, memory high — open System" })).toBe(link);
   dispatchSSE({
@@ -4910,7 +4905,7 @@ it("resolves conversation:// URLs to matching tasks or active Antigravity transc
           state: "purged",
           harness: "antigravity",
           sessionID: "shared-conv",
-          startedAt: "2026-01-03T00:00:00Z" as ISOTimestamp,
+          startedAt: new Date("2026-01-03T00:00:00Z"),
         }),
         makeTask({
           id: "activeOlder",
@@ -4918,7 +4913,7 @@ it("resolves conversation:// URLs to matching tasks or active Antigravity transc
           state: "waiting",
           harness: "antigravity",
           sessionID: "shared-conv",
-          startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+          startedAt: new Date("2026-01-01T00:00:00Z"),
         }),
         makeTask({
           id: "activeNewer",
@@ -4926,7 +4921,7 @@ it("resolves conversation:// URLs to matching tasks or active Antigravity transc
           state: "waiting",
           harness: "antigravity",
           sessionID: "shared-conv",
-          startedAt: "2026-01-02T00:00:00Z" as ISOTimestamp,
+          startedAt: new Date("2026-01-02T00:00:00Z"),
         }),
         makeTask({
           id: "purgedOnly",
@@ -4934,7 +4929,7 @@ it("resolves conversation:// URLs to matching tasks or active Antigravity transc
           state: "purged",
           harness: "antigravity",
           sessionID: "purged-conv",
-          startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+          startedAt: new Date("2026-01-01T00:00:00Z"),
         }),
         makeTask({
           id: "claudeTask",
@@ -4942,7 +4937,7 @@ it("resolves conversation:// URLs to matching tasks or active Antigravity transc
           state: "waiting",
           harness: "claude",
           sessionID: "claude-conv",
-          startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+          startedAt: new Date("2026-01-01T00:00:00Z"),
         }),
       ],
     });

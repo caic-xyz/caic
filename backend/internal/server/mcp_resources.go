@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"iter"
 	"net/url"
@@ -14,7 +14,8 @@ import (
 
 	"github.com/gomodedev/gomode"
 
-	auditv1 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v1"
+	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
+	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	providerusage "github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/gomodedev/gomode/mcp"
@@ -102,7 +103,7 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 	}
 	uri := params.URI
 	if authResult, ok := m.authorizeResource(ctx, uri); !ok {
-		m.audit.record(ctx, &auditv1.Event{Operation: "resources/read", Name: uri, Decision: authResult})
+		m.audit.record(ctx, &auditv2.Event{Operation: "resources/read", Name: uri, Decision: authResult})
 		return mcp.ResourcesReadResult{}, mcp.ErrInvalidParams("%s", authResult)
 	}
 	switch {
@@ -110,32 +111,31 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 		return m.skillResource(uri), nil
 	case uri == "caic://system/health":
 		health, _ := m.serverConfig.systemStats.health()
-		health.Time = mcpTimeInLocation(health.Time, mcpRequestLocation(&params.Meta))
-		result, err := m.resourceJSON(ctx, uri, health)
+		result, err := m.resourceJSON(ctx, uri, encodeMCPResource(mcpServerHealth(&health, mcpRequestLocation(&params.Meta))))
 		result.TTLMS = 5000
 		return result, err
 	case uri == "caic://usage":
 		usage := m.usage.buildResp(ctx)
-		return m.resourceJSON(ctx, uri, mcpUsageInLocation(usage, mcpRequestLocation(&params.Meta)))
+		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpUsage(&usage, mcpRequestLocation(&params.Meta))))
 	case uri == "caic://catalog":
 		taskList := m.taskSvc.taskListSnapshot(ctx)
 		items, err := boundedServiceItems(taskList, mcpResourceJSONMaxBytes)
 		if err != nil {
 			return mcp.ResourcesReadResult{}, err
 		}
-		return m.resourceJSON(ctx, uri, items)
+		return m.resourceJSON(ctx, uri, encodeMCPResource(items))
 	case uri == "caic://conversation/context":
-		projection, err := m.taskSvc.conversationFocus(ctx)
+		projection, err := mcpConversationContext(ctx, m.taskSvc)
 		if err != nil {
 			return mcp.ResourcesReadResult{}, err
 		}
-		result, err := m.resourceJSON(ctx, uri, json.RawMessage(*projection.Content))
+		result, err := m.resourceJSON(ctx, uri, mcpResourceJSON{data: []byte(*projection.Content)})
 		projection.Content = nil
 		result.Meta = mcp.MetaObject{gomode.ConversationContextMetaKey: projection}
 		return result, err
 	case uri == "gomode://notifications":
 		notifications := m.notifications.notifications(ctx, m.taskSvc, m.usage.buildResp(ctx), m.taskSvc.focusedTaskIDString(ctx))
-		return m.resourceJSON(ctx, uri, mcpNotificationsInLocation(notifications, mcpRequestLocation(&params.Meta)))
+		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpNotificationsInLocation(notifications, mcpRequestLocation(&params.Meta))))
 	case strings.HasPrefix(uri, "caic://repos/"):
 		name, err := url.PathUnescape(strings.TrimPrefix(uri, "caic://repos/"))
 		if err != nil {
@@ -149,7 +149,7 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 		if err != nil {
 			return mcp.ResourcesReadResult{}, mcp.ErrInvalidParams("%s", err)
 		}
-		result, err := m.resourceJSON(ctx, uri, repository)
+		result, err := m.resourceJSON(ctx, uri, encodeMCPResource(repository))
 		if truncated {
 			result.Meta = mcp.MetaObject{mcpTruncatedMetaKey: true}
 		}
@@ -168,7 +168,7 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 		if err != nil {
 			return mcp.ResourcesReadResult{}, err
 		}
-		return m.resourceJSON(ctx, uri, mcpTaskInLocation(&task, mcpRequestLocation(&params.Meta)))
+		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpTask(&task, mcpRequestLocation(&params.Meta))))
 	default:
 		return mcp.ResourcesReadResult{}, mcp.ErrInvalidParams("unknown resource: %s", uri)
 	}
@@ -409,13 +409,13 @@ func (m *mcpResources) skillResource(uri string) mcp.ResourcesReadResult {
 	}
 }
 
-func (m *mcpResources) resourceJSON(ctx context.Context, uri string, value any) (mcp.ResourcesReadResult, error) {
-	result, err := boundedResourceJSON(uri, value)
+func (m *mcpResources) resourceJSON(ctx context.Context, uri string, payload mcpResourceJSON) (mcp.ResourcesReadResult, error) {
+	result, err := boundedResourceJSON(uri, payload)
 	status := "ok"
 	if err != nil {
 		status = "error"
 	}
-	m.audit.record(ctx, &auditv1.Event{Operation: "resources/read", Name: uri, Decision: "allow", Status: status})
+	m.audit.record(ctx, &auditv2.Event{Operation: "resources/read", Name: uri, Decision: "allow", Status: status})
 	return result, err
 }
 
@@ -518,4 +518,21 @@ func (s *subscriptionSources) repoUpdate() mcp.ResourceUpdate {
 
 func (s *subscriptionSources) usageUpdate() mcp.ResourceUpdate {
 	return mcp.ResourceUpdate{ResourceURIs: s.usageResourceURIs}
+}
+
+// mcpConversationContext is the conversation focus with its MCP content.
+// Stable task URIs avoid enumerating the item catalog to resolve display numbers.
+func mcpConversationContext(ctx context.Context, s *taskService) (gomode.ConversationContext, error) {
+	out, id := s.conversationFocus(ctx)
+	model := mcpschema.ConversationModel{}
+	if id != 0 {
+		model.CurrentTask = &mcpschema.TaskContext{ID: id.String(), URI: "caic://tasks/" + id.String()}
+	}
+	payload := encodeMCPResource(model, jsontext.WithIndent("  "))
+	if payload.err != nil {
+		return out, payload.err
+	}
+	text := string(payload.data)
+	out.Content = &text
+	return out, nil
 }

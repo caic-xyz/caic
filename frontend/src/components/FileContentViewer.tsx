@@ -102,9 +102,7 @@ function DirListing(props: { taskId: string; listing: Extract<TaskFilePreview, {
               <A
                 class={styles.dirEntry}
                 href={taskViewURL(props.taskId, joinRuntimePath(props.listing.path, entry.name))}
-                title={
-                  entry.modified ? `${entry.name}, modified ${new Date(entry.modified).toLocaleString()}` : entry.name
-                }
+                title={entry.modified ? `${entry.name}, modified ${entry.modified.toLocaleString()}` : entry.name}
               >
                 <Show when={entry.isDir} fallback={<FileIcon width="1.1em" height="1.1em" aria-hidden="true" />}>
                   <FolderIcon width="1.1em" height="1.1em" aria-hidden="true" />

@@ -4,7 +4,7 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,7 +78,7 @@ func (f *RunInfraFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	var raw runInfraCreditsPayload
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode RunInfra credits: %w", err)
 	}
 

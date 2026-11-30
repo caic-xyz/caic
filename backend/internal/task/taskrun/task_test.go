@@ -5,7 +5,8 @@ package taskrun
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -31,7 +32,7 @@ import (
 
 	"github.com/maruel/genai"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/ksid"
 
@@ -256,7 +257,7 @@ func TestTask(t *testing.T) {
 			{&agent.InitMessage{SessionID: "root"}, nil, 0},
 			{&agent.UsageMessage{Usage: agent.Usage{InputTokens: 100}, Additive: true}, nil, 100},
 			{&agent.UsageMessage{ContextUsed: &used, ContextWindow: 200_000}, &used, 100},
-			{&agent.UsageMessage{Source: v3.MessageSource{AgentID: "child"}, ContextUsed: &childUsed, Usage: agent.Usage{InputTokens: 999}}, &used, 100},
+			{&agent.UsageMessage{Source: v4.MessageSource{AgentID: "child"}, ContextUsed: &childUsed, Usage: agent.Usage{InputTokens: 999}}, &used, 100},
 			{&agent.UsageMessage{ContextUsed: &zero}, &zero, 100},
 			{&agent.UsageMessage{ContextWindow: 200_000}, &zero, 0},
 			{&agent.InitMessage{SessionID: "root"}, &zero, 0},
@@ -334,7 +335,7 @@ func TestTask(t *testing.T) {
 			{name: "completed", messages: []agent.Message{agent.InputDeliveryStarted(), input, agent.InputDeliveryCompleted()}, accepted: true},
 			{name: "failed", messages: []agent.Message{agent.InputDeliveryStarted(), input, agent.InputDeliveryFailed(io.ErrClosedPipe)}},
 			{name: "root_output", messages: []agent.Message{agent.InputDeliveryStarted(), input, &agent.TextMessage{Text: "working"}}, accepted: true},
-			{name: "child_output", messages: []agent.Message{agent.InputDeliveryStarted(), input, &agent.TextMessage{Source: v3.MessageSource{AgentID: "child"}, Text: "working"}}},
+			{name: "child_output", messages: []agent.Message{agent.InputDeliveryStarted(), input, &agent.TextMessage{Source: v4.MessageSource{AgentID: "child"}, Text: "working"}}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -388,11 +389,11 @@ func TestTask(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"first"}`)},
+			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"first"}`)},
 			&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
 		}), nil)
 		setState(tk, task.StateRunning)
-		if changed := tk.addParsedMessage(agent.TimedMessage{Message: &agent.ToolUseMessage{ToolUseID: "edit", Name: "Edit", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"first","new_string":"revised"}`)}}); !changed {
+		if changed := tk.addParsedMessage(agent.TimedMessage{Message: &agent.ToolUseMessage{ToolUseID: "edit", Name: "Edit", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"first","new_string":"revised"}`)}}); !changed {
 			t.Fatal("visible plan edit did not notify task summary subscribers")
 		}
 		if got := tk.Snapshot().PlanContent; got != "revised" {
@@ -414,11 +415,11 @@ func TestTask(t *testing.T) {
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				var history []agent.Message
 				for range restored {
-					history = append(history, &agent.ResultMessage{}, &agent.ResultMessage{Source: v3.MessageSource{AgentID: "child"}})
+					history = append(history, &agent.ResultMessage{}, &agent.ResultMessage{Source: v4.MessageSource{AgentID: "child"}})
 				}
 				tk.SeedTimelineParts(nil, agenttest.TimedMessages(history), nil)
 				for n := restored + 1; n <= 151; n++ {
-					tk.addParsedMessage(agent.TimedMessage{Message: &agent.ResultMessage{Source: v3.MessageSource{AgentID: "child"}}})
+					tk.addParsedMessage(agent.TimedMessage{Message: &agent.ResultMessage{Source: v4.MessageSource{AgentID: "child"}}})
 					tk.addParsedMessage(agent.TimedMessage{Message: &agent.ResultMessage{NumTurns: 99}})
 					if got := tk.titleRefreshDue(); got != slices.Contains(want, n) {
 						t.Fatalf("refresh at turn %d = %v", n, got)
@@ -457,7 +458,7 @@ func TestTask(t *testing.T) {
 				history = append(history,
 					&agent.UserInputMessage{Text: fmt.Sprintf("prompt-%02d", n)},
 					&agent.TextMessage{Text: fmt.Sprintf("answer-%02d", n)},
-					&agent.ResultMessage{Source: v3.MessageSource{AgentID: "child"}, Result: "child activity"},
+					&agent.ResultMessage{Source: v4.MessageSource{AgentID: "child"}, Result: "child activity"},
 					&agent.ResultMessage{},
 				)
 			}
@@ -556,7 +557,7 @@ func TestTask(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "model", "")
 		sink := &rollupSpy{}
 		tk.Rollup = sink
-		quota := &agent.RateLimitMessage{Source: v3.MessageSource{AgentID: "child"}, Status: agent.RateLimitStatusRejected, RateLimitType: "five_hour", ResetsAt: time.Now().Add(time.Hour), QuotaLabel: "shared account", QuotaProvider: agent.QuotaProviderCodex}
+		quota := &agent.RateLimitMessage{Source: v4.MessageSource{AgentID: "child"}, Status: agent.RateLimitStatusRejected, RateLimitType: "five_hour", ResetsAt: time.Now().Add(time.Hour), QuotaLabel: "shared account", QuotaProvider: agent.QuotaProviderCodex}
 		addTaskMessage(tk, quota)
 		history, _ := tk.RateLimitsSince(0)
 		if len(history) != 1 || tk.rateLimit.Status != agent.RateLimitStatusRejected || len(sink.Quotas) != 1 {
@@ -568,8 +569,8 @@ func TestTask(t *testing.T) {
 	})
 	t.Run("ChildOwnership", func(t *testing.T) {
 		t.Parallel()
-		parent := v3.MessageSource{ThreadID: "root", TurnID: "turn", RootThreadID: "root"}
-		child := v3.MessageSource{ThreadID: "child", TurnID: "child-turn", RootThreadID: "root", AgentID: "child"}
+		parent := v4.MessageSource{ThreadID: "root", TurnID: "turn", RootThreadID: "root"}
+		child := v4.MessageSource{ThreadID: "child", TurnID: "child-turn", RootThreadID: "root", AgentID: "child"}
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "root prompt"}, harness.Codex, "root-model", "")
 		sink := &rollupSpy{}
 		tk.Rollup = sink
@@ -616,8 +617,8 @@ func TestTask(t *testing.T) {
 	})
 	t.Run("ToolCompactionOwnerScope", func(t *testing.T) {
 		t.Parallel()
-		parent := v3.MessageSource{ThreadID: "root", TurnID: "turn", RootThreadID: "root"}
-		child := v3.MessageSource{ThreadID: "child", TurnID: "turn", RootThreadID: "root"}
+		parent := v4.MessageSource{ThreadID: "root", TurnID: "turn", RootThreadID: "root"}
+		child := v4.MessageSource{ThreadID: "child", TurnID: "turn", RootThreadID: "root"}
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "", "")
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.ToolOutputDeltaMessage{Source: parent, ToolUseID: "same", Delta: "parent output"},
@@ -716,7 +717,7 @@ func TestTask(t *testing.T) {
 	})
 	t.Run("SessionMetadataLiveAndPersistedReplay", func(t *testing.T) {
 		t.Parallel()
-		child := v3.MessageProvenance{Source: v3.MessageSource{DelegationToolUseID: "child"}}
+		child := v4.MessageProvenance{Source: v4.MessageSource{DelegationToolUseID: "child"}}
 		steps := []struct {
 			message agent.Message
 			native  string
@@ -932,8 +933,8 @@ func TestTask(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 		delta := &agent.TextDeltaMessage{Text: strings.Repeat("payload", 1024)}
-		diff := v3.DiffStat{{Path: "main.go", LinesAdded: 3}}
-		repos := []v3.RepoState{{RepoIndex: 0, Branch: "caic-test", ChangedFiles: 1}}
+		diff := v4.DiffStat{{Path: "main.go", LinesAdded: 3}}
+		repos := []v4.RepoState{{RepoIndex: 0, Branch: "caic-test", ChangedFiles: 1}}
 		prefix := []agent.TimedMessage{
 			{Message: &agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: diff, Repos: repos}},
 			{Message: delta},
@@ -959,8 +960,8 @@ func TestTask(t *testing.T) {
 				t.Run(fmt.Sprintf("live=%t/thinking=%t", live, thinking), func(t *testing.T) {
 					t.Parallel()
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-					parent := v3.MessageSource{ThreadID: "parent", RootThreadID: "parent", TurnID: "turn", ItemID: "parent-item"}
-					child := v3.MessageSource{ThreadID: "child", RootThreadID: "parent", TurnID: "child-turn", ItemID: "child-item"}
+					parent := v4.MessageSource{ThreadID: "parent", RootThreadID: "parent", TurnID: "turn", ItemID: "parent-item"}
+					child := v4.MessageSource{ThreadID: "child", RootThreadID: "parent", TurnID: "child-turn", ItemID: "child-item"}
 					messages := []agent.Message{
 						&agent.TextDeltaMessage{Text: "Parent ", Source: parent},
 						&agent.TextDeltaMessage{Text: "Child ", Source: child},
@@ -995,7 +996,7 @@ func TestTask(t *testing.T) {
 					}
 					for _, i := range []int{1, 3} {
 						var text string
-						var source v3.MessageSource
+						var source v4.MessageSource
 						switch m := history[i].(type) {
 						case *agent.TextDeltaMessage:
 							text, source = m.Text, m.Source
@@ -1164,7 +1165,7 @@ func TestTask(t *testing.T) {
 		}
 		wake, unsub := tk.SubscribeTimelineWakeups(t.Context())
 		defer unsub()
-		addTaskMessage(tk, &agent.ResultMessage{Source: v3.MessageSource{AgentID: "child"}})
+		addTaskMessage(tk, &agent.ResultMessage{Source: v4.MessageSource{AgentID: "child"}})
 		select {
 		case <-wake:
 		default:
@@ -1497,7 +1498,7 @@ func TestTask(t *testing.T) {
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu3", Name: "ExitPlanMode",
@@ -1550,7 +1551,7 @@ func TestTask(t *testing.T) {
 			// Agent writes the initial plan.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"step 1\nstep 2\n"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"step 1\nstep 2\n"}`),
 			})
 			if snap := tk.Snapshot(); snap.PlanContent != "step 1\nstep 2\n" {
 				t.Fatalf("PlanContent = %q after Write, want %q", snap.PlanContent, "step 1\nstep 2\n")
@@ -1558,7 +1559,7 @@ func TestTask(t *testing.T) {
 			// Agent edits the plan file.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "Edit",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"step 2","new_string":"step 2 (revised)\nstep 3"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"step 2","new_string":"step 2 (revised)\nstep 3"}`),
 			})
 			snap := tk.Snapshot()
 			if snap.PlanContent != "step 1\nstep 2 (revised)\nstep 3\n" {
@@ -1571,11 +1572,11 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"TODO\nTODO\n"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"TODO\nTODO\n"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "Edit",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"TODO","new_string":"DONE","replace_all":true}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"TODO","new_string":"DONE","replace_all":true}`),
 			})
 			snap := tk.Snapshot()
 			// The repeated "DONE" proves replace_all rewrites both occurrences.
@@ -1590,12 +1591,12 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 			})
 			// Edit a non-plan file — planContent must be unchanged.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "Edit",
-				Input: json.RawMessage(`{"file_path":"/home/user/src/main.go","old_string":"foo","new_string":"bar"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/src/main.go","old_string":"foo","new_string":"bar"}`),
 			})
 			snap := tk.Snapshot()
 			if snap.PlanContent != "the plan" {
@@ -1610,7 +1611,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"original plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"original plan"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "ExitPlanMode",
@@ -1643,7 +1644,7 @@ func TestTask(t *testing.T) {
 			// Agent edits the plan file.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu3", Name: "Edit",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"original plan","new_string":"updated plan with error handling"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","old_string":"original plan","new_string":"updated plan with error handling"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu4", Name: "ExitPlanMode",
@@ -1768,7 +1769,7 @@ func TestTask(t *testing.T) {
 			// Add an AskMessage.
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			if tk.GetState() != task.StateAsking {
 				t.Errorf("state = %v, want %v", tk.GetState(), task.StateAsking)
@@ -1780,7 +1781,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			addTaskMessage(tk, &agent.ToolResultMessage{ToolUseID: "ask1"})
 			addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
@@ -1794,7 +1795,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			addTaskMessage(tk, &agent.ToolResultMessage{
 				ToolUseID: "ask1",
@@ -1816,7 +1817,7 @@ func TestTask(t *testing.T) {
 			addTaskMessage(tk, &agent.TextMessage{Text: "I need to ask you something."})
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			if tk.GetState() != task.StateAsking {
 				t.Fatalf("state = %v, want %v before result", tk.GetState(), task.StateAsking)
@@ -1853,7 +1854,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			// Simulate watchSession setting Waiting before ResultMessage
 			// is processed by the dispatch goroutine.
@@ -1870,7 +1871,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "ExitPlanMode",
@@ -1887,14 +1888,14 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu2", Name: "ExitPlanMode",
 			})
 			addTaskMessage(tk, &agent.AskMessage{
 				ToolUseID: "ask1",
-				Questions: []v3.AskQuestion{{Question: "which?"}},
+				Questions: []v4.AskQuestion{{Question: "which?"}},
 			})
 			addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
 			if tk.GetState() != task.StateAsking {
@@ -1921,7 +1922,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan A"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan A"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"})
 			if snap := tk.Snapshot(); snap.PlanExitID != "tu2" || snap.PlanContent != "plan A" {
@@ -1939,7 +1940,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v1"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v1"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"})
 			if snap := tk.Snapshot(); snap.PlanExitID != "tu2" || snap.PlanContent != "plan v1" {
@@ -1950,7 +1951,7 @@ func TestTask(t *testing.T) {
 			// Agent updates the plan.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu3", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v2"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v2"}`),
 			})
 			addTaskMessage(tk, &agent.ToolUseMessage{ToolUseID: "tu4", Name: "ExitPlanMode"})
 			if got := tk.Snapshot().PlanExitID; got == "tu2" {
@@ -2032,7 +2033,7 @@ func TestTask(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 			setState(tk, task.StateRunning)
-			ds := v3.DiffStat{
+			ds := v4.DiffStat{
 				{Path: "main.go", LinesAdded: 10, LinesDeleted: 3},
 				{Path: "img.png", Binary: true},
 			}
@@ -2050,7 +2051,7 @@ func TestTask(t *testing.T) {
 			// Update with new diff stat.
 			addTaskMessage(tk, &agent.DiffStatMessage{
 				MessageType: "caic_diff_stat",
-				DiffStat:    v3.DiffStat{{Path: "new.go", LinesAdded: 1, LinesDeleted: 0}},
+				DiffStat:    v4.DiffStat{{Path: "new.go", LinesAdded: 1, LinesDeleted: 0}},
 			})
 			got = tk.Snapshot().DiffStat
 			if len(got) != 1 || got[0].Path != "new.go" {
@@ -2064,7 +2065,7 @@ func TestTask(t *testing.T) {
 			setState(tk, task.StateRunning)
 			addTaskMessage(tk, &agent.ResultMessage{
 				MessageType: "result",
-				DiffStat:    v3.DiffStat{{Path: "a.go", LinesAdded: 5, LinesDeleted: 2}},
+				DiffStat:    v4.DiffStat{{Path: "a.go", LinesAdded: 5, LinesDeleted: 2}},
 			})
 			got := tk.Snapshot().DiffStat
 			if len(got) != 1 || got[0].Path != "a.go" || got[0].LinesAdded != 5 {
@@ -2091,12 +2092,12 @@ func TestTask(t *testing.T) {
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.DiffStatMessage{
 					MessageType: "caic_diff_stat",
-					DiffStat:    v3.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 2}},
+					DiffStat:    v4.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 2}},
 				},
 				&agent.ResultMessage{MessageType: "result"},
 				&agent.DiffStatMessage{
 					MessageType: "caic_diff_stat",
-					DiffStat:    v3.DiffStat{},
+					DiffStat:    v4.DiffStat{},
 				},
 			}), nil)
 			got := tk.Snapshot().DiffStat
@@ -2108,7 +2109,7 @@ func TestTask(t *testing.T) {
 			r, _ := mustTaskRun(t, tk)
 			if _, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{
 				Read:     repo.NewGitRead(tk.RuntimeInstanceID()),
-				DiffStat: v3.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 2}},
+				DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 2}},
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -2195,7 +2196,7 @@ func TestTask(t *testing.T) {
 			{ProducerTime: start.Add(2 * time.Second), Message: &agent.ResultMessage{}},
 			{ProducerTime: start.Add(time.Hour), Message: &agent.UserInputMessage{Text: "second"}},
 			{ProducerTime: start.Add(time.Hour + 3*time.Second), Message: &agent.ResultMessage{}},
-			{ProducerTime: start.Add(time.Hour + 4*time.Second), Message: &agent.ResultMessage{Source: v3.MessageSource{DelegationToolUseID: "child"}, NumTurns: 99, DurationMs: 99000}},
+			{ProducerTime: start.Add(time.Hour + 4*time.Second), Message: &agent.ResultMessage{Source: v4.MessageSource{DelegationToolUseID: "child"}, NumTurns: 99, DurationMs: 99000}},
 			{ProducerTime: start.Add(2 * time.Hour), Message: &agent.UserInputMessage{Text: "native"}},
 			{ProducerTime: start.Add(2*time.Hour + time.Minute), Message: &agent.ResultMessage{NumTurns: 4, DurationMs: 7000}},
 		}
@@ -2470,7 +2471,7 @@ func TestTask(t *testing.T) {
 			setStateAt(tk, task.StateRunning, start)
 			askAt := start.Add(time.Minute)
 			tk.SeedTimelineParts(nil, []agent.TimedMessage{
-				{Message: &agent.AskMessage{ToolUseID: "ask1", Questions: []v3.AskQuestion{{Question: "which?"}}}, ProducerTime: askAt},
+				{Message: &agent.AskMessage{ToolUseID: "ask1", Questions: []v4.AskQuestion{{Question: "which?"}}}, ProducerTime: askAt},
 				{Message: &agent.ResultMessage{MessageType: "result"}, ProducerTime: askAt.Add(10 * time.Second)},
 			}, nil)
 			snap := tk.Snapshot()
@@ -2490,7 +2491,7 @@ func TestTask(t *testing.T) {
 				&agent.InitMessage{SessionID: "s1"},
 				&agent.AskMessage{
 					ToolUseID: "ask1",
-					Questions: []v3.AskQuestion{{Question: "which?"}},
+					Questions: []v4.AskQuestion{{Question: "which?"}},
 				},
 				&agent.ResultMessage{MessageType: "result"},
 			}
@@ -2507,7 +2508,7 @@ func TestTask(t *testing.T) {
 				&agent.InitMessage{SessionID: "s1"},
 				&agent.AskMessage{
 					ToolUseID: "ask1",
-					Questions: []v3.AskQuestion{{Question: "which?"}},
+					Questions: []v4.AskQuestion{{Question: "which?"}},
 				},
 			}
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages(msgs), nil)
@@ -2522,7 +2523,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.AskMessage{
 					ToolUseID: "ask1",
-					Questions: []v3.AskQuestion{{Question: "which?"}},
+					Questions: []v4.AskQuestion{{Question: "which?"}},
 				},
 				&agent.ToolResultMessage{ToolUseID: "ask1"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2539,7 +2540,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.AskMessage{
 					ToolUseID: "ask1",
-					Questions: []v3.AskQuestion{{Question: "which?"}},
+					Questions: []v4.AskQuestion{{Question: "which?"}},
 				},
 				&agent.ToolResultMessage{ToolUseID: "ask1", Error: "permission denied"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2556,7 +2557,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2577,7 +2578,7 @@ func TestTask(t *testing.T) {
 				&agent.ResultMessage{MessageType: "result"},
 				&agent.DiffStatMessage{
 					MessageType: "caic_diff_stat",
-					DiffStat:    v3.DiffStat{{Path: "main.go", LinesAdded: 1}},
+					DiffStat:    v4.DiffStat{{Path: "main.go", LinesAdded: 1}},
 				},
 			}
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages(msgs), nil)
@@ -2635,7 +2636,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/my-plan.md","content":"plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/my-plan.md","content":"plan"}`),
 				},
 				&agent.ResultMessage{MessageType: "result"},
 			}
@@ -2652,7 +2653,7 @@ func TestTask(t *testing.T) {
 				&agent.ToolUseMessage{ToolUseID: "tu1", Name: "EnterPlanMode"},
 				&agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/foo.md","content":"x"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/foo.md","content":"x"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu3", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2684,7 +2685,7 @@ func TestTask(t *testing.T) {
 				&agent.ToolUseMessage{ToolUseID: "tu1", Name: "EnterPlanMode"},
 				&agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
 				},
 				&agent.ResultMessage{MessageType: "result"},
 				// context_cleared injected by context boundary on restart.
@@ -2716,7 +2717,7 @@ func TestTask(t *testing.T) {
 				// Original plan.
 				&agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2726,7 +2727,7 @@ func TestTask(t *testing.T) {
 				&agent.ToolUseMessage{ToolUseID: "tu3", Name: "EnterPlanMode"},
 				&agent.ToolUseMessage{
 					ToolUseID: "tu4", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"new plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"new plan"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu5", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2750,7 +2751,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"old plan"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2772,7 +2773,7 @@ func TestTask(t *testing.T) {
 			msgs := []agent.Message{
 				&agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v1"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v1"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2781,7 +2782,7 @@ func TestTask(t *testing.T) {
 				},
 				&agent.ToolUseMessage{
 					ToolUseID: "tu4", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v2"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan v2"}`),
 				},
 				&agent.ToolUseMessage{ToolUseID: "tu5", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
@@ -2800,10 +2801,10 @@ func TestTask(t *testing.T) {
 			// replay would do. The fold must produce equivalent state and
 			// leave the shared messages unmodified.
 			msgs := []agent.Message{
-				&agent.ToolUseMessage{ToolUseID: "tu1", Name: "Write", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan A"}`)},
+				&agent.ToolUseMessage{ToolUseID: "tu1", Name: "Write", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan A"}`)},
 				&agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result"},
-				&agent.ToolUseMessage{ToolUseID: "tu3", Name: "Write", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan B"}`)},
+				&agent.ToolUseMessage{ToolUseID: "tu3", Name: "Write", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan B"}`)},
 				&agent.ToolUseMessage{ToolUseID: "tu4", Name: "ExitPlanMode"},
 				&agent.ResultMessage{MessageType: "result", Result: "done"},
 				&agent.SystemMessage{MessageType: "system", Subtype: "context_cleared"},
@@ -2993,7 +2994,7 @@ func TestTask(t *testing.T) {
 				t.Parallel()
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				setState(tk, task.StateRunning)
-				addTaskMessage(tk, &agent.AskMessage{ToolUseID: "ask1", Questions: []v3.AskQuestion{{Question: "which?"}}})
+				addTaskMessage(tk, &agent.AskMessage{ToolUseID: "ask1", Questions: []v4.AskQuestion{{Question: "which?"}}})
 				addTaskMessage(tk, native("child-1", agent.NativeSubagentStatusRunning))
 				addTaskMessage(tk, result())
 				if got := tk.GetState(); got != task.StateAsking {
@@ -4008,8 +4009,8 @@ func TestTask(t *testing.T) {
 					t.Parallel()
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 					history := []agent.Message{
-						&agent.AskMessage{ToolUseID: "ask", Questions: []v3.AskQuestion{{Question: "Which?"}}},
-						&agent.PendingUserActionMessage{Action: v3.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: "request", ToolUseID: "ask", Ask: v3.PendingAskAction{Questions: []v3.AskQuestion{{Question: "Which?"}}}}},
+						&agent.AskMessage{ToolUseID: "ask", Questions: []v4.AskQuestion{{Question: "Which?"}}},
+						&agent.PendingUserActionMessage{Action: v4.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: "request", ToolUseID: "ask", Ask: v4.PendingAskAction{Questions: []v4.AskQuestion{{Question: "Which?"}}}}},
 						agent.InputDeliveryStarted(), &agent.UserInputMessage{Text: "answer"},
 					}
 					switch outcome {
@@ -4067,16 +4068,16 @@ func TestTask(t *testing.T) {
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.AskMessage{
 					ToolUseID: "toolu-1",
-					Questions: []v3.AskQuestion{{Question: "Which?"}},
+					Questions: []v4.AskQuestion{{Question: "Which?"}},
 				},
 				&agent.PendingUserActionMessage{
 					MessageType: agent.PendingUserActionMessageType,
-					Action: v3.PendingUserAction{
+					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
 						ToolUseID: "toolu-1",
-						Ask: v3.PendingAskAction{
-							Questions: []v3.AskQuestion{{Question: "Which?"}},
+						Ask: v4.PendingAskAction{
+							Questions: []v4.AskQuestion{{Question: "Which?"}},
 						},
 					},
 				},
@@ -4102,16 +4103,16 @@ func TestTask(t *testing.T) {
 		})
 		// askPair is a restored question and its pending action.
 		askPair := func(question, requestID, toolUseID string) []agent.Message {
-			questions := []v3.AskQuestion{{Question: question}}
+			questions := []v4.AskQuestion{{Question: question}}
 			return []agent.Message{
 				&agent.AskMessage{ToolUseID: toolUseID, Questions: questions},
 				&agent.PendingUserActionMessage{
 					MessageType: agent.PendingUserActionMessageType,
-					Action: v3.PendingUserAction{
+					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: requestID,
 						ToolUseID: toolUseID,
-						Ask:       v3.PendingAskAction{Questions: questions},
+						Ask:       v4.PendingAskAction{Questions: questions},
 					},
 				},
 			}
@@ -4152,16 +4153,16 @@ func TestTask(t *testing.T) {
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.AskMessage{
 					ToolUseID: "toolu-1",
-					Questions: []v3.AskQuestion{{Question: "Which?"}},
+					Questions: []v4.AskQuestion{{Question: "Which?"}},
 				},
 				&agent.PendingUserActionMessage{
 					MessageType: agent.PendingUserActionMessageType,
-					Action: v3.PendingUserAction{
+					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
 						ToolUseID: "toolu-1",
-						Ask: v3.PendingAskAction{
-							Questions: []v3.AskQuestion{{Question: "Which?"}},
+						Ask: v4.PendingAskAction{
+							Questions: []v4.AskQuestion{{Question: "Which?"}},
 						},
 					},
 				},
@@ -4179,16 +4180,16 @@ func TestTask(t *testing.T) {
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.AskMessage{
 					ToolUseID: "toolu-1",
-					Questions: []v3.AskQuestion{{Question: "Which?"}},
+					Questions: []v4.AskQuestion{{Question: "Which?"}},
 				},
 				&agent.PendingUserActionMessage{
 					MessageType: agent.PendingUserActionMessageType,
-					Action: v3.PendingUserAction{
+					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
 						ToolUseID: "toolu-1",
-						Ask: v3.PendingAskAction{
-							Questions: []v3.AskQuestion{{Question: "Which?"}},
+						Ask: v4.PendingAskAction{
+							Questions: []v4.AskQuestion{{Question: "Which?"}},
 						},
 					},
 				},
@@ -4481,15 +4482,15 @@ func TestTask(t *testing.T) {
 	})
 	t.Run("DiffStatMessageRepoStates", func(t *testing.T) {
 		t.Parallel()
-		probe := []v3.RepoState{{RepoIndex: 0, Branch: "caic-1", Ahead: 2, ChangedFiles: 3, LinesAdded: 10, LinesDeleted: 4, UncommittedFiles: 1}}
-		watcherDiff := v3.DiffStat{{Path: "relay.go", LinesAdded: 1}}
+		probe := []v4.RepoState{{RepoIndex: 0, Branch: "caic-1", Ahead: 2, ChangedFiles: 3, LinesAdded: 10, LinesDeleted: 4, UncommittedFiles: 1}}
+		watcherDiff := v4.DiffStat{{Path: "relay.go", LinesAdded: 1}}
 		t.Run("LiveUpdateNotifies", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 			setState(tk, task.StateRunning)
 			stateChanged := tk.addParsedMessage(agent.TimedMessage{Message: &agent.DiffStatMessage{
 				MessageType: "caic_diff_stat",
-				DiffStat:    v3.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 4}},
+				DiffStat:    v4.DiffStat{{Path: "main.go", LinesAdded: 10, LinesDeleted: 4}},
 				Repos:       probe,
 			}})
 			if !stateChanged {

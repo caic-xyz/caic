@@ -6,7 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -567,7 +567,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 		tk.SetCPUThrottled(id, false)
 		closed := assertStatsSnapshot(t, r)
 		start := active.CPUThrottlePeriods[0].StartedAt
-		if len(closed.CPUThrottlePeriods) != 1 || !closed.CPUThrottlePeriods[0].StartedAt.Equal(start) || closed.CPUThrottlePeriods[0].EndedAt.Before(start) {
+		if len(closed.CPUThrottlePeriods) != 1 || !closed.CPUThrottlePeriods[0].StartedAt.AsTime().Equal(start.AsTime()) || closed.CPUThrottlePeriods[0].EndedAt.AsTime().Before(start.AsTime()) {
 			t.Fatalf("expected the same throttle period to close: %+v", closed)
 		}
 		if !slices.Equal(baseline.Samples, active.Samples) || !slices.Equal(baseline.Samples, closed.Samples) {

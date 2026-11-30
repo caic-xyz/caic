@@ -6,7 +6,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"image"
 	"image/png"
@@ -168,7 +169,7 @@ func TestTasksShowOnGlasses(t *testing.T) {
 }
 
 type glassesRPCResponse struct {
-	Result json.RawMessage   `json:"result"`
+	Result jsontext.Value    `json:"result"`
 	Error  *mcp.JSONRPCError `json:"error"`
 }
 
@@ -189,9 +190,9 @@ func TestTasksGlassesInput(t *testing.T) {
 	}
 	ctx := reader(t.Context(), "reader", mcpScopeTasksRead)
 	meta := func(display string, inputs string) mcp.RequestMeta {
-		ext := map[string]json.RawMessage{gomode.DisplayExtension: json.RawMessage(display)}
+		ext := map[string]jsontext.Value{gomode.DisplayExtension: jsontext.Value(display)}
 		if inputs != "" {
-			ext[gomode.InputExtension] = json.RawMessage(inputs)
+			ext[gomode.InputExtension] = jsontext.Value(inputs)
 		}
 		return mcp.RequestMeta{
 			ProtocolVersion:    mcp.ProtocolVersion,
@@ -204,7 +205,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, err := json.Marshal(mcp.JSONRPCRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: method, Params: b})
+		body, err := json.Marshal(mcp.JSONRPCRequest{JSONRPC: "2.0", ID: jsontext.Value(`1`), Method: method, Params: b})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +221,7 @@ func TestTasksGlassesInput(t *testing.T) {
 			t.Fatalf("%s HTTP status = %d: %s", method, w.Code, w.Body.String())
 		}
 		var response glassesRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		if err := json.UnmarshalRead(w.Body, &response); err != nil {
 			t.Fatal(err)
 		}
 		return response

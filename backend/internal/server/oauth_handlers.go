@@ -18,6 +18,7 @@ import (
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 //go:embed oauth_consent.html
@@ -151,10 +152,10 @@ func oauthGrantResponse(grant *oauthserver.Grant, now time.Time) v1.OAuthGrantRe
 		ClientName: grant.ClientName,
 		Scopes:     strings.Fields(grant.Scope),
 		Resource:   grant.Resource,
-		CreatedAt:  grant.CreatedAt,
-		LastUsedAt: grant.LastUsedAt,
-		ExpiresAt:  grant.ExpiresAt,
-		RevokedAt:  grant.RevokedAt,
+		CreatedAt:  apitime.FromTime(grant.CreatedAt),
+		LastUsedAt: apitime.FromTime(grant.LastUsedAt),
+		ExpiresAt:  apitime.FromTime(grant.ExpiresAt),
+		RevokedAt:  apitime.FromTime(grant.RevokedAt),
 		Status:     status,
 	}
 }

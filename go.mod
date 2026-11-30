@@ -9,13 +9,13 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2
-	github.com/gomodedev/gomode v0.6.1-0.20261130004839-4e280134477f
+	github.com/gomodedev/gomode v0.6.1-0.20261130210754-de2ccc0bb309
 	github.com/google/go-cmp v0.7.0
 	github.com/huin/goupnp v1.3.0
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.20.3
 	github.com/lmittmann/tint v1.2.1
-	github.com/maruel/apisdkgen v0.4.1-0.20261129222632-49e26fd3da0e
+	github.com/maruel/apisdkgen v0.4.1-0.20261130213952-12741481e317
 	github.com/maruel/genai v0.11.6
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.5.1
@@ -23,6 +23,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24
 	github.com/pb33f/ordered-map/v2 v2.3.2
 	github.com/pelletier/go-toml/v2 v2.4.3
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/shirou/gopsutil/v4 v4.26.9
 	go.yaml.in/yaml/v4 v4.0.0
 	golang.org/x/image v0.43.0
@@ -210,7 +211,6 @@ require (
 	github.com/ryanrolds/sqlclosecheck v0.6.0 // indirect
 	github.com/sagikazarmark/locafero v0.12.0 // indirect
 	github.com/sanposhiho/wastedassign/v2 v2.1.0 // indirect
-	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/sashamelentyev/interfacebloat v1.1.0 // indirect
 	github.com/sashamelentyev/usestdlibvars v1.29.0 // indirect
 	github.com/securego/gosec/v2 v2.30.0 // indirect

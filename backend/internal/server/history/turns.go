@@ -15,6 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/usage"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // maxTurnSpans and maxTurnCalls bound a turn timeline response;
@@ -53,13 +54,13 @@ func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, 
 	}
 	for _, id := range slices.Sorted(maps.Keys(x.activities)) {
 		a := x.activities[id]
-		if a.StartedAt != nil && b.within(a.StartedAt.UnixMilli()) {
+		if !a.StartedAt.IsZero() && b.within(a.StartedAt.UnixMilli()) {
 			b.spans = append(b.spans, v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindSubagent, StartMS: a.StartedAt.UnixMilli() - b.start, EndMS: b.offset(a.EndedAt), Label: a.Label, Status: a.Status, Source: a.Source, ActivityID: a.ID})
 		}
 	}
 	for i := range x.backgroundCommands {
 		c := &x.backgroundCommands[i]
-		if c.StartedAt != nil && b.within(c.StartedAt.UnixMilli()) {
+		if !c.StartedAt.IsZero() && b.within(c.StartedAt.UnixMilli()) {
 			b.spans = append(b.spans, v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindBackground, StartMS: c.StartedAt.UnixMilli() - b.start, EndMS: b.offset(c.EndedAt), Label: c.Label, Status: c.Status, Source: c.Source, ToolUseID: c.ToolUseID, ActivityID: activityOwner(&c.Source, b.routes, b.pending), CommandID: c.ID})
 		}
 	}
@@ -132,14 +133,14 @@ func (b *turnBuilder) observeFact(f *data.Fact) {
 	if u.Equal(agent.Usage{}) {
 		return
 	}
-	c := turnCall{source: src, at: f.At, model: f.Model, usage: u, perCall: f.PerCall, window: f.ContextWindow, reportedUSD: f.ReportedCostUSD}
+	c := turnCall{source: src, at: f.At.AsTime(), model: f.Model, usage: u, perCall: f.PerCall, window: f.ContextWindow, reportedUSD: f.ReportedCostUSD}
 	if !f.PerCall {
 		if i, ok := b.latest[src]; ok && !b.calls[i].perCall && sameInput(&b.calls[i].usage, &u) {
 			prior := &b.calls[i]
 			if !f.ModelDerived && f.Model != "" || prior.model == "" {
 				prior.model = f.Model
 			}
-			prior.at, prior.usage = f.At, u
+			prior.at, prior.usage = f.At.AsTime(), u
 			if f.ContextWindow > 0 {
 				prior.window = f.ContextWindow
 			}
@@ -301,8 +302,8 @@ func (b *turnBuilder) within(ts int64) bool {
 	return ts > 0 && ts >= b.start && ts <= b.end
 }
 
-func (b *turnBuilder) offset(at *time.Time) *int64 {
-	if at == nil {
+func (b *turnBuilder) offset(at apitime.Time) *int64 {
+	if at.IsZero() {
 		return nil
 	}
 	ms := at.UnixMilli() - b.start

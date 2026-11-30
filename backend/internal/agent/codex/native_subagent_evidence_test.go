@@ -4,7 +4,8 @@ package codex
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"strconv"
 	"testing"
@@ -89,7 +90,7 @@ func TestConcurrentChildToolsEvidence(t *testing.T) {
 			for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
 				if !physical {
 					var raw struct {
-						Message json.RawMessage `json:"msg"`
+						Message jsontext.Value `json:"msg"`
 					}
 					if err := json.Unmarshal(line, &raw); err != nil {
 						t.Fatal(err)

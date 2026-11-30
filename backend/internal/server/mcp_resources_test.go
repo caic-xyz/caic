@@ -3,8 +3,9 @@
 package server
 
 import (
+	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -21,6 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -307,7 +310,7 @@ func TestMCPResources(t *testing.T) {
 
 		store := &auditStore{log: testlog.New(t)}
 		registry := &mcpResources{audit: store}
-		_, err := registry.resourceJSON(t.Context(), "caic://large", strings.Repeat("a", mcpResourceJSONMaxBytes))
+		_, err := registry.resourceJSON(t.Context(), "caic://large", mcpResourceJSON{data: bytes.Repeat([]byte("a"), mcpResourceJSONMaxBytes+1)})
 		if err == nil {
 			t.Fatal("resourceJSON() accepted an oversized resource")
 		}
@@ -427,7 +430,7 @@ func TestMCPResources(t *testing.T) {
 				if !slices.ContainsFunc(resources.Resources, func(r mcp.ResourceDescriptor) bool { return r.URI == uri }) {
 					t.Fatal("health resource is not advertised")
 				}
-				read := func() v1.ServerHealth {
+				read := func() mcpschema.ServerHealth {
 					result, err := registry.ReadResource(ctx, &mcp.ResourcesReadParams{URI: uri})
 					if err != nil {
 						t.Fatal(err)
@@ -435,7 +438,7 @@ func TestMCPResources(t *testing.T) {
 					if result.CacheScope != mcp.CacheScopePrivate || len(result.Contents) != 1 {
 						t.Fatalf("result = %+v", result)
 					}
-					var health v1.ServerHealth
+					var health mcpschema.ServerHealth
 					if err := json.Unmarshal([]byte(result.Contents[0].Text), &health); err != nil {
 						t.Fatal(err)
 					}
@@ -448,7 +451,7 @@ func TestMCPResources(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				sample := v1.SystemSample{Time: time.Now(), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
+				sample := v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
 				stats.record(&sample, nil)
 				count := 0
 				for update, err := range changes {
@@ -469,20 +472,20 @@ func TestMCPResources(t *testing.T) {
 					h := read()
 					switch count {
 					case 1:
-						if !h.CPUHigh || !h.MemHigh || h.CPUCount != 1 || h.CPUPerc != 85 {
+						if h.CPULevel != "warning" || h.MemLevel != "warning" || h.CPUCount != 1 || h.CPUPerc != 85 {
 							t.Fatalf("first sample=%+v", h)
 						}
 						// Update while delivering an earlier notification, proving rearming.
 						stats.record(&v1.SystemSample{}, errors.New("sampler unavailable"))
 					case 2:
-						if !h.CPUHigh || !h.MemHigh || h.Error != "sampler unavailable" {
+						if h.CPULevel != "warning" || h.MemLevel != "warning" || h.Error != "sampler unavailable" {
 							t.Fatalf("failure=%+v", h)
 						}
-						sample.Time = time.Now()
+						sample.Time = apitime.FromTime(time.Now())
 						sample.CPUs[0].UsagePerc, sample.MemPerc = 70, 70
 						stats.record(&sample, nil)
 					case 3:
-						if h.CPUHigh || h.MemHigh || h.Error != "" {
+						if h.CPULevel != "normal" || h.MemLevel != "normal" || h.Error != "" {
 							t.Fatalf("recovery=%+v", h)
 						}
 					default:

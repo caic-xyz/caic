@@ -2,7 +2,7 @@
 
 package v1
 
-import "time"
+import "github.com/maruel/apisdkgen/apitime"
 
 // HistoryPosition identifies one normalized output in a one-based physical raw
 // record. Index is zero-based across every output of that record. Metadata and
@@ -77,8 +77,8 @@ type HistoryStats struct {
 // CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
 // to host memory pressure. The end is omitted while the quota remains reduced.
 type CPUThrottlePeriod struct {
-	StartedAt time.Time `json:"startedAt"`
-	EndedAt   time.Time `json:"endedAt,omitzero"`
+	StartedAt apitime.Time `json:"startedAt"`
+	EndedAt   apitime.Time `json:"endedAt,omitzero"`
 }
 
 // HistoryManifest discovers context sections without downloading their bodies.
@@ -100,9 +100,9 @@ type HistorySlice struct {
 // Boundary and EndBoundary contain init/system metadata, never transcript text.
 type HistorySection struct {
 	ID            string           `json:"id"`
-	Body          *HistorySlice    `json:"body,omitempty"`
-	Boundary      *HistoryEvent    `json:"boundary,omitempty"`
-	EndBoundary   *HistoryEvent    `json:"endBoundary,omitempty"`
+	Body          *HistorySlice    `json:"body,omitzero"`
+	Boundary      *HistoryEvent    `json:"boundary,omitzero"`
+	EndBoundary   *HistoryEvent    `json:"endBoundary,omitzero"`
 	ReportedModel string           `json:"reportedModel,omitempty"`
 	TurnCount     int              `json:"turnCount"`
 	TextCount     int              `json:"textCount"`
@@ -138,19 +138,19 @@ type HistoryTurn struct {
 
 	Number        int              `json:"number"`
 	SectionID     string           `json:"sectionID"`
-	StartedAt     time.Time        `json:"startedAt"`
-	At            time.Time        `json:"at"`
+	StartedAt     apitime.Time     `json:"startedAt"`
+	At            apitime.Time     `json:"at"`
 	Model         string           `json:"model"`
 	Effort        string           `json:"effort,omitempty"`
 	Usage         EventUsage       `json:"usage"`
 	DurationMS    int64            `json:"durationMs"`
 	DurationAPIMS int64            `json:"durationAPIMs"`
-	AskMS         int64            `json:"askMs,omitempty"`
-	WaitInput     *HistoryPosition `json:"waitInput,omitempty"`
-	WaitMS        *int64           `json:"waitMs,omitempty"`
-	ChangeStat    *EventChangeStat `json:"changeStat,omitempty"`
+	AskMS         int64            `json:"askMs,omitzero"`
+	WaitInput     *HistoryPosition `json:"waitInput,omitzero"`
+	WaitMS        *int64           `json:"waitMs,omitzero"`
+	ChangeStat    *EventChangeStat `json:"changeStat,omitzero"`
 	Cost          EventCost        `json:"cost,omitzero"`
-	ContextTokens int              `json:"contextTokens,omitempty"`
+	ContextTokens int              `json:"contextTokens,omitzero"`
 }
 
 // HistoryRunningTurn is the root turn in progress: a root prompt or root
@@ -164,11 +164,11 @@ type HistoryTurn struct {
 // HistoryTurn. AskingSince is when the current such wait started, absent when
 // no question is open or other work runs; AskMS excludes that wait.
 type HistoryRunningTurn struct {
-	Number      int        `json:"number"`
-	SectionID   string     `json:"sectionID"`
-	StartedAt   time.Time  `json:"startedAt"`
-	AskMS       int64      `json:"askMs,omitempty"`
-	AskingSince *time.Time `json:"askingSince,omitempty"`
+	Number      int          `json:"number"`
+	SectionID   string       `json:"sectionID"`
+	StartedAt   apitime.Time `json:"startedAt"`
+	AskMS       int64        `json:"askMs,omitzero"`
+	AskingSince apitime.Time `json:"askingSince,omitzero"`
 }
 
 // HistoryTurnSpanKind names the lane of a turn timeline span.
@@ -213,7 +213,7 @@ const (
 type HistoryTurnSpan struct {
 	Kind       HistoryTurnSpanKind `json:"kind"`
 	StartMS    int64               `json:"startMs"`
-	EndMS      *int64              `json:"endMs,omitempty"`
+	EndMS      *int64              `json:"endMs,omitzero"`
 	Label      string              `json:"label,omitempty"`
 	Detail     string              `json:"detail,omitempty"`
 	Status     string              `json:"status,omitempty"`
@@ -261,7 +261,7 @@ type HistoryTurnCall struct {
 	Source        EventMessageSource `json:"source,omitzero"`
 	ActivityID    string             `json:"activityID,omitempty"`
 	Model         string             `json:"model,omitempty"`
-	ContextWindow int                `json:"contextWindow,omitempty"`
+	ContextWindow int                `json:"contextWindow,omitzero"`
 	Cost          EventCost          `json:"cost,omitzero"`
 }
 
@@ -310,8 +310,8 @@ type HistoryTurnTool struct {
 // omits.
 type HistoryTurnTimeline struct {
 	Number       int                     `json:"number"`
-	StartedAt    time.Time               `json:"startedAt"`
-	EndedAt      time.Time               `json:"endedAt,omitzero"`
+	StartedAt    apitime.Time            `json:"startedAt"`
+	EndedAt      apitime.Time            `json:"endedAt,omitzero"`
 	DurationMS   int64                   `json:"durationMs"`
 	ModelMS      int64                   `json:"modelMs"`
 	Spans        []HistoryTurnSpan       `json:"spans"`
@@ -353,10 +353,10 @@ type HistoryActivity struct {
 	// subagent_type. It is absent when the harness reports none.
 	Kind             string          `json:"kind,omitempty"`
 	Status           string          `json:"status"`
-	Background       bool            `json:"background,omitempty"`
-	StartedAt        *time.Time      `json:"startedAt,omitempty"`
-	EndedAt          *time.Time      `json:"endedAt,omitempty"`
-	AnchorAt         time.Time       `json:"anchorAt"`
+	Background       bool            `json:"background,omitzero"`
+	StartedAt        apitime.Time    `json:"startedAt,omitzero"`
+	EndedAt          apitime.Time    `json:"endedAt,omitzero"`
+	AnchorAt         apitime.Time    `json:"anchorAt"`
 	First            HistoryPosition `json:"first"`
 	BodyThrough      uint64          `json:"bodyThrough"`
 	OwnershipThrough uint64          `json:"ownershipThrough"`
@@ -371,12 +371,12 @@ type HistoryBackgroundCommand struct {
 	ToolUseID  string             `json:"toolUseID,omitempty"`
 	Label      string             `json:"label,omitempty"`
 	Status     string             `json:"status"`
-	StartedAt  *time.Time         `json:"startedAt,omitempty"`
-	EndedAt    *time.Time         `json:"endedAt,omitempty"`
-	ExitCode   *int               `json:"exitCode,omitempty"`
+	StartedAt  apitime.Time       `json:"startedAt,omitzero"`
+	EndedAt    apitime.Time       `json:"endedAt,omitzero"`
+	ExitCode   *int               `json:"exitCode,omitzero"`
 	OutputRef  string             `json:"outputRef,omitempty"`
-	Watch      bool               `json:"watch,omitempty"`      // See EventBackgroundCommand.Watch.
-	WakesAgent bool               `json:"wakesAgent,omitempty"` // See EventBackgroundCommand.WakesAgent.
+	Watch      bool               `json:"watch,omitzero"`      // See EventBackgroundCommand.Watch.
+	WakesAgent bool               `json:"wakesAgent,omitzero"` // See EventBackgroundCommand.WakesAgent.
 }
 
 // HistoryRoute is one authoritative delegation relation or namespace observation.
@@ -396,14 +396,14 @@ type HistoryMetadata struct {
 	RoutingRevision    uint64                     `json:"routingRevision"`
 	Routing            []HistoryRoute             `json:"routing"`
 	HasInitialPrompt   bool                       `json:"hasInitialPrompt"`
-	SetupEndedAt       time.Time                  `json:"setupEndedAt,omitzero"`
+	SetupEndedAt       apitime.Time               `json:"setupEndedAt,omitzero"`
 	Turns              []HistoryTurn              `json:"turns"`
-	RunningTurn        *HistoryRunningTurn        `json:"runningTurn,omitempty"`
+	RunningTurn        *HistoryRunningTurn        `json:"runningTurn,omitzero"`
 	Tools              []HistoryToolTiming        `json:"tools"`
 	Activities         []HistoryActivity          `json:"activities"`
 	BackgroundCommands []HistoryBackgroundCommand `json:"backgroundCommands"`
-	InitialInit        *HistoryEvent              `json:"initialInit,omitempty"`
-	InitialInput       *HistoryPosition           `json:"initialInput,omitempty"`
-	Setup              *HistorySlice              `json:"setup,omitempty"`
-	Todo               *EventTodo                 `json:"todo,omitempty"`
+	InitialInit        *HistoryEvent              `json:"initialInit,omitzero"`
+	InitialInput       *HistoryPosition           `json:"initialInput,omitzero"`
+	Setup              *HistorySlice              `json:"setup,omitzero"`
+	Todo               *EventTodo                 `json:"todo,omitzero"`
 }

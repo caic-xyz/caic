@@ -14,6 +14,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // TaskInput is the complete server-resolved task state needed for an API DTO.
@@ -94,7 +95,7 @@ func Task(in *TaskInput) (v1.Task, error) {
 			SudoPassword: in.SudoPassword,
 			VNCPort:      snap.VNCPort,
 		},
-		StateUpdatedAt:  snap.StateUpdatedAt,
+		StateUpdatedAt:  apitime.FromTime(snap.StateUpdatedAt),
 		RequestedEffort: snap.RequestedEffort,
 		ReportedEffort:  snap.ReportedEffort,
 		AgentVersion:    snap.AgentVersion,
@@ -111,11 +112,11 @@ func Task(in *TaskInput) (v1.Task, error) {
 	if snap.PlanExitID != "" && snap.PlanContent != "" {
 		out.CurrentPlan = &v1.TaskPlan{ToolUseID: snap.PlanExitID, Content: snap.PlanContent}
 	}
-	out.StartedAt = t.StartedAt
+	out.StartedAt = apitime.FromTime(t.StartedAt)
 	if snap.ResourceUsage != nil {
 		out.ResourceUsage = new(Stats(snap.ResourceUsage))
 	}
-	out.TurnStartedAt = snap.TurnStartedAt
+	out.TurnStartedAt = apitime.FromTime(snap.TurnStartedAt)
 	if err := PopulateTaskMetadata(&out, t, &snap, time.Now()); err != nil {
 		return v1.Task{}, err
 	}
@@ -128,7 +129,7 @@ func Task(in *TaskInput) (v1.Task, error) {
 	out.ActiveInputTokens = snap.LastAPIUsage.InputTokens + snap.LastAPIUsage.CacheCreationInputTokens
 	out.ActiveCacheReadTokens = snap.LastAPIUsage.CacheReadInputTokens
 	out.CacheTTLSeconds = snap.LastAPIUsage.CacheTTLSeconds
-	out.CacheExpiresAt = snap.CacheExpiresAt
+	out.CacheExpiresAt = apitime.FromTime(snap.CacheExpiresAt)
 	out.AutoCompactTokenLimit = snap.AutoCompactTokenLimit
 	out.StoppedDiskUsedBytes = -1
 	if snap.State == task.StateStopped {
@@ -230,7 +231,7 @@ func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 			Blocked:    true,
 			QuotaGroup: quotaGroup,
 			Window:     window,
-			ResetsAt:   r.ResetsAt,
+			ResetsAt:   apitime.FromTime(r.ResetsAt),
 		}
 	}
 	return nil
@@ -260,7 +261,7 @@ func taskBackgroundItems(items []taskrun.BackgroundItem) []v1.TaskBackgroundItem
 			out = append(out, v1.TaskBackgroundItem{
 				Kind: v1.TaskBackgroundItemKind(item.Kind), Label: backgroundPreviewLine(label, 96),
 				AgentKind: backgroundPreviewLine(item.AgentKind, 32), AgentScope: v1.EventNativeSubagentScope(item.AgentScope),
-				StartedAt: startedAt,
+				StartedAt: apitime.FromTime(startedAt),
 			})
 			if len(out) == cap(out) {
 				return out

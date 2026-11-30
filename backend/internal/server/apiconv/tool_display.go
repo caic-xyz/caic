@@ -3,7 +3,8 @@
 package apiconv
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"path"
 	"strings"
 
@@ -12,7 +13,7 @@ import (
 )
 
 // ToolUseDisplay returns backend-normalized display data for a tool call.
-func ToolUseDisplay(name string, input json.RawMessage, view *agent.ToolInputView) (detail string, inputView v1.EventToolInputView) {
+func ToolUseDisplay(name string, input jsontext.Value, view *agent.ToolInputView) (detail string, inputView v1.EventToolInputView) {
 	if view != nil && view.Kind != "" {
 		return "", EventToolInputView(view)
 	}
@@ -65,7 +66,7 @@ func EventToolInputView(view *agent.ToolInputView) v1.EventToolInputView {
 	return out
 }
 
-func pathField(input json.RawMessage) string {
+func pathField(input jsontext.Value) string {
 	fields := objectFields(input)
 	if fields == nil {
 		return ""
@@ -73,7 +74,7 @@ func pathField(input json.RawMessage) string {
 	return pathFromFields(fields)
 }
 
-func pathFromFields(fields map[string]json.RawMessage) string {
+func pathFromFields(fields map[string]jsontext.Value) string {
 	if p, ok := stringFieldFromMap(fields, "path"); ok {
 		return p
 	}
@@ -83,7 +84,7 @@ func pathFromFields(fields map[string]json.RawMessage) string {
 	return ""
 }
 
-func stringField(input json.RawMessage, key string) string {
+func stringField(input jsontext.Value, key string) string {
 	fields := objectFields(input)
 	if fields == nil {
 		return ""
@@ -92,7 +93,7 @@ func stringField(input json.RawMessage, key string) string {
 	return value
 }
 
-func stringFieldFromMap(fields map[string]json.RawMessage, key string) (string, bool) {
+func stringFieldFromMap(fields map[string]jsontext.Value, key string) (string, bool) {
 	raw, ok := fields[key]
 	if !ok {
 		return "", false
@@ -104,11 +105,11 @@ func stringFieldFromMap(fields map[string]json.RawMessage, key string) (string, 
 	return value, true
 }
 
-func objectFields(input json.RawMessage) map[string]json.RawMessage {
+func objectFields(input jsontext.Value) map[string]jsontext.Value {
 	if len(input) == 0 {
 		return nil
 	}
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(input, &fields); err != nil {
 		return nil
 	}

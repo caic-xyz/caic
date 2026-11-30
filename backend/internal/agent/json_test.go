@@ -24,16 +24,6 @@ func TestParseJSONRPCEnvelope(t *testing.T) {
 			t.Fatal("params were copied")
 		}
 	})
-	t.Run("repeated fields", func(t *testing.T) {
-		t.Parallel()
-		env, err := ParseJSONRPCEnvelope([]byte(`{"method":"first","method":null,"params":{},"params":null}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if env.Method != "first" || string(env.Params) != "null" {
-			t.Fatalf("envelope = %#v", env)
-		}
-	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		for _, line := range []string{`[]`, `{"method":1}`} {
@@ -72,8 +62,6 @@ func TestJSONString(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct{ name, line, want string }{
 			{"escape", `{"key":"line\nend"}`, "line\nend"},
-			{"surrogate", `{"key":"\ud800"}`, "\ufffd"},
-			{"invalid UTF-8", "{\"key\":\"\xff\xff\"}", "\ufffd\ufffd"},
 			{"null", `{"key":null}`, ""},
 			{"missing", `{}`, ""},
 		} {
@@ -88,8 +76,15 @@ func TestJSONString(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
-		if _, err := JSONString([]byte(`{"key":false}`), "key"); err == nil {
-			t.Fatal("expected error")
+		for name, line := range map[string]string{
+			"not a string": `{"key":false}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				if _, err := JSONString([]byte(line), "key"); err == nil {
+					t.Fatal("expected error")
+				}
+			})
 		}
 	})
 }

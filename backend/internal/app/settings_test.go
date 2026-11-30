@@ -4,7 +4,8 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 func TestSettingsPersistence(t *testing.T) {
 	t.Parallel()
 	// v1 encoding of these values.
-	fixture, err := json.MarshalIndent(appv1.Settings{SessionSecret: "fixture-session-secret", OAuthPrivateKeyPEM: "-----BEGIN RSA PRIVATE KEY-----\nfixture+key/pem=\n-----END RSA PRIVATE KEY-----\n", OAuthKeyID: "fixture-key-id", TailscaleAPIKey: "tskey-api-fixture", TailscaleTags: []string{"tag:caic", "tag:dev"}}, "", "  ") //nolint:gosec // G117: test fixture secrets.
+	fixture, err := json.Marshal(appv1.Settings{SessionSecret: "fixture-session-secret", OAuthPrivateKeyPEM: "-----BEGIN RSA PRIVATE KEY-----\nfixture+key/pem=\n-----END RSA PRIVATE KEY-----\n", OAuthKeyID: "fixture-key-id", TailscaleAPIKey: "tskey-api-fixture", TailscaleTags: []string{"tag:caic", "tag:dev"}}, jsontext.WithIndent("  ")) //nolint:gosec // G117: test fixture secrets.
 	if err != nil {
 		t.Fatal(err)
 	}

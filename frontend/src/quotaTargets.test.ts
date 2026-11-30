@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import type { HarnessInfo, ISOTimestamp, QuotaProvider, UsageResp } from "@sdk/types.gen";
+import type { HarnessInfo, QuotaProvider, UsageResp } from "@sdk/types.gen";
 import { quotaRecoveryTargets } from "./quotaTargets";
 
 const now = Date.parse("2026-09-11T12:00:00Z");
@@ -42,7 +42,7 @@ function usage(
           label: "primary",
           window: "primary",
           utilization: group.utilization,
-          ...(group.resetsAt ? { resetsAt: group.resetsAt as ISOTimestamp } : {}),
+          ...(group.resetsAt ? { resetsAt: new Date(group.resetsAt) } : {}),
         },
       ],
     })),

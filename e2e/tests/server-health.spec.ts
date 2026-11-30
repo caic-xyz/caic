@@ -2,7 +2,8 @@
 
 import { createServer, type ServerResponse } from "node:http";
 import type { Locator } from "@playwright/test";
-import type { ServerHealth, TaskListEvent, ISOTimestamp } from "../../sdk/caic/ts/v1/types.gen";
+import type { ServerHealth, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import { wireJSON } from "../../frontend/tests/wire";
 import { expect, test } from "../helpers";
 
 function iconFill(icon: Locator) {
@@ -21,7 +22,7 @@ for (const width of [320, 390, 1280]) {
     const clients = new Set<ServerResponse>();
     const usageClients = new Set<ServerResponse>();
     let health: ServerHealth = {
-      time: "2026-01-01T00:00:00Z" as ISOTimestamp,
+      time: new Date("2026-01-01T00:00:00Z"),
       cpuPerc: 750,
       cpuCount: 8,
       memUsed: 30 * 2 ** 30,
@@ -31,8 +32,7 @@ for (const width of [320, 390, 1280]) {
       cpuHigh: true,
       memHigh: true,
     };
-    const send = (response: ServerResponse, event: TaskListEvent) =>
-      response.write(`data: ${JSON.stringify(event)}\n\n`);
+    const send = (response: ServerResponse, event: TaskListEvent) => response.write(`data: ${wireJSON(event)}\n\n`);
     // A real open SSE response allows deterministic live updates and actual
     // EventSource disconnect handling, without changing application state/DOM.
     const server = createServer((request, response) => {

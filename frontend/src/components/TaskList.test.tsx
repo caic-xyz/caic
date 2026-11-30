@@ -19,7 +19,7 @@ function task(id: string): Task {
     initialPrompt: "Do work",
     title: "Do work",
     state: "running",
-    stateUpdatedAt: "2026-09-03T00:00:00Z" as Task["stateUpdatedAt"],
+    stateUpdatedAt: new Date("2026-09-03T00:00:00Z"),
     costUSD: 0,
     costKnown: false,
     costComplete: false,

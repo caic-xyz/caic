@@ -5,7 +5,8 @@ package auth
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -134,7 +135,7 @@ func TestStore(t *testing.T) {
 				}
 			}
 			path := filepath.Join(t.TempDir(), "users.json")
-			if err := os.WriteFile(path, []byte(`{"version":1,"users":[{"id":"injected","role":"super_admin"}]}`), 0o600); err != nil {
+			if err := os.WriteFile(path, []byte(`{"version":2,"users":[{"id":"injected","role":"super_admin"}]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := Open(path, ""); err == nil {
@@ -469,7 +470,8 @@ func TestStore(t *testing.T) {
 			if err := json.Unmarshal(raw, &got); err != nil {
 				t.Fatal(err)
 			}
-			if err := json.Unmarshal([]byte(fixture), &want); err != nil {
+			const migrated = `{"version":2,"users":[{"id":"usr_fixture","provider":"google","providerID":"123","username":"fixture","avatarURL":"https://example.invalid/avatar","accessToken":"fixture-access","refreshToken":"fixture-refresh","tokenExpiry":1767225600,"createdAt":1735689600,"lastSeenAt":1738368000}]}`
+			if err := json.Unmarshal([]byte(migrated), &want); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(got, want) {
@@ -498,8 +500,8 @@ func TestStore(t *testing.T) {
 				{ID: "usr_a", Role: v1.RoleAdmin, AccountEpoch: 3, Provider: "github", ProviderID: "1", Username: "a", AvatarURL: "https://example.invalid/a", AccessToken: "t", RefreshToken: "r", TokenExpiry: at, CreatedAt: at, LastSeenAt: at},
 				{ID: "usr_b", Disabled: true, Provider: "google", ProviderID: "2", Username: "b", AccessToken: "t", CreatedAt: at, LastSeenAt: at},
 			}}
-			// v1 encoding of these values.
-			data, err := json.MarshalIndent(released, "", "  ")
+			// v0.16.0 encoding of these values.
+			data, err := json.Marshal(released, jsontext.WithIndent("  "))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -522,13 +524,44 @@ func TestStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !bytes.Equal(rewritten, data) {
-				t.Fatalf("rewrite changed users.json:\n%s\nwant:\n%s", rewritten, data)
+			// Times truncate to milliseconds; a zero token expiry is omitted.
+			const migrated = `{
+  "version": 2,
+  "users": [
+    {
+      "id": "usr_a",
+      "role": "admin",
+      "accountEpoch": 3,
+      "provider": "github",
+      "providerID": "1",
+      "username": "a",
+      "avatarURL": "https://example.invalid/a",
+      "accessToken": "t",
+      "refreshToken": "r",
+      "tokenExpiry": 1795168800.123,
+      "createdAt": 1795168800.123,
+      "lastSeenAt": 1795168800.123
+    },
+    {
+      "id": "usr_b",
+      "disabled": true,
+      "provider": "google",
+      "providerID": "2",
+      "username": "b",
+      "accessToken": "t",
+      "createdAt": 1795168800.123,
+      "lastSeenAt": 1795168800.123
+    }
+  ]
+}
+`
+			if string(rewritten) != migrated {
+				t.Fatalf("rewrite changed users.json:\n%s\nwant:\n%s", rewritten, migrated)
 			}
 		})
 		t.Run("unsupported version", func(t *testing.T) {
 			t.Parallel()
-			for _, fixture := range []string{`{"users":[]}`, `{"version":2,"users":[]}`} {
+			for _, fixture := range []string{`{"users":[]}`, `{"version":3,"users":[]}`} {
 				p := filepath.Join(t.TempDir(), "users.json")
 				if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 					t.Fatal(err)
@@ -540,7 +573,7 @@ func TestStore(t *testing.T) {
 		})
 		t.Run("empty", func(t *testing.T) {
 			t.Parallel()
-			for _, fixture := range []string{`{"version":1,"users":null}`, `{"version":1,"users":[]}`} {
+			for _, fixture := range []string{`{"version":1,"users":null}`, `{"version":1,"users":[]}`, `{"version":2,"users":null}`, `{"version":2,"users":[]}`} {
 				p := filepath.Join(t.TempDir(), "users.json")
 				if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 					t.Fatal(err)
@@ -561,7 +594,7 @@ func TestStore(t *testing.T) {
 					t.Fatal(err)
 				}
 				// encoding/json/v2 writes a nil slice as [].
-				if err := json.Unmarshal([]byte(`{"version":1,"users":[]}`), &want); err != nil {
+				if err := json.Unmarshal([]byte(`{"version":2,"users":[]}`), &want); err != nil {
 					t.Fatal(err)
 				}
 				if !reflect.DeepEqual(got, want) {
@@ -680,7 +713,7 @@ func TestStore(t *testing.T) {
 	t.Run("unknown stored role", func(t *testing.T) {
 		t.Parallel()
 		p := filepath.Join(t.TempDir(), "users.json")
-		if err := os.WriteFile(p, []byte(`{"version":1,"users":[{"id":"a","role":"owner"}]}`), 0o600); err != nil {
+		if err := os.WriteFile(p, []byte(`{"version":2,"users":[{"id":"a","role":"owner"}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := Open(p, ""); err == nil {

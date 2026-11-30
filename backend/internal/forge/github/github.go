@@ -5,8 +5,7 @@ package github
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -272,7 +271,7 @@ func (c *Client) GetJobLabels(ctx context.Context, owner, repo string, jobID int
 		return nil, fmt.Errorf("github get job: status %d: %s", resp.StatusCode, data)
 	}
 	var r jobResponse
-	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &r); err != nil {
 		return nil, err
 	}
 	return r.Labels, nil
@@ -440,7 +439,7 @@ func (c *Client) getCheckPage(ctx context.Context, url string, page int, dst any
 	}
 	// A check page includes summaries and text for every run, even
 	// though only their metadata is decoded here.
-	if err := jsonv2.UnmarshalRead(io.LimitReader(resp.Body, 64<<20), dst); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 64<<20), dst); err != nil {
 		return false, err
 	}
 	return slices.ContainsFunc(resp.Header.Values("Link"), nextPageLink.MatchString), nil

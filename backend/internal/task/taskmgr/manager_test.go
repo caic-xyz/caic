@@ -6,7 +6,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -34,9 +35,10 @@ import (
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 
-	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -708,7 +710,7 @@ sys.exit(subprocess.run(command, shell=True).returncode)
 			store := taskhistory.NewStore(testlog.New(b), taskslog.NewStore(b.TempDir()), backends.Default("", nil))
 			tk := mustNewTask(b, id, agent.Prompt{Text: "initial"}, harness.OpenCode, "")
 			meta := tk.LogHeader()
-			meta.Version = int(agent.LogVersionV3)
+			meta.Version = int(agent.LogVersion)
 			header, err := taskslog.EncodeHeader((*logdata.MetaMessage)(meta))
 			if err != nil {
 				b.Fatal(err)
@@ -3715,8 +3717,8 @@ func TestManager(t *testing.T) {
 			root := logdata.MessageSource{ThreadID: "root", TurnID: "turn", RootThreadID: "root"}
 			child := logdata.MessageSource{ThreadID: "child", TurnID: "turn", RootThreadID: "root"}
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-				&agent.ToolUseMessage{Source: root, ToolUseID: "local", Input: json.RawMessage(`{"owner":"root"}`)},
-				&agent.ToolUseMessage{Source: child, ToolUseID: "local", Input: json.RawMessage(`{"owner":"child"}`)},
+				&agent.ToolUseMessage{Source: root, ToolUseID: "local", Input: jsontext.Value(`{"owner":"root"}`)},
+				&agent.ToolUseMessage{Source: child, ToolUseID: "local", Input: jsontext.Value(`{"owner":"child"}`)},
 			}), nil)
 			entry := m.NewEntry(tk, nil)
 			if _, err := m.ToolInput(t.Context(), entry, &ToolInputQuery{ToolUseID: "local"}); !errors.Is(err, ErrToolUseAmbiguous) {
@@ -3994,7 +3996,7 @@ func TestManager(t *testing.T) {
 				return string(b)
 			}
 			lines := []string{
-				marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: time.Now().UTC()}),
+				marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: apitime.FromTime(time.Now().UTC())}),
 				`{"session_id":"ses-1","agent_version":"pi 1.2.3","t":"session"}`,
 				`{"t":"text","text":"` + strings.Repeat("x", 70<<10) + `"}`,
 				`{"state":"stopped","t":"result"}`,
@@ -6060,7 +6062,7 @@ func TestManager(t *testing.T) {
 				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 			}
 
-			meta, err := json.Marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "semantic error", Harness: string(harness.Claude)})
+			meta, err := json.Marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "semantic error", Harness: string(harness.Claude)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -6329,7 +6331,7 @@ func TestManager(t *testing.T) {
 			}
 			meta, err := json.Marshal(logdata.MetaMessage{
 				MessageType:       "caic_meta",
-				Version:           3,
+				Version:           4,
 				Prompt:            "restore config",
 				Repos:             []logdata.MetaRepo{{Name: "repo/a", Branch: "caic-9"}},
 				Harness:           string(harness.Claude),
@@ -6399,7 +6401,7 @@ func TestManager(t *testing.T) {
 
 			meta, err := taskslog.EncodeHeader(&logdata.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     int(agent.LogVersionV3),
+				Version:     int(agent.LogVersion),
 				Prompt:      "persist relay history",
 				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-13"}},
 				Harness:     string(harness.Claude),
@@ -6520,7 +6522,7 @@ func TestManager(t *testing.T) {
 
 					meta, err := taskslog.EncodeHeader(&logdata.MetaMessage{
 						MessageType: "caic_meta",
-						Version:     agent.LogVersionV3,
+						Version:     agent.LogVersion,
 						Prompt:      "reject unverified relay",
 						Repos:       []logdata.MetaRepo{{Name: "repo/a", Branch: "caic-reject"}},
 						Harness:     "reconnect",
@@ -6676,7 +6678,7 @@ func TestManager(t *testing.T) {
 			}
 			meta, err := json.Marshal(logdata.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     3,
+				Version:     4,
 				Prompt:      "dead relay task",
 				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-7"}},
 				Harness:     string(harness.Claude),
@@ -6865,7 +6867,7 @@ func TestManager(t *testing.T) {
 			}
 			meta, err := json.Marshal(logdata.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     3,
+				Version:     4,
 				Prompt:      "clean task with stale crash trailer",
 				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-10"}},
 				Harness:     string(harness.Claude),
@@ -6928,7 +6930,7 @@ func TestManager(t *testing.T) {
 			}
 			meta, err := json.Marshal(logdata.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     3,
+				Version:     4,
 				Prompt:      "legacy codex task",
 				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-6"}},
 				Harness:     string(harness.Codex),
@@ -7881,7 +7883,7 @@ func TestManagerRestoresTaskTimes(t *testing.T) {
 	}
 	meta, err := json.Marshal(logdata.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     3,
+		Version:     4,
 		Prompt:      "do it",
 		Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-11"}},
 		Harness:     string(harness.Claude),
@@ -8034,7 +8036,7 @@ func runRegisteredLogPathsTests(t *testing.T) {
 
 	meta, err := json.Marshal(logdata.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     int(agent.LogVersionV3),
+		Version:     int(agent.LogVersion),
 		Harness:     string(harness.Claude),
 		Prompt:      "history",
 	})

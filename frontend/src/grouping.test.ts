@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import type { EventMessage, ISOTimestamp } from "@sdk/types.gen";
+import type { EventMessage } from "@sdk/types.gen";
 
 import {
   aggregateMessageGroups,
@@ -1041,7 +1041,7 @@ describe("groupMessages", () => {
         ts: 1,
         rateLimit: {
           status: "rejected",
-          resetsAt: "2024-03-21T04:26:40Z" as ISOTimestamp,
+          resetsAt: new Date("2024-03-21T04:26:40Z"),
           rateLimitType: "seven_day",
           utilization: 1.0,
         },

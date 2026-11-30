@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { fixtureHistoryResponse, historyManifest, historyResponse } from "@tests/history";
-import type { HistoryEvent, HistoryBackgroundCommand, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryEvent, HistoryBackgroundCommand } from "@sdk/types.gen";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { api } from "../api";
@@ -267,7 +267,7 @@ describe("native disclosures", () => {
 const command: HistoryBackgroundCommand = {
   id: "shell",
   status: "running",
-  startedAt: new Date(2000).toISOString() as ISOTimestamp,
+  startedAt: new Date(2000),
 };
 describe("native status", () => {
   it("marks known outcomes with icons and explains a stale running observation", () => {

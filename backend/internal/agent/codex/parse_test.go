@@ -4,7 +4,7 @@ package codex
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"slices"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -294,7 +294,7 @@ func TestParseMessage(t *testing.T) {
 				t.Errorf("ToolUseID = %q, want empty so the tool result survives", read.ToolUseID)
 			}
 			// The load waits for the command's success.
-			wantLoad := &agent.SkillLoadMessage{Source: taskslogv3.MessageSource{ThreadID: "t1", TurnID: "turn_1", ItemID: "item_2"}, Skill: name, Path: "/home/user/.agents/skills/" + name + "/SKILL.md", SourceToolUseID: "item_2"}
+			wantLoad := &agent.SkillLoadMessage{Source: taskslogv4.MessageSource{ThreadID: "t1", TurnID: "turn_1", ItemID: "item_2"}, Skill: name, Path: "/home/user/.agents/skills/" + name + "/SKILL.md", SourceToolUseID: "item_2"}
 			if load, ok := msgs[2+2*i].(*agent.SkillLoadMessage); !ok || *load != *wantLoad {
 				t.Errorf("msgs[%d] = %#v, want %#v", 2+2*i, msgs[2+2*i], wantLoad)
 			}
@@ -824,7 +824,7 @@ func TestParseMessage(t *testing.T) {
 				if !ok {
 					t.Fatalf("type = %T, want *agent.SystemMessage", msgs[0])
 				}
-				want := taskslogv3.MessageSource{ThreadID: "t1", TurnID: "turn_1"}
+				want := taskslogv4.MessageSource{ThreadID: "t1", TurnID: "turn_1"}
 				if sm.Subtype != agent.SystemSubtypeError || sm.Detail != tc.detail || sm.Source != want {
 					t.Errorf("system = %q %q %+v, want error %q %+v", sm.Subtype, sm.Detail, sm.Source, tc.detail, want)
 				}

@@ -5,7 +5,7 @@ package codex
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"path/filepath"
 	"slices"

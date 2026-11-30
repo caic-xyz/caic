@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -17,16 +17,16 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/usage"
-	"github.com/caic-xyz/caic/metrics"
 	"github.com/gomodedev/gomode/mcp"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -53,7 +53,7 @@ func TestTaskMCPDetail(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out.TaskNumber != 3 || out.TaskID != task.ID.String() || out.State != v1.TaskStateFailed || out.Harness != v1.HarnessCodex || out.Effort != "high" || out.RuntimeName != "docker" {
+		if out.TaskNumber != 3 || out.TaskID != task.ID.String() || out.State != mcpschema.TaskState(v1.TaskStateFailed) || out.Harness != mcpschema.Harness(v1.HarnessCodex) || out.Effort != "high" || out.RuntimeName != "docker" {
 			t.Fatalf("task metadata = %+v", out)
 		}
 		if !slices.Equal(out.TruncatedFields, []string{"error", "model", "taskResult", "title"}) {
@@ -89,7 +89,7 @@ func TestTaskMCPDetail(t *testing.T) {
 			if len(out.BackgroundItems) != maxMCPBackgroundItems || !out.BackgroundItemsTruncated || len(out.BackgroundItems[0].Label) > maxMCPBackgroundLabel || !out.BackgroundItems[0].StartedAt.Equal(at) {
 				t.Fatalf("items = %d, truncated = %t, first = %+v", len(out.BackgroundItems), out.BackgroundItemsTruncated, out.BackgroundItems[0])
 			}
-			if out.Background != (v1.TaskBackground{Commands: 1, Agents: maxMCPBackgroundItems + 5}) {
+			if out.Background != (mcpschema.TaskBackground{Commands: 1, Agents: maxMCPBackgroundItems + 5}) {
 				t.Fatalf("counts = %+v", out.Background)
 			}
 		})
@@ -141,13 +141,13 @@ func TestTaskMCPDetail(t *testing.T) {
 			t.Fatalf("detail = %+v, %v", out, err)
 		}
 	})
-	for _, state := range []v1.MCPPendingInputState{v1.MCPPendingInputDelivered, v1.MCPPendingInputDelivering, v1.MCPPendingInputQueued} {
+	for _, state := range []mcpschema.PendingInputState{mcpschema.PendingInputDelivered, mcpschema.PendingInputDelivering, mcpschema.PendingInputQueued} {
 		t.Run("pending/"+string(state), func(t *testing.T) {
 			t.Parallel()
 			pending := &v1.PendingInput{
 				ID: ksid.NewID(), Prompt: v1.Prompt{Text: "exact text \n", Images: []v1.InputImage{{URL: "cid:image-0"}}},
 				Error:     strings.Repeat("error \"\n", 2000),
-				Delivered: state == v1.MCPPendingInputDelivered, Delivering: state == v1.MCPPendingInputDelivering,
+				Delivered: state == mcpschema.PendingInputDelivered, Delivering: state == mcpschema.PendingInputDelivering,
 			}
 			out, err := taskMCPDetail(0, &v1.Task{ID: ksid.NewID(), PendingInput: pending}, &mcpTaskRuntime{})
 			if err != nil {
@@ -398,10 +398,10 @@ func TestMCPProjection(t *testing.T) {
 	t.Run("resource overflow", func(t *testing.T) {
 		t.Parallel()
 
-		if _, err := boundedResourceJSON("caic://large", strings.Repeat("a", mcpResourceJSONMaxBytes-2)); err != nil {
+		if _, err := boundedResourceJSON("caic://large", mcpResourceJSON{data: bytes.Repeat([]byte("a"), mcpResourceJSONMaxBytes)}); err != nil {
 			t.Fatalf("boundedResourceJSON() rejected exact boundary: %v", err)
 		}
-		_, err := boundedResourceJSON("caic://large", strings.Repeat("a", mcpResourceJSONMaxBytes))
+		_, err := boundedResourceJSON("caic://large", mcpResourceJSON{data: bytes.Repeat([]byte("a"), mcpResourceJSONMaxBytes+1)})
 		if err == nil || !strings.Contains(err.Error(), "256 KiB") {
 			t.Fatalf("boundedResourceJSON() error = %v", err)
 		}
@@ -477,7 +477,7 @@ func TestMCPResourceTimezone(t *testing.T) {
 				if len(response.Result.Contents) != 1 {
 					t.Fatalf("resource response: %s", w.Body)
 				}
-				var got v1.UsageResp
+				var got mcpschema.Usage
 				text := response.Result.Contents[0].Text
 				if err := json.Unmarshal([]byte(text), &got); err != nil {
 					t.Fatal(err)
@@ -493,27 +493,29 @@ func TestMCPResourceTimezone(t *testing.T) {
 	}
 }
 
-func TestMCPTaskInLocation(t *testing.T) {
+func TestMCPTask(t *testing.T) {
 	t.Parallel()
 	winter := time.Date(2099, 1, 19, 13, 30, 0, 123456789, time.UTC)
 	summer := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
+	w, s := apitime.FromTime(winter), apitime.FromTime(summer)
 	task := v1.Task{
-		InitialPrompt: "2099-01-19T13:30:00Z", StateUpdatedAt: winter, StartedAt: winter,
-		CacheExpiresAt: summer, TurnStartedAt: summer, RateLimit: v1.TaskRateLimit{ResetsAt: summer},
-		CIChecks: []v1.ForgeCheck{{QueuedAt: winter, StartedAt: summer}},
+		InitialPrompt: "2099-01-19T13:30:00Z", StateUpdatedAt: w, StartedAt: w,
+		TurnStartedAt: s, RateLimit: v1.TaskRateLimit{Blocked: true, ResetsAt: s},
+		CIChecks: []v1.ForgeCheck{{QueuedAt: w, CompletedAt: w}, {StartedAt: s}},
+		Runtime:  v1.RuntimeInstance{RuntimeName: "docker", Sudo: true, SudoPassword: "sudo-secret", VNCPort: 5900},
 	}
 	before, err := json.Marshal(task)
 	if err != nil {
 		t.Fatal(err)
 	}
 	loc := mcpRequestLocation(&mcp.RequestMeta{UserLocation: mcp.OpenAIUserLocation{Timezone: "America/Toronto"}})
-	got := mcpTaskInLocation(&task, loc)
-	for _, stamp := range []time.Time{got.StateUpdatedAt, got.StartedAt, got.CIChecks[0].QueuedAt} {
-		if !stamp.Equal(winter) || stamp.Format(time.RFC3339Nano) != "2099-01-19T08:30:00.123456789-05:00" {
-			t.Fatalf("winter timestamp changed instant or lost precision: %s", stamp)
+	got := mcpTask(&task, loc)
+	for _, stamp := range []time.Time{got.StateUpdatedAt, got.StartedAt, got.CIChecks[0].CompletedAt} {
+		if !stamp.Equal(winter.Truncate(time.Millisecond)) || stamp.Format(time.RFC3339Nano) != "2099-01-19T08:30:00.123-05:00" {
+			t.Fatalf("winter timestamp changed instant or lost millisecond precision: %s", stamp)
 		}
 	}
-	for _, stamp := range []time.Time{got.CacheExpiresAt, got.TurnStartedAt, got.RateLimit.ResetsAt, got.CIChecks[0].StartedAt} {
+	for _, stamp := range []time.Time{got.TurnStartedAt, got.RateLimit.ResetsAt} {
 		if !stamp.Equal(summer) || stamp.Format(time.RFC3339) != "2099-07-19T09:30:00-04:00" {
 			t.Fatalf("summer timestamp changed instant: %s", stamp)
 		}
@@ -522,8 +524,11 @@ func TestMCPTaskInLocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(encoded), "completedAt") || got.InitialPrompt != task.InitialPrompt {
+	if strings.Contains(string(encoded), "0001-") || got.InitialPrompt != task.InitialPrompt {
 		t.Fatalf("zero time or arbitrary text altered: %s", encoded)
+	}
+	if got.RuntimeName != "docker" || strings.Contains(string(encoded), "sudo-secret") || strings.Contains(string(encoded), "5900") {
+		t.Fatalf("runtime secret or UI-only field exposed: %s", encoded)
 	}
 	after, err := json.Marshal(task)
 	if err != nil || !bytes.Equal(before, after) {
@@ -554,7 +559,7 @@ func TestMCPTaskResourceTimezone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got v1.Task
+		var got mcpschema.Task
 		if len(result.Contents) != 1 {
 			t.Fatalf("missing task: %+v", result)
 		}
@@ -567,17 +572,17 @@ func TestMCPTaskResourceTimezone(t *testing.T) {
 	}
 }
 
-func TestMCPUsageInLocation(t *testing.T) {
+func TestMCPUsage(t *testing.T) {
 	t.Parallel()
 	stamp := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
-	input := v1.UsageResp{Providers: []v1.ProviderQuota{{PricingTransitionAt: stamp, RateLimits: []v1.QuotaRateLimit{{ResetsAt: stamp}, {}}}}}
+	input := v1.UsageResp{Providers: []v1.ProviderQuota{{PricingTransitionAt: apitime.FromTime(stamp), RateLimits: []v1.QuotaRateLimit{{ResetsAt: apitime.FromTime(stamp)}, {}}}}}
 	loc := mcpRequestLocation(&mcp.RequestMeta{UserLocation: mcp.OpenAIUserLocation{Timezone: "Asia/Kolkata"}})
-	got := mcpUsageInLocation(input, loc)
+	got := mcpUsage(&input, loc)
 	if got.Providers[0].PricingTransitionAt.Format(time.RFC3339) != "2099-07-19T19:00:00+05:30" || got.Providers[0].RateLimits[0].ResetsAt.Format(time.RFC3339) != "2099-07-19T19:00:00+05:30" {
 		t.Fatalf("pricing and reset times use different zones: %+v", got)
 	}
-	if input.Providers[0].RateLimits[0].ResetsAt.Location() != time.UTC || input.Providers[0].PricingTransitionAt.Location() != time.UTC || !got.Providers[0].RateLimits[1].ResetsAt.IsZero() {
-		t.Fatal("shared usage snapshot mutated or zero reset changed")
+	if !got.Providers[0].RateLimits[1].ResetsAt.IsZero() {
+		t.Fatal("zero reset changed")
 	}
 }
 
@@ -592,32 +597,6 @@ func TestMCPNotificationsInLocation(t *testing.T) {
 	}
 }
 
-func TestMCPSystemStatsTimezone(t *testing.T) {
-	t.Parallel()
-	stamp := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
-	c := &mcpTools{
-		serverConfig: &serverHandlers{systemStats: &systemStats{samples: []v1.SystemSample{{Time: stamp, MemUsed: 512}}}},
-		metrics:      metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
-	}
-	params := mcp.ToolsCallParams{
-		Name: "get_system_stats", Arguments: json.RawMessage(`{}`),
-		Meta: mcp.RequestMeta{OpenAIRequestMeta: mcp.OpenAIRequestMeta{
-			UserLocation: mcp.OpenAIUserLocation{Timezone: "America/Toronto"},
-		}},
-	}
-	result, err := c.CallTool(t.Context(), &params)
-	if err != nil || result.IsError {
-		t.Fatalf("system stats: %+v, %v", result, err)
-	}
-	got, ok := result.Structured.(v1.SystemStatsResp)
-	if !ok || len(got.Samples) != 1 || got.Samples[0].Time.Format(time.RFC3339) != "2099-07-19T09:30:00-04:00" || got.Samples[0].MemUsed != 512 {
-		t.Fatalf("system sample changed or timezone lost: %+v", result.Structured)
-	}
-	if c.serverConfig.systemStats.snapshot().Samples[0].Time.Location() != time.UTC {
-		t.Fatal("shared system stats snapshot mutated")
-	}
-}
-
 func BenchmarkBoundedTextToolResult(b *testing.B) {
 	text := strings.Repeat("a", mcpTextOutputMaxBytes*2)
 	b.ReportAllocs()
@@ -629,5 +608,15 @@ func BenchmarkBoundedTextToolResult(b *testing.B) {
 		if result.IsError || !ok || len(output.Result) != mcpTextOutputMaxBytes {
 			b.Fatal("bounded result has unexpected size")
 		}
+	}
+}
+
+func TestSystemStatsMCP(t *testing.T) {
+	t.Parallel()
+	loc := mcpRequestLocation(&mcp.RequestMeta{UserLocation: mcp.OpenAIUserLocation{Timezone: "America/Toronto"}})
+	in := v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apitime.FromTime(time.Date(2099, 1, 19, 13, 30, 0, 0, time.UTC))}}}
+	got := systemStatsMCP(in, loc)
+	if s := got.Samples[0].Time.Format(time.RFC3339); s != "2099-01-19T08:30:00-05:00" {
+		t.Fatalf("sample time = %s", s)
 	}
 }

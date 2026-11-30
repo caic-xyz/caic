@@ -208,12 +208,12 @@ export default function ContextDetail(props: {
     </tr>
   );
   const started = () => {
-    const at = turns()[0]?.startedAt ?? running()?.startedAt ?? "";
-    return Date.parse(at) > 0 ? formatTime(at) : "—";
+    const at = turns()[0]?.startedAt ?? running()?.startedAt;
+    return at && at.getTime() > 0 ? formatTime(at) : "—";
   };
   const ended = () => {
     const at = props.section.endBoundary?.message.ts ?? 0;
-    return at > 0 ? formatTime(new Date(at).toISOString()) : "—";
+    return at > 0 ? formatTime(new Date(at)) : "—";
   };
 
   return (

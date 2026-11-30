@@ -17,7 +17,7 @@ unreferenced API alive.
 
 ## Time Fields
 
-Do not use `float64` to represent timestamps. Use `time.Time` instead;
-it serializes to ISO 8601 and is unambiguous. Existing `float64` timestamp
-fields (`stateUpdatedAt`, `startedAt`, `turnStartedAt`, `cacheExpiresAt`)
-are legacy and should not be used as a pattern for new fields.
+API times are `apitime.Time` and durations are `apitime.Duration`. Both encode
+as Unix seconds with millisecond precision. Do not use `time.Time`,
+`time.Duration`, or a bare number for them. MCP payloads live in `mcpschema`
+and use `time.Time`, which encodes as RFC 3339.

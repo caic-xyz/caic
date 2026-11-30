@@ -7,7 +7,7 @@ package dsh
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,7 +26,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/mcp/mcptest"
 	"github.com/maruel/genai/acp"
@@ -138,8 +138,8 @@ func TestDSHLiveRelay(t *testing.T) {
 			t.Errorf("remove workspace: %v", err)
 		}
 	})
-	writer, logPath, err := taskslog.NewStore(t.TempDir()).Open("live.jsonl", &v3.MetaMessage{
-		MessageType: "caic_meta", Version: 3, Prompt: "native dsh acceptance", Harness: "dsh",
+	writer, logPath, err := taskslog.NewStore(t.TempDir()).Open("live.jsonl", &v4.MetaMessage{
+		MessageType: "caic_meta", Version: 4, Prompt: "native dsh acceptance", Harness: "dsh",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func TestDSHLiveRelay(t *testing.T) {
 	}
 	// Internal permission messages are recorded but deliberately suppressed
 	// from product events by the live protocol interceptor.
-	if err := taskslog.ScanFile(logPath, true, func(_ os.FileInfo, sc *taskslog.Scanner, _ v3.MetaMessage) error {
+	if err := taskslog.ScanFile(logPath, true, func(_ os.FileInfo, sc *taskslog.Scanner, _ v4.MetaMessage) error {
 		for sc.Scan() {
 			var frame struct {
 				Type    string             `json:"t"`
@@ -281,7 +281,7 @@ func TestDSHLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	var replay []agent.TimedMessage
-	if err := taskslog.ScanFile(logPath, true, func(_ os.FileInfo, sc *taskslog.Scanner, _ v3.MetaMessage) error {
+	if err := taskslog.ScanFile(logPath, true, func(_ os.FileInfo, sc *taskslog.Scanner, _ v4.MetaMessage) error {
 		if _, err := parser.ParseRecord(sc.HeaderFrame.Encoded); err != nil {
 			return err
 		}

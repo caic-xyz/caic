@@ -4,7 +4,8 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -142,7 +143,7 @@ func (s *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // bootstrapSnippet builds the <script> element that seeds
 // window.__CAIC_BOOTSTRAP__ for the current request. The user, if any, is read
-// from the request context populated by the auth middleware. json.Marshal
+// from the request context populated by the auth middleware. EscapeForHTML
 // escapes <, > and & so the payload cannot terminate the script element early.
 func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
 	data := v1.AuthBootstrapResp{AuthProviders: s.authProviders}
@@ -159,7 +160,7 @@ func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
 			AvatarURL: u.AvatarURL,
 		}
 	}
-	payload, err := json.Marshal(data)
+	payload, err := json.Marshal(data, jsontext.EscapeForHTML(true))
 	if err != nil {
 		return nil
 	}

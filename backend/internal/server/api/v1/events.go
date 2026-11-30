@@ -9,8 +9,9 @@
 package v1
 
 import (
-	"encoding/json"
-	"time"
+	"encoding/json/jsontext"
+
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // EventKind identifies the type of SSE event.
@@ -53,7 +54,7 @@ const (
 
 // StreamHeartbeat proves transport liveness independently of mutable observations.
 type StreamHeartbeat struct {
-	Time time.Time `json:"time"` // UTC server observation time for this heartbeat.
+	Time apitime.Time `json:"time"` // UTC server observation time for this heartbeat.
 }
 
 // TaskHistoryStreamError reports that task history could not be replayed.
@@ -66,34 +67,34 @@ type EventMessage struct {
 	Source            EventMessageSource      `json:"source,omitzero"`
 	Kind              EventKind               `json:"kind"`
 	Ts                int64                   `json:"ts"`
-	Init              *EventInit              `json:"init,omitempty"`
-	Text              *EventText              `json:"text,omitempty"`
-	TextDelta         *EventTextDelta         `json:"textDelta,omitempty"`
-	ToolUse           *EventToolUse           `json:"toolUse,omitempty"`
-	ToolResult        *EventToolResult        `json:"toolResult,omitempty"`
-	Ask               *EventAsk               `json:"ask,omitempty"`
-	Usage             *EventUsage             `json:"usage,omitempty"`
-	Result            *EventResult            `json:"result,omitempty"`
-	System            *EventSystem            `json:"system,omitempty"`
-	UserInput         *Prompt                 `json:"userInput,omitempty"`
-	Todo              *EventTodo              `json:"todo,omitempty"`
-	DiffStat          *EventDiffStat          `json:"diffStat,omitempty"`
-	Error             *EventError             `json:"error,omitempty"`
-	Thinking          *EventThinking          `json:"thinking,omitempty"`
-	ThinkingDelta     *EventThinkingDelta     `json:"thinkingDelta,omitempty"`
-	SubagentStart     *EventSubagentStart     `json:"subagentStart,omitempty"`
-	SubagentEnd       *EventSubagentEnd       `json:"subagentEnd,omitempty"`
-	NativeSubagent    *EventNativeSubagent    `json:"nativeSubagent,omitempty"`
-	BackgroundCommand *EventBackgroundCommand `json:"backgroundCommand,omitempty"`
-	BackgroundRetired *EventBackgroundRetired `json:"backgroundRetired,omitempty"`
-	Log               *EventLog               `json:"log,omitempty"`
-	SyncActivity      *EventSyncActivity      `json:"syncActivity,omitempty"`
-	ToolOutputDelta   *EventToolOutputDelta   `json:"toolOutputDelta,omitempty"`
-	Widget            *EventWidget            `json:"widget,omitempty"`
-	WidgetDelta       *EventWidgetDelta       `json:"widgetDelta,omitempty"`
-	RateLimit         *EventRateLimit         `json:"rateLimit,omitempty"`
-	CommitSnapshot    *EventCommitSnapshot    `json:"commitSnapshot,omitempty"`
-	SkillLoad         *EventSkillLoad         `json:"skillLoad,omitempty"`
+	Init              *EventInit              `json:"init,omitzero"`
+	Text              *EventText              `json:"text,omitzero"`
+	TextDelta         *EventTextDelta         `json:"textDelta,omitzero"`
+	ToolUse           *EventToolUse           `json:"toolUse,omitzero"`
+	ToolResult        *EventToolResult        `json:"toolResult,omitzero"`
+	Ask               *EventAsk               `json:"ask,omitzero"`
+	Usage             *EventUsage             `json:"usage,omitzero"`
+	Result            *EventResult            `json:"result,omitzero"`
+	System            *EventSystem            `json:"system,omitzero"`
+	UserInput         *Prompt                 `json:"userInput,omitzero"`
+	Todo              *EventTodo              `json:"todo,omitzero"`
+	DiffStat          *EventDiffStat          `json:"diffStat,omitzero"`
+	Error             *EventError             `json:"error,omitzero"`
+	Thinking          *EventThinking          `json:"thinking,omitzero"`
+	ThinkingDelta     *EventThinkingDelta     `json:"thinkingDelta,omitzero"`
+	SubagentStart     *EventSubagentStart     `json:"subagentStart,omitzero"`
+	SubagentEnd       *EventSubagentEnd       `json:"subagentEnd,omitzero"`
+	NativeSubagent    *EventNativeSubagent    `json:"nativeSubagent,omitzero"`
+	BackgroundCommand *EventBackgroundCommand `json:"backgroundCommand,omitzero"`
+	BackgroundRetired *EventBackgroundRetired `json:"backgroundRetired,omitzero"`
+	Log               *EventLog               `json:"log,omitzero"`
+	SyncActivity      *EventSyncActivity      `json:"syncActivity,omitzero"`
+	ToolOutputDelta   *EventToolOutputDelta   `json:"toolOutputDelta,omitzero"`
+	Widget            *EventWidget            `json:"widget,omitzero"`
+	WidgetDelta       *EventWidgetDelta       `json:"widgetDelta,omitzero"`
+	RateLimit         *EventRateLimit         `json:"rateLimit,omitzero"`
+	CommitSnapshot    *EventCommitSnapshot    `json:"commitSnapshot,omitzero"`
+	SkillLoad         *EventSkillLoad         `json:"skillLoad,omitzero"`
 }
 
 // EventInit is emitted once at the start of a session. It includes a Harness
@@ -143,11 +144,11 @@ type EventTextDelta struct {
 type EventToolUse struct {
 	ToolUseID      string             `json:"toolUseID"`
 	Name           string             `json:"name"`
-	Input          json.RawMessage    `json:"input"`
-	Detail         string             `json:"detail,omitempty"`         // Backend-normalized short display detail for tool headers.
-	InputView      EventToolInputView `json:"inputView,omitzero"`       // Backend-normalized structured input for tool-card rendering.
-	InputTruncated bool               `json:"inputTruncated,omitempty"` // True when Input was omitted due to size; fetch via GET /api/caic/v1/tasks/{id}/tool/{toolUseID}.
-	Background     bool               `json:"background,omitempty"`     // True when the tool runs in the background (Bash/Agent run_in_background).
+	Input          jsontext.Value     `json:"input"`
+	Detail         string             `json:"detail,omitempty"`        // Backend-normalized short display detail for tool headers.
+	InputView      EventToolInputView `json:"inputView,omitzero"`      // Backend-normalized structured input for tool-card rendering.
+	InputTruncated bool               `json:"inputTruncated,omitzero"` // True when Input was omitted due to size; fetch via GET /api/caic/v1/tasks/{id}/tool/{toolUseID}.
+	Background     bool               `json:"background,omitzero"`     // True when the tool runs in the background (Bash/Agent run_in_background).
 }
 
 // EventToolInputKind identifies a normalized tool input view.
@@ -190,7 +191,7 @@ type EventToolResult struct {
 	// Interrupted is true when the server closed a call that was still open
 	// when its agent process exited or its task settled. The tool reported
 	// neither a result nor an error.
-	Interrupted bool `json:"interrupted,omitempty"`
+	Interrupted bool `json:"interrupted,omitzero"`
 }
 
 // AskOption is a single option in an AskUserQuestion.
@@ -204,7 +205,7 @@ type AskQuestion struct {
 	Question    string      `json:"question"`
 	Header      string      `json:"header,omitempty"`
 	Options     []AskOption `json:"options"`
-	MultiSelect bool        `json:"multiSelect,omitempty"`
+	MultiSelect bool        `json:"multiSelect,omitzero"`
 }
 
 // EventAsk is emitted when the agent asks the user a question.
@@ -221,10 +222,10 @@ type EventUsage struct {
 	OutputTokens             int    `json:"outputTokens"`
 	CacheCreationInputTokens int    `json:"cacheCreationInputTokens"`
 	CacheReadInputTokens     int    `json:"cacheReadInputTokens"`
-	ReasoningOutputTokens    int    `json:"reasoningOutputTokens,omitempty"`
+	ReasoningOutputTokens    int    `json:"reasoningOutputTokens,omitzero"`
 	ReportedModel            string `json:"reportedModel"`
-	ContextUsed              *int   `json:"contextUsed,omitempty"`   // Absent when native occupancy is unknown.
-	ContextWindow            int    `json:"contextWindow,omitempty"` // Active model context capacity.
+	ContextUsed              *int   `json:"contextUsed,omitzero"`   // Absent when native occupancy is unknown.
+	ContextWindow            int    `json:"contextWindow,omitzero"` // Active model context capacity.
 }
 
 // EventResult reports the end of an agent turn.
@@ -263,8 +264,8 @@ const (
 // fetched from the runtime when a turn finishes.
 type EventCommitSnapshot struct {
 	RepositoryCommits []EventRepositoryCommit `json:"repositoryCommits"`
-	Baseline          bool                    `json:"baseline,omitempty"`
-	ChangeStat        *EventChangeStat        `json:"changeStat,omitempty"`
+	Baseline          bool                    `json:"baseline,omitzero"`
+	ChangeStat        *EventChangeStat        `json:"changeStat,omitzero"`
 }
 
 // EventChangeStat summarizes a completed turn's net committed change.
@@ -292,10 +293,10 @@ type EventSystem struct {
 	Detail  string             `json:"detail,omitempty"` // Optional human-readable detail (e.g. model names for model_rerouted).
 	// ContextTokensBefore is the context size the harness reported before a
 	// compact_boundary. Zero means the harness did not report it.
-	ContextTokensBefore int64 `json:"contextTokensBefore,omitempty"`
+	ContextTokensBefore int64 `json:"contextTokensBefore,omitzero"`
 	// ContextTokensAfter is the context size the harness reported after a
 	// compact_boundary, measured or estimated. Zero means it did not report it.
-	ContextTokensAfter int64 `json:"contextTokensAfter,omitempty"`
+	ContextTokensAfter int64 `json:"contextTokensAfter,omitzero"`
 }
 
 // EventSystemSubtype identifies a system event. The server sends only these
@@ -425,7 +426,7 @@ type EventNativeSubagent struct {
 	Result string                    `json:"result,omitempty"`
 	// Background reports that the harness launched the delegation detached from
 	// the parent turn, so it can outlive that turn's result.
-	Background bool `json:"background,omitempty"`
+	Background bool `json:"background,omitzero"`
 }
 
 // EventLog is a provisioning/startup log line from the runtime backend.
@@ -468,12 +469,12 @@ type EventSyncActivity struct {
 	// Output is a chunk of the pre-push hook output, or the truncation notice
 	// when Truncated is set. Output only.
 	Output    string `json:"output,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
+	Truncated bool   `json:"truncated,omitzero"`
 
 	// Status, Error and DurationMS describe the outcome. End only.
 	Status     EventSyncActivityStatus `json:"status,omitempty"`
 	Error      string                  `json:"error,omitempty"`
-	DurationMS int64                   `json:"durationMS,omitempty"`
+	DurationMS int64                   `json:"durationMS,omitzero"`
 }
 
 // EventBackgroundCommand reports one harness-native detached shell command's
@@ -485,16 +486,16 @@ type EventBackgroundCommand struct {
 	Label     string `json:"label,omitempty"`
 	Status    string `json:"status"`
 	Result    string `json:"result,omitempty"`
-	ExitCode  *int   `json:"exitCode,omitempty"`
+	ExitCode  *int   `json:"exitCode,omitzero"`
 	OutputRef string `json:"outputRef,omitempty"`
 	ToolUseID string `json:"toolUseID,omitempty"`
 	// Watch marks a command that only relays events to the agent, such as
 	// Claude Code's Monitor tool. A running watch never keeps the task running.
-	Watch bool `json:"watch,omitempty"`
+	Watch bool `json:"watch,omitzero"`
 	// WakesAgent marks a command whose end the harness delivers to the agent in
 	// a turn it starts by itself. Only such a running command keeps the task
 	// running; another one stays visible while the task waits.
-	WakesAgent bool `json:"wakesAgent,omitempty"`
+	WakesAgent bool `json:"wakesAgent,omitzero"`
 }
 
 // EventBackgroundRetired reports that the harness stopped listing a running
@@ -543,11 +544,11 @@ type EventWidgetDelta struct {
 // EventRateLimit is emitted when the agent's rate limit status changes.
 type EventRateLimit struct {
 	Status          EventRateLimitStatus `json:"status"`
-	ResetsAt        time.Time            `json:"resetsAt,omitzero"`        // When the limit resets; zero if unknown.
+	ResetsAt        apitime.Time         `json:"resetsAt,omitzero"`        // When the limit resets; zero if unknown.
 	RateLimitType   string               `json:"rateLimitType"`            // "five_hour", "seven_day", etc.
 	Utilization     float64              `json:"utilization"`              // 0.0–1.0; -1 when unknown.
-	IsUsingOverage  bool                 `json:"isUsingOverage,omitempty"` // True when extra/overage usage is active.
-	OverageResetsAt time.Time            `json:"overageResetsAt,omitzero"` // When overage resets; zero if not using overage.
+	IsUsingOverage  bool                 `json:"isUsingOverage,omitzero"`  // True when extra/overage usage is active.
+	OverageResetsAt apitime.Time         `json:"overageResetsAt,omitzero"` // When overage resets; zero if not using overage.
 }
 
 // EventRateLimitStatus describes whether a rate-limited request was accepted
@@ -564,12 +565,12 @@ const (
 // EventStats is a runtime resource usage snapshot emitted periodically.
 type EventStats struct {
 	Ts          int64    `json:"ts"`
-	IntervalMs  int64    `json:"intervalMs,omitempty"` // Expected milliseconds between periodic samples; omitted for runtime streaming.
-	CPUPerc     float64  `json:"cpuPerc"`              // 100% is one fully busy logical CPU.
-	CPUCeiling  *float64 `json:"cpuCeiling"`           // Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity.
-	CPUQuota    *float64 `json:"cpuQuota"`             // Explicit quota in CPU units; zero is unrestricted, null is unknown.
-	RuntimeCPUs *int     `json:"runtimeCPUs"`          // Owning runtime's logical CPU count; null when unknown.
-	CPUError    string   `json:"cpuError,omitempty"`   // Runtime CPU metadata observation failure; usage samples remain usable.
+	IntervalMs  int64    `json:"intervalMs,omitzero"` // Expected milliseconds between periodic samples; omitted for runtime streaming.
+	CPUPerc     float64  `json:"cpuPerc"`             // 100% is one fully busy logical CPU.
+	CPUCeiling  *float64 `json:"cpuCeiling"`          // Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity.
+	CPUQuota    *float64 `json:"cpuQuota"`            // Explicit quota in CPU units; zero is unrestricted, null is unknown.
+	RuntimeCPUs *int     `json:"runtimeCPUs"`         // Owning runtime's logical CPU count; null when unknown.
+	CPUError    string   `json:"cpuError,omitempty"`  // Runtime CPU metadata observation failure; usage samples remain usable.
 	MemUsed     uint64   `json:"memUsed"`
 	MemLimit    uint64   `json:"memLimit"`
 	MemPerc     float64  `json:"memPerc"`
@@ -578,6 +579,6 @@ type EventStats struct {
 	BlockRead   uint64   `json:"blockRead"`
 	BlockWrite  uint64   `json:"blockWrite"`
 
-	DiskUsed        int64 `json:"diskUsed"`                  // Writable-layer bytes, or -1 while no size is available.
-	DiskUnavailable bool  `json:"diskUnavailable,omitempty"` // A disk measurement was attempted and no size is available.
+	DiskUsed        int64 `json:"diskUsed"`                 // Writable-layer bytes, or -1 while no size is available.
+	DiskUnavailable bool  `json:"diskUnavailable,omitzero"` // A disk measurement was attempted and no size is available.
 }

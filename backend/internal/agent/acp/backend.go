@@ -6,8 +6,8 @@ package acp
 import (
 	"bufio"
 	"context"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +19,7 @@ import (
 
 	"github.com/maruel/genai/acp"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/gomodedev/gomode/mcp"
 
@@ -420,12 +420,12 @@ func (w *wireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 
 // imageLink references img by its agent.AttachmentPath. Its _meta keeps the
 // image so the recorded prompt restores it.
-func imageLink(img v3.ImageData) (acp.PromptContent, error) {
+func imageLink(img v4.ImageData) (acp.PromptContent, error) {
 	p, err := agent.AttachmentPath(img)
 	if err != nil {
 		return acp.PromptContent{}, err
 	}
-	meta, err := jsonv2.Marshal(acpv1.PromptImageMeta{Caic: acpv1.PromptImage{ImageData: img.Data}})
+	meta, err := json.Marshal(acpv1.PromptImageMeta{Caic: acpv1.PromptImage{ImageData: img.Data}})
 	if err != nil {
 		return acp.PromptContent{}, err
 	}
@@ -434,15 +434,15 @@ func imageLink(img v3.ImageData) (acp.PromptContent, error) {
 
 // linkedImage restores the image recorded by imageLink. Other resource links
 // carry no caic image.
-func linkedImage(content *acp.PromptContent) (v3.ImageData, bool) {
+func linkedImage(content *acp.PromptContent) (v4.ImageData, bool) {
 	if len(content.Meta) == 0 {
-		return v3.ImageData{}, false
+		return v4.ImageData{}, false
 	}
 	var meta acpv1.PromptImageMeta
-	if err := jsonv2.Unmarshal(content.Meta, &meta); err != nil || meta.Caic.ImageData == "" {
-		return v3.ImageData{}, false
+	if err := json.Unmarshal(content.Meta, &meta); err != nil || meta.Caic.ImageData == "" {
+		return v4.ImageData{}, false
 	}
-	return v3.ImageData{MediaType: content.MimeType, Data: meta.Caic.ImageData}, true
+	return v4.ImageData{MediaType: content.MimeType, Data: meta.Caic.ImageData}, true
 }
 
 // EncodeCompact sends the harness-configured native command through session/prompt.
@@ -675,7 +675,7 @@ func (w *wireFormat) parseInput(line []byte) ([]agent.Message, error) {
 				case acp.ContentText:
 					input.Text += content.Text
 				case acp.ContentImage:
-					input.Images = append(input.Images, v3.ImageData{MediaType: content.MimeType, Data: content.Data})
+					input.Images = append(input.Images, v4.ImageData{MediaType: content.MimeType, Data: content.Data})
 				case acp.ContentResourceLink:
 					if img, ok := linkedImage(content); ok {
 						input.Images = append(input.Images, img)
@@ -822,13 +822,13 @@ func hasConfigValue(values []acp.ConfigOptionValue, want string) bool {
 	return false
 }
 
-// marshalParams marshals v into a json.RawMessage for use as JSONRPCRequest.Params.
-func marshalParams(v any) (json.RawMessage, error) {
+// marshalParams marshals v into a jsontext.Value for use as JSONRPCRequest.Params.
+func marshalParams(v any) (jsontext.Value, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	return json.RawMessage(b), nil
+	return jsontext.Value(b), nil
 }
 
 // writeJSONInput commits one complete command before writing it to the transport.

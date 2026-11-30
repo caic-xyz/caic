@@ -7,7 +7,7 @@ package taskrun
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
@@ -22,8 +22,9 @@ import (
 
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -179,9 +180,9 @@ type Task struct {
 	liveUsage      agent.Usage
 	lastUsage      agent.Usage  // Most recent ResultMessage usage (active context).
 	cacheExpiresAt time.Time    // When the prompt cache from the last API call expires.
-	liveDiffStat   v3.DiffStat  // Updated by DiffStatMessage from relay.
+	liveDiffStat   v4.DiffStat  // Updated by DiffStatMessage from relay.
 	lastGitRead    repo.GitRead // Rejects deferred snapshots older than the applied Git state.
-	liveRepoStates []v3.RepoState
+	liveRepoStates []v4.RepoState
 
 	stoppedBranches []repo.UnmodifiedBranch // Clean branch tips verified immediately before the current stop.
 	// Compact per-repo git state, updated by the backend's post-tool probe.
@@ -363,9 +364,9 @@ func (t *Task) LogFilename() string {
 // LogHeader builds the immutable metadata header for a new task-log segment.
 func (t *Task) LogHeader() *agent.MetaMessage {
 	repos := t.ReposSnapshot()
-	metaRepos := make([]v3.MetaRepo, len(repos))
+	metaRepos := make([]v4.MetaRepo, len(repos))
 	for i, r := range repos {
-		metaRepos[i] = v3.MetaRepo{Name: r.Name, BaseBranch: r.BaseBranch, Branch: r.Branch, ContainerPath: r.ContainerPath}
+		metaRepos[i] = v4.MetaRepo{Name: r.Name, BaseBranch: r.BaseBranch, Branch: r.Branch, ContainerPath: r.ContainerPath}
 	}
 	parentTaskID := ""
 	if t.ParentTaskID != 0 {
@@ -380,8 +381,8 @@ func (t *Task) LogHeader() *agent.MetaMessage {
 		RequestedModel:                 t.RequestedModel,
 		RequestedEffort:                t.RequestedEffort,
 		RequestedAutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit,
-		RequestedCompactionBudget:      v3.CompactionBudget(t.RequestedCompactionBudget),
-		StartedAt:                      t.StartedAt,
+		RequestedCompactionBudget:      v4.CompactionBudget(t.RequestedCompactionBudget),
+		StartedAt:                      apitime.FromTime(t.StartedAt),
 		ForgeIssue:                     t.ForgeIssue,
 		OwnerID:                        t.OwnerID,
 		ForkedFromTaskID:               t.ForkedFromTaskID.String(),
@@ -730,8 +731,8 @@ type Snapshot struct {
 	LastUsage          agent.Usage
 	LastAPIUsage       agent.Usage
 	CacheExpiresAt     time.Time
-	DiffStat           v3.DiffStat
-	RepoStates         []v3.RepoState // Compact per-repo git state from the latest diff probe.
+	DiffStat           v4.DiffStat
+	RepoStates         []v4.RepoState // Compact per-repo git state from the latest diff probe.
 	DiskUsed           int64
 	DiskKnown          bool
 	CPUThrottled       bool           // Confirmed CPU throttling independent of stats.
@@ -796,7 +797,7 @@ type BackgroundActivity struct {
 // harness reported for it, if any.
 type turnAsk struct {
 	key    agent.ToolKey
-	action *v3.PendingUserAction
+	action *v4.PendingUserAction
 }
 
 // backgroundStart records the first running observation of a card's run. Run
@@ -1008,10 +1009,10 @@ func (t *Task) BackwardMessages() iter.Seq[agent.Message] {
 // PendingUserActions returns current user-facing actions that still need input.
 // Today AskUserQuestion is the only pending action kind: an unanswered question
 // of the current turn whose action the harness reported.
-func (t *Task) PendingUserActions() []v3.PendingUserAction {
+func (t *Task) PendingUserActions() []v4.PendingUserAction {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	var actions []v3.PendingUserAction
+	var actions []v4.PendingUserAction
 	for _, a := range t.turnAsks {
 		if a.action != nil {
 			actions = append(actions, agent.ClonePendingUserAction(*a.action))
@@ -1100,7 +1101,7 @@ func compactFinalizedDeltaAt(entries timelineEntries, i int) {
 	switch final := entries.At(i).Message.(type) {
 	case *agent.TextMessage:
 		compacted := compactedTextDelta
-		if final.Source != (v3.MessageSource{}) {
+		if final.Source != (v4.MessageSource{}) {
 			compacted = &agent.TextDeltaMessage{Source: final.Source}
 		}
 		for j := i - 1; j >= 0; j-- {
@@ -1114,7 +1115,7 @@ func compactFinalizedDeltaAt(entries timelineEntries, i int) {
 		}
 	case *agent.ThinkingMessage:
 		compacted := compactedThinkingDelta
-		if final.Source != (v3.MessageSource{}) {
+		if final.Source != (v4.MessageSource{}) {
 			compacted = &agent.ThinkingDeltaMessage{Source: final.Source}
 		}
 		for j := i - 1; j >= 0; j-- {
@@ -1844,7 +1845,7 @@ func (t *Task) acceptGitReadLocked(read repo.GitRead) bool {
 	return true
 }
 
-func (t *Task) setLiveDiffStatLocked(ds v3.DiffStat) {
+func (t *Task) setLiveDiffStatLocked(ds v4.DiffStat) {
 	t.liveDiffStat = ds
 	if len(ds) > 0 {
 		t.diffCreated = true
@@ -1854,7 +1855,7 @@ func (t *Task) setLiveDiffStatLocked(ds v3.DiffStat) {
 // setLiveRepoStatesLocked overwrites the compact per-repo git state. An empty
 // update keeps the previous state: the relay watcher emits DiffStatMessages
 // without per-repo sections.
-func (t *Task) setLiveRepoStatesLocked(states []v3.RepoState) {
+func (t *Task) setLiveRepoStatesLocked(states []v4.RepoState) {
 	if len(states) == 0 {
 		return
 	}

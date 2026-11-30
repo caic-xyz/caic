@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
@@ -79,9 +80,9 @@ func (s *systemStats) record(sample *v1.SystemSample, err error) {
 		s.err = err.Error()
 	} else {
 		s.err = ""
-		cutoff := sample.Time.Add(-systemHistoryWindow)
+		cutoff := sample.Time.AsTime().Add(-systemHistoryWindow)
 		first := 0
-		for first < len(s.samples) && s.samples[first].Time.Before(cutoff) {
+		for first < len(s.samples) && s.samples[first].Time.AsTime().Before(cutoff) {
 			first++
 		}
 		if len(s.samples)-first == cap(s.samples) {
@@ -176,7 +177,7 @@ func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v1.SystemS
 	}
 	used := m.Total - m.Available
 	return v1.SystemSample{
-		Time: time.Now().UTC(), CPUs: usages, MemUsed: used, MemTotal: m.Total,
+		Time: apitime.FromTime(time.Now().UTC()), CPUs: usages, MemUsed: used, MemTotal: m.Total,
 		MemPerc: 100 * float64(used) / float64(m.Total), NetRx: n[0].BytesRecv, NetTx: n[0].BytesSent,
 		DiskUsed: d.Used, DiskTotal: d.Total,
 	}, current, nil

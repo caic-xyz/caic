@@ -4,9 +4,8 @@ package taskslog
 
 import (
 	"bytes"
-	"encoding/json"
 	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -16,7 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // Kind is the compact top-level "t" discriminator in v3 task-log records.
@@ -97,7 +97,7 @@ func decodeV3ControlFields(line []byte) (controlFields, error) {
 			return controlFields{}, err
 		}
 		if field == "t" {
-			if err := jsonv2.Unmarshal(value, &fields.kind); err != nil {
+			if err := json.Unmarshal(value, &fields.kind); err != nil {
 				return controlFields{}, fmt.Errorf("top-level t must be a string: %w", err)
 			}
 		}
@@ -206,17 +206,17 @@ func DecodeFrame(line []byte) (Frame, error) {
 	frame.Control = control
 	var ts float64
 	switch m := control.(type) {
-	case *v3.UserInputMessage:
+	case *v4.UserInputMessage:
 		ts = m.Ts
-	case *v3.SystemMessage:
+	case *v4.SystemMessage:
 		ts = m.Ts
-	case *v3.DiffStatMessage:
+	case *v4.DiffStatMessage:
 		ts = m.Ts
-	case *v3.ExitMessage:
+	case *v4.ExitMessage:
 		ts = m.Ts
-	case *v3.TurnCommitSnapshotMessage:
+	case *v4.TurnCommitSnapshotMessage:
 		ts = m.Ts
-	case *v3.SyncActivityMessage:
+	case *v4.SyncActivityMessage:
 		ts = m.Ts
 	}
 	if ts > 0 {
@@ -317,9 +317,8 @@ func parseV3NativeRecord(line []byte, prefix string, kind Kind) (Frame, error) {
 	if bytes.Equal(msg, []byte("null")) {
 		return Frame{}, errors.New("corrupt v3 agent record: null msg")
 	}
-	// msg is verbatim harness output, so it keeps encoding/json v1 validation,
-	// which accepts duplicate member names.
-	if !json.Valid(msg) {
+	// Harness scanners receive records already checked against RFC 7493.
+	if !jsontext.Value(msg).IsValid() {
 		return Frame{}, errors.New("corrupt v3 agent record: invalid or noncanonical msg envelope")
 	}
 	return Frame{Kind: kind, Encoded: line, Native: msg, ProducerTime: producerTime}, nil
@@ -402,66 +401,94 @@ func newControl(kind logControlKind) any {
 	var out any
 	switch kind {
 	case logControlMeta:
-		out = new(v3.MetaMessage)
+		out = new(v4.MetaMessage)
 	case logControlDiffStat:
-		out = new(v3.DiffStatMessage)
+		out = new(v4.DiffStatMessage)
 	case logControlExit:
-		out = new(v3.ExitMessage)
+		out = new(v4.ExitMessage)
 	case logControlStrippedEnv:
-		out = new(v3.StrippedEnvMessage)
+		out = new(v4.StrippedEnvMessage)
 	case logControlSession:
-		out = new(v3.MetaSessionMessage)
+		out = new(v4.MetaSessionMessage)
 	case logControlModelInfo:
-		out = new(v3.ModelInfoMessage)
+		out = new(v4.ModelInfoMessage)
 	case logControlPR:
-		out = new(v3.MetaPRMessage)
+		out = new(v4.MetaPRMessage)
 	case logControlResult:
-		out = new(v3.MetaResultMessage)
+		out = new(v4.MetaResultMessage)
 	case logControlTurnCommitSnapshot:
-		out = new(v3.TurnCommitSnapshotMessage)
+		out = new(v4.TurnCommitSnapshotMessage)
 	case logControlPendingUserAction:
-		out = new(v3.PendingUserActionMessage)
+		out = new(v4.PendingUserActionMessage)
 	case logControlProvisioningLog:
-		out = new(v3.LogMessage)
+		out = new(v4.LogMessage)
 	case logControlSyncActivity:
-		out = new(v3.SyncActivityMessage)
+		out = new(v4.SyncActivityMessage)
 	case logControlContextCleared:
-		out = new(v3.SystemMessage)
+		out = new(v4.SystemMessage)
 	case logControlInputDeliveryFailed:
-		out = new(v3.SystemMessage)
+		out = new(v4.SystemMessage)
 	case logControlInputDelivery:
-		out = new(v3.SystemMessage)
+		out = new(v4.SystemMessage)
 	case logControlText:
-		out = new(v3.TextMessage)
+		out = new(v4.TextMessage)
 	case logControlUserInput:
-		out = new(v3.UserInputMessage)
+		out = new(v4.UserInputMessage)
 	case logControlMCPRequest:
-		out = new(v3.MCPRequestMessage)
+		out = new(v4.MCPRequestMessage)
 	case logControlRelayGeneration:
-		out = new(v3.RelayGenerationMessage)
+		out = new(v4.RelayGenerationMessage)
 	case logControlElided:
-		out = new(v3.ElidedMessage)
+		out = new(v4.ElidedMessage)
 	}
 	return out
+}
+
+// decodeMeta decodes a header. Version 3 wrote started_at as
+// an RFC 3339 string; version 4 writes Unix seconds. Every other member is
+// unchanged, so version 3 logs keep their header and append version 4 records.
+func decodeMeta(line []byte, out *v4.MetaMessage) error {
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(line, &head); err != nil {
+		return err
+	}
+	opts := []json.Options{json.RejectUnknownMembers(true)}
+	if head.Version == 3 {
+		// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
+		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apitime.Time) error {
+			var v time.Time
+			if err := json.UnmarshalDecode(dec, &v); err != nil {
+				return err
+			}
+			*t = apitime.FromTime(v)
+			return nil
+		})))
+	}
+	return json.Unmarshal(line, out, opts...)
 }
 
 func decodeControl(kind logControlKind, line []byte) (any, error) {
 	out := newControl(kind)
 	var err error
-	if kind == logControlMeta || kind == logControlText {
-		err = jsonv2.Unmarshal(line, out, jsonv2.RejectUnknownMembers(true))
-	} else {
-		err = jsonv2.Unmarshal(line, out)
+	switch m := out.(type) {
+	case *v4.MetaMessage:
+		err = decodeMeta(line, m)
+	case *v4.TextMessage:
+		err = json.Unmarshal(line, out, json.RejectUnknownMembers(true))
+	default:
+		err = json.Unmarshal(line, out)
 	}
 	if err != nil {
 		return nil, err
 	}
 	switch m := out.(type) {
-	case *v3.MetaMessage:
+	case *v4.MetaMessage:
 		if m.MessageType != string(KindMeta) {
 			return nil, fmt.Errorf("unexpected type %q", m.MessageType)
 		}
-		if m.Version != 3 {
+		if m.Version != 3 && m.Version != 4 {
 			return nil, fmt.Errorf("unsupported log version %d", m.Version)
 		}
 		if m.Prompt == "" {
@@ -470,7 +497,7 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 		if m.Harness == "" {
 			return nil, errors.New("missing harness")
 		}
-	case *v3.MetaResultMessage:
+	case *v4.MetaResultMessage:
 		if m.CacheCreationInputTokens < 0 {
 			return nil, errors.New("negative cache creation tokens")
 		}
@@ -486,37 +513,37 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 				return nil, fmt.Errorf("cache writes total %d, want %d", total, m.CacheCreationInputTokens)
 			}
 		}
-	case *v3.ModelInfoMessage:
+	case *v4.ModelInfoMessage:
 		if m.ContextWindow > 0 && int64(int(m.ContextWindow)) != m.ContextWindow {
 			return nil, errors.New("context_window out of range")
 		}
-	case *v3.TurnCommitSnapshotMessage:
+	case *v4.TurnCommitSnapshotMessage:
 		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {
 			return nil, errors.New("invalid commit snapshot producer timestamp")
 		}
-	case *v3.UserInputMessage:
+	case *v4.UserInputMessage:
 		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {
 			return nil, errors.New("invalid user input observation timestamp")
 		}
-	case *v3.SyncActivityMessage:
+	case *v4.SyncActivityMessage:
 		if m.SyncID == "" {
 			return nil, errors.New("sync_id is empty")
 		}
-		if m.Phase != v3.SyncPhaseStart && m.Phase != v3.SyncPhaseOutput && m.Phase != v3.SyncPhaseEnd {
+		if m.Phase != v4.SyncPhaseStart && m.Phase != v4.SyncPhaseOutput && m.Phase != v4.SyncPhaseEnd {
 			return nil, fmt.Errorf("unexpected sync phase %q", m.Phase)
 		}
 		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {
 			return nil, errors.New("invalid sync activity producer timestamp")
 		}
-	case *v3.RelayGenerationMessage:
+	case *v4.RelayGenerationMessage:
 		if m.Generation == "" {
 			return nil, errors.New("generation is empty")
 		}
-	case *v3.MCPRequestMessage:
+	case *v4.MCPRequestMessage:
 		if m.ID == "" || (m.Method != "tools/list" && (m.Method != "tools/call" || m.Name == "")) {
 			return nil, errors.New("invalid MCP request")
 		}
-	case *v3.SystemMessage:
+	case *v4.SystemMessage:
 		switch kind { //nolint:exhaustive // Only these kinds decode to a SystemMessage.
 		case logControlContextCleared:
 			if m.Subtype != "" && m.Subtype != "context_cleared" {

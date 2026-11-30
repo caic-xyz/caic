@@ -4,7 +4,8 @@ package history
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -14,7 +15,8 @@ import (
 	"testing"
 	"time"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -95,11 +97,11 @@ func at(ms int64, msgs ...agent.Message) timedRecord { return timedRecord{ms: ms
 
 func prompt() *agent.UserInputMessage { return &agent.UserInputMessage{Text: "go"} }
 
-func use(id, name string, src *taskslogv3.MessageSource) *agent.ToolUseMessage {
+func use(id, name string, src *taskslogv4.MessageSource) *agent.ToolUseMessage {
 	return &agent.ToolUseMessage{Source: *src, ToolUseID: id, Name: name, Detail: name + " detail"}
 }
 
-func done(id string, src *taskslogv3.MessageSource) *agent.ToolResultMessage {
+func done(id string, src *taskslogv4.MessageSource) *agent.ToolResultMessage {
 	return &agent.ToolResultMessage{Source: *src, ToolUseID: id}
 }
 
@@ -130,8 +132,8 @@ func shapes(spans []v1.HistoryTurnSpan) []spanShape {
 
 func TestSourceTurnTimeline(t *testing.T) {
 	t.Parallel()
-	root := taskslogv3.MessageSource{}
-	child := taskslogv3.MessageSource{AgentID: "agent-1"}
+	root := taskslogv4.MessageSource{}
+	child := taskslogv4.MessageSource{AgentID: "agent-1"}
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		t.Run("a turn in an archived context", func(t *testing.T) {
@@ -190,7 +192,7 @@ func TestSourceTurnTimeline(t *testing.T) {
 			if g := shapes(got.Spans); !reflect.DeepEqual(g, want) {
 				t.Fatalf("spans =\n%+v\nwant\n%+v", g, want)
 			}
-			if got.ModelMS != 3500 || got.Number != 1 || !got.StartedAt.Equal(time.UnixMilli(10_000)) || !got.EndedAt.Equal(time.UnixMilli(16_000)) || len(got.Omitted) != 0 {
+			if got.ModelMS != 3500 || got.Number != 1 || !got.StartedAt.AsTime().Equal(time.UnixMilli(10_000)) || !got.EndedAt.AsTime().Equal(time.UnixMilli(16_000)) || len(got.Omitted) != 0 {
 				t.Fatalf("timeline = %+v", got)
 			}
 			if s := got.Spans[1]; s.Label != "Read" || s.Detail != "Read detail" {
@@ -320,7 +322,7 @@ func TestSourceTurnTimeline(t *testing.T) {
 				{Kind: v1.HistoryTurnSpanKindTool, Start: 500, End: new(int64(1000)), Status: "completed", ToolUseID: "read"},
 				{Kind: v1.HistoryTurnSpanKindModel, Start: 1000, End: new(int64(2000))},
 			}
-			if g := shapes(got.Spans); !reflect.DeepEqual(g, want) || !got.StartedAt.Equal(time.UnixMilli(6_000)) {
+			if g := shapes(got.Spans); !reflect.DeepEqual(g, want) || !got.StartedAt.AsTime().Equal(time.UnixMilli(6_000)) {
 				t.Fatalf("started = %v, spans = %+v", got.StartedAt, g)
 			}
 		})
@@ -406,7 +408,7 @@ func TestSourceTurnTimeline(t *testing.T) {
 // starts, streams, and completes, and a command it starts ends after it.
 func testRunningTurn(t *testing.T) {
 	t.Parallel()
-	root := taskslogv3.MessageSource{}
+	root := taskslogv4.MessageSource{}
 	timeline := func(f *liveTimeline, n int, now int64) v1.HistoryTurnTimeline {
 		got, err := f.source.TurnTimeline(t.Context(), n, time.UnixMilli(now), nil)
 		if err != nil {
@@ -426,7 +428,7 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(3_000, prompt()), at(4_000, use("a", "Bash", &root)))
-		want := &v1.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: time.UnixMilli(3_000).UTC()}
+		want := &v1.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apitime.FromTime(time.UnixMilli(3_000).UTC())}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("running = %+v, want %+v", r, want)
 		}
@@ -469,7 +471,7 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("completed: running = %+v", r)
 		}
 		got = timeline(f, 2, 60_000)
-		if !got.EndedAt.Equal(time.UnixMilli(8_000)) || got.DurationMS != 5_000 || got.ModelMS != 4_000 {
+		if !got.EndedAt.AsTime().Equal(time.UnixMilli(8_000)) || got.DurationMS != 5_000 || got.ModelMS != 4_000 {
 			t.Fatalf("completed: endedAt = %v, duration = %d, model = %d", got.EndedAt, got.DurationMS, got.ModelMS)
 		}
 		if last := got.Spans[len(got.Spans)-1]; last.EndMS == nil || *last.EndMS != 5_000 {
@@ -483,8 +485,7 @@ func testRunningTurn(t *testing.T) {
 		ask := func(id string) *agent.AskMessage { return &agent.AskMessage{ToolUseID: id} }
 		f := newLiveTimeline(t)
 		f.add(at(1_000, prompt()), at(2_000, ask("q")))
-		since := time.UnixMilli(2_000).UTC()
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: time.UnixMilli(1_000).UTC(), AskingSince: &since}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000), AskingSince: apitime.UnixMilli(2_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("asking: running = %+v, want %+v", r, want)
 		}
@@ -499,9 +500,8 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(6_000, done("q", &root)), at(6_500, ask("late")))
-		want = &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: time.UnixMilli(1_000).UTC(), AskMS: 4_000}
-		since = time.UnixMilli(6_500).UTC()
-		want.AskingSince = &since
+		want = &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000), AskMS: 4_000}
+		want.AskingSince = apitime.UnixMilli(6_500)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("answered: running = %+v, want %+v", r, want)
 		}
@@ -532,14 +532,13 @@ func testRunningTurn(t *testing.T) {
 		f := newLiveTimeline(t)
 		spawned := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", ToolUseID: "bg", Status: agent.NativeSubagentStatusRunning, Background: true}}
 		f.add(at(1_000, prompt()), at(2_000, use("bg", "Agent", &root), spawned), at(2_500, done("bg", &root)), at(3_000, &agent.AskMessage{ToolUseID: "q"}))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: time.UnixMilli(1_000).UTC()}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("subagent working: running = %+v, want %+v", r, want)
 		}
 		finished := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", Status: agent.NativeSubagentStatusCompleted}}
 		f.add(at(7_000, finished))
-		since := time.UnixMilli(7_000).UTC()
-		want.AskingSince = &since
+		want.AskingSince = apitime.UnixMilli(7_000)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("idle: running = %+v, want %+v", r, want)
 		}
@@ -579,7 +578,7 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after exit: err = %v, want ErrUnknownTurn", err)
 		}
 		f.add(at(5_000, prompt()))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: time.UnixMilli(1_000).UTC()}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("resumed: running = %+v, want %+v", r, want)
 		}
@@ -672,9 +671,9 @@ func testTurnCalls(t *testing.T) {
 		// exactly one request; a delta across missed notifications covers
 		// requests that have no call of their own, so it is neither a call nor
 		// priced per call, but its tokens stay in the turn's unattributed sum.
-		root := taskslogv3.MessageSource{ThreadID: "root", TurnID: "turn"}
-		child := taskslogv3.MessageSource{ThreadID: "child", RootThreadID: "root"}
-		call := func(src taskslogv3.MessageSource, model string, input, cached, output int) *agent.UsageMessage {
+		root := taskslogv4.MessageSource{ThreadID: "root", TurnID: "turn"}
+		child := taskslogv4.MessageSource{ThreadID: "child", RootThreadID: "root"}
+		call := func(src taskslogv4.MessageSource, model string, input, cached, output int) *agent.UsageMessage {
 			return &agent.UsageMessage{Source: src, PerCall: true, ModelDerived: true, ReportedModel: model, ContextWindow: 272_000, Usage: agent.Usage{InputTokens: input, CacheReadInputTokens: cached, OutputTokens: output}}
 		}
 		delta := call(root, "gpt-root", 500, 0, 50)
@@ -745,9 +744,9 @@ func testTurnCalls(t *testing.T) {
 			t.Fatal(err)
 		}
 		var shape struct {
-			Calls        []json.RawMessage `json:"calls"`
-			OmittedCalls *json.RawMessage  `json:"omittedCalls"`
-			Unattributed *json.RawMessage  `json:"unattributed"`
+			Calls        []jsontext.Value `json:"calls"`
+			OmittedCalls *jsontext.Value  `json:"omittedCalls"`
+			Unattributed *jsontext.Value  `json:"unattributed"`
 		}
 		if err := json.Unmarshal(encoded, &shape); err != nil {
 			t.Fatal(err)

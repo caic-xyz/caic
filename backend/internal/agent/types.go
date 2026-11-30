@@ -3,7 +3,8 @@
 package agent
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 const (
@@ -90,7 +91,7 @@ func IsInputDeliveryControl(m Message) bool {
 }
 
 // MCPRequestMessage carries one task-local MCP request from the relay.
-type MCPRequestMessage v3.MCPRequestMessage
+type MCPRequestMessage v4.MCPRequestMessage
 
 // Type implements Message.
 func (*MCPRequestMessage) Type() string { return messageTypeMCPRequest }
@@ -98,7 +99,7 @@ func (*MCPRequestMessage) Type() string { return messageTypeMCPRequest }
 // Message is the interface for all agent streaming messages.
 type Message interface {
 	// Provenance returns the message-owned source. Zero denotes global or unknown origin.
-	Provenance() *v3.MessageSource
+	Provenance() *v4.MessageSource
 	// Type returns the message type string.
 	Type() string
 }
@@ -148,7 +149,7 @@ func NativeDuration(message Message) (time.Duration, bool) {
 // Its JSON encoding is persisted in task logs. Keep JSON field names and their
 // meanings backward-compatible with logs written by released binaries.
 type InitMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	SessionID             string   `json:"session_id"`
 	Cwd                   string   `json:"cwd"`
@@ -156,7 +157,7 @@ type InitMessage struct {
 	ReportedModel         string   `json:"model"`
 	ReportedEffort        string   `json:"reported_effort,omitempty"` // Thinking effort (e.g. "low", "medium", "high", "max"). Empty when not supported.
 	Version               string   `json:"claude_code_version"`
-	AutoCompactTokenLimit int      `json:"auto_compact_token_limit,omitempty"`
+	AutoCompactTokenLimit int      `json:"auto_compact_token_limit,omitzero"`
 }
 
 // Type implements Message.
@@ -166,7 +167,7 @@ func (m *InitMessage) Type() string { return "init" }
 // a session. Its known values replace prior reports; omitted values are retained.
 // Native records persist the report, so this runtime event has no owned log encoding.
 type SessionMetadataMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 	SessionMetadata
 }
 
@@ -177,7 +178,7 @@ func (*SessionMetadataMessage) Type() string { return "session_metadata" }
 //
 // Its JSON encoding is persisted in task logs. Keep JSON field names and their
 // meanings backward-compatible with logs written by released binaries.
-type SystemMessage v3.SystemMessage
+type SystemMessage v4.SystemMessage
 
 // ContextCleared creates the persisted context-clear system marker.
 func ContextCleared() *SystemMessage {
@@ -208,7 +209,7 @@ func producerTimestamp() float64 {
 }
 
 // TextMessage is emitted when the agent produces text output.
-type TextMessage v3.TextMessage
+type TextMessage v4.TextMessage
 
 // Type implements Message.
 func (m *TextMessage) Type() string { return messageTypeText }
@@ -226,7 +227,7 @@ type ToolKey struct {
 
 // ToolKeyForSource identifies a tool referenced by an event source without changing its
 // provider-reported ID. ItemID identifies the referencing event, not the tool.
-func ToolKeyForSource(s *v3.MessageSource, id string) ToolKey {
+func ToolKeyForSource(s *v4.MessageSource, id string) ToolKey {
 	k := ToolKey{ThreadID: s.ThreadID, DelegationToolUseID: s.DelegationToolUseID, TurnID: s.TurnID, ToolUseID: id}
 	if k.ThreadID == "" && k.DelegationToolUseID == "" {
 		k.AgentID = s.AgentID
@@ -255,13 +256,13 @@ func (k *ToolKey) String() string {
 // ToolUseMessage is emitted when the agent invokes a tool (except
 // AskUserQuestion and TodoWrite which have their own types).
 type ToolUseMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
-	ToolUseID string          `json:"id"`
-	Name      string          `json:"name"`
-	Input     json.RawMessage `json:"input,omitempty"`
-	Detail    string          `json:"detail,omitempty"` // Backend-normalized short display detail for tool headers.
-	InputView ToolInputView   `json:"input_view,omitzero"`
+	ToolUseID string         `json:"id"`
+	Name      string         `json:"name"`
+	Input     jsontext.Value `json:"input,omitzero"`
+	Detail    string         `json:"detail,omitempty"` // Backend-normalized short display detail for tool headers.
+	InputView ToolInputView  `json:"input_view,omitzero"`
 }
 
 // Type implements Message.
@@ -279,7 +280,7 @@ func (m *ToolUseMessage) Type() string { return "tool_use" }
 // field names and their meanings backward-compatible with logs written by
 // released binaries.
 type SkillReadMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	// ToolUseID identifies reported skill machinery hidden from presentation.
 	// This read precedes any generic tool messages retained for that invocation.
@@ -294,7 +295,7 @@ type SkillReadMessage struct {
 	// reported by the harness. An inferred read accompanies its tool call
 	// instead of replacing it, so it carries no tool use ID and never
 	// suppresses a tool result.
-	Inferred bool `json:"inferred,omitempty"`
+	Inferred bool `json:"inferred,omitzero"`
 }
 
 // Type implements Message.
@@ -313,7 +314,7 @@ func (m *SkillReadMessage) Type() string { return "skill_read" }
 // field names and their meanings backward-compatible with logs written by
 // released binaries.
 type SkillLoadMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Skill string `json:"skill"`
 	// Path is the loaded SKILL.md in the task runtime, or empty when the
@@ -419,10 +420,10 @@ func writePatchLines(b *strings.Builder, prefix byte, text string) {
 // AskMessage is emitted when the agent asks the user a question via the
 // AskUserQuestion tool.
 type AskMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string           `json:"id"`
-	Questions []v3.AskQuestion `json:"questions"`
+	Questions []v4.AskQuestion `json:"questions"`
 }
 
 // Type implements Message.
@@ -434,18 +435,18 @@ const PendingUserActionMessageType = messageTypePendingUserAction
 const (
 	// PendingUserActionAskUserQuestion means the agent invoked AskUserQuestion
 	// and caic still needs the user's answer.
-	PendingUserActionAskUserQuestion v3.PendingUserActionKind = "ask_user_question"
+	PendingUserActionAskUserQuestion v4.PendingUserActionKind = "ask_user_question"
 )
 
 // PendingUserActionMessage persists a PendingUserAction in task history. It is
 // metadata for reconnect and should not be rendered as a chat message.
-type PendingUserActionMessage v3.PendingUserActionMessage
+type PendingUserActionMessage v4.PendingUserActionMessage
 
 // Type implements Message.
 func (m *PendingUserActionMessage) Type() string { return PendingUserActionMessageType }
 
 // ClonePendingUserAction returns a deep copy of a.
-func ClonePendingUserAction(a v3.PendingUserAction) v3.PendingUserAction {
+func ClonePendingUserAction(a v4.PendingUserAction) v4.PendingUserAction {
 	a.Ask.Questions = cloneAskQuestions(a.Ask.Questions)
 	return a
 }
@@ -453,7 +454,7 @@ func ClonePendingUserAction(a v3.PendingUserAction) v3.PendingUserAction {
 // TodoMessage is emitted when the agent updates its todo list via the
 // TodoWrite tool.
 type TodoMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string     `json:"id"`
 	Todos     []TodoItem `json:"todos"`
@@ -463,17 +464,17 @@ type TodoMessage struct {
 func (m *TodoMessage) Type() string { return "todo" }
 
 // UserInputMessage represents direct user text/image input (not a tool result).
-type UserInputMessage v3.UserInputMessage
+type UserInputMessage v4.UserInputMessage
 
 // Type implements Message.
 func (m *UserInputMessage) Type() string { return messageTypeUserInput }
 
 // ToolResultMessage is emitted when a tool returns its result.
 type ToolResultMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID  string `json:"tool_use_id"`
-	DurationMs int64  `json:"duration_ms,omitempty"`
+	DurationMs int64  `json:"duration_ms,omitzero"`
 	Error      string `json:"error,omitempty"` // Non-empty when the tool reported an error.
 }
 
@@ -487,29 +488,29 @@ func (m *ToolResultMessage) NativeDuration() (time.Duration, bool) {
 
 // UsageMessage reports token consumption, context occupancy, and per-call or cumulative harness costs.
 type UsageMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Usage         Usage  `json:"usage"`
 	ReportedModel string `json:"model,omitempty"`
-	ContextWindow int    `json:"context_window,omitempty"` // Non-zero when the backend reports the active context window size.
+	ContextWindow int    `json:"context_window,omitzero"` // Non-zero when the backend reports the active context window size.
 	// ContextUsed is native context occupancy, independent of billed tokens.
 	// A pointer distinguishes an explicit zero from an unknown occupancy.
-	ContextUsed *int `json:"context_used,omitempty"`
+	ContextUsed *int `json:"context_used,omitzero"`
 	// CumulativeCostUSD is the harness-reported cost for its current session.
 	// A pointer distinguishes a reported zero from an absent cost.
-	CumulativeCostUSD *float64 `json:"cumulative_cost_usd,omitempty"`
+	CumulativeCostUSD *float64 `json:"cumulative_cost_usd,omitzero"`
 	// ReportedCostUSD is the harness-reported cost of this usage's API call.
 	// A pointer distinguishes a reported zero from an absent cost.
-	ReportedCostUSD *float64 `json:"reported_cost_usd,omitempty"`
+	ReportedCostUSD *float64 `json:"reported_cost_usd,omitzero"`
 	// PerCall identifies a single, deduplicated API request, even when its model
 	// is derived from thread state. Absent/false in logs without request detail.
-	PerCall bool `json:"per_call,omitempty"`
+	PerCall bool `json:"per_call,omitzero"`
 	// ModelDerived reports that ReportedModel was derived by caic from session
 	// state because the harness record carried no model. Unless PerCall is true,
 	// these records must not be priced per call: the turn result or another
 	// harness-reported record already covers the same API call. The
 	// model stamp remains valid for per-model usage analytics.
-	ModelDerived bool `json:"model_derived,omitempty"`
+	ModelDerived bool `json:"model_derived,omitzero"`
 	// Additive marks a unique contribution to cumulative token totals. It is
 	// independent of PerCall, which controls request-scoped pricing. Adapters
 	// derive this from native events during both live parsing and replay.
@@ -519,14 +520,14 @@ type UsageMessage struct {
 // Type implements Message.
 func (m *UsageMessage) Type() string { return "usage" }
 
-func cloneAskQuestions(qs []v3.AskQuestion) []v3.AskQuestion {
+func cloneAskQuestions(qs []v4.AskQuestion) []v4.AskQuestion {
 	if len(qs) == 0 {
 		return nil
 	}
-	out := make([]v3.AskQuestion, len(qs))
+	out := make([]v4.AskQuestion, len(qs))
 	for i := range qs {
 		out[i] = qs[i]
-		out[i].Options = append([]v3.AskOption(nil), qs[i].Options...)
+		out[i].Options = append([]v4.AskOption(nil), qs[i].Options...)
 	}
 	return out
 }
@@ -559,8 +560,8 @@ type Usage struct {
 	// A missing partition uses CacheTTLSeconds when reported, otherwise unknown TTL.
 	CacheWrites           tokens.CacheWrites `json:"-"`
 	CacheReadInputTokens  int                `json:"cache_read_input_tokens"`
-	ReasoningOutputTokens int                `json:"reasoning_output_tokens,omitempty"`
-	CacheTTLSeconds       int                `json:"cache_ttl_seconds,omitempty"` // First cache expiry from the last call; zero = unknown.
+	ReasoningOutputTokens int                `json:"reasoning_output_tokens,omitzero"`
+	CacheTTLSeconds       int                `json:"cache_ttl_seconds,omitzero"` // First cache expiry from the last call; zero = unknown.
 }
 
 // CacheWriteBuckets returns disjoint write counts, retaining unknown lifetimes.
@@ -606,15 +607,15 @@ func (u *Usage) Add(v Usage) {
 
 // TurnCommitSnapshotMessage is a standalone durable record of the committed
 // repository branch tips fetched from a task runtime when a turn finishes.
-type TurnCommitSnapshotMessage v3.TurnCommitSnapshotMessage
+type TurnCommitSnapshotMessage v4.TurnCommitSnapshotMessage
 
 // NewTurnCommitSnapshotMessage creates a durable commit snapshot.
-func NewTurnCommitSnapshotMessage(commits []v3.RepositoryCommit, baseline bool, changeStat *v3.ChangeStat) *TurnCommitSnapshotMessage {
+func NewTurnCommitSnapshotMessage(commits []v4.RepositoryCommit, baseline bool, changeStat *v4.ChangeStat) *TurnCommitSnapshotMessage {
 	return &TurnCommitSnapshotMessage{
 		MessageType:       messageTypeTurnCommitSnapshot,
 		Ts:                producerTimestamp(),
 		Baseline:          baseline,
-		RepositoryCommits: append([]v3.RepositoryCommit(nil), commits...),
+		RepositoryCommits: append([]v4.RepositoryCommit(nil), commits...),
 		ChangeStat:        changeStat,
 	}
 }
@@ -624,7 +625,7 @@ func (m *TurnCommitSnapshotMessage) Type() string { return messageTypeTurnCommit
 
 // ResultMessage is the terminal message for a query.
 type ResultMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	MessageType string `json:"type"`
 	Subtype     string `json:"subtype"`
@@ -647,9 +648,9 @@ type ResultMessage struct {
 	// ContextWindow is the active model's context window size in tokens. It is
 	// set by harnesses that report the window with the turn result (Claude Code)
 	// and is 0 when they do not.
-	ContextWindow int         `json:"context_window,omitempty"`
+	ContextWindow int         `json:"context_window,omitzero"`
 	UUID          string      `json:"uuid"`
-	DiffStat      v3.DiffStat `json:"diff_stat,omitzero"` // Set by caic after running container diff.
+	DiffStat      v4.DiffStat `json:"diff_stat,omitzero"` // Set by caic after running container diff.
 	// TurnContinues reports that the root turn goes on past this result: the
 	// harness starts another turn right after it for input it received during
 	// the turn, or reports the turn's end later with a TurnEndedMessage. The
@@ -672,7 +673,7 @@ func (m *ResultMessage) NativeDuration() (time.Duration, bool) {
 // --include-partial-messages is enabled. Extracted from the nested wire
 // format (stream_event → content_block_delta → text_delta) during parsing.
 type TextDeltaMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Text string
 }
@@ -682,7 +683,7 @@ func (m *TextDeltaMessage) Type() string { return "text_delta" }
 
 // ThinkingMessage is emitted when the agent produces a thinking block.
 type ThinkingMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Text string `json:"text"`
 }
@@ -692,7 +693,7 @@ func (m *ThinkingMessage) Type() string { return "thinking" }
 
 // ThinkingDeltaMessage is a streaming thinking fragment.
 type ThinkingDeltaMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Text string
 }
@@ -704,7 +705,7 @@ func (m *ThinkingDeltaMessage) Type() string { return "thinking_delta" }
 // Codex only: emitted via item/commandExecution/outputDelta (Bash stdout) and
 // item/mcpToolCall/progress (MCP tool progress messages).
 type ToolOutputDeltaMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string
 	Delta     string
@@ -776,14 +777,14 @@ type NativeSubagent struct {
 	// Background reports that the harness launched the delegation independently
 	// of the parent turn, so it can still be running after that turn's result.
 	// A foreground delegation always settles before the parent result arrives.
-	Background bool `json:"background,omitempty"`
+	Background bool `json:"background,omitzero"`
 }
 
 // NativeSubagentMessage records an observed native-subagent lifecycle update.
 // It is harness activity within the parent session, not an independently
 // runnable session.
 type NativeSubagentMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Subagent NativeSubagent `json:"subagent"`
 }
@@ -832,7 +833,7 @@ type BackgroundCommand struct {
 	Status BackgroundCommandStatus `json:"status"`
 	Result string                  `json:"result,omitempty"`
 	// ExitCode is the command's exit status when the harness reported one.
-	ExitCode *int `json:"exit_code,omitempty"`
+	ExitCode *int `json:"exit_code,omitzero"`
 	// OutputRef is an opaque reference to the command's captured output (a
 	// harness-owned path or buffer id); it is not a caic-owned resource.
 	OutputRef string `json:"output_ref,omitempty"`
@@ -841,20 +842,20 @@ type BackgroundCommand struct {
 	// Watch reports that the command only observes other work and reports its
 	// events to the agent, such as Claude Code's Monitor tool. A watch can
 	// outlive the turn by design while the agent waits for the user.
-	Watch bool `json:"watch,omitempty"`
+	Watch bool `json:"watch,omitzero"`
 	// WakesAgent reports that the harness starts a turn to deliver the
 	// command's end to the agent, as Claude Code does with task notifications.
 	// Only such a command keeps its task running after the turn ends: when the
 	// harness reports the end without a turn, as Codex does for a process that
 	// outlives its turn, the agent waits for the user meanwhile.
-	WakesAgent bool `json:"wakes_agent,omitempty"`
+	WakesAgent bool `json:"wakes_agent,omitzero"`
 }
 
 // BackgroundCommandMessage records an observed background-command lifecycle
 // update. A running command that wakes the agent keeps its task running after
 // the turn ends; a watch or a command that does not wake the agent does not.
 type BackgroundCommandMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Command BackgroundCommand `json:"command"`
 }
@@ -873,7 +874,7 @@ func (m *BackgroundCommandMessage) Type() string { return "background_command" }
 // ACP has no other boundary. It is derived from native records and is not part
 // of the transcript.
 type TurnStartedMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 }
 
 // Type implements Message.
@@ -885,7 +886,7 @@ func (m *TurnStartedMessage) Type() string { return "turn_started" }
 // Antigravity step run without a prompt. It is derived from native records.
 // The transcript shows the end of a turn without a result as one.
 type TurnEndedMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	// PendingToolUseIDs identifies root tool calls that survive the turn, as
 	// in ResultMessage.
@@ -899,7 +900,7 @@ func (m *TurnEndedMessage) Type() string { return "turn_ended" }
 // command whose outcome the harness will not report. The card ends as unknown, as on host exit. It is derived from
 // native records and is not part of the transcript.
 type BackgroundRetiredMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	// ID is the card's NativeSubagent.ID or BackgroundCommand.ID.
 	ID string `json:"id"`
@@ -926,7 +927,7 @@ var WidgetToolNames = map[string]struct{}{
 // via a tool call (e.g. Claude's show_widget). The HTML is the complete,
 // renderable widget code.
 type WidgetMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string `json:"id"`
 	Title     string `json:"title"`
@@ -936,7 +937,7 @@ type WidgetMessage struct {
 // NewWidgetMessage creates a WidgetMessage from raw tool input JSON. It
 // extracts the title and widget_code fields and enforces MaxWidgetHTMLBytes.
 // Shared by all backend parsers.
-func NewWidgetMessage(toolUseID string, input json.RawMessage) *WidgetMessage {
+func NewWidgetMessage(toolUseID string, input jsontext.Value) *WidgetMessage {
 	var w widgetInput
 	if len(input) > 0 {
 		_ = json.Unmarshal(input, &w)
@@ -965,7 +966,7 @@ type widgetInput struct {
 // agent generates the widget code. Clients accumulate deltas for progressive
 // rendering; the final WidgetMessage replaces them.
 type WidgetDeltaMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string
 	Delta     string // Partial HTML fragment.
@@ -1130,7 +1131,7 @@ const (
 
 // RateLimitMessage is emitted when the CLI reports a rate limit status change.
 type RateLimitMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	Status          RateLimitStatus `json:"status"`            // "allowed", "allowed_warning", "rejected".
 	ResetsAt        time.Time       `json:"resets_at"`         // When the quota window resets; zero if unknown.
@@ -1156,7 +1157,7 @@ func (m *RateLimitMessage) IsChildThreadGoal() bool {
 // RawMessage is a pass-through for message types we don't need to inspect
 // (tool_progress, etc.).
 type RawMessage struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	MessageType string
 	Raw         []byte
@@ -1166,13 +1167,13 @@ type RawMessage struct {
 func (m *RawMessage) Type() string { return m.MessageType }
 
 // LogMessage is a provisioning/startup log line from the container backend.
-type LogMessage v3.LogMessage
+type LogMessage v4.LogMessage
 
 // Type implements Message.
 func (m *LogMessage) Type() string { return messageTypeProvisioningLog }
 
 // SyncActivityMessage records one phase of a push attempt in the task log.
-type SyncActivityMessage v3.SyncActivityMessage
+type SyncActivityMessage v4.SyncActivityMessage
 
 // Type implements Message.
 func (m *SyncActivityMessage) Type() string { return messageTypeSyncActivity }
@@ -1180,7 +1181,7 @@ func (m *SyncActivityMessage) Type() string { return messageTypeSyncActivity }
 // StrippedEnvMessage is emitted by the relay when it strips environment
 // variables (e.g. ANTHROPIC_API_KEY) before spawning the agent subprocess.
 // The backend uses these values to re-inject them after auth completes.
-type StrippedEnvMessage v3.StrippedEnvMessage
+type StrippedEnvMessage v4.StrippedEnvMessage
 
 // Type implements Message.
 func (m *StrippedEnvMessage) Type() string { return messageTypeStrippedEnv }
@@ -1188,10 +1189,10 @@ func (m *StrippedEnvMessage) Type() string { return messageTypeStrippedEnv }
 // DiffStatMessage is emitted periodically by the relay's diff watcher thread
 // and by the backend after mutating tool calls, with the current in-container
 // git diff stats.
-type DiffStatMessage v3.DiffStatMessage
+type DiffStatMessage v4.DiffStatMessage
 
 // NewDiffStatMessage creates a host-generated Git summary stamped at creation.
-func NewDiffStatMessage(stats v3.DiffStat, repos []v3.RepoState) *DiffStatMessage {
+func NewDiffStatMessage(stats v4.DiffStat, repos []v4.RepoState) *DiffStatMessage {
 	return &DiffStatMessage{MessageType: messageTypeDiffStat, DiffStat: stats, Repos: repos, Ts: producerTimestamp()}
 }
 
@@ -1202,7 +1203,7 @@ func (m *DiffStatMessage) Type() string { return messageTypeDiffStat }
 // subprocess exits, regardless of shutdown reason (crash, sentinel, EOF).
 // It carries the exit code, command, signal, stderr, and timestamp so the
 // backend can diagnose why a relay session ended without parsing relay.log.
-type ExitMessage v3.ExitMessage
+type ExitMessage v4.ExitMessage
 
 // Type implements Message.
 func (m *ExitMessage) Type() string { return messageTypeExit }
@@ -1258,7 +1259,14 @@ var linuxSignalNames = [...]string{
 	31: "bad system call",
 }
 
-// LogVersionV3 is the supported physical task-log format.
+// LogVersion is the physical task-log format caic writes.
+const LogVersion = 4
+
+// LogVersionV3 is the previous physical task-log format, still read. Its
+// header stored started_at as an RFC 3339 string; its records match
+// LogVersion.
+//
+// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
 const LogVersionV3 = 3
 
 // MetaMessage is written as the first line of a JSONL log file. It captures
@@ -1266,7 +1274,7 @@ const LogVersionV3 = 3
 //
 // Its serialized task-log schema must remain backward-readable; API DTOs may
 // evolve independently.
-type MetaMessage v3.MetaMessage
+type MetaMessage v4.MetaMessage
 
 // Type implements Message.
 func (m *MetaMessage) Type() string { return messageTypeMeta }
@@ -1276,14 +1284,14 @@ func (m *MetaMessage) Type() string { return messageTypeMeta }
 //
 // Its serialized task-log schema must remain backward-readable; API DTOs may
 // evolve independently.
-type MetaSessionMessage v3.MetaSessionMessage
+type MetaSessionMessage v4.MetaSessionMessage
 
 // Type implements Message.
 func (m *MetaSessionMessage) Type() string { return messageTypeSession }
 
 // RelayGenerationMessage marks the durable-log boundary corresponding to a
 // newly created relay output file. It is excluded from the visible timeline.
-type RelayGenerationMessage v3.RelayGenerationMessage
+type RelayGenerationMessage v4.RelayGenerationMessage
 
 // Type implements Message.
 func (m *RelayGenerationMessage) Type() string { return messageTypeRelayGeneration }
@@ -1340,14 +1348,14 @@ func (DiscardLogSink) Close() error { return nil }
 var _ LogSink = DiscardLogSink{}
 
 // ModelInfoMessage records a harness-reported context window for replay.
-type ModelInfoMessage v3.ModelInfoMessage
+type ModelInfoMessage v4.ModelInfoMessage
 
 // Type implements Message.
 func (m *ModelInfoMessage) Type() string { return messageTypeModelInfo }
 
 // MetaResultMessage is appended as the last line of a JSONL log file when a
 // task reaches a terminal state.
-type MetaResultMessage v3.MetaResultMessage
+type MetaResultMessage v4.MetaResultMessage
 
 // SetUsage copies token accounting into result metadata.
 func (m *MetaResultMessage) SetUsage(u Usage) {
@@ -1357,9 +1365,9 @@ func (m *MetaResultMessage) SetUsage(u Usage) {
 	m.CacheReadInputTokens = u.CacheReadInputTokens
 	m.ReasoningOutputTokens = u.ReasoningOutputTokens
 	writes := u.CacheWriteBuckets()
-	m.CacheWrites = make([]v3.CacheWrite, len(writes))
+	m.CacheWrites = make([]v4.CacheWrite, len(writes))
 	for i, b := range writes {
-		m.CacheWrites[i] = v3.CacheWrite{TTLSeconds: int64(b.TTL / time.Second), Tokens: b.Tokens}
+		m.CacheWrites[i] = v4.CacheWrite{TTLSeconds: int64(b.TTL / time.Second), Tokens: b.Tokens}
 	}
 }
 
@@ -1380,7 +1388,7 @@ func (m *MetaResultMessage) Type() string { return messageTypeResult }
 
 // MetaPRMessage is written to the JSONL log when a PR is created so that the
 // PR number can be restored on server restart.
-type MetaPRMessage v3.MetaPRMessage
+type MetaPRMessage v4.MetaPRMessage
 
 // Type implements Message.
 func (m *MetaPRMessage) Type() string { return messageTypePR }

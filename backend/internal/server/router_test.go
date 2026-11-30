@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -36,8 +36,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/internal/testlog"
 
-	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/gomodedev/gomode"
@@ -72,7 +73,7 @@ import (
 
 func decodeError(t *testing.T, w *httptest.ResponseRecorder) api.ErrorDetails {
 	var resp api.ErrorResponse
-	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatalf("failed to decode error response: %v", err)
 	}
 	return resp.Error
@@ -864,7 +865,7 @@ func TestHandlePurge(t *testing.T) {
 
 		// Verify the response reports that delayed purge was scheduled.
 		var resp v1.StatusResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("failed to decode response: %v", err)
 		}
 		if resp.Status != "scheduled" {
@@ -931,7 +932,7 @@ func TestHandleCreateTask(t *testing.T) {
 					t.Fatalf("create status = %d: %s", w.Code, w.Body.String())
 				}
 				var created v1.Task
-				if err := json.NewDecoder(w.Body).Decode(&created); err != nil {
+				if err := json.UnmarshalRead(w.Body, &created); err != nil {
 					t.Fatal(err)
 				}
 				entry, exists := s.taskMgr.GetEntry(created.ID)
@@ -978,14 +979,14 @@ func TestHandleCreateTask(t *testing.T) {
 					var got v1.Task
 					if path == "/tasks" {
 						var tasks []v1.Task
-						if err := json.NewDecoder(w.Body).Decode(&tasks); err != nil {
+						if err := json.UnmarshalRead(w.Body, &tasks); err != nil {
 							t.Fatal(err)
 						}
 						if len(tasks) != 1 {
 							t.Fatalf("task count = %d, want 1", len(tasks))
 						}
 						got = tasks[0]
-					} else if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+					} else if err := json.UnmarshalRead(w.Body, &got); err != nil {
 						t.Fatal(err)
 					}
 					for _, tk := range []v1.Task{created, got} {
@@ -1034,7 +1035,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.Task
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if !resp.CaicMCP {
@@ -1201,7 +1202,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 		var resp v1.Task
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.ID == 0 {
@@ -1248,7 +1249,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 		var resp v1.Task
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		entry, _ := s.taskMgr.GetEntry(resp.ID)
@@ -1316,7 +1317,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("create status = %d, want %d: %s", createW.Code, http.StatusOK, createW.Body.String())
 		}
 		var taskResp v1.Task
-		if err := json.NewDecoder(createW.Body).Decode(&taskResp); err != nil {
+		if err := json.UnmarshalRead(createW.Body, &taskResp); err != nil {
 			t.Fatal(err)
 		}
 
@@ -1328,7 +1329,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("info status = %d, want %d: %s", infoW.Code, http.StatusOK, infoW.Body.String())
 		}
 		var info v1.TaskInfo
-		if err := json.NewDecoder(infoW.Body).Decode(&info); err != nil {
+		if err := json.UnmarshalRead(infoW.Body, &info); err != nil {
 			t.Fatal(err)
 		}
 		if info.Recorded.BaseImage != "ghcr.io/my/image:v1" || info.Recorded.ContainerOS != "linux" || info.Recorded.ContainerCPUArchitecture != "amd64" || info.Recorded.MaxCPUs != 4 {
@@ -1364,7 +1365,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.Task
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.ID == 0 {
@@ -1401,7 +1402,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.Task
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.Runtime.RuntimeName != "test-runtime" {
@@ -1537,7 +1538,7 @@ func TestHandleListRepos(t *testing.T) {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
 	var repoList []v1.Repo
-	if err := json.NewDecoder(w.Body).Decode(&repoList); err != nil {
+	if err := json.UnmarshalRead(w.Body, &repoList); err != nil {
 		t.Fatal(err)
 	}
 	if len(repoList) != 2 {
@@ -1584,7 +1585,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// Write 3 terminal task logs.
 		for i, state := range []string{"purged", "failed", "purged"} {
 			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: fmt.Sprintf("task %d", i), Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-" + strings.Repeat("0", i+1)}}, Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC),
+				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("task %d", i), Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-" + strings.Repeat("0", i+1)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: state, CostUSD: float64(i + 1)})
 			writeLogFile(t, logDir, fmt.Sprintf("%d.jsonl", i), meta, trailer)
@@ -1635,14 +1636,14 @@ func TestLoadPurgedTasks(t *testing.T) {
 
 		// task 0: recent (purged)
 		meta0 := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "recent task", Harness: string(harness.Claude), StartedAt: time.Now().Add(-1 * time.Hour),
+			MessageType: "caic_meta", Version: 4, Prompt: "recent task", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().Add(-1 * time.Hour)),
 		})
 		trailer0 := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 		writeLogFile(t, logDir, "recent.jsonl", meta0, trailer0)
 
 		// task 1: old (purged, > 14 days)
 		meta1 := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "old task", Harness: string(harness.Claude), StartedAt: time.Now().Add(-20 * 24 * time.Hour),
+			MessageType: "caic_meta", Version: 4, Prompt: "old task", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().Add(-20 * 24 * time.Hour)),
 		})
 		trailer1 := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 		oldPath := filepath.Join(logDir, "old.jsonl")
@@ -1676,16 +1677,16 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// Write 7 tasks for repo "a" and 3 for repo "b".
 		for i := range 7 {
 			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: fmt.Sprintf("a-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "a", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC),
+				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("a-%d", i),
+				Repos: []logdata.MetaRepo{{Name: "a", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			writeLogFile(t, logDir, fmt.Sprintf("a-%d.jsonl", i), meta, trailer)
 		}
 		for i := range 3 {
 			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: fmt.Sprintf("b-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "b", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, i+10, 0, 0, 0, time.UTC),
+				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("b-%d", i),
+				Repos: []logdata.MetaRepo{{Name: "b", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i+10, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			writeLogFile(t, logDir, fmt.Sprintf("b-%d.jsonl", i), meta, trailer)
@@ -1724,8 +1725,8 @@ func TestLoadPurgedTasks(t *testing.T) {
 		logDir := t.TempDir()
 
 		meta := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "fix bug",
-			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			MessageType: "caic_meta", Version: 4, Prompt: "fix bug",
+			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		})
 		initMsg := mustJSON(t, logdata.MetaSessionMessage{MessageType: "session", ReportedModel: "claude-opus-4-6", AgentVersion: "2.0", SessionID: "s1"})
 		result := nativeJSON(t, agent.ResultMessage{
@@ -1778,9 +1779,9 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// Two logs from different repos share the same branch name.
 		// Each must retain its own title and prompt.
 		metaA := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3,
+			MessageType: "caic_meta", Version: 4,
 			Prompt: "optimize genai provider", Repos: []logdata.MetaRepo{{Name: "genai", Branch: "caic-0"}},
-			Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			Title: "Skip Unnecessary MD Runtime Build",
 		})
 		trailerA := mustJSON(t, logdata.MetaResultMessage{
@@ -1790,9 +1791,9 @@ func TestLoadPurgedTasks(t *testing.T) {
 		writeLogFile(t, logDir, "a.jsonl", metaA, trailerA)
 
 		metaB := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3,
+			MessageType: "caic_meta", Version: 4,
 			Prompt: "skip docker rebuilds", Repos: []logdata.MetaRepo{{Name: "md", Branch: "caic-0"}},
-			Harness: string(harness.Claude), StartedAt: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC),
+			Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)),
 			Title: "Skip Docker Rebuilds",
 		})
 		trailerB := mustJSON(t, logdata.MetaResultMessage{
@@ -1867,9 +1868,9 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// remain bounded to the tail window.
 		logDir := t.TempDir()
 		meta := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "big pr task",
+			MessageType: "caic_meta", Version: 4, Prompt: "big pr task",
 			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude),
-			StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		})
 		prMsg := mustJSON(t, logdata.MetaPRMessage{
 			MessageType: "pr", ForgeOwner: "acme", ForgeRepo: "widget", ForgePR: 77,
@@ -1929,11 +1930,11 @@ func TestLoadPurgedTasks(t *testing.T) {
 			}
 			stoppedAt := now.Add(-time.Duration(11-i) * time.Hour)
 			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 3,
+				MessageType: "caic_meta", Version: 4,
 				Prompt:    fmt.Sprintf("task %d", i),
 				Repos:     []logdata.MetaRepo{{Name: repoName, Branch: fmt.Sprintf("caic-%d", i)}},
 				Harness:   string(harness.Claude),
-				StartedAt: stoppedAt,
+				StartedAt: apitime.FromTime(stoppedAt),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			name := fmt.Sprintf("%02d.jsonl", i)
@@ -1992,9 +1993,9 @@ func TestLoadPurgedTasks(t *testing.T) {
 
 		meta := func(prompt string) string {
 			return mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: prompt, Harness: string(harness.Claude),
+				MessageType: "caic_meta", Version: 4, Prompt: prompt, Harness: string(harness.Claude),
 				Repos:     []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}},
-				StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+				StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 		}
 		resultMsg := nativeJSON(t, agent.ResultMessage{
@@ -2039,9 +2040,9 @@ func TestLoadPurgedTasks(t *testing.T) {
 		t.Parallel()
 		logDir := t.TempDir()
 		meta := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "feat task",
+			MessageType: "caic_meta", Version: 4, Prompt: "feat task",
 			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude),
-			StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+			StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			Tailscale: true, USB: true, Display: true,
 		})
 		trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
@@ -2370,7 +2371,7 @@ func TestBuildHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildHandler() error = %v", err)
 		}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":10000000000,"runtimeName":"ghost"}}`))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":10,"runtimeName":"ghost"}}`))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
@@ -2470,7 +2471,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp mcp.JSONRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.Error != nil {
@@ -2508,7 +2509,7 @@ func TestBuildHandler(t *testing.T) {
 						Tools []mcp.ToolDescriptor `json:"tools"`
 					} `json:"result"`
 				}
-				if err := json.NewDecoder(w.Body).Decode(&raw); err != nil {
+				if err := json.UnmarshalRead(w.Body, &raw); err != nil {
 					t.Fatal(err)
 				}
 				assertMCPToolVisibility(t, raw.Result.Tools, "tasks_list", true)
@@ -2547,7 +2548,7 @@ func TestBuildHandler(t *testing.T) {
 						Resources []mcp.ResourceDescriptor `json:"resources"`
 					} `json:"result"`
 				}
-				if err := json.NewDecoder(w.Body).Decode(&raw); err != nil {
+				if err := json.UnmarshalRead(w.Body, &raw); err != nil {
 					t.Fatal(err)
 				}
 				for _, resource := range raw.Result.Resources {
@@ -2674,7 +2675,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var raw map[string]any
-		if err := json.NewDecoder(w.Body).Decode(&raw); err != nil {
+		if err := json.UnmarshalRead(w.Body, &raw); err != nil {
 			t.Fatal(err)
 		}
 		result, ok := raw["result"].(map[string]any)
@@ -2766,7 +2767,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 		var resp gomode.Settings
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.Service != "caic" || resp.APIVersion != 1 || resp.WebShell.BridgeVersion != 3 {
@@ -3340,7 +3341,7 @@ func TestCreateTaskRuntimeCPUSettings(t *testing.T) {
 				t.Fatalf("create: %d %s", w.Code, w.Body.String())
 			}
 			var response v1.Task
-			if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+			if err := json.UnmarshalRead(w.Body, &response); err != nil {
 				t.Fatal(err)
 			}
 			entry, ok := s.taskMgr.GetEntry(response.ID)

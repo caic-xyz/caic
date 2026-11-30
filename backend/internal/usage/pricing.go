@@ -3,9 +3,8 @@
 package usage
 
 import (
-	"bytes"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -26,10 +25,10 @@ const pricingDateLayout = "2006-01-02"
 // do not surcharge cache writes leave CacheWritePerMTok zero, which bills
 // cache-creation tokens at the input price.
 type ModelPrice struct {
-	InputPerMTok       float64           `json:"input_per_mtok"`                 // Non-cached input (cache miss).
-	CachedInputPerMTok float64           `json:"cached_input_per_mtok"`          // Cache read (cache hit).
-	CacheWritePerMTok  float64           `json:"cache_write_per_mtok,omitempty"` // Cache creation; 0 = same as input.
-	CacheWritePrices   []CacheWritePrice `json:"cache_write_prices,omitempty"`   // Overrides for exact applied lifetimes.
+	InputPerMTok       float64           `json:"input_per_mtok"`                // Non-cached input (cache miss).
+	CachedInputPerMTok float64           `json:"cached_input_per_mtok"`         // Cache read (cache hit).
+	CacheWritePerMTok  float64           `json:"cache_write_per_mtok,omitzero"` // Cache creation; 0 = same as input.
+	CacheWritePrices   []CacheWritePrice `json:"cache_write_prices,omitempty"`  // Overrides for exact applied lifetimes.
 	OutputPerMTok      float64           `json:"output_per_mtok"`
 	LongContext        LongContextPrice  `json:"long_context,omitzero"`
 }
@@ -408,10 +407,8 @@ func mustLoadPricing() pricingTables {
 
 // parsePricingJSON decodes and validates a pricing.json document.
 func parsePricingJSON(data []byte) (pricingTables, error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
 	var file pricingFile
-	if err := dec.Decode(&file); err != nil {
+	if err := json.Unmarshal(data, &file, json.RejectUnknownMembers(true)); err != nil {
 		return pricingTables{}, err
 	}
 	if err := file.Validate(); err != nil {

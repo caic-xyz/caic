@@ -16,7 +16,7 @@ package pi
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -24,7 +24,7 @@ import (
 	"strings"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
@@ -467,7 +467,7 @@ func (w *piWireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 		w.toolOutputLen = nil
 		ui := &agent.UserInputMessage{Text: cmd.Message}
 		for _, img := range cmd.Images {
-			ui.Images = append(ui.Images, v3.ImageData{
+			ui.Images = append(ui.Images, v4.ImageData{
 				MediaType: img.MimeType,
 				Data:      img.Data,
 			})

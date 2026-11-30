@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // SafetyIssue describes a potential problem detected before pushing.
@@ -51,7 +51,7 @@ type secretPattern struct {
 // when comparing against a remote tracking branch.
 // It returns any issues found. A non-nil error indicates a git command failure,
 // or incomplete secret scan, not a safety problem.
-func CheckSafety(ctx context.Context, log *slog.Logger, g gitRepository, branch, baseRef string, ds v3.DiffStat) ([]SafetyIssue, error) {
+func CheckSafety(ctx context.Context, log *slog.Logger, g gitRepository, branch, baseRef string, ds v4.DiffStat) ([]SafetyIssue, error) {
 	if log == nil {
 		return nil, errors.New("safety logger is required")
 	}

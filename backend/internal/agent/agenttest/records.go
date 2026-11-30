@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
@@ -59,7 +59,7 @@ func (h *RecordHandler) Events() []agent.TimedMessage {
 // live execution owner. Runtime input must use Records instead.
 func AppendInputNativeRecord(log agent.LogSink, data []byte) error {
 	data = bytes.TrimSuffix(data, []byte{'\n'})
-	record, err := (&v3.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: data}).MarshalJSON()
+	record, err := (&v4.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: data}).MarshalJSON()
 	if err != nil {
 		return err
 	}

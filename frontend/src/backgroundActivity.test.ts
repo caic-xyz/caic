@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
-import type { HistoryActivity, HistoryBackgroundCommand, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
 import {
   activeBackgroundItems,
   backgroundCounts,
@@ -68,7 +68,7 @@ describe("backgroundTooltip", () => {
   });
 });
 
-const startedAt = "2026-07-08T12:00:00Z" as ISOTimestamp;
+const startedAt = new Date("2026-07-08T12:00:00Z");
 
 function command(id: string, fields: Partial<HistoryBackgroundCommand>): HistoryBackgroundCommand {
   return { id, status: "running", startedAt, ...fields };
@@ -109,7 +109,7 @@ describe("activeBackgroundItems", () => {
         kindName: "Command",
         id: "c",
         label: "checks",
-        startedAt: Date.parse(startedAt),
+        startedAt: startedAt.getTime(),
         toolKey: toolIdentity({ agentID: "child" }, "toolu_c"),
         ownerAgentID: "child",
       },
@@ -118,7 +118,7 @@ describe("activeBackgroundItems", () => {
         kindName: "Command",
         id: "bare",
         label: "bare",
-        startedAt: Date.parse(startedAt),
+        startedAt: startedAt.getTime(),
         toolKey: null,
         ownerAgentID: null,
       },
@@ -127,7 +127,7 @@ describe("activeBackgroundItems", () => {
         kindName: "Agent",
         id: "bg",
         label: "review",
-        startedAt: Date.parse(startedAt),
+        startedAt: startedAt.getTime(),
         toolKey: null,
         ownerAgentID: null,
       },
@@ -136,7 +136,7 @@ describe("activeBackgroundItems", () => {
         kindName: "Watch",
         id: "w",
         label: "results",
-        startedAt: Date.parse(startedAt),
+        startedAt: startedAt.getTime(),
         toolKey: toolIdentity(undefined, "toolu_w"),
         ownerAgentID: null,
       },

@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -29,7 +31,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/gomodedev/gomode/mcp"
@@ -84,7 +86,7 @@ func (testWire) EncodePrompt(p Prompt) ([]byte, error) {
 		Message struct {
 			Role    string         `json:"role"`
 			Content string         `json:"content"`
-			Images  []v3.ImageData `json:"images,omitzero"`
+			Images  []v4.ImageData `json:"images,omitzero"`
 		} `json:"message"`
 	}{Type: "user"}
 	msg.Message.Role = "user"
@@ -163,7 +165,7 @@ func testParseFn(line []byte) ([]Message, error) {
 		var m struct {
 			Message struct {
 				Content string         `json:"content"`
-				Images  []v3.ImageData `json:"images,omitzero"`
+				Images  []v4.ImageData `json:"images,omitzero"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(line, &m); err != nil {
@@ -220,7 +222,7 @@ func (*testLogSink) Close() error { return nil }
 // appendRelayNativeRecord appends bytes received from a relay in the exact
 // physical task-log format, matching what a live relay writes.
 func appendRelayNativeRecord(log LogSink, data []byte) error {
-	record, err := (&v3.NativeRecord{Type: string(taskslog.KindAgent), Time: time.Now().UTC(), Message: bytes.TrimSuffix(data, []byte{'\n'})}).MarshalJSON()
+	record, err := (&v4.NativeRecord{Type: string(taskslog.KindAgent), Time: time.Now().UTC(), Message: bytes.TrimSuffix(data, []byte{'\n'})}).MarshalJSON()
 	if err != nil {
 		return err
 	}
@@ -278,14 +280,14 @@ func TestNewConn(t *testing.T) {
 		if err := conn.ReadMessages(io.NopCloser(strings.NewReader("")), nil); err != nil {
 			t.Fatal(err)
 		}
-		var controls []*v3.SystemMessage
+		var controls []*v4.SystemMessage
 		for line := range bytes.SplitSeq(bytes.TrimSpace(sink.Bytes()), []byte{'\n'}) {
 			frame, err := taskslog.DecodeFrame(line)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if frame.Kind == taskslog.KindInputDelivery {
-				m, ok := frame.Control.(*v3.SystemMessage)
+				m, ok := frame.Control.(*v4.SystemMessage)
 				if !ok {
 					t.Fatalf("control = %T", frame.Control)
 				}
@@ -357,7 +359,7 @@ func TestNewConn(t *testing.T) {
 					t.Fatal(err)
 				}
 				kinds = append(kinds, frame.Kind)
-				if m, ok := frame.Control.(*v3.SystemMessage); ok && frame.Kind == taskslog.KindInputDelivery {
+				if m, ok := frame.Control.(*v4.SystemMessage); ok && frame.Kind == taskslog.KindInputDelivery {
 					uuids = append(uuids, m.UUID)
 				}
 				if frame.Kind == taskslog.KindInput {
@@ -499,12 +501,12 @@ func TestNewConn(t *testing.T) {
 			var workers sync.WaitGroup
 			workers.Go(func() { read <- c.ReadMessages(stdout, nil) })
 			t.Cleanup(func() { c.Cancel(); _ = output.Close(); _ = stdin.Close(); workers.Wait() })
-			decoder := json.NewDecoder(stdin)
+			decoder := jsontext.NewDecoder(stdin)
 			if _, err := io.WriteString(output, request); err != nil {
 				t.Fatal(err)
 			}
 			var response MCPResponseEnvelope
-			if err := decoder.Decode(&response); err != nil {
+			if err := json.UnmarshalDecode(decoder, &response); err != nil {
 				t.Fatal(err)
 			}
 			if response.ID != "same-id" || response.Error != "retry this task" {
@@ -516,7 +518,7 @@ func TestNewConn(t *testing.T) {
 				t.Fatal(err)
 			}
 			response = MCPResponseEnvelope{}
-			if err := decoder.Decode(&response); err != nil {
+			if err := json.UnmarshalDecode(decoder, &response); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(string(response.Result), `"result":"`+task+`"`) || response.Error != "" {
@@ -546,7 +548,7 @@ func TestNewConn(t *testing.T) {
 			t.Fatal(err)
 		}
 		var response MCPResponseEnvelope
-		if err := json.NewDecoder(stdin).Decode(&response); err != nil {
+		if err := json.UnmarshalDecode(jsontext.NewDecoder(stdin), &response); err != nil {
 			t.Fatal(err)
 		}
 		if response.Error != "task-scoped MCP is unavailable" {
@@ -817,7 +819,7 @@ func TestSession(t *testing.T) {
 			stdinBuf <- string(data)
 		})
 
-		prompt := Prompt{Text: "test prompt", Images: []v3.ImageData{{Data: "image", MediaType: "image/png"}}}
+		prompt := Prompt{Text: "test prompt", Images: []v4.ImageData{{Data: "image", MediaType: "image/png"}}}
 		if err := s.SendPrompt(prompt); err != nil {
 			t.Fatal(err)
 		}
@@ -1068,7 +1070,7 @@ func TestRelayNativeRecordEncoding(t *testing.T) {
 func TestDirectionalNativeRecords(t *testing.T) {
 	t.Parallel()
 	log := &testLogSink{}
-	encodedInput, err := (&v3.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: []byte(`{"method":"set_model"}`)}).MarshalJSON()
+	encodedInput, err := (&v4.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: []byte(`{"method":"set_model"}`)}).MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1136,11 +1138,11 @@ func TestMarshalLogMessage(t *testing.T) {
 			&MetaSessionMessage{}, &RelayGenerationMessage{Generation: "g"}, &ModelInfoMessage{},
 			&MetaResultMessage{}, &MetaPRMessage{}, &TurnCommitSnapshotMessage{}, &PendingUserActionMessage{},
 		}
-		source := v3.MessageSource{ThreadID: "child", TurnID: "turn", ItemID: "item", RootThreadID: "root", AgentID: "native:child", DelegationToolUseID: "delegate"}
+		source := v4.MessageSource{ThreadID: "child", TurnID: "turn", ItemID: "item", RootThreadID: "root", AgentID: "native:child", DelegationToolUseID: "delegate"}
 		for _, message := range messages {
 			t.Run(fmt.Sprintf("%T", message), func(t *testing.T) {
 				t.Parallel()
-				*message.Provenance() = v3.MessageSource{}
+				*message.Provenance() = v4.MessageSource{}
 				absent, err := MarshalLogMessage(message)
 				if err != nil {
 					t.Fatal(err)
@@ -1159,7 +1161,7 @@ func TestMarshalLogMessage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				outSource, ok := reflect.TypeAssert[v3.MessageProvenance](reflect.ValueOf(frame.Control).Elem().FieldByName("MessageProvenance"))
+				outSource, ok := reflect.TypeAssert[v4.MessageProvenance](reflect.ValueOf(frame.Control).Elem().FieldByName("MessageProvenance"))
 				if !ok {
 					t.Fatal("control has no source schema")
 				}
@@ -1170,7 +1172,7 @@ func TestMarshalLogMessage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				outSource, ok = reflect.TypeAssert[v3.MessageProvenance](reflect.ValueOf(frame.Control).Elem().FieldByName("MessageProvenance"))
+				outSource, ok = reflect.TypeAssert[v4.MessageProvenance](reflect.ValueOf(frame.Control).Elem().FieldByName("MessageProvenance"))
 				if !ok {
 					t.Fatal("control has no source schema")
 				}
@@ -1205,36 +1207,36 @@ func TestMarshalLogMessage(t *testing.T) {
 		t.Parallel()
 		pending := new(int64(7))
 		for name, record := range map[string]any{
-			"stripped_env": &v3.StrippedEnvMessage{MessageType: "stripped_env", Variables: map[string]string{"C": "3", "A": "1", "B": "2"}},
-			"git_summary":  &v3.DiffStatMessage{MessageType: "git_summary", DiffStat: v3.DiffStat{{Path: "a.go", LinesAdded: 1}, {Path: "b.bin", Binary: true, NewSize: 4}}, Repos: []v3.RepoState{{Branch: "caic-1", Ahead: 1}}, Ts: 1.5},
-			"exit":         &v3.ExitMessage{MessageType: "exit", Command: []string{"agent"}},
-			"result":       &v3.MetaResultMessage{MessageType: "result", State: "failed", CostUSD: 0.25, CostKnown: true, CacheCreationInputTokens: 3, CacheWrites: []v3.CacheWrite{{TTLSeconds: 300, Tokens: 3}}, DiskUsedBytes: pending, StartupFailure: &v3.StartupFailure{}},
+			"stripped_env": &v4.StrippedEnvMessage{MessageType: "stripped_env", Variables: map[string]string{"C": "3", "A": "1", "B": "2"}},
+			"git_summary":  &v4.DiffStatMessage{MessageType: "git_summary", DiffStat: v4.DiffStat{{Path: "a.go", LinesAdded: 1}, {Path: "b.bin", Binary: true, NewSize: 4}}, Repos: []v4.RepoState{{Branch: "caic-1", Ahead: 1}}, Ts: 1.5},
+			"exit":         &v4.ExitMessage{MessageType: "exit", Command: []string{"agent"}},
+			"result":       &v4.MetaResultMessage{MessageType: "result", State: "failed", CostUSD: 0.25, CostKnown: true, CacheCreationInputTokens: 3, CacheWrites: []v4.CacheWrite{{TTLSeconds: 300, Tokens: 3}}, DiskUsedBytes: pending, StartupFailure: &v4.StartupFailure{}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				// Released binaries encoded controls with these encoding/json v1
 				// calls: the record, then its members re-encoded as a sorted map.
-				data, err := json.Marshal(record)
+				data, err := jsonv1.Marshal(record)
 				if err != nil {
 					t.Fatal(err)
 				}
-				var fields map[string]json.RawMessage
-				if err := json.Unmarshal(data, &fields); err != nil {
+				var fields map[string]jsonv1.RawMessage
+				if err := jsonv1.Unmarshal(data, &fields); err != nil {
 					t.Fatal(err)
 				}
-				want, err := json.Marshal(fields)
+				want, err := jsonv1.Marshal(fields)
 				if err != nil {
 					t.Fatal(err)
 				}
 				var m Message
 				switch r := record.(type) {
-				case *v3.StrippedEnvMessage:
+				case *v4.StrippedEnvMessage:
 					m = new(StrippedEnvMessage(*r))
-				case *v3.DiffStatMessage:
+				case *v4.DiffStatMessage:
 					m = new(DiffStatMessage(*r))
-				case *v3.ExitMessage:
+				case *v4.ExitMessage:
 					m = new(ExitMessage(*r))
-				case *v3.MetaResultMessage:
+				case *v4.MetaResultMessage:
 					m = new(MetaResultMessage(*r))
 				}
 				got, err := MarshalLogMessage(m)
@@ -1276,7 +1278,7 @@ func TestMarshalLogMessage(t *testing.T) {
 		if !ok || restored.Text != "visible" || restored.Phase != "commentary" || !restored.Source.IsZero() {
 			t.Errorf("text message = %#v", record.Messages[0].Message)
 		}
-		for _, source := range []v3.MessageSource{
+		for _, source := range []v4.MessageSource{
 			{ThreadID: "thread", TurnID: "turn", ItemID: "item", RootThreadID: "root"},
 			{ThreadID: "thread", RootThreadID: "root"},
 			{RootThreadID: "root"},
@@ -1320,7 +1322,7 @@ func TestMarshalLogMessage(t *testing.T) {
 			t.Fatalf("v3 source rejected: %+v, %v", record, err)
 		}
 		message, ok := record.Messages[0].Message.(*TextMessage)
-		if !ok || message.Source != (v3.MessageSource{ThreadID: "thread", RootThreadID: "root"}) {
+		if !ok || message.Source != (v4.MessageSource{ThreadID: "thread", RootThreadID: "root"}) {
 			t.Errorf("v3 partial source = %#v", record.Messages[0].Message)
 		}
 		for _, line := range []string{
@@ -1359,7 +1361,7 @@ func TestMarshalLogMessage(t *testing.T) {
 
 func TestTurnCommitSnapshotReplay(t *testing.T) {
 	t.Parallel()
-	commit := v3.RepositoryCommit{
+	commit := v4.RepositoryCommit{
 		RepositoryPath: "/home/user/src/repo",
 		BranchName:     "caic-1",
 		CommitHash:     "1111111111111111111111111111111111111111",
@@ -1368,7 +1370,7 @@ func TestTurnCommitSnapshotReplay(t *testing.T) {
 	var snapshot []byte
 	var err error
 
-	snapshot, err = MarshalLogMessage(NewTurnCommitSnapshotMessage([]v3.RepositoryCommit{commit}, false, nil))
+	snapshot, err = MarshalLogMessage(NewTurnCommitSnapshotMessage([]v4.RepositoryCommit{commit}, false, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1396,8 +1398,8 @@ func TestTurnCommitSnapshotReplay(t *testing.T) {
 	if producerAt.IsZero() {
 		t.Fatal("snapshot has no producer timestamp")
 	}
-	if !reflect.DeepEqual(got.RepositoryCommits, []v3.RepositoryCommit{commit}) {
-		t.Fatalf("snapshot = %+v, want commits %+v", got, []v3.RepositoryCommit{commit})
+	if !reflect.DeepEqual(got.RepositoryCommits, []v4.RepositoryCommit{commit}) {
+		t.Fatalf("snapshot = %+v, want commits %+v", got, []v4.RepositoryCommit{commit})
 	}
 }
 
@@ -1964,7 +1966,7 @@ func TestLogRecordParser(t *testing.T) {
 			t.Fatalf("messages = %+v", record.Messages)
 		}
 		m, ok := record.Messages[0].Message.(*MetaResultMessage)
-		want := []v3.CacheWrite{{Tokens: 10}, {TTLSeconds: 3600, Tokens: 100}}
+		want := []v4.CacheWrite{{Tokens: 10}, {TTLSeconds: 3600, Tokens: 100}}
 		if !ok || !reflect.DeepEqual(m.CacheWrites, want) {
 			t.Fatalf("canonical cache writes = %+v", m)
 		}
@@ -1986,7 +1988,7 @@ func TestLogRecordParser(t *testing.T) {
 	t.Run("ChildContextDoesNotInheritRootSnapshot", func(t *testing.T) {
 		t.Parallel()
 		p, err := NewLogRecordParser(&testMessageParser{output: func([]byte) ([]Message, error) {
-			return []Message{&UsageMessage{Source: v3.MessageSource{AgentID: "child"}}}, nil
+			return []Message{&UsageMessage{Source: v4.MessageSource{AgentID: "child"}}}, nil
 		}})
 		if err != nil {
 			t.Fatal(err)
@@ -2214,7 +2216,7 @@ func TestLogRecordParser(t *testing.T) {
 		t.Parallel()
 		action := &PendingUserActionMessage{
 			MessageType: PendingUserActionMessageType,
-			Action: v3.PendingUserAction{
+			Action: v4.PendingUserAction{
 				Kind: PendingUserActionAskUserQuestion, RequestID: "r1", ToolUseID: "t1",
 			},
 		}

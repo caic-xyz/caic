@@ -6,9 +6,10 @@ import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import { Route, Router, useParams } from "@solidjs/router";
 import userEvent from "@testing-library/user-event";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { defined, historyManifest } from "@tests/history";
 
-import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline } from "@sdk/types.gen";
 import { api } from "../api";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import TurnDetail, { type ViewedTurn } from "./TurnDetail";
@@ -19,8 +20,8 @@ function turn(number: number): HistoryTurn {
     index: 0,
     number,
     sectionID: "1",
-    startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
-    at: "2026-01-01T00:01:20Z" as ISOTimestamp,
+    startedAt: new Date("2026-01-01T00:00:00Z"),
+    at: new Date("2026-01-01T00:01:20Z"),
     model: "test-model",
     durationMs: 80_000,
     durationAPIMs: 60_000,
@@ -106,12 +107,12 @@ beforeEach(() => {
   vi.spyOn(api, "historyEvents").mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
-    if (url.endsWith("/manifest")) return Response.json(historyManifest([], ""));
+    if (url.endsWith("/manifest")) return wireResponse(historyManifest([], ""));
     requests.push(url);
     const next = responses.shift();
     if (next) return next();
     const number = Number(/\/turns\/(\d+)/.exec(url)?.[1]);
-    return Response.json(timelineOf(number));
+    return wireResponse(timelineOf(number));
   });
 });
 
@@ -148,11 +149,11 @@ describe("TurnDetail", () => {
     const running: HistoryRunningTurn = {
       number: 4,
       sectionID: "2",
-      startedAt: new Date(Date.now() - 30_000).toISOString() as ISOTimestamp,
+      startedAt: new Date(Date.now() - 30_000),
     };
     renderTurn(3, false, running);
     await screen.findByTestId("turn-timeline");
-    responses.push(async () => Response.json({ ...timelineOf(4), endedAt: undefined, durationMs: 30_000 }));
+    responses.push(async () => wireResponse({ ...timelineOf(4), endedAt: undefined, durationMs: 30_000 }));
 
     await user.click(screen.getByRole("button", { name: "Next turn" }));
     await waitFor(() => expect(window.location.pathname).toBe(href(4)));
@@ -181,10 +182,10 @@ describe("TurnDetail", () => {
       const running: HistoryRunningTurn = {
         number: 4,
         sectionID: "1",
-        startedAt: new Date(Date.now() - 30_000).toISOString() as ISOTimestamp,
+        startedAt: new Date(Date.now() - 30_000),
       };
       responses.push(async () =>
-        Response.json({
+        wireResponse({
           ...timelineOf(4),
           endedAt: undefined,
           durationMs: axisMs,
@@ -207,7 +208,7 @@ describe("TurnDetail", () => {
     responses.push(
       () =>
         new Promise((resolve) => {
-          release = () => resolve(Response.json(timelineOf(1)));
+          release = () => resolve(wireResponse(timelineOf(1)));
         }),
     );
     renderTurn(1, false, null);
@@ -236,7 +237,7 @@ describe("TurnDetail", () => {
   it("reports a failed timeline load and retries it", async () => {
     const user = userEvent.setup();
     responses.push(async () =>
-      Response.json({ error: { code: "internal", message: "history unavailable" } }, { status: 500 }),
+      wireResponse({ error: { code: "internal", message: "history unavailable" } }, { status: 500 }),
     );
     renderTurn(1, false, null);
 
@@ -290,12 +291,12 @@ describe("TurnDetail", () => {
     const running: HistoryRunningTurn = {
       number: 4,
       sectionID: "1",
-      startedAt: new Date(now - 30_000).toISOString() as ISOTimestamp,
+      startedAt: new Date(now - 30_000),
       askMs: 5_000,
-      askingSince: new Date(now - 10_000).toISOString() as ISOTimestamp,
+      askingSince: new Date(now - 10_000),
     };
     responses.push(async () =>
-      Response.json({
+      wireResponse({
         ...timelineOf(4),
         endedAt: undefined,
         durationMs: 1_000,

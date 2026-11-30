@@ -25,11 +25,8 @@ function value(v: string | number | boolean | undefined): string {
   return String(v);
 }
 
-function formatTime(ts?: string): string {
-  if (!ts) return "—";
-  const date = new Date(ts);
-  if (Number.isNaN(date.getTime())) return ts;
-  return date.toLocaleString();
+function formatTime(date?: Date): string {
+  return date ? date.toLocaleString() : "—";
 }
 
 function boolText(v?: boolean): string {

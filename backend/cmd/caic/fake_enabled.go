@@ -6,7 +6,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -241,7 +241,7 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 				if r.FormValue("code") == "fixture-reviewer" {
 					access = "fixture-reviewer-access"
 				}
-				_ = json.NewEncoder(w).Encode(map[string]string{"access_token": access, "token_type": "Bearer"})
+				_ = json.MarshalWrite(w, map[string]string{"access_token": access, "token_type": "Bearer"})
 			case "/api/v4/user":
 				w.Header().Set("Content-Type", "application/json")
 				id := 42
@@ -250,7 +250,7 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 					id = 43
 					username = "device-reviewer"
 				}
-				_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "username": username, "avatar_url": ""})
+				_ = json.MarshalWrite(w, map[string]any{"id": id, "username": username, "avatar_url": ""})
 			default:
 				http.NotFound(w, r)
 			}

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -227,7 +227,7 @@ func TestScanner(t *testing.T) {
 	t.Run("header only does not prove EOF", func(t *testing.T) {
 		t.Parallel()
 		path := writeRawFixture(t, false, testHeader+"\n")
-		err := ScanFile(path, true, func(_ os.FileInfo, _ *Scanner, _ v3.MetaMessage) error { return nil })
+		err := ScanFile(path, true, func(_ os.FileInfo, _ *Scanner, _ v4.MetaMessage) error { return nil })
 		if err == nil {
 			t.Fatal("unconsumed EOF accepted")
 		}

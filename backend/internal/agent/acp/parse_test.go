@@ -3,7 +3,8 @@
 package acp
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 	"testing"
 
@@ -1152,7 +1153,7 @@ func TestAddEditInputView(t *testing.T) {
 
 		use := &agent.ToolUseMessage{
 			Name:  "Edit",
-			Input: json.RawMessage(`{"filePath":"src/main.ts","oldString":"before","newString":"after"}`),
+			Input: jsontext.Value(`{"filePath":"src/main.ts","oldString":"before","newString":"after"}`),
 		}
 		AddEditInputView(use)
 		if use.Detail != "main.ts" {

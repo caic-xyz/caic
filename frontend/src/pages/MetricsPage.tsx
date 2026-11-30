@@ -83,9 +83,7 @@ export default function MetricsPage() {
   };
   const since = () => {
     const value = metrics()?.since;
-    if (!value) return "";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "" : `Recording since ${date.toLocaleString()}.`;
+    return value ? `Recording since ${value.toLocaleString()}.` : "";
   };
   const meta = () => [identity(), since()].filter(Boolean).join(" ");
 

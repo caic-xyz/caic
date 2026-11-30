@@ -5,7 +5,7 @@ import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { Route, Router } from "@solidjs/router";
 import { expect } from "@tests/expect";
 
-import type { HistoryRunningTurn, HistoryTurn, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
 import TurnStrip, { type TurnStripLane } from "./TurnStrip";
 
 function turn(number: number, durationMs: number): HistoryTurn {
@@ -14,8 +14,8 @@ function turn(number: number, durationMs: number): HistoryTurn {
     index: 0,
     number,
     sectionID: "1",
-    startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
-    at: "2026-01-01T00:00:00Z" as ISOTimestamp,
+    startedAt: new Date("2026-01-01T00:00:00Z"),
+    at: new Date("2026-01-01T00:00:00Z"),
     model: "model",
     durationMs,
     durationAPIMs: 0,
@@ -140,7 +140,7 @@ describe("TurnStrip", () => {
     const running: HistoryRunningTurn = {
       number: 3,
       sectionID: "1",
-      startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+      startedAt: new Date("2026-01-01T00:00:00Z"),
     };
     renderStrip([turn(1, 60_000), turn(2, 20_000)], 3, running, 30_000);
 
@@ -176,7 +176,7 @@ describe("TurnStrip", () => {
     const running: HistoryRunningTurn = {
       number: 3,
       sectionID: "1",
-      startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+      startedAt: new Date("2026-01-01T00:00:00Z"),
     };
     renderStrip([turn(1, 1_000), turn(2, 2_000)], null, running, 1_000, {
       top: 400,

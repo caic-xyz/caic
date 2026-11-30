@@ -416,8 +416,8 @@ test("pairing errors offer recovery without silently repeating an approval or ex
       user_code: "BCDF-GHJK-MNPQ",
       ip: "192.0.2.0/24",
       user_agent: "Touchscreen car browser",
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 600000).toISOString(),
+      created_at: Date.now() / 1000,
+      expires_at: (Date.now() + 600000) / 1000,
       csrf_token: "test-csrf",
     };
     for (const [error, message] of [

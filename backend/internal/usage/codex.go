@@ -4,7 +4,7 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"log/slog"
@@ -132,7 +132,7 @@ func (f *CodexFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	var raw codexUsagePayload
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode Codex usage: %w", err)
 	}
 

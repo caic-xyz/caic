@@ -10,7 +10,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // MarshalLogMessage encodes one semantic backend control as a v3 record.
@@ -25,72 +25,70 @@ func MarshalLogMessage(m Message) ([]byte, error) {
 	var record any
 	switch m := m.(type) {
 	case *TextMessage:
-		r := v3.TextMessage(*m)
+		r := v4.TextMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *UserInputMessage:
-		r := v3.UserInputMessage(*m)
+		r := v4.UserInputMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *SystemMessage:
-		r := v3.SystemMessage(*m)
+		r := v4.SystemMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *LogMessage:
-		r := v3.LogMessage(*m)
+		r := v4.LogMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *SyncActivityMessage:
-		r := v3.SyncActivityMessage(*m)
+		r := v4.SyncActivityMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *StrippedEnvMessage:
-		r := v3.StrippedEnvMessage(*m)
+		r := v4.StrippedEnvMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *DiffStatMessage:
-		r := v3.DiffStatMessage(*m)
+		r := v4.DiffStatMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *ExitMessage:
-		r := v3.ExitMessage(*m)
+		r := v4.ExitMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *MetaSessionMessage:
-		r := v3.MetaSessionMessage(*m)
+		r := v4.MetaSessionMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *RelayGenerationMessage:
-		r := v3.RelayGenerationMessage(*m)
+		r := v4.RelayGenerationMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *ModelInfoMessage:
-		r := v3.ModelInfoMessage(*m)
+		r := v4.ModelInfoMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *MetaResultMessage:
-		r := v3.MetaResultMessage(*m)
+		r := v4.MetaResultMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *MetaPRMessage:
-		r := v3.MetaPRMessage(*m)
+		r := v4.MetaPRMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *TurnCommitSnapshotMessage:
-		r := v3.TurnCommitSnapshotMessage(*m)
+		r := v4.TurnCommitSnapshotMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	case *PendingUserActionMessage:
-		r := v3.PendingUserActionMessage(*m)
+		r := v4.PendingUserActionMessage(*m)
 		r.MessageType = string(token)
 		record = r
 	default:
 		return nil, fmt.Errorf("message type %q is not a task-log control", m.Type())
 	}
 	// Released controls sort top-level members and map keys.
-	// Git paths and process output can hold invalid UTF-8, which becomes
-	// U+FFFD as encoding/json v1 wrote it.
-	data, err := json.Marshal(record, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
+	data, err := json.Marshal(record, json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}

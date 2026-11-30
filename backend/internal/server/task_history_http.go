@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -70,7 +70,8 @@ func (h *historyHandlers) historySnapshot(ctx context.Context, e *taskmgr.Entry,
 }
 
 func writeHistoryJSON(w http.ResponseWriter, r *http.Request, value any) {
-	data, err := json.Marshal(value)
+	// Sorted map members keep the ETag stable.
+	data, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -290,7 +291,6 @@ func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Requ
 	if _, err = io.WriteString(w, "["); err != nil {
 		return
 	}
-	enc := json.NewEncoder(w)
 	comma := false
 	for c, err := range s.TurnCosts(r.Context(), snap, through, e.Task().Pricer) {
 		if err != nil {
@@ -302,7 +302,7 @@ func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Requ
 			}
 		}
 		comma = true
-		if err := enc.Encode(historyEstimate(c)); err != nil {
+		if err := json.MarshalWrite(w, historyEstimate(c)); err != nil {
 			return
 		}
 	}

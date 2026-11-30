@@ -4,7 +4,7 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"log/slog"
@@ -120,7 +120,7 @@ func (f *ClaudeCodeFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	var raw anthropicUsagePayload
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode usage: %w", err)
 	}
 

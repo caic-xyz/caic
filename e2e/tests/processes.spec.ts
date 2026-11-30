@@ -1,11 +1,12 @@
 // Browser coverage for true-depth continuous process trees, bottom-aligned headers, and keyboard disclosures.
 
-import type { ISOTimestamp, ProcessInfo } from "../../sdk/caic/ts/v1/types.gen";
+import type { ProcessInfo } from "../../sdk/caic/ts/v1/types.gen";
+import { toWire } from "../../frontend/tests/wire";
 import { createTaskAPI, expect, test } from "../helpers";
 
 test("process tree keeps actions aligned and commands readable at desktop and mobile widths", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Inspect process layout");
-  const startedAt = new Date().toISOString() as ISOTimestamp;
+  const startedAt = new Date();
   const commands: [number, number, string][] = [
     [1, 0, "/sbin/init"],
     [2, 1, "/usr/bin/bash -lc pnpm test"],
@@ -30,7 +31,7 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
     cpuTime: 0,
     startedAt,
   }));
-  await page.route(`**/api/caic/v1/processes/${id}`, (route) => route.fulfill({ json: { processes } }));
+  await page.route(`**/api/caic/v1/processes/${id}`, (route) => route.fulfill({ json: toWire({ processes }) }));
   await page.setViewportSize({ width: 2400, height: 1000 });
   await page.goto(`/task/@${id}/processes`);
   const rows = page.getByRole("row");
@@ -87,7 +88,7 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
   expect((await command.boundingBox())?.width).toBeLessThanOrEqual(1400);
   await page.setViewportSize({ width: 2400, height: 1000 });
   await expect(rows.nth(1).getByRole("cell").nth(14)).toHaveText(
-    new Date(startedAt).toLocaleTimeString("en-US", { timeZone: "UTC" }),
+    startedAt.toLocaleTimeString("en-US", { timeZone: "UTC" }),
   );
 
   await page.getByRole("button", { name: "Collapse init children (PID 1)" }).focus();

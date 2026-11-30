@@ -4,10 +4,9 @@ package agent
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -16,7 +15,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
-	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func TestInputDeliveryTimestamp(t *testing.T) {
@@ -226,13 +225,8 @@ func TestV3AgentRecord(t *testing.T) {
 			t.Fatal(err)
 		}
 		var fixture v3AgentRecordFixture
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&fixture); err != nil {
+		if err := json.Unmarshal(data, &fixture, json.RejectUnknownMembers(true)); err != nil {
 			t.Fatal(err)
-		}
-		if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-			t.Fatalf("trailing fixture data: %v", err)
 		}
 		if len(fixture.ReaderCases) == 0 {
 			t.Fatal("fixture reader_cases is empty")

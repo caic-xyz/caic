@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // FrameProvenance classifies a validated relay frame without provider decoding.
@@ -19,7 +19,7 @@ func FrameProvenance(frame *taskslog.Frame) RecordProvenance {
 	case taskslog.KindAgent, taskslog.KindDiffStat, taskslog.KindExit, taskslog.KindStrippedEnv, taskslog.KindMCPRequest, taskslog.KindRelayGeneration:
 		p.Source = RecordSourceRelay
 	}
-	if m, ok := frame.Control.(*v3.RelayGenerationMessage); ok {
+	if m, ok := frame.Control.(*v4.RelayGenerationMessage); ok {
 		p.Generation = m.Generation
 	}
 	return p
@@ -75,61 +75,61 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 	var msgs []Message
 	at := frame.ProducerTime
 	switch m := frame.Control.(type) {
-	case *v3.MetaMessage:
+	case *v4.MetaMessage:
 		msgs = []Message{new(MetaMessage(*m))}
-	case *v3.DiffStatMessage:
+	case *v4.DiffStatMessage:
 		msg := DiffStatMessage(*m)
 		msg.MessageType = messageTypeDiffStat
 		msgs = []Message{&msg}
-	case *v3.ExitMessage:
+	case *v4.ExitMessage:
 		msg := ExitMessage(*m)
 		msg.MessageType = messageTypeExit
 		msgs = []Message{&msg}
-	case *v3.StrippedEnvMessage:
+	case *v4.StrippedEnvMessage:
 		msg := StrippedEnvMessage(*m)
 		msg.MessageType = messageTypeStrippedEnv
 		msgs = []Message{&msg}
-	case *v3.MetaSessionMessage:
+	case *v4.MetaSessionMessage:
 		msg := MetaSessionMessage(*m)
 		msg.MessageType = messageTypeSession
 		msgs = []Message{&msg}
-	case *v3.MetaPRMessage:
+	case *v4.MetaPRMessage:
 		msg := MetaPRMessage(*m)
 		msg.MessageType = messageTypePR
 		msgs = []Message{&msg}
-	case *v3.TurnCommitSnapshotMessage:
+	case *v4.TurnCommitSnapshotMessage:
 		msg := TurnCommitSnapshotMessage(*m)
 		msg.MessageType = messageTypeTurnCommitSnapshot
 		msgs = []Message{&msg}
-	case *v3.PendingUserActionMessage:
+	case *v4.PendingUserActionMessage:
 		msg := PendingUserActionMessage(*m)
 		msg.MessageType = PendingUserActionMessageType
 		msgs = []Message{&msg}
-	case *v3.LogMessage:
+	case *v4.LogMessage:
 		msg := LogMessage(*m)
 		msg.MessageType = messageTypeProvisioningLogRecord
 		msgs = []Message{&msg}
-	case *v3.SyncActivityMessage:
+	case *v4.SyncActivityMessage:
 		msg := SyncActivityMessage(*m)
 		msg.MessageType = messageTypeSyncActivity
 		msgs = []Message{&msg}
-	case *v3.TextMessage:
+	case *v4.TextMessage:
 		msgs = []Message{new(TextMessage(*m))}
-	case *v3.UserInputMessage:
+	case *v4.UserInputMessage:
 		msgs = []Message{new(UserInputMessage(*m))}
-	case *v3.MCPRequestMessage:
+	case *v4.MCPRequestMessage:
 		msgs = []Message{new(MCPRequestMessage(*m))}
 
-	case *v3.MetaResultMessage:
+	case *v4.MetaResultMessage:
 		msg := MetaResultMessage(*m)
 		msg.MessageType = messageTypeResult
 		msgs = []Message{&msg}
-	case *v3.ModelInfoMessage:
+	case *v4.ModelInfoMessage:
 		if m.ContextWindow > 0 {
 			p.contextWindow = int(m.ContextWindow)
 		}
-	case *v3.RelayGenerationMessage, *v3.ElidedMessage:
-	case *v3.SystemMessage:
+	case *v4.RelayGenerationMessage, *v4.ElidedMessage:
+	case *v4.SystemMessage:
 		msg := SystemMessage(*m)
 		if frame.Kind == taskslog.KindContextCleared {
 			msg = *ContextCleared()

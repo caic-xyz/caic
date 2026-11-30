@@ -102,7 +102,7 @@ export default function TurnDetail(props: {
     return parts;
   });
 
-  const started = () => (Date.parse(props.viewed.turn.startedAt) > 0 ? formatTime(props.viewed.turn.startedAt) : "—");
+  const started = () => (props.viewed.turn.startedAt.getTime() > 0 ? formatTime(props.viewed.turn.startedAt) : "—");
   const summary = () => {
     const turn = completed();
     if (!turn) return runningSummary();
@@ -237,7 +237,7 @@ export default function TurnDetail(props: {
               <TurnTimeline timeline={ready()} runningMs={viewedRunningMs()} conversationHref={props.conversationHref}>
                 <TurnResources
                   stats={history.resources().samples}
-                  startMs={Date.parse(ready().startedAt)}
+                  startMs={ready().startedAt.getTime()}
                   durationMs={axisMs(ready())}
                   tickShare={axisMs(ready()) > 0 ? durationTickStep(axisMs(ready()), 5) / axisMs(ready()) : 1}
                 />

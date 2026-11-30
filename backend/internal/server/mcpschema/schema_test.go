@@ -3,11 +3,9 @@
 package mcpschema
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
-
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
 func TestWireContracts(t *testing.T) {
@@ -32,7 +30,7 @@ func TestWireContracts(t *testing.T) {
 		{
 			"focused task list",
 			TaskListOutput{Tasks: []TaskSummary{{
-				Active: true, HasPendingInput: true, TaskNumber: 2, TaskID: "task-id", Title: "Title", State: v1.TaskStateWaiting, Harness: v1.HarnessClaude,
+				Active: true, HasPendingInput: true, TaskNumber: 2, TaskID: "task-id", Title: "Title", State: "waiting", Harness: "claude",
 				ChangedFiles: 1, Additions: 2, Deletions: 3, DurationSeconds: 4, CostUSD: 0.5, CostKnown: true, CostComplete: true,
 			}}},
 			`{"tasks":[{"active":true,"hasPendingInput":true,"taskNumber":2,"taskID":"task-id","title":"Title","state":"waiting","harness":"claude","changedFiles":1,"additions":2,"deletions":3,"durationSeconds":4,"costUSD":0.5,"costKnown":true,"costComplete":true}]}`,

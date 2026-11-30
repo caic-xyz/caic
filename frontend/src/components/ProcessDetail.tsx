@@ -265,11 +265,11 @@ function ProcessRow(props: RowProps) {
       <td>{props.node.cpu.toFixed(1)}</td>
       <td>{props.node.mem.toFixed(1)}</td>
       <td>{formatBytes(props.node.rssBytes)}</td>
-      <td>{formatElapsed(props.node.cpuTime / 1_000_000)}</td>
+      <td>{formatElapsed(props.node.cpuTime * 1000)}</td>
       <td title={formatTime(props.node.startedAt)}>
-        {props.todayOnly ? new Date(props.node.startedAt).toLocaleTimeString() : formatTime(props.node.startedAt)}
+        {props.todayOnly ? props.node.startedAt.toLocaleTimeString() : formatTime(props.node.startedAt)}
       </td>
-      <td>{formatElapsed(props.now() - new Date(props.node.startedAt).getTime())}</td>
+      <td>{formatElapsed(props.now() - props.node.startedAt.getTime())}</td>
       <td>
         <div class={styles.cmd}>{props.node.command}</div>
       </td>
@@ -295,7 +295,7 @@ export default function ProcessDetail(props: Props) {
   const today = createMemo(() => new Date(now()).toDateString());
   const todayOnly = createMemo(() => {
     const date = today();
-    return processes()?.every((proc) => new Date(proc.startedAt).toDateString() === date) ?? false;
+    return processes()?.every((proc) => proc.startedAt.toDateString() === date) ?? false;
   });
 
   // isCollapsed resolves a node's collapse state: an explicit per-node override

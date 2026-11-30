@@ -18,7 +18,7 @@ func TestValidatePiStrictContentBlocks(t *testing.T) {
 			t.Fatal(err)
 		}
 		invalid := []byte(`{"type":"message_start","message":{"role":"assistant","content":[{"type":"text","text":"hello","unexpected":true}]}}`)
-		if err := validatePiStrictContentBlocks(pidto.EventMessageStart, invalid); err == nil || !strings.Contains(err.Error(), `unknown field "unexpected"`) {
+		if err := validatePiStrictContentBlocks(pidto.EventMessageStart, invalid); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("validatePiStrictContentBlocks error = %v, want unknown-field error", err)
 		}
 	})
@@ -43,7 +43,7 @@ func TestValidatePiStrictContentBlocks(t *testing.T) {
 			t.Fatal(err)
 		}
 		invalid := []byte(`{"type":"response","command":"get_entries","success":true,"data":{"entries":[{"content":[{"type":"text","text":"hello","unexpected":true}]}]}}`)
-		if err := validatePiStrictContentBlocks(pidto.EventResponse, invalid); err == nil || !strings.Contains(err.Error(), `unknown field "unexpected"`) {
+		if err := validatePiStrictContentBlocks(pidto.EventResponse, invalid); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("validatePiStrictContentBlocks error = %v, want unknown-field error", err)
 		}
 	})

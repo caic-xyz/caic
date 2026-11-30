@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -133,7 +133,7 @@ func loadSemanticTask(path string, resolver ParserResolver) (*LoadedTask, error)
 	return loaded, nil
 }
 
-func loadedTaskFromMeta(path, taskID string, meta *v3.MetaMessage, modified time.Time, size int64) *LoadedTask {
+func loadedTaskFromMeta(path, taskID string, meta *v4.MetaMessage, modified time.Time, size int64) *LoadedTask {
 	repos := make([]repo.Mount, len(meta.Repos))
 	for i, mr := range meta.Repos {
 		repos[i] = repo.Mount{Name: mr.Name, BaseBranch: mr.BaseBranch, Branch: mr.Branch, ContainerPath: mr.ContainerPath}
@@ -149,7 +149,7 @@ func loadedTaskFromMeta(path, taskID string, meta *v3.MetaMessage, modified time
 		RequestedEffort:                meta.RequestedEffort,
 		RequestedAutoCompactTokenLimit: meta.RequestedAutoCompactTokenLimit,
 		RequestedCompactionBudget:      agent.CompactionBudget(meta.RequestedCompactionBudget),
-		StartedAt:                      meta.StartedAt,
+		StartedAt:                      meta.StartedAt.AsTime(),
 		LastActivityAt:                 modified,
 		ForgeIssue:                     meta.ForgeIssue,
 		OwnerID:                        meta.OwnerID,
@@ -176,7 +176,7 @@ func loadedTaskFromMeta(path, taskID string, meta *v3.MetaMessage, modified time
 // the log past the header or validate EOF; it exists so the per-repo cap can
 // attribute a log to its repo without decoding the body.
 func loadLogMetaHeader(path string) (loaded *LoadedTask, retErr error) {
-	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, _ *taskslog.Scanner, meta v3.MetaMessage) error {
+	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, _ *taskslog.Scanner, meta v4.MetaMessage) error {
 		base := taskslog.TrimExt(filepath.Base(path))
 		loaded = loadedTaskFromMeta(path, taskIDFromLogBase(base), &meta, info.ModTime().UTC(), info.Size())
 		return nil
@@ -196,7 +196,7 @@ func loadLogHeader(log *slog.Logger, path string, cacheHeader bool, resolver Par
 		cached.resolver = resolver
 		return cached, nil
 	}
-	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, scanner *taskslog.Scanner, meta v3.MetaMessage) error {
+	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, scanner *taskslog.Scanner, meta v4.MetaMessage) error {
 		base := taskslog.TrimExt(filepath.Base(path))
 		loaded = loadedTaskFromMeta(path, taskIDFromLogBase(base), &meta, info.ModTime().UTC(), info.Size())
 		loaded.resolver = resolver
@@ -255,7 +255,7 @@ func (lt *LoadedTask) StreamMessages(ctx context.Context) iter.Seq2[agent.TimedM
 			yield(agent.TimedMessage{}, errors.New("task has no log path"))
 			return
 		}
-		err := taskslog.ScanFile(lt.path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+		err := taskslog.ScanFile(lt.path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 			wire, err := lt.resolver.ResolveParser(harness.Name(scanner.Harness))
 			if err != nil {
 				return err
@@ -332,7 +332,7 @@ func (r *relayBoundaries) observe(record agent.ParsedRecord, encoded []byte) {
 // parser and folds each physical record before reusing the scanner buffer.
 // It retains no intermediate message or physical-record arrays.
 func scanSemanticLog(path string, resolver ParserResolver, visit func(agent.ParsedRecord)) (retErr error) {
-	retErr = taskslog.ScanFile(path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+	retErr = taskslog.ScanFile(path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 		wire, err := resolver.ResolveParser(harness.Name(scanner.Harness))
 		if err != nil {
 			return fmt.Errorf("resolve native parser for harness %q: %w", harness.Name(scanner.Harness), err)
@@ -424,9 +424,9 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 			}
 		case *agent.SyncActivityMessage:
 			switch {
-			case msg.Phase == v3.SyncPhaseStart:
+			case msg.Phase == v4.SyncPhaseStart:
 				loaded.OpenSync = msg.SyncID
-			case msg.Phase == v3.SyncPhaseEnd && msg.SyncID == loaded.OpenSync:
+			case msg.Phase == v4.SyncPhaseEnd && msg.SyncID == loaded.OpenSync:
 				loaded.OpenSync = ""
 			}
 		case *agent.MetaPRMessage:

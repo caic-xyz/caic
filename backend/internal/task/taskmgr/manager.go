@@ -32,7 +32,7 @@ import (
 
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
@@ -283,7 +283,7 @@ func New(cfg Config) (*Manager, error) { //nolint:gocritic // Config is a value 
 		}
 		q := queuedPrompt{ID: id, TaskID: taskID, Prompt: agent.Prompt{Text: entry.Text}}
 		for _, img := range entry.Images {
-			q.Prompt.Images = append(q.Prompt.Images, v3.ImageData{MediaType: img.MediaType, Data: img.Data})
+			q.Prompt.Images = append(q.Prompt.Images, v4.ImageData{MediaType: img.MediaType, Data: img.Data})
 		}
 		if _, exists := m.unrestoredInputs[q.TaskID]; exists {
 			cancelServerCtx()

@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 
 	"github.com/maruel/genai/providers/claudecode"
@@ -53,7 +54,7 @@ func TestEncodePrompt(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
 		var b wireFormat
-		images := []v3.ImageData{
+		images := []v4.ImageData{
 			{MediaType: "image/png", Data: "iVBOR..."},
 		}
 		data, err := b.EncodePrompt(agent.Prompt{Text: "describe this", Images: images})
@@ -65,7 +66,7 @@ func TestEncodePrompt(t *testing.T) {
 		var msg struct {
 			Type    string `json:"type"`
 			Message struct {
-				Content json.RawMessage `json:"content"`
+				Content jsontext.Value `json:"content"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &msg); err != nil {
@@ -101,7 +102,7 @@ func TestEncodePrompt(t *testing.T) {
 		t.Parallel()
 		var buf bytes.Buffer
 		var b wireFormat
-		images := []v3.ImageData{
+		images := []v4.ImageData{
 			{MediaType: "image/jpeg", Data: "/9j/..."},
 		}
 		data, err := b.EncodePrompt(agent.Prompt{Images: images})
@@ -111,7 +112,7 @@ func TestEncodePrompt(t *testing.T) {
 		buf.Write(data)
 		var msg struct {
 			Message struct {
-				Content json.RawMessage `json:"content"`
+				Content jsontext.Value `json:"content"`
 			} `json:"message"`
 		}
 		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &msg); err != nil {
@@ -264,7 +265,7 @@ func TestWireFormatSkillAndModel(t *testing.T) {
 			nil,
 			{&agent.SkillReadMessage{ToolUseID: "sk_2", Skill: "missing"}},
 			nil,
-			{&agent.SkillReadMessage{Source: v3.MessageSource{DelegationToolUseID: "agent_1"}, ToolUseID: "sk_3", Skill: "review"}},
+			{&agent.SkillReadMessage{Source: v4.MessageSource{DelegationToolUseID: "agent_1"}, ToolUseID: "sk_3", Skill: "review"}},
 			nil,
 			nil,
 			nil, // The ResultMessage is compared by type below.
@@ -894,8 +895,8 @@ func TestControlConn(t *testing.T) {
 			t.Fatal(err)
 		}
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-			&agent.AskMessage{ToolUseID: "ask", Questions: []v3.AskQuestion{{Question: "Which?"}}},
-			&agent.PendingUserActionMessage{Action: v3.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: "request", ToolUseID: "ask", Ask: v3.PendingAskAction{Questions: []v3.AskQuestion{{Question: "Which?"}}}}},
+			&agent.AskMessage{ToolUseID: "ask", Questions: []v4.AskQuestion{{Question: "Which?"}}},
+			&agent.PendingUserActionMessage{Action: v4.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: "request", ToolUseID: "ask", Ask: v4.PendingAskAction{Questions: []v4.AskQuestion{{Question: "Which?"}}}}},
 			agent.InputDeliveryStarted(), &agent.UserInputMessage{Text: "answer"}, agent.InputDeliveryCompleted(),
 		}), nil)
 		inner := &fakeConn{}
@@ -913,12 +914,12 @@ func TestControlConn(t *testing.T) {
 
 	t.Run("unansweredReplies", func(t *testing.T) {
 		t.Parallel()
-		child := v3.MessageSource{AgentID: "claude:task:child", DelegationToolUseID: "spawn"}
-		request := func(id string, source v3.MessageSource) *agent.RawMessage {
+		child := v4.MessageSource{AgentID: "claude:task:child", DelegationToolUseID: "spawn"}
+		request := func(id string, source v4.MessageSource) *agent.RawMessage {
 			return &agent.RawMessage{Source: source, MessageType: "control_request", Raw: fmt.Appendf(nil, `{"type":"control_request","request_id":%q,"request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"go test ./..."}}}`, id)}
 		}
-		ask := func(id string, source v3.MessageSource) *agent.PendingUserActionMessage {
-			return &agent.PendingUserActionMessage{Source: source, Action: v3.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: id, ToolUseID: id, Ask: v3.PendingAskAction{Questions: []v3.AskQuestion{{Question: "Which?"}}}}}
+		ask := func(id string, source v4.MessageSource) *agent.PendingUserActionMessage {
+			return &agent.PendingUserActionMessage{Source: source, Action: v4.PendingUserAction{Kind: agent.PendingUserActionAskUserQuestion, RequestID: id, ToolUseID: id, Ask: v4.PendingAskAction{Questions: []v4.AskQuestion{{Question: "Which?"}}}}}
 		}
 		response := func(id string) *agent.RawMessage {
 			return &agent.RawMessage{MessageType: "control_response", Raw: fmt.Appendf(nil, `{"type":"control_response","response":{"subtype":"success","request_id":%q,"response":{"behavior":"allow"}}}`, id)}
@@ -932,25 +933,25 @@ func TestControlConn(t *testing.T) {
 			t.Fatal(err)
 		}
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-			request("previous-turn", v3.MessageSource{}),
+			request("previous-turn", v4.MessageSource{}),
 			&agent.ResultMessage{},
-			request("answered", v3.MessageSource{}),
+			request("answered", v4.MessageSource{}),
 			response("answered"),
-			request("canceled", v3.MessageSource{}),
+			request("canceled", v4.MessageSource{}),
 			&agent.RawMessage{MessageType: "control_cancel_request", Raw: []byte(`{"type":"control_cancel_request","request_id":"canceled"}`)},
 			ask("child-denied", child),
 			&agent.RawMessage{MessageType: "control_response", Raw: []byte(`{"type":"control_response","response":{"subtype":"success","request_id":"child-denied","response":{"behavior":"deny","message":"no"}}}`)},
 			// A child result does not end the root turn.
 			&agent.ResultMessage{Source: child},
-			ask("root-ask", v3.MessageSource{}),
-			request("lost", v3.MessageSource{}),
+			ask("root-ask", v4.MessageSource{}),
+			request("lost", v4.MessageSource{}),
 			request("child-lost", child),
 			ask("child-ask", child),
-			request("retried", v3.MessageSource{}),
+			request("retried", v4.MessageSource{}),
 			delivery(agent.InputDeliveryStarted(), "failed-attempt"), response("retried"),
 			delivery(agent.InputDeliveryStarted(), "retry"), response("retried"),
 			delivery(agent.InputDeliveryCompleted(), "retry"),
-			request("unconfirmed", v3.MessageSource{}),
+			request("unconfirmed", v4.MessageSource{}),
 			delivery(agent.InputDeliveryStarted(), "unconfirmed"), response("unconfirmed"),
 		}), nil)
 		c := &controlConn{Conn: &fakeConn{}}
@@ -1065,7 +1066,7 @@ func TestControlConn(t *testing.T) {
 			}
 			transport.Wait()
 		})
-		if err := c.setPendingAsk(pendingControlAsk{requestID: "first", questions: []v3.AskQuestion{{Question: "Choice?"}}}); err != nil {
+		if err := c.setPendingAsk(pendingControlAsk{requestID: "first", questions: []v4.AskQuestion{{Question: "Choice?"}}}); err != nil {
 			t.Fatal(err)
 		}
 		var workers sync.WaitGroup
@@ -1092,7 +1093,7 @@ func TestControlConn(t *testing.T) {
 		workers.Go(func() {
 			_, _, err := c.HandleMessage(&agent.RawMessage{MessageType: "control_cancel_request", Raw: []byte(`{"type":"control_cancel_request","request_id":"first"}`)})
 			if err == nil {
-				err = c.setPendingAsk(pendingControlAsk{requestID: "replacement", questions: []v3.AskQuestion{{Question: "Next?"}}})
+				err = c.setPendingAsk(pendingControlAsk{requestID: "replacement", questions: []v4.AskQuestion{{Question: "Next?"}}})
 			}
 			parsed <- err
 		})
@@ -1123,15 +1124,15 @@ func TestControlConn(t *testing.T) {
 				&agent.TextMessage{Text: "I need one choice."},
 				&agent.PendingUserActionMessage{
 					MessageType: agent.PendingUserActionMessageType,
-					Action: v3.PendingUserAction{
+					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
 						ToolUseID: "toolu-1",
-						Ask: v3.PendingAskAction{
-							Questions: []v3.AskQuestion{{
+						Ask: v4.PendingAskAction{
+							Questions: []v4.AskQuestion{{
 								Question: "Which login boundary should Google use in caic?",
 								Header:   "Login",
-								Options: []v3.AskOption{
+								Options: []v4.AskOption{
 									{Label: "Identity only"},
 									{Label: "Forge-coupled"},
 								},
@@ -1293,22 +1294,22 @@ func TestControlConn(t *testing.T) {
 		t.Parallel()
 		inner := &fakeConn{}
 		c := &controlConn{Conn: inner}
-		pending := v3.PendingUserAction{
+		pending := v4.PendingUserAction{
 			Kind:      agent.PendingUserActionAskUserQuestion,
 			RequestID: "req-restored",
 			ToolUseID: "toolu-restored",
-			Ask: v3.PendingAskAction{
-				Questions: []v3.AskQuestion{{
+			Ask: v4.PendingAskAction{
+				Questions: []v4.AskQuestion{{
 					Question: "Which login boundary should Google use in caic?",
 					Header:   "Login",
-					Options: []v3.AskOption{
+					Options: []v4.AskOption{
 						{Label: "Identity only"},
 						{Label: "Forge-coupled"},
 					},
 				}},
 			},
 		}
-		if err := c.restorePendingActions([]v3.PendingUserAction{pending}); err != nil {
+		if err := c.restorePendingActions([]v4.PendingUserAction{pending}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -1341,16 +1342,16 @@ func TestControlConn(t *testing.T) {
 		c := &controlConn{Conn: inner}
 		pending := &agent.PendingUserActionMessage{
 			MessageType: agent.PendingUserActionMessageType,
-			Action: v3.PendingUserAction{
+			Action: v4.PendingUserAction{
 				Kind:      agent.PendingUserActionAskUserQuestion,
 				RequestID: "req-restored",
 				ToolUseID: "toolu-restored",
-				Ask: v3.PendingAskAction{
-					Questions: []v3.AskQuestion{{Question: "Which?"}},
+				Ask: v4.PendingAskAction{
+					Questions: []v4.AskQuestion{{Question: "Which?"}},
 				},
 			},
 		}
-		if err := c.restorePendingActions([]v3.PendingUserAction{pending.Action}); err != nil {
+		if err := c.restorePendingActions([]v4.PendingUserAction{pending.Action}); err != nil {
 			t.Fatal(err)
 		}
 		_, handled, err := c.HandleMessage(pending)
@@ -1373,15 +1374,15 @@ func TestControlConn(t *testing.T) {
 		t.Parallel()
 		inner := &fakeConn{}
 		c := &controlConn{Conn: inner}
-		pending := v3.PendingUserAction{
+		pending := v4.PendingUserAction{
 			Kind:      agent.PendingUserActionAskUserQuestion,
 			RequestID: "req-restored",
 			ToolUseID: "toolu-restored",
-			Ask: v3.PendingAskAction{
-				Questions: []v3.AskQuestion{{Question: "Which?"}},
+			Ask: v4.PendingAskAction{
+				Questions: []v4.AskQuestion{{Question: "Which?"}},
 			},
 		}
-		if err := c.restorePendingActions([]v3.PendingUserAction{pending, pending}); err != nil {
+		if err := c.restorePendingActions([]v4.PendingUserAction{pending, pending}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -1400,21 +1401,21 @@ func TestControlConn(t *testing.T) {
 		t.Parallel()
 		inner := &fakeConn{}
 		c := &controlConn{Conn: inner}
-		actions := []v3.PendingUserAction{
+		actions := []v4.PendingUserAction{
 			{
 				Kind:      agent.PendingUserActionAskUserQuestion,
 				RequestID: "req-1",
 				ToolUseID: "toolu-1",
-				Ask: v3.PendingAskAction{
-					Questions: []v3.AskQuestion{{Question: "First?"}},
+				Ask: v4.PendingAskAction{
+					Questions: []v4.AskQuestion{{Question: "First?"}},
 				},
 			},
 			{
 				Kind:      agent.PendingUserActionAskUserQuestion,
 				RequestID: "req-2",
 				ToolUseID: "toolu-2",
-				Ask: v3.PendingAskAction{
-					Questions: []v3.AskQuestion{{Question: "Second?"}},
+				Ask: v4.PendingAskAction{
+					Questions: []v4.AskQuestion{{Question: "Second?"}},
 				},
 			},
 		}
@@ -1431,12 +1432,12 @@ func TestControlConn(t *testing.T) {
 		t.Parallel()
 		inner := &fakeConn{}
 		c := &controlConn{Conn: inner}
-		action := v3.PendingUserAction{
-			Kind:      v3.PendingUserActionKind("future_action"),
+		action := v4.PendingUserAction{
+			Kind:      v4.PendingUserActionKind("future_action"),
 			RequestID: "req-future",
 			ToolUseID: "toolu-future",
 		}
-		if err := c.restorePendingActions([]v3.PendingUserAction{action}); err == nil {
+		if err := c.restorePendingActions([]v4.PendingUserAction{action}); err == nil {
 			t.Fatal("restorePendingActions returned nil error")
 		} else if !strings.Contains(err.Error(), "unsupported pending user action kind") {
 			t.Fatalf("err = %v, want unsupported pending user action kind", err)

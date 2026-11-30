@@ -7,7 +7,8 @@ package antigravity
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,7 +24,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/mcp/mcptest"
 )
@@ -415,7 +416,7 @@ func liveMCPRemoved(t *testing.T, ctx context.Context, host string) {
 	}
 	out, err := liveSSH(ctx, host, `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | python3 /tmp/caic-relay/relay.py caic-mcp`).Output()
 	var response struct {
-		Error json.RawMessage `json:"error"`
+		Error jsontext.Value `json:"error"`
 	}
 	if err != nil || json.Unmarshal(out, &response) != nil || len(response.Error) == 0 {
 		t.Fatalf("stopped task MCP was still accessible: %v", err)
@@ -477,8 +478,8 @@ func liveResult(t *testing.T, ctx context.Context, s *agent.Session, ch <-chan a
 // production, including client commands absent from the relay output file.
 func liveTaskLog(t *testing.T) agent.LogSink {
 	store := taskslog.NewStore(t.TempDir())
-	writer, _, err := store.Open("live.jsonl", &v3.MetaMessage{
-		MessageType: "caic_meta", Version: 3, Prompt: "live relay", Harness: "antigravity",
+	writer, _, err := store.Open("live.jsonl", &v4.MetaMessage{
+		MessageType: "caic_meta", Version: 4, Prompt: "live relay", Harness: "antigravity",
 	})
 	if err != nil {
 		t.Fatal(err)

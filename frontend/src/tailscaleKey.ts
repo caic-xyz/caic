@@ -107,9 +107,9 @@ function errorMessage(e: unknown): string {
 }
 
 /** availableUntilMs maps a server deadline to milliseconds: null when unavailable, Infinity when it never ends. */
-export function availableUntilMs(available: boolean, until: string | undefined): number | null {
+export function availableUntilMs(available: boolean, until: Date | undefined): number | null {
   if (!available) return null;
-  return until ? Date.parse(until) : Number.POSITIVE_INFINITY;
+  return until ? until.getTime() : Number.POSITIVE_INFINITY;
 }
 
 const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [

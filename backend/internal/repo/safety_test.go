@@ -20,7 +20,7 @@ import (
 	"github.com/caic-xyz/md/git"
 
 	"github.com/caic-xyz/caic/backend/internal/logtest"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
 
@@ -43,7 +43,7 @@ func TestCheckSafety(t *testing.T) {
 		runGit(t, clone, "add", "big.bin")
 		runGit(t, clone, "commit", "-m", "add binary")
 
-		ds := v3.DiffStat{{Path: "big.bin", Binary: true}}
+		ds := v4.DiffStat{{Path: "big.bin", Binary: true}}
 		issues, err := CheckSafety(ctx, logtest.Logger(t), &git.Checkout{Root: clone, Logger: logtest.Logger(t)}, "caic-0", "origin/main", ds)
 		if err != nil {
 			t.Fatal(err)
@@ -72,7 +72,7 @@ func TestCheckSafety(t *testing.T) {
 		runGit(t, clone, "add", "small.bin")
 		runGit(t, clone, "commit", "-m", "add small binary")
 
-		ds := v3.DiffStat{{Path: "small.bin", Binary: true}}
+		ds := v4.DiffStat{{Path: "small.bin", Binary: true}}
 		issues, err := CheckSafety(ctx, logtest.Logger(t), &git.Checkout{Root: clone, Logger: logtest.Logger(t)}, "caic-0", "origin/main", ds)
 		if err != nil {
 			t.Fatal(err)
@@ -203,7 +203,7 @@ func TestCheckSafety(t *testing.T) {
 		runGit(t, clone, "add", "clean.go")
 		runGit(t, clone, "commit", "-m", "add clean")
 
-		ds := v3.DiffStat{{Path: "clean.go", LinesAdded: 1}}
+		ds := v4.DiffStat{{Path: "clean.go", LinesAdded: 1}}
 		issues, err := CheckSafety(ctx, logtest.Logger(t), &git.Checkout{Root: clone, Logger: logtest.Logger(t)}, "caic-0", "origin/main", ds)
 		if err != nil {
 			t.Fatal(err)

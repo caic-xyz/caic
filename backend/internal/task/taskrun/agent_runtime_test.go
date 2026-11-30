@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -26,6 +27,7 @@ import (
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/mcp/mcptest"
 	"github.com/klauspost/compress/zstd"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -43,7 +45,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/caic-xyz/caic/metrics"
 )
@@ -489,7 +491,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 				})
 				snap := tk.Snapshot()
 				if !snap.InPlanMode {
@@ -524,7 +526,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				// Original plan.
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "ExitPlanMode",
@@ -543,7 +545,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu4", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"rewritten plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"rewritten plan"}`),
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu5", Name: "ExitPlanMode",
@@ -568,7 +570,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				setState(tk, task.StateRunning)
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"})
 				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
@@ -593,7 +595,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				setState(tk, task.StateRunning)
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu1", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan"}`),
 				})
 				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
 
@@ -610,7 +612,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				setState(tk, task.StateRunning)
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "Write",
-					Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"fresh plan"}`),
+					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"fresh plan"}`),
 				})
 				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
 
@@ -628,12 +630,12 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.SetRuntimeConnectionInfo("test-runtime:new", runtime.ConnectionTarget{}, "", 0)
 			r, _ := mustTaskRun(t, tk)
-			current := v3.DiffStat{{Path: "current.go", LinesAdded: 1}}
+			current := v4.DiffStat{{Path: "current.go", LinesAdded: 1}}
 			if _, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{Read: repo.NewGitRead(tk.RuntimeInstanceID()), DiffStat: current}); err != nil {
 				t.Fatal(err)
 			}
 			for _, id := range []runtime.ID{"test-runtime:old", ""} {
-				changed, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{Read: repo.NewGitRead(id), RepoStates: []v3.RepoState{{Branch: "stale"}}})
+				changed, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{Read: repo.NewGitRead(id), RepoStates: []v4.RepoState{{Branch: "stale"}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -652,8 +654,8 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			r, _ := mustTaskRun(t, tk)
 			target := repo.GitTarget{InstanceID: tk.RuntimeInstanceID(), Repos: []runtime.Repo{{ContainerPath: "/one", Branch: "branch-one"}, {ContainerPath: "/two", Branch: "branch-two"}}}
 			for _, snapshot := range []repo.GitSnapshot{
-				{Read: repo.NewGitRead(target.InstanceID), Target: target, DiffStat: v3.DiffStat{{Path: "one/old.go", LinesAdded: 3}, {Path: "two/old.go", LinesAdded: 7}}, RepoStates: []v3.RepoState{{RepoIndex: 0, ChangedFiles: 1, LinesAdded: 3}, {RepoIndex: 1, ChangedFiles: 1, LinesAdded: 7}}},
-				{Read: repo.NewGitRead(target.InstanceID), Target: target, FailedRepos: []int{1}, DiffStat: v3.DiffStat{{Path: "one/fresh.go", LinesAdded: 5}}, RepoStates: []v3.RepoState{{RepoIndex: 0, ChangedFiles: 1, LinesAdded: 5}}},
+				{Read: repo.NewGitRead(target.InstanceID), Target: target, DiffStat: v4.DiffStat{{Path: "one/old.go", LinesAdded: 3}, {Path: "two/old.go", LinesAdded: 7}}, RepoStates: []v4.RepoState{{RepoIndex: 0, ChangedFiles: 1, LinesAdded: 3}, {RepoIndex: 1, ChangedFiles: 1, LinesAdded: 7}}},
+				{Read: repo.NewGitRead(target.InstanceID), Target: target, FailedRepos: []int{1}, DiffStat: v4.DiffStat{{Path: "one/fresh.go", LinesAdded: 5}}, RepoStates: []v4.RepoState{{RepoIndex: 0, ChangedFiles: 1, LinesAdded: 5}}},
 			} {
 				if _, err := r.RecordRepositorySummary(t.Context(), tk, &snapshot); err != nil {
 					t.Fatal(err)
@@ -696,7 +698,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			if states := tk.Snapshot().RepoStates; len(states) != 1 || !states[0].Stale {
 				t.Fatalf("states = %+v", states)
 			}
-			clean := repo.GitSnapshot{Read: repo.NewGitRead(target.InstanceID), Target: target, RepoStates: []v3.RepoState{{RepoIndex: 0, Branch: "main"}}}
+			clean := repo.GitSnapshot{Read: repo.NewGitRead(target.InstanceID), Target: target, RepoStates: []v4.RepoState{{RepoIndex: 0, Branch: "main"}}}
 			changed, err := r.RecordRepositorySummary(t.Context(), tk, &clean)
 			if err != nil {
 				t.Fatal(err)
@@ -725,7 +727,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{}, "", 0)
 					r, run := mustTaskRun(t, tk)
 					target := tk.GitTarget()
-					if _, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{Read: repo.NewGitRead(target.InstanceID), Target: target, DiffStat: v3.DiffStat{{Path: "old.go", LinesAdded: 7}}, RepoStates: []v3.RepoState{{RepoIndex: 0, Branch: "main", ChangedFiles: 1, LinesAdded: 7, Stale: kind == "result clean recovery"}}}); err != nil {
+					if _, err := r.RecordRepositorySummary(t.Context(), tk, &repo.GitSnapshot{Read: repo.NewGitRead(target.InstanceID), Target: target, DiffStat: v4.DiffStat{{Path: "old.go", LinesAdded: 7}}, RepoStates: []v4.RepoState{{RepoIndex: 0, Branch: "main", ChangedFiles: 1, LinesAdded: 7, Stale: kind == "result clean recovery"}}}); err != nil {
 						t.Fatal(err)
 					}
 					if kind != "compact failure" {
@@ -736,7 +738,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					snapshot := repo.GitSnapshot{Read: repo.NewGitRead(target.InstanceID), Target: target, FailedRepos: []int{0}}
 					if kind == "result clean recovery" {
 						snapshot.FailedRepos = nil
-						snapshot.RepoStates = []v3.RepoState{{RepoIndex: 0, Branch: "main"}}
+						snapshot.RepoStates = []v4.RepoState{{RepoIndex: 0, Branch: "main"}}
 					}
 					changed, err := r.RecordRepositorySummary(t.Context(), tk, &snapshot)
 					if err != nil {
@@ -1111,16 +1113,16 @@ else:
 				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 					&agent.AskMessage{
 						ToolUseID: "toolu-1",
-						Questions: []v3.AskQuestion{{Question: "Which?"}},
+						Questions: []v4.AskQuestion{{Question: "Which?"}},
 					},
 					&agent.PendingUserActionMessage{
 						MessageType: agent.PendingUserActionMessageType,
-						Action: v3.PendingUserAction{
+						Action: v4.PendingUserAction{
 							Kind:      agent.PendingUserActionAskUserQuestion,
 							RequestID: "req-1",
 							ToolUseID: "toolu-1",
-							Ask: v3.PendingAskAction{
-								Questions: []v3.AskQuestion{{Question: "Which?"}},
+							Ask: v4.PendingAskAction{
+								Questions: []v4.AskQuestion{{Question: "Which?"}},
 							},
 						},
 					},
@@ -1515,7 +1517,7 @@ else:
 				if len(tk.Messages()) != before {
 					t.Fatal("stale host read appended a redundant summary")
 				}
-				if err := run.records.AppendMessage(t.Context(), &agent.DiffStatMessage{DiffStat: v3.DiffStat{{Path: "restored.go", LinesAdded: 1}}}); err != nil {
+				if err := run.records.AppendMessage(t.Context(), &agent.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "restored.go", LinesAdded: 1}}}); err != nil {
 					t.Fatal(err)
 				}
 				if changed, err := r.RecordRepositorySummary(t.Context(), tk, &latest); err != nil || changed || tk.Snapshot().DiffStat[0].Path != "restored.go" {
@@ -1533,7 +1535,7 @@ else:
 						tk.Repos = []repo.Mount{{Branch: "caic-0", ContainerPath: "/repo"}}
 						tk.SetRuntimeConnectionInfo("test-runtime:ctr-1", runtime.ConnectionTarget{}, "", 0)
 						setState(tk, task.StateRunning)
-						prior := v3.DiffStat{{Path: "prior.go", LinesAdded: 4}}
+						prior := v4.DiffStat{{Path: "prior.go", LinesAdded: 4}}
 						backend.onDiff = func() {
 							// A summary change before this RPC finishes must not invalidate the
 							// completed result read. A changed instance still invalidates it.
@@ -1556,7 +1558,7 @@ else:
 						if result == nil {
 							t.Fatal("recorded result missing")
 						}
-						want := v3.DiffStat{{Path: "main.go", LinesAdded: 5, LinesDeleted: 1}}
+						want := v4.DiffStat{{Path: "main.go", LinesAdded: 5, LinesDeleted: 1}}
 						if replaced {
 							want = prior
 						}
@@ -1591,7 +1593,7 @@ else:
 				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 				setState(tk, task.StateRunning)
 				// Exercise delivery before AttachSession.
-				addTaskMessage(tk, agent.NewTurnCommitSnapshotMessage([]v3.RepositoryCommit{{
+				addTaskMessage(tk, agent.NewTurnCommitSnapshotMessage([]v4.RepositoryCommit{{
 					RepositoryPath: "/home/user/src/repo",
 					BranchName:     "caic-0",
 					CommitHash:     "1111111111111111111111111111111111111111",
@@ -1623,7 +1625,7 @@ else:
 					t.Fatalf("result summary = %#v", summaryMessage)
 				}
 
-				wantCommits := []v3.RepositoryCommit{{
+				wantCommits := []v4.RepositoryCommit{{
 					RepositoryPath: "/home/user/src/repo",
 					BranchName:     "caic-0",
 					CommitHash:     "2222222222222222222222222222222222222222",
@@ -1636,7 +1638,7 @@ else:
 				if !reflect.DeepEqual(snapshot.RepositoryCommits, wantCommits) {
 					t.Errorf("commit snapshot = %+v, want commits %+v", snapshot, wantCommits)
 				}
-				wantChange := &v3.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 2, BinaryFiles: 1}
+				wantChange := &v4.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 2, BinaryFiles: 1}
 				if !reflect.DeepEqual(snapshot.ChangeStat, wantChange) {
 					t.Errorf("commit snapshot change = %+v, want %+v", snapshot.ChangeStat, wantChange)
 				}
@@ -1771,7 +1773,7 @@ else:
 			})
 
 			t.Run("EmitDiffStatBranch", func(t *testing.T) {
-				probe := []v3.RepoState{{RepoIndex: 0, Branch: "caic-1", ChangedFiles: 3, LinesAdded: 10, LinesDeleted: 4}}
+				probe := []v4.RepoState{{RepoIndex: 0, Branch: "caic-1", ChangedFiles: 3, LinesAdded: 10, LinesDeleted: 4}}
 
 				newRuntime := func(t *testing.T, backend testRuntimeBackend) *AgentRuntime {
 					r := newTestAgentRuntime(t, nil, "", nil)
@@ -1990,7 +1992,7 @@ else:
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 					tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "fake-instance"), runtime.ConnectionTarget{SSHHost: "fake-instance"}, "", 0)
 					tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-						&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"first plan"}`)},
+						&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"first plan"}`)},
 						&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
 					}), nil)
 					setState(tk, task.StateHasPlan)
@@ -2104,7 +2106,7 @@ else:
 			// Simulate the agent writing a plan file.
 			addTaskMessage(tk, &agent.ToolUseMessage{
 				ToolUseID: "tu1", Name: "Write",
-				Input: json.RawMessage(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
+				Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 			})
 			if snap := tk.Snapshot(); snap.PlanContent != "the plan" {
 				t.Fatalf("PlanContent = %q before restart, want %q", snap.PlanContent, "the plan")
@@ -2711,7 +2713,7 @@ else:
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.DiffStatMessage{
 					MessageType: "caic_diff_stat",
-					DiffStat: v3.DiffStat{
+					DiffStat: v4.DiffStat{
 						{Path: "a.go", LinesAdded: 10, LinesDeleted: 3},
 						{Path: "b.go", LinesAdded: 5, LinesDeleted: 0},
 					},
@@ -2823,7 +2825,7 @@ else:
 			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 			setState(tk, task.StateStopped)
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-				&agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v3.DiffStat{{Path: "main.go", LinesAdded: 1}}},
+				&agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 1}}},
 				&agent.DiffStatMessage{MessageType: "caic_diff_stat"},
 			}), nil)
 
@@ -3000,7 +3002,7 @@ else:
 			t.Run("unaccepted_initial_prompt", func(t *testing.T) {
 				t.Parallel()
 				r := newTestAgentRuntimeWithRuntime(t, testContainer(), nil, t.TempDir())
-				prompt := agent.Prompt{Text: "recover this task", Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
+				prompt := agent.Prompt{Text: "recover this task", Images: []v4.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
 				tk := mustNewTask(t, ksid.NewID(), prompt, "test", "", "")
 				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 				setState(tk, task.StateStopped)
@@ -3073,7 +3075,7 @@ else:
 			})
 			// Replace the one-shot revival probe with stale state. The next
 			// live Bash result must publish an authoritative probe again.
-			tk.addParsedMessage(agent.TimedMessage{Message: &agent.DiffStatMessage{Repos: []v3.RepoState{{RepoIndex: 0, Branch: "caic-0", Behind: 2}}}})
+			tk.addParsedMessage(agent.TimedMessage{Message: &agent.DiffStatMessage{Repos: []v4.RepoState{{RepoIndex: 0, Branch: "caic-0", Behind: 2}}}})
 			if err := taskNative(t.Context(), h.Run.records, fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":%q,"input":{}}]}}`, "rebase", "Bash")); err != nil {
 				t.Fatal(err)
 			}
@@ -3721,9 +3723,9 @@ func BenchmarkSeedTimeline(b *testing.B) {
 	}
 	for turn := range turns {
 		appendMessage(&agent.TextMessage{Text: "Working on the next step."})
-		appendMessage(&agent.ToolUseMessage{ToolUseID: fmt.Sprintf("tool-%d", turn), Name: "Read", Input: json.RawMessage(`{"file_path":"/src/main.go"}`)})
+		appendMessage(&agent.ToolUseMessage{ToolUseID: fmt.Sprintf("tool-%d", turn), Name: "Read", Input: jsontext.Value(`{"file_path":"/src/main.go"}`)})
 		appendMessage(&agent.ToolResultMessage{ToolUseID: fmt.Sprintf("tool-%d", turn)})
-		appendMessage(&agent.DiffStatMessage{MessageType: "diff_stat", DiffStat: v3.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1}}})
+		appendMessage(&agent.DiffStatMessage{MessageType: "diff_stat", DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1}}})
 		appendMessage(&agent.UsageMessage{Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheTTLSeconds: 300}, ContextWindow: 200000})
 		appendMessage(&agent.ResultMessage{MessageType: "result", Subtype: "success", Result: "done", TotalCostUSD: 0.02, NumTurns: 1, DurationMs: 1200,
 			Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheReadInputTokens: 4000}})
@@ -3773,18 +3775,18 @@ func writeProductionAdoptionFixture(b *testing.B, path string) {
 		b.Fatal(err)
 	}
 	writer := bufio.NewWriterSize(file, 1<<20)
-	meta, err := json.Marshal(v3.MetaMessage{
+	meta, err := json.Marshal(v4.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     int(agent.LogVersionV3),
+		Version:     int(agent.LogVersion),
 		Prompt:      "benchmark adoption",
-		Repos:       []v3.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
+		Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
 		Harness:     string(harness.Claude),
-		StartedAt:   time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+		StartedAt:   apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	if err != nil {
 		b.Fatal(err)
 	}
-	session, err := json.Marshal(v3.MetaSessionMessage{MessageType: "session", SessionID: "benchmark-session", AgentVersion: "2.1.0"})
+	session, err := json.Marshal(v4.MetaSessionMessage{MessageType: "session", SessionID: "benchmark-session", AgentVersion: "2.1.0"})
 	if err != nil {
 		b.Fatal(err)
 	}

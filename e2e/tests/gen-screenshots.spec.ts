@@ -252,7 +252,8 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await bugFixCard.click();
   // The fixture re-times the setup records from the task start, so derive the
   // duration the capture must show from the same positions it uses.
-  const startedAt = Date.parse(settledDetail.startedAt ?? "");
+  const startedAt = settledDetail.startedAt?.getTime();
+  ok(startedAt !== undefined);
   const manifest = await api.getHistoryManifest(id1);
   const setupEnds = [manifest.metadata.initialInit, manifest.metadata.initialInput]
     .filter((position) => position !== undefined)

@@ -1,6 +1,6 @@
 // Compact sidebar task card with container resource levels, background-work counts and tooltip, and per-repository Git markers.
 
-import { For, Show, createEffect, createMemo, createSignal, onMount, onCleanup } from "solid-js";
+import { For, Index, Show, createEffect, createMemo, createSignal, onMount, onCleanup } from "solid-js";
 import type { Accessor, JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { A } from "@solidjs/router";
@@ -51,7 +51,7 @@ export interface TaskCardProps {
   forkedFromTaskID?: string;
   parentTaskID?: string;
   state: TaskState;
-  stateUpdatedAt: string;
+  stateUpdatedAt: Date;
   repos?: TaskRepo[];
   harness?: string;
   harnessLogoUrl?: string;
@@ -70,8 +70,8 @@ export interface TaskCardProps {
   cumulativeOutputTokens: number;
   contextWindowLimit: number;
   autoCompactTokenLimit: number;
-  cacheExpiresAt?: string;
-  turnStartedAt?: string;
+  cacheExpiresAt?: Date;
+  turnStartedAt?: Date;
   diffStat?: DiffStat;
   repoStates?: GitRepositoryState[];
   error?: string;
@@ -576,10 +576,10 @@ export default function TaskCard(props: TaskCardProps) {
                 <>
                   {" · "}
                   <Tooltip
-                    text={`${props.rateLimit?.window} quota resets at ${new Date(props.rateLimit?.resetsAt ?? "").toLocaleString()}`}
+                    text={`${props.rateLimit?.window} quota resets at ${props.rateLimit?.resetsAt?.toLocaleString() ?? ""}`}
                   >
                     <span class={styles.quotaCountdown} data-testid="quota-countdown">
-                      out of quota · resets in {formatQuotaCountdown(props.rateLimit?.resetsAt ?? "", props.now())}
+                      out of quota · resets in {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now())}
                     </span>
                   </Tooltip>
                 </>
@@ -635,17 +635,18 @@ export default function TaskCard(props: TaskCardProps) {
         <Show when={repoStateRows().length > 0}>
           <div class={styles.metaRow}>
             <span class={styles.repoStates} data-testid="task-card-repo-states">
-              <For each={repoStateRows()}>
+              {/* Index keeps each row's elements, and so focus and tooltips, across task snapshots. */}
+              <Index each={repoStateRows()}>
                 {(repo) => (
                   <span class={styles.repoState} data-testid="task-card-repo-state">
-                    <span class={styles.repoStateLabel}>{repoStateText(repo)}</span>
+                    <span class={styles.repoStateLabel}>{repoStateText(repo())}</span>
                     <span class={styles.repoStateSummary}>
-                      <SubmoduleWarning state={repo.state} />
-                      <RepoStateIcons state={repo.state} />
+                      <SubmoduleWarning state={repo().state} />
+                      <RepoStateIcons state={repo().state} />
                     </span>
                   </span>
                 )}
-              </For>
+              </Index>
             </span>
           </div>
         </Show>
@@ -758,23 +759,23 @@ function StatusBadge(props: { class: string; label: string; children: JSX.Elemen
   );
 }
 
-function StateDuration(props: { stateUpdatedAt: string; now: Accessor<number> }) {
-  const elapsed = () => Math.max(0, props.now() - new Date(props.stateUpdatedAt).getTime());
+function StateDuration(props: { stateUpdatedAt: Date; now: Accessor<number> }) {
+  const elapsed = () => Math.max(0, props.now() - props.stateUpdatedAt.getTime());
   return <span>{formatElapsed(elapsed())}</span>;
 }
 
 function ThinkTime(props: {
   duration: number;
   state: TaskState;
-  stateUpdatedAt: string;
-  turnStartedAt?: string;
+  stateUpdatedAt: Date;
+  turnStartedAt?: Date;
   now: Accessor<number>;
 }) {
   const thinkMs = () => {
     const base = props.duration * 1000;
     if (props.state === "running") {
-      const turnMs = props.turnStartedAt ? new Date(props.turnStartedAt).getTime() : 0;
-      const start = turnMs > 0 ? turnMs : new Date(props.stateUpdatedAt).getTime();
+      const turnMs = props.turnStartedAt?.getTime() ?? 0;
+      const start = turnMs > 0 ? turnMs : props.stateUpdatedAt.getTime();
       return base + Math.max(0, props.now() - start);
     }
     return base;

@@ -42,7 +42,7 @@ func TestRun(t *testing.T) {
 				t.Errorf("obsolete log still exists: %s (stat error: %v)", path, err)
 			}
 		}
-		want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 0 v3 task logs; found 0 issues\n", paths[0], paths[1])
+		want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 0 v3 and v4 task logs; found 0 issues\n", paths[0], paths[1])
 		if out.String() != want {
 			t.Errorf("output = %q, want %q", out.String(), want)
 		}
@@ -88,7 +88,7 @@ func TestRun(t *testing.T) {
 				default:
 					args = append(args, "-dir", dir)
 				}
-				fmt.Fprintf(&want, "checked %d v3 task logs; found 0 issues\n", tc.checked)
+				fmt.Fprintf(&want, "checked %d v3 and v4 task logs; found 0 issues\n", tc.checked)
 				var out bytes.Buffer
 				if err := run(args, &out); err != nil {
 					t.Fatal(err)
@@ -133,7 +133,7 @@ func TestRun(t *testing.T) {
 					if err := run(append(tc.args, "-dir", dir), &out); err != nil {
 						t.Fatal(err)
 					}
-					if out.String() != "checked 0 v3 task logs; found 0 issues\n" {
+					if out.String() != "checked 0 v3 and v4 task logs; found 0 issues\n" {
 						t.Errorf("output = %q", out.String())
 					}
 					if _, err := os.Stat(path); err != nil {
@@ -191,7 +191,7 @@ func TestRun(t *testing.T) {
 		if err := run([]string{path, dir, path, rel, current}, &out); err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf("deleted obsolete v2 task log %s\nchecked 1 v3 task logs; found 0 issues\n", path)
+		want := fmt.Sprintf("deleted obsolete v2 task log %s\nchecked 1 v3 and v4 task logs; found 0 issues\n", path)
 		if out.String() != want {
 			t.Errorf("output = %q, want %q", out.String(), want)
 		}
@@ -216,9 +216,6 @@ func TestRun(t *testing.T) {
 			{"duplicate version", `{"t":"caic_meta","version":3,"version":2}`},
 			{"same duplicate version", `{"type":"caic_meta","version":1,"version":1}`},
 			{"escaped duplicate version", `{"t":"caic_meta","version":2,"ver\u0073ion":2}`},
-			{"case variant version", `{"type":"caic_meta","version":1,"Version":3}`},
-			{"case variant discriminator", `{"type":"caic_meta","TYPE":"agent","version":1}`},
-			{"unicode case variant version", `{"t":"caic_meta","version":2,"verſion":3}`},
 			{"duplicate discriminator", `{"t":"agent","t":"caic_meta","version":2}`},
 			{"string version", `{"t":"caic_meta","version":"2"}`},
 			{"fractional version", `{"t":"caic_meta","version":2.0}`},
@@ -363,7 +360,7 @@ func TestRun(t *testing.T) {
 						}
 					}
 				}
-				want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 1 v3 task logs; found 0 issues\n", obsolete[0], obsolete[1])
+				want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 1 v3 and v4 task logs; found 0 issues\n", obsolete[0], obsolete[1])
 				if out.String() != want {
 					t.Errorf("output = %q, want %q", out.String(), want)
 				}
@@ -418,7 +415,7 @@ func TestRun(t *testing.T) {
 			if err := run([]string{path}, &out); err != nil {
 				t.Fatal(err)
 			}
-			if got := out.String(); got != "checked 1 v3 task logs; found 0 issues\n" {
+			if got := out.String(); got != "checked 1 v3 and v4 task logs; found 0 issues\n" {
 				t.Errorf("output = %q", got)
 			}
 		}
@@ -500,13 +497,13 @@ func TestRun(t *testing.T) {
 		}{
 			{"valid", `{"t":"agent","ts":1.000,"msg":{"event":"init","conversation_id":"s","init":{"model":"gemini-3.8-flash-low"}}}`, "", ""},
 			{"valid input", `{"t":"input","ts":1.000,"msg":{"event":"user","message":{"content":[{"type":"text","text":"hello","caic_image":{"media_type":"image/png","data":"AA=="}}]}}}`, "", ""},
-			{"output drift", `{"t":"agent","ts":1.000,"msg":{"event":"step_update","step_update":{"state":"DONE","future":true}}}`, `unknown field "future"`, "providers/antigravity/dto.go"},
+			{"output drift", `{"t":"agent","ts":1.000,"msg":{"event":"step_update","step_update":{"state":"DONE","future":true}}}`, `unknown object member name "future"`, "providers/antigravity/dto.go"},
 			// agy 1.5.9 ACP extensions, minimized from the antigravity testdata recordings.
 			{"ACP initialize extensions", `{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"terminal":false},"clientInfo":{"name":"caic","title":"caic","version":"1.0.0"}}}}` + "\n" + `{"t":"agent","ts":1.001,"msg":{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentCapabilities":{"loadSession":true,"load_session":true,"sessionCapabilities":{"load":{},"resume":{}},"session_capabilities":{"load":{},"resume":{}}},"agentInfo":{"name":"Antigravity ACP Server","version":"1.5.9"}}}}`, "", ""},
 			{"ACP tool extensions", `{"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c","name":"read_file","args":{"Path":"/w/main.go"},"status":"in_progress","kind":"read","title":"File main.go","rawInput":{"Path":"/w/main.go"}}}}}`, "", ""},
-			{"ACP output drift", `{"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"usage_update","used":0,"size":1,"future":true}}}}`, `unknown field "future"`, "genai/acp/dto.go"},
-			{"input drift", `{"t":"input","ts":1.000,"msg":{"event":"user","message":{"content":[{"type":"text","text":"hello","future":true}]}}}`, `unknown field "future"`, "antigravity/data/prompt.go"},
-			{"input message drift", `{"t":"input","ts":1.000,"msg":{"event":"user","message":{"content":[{"type":"text","text":"hello"}],"future":true}}}`, `unknown field "future"`, "antigravity/data/prompt.go"},
+			{"ACP output drift", `{"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"usage_update","used":0,"size":1,"future":true}}}}`, `unknown object member name "future"`, "genai/acp/dto.go"},
+			{"input drift", `{"t":"input","ts":1.000,"msg":{"event":"user","message":{"content":[{"type":"text","text":"hello","future":true}]}}}`, `unknown object member name "future"`, "antigravity/data/prompt.go"},
+			{"input message drift", `{"t":"input","ts":1.000,"msg":{"event":"user","message":{"content":[{"type":"text","text":"hello"}],"future":true}}}`, `unknown object member name "future"`, "antigravity/data/prompt.go"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -539,7 +536,7 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := filepath.Join(dir, "a.jsonl") + ": warning: missing offline price for model=\"gemini-4-private-high\" harness=antigravity at 1970-01-01T00:00:02Z in a log with incomplete cost\n" +
-			"checked 2 v3 task logs; found 0 issues\n"
+			"checked 2 v3 and v4 task logs; found 0 issues\n"
 		if got := out.String(); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -557,7 +554,7 @@ func TestRun(t *testing.T) {
 		if err := run([]string{path}, &out); err != nil {
 			t.Fatal(err)
 		}
-		if got := out.String(); got != "checked 1 v3 task logs; found 0 issues\n" {
+		if got := out.String(); got != "checked 1 v3 and v4 task logs; found 0 issues\n" {
 			t.Errorf("output = %q", got)
 		}
 	})
@@ -608,7 +605,7 @@ func TestRun(t *testing.T) {
 			t.Fatalf("run error = %v", err)
 		}
 		got := out.String()
-		for _, want := range []string{"harness=pi", "dto=*pi.AgentStartEvent", `json: unknown field "newField"`, "providers/pi/dto.go"} {
+		for _, want := range []string{"harness=pi", "dto=*pi.AgentStartEvent", `unknown object member name "newField"`, "providers/pi/dto.go"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("output missing %q:\n%s", want, got)
 			}
@@ -639,7 +636,7 @@ func TestCheckCodex(t *testing.T) {
 		}{
 			{"valid", `{"method":"warning","params":{"threadId":"thread","message":"Warning text"}}`, ""},
 			{"global", `{"method":"warning","params":{"threadId":null,"message":"Warning text"}}`, ""},
-			{"error", `{"method":"warning","params":{"message":"Warning text","future":true}}`, `unknown field "future"`},
+			{"error", `{"method":"warning","params":{"message":"Warning text","future":true}}`, `unknown object member name "future"`},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -749,7 +746,7 @@ func TestCheckPi(t *testing.T) {
 			t.Fatal(err)
 		}
 		invalid := []byte(`{"type":"message_start","message":{"role":"assistant","content":[{"type":"text","text":"hello","unexpected":true}]}}`)
-		if _, err := checkPi(invalid); err == nil || !strings.Contains(err.Error(), `json: unknown field "unexpected"`) {
+		if _, err := checkPi(invalid); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("checkPi error = %v, want strict content-block error", err)
 		}
 	})
@@ -760,7 +757,7 @@ func TestCheckPi(t *testing.T) {
 			t.Fatal(err)
 		}
 		invalid := []byte(`{"type":"entry_appended","entry":{"type":"context_edit","targetId":"target","replacement":{"content":[{"type":"text","unexpected":true}]}}}`)
-		if _, err := checkPi(invalid); err == nil || !strings.Contains(err.Error(), `json: unknown field "unexpected"`) {
+		if _, err := checkPi(invalid); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("checkPi error = %v, want strict replacement content error", err)
 		}
 	})
@@ -805,7 +802,7 @@ func TestCheckOpenCode(t *testing.T) {
 		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":3,"method":"future/request","params":{}}`), true, methods); err == nil || !strings.Contains(err.Error(), "unrecognized OpenCode request method") {
 			t.Fatalf("unknown request error = %v", err)
 		}
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, methods); err == nil || !strings.Contains(err.Error(), `unknown field "unexpected"`) {
+		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("malformed request error = %v", err)
 		}
 	})
@@ -832,7 +829,7 @@ func TestCheckOpenCode(t *testing.T) {
 			t.Fatal(err)
 		}
 		invalidResponse := []byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn","unexpected":true}}`)
-		if _, err := checkOpenCode(invalidResponse, false, methods); err == nil || !strings.Contains(err.Error(), `unknown field "unexpected"`) {
+		if _, err := checkOpenCode(invalidResponse, false, methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("checkOpenCode error = %v, want strict PromptResult error", err)
 		}
 	})
@@ -857,7 +854,7 @@ func TestCheckOpenCode(t *testing.T) {
 		if err := run([]string{path}, &out); err == nil {
 			t.Fatal("run succeeded, want schema validation error")
 		}
-		for _, want := range []string{"harness=opencode", "dto=*acp.AgentMessageChunkUpdate", `json: unknown field "newField"`, "acp/dto.go"} {
+		for _, want := range []string{"harness=opencode", "dto=*acp.AgentMessageChunkUpdate", `unknown object member name "newField"`, "acp/dto.go"} {
 			if !strings.Contains(out.String(), want) {
 				t.Errorf("output missing %q:\n%s", want, out.String())
 			}
@@ -973,7 +970,7 @@ func TestCheckFile(t *testing.T) {
 		}{
 			{"Pi input image drift", "pi", []string{
 				`{"t":"input","ts":1.000,"msg":{"type":"prompt","message":"hello","images":[{"type":"image","mimeType":"image/png","data":"aW1hZ2U=","future":true}]}}`,
-			}, `unknown field "future"`},
+			}, `unknown object member name "future"`},
 			{"OpenCode prompt response as input", "opencode", []string{
 				`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}}`,
 				`{"t":"input","ts":2.000,"msg":{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}}`,
@@ -1176,7 +1173,7 @@ func TestCheckDSH(t *testing.T) {
 	t.Run("unknown resume field", func(t *testing.T) {
 		t.Parallel()
 		finding := checkMessage("dsh.jsonl", 2, "dsh", []byte(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"persisted","cwd":"/workspace","unexpected":true}}`), true, newOpenCodeRequests())
-		if finding == nil || !strings.Contains(finding.String(), `unknown field "unexpected"`) || !strings.Contains(finding.String(), "acp/dto.go") {
+		if finding == nil || !strings.Contains(finding.String(), `unknown object member name "unexpected"`) || !strings.Contains(finding.String(), "acp/dto.go") {
 			t.Fatalf("finding = %v, want strict ACP field diagnostic", finding)
 		}
 	})

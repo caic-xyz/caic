@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/netip"
@@ -92,7 +92,7 @@ func (s *deviceSession) SessionID() string { return s.session.ID }
 func (s *deviceSession) WriteResponse(w http.ResponseWriter) error {
 	s.handlers.writeSessionCookie(w, s.token, s.session.ExpiresAt)
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(struct{}{})
+	return json.MarshalWrite(w, struct{}{})
 }
 func (s *deviceSession) Revoke(_ context.Context) error {
 	return s.handlers.store.RevokeSession(s.session.UserID, s.session.ID)

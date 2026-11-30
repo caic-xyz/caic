@@ -7,6 +7,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { TaskListEvent, UsageResp } from "../../sdk/caic/ts/v1/types.gen";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { toWire, wireJSON } from "../../frontend/tests/wire";
 
 test("page zoom keeps quotas, task cards, and the account menu within the viewport", async ({
   api,
@@ -71,7 +72,7 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
   };
   const events = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
-    response.write(`data: ${JSON.stringify(snapshot)}\n\n`);
+    response.write(`data: ${wireJSON(snapshot)}\n\n`);
   });
   try {
     // Chrome loads test extensions through DevTools rather than startup flags.
@@ -119,11 +120,11 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         })),
       ],
     };
-    await page.route("**/api/caic/v1/usage", (route) => route.fulfill({ json: usage }));
+    await page.route("**/api/caic/v1/usage", (route) => route.fulfill({ json: toWire(usage) }));
     await page.route("**/api/caic/v1/usage/events", (route) =>
       route.fulfill({
         contentType: "text/event-stream",
-        body: `data: ${JSON.stringify(usage)}\n\n`,
+        body: `data: ${wireJSON(usage)}\n\n`,
       }),
     );
     await page.goto("/");

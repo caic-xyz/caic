@@ -39,6 +39,7 @@ func LimitLogExcerpt(s string, limit int) string {
 		}
 		s = s[:head] + notice + s[start:]
 	}
+	// Forge log excerpts from arbitrary repositories may hold invalid UTF-8.
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	if len(s) > limit {
 		s = s[:limit]

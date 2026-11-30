@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
@@ -212,7 +212,7 @@ func TestSkillReadTracker(t *testing.T) {
 	t.Run("detached tool confirms a skill after the prompt returns", func(t *testing.T) {
 		t.Parallel()
 		var tracker agent.SkillReadTracker
-		src := taskslogv3.MessageSource{ThreadID: "session"}
+		src := taskslogv4.MessageSource{ThreadID: "session"}
 		read := &agent.SkillReadMessage{Source: src, Skill: "review", Inferred: true, SourceToolUseID: "command"}
 		tracker.Confirm(read)
 		tracker.Confirm(&agent.ResultMessage{Source: src, PendingToolUseIDs: []string{"command"}})
@@ -223,8 +223,8 @@ func TestSkillReadTracker(t *testing.T) {
 	t.Run("child completion and parent turn boundary", func(t *testing.T) {
 		t.Parallel()
 		var tracker agent.SkillReadTracker
-		parent := taskslogv3.MessageSource{ThreadID: "root", TurnID: "turn"}
-		child := taskslogv3.MessageSource{ThreadID: "child", DelegationToolUseID: "delegate"}
+		parent := taskslogv4.MessageSource{ThreadID: "root", TurnID: "turn"}
+		child := taskslogv4.MessageSource{ThreadID: "child", DelegationToolUseID: "delegate"}
 		read := &agent.SkillReadMessage{Source: child, Skill: "review", Inferred: true, SourceToolUseID: "same"}
 		tracker.Confirm(read)
 		tracker.Confirm(&agent.ResultMessage{Source: parent})

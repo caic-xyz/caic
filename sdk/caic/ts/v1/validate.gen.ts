@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, ISOTimestamp, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -56,6 +56,11 @@ function validateRecord<T>(v: ValidatorInput, path: string, valValidator: ValueV
     Object.defineProperty(result, k, { value: valValidator((v as ObjectValue)[k]), enumerable: true, writable: true, configurable: true });
   }
   return result;
+}
+
+/** Reads Go apitime.Time seconds since the Unix epoch, rounded to the millisecond. */
+function asTime(v: ValidatorInput, path: string): Date {
+  return new Date(Math.round(asNumber(v, path) * 1000));
 }
 
 export function validateInputImage(raw: ValidatorInput): InputImage {
@@ -196,9 +201,9 @@ export function validateForgeCheck(raw: ValidatorInput): ForgeCheck {
     jobID: asNumber(obj["jobID"], "ForgeCheck.jobID"),
     status: (asString(obj["status"], "ForgeCheck.status") as CheckStatus),
     conclusion: (asString(obj["conclusion"], "ForgeCheck.conclusion") as CheckConclusion),
-    ...(Object.prototype.hasOwnProperty.call(obj, "queuedAt") ? { queuedAt: asString(obj["queuedAt"], "ForgeCheck.queuedAt") as ISOTimestamp } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asString(obj["startedAt"], "ForgeCheck.startedAt") as ISOTimestamp } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "completedAt") ? { completedAt: asString(obj["completedAt"], "ForgeCheck.completedAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "queuedAt") ? { queuedAt: asTime(obj["queuedAt"], "ForgeCheck.queuedAt") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asTime(obj["startedAt"], "ForgeCheck.startedAt") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "completedAt") ? { completedAt: asTime(obj["completedAt"], "ForgeCheck.completedAt") } : {}),
   };
 }
 
@@ -269,7 +274,7 @@ export function validateTaskRateLimit(raw: ValidatorInput): TaskRateLimit {
     blocked: asBoolean(obj["blocked"], "TaskRateLimit.blocked"),
     ...(Object.prototype.hasOwnProperty.call(obj, "quotaGroup") ? { quotaGroup: (asString(obj["quotaGroup"], "TaskRateLimit.quotaGroup") as QuotaProvider) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "window") ? { window: asString(obj["window"], "TaskRateLimit.window") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asString(obj["resetsAt"], "TaskRateLimit.resetsAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asTime(obj["resetsAt"], "TaskRateLimit.resetsAt") } : {}),
   };
 }
 
@@ -294,7 +299,7 @@ export function validateTaskBackgroundItem(raw: ValidatorInput): TaskBackgroundI
     label: asString(obj["label"], "TaskBackgroundItem.label"),
     ...(Object.prototype.hasOwnProperty.call(obj, "agentKind") ? { agentKind: asString(obj["agentKind"], "TaskBackgroundItem.agentKind") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "agentScope") ? { agentScope: (asString(obj["agentScope"], "TaskBackgroundItem.agentScope") as EventNativeSubagentScope) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asString(obj["startedAt"], "TaskBackgroundItem.startedAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asTime(obj["startedAt"], "TaskBackgroundItem.startedAt") } : {}),
   };
 }
 
@@ -329,7 +334,7 @@ export function validateTask(raw: ValidatorInput): Task {
     title: asString(obj["title"], "Task.title"),
     ...(Object.prototype.hasOwnProperty.call(obj, "repos") ? { repos: validateArray(obj["repos"], "Task.repos", (v) => validateTaskRepo(v)) } : {}),
     state: (asString(obj["state"], "Task.state") as TaskState),
-    stateUpdatedAt: asString(obj["stateUpdatedAt"], "Task.stateUpdatedAt") as ISOTimestamp,
+    stateUpdatedAt: asTime(obj["stateUpdatedAt"], "Task.stateUpdatedAt"),
     ...(Object.prototype.hasOwnProperty.call(obj, "diffStat") ? { diffStat: validateArray(obj["diffStat"], "Task.diffStat", (v) => validateDiffFileStat(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "repoStates") ? { repoStates: validateArray(obj["repoStates"], "Task.repoStates", (v) => validateGitRepositoryState(v)) } : {}),
     costUSD: asNumber(obj["costUSD"], "Task.costUSD"),
@@ -344,7 +349,7 @@ export function validateTask(raw: ValidatorInput): Task {
     activeInputTokens: asNumber(obj["activeInputTokens"], "Task.activeInputTokens"),
     activeCacheReadTokens: asNumber(obj["activeCacheReadTokens"], "Task.activeCacheReadTokens"),
     ...(Object.prototype.hasOwnProperty.call(obj, "cacheTTLSeconds") ? { cacheTTLSeconds: asNumber(obj["cacheTTLSeconds"], "Task.cacheTTLSeconds") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "cacheExpiresAt") ? { cacheExpiresAt: asString(obj["cacheExpiresAt"], "Task.cacheExpiresAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "cacheExpiresAt") ? { cacheExpiresAt: asTime(obj["cacheExpiresAt"], "Task.cacheExpiresAt") } : {}),
     stoppedDiskUsedBytes: asNumber(obj["stoppedDiskUsedBytes"], "Task.stoppedDiskUsedBytes"),
     ...(Object.prototype.hasOwnProperty.call(obj, "contextUsed") ? { contextUsed: asNumber(obj["contextUsed"], "Task.contextUsed") } : {}),
     contextWindowLimit: asNumber(obj["contextWindowLimit"], "Task.contextWindowLimit"),
@@ -371,8 +376,8 @@ export function validateTask(raw: ValidatorInput): Task {
     ...(Object.prototype.hasOwnProperty.call(obj, "reportedEffort") ? { reportedEffort: asString(obj["reportedEffort"], "Task.reportedEffort") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "agentVersion") ? { agentVersion: asString(obj["agentVersion"], "Task.agentVersion") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "sessionID") ? { sessionID: asString(obj["sessionID"], "Task.sessionID") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asString(obj["startedAt"], "Task.startedAt") as ISOTimestamp } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "turnStartedAt") ? { turnStartedAt: asString(obj["turnStartedAt"], "Task.turnStartedAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asTime(obj["startedAt"], "Task.startedAt") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "turnStartedAt") ? { turnStartedAt: asTime(obj["turnStartedAt"], "Task.turnStartedAt") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "inPlanMode") ? { inPlanMode: asBoolean(obj["inPlanMode"], "Task.inPlanMode") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "currentPlan") ? { currentPlan: validateTaskPlan(obj["currentPlan"]) } : {}),
     runtime: validateRuntimeInstance(obj["runtime"]),
@@ -408,7 +413,7 @@ export function validateRepo(raw: ValidatorInput): Repo {
     ...(Object.prototype.hasOwnProperty.call(obj, "forge") ? { forge: (asString(obj["forge"], "Repo.forge") as Forge) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "ci") ? { ci: (asString(obj["ci"], "Repo.ci") as CIStatus) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "ciChecks") ? { ciChecks: validateArray(obj["ciChecks"], "Repo.ciChecks", (v) => validateForgeCheck(v)) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "checksDate") ? { checksDate: asString(obj["checksDate"], "Repo.checksDate") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "checksDate") ? { checksDate: asTime(obj["checksDate"], "Repo.checksDate") } : {}),
   };
 }
 
@@ -432,7 +437,7 @@ export function validateWarning(raw: ValidatorInput): Warning {
     id: asString(obj["id"], "Warning.id"),
     category: (asString(obj["category"], "Warning.category") as WarningCategory),
     message: asString(obj["message"], "Warning.message"),
-    details: (obj["details"] === null ? null : validateArray(obj["details"], "Warning.details", (v) => validateWarningDetail(v))),
+    details: validateArray(obj["details"], "Warning.details", (v) => validateWarningDetail(v)),
   };
 }
 
@@ -455,7 +460,7 @@ export function validateServerHealth(raw: ValidatorInput): ServerHealth {
   if (!Object.prototype.hasOwnProperty.call(obj, "cpuHigh")) throw new TypeError("missing required field: ServerHealth.cpuHigh");
   if (!Object.prototype.hasOwnProperty.call(obj, "memHigh")) throw new TypeError("missing required field: ServerHealth.memHigh");
   return {
-    ...(Object.prototype.hasOwnProperty.call(obj, "time") ? { time: asString(obj["time"], "ServerHealth.time") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "time") ? { time: asTime(obj["time"], "ServerHealth.time") } : {}),
     cpuPerc: asNumber(obj["cpuPerc"], "ServerHealth.cpuPerc"),
     cpuCount: asNumber(obj["cpuCount"], "ServerHealth.cpuCount"),
     memUsed: asNumber(obj["memUsed"], "ServerHealth.memUsed"),
@@ -495,7 +500,7 @@ export function validateQuotaRateLimit(raw: ValidatorInput): QuotaRateLimit {
     label: asString(obj["label"], "QuotaRateLimit.label"),
     window: asString(obj["window"], "QuotaRateLimit.window"),
     utilization: asNumber(obj["utilization"], "QuotaRateLimit.utilization"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asString(obj["resetsAt"], "QuotaRateLimit.resetsAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asTime(obj["resetsAt"], "QuotaRateLimit.resetsAt") } : {}),
   };
 }
 
@@ -543,7 +548,7 @@ export function validateProviderQuota(raw: ValidatorInput): ProviderQuota {
     ...(Object.prototype.hasOwnProperty.call(obj, "unassessedWindows") ? { unassessedWindows: validateArray(obj["unassessedWindows"], "ProviderQuota.unassessedWindows", (v) => validateUnassessedQuotaWindow(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "balance") ? { balance: validateQuotaBalance(obj["balance"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "pricingPhase") ? { pricingPhase: asString(obj["pricingPhase"], "ProviderQuota.pricingPhase") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "pricingTransitionAt") ? { pricingTransitionAt: asString(obj["pricingTransitionAt"], "ProviderQuota.pricingTransitionAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "pricingTransitionAt") ? { pricingTransitionAt: asTime(obj["pricingTransitionAt"], "ProviderQuota.pricingTransitionAt") } : {}),
   };
 }
 
@@ -567,7 +572,7 @@ export function validateLocalUsage(raw: ValidatorInput): LocalUsage {
   const obj = asObject(raw, "LocalUsage");
   if (!Object.prototype.hasOwnProperty.call(obj, "windows")) throw new TypeError("missing required field: LocalUsage.windows");
   return {
-    windows: (obj["windows"] === null ? null : validateArray(obj["windows"], "LocalUsage.windows", (v) => validateLocalWindow(v))),
+    windows: validateArray(obj["windows"], "LocalUsage.windows", (v) => validateLocalWindow(v)),
   };
 }
 
@@ -584,7 +589,7 @@ export function validateStreamHeartbeat(raw: ValidatorInput): StreamHeartbeat {
   const obj = asObject(raw, "StreamHeartbeat");
   if (!Object.prototype.hasOwnProperty.call(obj, "time")) throw new TypeError("missing required field: StreamHeartbeat.time");
   return {
-    time: asString(obj["time"], "StreamHeartbeat.time") as ISOTimestamp,
+    time: asTime(obj["time"], "StreamHeartbeat.time"),
   };
 }
 
@@ -711,7 +716,7 @@ export function validateAskQuestion(raw: ValidatorInput): AskQuestion {
   return {
     question: asString(obj["question"], "AskQuestion.question"),
     ...(Object.prototype.hasOwnProperty.call(obj, "header") ? { header: asString(obj["header"], "AskQuestion.header") } : {}),
-    options: (obj["options"] === null ? null : validateArray(obj["options"], "AskQuestion.options", (v) => validateAskOption(v))),
+    options: validateArray(obj["options"], "AskQuestion.options", (v) => validateAskOption(v)),
     ...(Object.prototype.hasOwnProperty.call(obj, "multiSelect") ? { multiSelect: asBoolean(obj["multiSelect"], "AskQuestion.multiSelect") } : {}),
   };
 }
@@ -722,7 +727,7 @@ export function validateEventAsk(raw: ValidatorInput): EventAsk {
   if (!Object.prototype.hasOwnProperty.call(obj, "questions")) throw new TypeError("missing required field: EventAsk.questions");
   return {
     toolUseID: asString(obj["toolUseID"], "EventAsk.toolUseID"),
-    questions: (obj["questions"] === null ? null : validateArray(obj["questions"], "EventAsk.questions", (v) => validateAskQuestion(v))),
+    questions: validateArray(obj["questions"], "EventAsk.questions", (v) => validateAskQuestion(v)),
   };
 }
 
@@ -808,7 +813,7 @@ export function validateEventTodo(raw: ValidatorInput): EventTodo {
   if (!Object.prototype.hasOwnProperty.call(obj, "todos")) throw new TypeError("missing required field: EventTodo.todos");
   return {
     toolUseID: asString(obj["toolUseID"], "EventTodo.toolUseID"),
-    todos: (obj["todos"] === null ? null : validateArray(obj["todos"], "EventTodo.todos", (v) => validateTodoItem(v))),
+    todos: validateArray(obj["todos"], "EventTodo.todos", (v) => validateTodoItem(v)),
   };
 }
 
@@ -973,11 +978,11 @@ export function validateEventRateLimit(raw: ValidatorInput): EventRateLimit {
   if (!Object.prototype.hasOwnProperty.call(obj, "utilization")) throw new TypeError("missing required field: EventRateLimit.utilization");
   return {
     status: (asString(obj["status"], "EventRateLimit.status") as EventRateLimitStatus),
-    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asString(obj["resetsAt"], "EventRateLimit.resetsAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asTime(obj["resetsAt"], "EventRateLimit.resetsAt") } : {}),
     rateLimitType: asString(obj["rateLimitType"], "EventRateLimit.rateLimitType"),
     utilization: asNumber(obj["utilization"], "EventRateLimit.utilization"),
     ...(Object.prototype.hasOwnProperty.call(obj, "isUsingOverage") ? { isUsingOverage: asBoolean(obj["isUsingOverage"], "EventRateLimit.isUsingOverage") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "overageResetsAt") ? { overageResetsAt: asString(obj["overageResetsAt"], "EventRateLimit.overageResetsAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "overageResetsAt") ? { overageResetsAt: asTime(obj["overageResetsAt"], "EventRateLimit.overageResetsAt") } : {}),
   };
 }
 
@@ -1011,7 +1016,7 @@ export function validateEventCommitSnapshot(raw: ValidatorInput): EventCommitSna
   const obj = asObject(raw, "EventCommitSnapshot");
   if (!Object.prototype.hasOwnProperty.call(obj, "repositoryCommits")) throw new TypeError("missing required field: EventCommitSnapshot.repositoryCommits");
   return {
-    repositoryCommits: (obj["repositoryCommits"] === null ? null : validateArray(obj["repositoryCommits"], "EventCommitSnapshot.repositoryCommits", (v) => validateEventRepositoryCommit(v))),
+    repositoryCommits: validateArray(obj["repositoryCommits"], "EventCommitSnapshot.repositoryCommits", (v) => validateEventRepositoryCommit(v)),
     ...(Object.prototype.hasOwnProperty.call(obj, "baseline") ? { baseline: asBoolean(obj["baseline"], "EventCommitSnapshot.baseline") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "changeStat") ? { changeStat: validateEventChangeStat(obj["changeStat"]) } : {}),
   };
@@ -1223,7 +1228,7 @@ export function validateHistorySection(raw: ValidatorInput): HistorySection {
     textCount: asNumber(obj["textCount"], "HistorySection.textCount"),
     toolCount: asNumber(obj["toolCount"], "HistorySection.toolCount"),
     durationMs: asNumber(obj["durationMs"], "HistorySection.durationMs"),
-    skills: (obj["skills"] === null ? null : validateArray(obj["skills"], "HistorySection.skills", (v) => validateEventSkillLoad(v))),
+    skills: validateArray(obj["skills"], "HistorySection.skills", (v) => validateEventSkillLoad(v)),
   };
 }
 
@@ -1255,8 +1260,8 @@ export function validateHistoryTurn(raw: ValidatorInput): HistoryTurn {
     index: asNumber(obj["index"], "HistoryTurn.index"),
     number: asNumber(obj["number"], "HistoryTurn.number"),
     sectionID: asString(obj["sectionID"], "HistoryTurn.sectionID"),
-    startedAt: asString(obj["startedAt"], "HistoryTurn.startedAt") as ISOTimestamp,
-    at: asString(obj["at"], "HistoryTurn.at") as ISOTimestamp,
+    startedAt: asTime(obj["startedAt"], "HistoryTurn.startedAt"),
+    at: asTime(obj["at"], "HistoryTurn.at"),
     model: asString(obj["model"], "HistoryTurn.model"),
     ...(Object.prototype.hasOwnProperty.call(obj, "effort") ? { effort: asString(obj["effort"], "HistoryTurn.effort") } : {}),
     usage: validateEventUsage(obj["usage"]),
@@ -1279,9 +1284,9 @@ export function validateHistoryRunningTurn(raw: ValidatorInput): HistoryRunningT
   return {
     number: asNumber(obj["number"], "HistoryRunningTurn.number"),
     sectionID: asString(obj["sectionID"], "HistoryRunningTurn.sectionID"),
-    startedAt: asString(obj["startedAt"], "HistoryRunningTurn.startedAt") as ISOTimestamp,
+    startedAt: asTime(obj["startedAt"], "HistoryRunningTurn.startedAt"),
     ...(Object.prototype.hasOwnProperty.call(obj, "askMs") ? { askMs: asNumber(obj["askMs"], "HistoryRunningTurn.askMs") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "askingSince") ? { askingSince: asString(obj["askingSince"], "HistoryRunningTurn.askingSince") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "askingSince") ? { askingSince: asTime(obj["askingSince"], "HistoryRunningTurn.askingSince") } : {}),
   };
 }
 
@@ -1318,9 +1323,9 @@ export function validateHistoryActivity(raw: ValidatorInput): HistoryActivity {
     ...(Object.prototype.hasOwnProperty.call(obj, "kind") ? { kind: asString(obj["kind"], "HistoryActivity.kind") } : {}),
     status: asString(obj["status"], "HistoryActivity.status"),
     ...(Object.prototype.hasOwnProperty.call(obj, "background") ? { background: asBoolean(obj["background"], "HistoryActivity.background") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asString(obj["startedAt"], "HistoryActivity.startedAt") as ISOTimestamp } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asString(obj["endedAt"], "HistoryActivity.endedAt") as ISOTimestamp } : {}),
-    anchorAt: asString(obj["anchorAt"], "HistoryActivity.anchorAt") as ISOTimestamp,
+    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asTime(obj["startedAt"], "HistoryActivity.startedAt") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asTime(obj["endedAt"], "HistoryActivity.endedAt") } : {}),
+    anchorAt: asTime(obj["anchorAt"], "HistoryActivity.anchorAt"),
     first: validateHistoryPosition(obj["first"]),
     bodyThrough: asNumber(obj["bodyThrough"], "HistoryActivity.bodyThrough"),
     ownershipThrough: asNumber(obj["ownershipThrough"], "HistoryActivity.ownershipThrough"),
@@ -1337,8 +1342,8 @@ export function validateHistoryBackgroundCommand(raw: ValidatorInput): HistoryBa
     ...(Object.prototype.hasOwnProperty.call(obj, "toolUseID") ? { toolUseID: asString(obj["toolUseID"], "HistoryBackgroundCommand.toolUseID") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "label") ? { label: asString(obj["label"], "HistoryBackgroundCommand.label") } : {}),
     status: asString(obj["status"], "HistoryBackgroundCommand.status"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asString(obj["startedAt"], "HistoryBackgroundCommand.startedAt") as ISOTimestamp } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asString(obj["endedAt"], "HistoryBackgroundCommand.endedAt") as ISOTimestamp } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "startedAt") ? { startedAt: asTime(obj["startedAt"], "HistoryBackgroundCommand.startedAt") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asTime(obj["endedAt"], "HistoryBackgroundCommand.endedAt") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "exitCode") ? { exitCode: asNumber(obj["exitCode"], "HistoryBackgroundCommand.exitCode") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "outputRef") ? { outputRef: asString(obj["outputRef"], "HistoryBackgroundCommand.outputRef") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "watch") ? { watch: asBoolean(obj["watch"], "HistoryBackgroundCommand.watch") } : {}),
@@ -1357,14 +1362,14 @@ export function validateHistoryMetadata(raw: ValidatorInput): HistoryMetadata {
   if (!Object.prototype.hasOwnProperty.call(obj, "backgroundCommands")) throw new TypeError("missing required field: HistoryMetadata.backgroundCommands");
   return {
     routingRevision: asNumber(obj["routingRevision"], "HistoryMetadata.routingRevision"),
-    routing: (obj["routing"] === null ? null : validateArray(obj["routing"], "HistoryMetadata.routing", (v) => validateHistoryRoute(v))),
+    routing: validateArray(obj["routing"], "HistoryMetadata.routing", (v) => validateHistoryRoute(v)),
     hasInitialPrompt: asBoolean(obj["hasInitialPrompt"], "HistoryMetadata.hasInitialPrompt"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "setupEndedAt") ? { setupEndedAt: asString(obj["setupEndedAt"], "HistoryMetadata.setupEndedAt") as ISOTimestamp } : {}),
-    turns: (obj["turns"] === null ? null : validateArray(obj["turns"], "HistoryMetadata.turns", (v) => validateHistoryTurn(v))),
+    ...(Object.prototype.hasOwnProperty.call(obj, "setupEndedAt") ? { setupEndedAt: asTime(obj["setupEndedAt"], "HistoryMetadata.setupEndedAt") } : {}),
+    turns: validateArray(obj["turns"], "HistoryMetadata.turns", (v) => validateHistoryTurn(v)),
     ...(Object.prototype.hasOwnProperty.call(obj, "runningTurn") ? { runningTurn: validateHistoryRunningTurn(obj["runningTurn"]) } : {}),
-    tools: (obj["tools"] === null ? null : validateArray(obj["tools"], "HistoryMetadata.tools", (v) => validateHistoryToolTiming(v))),
-    activities: (obj["activities"] === null ? null : validateArray(obj["activities"], "HistoryMetadata.activities", (v) => validateHistoryActivity(v))),
-    backgroundCommands: (obj["backgroundCommands"] === null ? null : validateArray(obj["backgroundCommands"], "HistoryMetadata.backgroundCommands", (v) => validateHistoryBackgroundCommand(v))),
+    tools: validateArray(obj["tools"], "HistoryMetadata.tools", (v) => validateHistoryToolTiming(v)),
+    activities: validateArray(obj["activities"], "HistoryMetadata.activities", (v) => validateHistoryActivity(v)),
+    backgroundCommands: validateArray(obj["backgroundCommands"], "HistoryMetadata.backgroundCommands", (v) => validateHistoryBackgroundCommand(v)),
     ...(Object.prototype.hasOwnProperty.call(obj, "initialInit") ? { initialInit: validateHistoryEvent(obj["initialInit"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "initialInput") ? { initialInput: validateHistoryPosition(obj["initialInput"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "setup") ? { setup: validateHistorySlice(obj["setup"]) } : {}),
@@ -1379,7 +1384,7 @@ export function validateHistoryManifest(raw: ValidatorInput): HistoryManifest {
   if (!Object.prototype.hasOwnProperty.call(obj, "metadata")) throw new TypeError("missing required field: HistoryManifest.metadata");
   return {
     bootstrap: validateHistoryBootstrap(obj["bootstrap"]),
-    sections: (obj["sections"] === null ? null : validateArray(obj["sections"], "HistoryManifest.sections", (v) => validateHistorySection(v))),
+    sections: validateArray(obj["sections"], "HistoryManifest.sections", (v) => validateHistorySection(v)),
     metadata: validateHistoryMetadata(obj["metadata"]),
   };
 }
@@ -1398,8 +1403,8 @@ export function validateCPUThrottlePeriod(raw: ValidatorInput): CPUThrottlePerio
   const obj = asObject(raw, "CPUThrottlePeriod");
   if (!Object.prototype.hasOwnProperty.call(obj, "startedAt")) throw new TypeError("missing required field: CPUThrottlePeriod.startedAt");
   return {
-    startedAt: asString(obj["startedAt"], "CPUThrottlePeriod.startedAt") as ISOTimestamp,
-    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asString(obj["endedAt"], "CPUThrottlePeriod.endedAt") as ISOTimestamp } : {}),
+    startedAt: asTime(obj["startedAt"], "CPUThrottlePeriod.startedAt"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asTime(obj["endedAt"], "CPUThrottlePeriod.endedAt") } : {}),
   };
 }
 
@@ -1408,7 +1413,7 @@ export function validateHistoryStats(raw: ValidatorInput): HistoryStats {
   if (!Object.prototype.hasOwnProperty.call(obj, "samples")) throw new TypeError("missing required field: HistoryStats.samples");
   if (!Object.prototype.hasOwnProperty.call(obj, "retained")) throw new TypeError("missing required field: HistoryStats.retained");
   return {
-    samples: (obj["samples"] === null ? null : validateArray(obj["samples"], "HistoryStats.samples", (v) => validateEventStats(v))),
+    samples: validateArray(obj["samples"], "HistoryStats.samples", (v) => validateEventStats(v)),
     retained: asNumber(obj["retained"], "HistoryStats.retained"),
     ...(Object.prototype.hasOwnProperty.call(obj, "cpuThrottlePeriods") ? { cpuThrottlePeriods: validateArray(obj["cpuThrottlePeriods"], "HistoryStats.cpuThrottlePeriods", (v) => validateCPUThrottlePeriod(v)) } : {}),
   };

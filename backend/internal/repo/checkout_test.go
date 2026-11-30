@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/md/git"
 
@@ -838,14 +838,14 @@ func TestCheckout(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantDS := v3.DiffStat{
+			wantDS := v4.DiffStat{
 				{Path: "main.go", LinesAdded: 5, LinesDeleted: 1},
 				{Path: "logo.png", Binary: true, OldSize: 10, NewSize: 20},
 			}
 			if !slices.Equal(ds, wantDS) {
 				t.Errorf("DiffStat = %+v, want %+v", ds, wantDS)
 			}
-			wantStates := []v3.RepoState{{
+			wantStates := []v4.RepoState{{
 				RepoIndex:        0,
 				Branch:           "caic-3",
 				Ahead:            2,
@@ -871,7 +871,7 @@ func TestCheckout(t *testing.T) {
 					{Path: "vendor/cad tools/deps", Status: runtime.RepositoryStatus{DiffStat: []runtime.GitFileStat{{Path: "build.py", LinesAdded: 2}}}},
 				},
 			})
-			want := []v3.SubmoduleDiffStat{
+			want := []v4.SubmoduleDiffStat{
 				{Path: "removed", Unavailable: true},
 				{Path: "vendor/cad tools", Files: 2, Added: 10, Deleted: 3},
 			}
@@ -926,7 +926,7 @@ func TestCheckout(t *testing.T) {
 			}
 			// The successful repository must still reach the card instead of the
 			// whole update being dropped.
-			if len(ds) != 2 || slices.ContainsFunc(ds, func(f v3.DiffFileStat) bool { return f.Path == "genai/main.go" }) {
+			if len(ds) != 2 || slices.ContainsFunc(ds, func(f v4.DiffFileStat) bool { return f.Path == "genai/main.go" }) {
 				t.Errorf("DiffStat = %+v, want only the first repository", ds)
 			}
 			if len(states) != 1 || states[0].RepoIndex != 0 {
@@ -1146,7 +1146,7 @@ func TestParseDiffNumstat(t *testing.T) {
 		if len(ds) != 2 {
 			t.Fatalf("files = %d, want 2", len(ds))
 		}
-		want := []v3.DiffFileStat{
+		want := []v4.DiffFileStat{
 			{Path: "src/main.go", LinesAdded: 10, LinesDeleted: 3},
 			{Path: "src/util.go", LinesAdded: 5, LinesDeleted: 0},
 		}

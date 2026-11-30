@@ -3,7 +3,7 @@
 package tailscale
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +42,7 @@ func stubAPIKey(t *testing.T, secret string, handler http.HandlerFunc) (*apiKey,
 func writeKey(w http.ResponseWriter, key *tailscaledata.Key) {
 	key.ID = "kID"
 	key.KeyType = "api"
-	if err := json.NewEncoder(w).Encode(key); err != nil {
+	if err := json.MarshalWrite(w, key); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
 }

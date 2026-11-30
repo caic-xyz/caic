@@ -3,7 +3,7 @@
 package history
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"reflect"
@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
@@ -175,7 +176,7 @@ func testSourcePricingInputs(t *testing.T) {
 	})
 	t.Run("child requests retain root attribution and lifecycle", func(t *testing.T) {
 		t.Parallel()
-		child := taskslogv3.MessageSource{ThreadID: "child", RootThreadID: "root"}
+		child := taskslogv4.MessageSource{ThreadID: "child", RootThreadID: "root"}
 		source, _ := costFixture(t, harness.Codex,
 			[]agent.Message{&agent.InitMessage{ReportedModel: "root-model"}},
 			[]agent.Message{&agent.InitMessage{Source: child, ReportedModel: "child-model"}},
@@ -412,7 +413,7 @@ func testSourceCachePricing(t *testing.T) {
 			if got := m.Usage.CacheWriteBuckets(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("journal cache durations=%+v, want %+v", got, want)
 			}
-			if !fact.At.Equal(time.Unix(2, 125000000)) {
+			if fact.At != apitime.UnixMilli(2125) {
 				t.Fatalf("producer time=%v", fact.At)
 			}
 		}

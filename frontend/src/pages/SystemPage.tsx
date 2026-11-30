@@ -18,7 +18,7 @@ export default function SystemPage() {
   const [data, setData] = createSignal<SystemStatsResp | null>(null);
   const [loadError, setLoadError] = createSignal("");
   const error = () => loadError() || data()?.error || "";
-  const sampleTime = createMemo(() => state.serverHealth()?.time);
+  const sampleTime = createMemo(() => state.serverHealth()?.time?.getTime());
   const samplingError = createMemo(() => {
     const health = state.serverHealth();
     // The health feed uses a warm-up status that the history response omits.
@@ -33,10 +33,10 @@ export default function SystemPage() {
     const snapshot = data();
     if (!snapshot || loadError()) return true;
     if (state.serverHealth() === null) return false;
-    const latest = snapshot.samples?.at(-1)?.time;
+    const latest = snapshot.samples.at(-1)?.time.getTime();
     const observed = sampleTime();
     // HTTP can already have a sample that has yet to reach the health stream.
-    if (observed && latest && Date.parse(observed) < Date.parse(latest)) return false;
+    if (observed !== undefined && latest !== undefined && observed < latest) return false;
     return observed !== latest || samplingError() !== (snapshot.error ?? "");
   };
   const refresh = async () => {
@@ -71,11 +71,11 @@ export default function SystemPage() {
     const samples = data()?.samples ?? [];
     const last = samples.at(-1);
     // The collector only appends immutable samples and evicts the oldest.
-    if (samples.length === previous.length && (!last || new Date(last.time).getTime() === previous.at(-1)?.ts)) {
+    if (samples.length === previous.length && (!last || last.time.getTime() === previous.at(-1)?.ts)) {
       return previous;
     }
     return samples.map((s) => ({
-      ts: new Date(s.time).getTime(),
+      ts: s.time.getTime(),
       cpuPerc: (s.cpus ?? []).reduce((sum, cpu) => sum + cpu.usagePerc, 0),
       cpuCount: (s.cpus ?? []).length,
       cpuCeiling: null,

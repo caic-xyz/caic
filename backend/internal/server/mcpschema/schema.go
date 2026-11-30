@@ -1,16 +1,14 @@
-// Package mcpschema owns MCP contracts not published through the caic SDK.
-// SDK-visible task-detail DTOs remain in server/api/v1.
+// Package mcpschema holds every MCP tool and resource payload type.
+// No type here references the server/api/v1 DTO package, directly or through a field, an embedded struct, or an element; MCP tools and resources convert at their boundary.
 
 package mcpschema
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"strconv"
 	"strings"
 	"time"
-
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
 // AccountProvider identifies a supported login provider in account listings.
@@ -102,7 +100,7 @@ func (id *TaskReference) UnmarshalJSON(data []byte) error {
 
 // ServiceNotification is one alert in the bare gomode://notifications array.
 type ServiceNotification struct {
-	v1.ServiceActiveTask
+	ServiceActiveTask
 
 	ID        string    `json:"id"`
 	ItemID    string    `json:"itemId"`
@@ -112,35 +110,40 @@ type ServiceNotification struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+// ServiceNotifications is the gomode://notifications resource.
+type ServiceNotifications []ServiceNotification
+
+func (ServiceNotifications) resourcePayload() {}
+
 // TaskListArgs selects a bounded tasks_list page.
 type TaskListArgs struct {
 	Cursor string `json:"cursor,omitempty" jsonschema_description:"Opaque cursor returned by the previous page"`
-	Limit  int    `json:"limit,omitempty"  jsonschema:"minimum=1,maximum=50"                                    jsonschema_description:"Maximum tasks to return; defaults to 20, cannot exceed 50, and a response-size limit may shorten the page"`
+	Limit  int    `json:"limit,omitzero"  jsonschema:"minimum=1,maximum=50"                                    jsonschema_description:"Maximum tasks to return; defaults to 20, cannot exceed 50, and a response-size limit may shorten the page"`
 }
 
 // TaskSummary is one bounded tasks_list entry.
 type TaskSummary struct {
-	v1.ServiceActive
+	ServiceActive
 
-	HasPendingInput bool         `json:"hasPendingInput" jsonschema_description:"Whether a pending prompt record exists; task_get_detail shows its text and delivery status"`
-	TaskNumber      int          `json:"taskNumber"              jsonschema_description:"Current session task number used by other task tools"`
-	TaskID          string       `json:"taskID"                  jsonschema_description:"Stable task ID"`
-	Title           string       `json:"title"                   jsonschema_description:"Task title"`
-	State           v1.TaskState `json:"state"                   jsonschema_description:"Current task lifecycle state"`
-	Harness         v1.Harness   `json:"harness"                 jsonschema_description:"Coding-agent harness"`
-	Model           string       `json:"model,omitempty"         jsonschema_description:"Configured model, or absent for the harness default"`
-	Effort          string       `json:"effort,omitempty"        jsonschema_description:"Configured reasoning effort, or absent for the harness default"`
-	RuntimeName     string       `json:"runtimeName,omitempty"   jsonschema_description:"Runtime backend name"`
-	StatusMessage   string       `json:"statusMessage,omitempty" jsonschema_description:"Bounded result or failure context for terminal tasks"`
-	ChangedFiles    int          `json:"changedFiles"            jsonschema_description:"Number of changed files"`
-	Additions       int          `json:"additions"               jsonschema_description:"Added lines"`
-	Deletions       int          `json:"deletions"               jsonschema_description:"Deleted lines"`
-	ForgePR         int          `json:"forgePR,omitempty"       jsonschema_description:"Pull request number"`
-	CIStatus        v1.CIStatus  `json:"ciStatus,omitempty"      jsonschema_description:"Continuous integration status"`
-	DurationSeconds float64      `json:"durationSeconds"         jsonschema_description:"Task duration in seconds"`
-	CostUSD         float64      `json:"costUSD"                 jsonschema_description:"Task cost in US dollars"`
-	CostKnown       bool         `json:"costKnown"               jsonschema_description:"Whether any cost is known; costUSD may be a subtotal"`
-	CostComplete    bool         `json:"costComplete"            jsonschema_description:"Whether costUSD covers all observed billed usage"`
+	HasPendingInput bool      `json:"hasPendingInput" jsonschema_description:"Whether a pending prompt record exists; task_get_detail shows its text and delivery status"`
+	TaskNumber      int       `json:"taskNumber"              jsonschema_description:"Current session task number used by other task tools"`
+	TaskID          string    `json:"taskID"                  jsonschema_description:"Stable task ID"`
+	Title           string    `json:"title"                   jsonschema_description:"Task title"`
+	State           TaskState `json:"state"                   jsonschema_description:"Current task lifecycle state"`
+	Harness         Harness   `json:"harness"                 jsonschema_description:"Coding-agent harness"`
+	Model           string    `json:"model,omitempty"         jsonschema_description:"Configured model, or absent for the harness default"`
+	Effort          string    `json:"effort,omitempty"        jsonschema_description:"Configured reasoning effort, or absent for the harness default"`
+	RuntimeName     string    `json:"runtimeName,omitempty"   jsonschema_description:"Runtime backend name"`
+	StatusMessage   string    `json:"statusMessage,omitempty" jsonschema_description:"Bounded result or failure context for terminal tasks"`
+	ChangedFiles    int       `json:"changedFiles"            jsonschema_description:"Number of changed files"`
+	Additions       int       `json:"additions"               jsonschema_description:"Added lines"`
+	Deletions       int       `json:"deletions"               jsonschema_description:"Deleted lines"`
+	ForgePR         int       `json:"forgePR,omitzero"       jsonschema_description:"Pull request number"`
+	CIStatus        CIStatus  `json:"ciStatus,omitempty"      jsonschema_description:"Continuous integration status"`
+	DurationSeconds float64   `json:"durationSeconds"         jsonschema_description:"Task duration in seconds"`
+	CostUSD         float64   `json:"costUSD"                 jsonschema_description:"Task cost in US dollars"`
+	CostKnown       bool      `json:"costKnown"               jsonschema_description:"Whether any cost is known; costUSD may be a subtotal"`
+	CostComplete    bool      `json:"costComplete"            jsonschema_description:"Whether costUSD covers all observed billed usage"`
 }
 
 // TaskListOutput carries a tasks_list page and its continuation cursor.
@@ -152,14 +155,14 @@ type TaskListOutput struct {
 // RepoListArgs selects a bounded repos_list page.
 type RepoListArgs struct {
 	Cursor string `json:"cursor,omitempty" jsonschema_description:"Opaque cursor returned by the previous page"`
-	Limit  int    `json:"limit,omitempty"  jsonschema:"minimum=1,maximum=200"                                   jsonschema_description:"Maximum repositories to return; defaults to 200, cannot exceed 200, and a response-size limit may shorten the page"`
+	Limit  int    `json:"limit,omitzero"  jsonschema:"minimum=1,maximum=200"                                   jsonschema_description:"Maximum repositories to return; defaults to 200, cannot exceed 200, and a response-size limit may shorten the page"`
 }
 
 // RepoListOutput carries repositories, continuation, and presentation truncation.
 type RepoListOutput struct {
 	Repositories    []RepoSummary `json:"repositories"              jsonschema_description:"Repositories in this page"`
 	NextCursor      string        `json:"nextCursor,omitempty"      jsonschema_description:"Opaque cursor for the next page"`
-	FieldsTruncated bool          `json:"fieldsTruncated,omitempty" jsonschema_description:"Whether presentation-only repository fields were shortened to the MCP response limit"`
+	FieldsTruncated bool          `json:"fieldsTruncated,omitzero" jsonschema_description:"Whether presentation-only repository fields were shortened to the MCP response limit"`
 }
 
 // HarnessModel advertises a model and its supported reasoning efforts.
@@ -170,7 +173,7 @@ type HarnessModel struct {
 
 // HarnessInfo advertises one harness and its models.
 type HarnessInfo struct {
-	Name   v1.Harness     `json:"name"   jsonschema_description:"Harness identifier accepted by task_create"`
+	Name   Harness        `json:"name"   jsonschema_description:"Harness identifier accepted by task_create"`
 	Models []HarnessModel `json:"models" jsonschema_description:"Models this harness accepts, in harness order"`
 }
 
@@ -182,7 +185,7 @@ type HarnessListOutput struct {
 // TaskCreatedOutput identifies the task accepted by task_create.
 type TaskCreatedOutput struct {
 	Result     string `json:"result"               jsonschema_description:"Human-readable task creation result"`
-	TaskNumber int    `json:"taskNumber,omitempty" jsonschema_description:"Current session task number"`
+	TaskNumber int    `json:"taskNumber,omitzero" jsonschema_description:"Current session task number"`
 	TaskID     string `json:"taskID"               jsonschema_description:"Stable task ID"`
 }
 
@@ -194,11 +197,11 @@ type TaskCreateArgs struct {
 	Model       string   `json:"model,omitempty"       jsonschema_description:"Model to use (optional)"`
 	Effort      string   `json:"effort,omitempty"      jsonschema_description:"Thinking effort to use (optional)"`
 	RuntimeName string   `json:"runtimeName,omitempty" jsonschema_description:"Runtime backend name to use, such as docker or podman (optional)"`
-	Display     bool     `json:"display,omitempty"     jsonschema_description:"Enable virtual display (VNC) for this task"`
-	Tailscale   bool     `json:"tailscale,omitempty"   jsonschema_description:"Enable Tailscale networking for this task"`
-	USB         bool     `json:"usb,omitempty"         jsonschema_description:"Enable USB passthrough for this task"`
-	Sudo        bool     `json:"sudo,omitempty"        jsonschema_description:"Enable root access via sudo with a random password"`
-	GitHubToken bool     `json:"gitHubToken,omitempty" jsonschema_description:"Enable GitHub token injection for this task"`
+	Display     bool     `json:"display,omitzero"     jsonschema_description:"Enable virtual display (VNC) for this task"`
+	Tailscale   bool     `json:"tailscale,omitzero"   jsonschema_description:"Enable Tailscale networking for this task"`
+	USB         bool     `json:"usb,omitzero"         jsonschema_description:"Enable USB passthrough for this task"`
+	Sudo        bool     `json:"sudo,omitzero"        jsonschema_description:"Enable root access via sudo with a random password"`
+	GitHubToken bool     `json:"gitHubToken,omitzero" jsonschema_description:"Enable GitHub token injection for this task"`
 }
 
 // InputDeliveryMode selects how task_send_message delivers a prompt.
@@ -227,7 +230,7 @@ type TaskAnswerQuestionArgs struct {
 // TaskPushBranchArgs selects a task branch synchronization destination.
 type TaskPushBranchArgs struct {
 	TaskNumber TaskReference `json:"task_number"      jsonschema:"oneof_type=integer;string"                      jsonschema_description:"Task number (for example 1 or \"#1\") or stable task ID"`
-	Force      bool          `json:"force,omitempty"  jsonschema_description:"Push despite safety issues; task branch only, rejected for main"`
+	Force      bool          `json:"force,omitzero"  jsonschema_description:"Push despite safety issues; task branch only, rejected for main"`
 	Target     string        `json:"target,omitempty" jsonschema:"enum=branch,enum=default,enum=main,enum=master" jsonschema_description:"Where to push: branch (default) or main"`
 }
 
@@ -269,17 +272,19 @@ type TaskNumberArgs struct {
 // TaskGetDetailArgs selects a task and optional diffstat details.
 type TaskGetDetailArgs struct {
 	Task            TaskReference `json:"task" jsonschema:"oneof_type=integer;string" jsonschema_description:"Task number from tasks_list (for example 1 or #1) or stable task ID; use your stable task ID to inspect your own workspace"`
-	IncludeDiffstat bool          `json:"include_diffstat,omitempty" jsonschema_description:"Include committed and uncommitted file diffstats, branch, upstream, and ahead/behind counts"`
+	IncludeDiffstat bool          `json:"include_diffstat,omitzero" jsonschema_description:"Include committed and uncommitted file diffstats, branch, upstream, and ahead/behind counts"`
 }
 
 // RepoSummary is the compact repository view shared by tools and resources.
 type RepoSummary struct {
-	Path       string        `json:"path"                jsonschema_description:"Repository path used by task_create"`
-	BaseBranch v1.BranchInfo `json:"baseBranch"          jsonschema_description:"Configured base branch"`
-	Forge      v1.Forge      `json:"forge,omitempty"     jsonschema_description:"Repository forge provider"`
-	RemoteURL  string        `json:"remoteURL,omitempty" jsonschema_description:"HTTPS remote URL"`
-	CI         v1.CIStatus   `json:"ci,omitempty"        jsonschema_description:"Aggregate continuous integration status"`
+	Path       string     `json:"path"                jsonschema_description:"Repository path used by task_create"`
+	BaseBranch BranchInfo `json:"baseBranch"          jsonschema_description:"Configured base branch"`
+	Forge      Forge      `json:"forge,omitempty"     jsonschema_description:"Repository forge provider"`
+	RemoteURL  string     `json:"remoteURL,omitempty" jsonschema_description:"HTTPS remote URL"`
+	CI         CIStatus   `json:"ci,omitempty"        jsonschema_description:"Aggregate continuous integration status"`
 }
+
+func (RepoSummary) resourcePayload() {}
 
 // TaskCursor binds the last emitted task ID to a task-ordering revision.
 type TaskCursor struct {
@@ -315,13 +320,13 @@ func (c *TaskGlassesCursor) Handle() string {
 // References identify positions in the original task snapshot, independently
 // of the priority order in which items are delivered.
 type ServiceItem struct {
-	CIStatus       v1.CIStatus `json:"ciStatus,omitempty"`
-	ForgePR        int         `json:"forgePR,omitempty"`
-	ID             string      `json:"id"`
-	Reference      string      `json:"reference,omitempty"`
-	Title          string      `json:"title"`
-	State          string      `json:"state,omitempty"`
-	NeedsAttention bool        `json:"needsAttention"`
+	CIStatus       CIStatus `json:"ciStatus,omitempty"`
+	ForgePR        int      `json:"forgePR,omitzero"`
+	ID             string   `json:"id"`
+	Reference      string   `json:"reference,omitempty"`
+	Title          string   `json:"title"`
+	State          string   `json:"state,omitempty"`
+	NeedsAttention bool     `json:"needsAttention"`
 }
 
 // ServiceItemsOutput carries a bounded baseline and guidance
@@ -329,5 +334,7 @@ type ServiceItem struct {
 type ServiceItemsOutput struct {
 	Items         []ServiceItem `json:"items"`
 	MoreItemsHint string        `json:"moreItemsHint"`
-	OmittedCount  int           `json:"omittedCount,omitempty"`
+	OmittedCount  int           `json:"omittedCount,omitzero"`
 }
+
+func (ServiceItemsOutput) resourcePayload() {}

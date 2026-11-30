@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func TestDecodeFrame(t *testing.T) {
@@ -30,7 +30,7 @@ func TestDecodeFrame(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					meta, ok := frame.Control.(*v3.MetaMessage)
+					meta, ok := frame.Control.(*v4.MetaMessage)
 					if !ok || meta.MessageType != "caic_meta" || meta.Version != 3 || meta.Prompt != "p" || meta.Harness != "future-provider" {
 						t.Fatalf("header = %+v", frame)
 					}
@@ -111,7 +111,7 @@ func TestDecodeFrame(t *testing.T) {
 								t.Error("invalid cursor authority accepted")
 							}
 							segmentPath := writeRawFixture(t, compressed, testHeader+"\n"+raw+"\n")
-							err = ScanFile(segmentPath, true, func(_ os.FileInfo, scanner *Scanner, _ v3.MetaMessage) error {
+							err = ScanFile(segmentPath, true, func(_ os.FileInfo, scanner *Scanner, _ v4.MetaMessage) error {
 								for scanner.Scan() {
 								}
 								return scanner.Err()
@@ -133,7 +133,7 @@ func TestDecodeFrame(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := frame.Control.(*v3.ElidedMessage); !ok || frame.Kind != KindElided {
+			if _, ok := frame.Control.(*v4.ElidedMessage); !ok || frame.Kind != KindElided {
 				t.Fatalf("frame = %+v, want an elided control", frame)
 			}
 		})
@@ -208,7 +208,7 @@ func TestDecodeFrameResultAccounting(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, ok := frame.Control.(*v3.MetaResultMessage); !ok {
+				if _, ok := frame.Control.(*v4.MetaResultMessage); !ok {
 					t.Fatalf("control = %#v", frame.Control)
 				}
 			})

@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CIStatus": {
+      "type": "string",
+      "enum": [
+        "failure",
+        "",
+        "incomplete",
+        "pending",
+        "success"
+      ],
+      "description": "CIStatus is the persisted CI discriminator."
+    },
+    "Check": {
+      "type": "object",
+      "description": "Check contains a persisted fully-qualified CI check run.",
+      "properties": {
+        "completedAt": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "conclusion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckRunConclusion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "jobID": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "labels": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "queuedAt": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runID": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "startedAt": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckRunStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "CheckRunConclusion": {
+      "type": "string",
+      "enum": [
+        "action_required",
+        "cancelled",
+        "failure",
+        "neutral",
+        "runner_unavailable",
+        "skipped",
+        "stale",
+        "success",
+        "timed_out"
+      ],
+      "description": "CheckRunConclusion is the persisted CI discriminator."
+    },
+    "CheckRunStatus": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "in_progress",
+        "queued"
+      ],
+      "description": "CheckRunStatus is the persisted CI discriminator."
+    },
+    "File": {
+      "type": "object",
+      "description": "File contains results and notification deduplication timestamps.",
+      "properties": {
+        "notified": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          }
+        },
+        "results": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Version identifies the format. A reader discards a cache whose Version\ndiffers, or that fails to decode, and rebuilds it, with no migration."
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "description": "Result contains the persisted outcome for a commit.",
+      "properties": {
+        "cachedAt": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        },
+        "checks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Check"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CIStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

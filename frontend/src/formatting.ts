@@ -105,9 +105,8 @@ export function formatBytes(bytes: number): string {
   return `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ${units[unit]}`;
 }
 
-export function formatTime(timestamp: string): string {
-  const date = new Date(timestamp);
-  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleString();
+export function formatTime(date: Date): string {
+  return date.toLocaleString();
 }
 
 // Formats an elapsed duration given in milliseconds.
@@ -159,9 +158,9 @@ export function stateColor(state: TaskState): string {
 }
 
 /** True when the prompt cache has expired. Returns false when cacheExpiresAt is unset (no data from backend). */
-export function isCacheStale(nowMs: number, cacheExpiresAt?: string): boolean {
+export function isCacheStale(nowMs: number, cacheExpiresAt?: Date): boolean {
   if (!cacheExpiresAt) return false;
-  const expiresMs = new Date(cacheExpiresAt).getTime();
+  const expiresMs = cacheExpiresAt.getTime();
   return expiresMs > 0 && nowMs > expiresMs;
 }
 

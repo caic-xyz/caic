@@ -6,7 +6,7 @@ import { createRoot, createSignal } from "solid-js";
 import { vi } from "@tests/expect";
 import { historyManifest } from "@tests/history";
 
-import type { HistoryManifest, HistoryTurnSpan, HistoryTurnTimeline, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryManifest, HistoryTurnSpan, HistoryTurnTimeline } from "@sdk/types.gen";
 import { createTurnTimelineLoad, liveRefreshIntervalMs, maxRetryDelayMs, retryDelayMs } from "./turnTimelineLoad";
 
 afterEach(() => vi.useRealTimers());
@@ -14,8 +14,8 @@ afterEach(() => vi.useRealTimers());
 function timeline(spans: HistoryTurnSpan[], ended: boolean): HistoryTurnTimeline {
   return {
     number: 2,
-    startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
-    endedAt: ended ? ("2026-01-01T00:00:30Z" as ISOTimestamp) : undefined,
+    startedAt: new Date("2026-01-01T00:00:00Z"),
+    endedAt: ended ? new Date("2026-01-01T00:00:30Z") : undefined,
     durationMs: 30_000,
     modelMs: 0,
     spans,

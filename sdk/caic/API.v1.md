@@ -17,7 +17,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v1/server/update` | Triggers a background server auto-update to the latest release. |  | `UpdateResp` |
 | GET | `/api/caic/v1/server/preferences` | Returns server and per-repository preferences. |  | `PreferencesResp` |
 | POST | `/api/caic/v1/server/preferences` | Updates server settings and preferences. | `UpdatePreferencesReq` | `PreferencesResp` |
-| GET | `/api/caic/v1/server/harnesses` | Lists available coding agent harnesses. |  | `HarnessInfo[] \| null` |
+| GET | `/api/caic/v1/server/harnesses` | Lists available coding agent harnesses. |  | `HarnessInfo[]` |
 | POST | `/api/caic/v1/server/harnesses/{harness}/refresh` | Refreshes one coding agent model inventory, bypassing its cache. | `RefreshHarnessReq` | `HarnessInfo` |
 | GET | `/api/caic/v1/server/tailscale-key` | Describes the active Tailscale API access token without revealing it. Requires administrator authority. |  | `TailscaleKeyResp` |
 | POST | `/api/caic/v1/server/tailscale-key` | Verifies a Tailscale API access token with Tailscale and saves it in place of the configured one. Requires administrator authority. | `SetTailscaleKeyReq` | `TailscaleKeyResp` |
@@ -29,7 +29,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/server/cache-sizes` | Returns the latest size snapshot for well-known caches. |  | `CacheSizesResp` |
 | GET | `/api/caic/v1/server/system-stats` | Returns recent whole-machine utilization samples. |  | `SystemStatsResp` |
 | GET | `/api/caic/v1/server/metrics` | Returns aggregated operation latency statistics. |  | `MetricsResp` |
-| GET | `/api/caic/v1/server/repos` | Lists all discovered repositories. |  | `Repo[] \| null` |
+| GET | `/api/caic/v1/server/repos` | Lists all discovered repositories. |  | `Repo[]` |
 | POST | `/api/caic/v1/server/repos` | Clones a repository into the server's root directory. | `CloneRepoReq` | `Repo` |
 | GET | `/api/caic/v1/server/repos/branches` | Lists branches for a repository. |  | `RepoBranchesResp` |
 
@@ -61,7 +61,7 @@ Type notation: `JSONValue` means any valid JSON value.
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | `/api/caic/v1/tasks` | Returns all tasks. |  | `Task[] \| null` |
+| GET | `/api/caic/v1/tasks` | Returns all tasks. |  | `Task[]` |
 | GET | `/api/caic/v1/tasks/{id}` | Returns a single task by id (404 if it does not exist). |  | `Task` |
 | GET | `/api/caic/v1/tasks/{id}/info` | Returns recorded and observed runtime metadata for a task. |  | `TaskInfo` |
 | POST | `/api/caic/v1/tasks` | Creates and starts a new coding agent task. Images use multipart/form-data; see InputImage. | `CreateTaskReq` | `Task` |
@@ -85,10 +85,10 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/tasks/events` | Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v1/tasks/events/voice` | Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v1/tasks/{id}/history/manifest` | Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. |  | `HistoryManifest` |
-| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}` | Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. |  | `HistoryEvent[] \| null` |
-| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. |  | `HistoryEvent[] \| null` |
-| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[] \| null` |
-| GET | `/api/caic/v1/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[] \| null` |
+| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}` | Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. |  | `HistoryEvent[]` |
+| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. |  | `HistoryEvent[]` |
+| GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[]` |
+| GET | `/api/caic/v1/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[]` |
 | GET | `/api/caic/v1/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
 | GET | `/api/caic/v1/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
 
@@ -578,7 +578,7 @@ ImageConstraints describes image-picker byte budgets and supported MIME types.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `allowedMediaTypes` | `string[] \| null` |  | yes |
+| `allowedMediaTypes` | `string[]` |  | yes |
 | `maxImageBytes` | `int` |  | yes |
 | `maxPromptImageBytes` | `int` |  | yes |
 
@@ -611,7 +611,7 @@ Config reports server capabilities to the frontend.
 | `version` | `string` |  |  |
 | `displayName` | `string` |  | yes |
 | `tailscaleAvailable` | `boolean` |  | yes |
-| `tailscaleAvailableUntil` | `ISOTimestamp` | TailscaleAvailableUntil is when new tasks stop being able to enable Tailscale, ahead of the API access token expiry. Zero when Tailscale is unavailable or the token never expires. |  |
+| `tailscaleAvailableUntil` | `time (seconds)` | TailscaleAvailableUntil is when new tasks stop being able to enable Tailscale, ahead of the API access token expiry. Zero when Tailscale is unavailable or the token never expires. |  |
 | `usbAvailable` | `boolean` |  | yes |
 | `displayAvailable` | `boolean` |  | yes |
 | `sudoAvailable` | `boolean` |  | yes |
@@ -671,8 +671,8 @@ SessionResp describes an active host login without exposing its credential.
 |-------|------|-------------|----------|
 | `id` | `string` |  | yes |
 | `current` | `boolean` |  | yes |
-| `createdAt` | `ISOTimestamp` |  | yes |
-| `expiresAt` | `ISOTimestamp` |  | yes |
+| `createdAt` | `time (seconds)` |  | yes |
+| `expiresAt` | `time (seconds)` |  | yes |
 | `source` | `string` |  | yes |
 | `ip` | `string` |  | yes |
 | `userAgent` | `string` |  | yes |
@@ -683,7 +683,7 @@ SessionsResp lists the signed-in user's sessions.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `sessions` | `SessionResp[] \| null` |  | yes |
+| `sessions` | `SessionResp[]` |  | yes |
 
 ### RepoPrefsResp
 
@@ -800,7 +800,7 @@ UserSettings holds user-configurable behavioral settings.
 | `baseImage` | `string` | BaseImage overrides the default runtime base image. Empty means use the default. |  |
 | `harnesses` | `HarnessSettings` | Harnesses holds the settings for each configured agent harness. |  |
 | `runtimeSettings` | `Record<string, RuntimeSettings>` | RuntimeSettings stores CPU architecture and limits by runtime name. |  |
-| `purgeDelay` | `int64` | PurgeDelay is the recovery window in nanoseconds before a stopped task is permanently deleted. | yes |
+| `purgeDelay` | `duration (seconds)` | PurgeDelay is the recovery window in nanoseconds before a stopped task is permanently deleted. | yes |
 | `runtimeName` | `string` | RuntimeName is the preferred runtime backend for new tasks. |  |
 | `wellKnownCaches` | `Record<string, boolean>` | WellKnownCaches maps cache name to enabled state. Absent or false means disabled, true means enabled. Caches are opt-in. |  |
 | `cacheMappings` | `CacheMappingResp[]` | CacheMappings are custom host-to-runtime directory mappings. |  |
@@ -812,10 +812,10 @@ PreferencesResp is the response for GET /api/caic/v1/server/preferences.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repositories` | `RepoPrefsResp[] \| null` |  | yes |
+| `repositories` | `RepoPrefsResp[]` |  | yes |
 | `harness` | `string` |  |  |
 | `models` | `Record<string, string>` |  |  |
-| `efforts` | `Record<string, Record<string, string> \| null>` |  |  |
+| `efforts` | `Record<string, Record<string, string>>` |  |  |
 | `settings` | `UserSettings` |  | yes |
 
 ### UpdatePreferencesReq
@@ -835,12 +835,12 @@ OAuthGrantResp describes one user-authorized remote MCP client grant.
 | `id` | `string` |  | yes |
 | `clientID` | `string` |  | yes |
 | `clientName` | `string` |  | yes |
-| `scopes` | `string[] \| null` |  | yes |
+| `scopes` | `string[]` |  | yes |
 | `resource` | `string` |  | yes |
-| `createdAt` | `ISOTimestamp` |  | yes |
-| `lastUsedAt` | `ISOTimestamp` |  |  |
-| `expiresAt` | `ISOTimestamp` |  | yes |
-| `revokedAt` | `ISOTimestamp` |  |  |
+| `createdAt` | `time (seconds)` |  | yes |
+| `lastUsedAt` | `time (seconds)` |  |  |
+| `expiresAt` | `time (seconds)` |  | yes |
+| `revokedAt` | `time (seconds)` |  |  |
 | `status` | `OAuthGrantStatus` |  | yes |
 
 ### OAuthGrantsResp
@@ -849,7 +849,7 @@ OAuthGrantsResp is the response for GET /api/caic/v1/oauth/grants.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `grants` | `OAuthGrantResp[] \| null` |  | yes |
+| `grants` | `OAuthGrantResp[]` |  | yes |
 
 ### RevokeOAuthGrantReq
 
@@ -865,7 +865,7 @@ Model describes the configuration choices supported by a harness model.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `id` | `string` |  | yes |
-| `effortOptions` | `string[] \| null` |  | yes |
+| `effortOptions` | `string[]` |  | yes |
 
 ### HarnessInfo
 
@@ -874,7 +874,7 @@ HarnessInfo is the JSON representation of an available harness.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `name` | `Harness` |  | yes |
-| `models` | `Model[] \| null` |  | yes |
+| `models` | `Model[]` |  | yes |
 | `supportsImages` | `boolean` |  | yes |
 | `supportsCompact` | `boolean` |  | yes |
 | `supportsModelRefresh` | `boolean` |  | yes |
@@ -897,11 +897,11 @@ revealing it.
 |-------|------|-------------|----------|
 | `source` | `TailscaleKeySource` |  | yes |
 | `keyID` | `string` | KeyID is the token's ID in the Tailscale admin console; empty when Source is none or the token is malformed. |  |
-| `expiresAt` | `ISOTimestamp` | ExpiresAt is zero when the token never expires or its expiry is unknown. |  |
-| `availableUntil` | `ISOTimestamp` | AvailableUntil is when new tasks stop being able to enable Tailscale, ahead of ExpiresAt. Zero when Error is set or the token never expires. |  |
+| `expiresAt` | `time (seconds)` | ExpiresAt is zero when the token never expires or its expiry is unknown. |  |
+| `availableUntil` | `time (seconds)` | AvailableUntil is when new tasks stop being able to enable Tailscale, ahead of ExpiresAt. Zero when Error is set or the token never expires. |  |
 | `error` | `string` | Error is why new tasks cannot enable Tailscale now; empty when they can. |  |
 | `configKeyID` | `string` | ConfigKeyID identifies the configured token that removing a saved token falls back to; empty when none is configured. |  |
-| `tags` | `string[] \| null` | Tags are the tags of new tasks' Tailscale nodes; "tag:caic" unless an administrator saved others. | yes |
+| `tags` | `string[]` | Tags are the tags of new tasks' Tailscale nodes; "tag:caic" unless an administrator saved others. | yes |
 
 ### SetTailscaleKeyReq
 
@@ -917,7 +917,7 @@ SetTailscaleTagsReq is the request for POST /api/caic/v1/server/tailscale-tags.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `tags` | `string[] \| null` | Tags replace the node tags of new tasks; none restores "tag:caic". Each is "tag:" followed by a letter, then letters, digits, or dashes. | yes |
+| `tags` | `string[]` | Tags replace the node tags of new tasks; none restores "tag:caic". Each is "tag:" followed by a letter, then letters, digits, or dashes. | yes |
 
 ### ImageRefreshReq
 
@@ -944,7 +944,7 @@ WellKnownCache describes a single well-known cache.
 |-------|------|-------------|----------|
 | `name` | `string` |  | yes |
 | `description` | `string` |  | yes |
-| `mounts` | `string[] \| null` | List of runtime mount paths | yes |
+| `mounts` | `string[]` | List of runtime mount paths | yes |
 
 ### WellKnownCachesResp
 
@@ -952,8 +952,8 @@ WellKnownCachesResp is the response for GET /api/caic/v1/server/caches.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `harnessMounts` | `string[] \| null` | e.g. "~/.claude", "~/.codex" | yes |
-| `wellKnown` | `WellKnownCache[] \| null` |  | yes |
+| `harnessMounts` | `string[]` | e.g. "~/.claude", "~/.codex" | yes |
+| `wellKnown` | `WellKnownCache[]` |  | yes |
 
 ### CacheSize
 
@@ -963,7 +963,7 @@ CacheSize describes the most recent size snapshot for a well-known cache.
 |-------|------|-------------|----------|
 | `name` | `string` |  | yes |
 | `sizeBytes` | `int64` |  | yes |
-| `calculatedAt` | `ISOTimestamp` |  |  |
+| `calculatedAt` | `time (seconds)` |  |  |
 | `error` | `string` |  |  |
 
 ### CacheSizesResp
@@ -972,7 +972,7 @@ CacheSizesResp is the response for GET /api/caic/v1/server/cache-sizes.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `wellKnown` | `CacheSize[] \| null` |  | yes |
+| `wellKnown` | `CacheSize[]` |  | yes |
 
 ### CPUUsage
 
@@ -992,8 +992,8 @@ Disk measures the filesystem containing the server working directory.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `time` | `ISOTimestamp` |  | yes |
-| `cpus` | `CPUUsage[] \| null` |  | yes |
+| `time` | `time (seconds)` |  | yes |
+| `cpus` | `CPUUsage[]` |  | yes |
 | `memUsed` | `uint64` |  | yes |
 | `memTotal` | `uint64` |  | yes |
 | `memPerc` | `float64` |  | yes |
@@ -1010,7 +1010,7 @@ Error describes the most recent sampling failure; retained samples remain availa
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `samples` | `SystemSample[] \| null` |  | yes |
+| `samples` | `SystemSample[]` |  | yes |
 | `error` | `string` |  |  |
 
 ### MetricResource
@@ -1051,9 +1051,9 @@ MetricsResp is the historical and live aggregate for GET
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `since` | `ISOTimestamp` | Since is the earliest retained observation in the aggregate. |  |
+| `since` | `time (seconds)` | Since is the earliest retained observation in the aggregate. |  |
 | `resource` | `MetricResource` | Resource identifies the process that produced the observations. | yes |
-| `series` | `MetricSeries[] \| null` | Series holds per-operation aggregates, slowest p95 first. | yes |
+| `series` | `MetricSeries[]` | Series holds per-operation aggregates, slowest p95 first. | yes |
 
 ### BranchInfo
 
@@ -1078,9 +1078,9 @@ ForgeCheck describes a CI check run with its status, conclusion, and timing.
 | `jobID` | `int64` | Check run / job ID. | yes |
 | `status` | `CheckStatus` | queued, in_progress, completed. | yes |
 | `conclusion` | `CheckConclusion` | Empty when not completed. | yes |
-| `queuedAt` | `ISOTimestamp` | When the check was created/queued. |  |
-| `startedAt` | `ISOTimestamp` | When execution began. |  |
-| `completedAt` | `ISOTimestamp` | When execution finished. |  |
+| `queuedAt` | `time (seconds)` | When the check was created/queued. |  |
+| `startedAt` | `time (seconds)` | When execution began. |  |
+| `completedAt` | `time (seconds)` | When execution finished. |  |
 
 ### Repo
 
@@ -1095,7 +1095,7 @@ Repo is the JSON representation of a discovered repo.
 | `forge` | `Forge` | "github", "gitlab", or empty if unknown. |  |
 | `ci` | `CIStatus` |  |  |
 | `ciChecks` | `ForgeCheck[]` |  |  |
-| `checksDate` | `ISOTimestamp` |  |  |
+| `checksDate` | `time (seconds)` |  |  |
 
 ### CloneRepoReq
 
@@ -1113,7 +1113,7 @@ RepoBranchesResp is the response for GET /api/caic/v1/server/repos/branches.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `branches` | `BranchInfo[] \| null` |  | yes |
+| `branches` | `BranchInfo[]` |  | yes |
 
 ### BotFixCIReq
 
@@ -1291,7 +1291,7 @@ TaskRateLimit is the current quota block resolved by the backend for one task.
 | `blocked` | `boolean` |  | yes |
 | `quotaGroup` | `QuotaProvider` |  |  |
 | `window` | `string` |  |  |
-| `resetsAt` | `ISOTimestamp` |  |  |
+| `resetsAt` | `time (seconds)` |  |  |
 
 ### TaskBackground
 
@@ -1315,7 +1315,7 @@ TaskBackgroundItem describes one running command, agent, or watch.
 | `label` | `string` | Preview of the harness label, or the item ID when unnamed. | yes |
 | `agentKind` | `string` |  |  |
 | `agentScope` | `EventNativeSubagentScope` |  |  |
-| `startedAt` | `ISOTimestamp` | Start of the agent's current run, when known. |  |
+| `startedAt` | `time (seconds)` | Start of the agent's current run, when known. |  |
 
 ### Task
 
@@ -1329,7 +1329,7 @@ Task is the JSON representation sent to the frontend.
 | `title` | `string` |  | yes |
 | `repos` | `TaskRepo[]` |  |  |
 | `state` | `TaskState` |  | yes |
-| `stateUpdatedAt` | `ISOTimestamp` | When the task state last changed. | yes |
+| `stateUpdatedAt` | `time (seconds)` | When the task state last changed. | yes |
 | `diffStat` | `DiffStat` |  |  |
 | `repoStates` | `GitRepositoryState[]` | Pushed compact per-repo Git state from the latest diff probe. |  |
 | `costUSD` | `float64` |  | yes |
@@ -1344,7 +1344,7 @@ Task is the JSON representation sent to the frontend.
 | `activeInputTokens` | `int` | Last turn's non-cached input tokens (including cache creation). | yes |
 | `activeCacheReadTokens` | `int` | Last turn's cache-read input tokens. | yes |
 | `cacheTTLSeconds` | `int` | Effective cache TTL from last API call (seconds); 0 = unknown. |  |
-| `cacheExpiresAt` | `ISOTimestamp` | When the prompt cache expires. |  |
+| `cacheExpiresAt` | `time (seconds)` | When the prompt cache expires. |  |
 | `stoppedDiskUsedBytes` | `int64` | Final writable-layer size retained by a stopped task, or -1 when unavailable. | yes |
 | `contextUsed` | `int` | Native context occupancy; absent when unknown; zero is a reported empty context. |  |
 | `contextWindowLimit` | `int` | Model context window limit (tokens). | yes |
@@ -1371,8 +1371,8 @@ Task is the JSON representation sent to the frontend.
 | `reportedEffort` | `string` |  |  |
 | `agentVersion` | `string` |  |  |
 | `sessionID` | `string` |  |  |
-| `startedAt` | `ISOTimestamp` | When the task was created. |  |
-| `turnStartedAt` | `ISOTimestamp` | When the current turn started; zero when not running. |  |
+| `startedAt` | `time (seconds)` | When the task was created. |  |
+| `turnStartedAt` | `time (seconds)` | When the current turn started; zero when not running. |  |
 | `inPlanMode` | `boolean` |  |  |
 | `currentPlan` | `TaskPlan` |  |  |
 | `runtime` | `RuntimeInstance` |  | yes |
@@ -1451,8 +1451,8 @@ TaskInfoRecorded holds caic-recorded task launch configuration and metadata.
 | `forkedFromTaskID` | `string` |  |  |
 | `parentTaskID` | `string` |  |  |
 | `caicMCP` | `boolean` |  |  |
-| `startedAt` | `ISOTimestamp` |  |  |
-| `stateUpdatedAt` | `ISOTimestamp` |  |  |
+| `startedAt` | `time (seconds)` |  |  |
+| `stateUpdatedAt` | `time (seconds)` |  |  |
 | `harness` | `Harness` |  | yes |
 | `requestedModel` | `string` |  |  |
 | `requestedEffort` | `string` |  |  |
@@ -1639,7 +1639,7 @@ GitCommit describes one commit unique to either side of a repository's compariso
 | `decorations` | `string` |  |  |
 | `authoredDate` | `string` |  | yes |
 | `behind` | `boolean` | Present on the comparison branch and missing from HEAD. |  |
-| `stat` | `DiffStat \| null` |  | yes |
+| `stat` | `DiffStat` |  | yes |
 
 ### GitFileStatus
 
@@ -1670,8 +1670,8 @@ GitRepositoryStatus describes the checked-out state of one task repository.
 | `upstream` | `string` |  |  |
 | `ahead` | `int` |  | yes |
 | `behind` | `int` |  | yes |
-| `commits` | `GitCommit[] \| null` |  | yes |
-| `uncommitted` | `GitFileStatus[] \| null` |  | yes |
+| `commits` | `GitCommit[]` |  | yes |
+| `uncommitted` | `GitFileStatus[]` |  | yes |
 
 ### DiffResp
 
@@ -1680,7 +1680,7 @@ DiffResp is the response for GET /api/caic/v1/tasks/{id}/diff.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `diff` | `string` |  | yes |
-| `repositories` | `GitRepositoryStatus[] \| null` |  | yes |
+| `repositories` | `GitRepositoryStatus[]` |  | yes |
 
 ### DiffIndexFileStat
 
@@ -1705,7 +1705,7 @@ DiffIndexCommit describes one commit and its changed-file metadata.
 | `decorations` | `string` |  |  |
 | `authoredDate` | `string` |  | yes |
 | `behind` | `boolean` | Present on the comparison branch and missing from HEAD. |  |
-| `stat` | `DiffIndexFileStat[] \| null` |  | yes |
+| `stat` | `DiffIndexFileStat[]` |  | yes |
 
 ### DiffIndexFileStatus
 
@@ -1735,8 +1735,8 @@ DiffIndexRepository describes one repository in a diff index.
 | `upstream` | `string` |  |  |
 | `ahead` | `int` |  | yes |
 | `behind` | `int` |  | yes |
-| `commits` | `DiffIndexCommit[] \| null` |  | yes |
-| `uncommitted` | `DiffIndexFileStatus[] \| null` |  | yes |
+| `commits` | `DiffIndexCommit[]` |  | yes |
+| `uncommitted` | `DiffIndexFileStatus[]` |  | yes |
 
 ### TaskDiffIndexResp
 
@@ -1744,7 +1744,7 @@ TaskDiffIndexResp is the response for GET /api/caic/v1/tasks/{id}/diff/index.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repositories` | `DiffIndexRepository[] \| null` |  | yes |
+| `repositories` | `DiffIndexRepository[]` |  | yes |
 
 ### FileDiffResp
 
@@ -1760,7 +1760,7 @@ TaskRepoStatusResp is the response for GET /api/caic/v1/tasks/{id}/repo-status.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repositories` | `GitRepositoryState[] \| null` |  | yes |
+| `repositories` | `GitRepositoryState[]` |  | yes |
 
 ### ProcessInfo
 
@@ -1780,8 +1780,8 @@ ProcessInfo describes a single process running inside the task runtime instance.
 | `cpu` | `float64` | CPU is the lifetime-average CPU percentage reported by ps (100% per core). | yes |
 | `mem` | `float64` | Mem is the percentage of physical memory used at the time of inspection. | yes |
 | `rssBytes` | `uint64` | RSSBytes is the resident set size in bytes. | yes |
-| `cpuTime` | `int64` | CPUTime is the cumulative user and system CPU time in nanoseconds. | yes |
-| `startedAt` | `ISOTimestamp` | StartedAt is when the process started. | yes |
+| `cpuTime` | `duration (seconds)` | CPUTime is the cumulative user and system CPU time in nanoseconds. | yes |
+| `startedAt` | `time (seconds)` | StartedAt is when the process started. | yes |
 | `command` | `string` | Command is the full command line reported by the runtime. | yes |
 
 ### ProcessListResp
@@ -1790,7 +1790,7 @@ ProcessListResp is the response for GET /api/caic/v1/tasks/{id}/processes.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `processes` | `ProcessInfo[] \| null` |  | yes |
+| `processes` | `ProcessInfo[]` |  | yes |
 
 ### SignalProcessReq
 
@@ -1829,7 +1829,7 @@ a new failure after recovery receives a new ID.
 | `id` | `string` |  | yes |
 | `category` | `WarningCategory` |  | yes |
 | `message` | `string` |  | yes |
-| `details` | `WarningDetail[] \| null` |  | yes |
+| `details` | `WarningDetail[]` |  | yes |
 
 ### TaskListRestorationStatus
 
@@ -1854,7 +1854,7 @@ separately; Time identifies the last successful measurement.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `time` | `ISOTimestamp` |  |  |
+| `time` | `time (seconds)` |  |  |
 | `cpuPerc` | `float64` |  | yes |
 | `cpuCount` | `int` |  | yes |
 | `memUsed` | `uint64` |  | yes |
@@ -1905,7 +1905,7 @@ QuotaRateLimit is a single rate-limit window snapshot from any provider.
 | `label` | `string` | Display label; does not identify the bucket. | yes |
 | `window` | `string` | "5h", "7d", "primary", "secondary", "rpm", "tpd", … | yes |
 | `utilization` | `float64` | 0.0–1.0 | yes |
-| `resetsAt` | `ISOTimestamp` | zero when unknown |  |
+| `resetsAt` | `time (seconds)` | zero when unknown |  |
 
 ### UnassessedQuotaWindow
 
@@ -1949,7 +1949,7 @@ ProviderQuota is the quota data for one provider.
 | `unassessedWindows` | `UnassessedQuotaWindow[]` | UnassessedWindows do not carry a utilization fraction or prove capacity. |  |
 | `balance` | `QuotaBalance` | Balance is the provider's money snapshot. Some providers, such as Anthropic, report it as "extra usage" on top of the subscription instead of a prepaid wallet balance. |  |
 | `pricingPhase` | `string` | PricingPhase reports time-dependent pricing as of the snapshot: "peak", "peak-soon", or "off-peak". Empty when the provider's pricing does not vary by time of day. |  |
-| `pricingTransitionAt` | `ISOTimestamp` | PricingTransitionAt is when PricingPhase next changes; zero for off-peak. Clients should interpolate between snapshots, which arrive at the usage cache TTL cadence. |  |
+| `pricingTransitionAt` | `time (seconds)` | PricingTransitionAt is when PricingPhase next changes; zero for off-peak. Clients should interpolate between snapshots, which arrive at the usage cache TTL cadence. |  |
 
 ### LocalWindow
 
@@ -1969,7 +1969,7 @@ LocalUsage is the aggregated cost across all tasks within recent time windows.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `windows` | `LocalWindow[] \| null` |  | yes |
+| `windows` | `LocalWindow[]` |  | yes |
 
 ### UsageResp
 
@@ -1986,7 +1986,7 @@ StreamHeartbeat proves transport liveness independently of mutable observations.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `time` | `ISOTimestamp` | UTC server observation time for this heartbeat. | yes |
+| `time` | `time (seconds)` | UTC server observation time for this heartbeat. | yes |
 
 ### UsageDashboardCacheWrite
 
@@ -2058,7 +2058,7 @@ written before the distribution existed contribute counts without buckets.
 | `name` | `string` |  | yes |
 | `count` | `int` |  | yes |
 | `durationMs` | `int64` |  | yes |
-| `buckets` | `UsageDashboardToolDuration[] \| null` |  | yes |
+| `buckets` | `UsageDashboardToolDuration[]` |  | yes |
 
 ### UsageDashboardRepo
 
@@ -2089,10 +2089,10 @@ model; skills and repos keep the day leaderboards' distinct-task counts.
 | `costUSD` | `float64` |  | yes |
 | `cost` | `UsageDashboardCost` |  | yes |
 | `contextWindow` | `int` |  | yes |
-| `tools` | `UsageDashboardCount[] \| null` |  | yes |
-| `toolTimings` | `UsageDashboardToolTiming[] \| null` |  | yes |
-| `skills` | `UsageDashboardCount[] \| null` |  | yes |
-| `repos` | `UsageDashboardRepo[] \| null` |  | yes |
+| `tools` | `UsageDashboardCount[]` |  | yes |
+| `toolTimings` | `UsageDashboardToolTiming[]` |  | yes |
+| `skills` | `UsageDashboardCount[]` |  | yes |
+| `repos` | `UsageDashboardRepo[]` |  | yes |
 
 ### UsageDashboardHarness
 
@@ -2112,11 +2112,11 @@ harness filter can still list the models used under it.
 | `subagentSpawns` | `int` |  | yes |
 | `costUSD` | `float64` |  | yes |
 | `cost` | `UsageDashboardCost` |  | yes |
-| `tools` | `UsageDashboardCount[] \| null` |  | yes |
-| `toolTimings` | `UsageDashboardToolTiming[] \| null` |  | yes |
-| `skills` | `UsageDashboardCount[] \| null` |  | yes |
-| `repos` | `UsageDashboardRepo[] \| null` |  | yes |
-| `models` | `UsageDashboardModel[] \| null` |  | yes |
+| `tools` | `UsageDashboardCount[]` |  | yes |
+| `toolTimings` | `UsageDashboardToolTiming[]` |  | yes |
+| `skills` | `UsageDashboardCount[]` |  | yes |
+| `repos` | `UsageDashboardRepo[]` |  | yes |
+| `models` | `UsageDashboardModel[]` |  | yes |
 
 ### UsageDashboardDay
 
@@ -2136,12 +2136,12 @@ cross-task rollup. Day is a UTC calendar date in YYYY-MM-DD form.
 | `subagentSpawnsBackground` | `int` |  | yes |
 | `costUSD` | `float64` |  | yes |
 | `cost` | `UsageDashboardCost` |  | yes |
-| `models` | `UsageDashboardModel[] \| null` |  | yes |
-| `harnesses` | `UsageDashboardHarness[] \| null` |  | yes |
-| `repos` | `UsageDashboardRepo[] \| null` |  | yes |
-| `skills` | `UsageDashboardCount[] \| null` |  | yes |
-| `tools` | `UsageDashboardCount[] \| null` |  | yes |
-| `toolTimings` | `UsageDashboardToolTiming[] \| null` |  | yes |
+| `models` | `UsageDashboardModel[]` |  | yes |
+| `harnesses` | `UsageDashboardHarness[]` |  | yes |
+| `repos` | `UsageDashboardRepo[]` |  | yes |
+| `skills` | `UsageDashboardCount[]` |  | yes |
+| `tools` | `UsageDashboardCount[]` |  | yes |
+| `toolTimings` | `UsageDashboardToolTiming[]` |  | yes |
 
 ### UsageDashboardResp
 
@@ -2152,7 +2152,7 @@ has been recorded yet.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `dataSince` | `string` |  |  |
-| `days` | `UsageDashboardDay[] \| null` |  | yes |
+| `days` | `UsageDashboardDay[]` |  | yes |
 
 ### WebFetchReq
 
@@ -2331,7 +2331,7 @@ AskQuestion is a single question from AskUserQuestion.
 |-------|------|-------------|----------|
 | `question` | `string` |  | yes |
 | `header` | `string` |  |  |
-| `options` | `AskOption[] \| null` |  | yes |
+| `options` | `AskOption[]` |  | yes |
 | `multiSelect` | `boolean` |  |  |
 
 ### EventAsk
@@ -2341,7 +2341,7 @@ EventAsk is emitted when the agent asks the user a question.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `toolUseID` | `string` |  | yes |
-| `questions` | `AskQuestion[] \| null` |  | yes |
+| `questions` | `AskQuestion[]` |  | yes |
 
 ### EventUsage
 
@@ -2415,7 +2415,7 @@ EventTodo is emitted when the agent writes/updates its todo list.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `toolUseID` | `string` |  | yes |
-| `todos` | `TodoItem[] \| null` |  | yes |
+| `todos` | `TodoItem[]` |  | yes |
 
 ### EventDiffStat
 
@@ -2589,11 +2589,11 @@ EventRateLimit is emitted when the agent's rate limit status changes.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `status` | `EventRateLimitStatus` |  | yes |
-| `resetsAt` | `ISOTimestamp` | When the limit resets; zero if unknown. |  |
+| `resetsAt` | `time (seconds)` | When the limit resets; zero if unknown. |  |
 | `rateLimitType` | `string` | "five_hour", "seven_day", etc. | yes |
 | `utilization` | `float64` | 0.0–1.0; -1 when unknown. | yes |
 | `isUsingOverage` | `boolean` | True when extra/overage usage is active. |  |
-| `overageResetsAt` | `ISOTimestamp` | When overage resets; zero if not using overage. |  |
+| `overageResetsAt` | `time (seconds)` | When overage resets; zero if not using overage. |  |
 
 ### EventRepositoryCommit
 
@@ -2624,7 +2624,7 @@ fetched from the runtime when a turn finishes.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `repositoryCommits` | `EventRepositoryCommit[] \| null` |  | yes |
+| `repositoryCommits` | `EventRepositoryCommit[]` |  | yes |
 | `baseline` | `boolean` |  |  |
 | `changeStat` | `EventChangeStat` |  |  |
 
@@ -2704,7 +2704,7 @@ Boundary and EndBoundary contain init/system metadata, never transcript text.
 | `textCount` | `int` |  | yes |
 | `toolCount` | `int` |  | yes |
 | `durationMs` | `int64` |  | yes |
-| `skills` | `EventSkillLoad[] \| null` |  | yes |
+| `skills` | `EventSkillLoad[]` |  | yes |
 
 ### HistoryRoute
 
@@ -2748,8 +2748,8 @@ else the input context of the last root API call. Zero means unknown.
 | `index` | `number` |  | yes |
 | `number` | `int` |  | yes |
 | `sectionID` | `string` |  | yes |
-| `startedAt` | `ISOTimestamp` |  | yes |
-| `at` | `ISOTimestamp` |  | yes |
+| `startedAt` | `time (seconds)` |  | yes |
+| `at` | `time (seconds)` |  | yes |
 | `model` | `string` |  | yes |
 | `effort` | `string` |  |  |
 | `usage` | `EventUsage` |  | yes |
@@ -2779,9 +2779,9 @@ no question is open or other work runs; AskMS excludes that wait.
 |-------|------|-------------|----------|
 | `number` | `int` |  | yes |
 | `sectionID` | `string` |  | yes |
-| `startedAt` | `ISOTimestamp` |  | yes |
+| `startedAt` | `time (seconds)` |  | yes |
 | `askMs` | `int64` |  |  |
-| `askingSince` | `ISOTimestamp` |  |  |
+| `askingSince` | `time (seconds)` |  |  |
 
 ### HistoryToolTiming
 
@@ -2817,9 +2817,9 @@ ownership revisions from new actor output.
 | `kind` | `string` | Kind names the agent definition the harness reports, such as Claude's subagent_type. It is absent when the harness reports none. |  |
 | `status` | `string` |  | yes |
 | `background` | `boolean` |  |  |
-| `startedAt` | `ISOTimestamp` |  |  |
-| `endedAt` | `ISOTimestamp` |  |  |
-| `anchorAt` | `ISOTimestamp` |  | yes |
+| `startedAt` | `time (seconds)` |  |  |
+| `endedAt` | `time (seconds)` |  |  |
+| `anchorAt` | `time (seconds)` |  | yes |
 | `first` | `HistoryPosition` |  | yes |
 | `bodyThrough` | `uint64` |  | yes |
 | `ownershipThrough` | `uint64` |  | yes |
@@ -2837,8 +2837,8 @@ ToolUseID; OutputRef names the container file holding its output.
 | `toolUseID` | `string` |  |  |
 | `label` | `string` |  |  |
 | `status` | `string` |  | yes |
-| `startedAt` | `ISOTimestamp` |  |  |
-| `endedAt` | `ISOTimestamp` |  |  |
+| `startedAt` | `time (seconds)` |  |  |
+| `endedAt` | `time (seconds)` |  |  |
 | `exitCode` | `int` |  |  |
 | `outputRef` | `string` |  |  |
 | `watch` | `boolean` | See EventBackgroundCommand.Watch. |  |
@@ -2854,14 +2854,14 @@ identifies the first root input, permitting prompt deduplication by position.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `routingRevision` | `uint64` | RoutingRevision changes when earlier delegated ownership may have changed. | yes |
-| `routing` | `HistoryRoute[] \| null` |  | yes |
+| `routing` | `HistoryRoute[]` |  | yes |
 | `hasInitialPrompt` | `boolean` |  | yes |
-| `setupEndedAt` | `ISOTimestamp` |  |  |
-| `turns` | `HistoryTurn[] \| null` |  | yes |
+| `setupEndedAt` | `time (seconds)` |  |  |
+| `turns` | `HistoryTurn[]` |  | yes |
 | `runningTurn` | `HistoryRunningTurn` |  |  |
-| `tools` | `HistoryToolTiming[] \| null` |  | yes |
-| `activities` | `HistoryActivity[] \| null` |  | yes |
-| `backgroundCommands` | `HistoryBackgroundCommand[] \| null` |  | yes |
+| `tools` | `HistoryToolTiming[]` |  | yes |
+| `activities` | `HistoryActivity[]` |  | yes |
+| `backgroundCommands` | `HistoryBackgroundCommand[]` |  | yes |
 | `initialInit` | `HistoryEvent` |  |  |
 | `initialInput` | `HistoryPosition` |  |  |
 | `setup` | `HistorySlice` |  |  |
@@ -2875,7 +2875,7 @@ Metadata is mutable at Bootstrap.Through; bodies are immutable finite slices.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `bootstrap` | `HistoryBootstrap` |  | yes |
-| `sections` | `HistorySection[] \| null` |  | yes |
+| `sections` | `HistorySection[]` |  | yes |
 | `metadata` | `HistoryMetadata` |  | yes |
 
 ### HistoryTurnEstimate
@@ -3039,16 +3039,16 @@ omits.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `number` | `int` |  | yes |
-| `startedAt` | `ISOTimestamp` |  | yes |
-| `endedAt` | `ISOTimestamp` |  |  |
+| `startedAt` | `time (seconds)` |  | yes |
+| `endedAt` | `time (seconds)` |  |  |
 | `durationMs` | `int64` |  | yes |
 | `modelMs` | `int64` |  | yes |
-| `spans` | `HistoryTurnSpan[] \| null` |  | yes |
-| `omitted` | `HistoryTurnOmission[] \| null` |  | yes |
-| `calls` | `HistoryTurnCall[] \| null` |  | yes |
+| `spans` | `HistoryTurnSpan[]` |  | yes |
+| `omitted` | `HistoryTurnOmission[]` |  | yes |
+| `calls` | `HistoryTurnCall[]` |  | yes |
 | `omittedCalls` | `HistoryTurnCallOmission` |  |  |
 | `unattributed` | `HistoryTurnTokens` |  |  |
-| `tools` | `HistoryTurnTool[] \| null` |  | yes |
+| `tools` | `HistoryTurnTool[]` |  | yes |
 
 ### HistoryCheckpoint
 
@@ -3070,8 +3070,8 @@ to host memory pressure. The end is omitted while the quota remains reduced.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `startedAt` | `ISOTimestamp` |  | yes |
-| `endedAt` | `ISOTimestamp` |  |  |
+| `startedAt` | `time (seconds)` |  | yes |
+| `endedAt` | `time (seconds)` |  |  |
 
 ### HistoryStats
 
@@ -3081,7 +3081,7 @@ These host observations are separate from immutable raw task history.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
-| `samples` | `EventStats[] \| null` |  | yes |
+| `samples` | `EventStats[]` |  | yes |
 | `retained` | `int` | Retained is the ring's capacity: the server keeps at most this many latest samples, so a full ring has dropped older ones. Clients keep as many while live samples arrive. | yes |
 | `cpuThrottlePeriods` | `CPUThrottlePeriod[]` |  |  |
 

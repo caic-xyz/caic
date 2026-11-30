@@ -5,7 +5,7 @@ package server
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"iter"
 	"log/slog"

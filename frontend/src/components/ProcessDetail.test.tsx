@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 
-import type { ISOTimestamp, ProcessInfo } from "@sdk/types.gen";
+import type { ProcessInfo } from "@sdk/types.gen";
 
 import { Route, Router } from "@solidjs/router";
 
@@ -38,7 +38,7 @@ function p(pid: number, ppid: number, command: string): ProcessInfo {
     mem: 0,
     rssBytes: 0,
     cpuTime: 0,
-    startedAt: new Date().toISOString() as ISOTimestamp,
+    startedAt: new Date(),
     command,
   };
 }
@@ -56,7 +56,7 @@ describe("ProcessDetail", () => {
   it("renders process metrics", async () => {
     const process = p(1, 0, "bash");
     process.openFDs = 17;
-    process.startedAt = new Date(Date.now() - 90_000).toISOString() as ISOTimestamp;
+    process.startedAt = new Date(Date.now() - 90_000);
     getTaskProcessesMock.mockResolvedValue({ processes: [process] });
 
     renderWithRouter(() => <ProcessDetail taskId="task-1" repo="repo" branch="main" taskPath="/task/task-1" />);
@@ -85,7 +85,7 @@ describe("ProcessDetail", () => {
     const older = p(2, 1, "/usr/bin/sleep 10");
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    older.startedAt = yesterday.toISOString() as ISOTimestamp;
+    older.startedAt = yesterday;
     getTaskProcessesMock.mockResolvedValue({ processes: [today, older] });
     renderWithRouter(() => <ProcessDetail taskId="task-1" repo="repo" branch="main" taskPath="/task/task-1" />);
 
@@ -175,9 +175,9 @@ describe("buildTree", () => {
     proc.state = "R";
     proc.cpu = 12.5;
     proc.mem = 3.2;
-    proc.cpuTime = 83_000_000_000;
+    proc.cpuTime = 83;
     proc.rssBytes = 2_097_152;
-    proc.startedAt = "2026-03-20T10:30:00Z" as ISOTimestamp;
+    proc.startedAt = new Date("2026-03-20T10:30:00Z");
     const tree = buildTree([proc]);
     const node = tree[0];
     assert.ok(node !== undefined);
@@ -187,9 +187,9 @@ describe("buildTree", () => {
     expect(node.state).toBe("R");
     expect(node.cpu).toBe(12.5);
     expect(node.mem).toBe(3.2);
-    expect(node.cpuTime).toBe(83_000_000_000);
+    expect(node.cpuTime).toBe(83);
     expect(node.rssBytes).toBe(2_097_152);
-    expect(node.startedAt).toBe("2026-03-20T10:30:00Z");
+    expect(node.startedAt).toEqual(new Date("2026-03-20T10:30:00Z"));
     expect(node.command).toBe("myprocess");
   });
 

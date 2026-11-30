@@ -15,14 +15,14 @@ type Key struct {
 	// KeyType is "api", "auth", "client", or "federated".
 	KeyType string `json:"keyType,omitempty"`
 	// ExpirySeconds is the lifetime the key was created with.
-	ExpirySeconds int64     `json:"expirySeconds,omitempty"`
+	ExpirySeconds int64     `json:"expirySeconds,omitzero"`
 	Created       time.Time `json:"created,omitzero"`
 	Updated       time.Time `json:"updated,omitzero"`
 	// Expires is zero for a key that never expires.
 	Expires time.Time `json:"expires,omitzero"`
 	// Revoked is when the key was revoked; zero when it was not.
 	Revoked      time.Time        `json:"revoked,omitzero"`
-	Capabilities *KeyCapabilities `json:"capabilities,omitempty"`
+	Capabilities *KeyCapabilities `json:"capabilities,omitzero"`
 	// Scopes are the permissions of an API access token, OAuth client, or
 	// federated identity, such as "all" or "all:read".
 	Scopes []string `json:"scopes,omitempty"`
@@ -30,7 +30,7 @@ type Key struct {
 	Tags        []string `json:"tags,omitempty"`
 	Description string   `json:"description,omitempty"`
 	// Invalid is true for a revoked or expired key.
-	Invalid bool `json:"invalid,omitempty"`
+	Invalid bool `json:"invalid,omitzero"`
 	// UserID is the creator; empty for keys that trust credentials created.
 	UserID string `json:"userId,omitempty"`
 	// Audience, Issuer, Subject, and CustomClaimRules match OIDC identity

@@ -3,15 +3,13 @@
 package preferences
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
-
-	v1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
 )
 
 func TestPreferencesPersistence(t *testing.T) {
@@ -31,7 +29,7 @@ func TestPreferencesPersistence(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					p := filepath.Join(t.TempDir(), "preferences.json")
-					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":1`+tc.settings+`}}}`), 0o600); err != nil {
+					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":2`+tc.settings+`}}}`), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					s, err := Open(p)
@@ -54,7 +52,7 @@ func TestPreferencesPersistence(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					p := filepath.Join(t.TempDir(), "preferences.json")
-					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":1`+tc.settings+`}}}`), 0o600); err != nil {
+					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":2`+tc.settings+`}}}`), 0o600); err != nil {
 						t.Fatal(err)
 					}
 					if _, err := Open(p); err == nil {
@@ -64,30 +62,98 @@ func TestPreferencesPersistence(t *testing.T) {
 			}
 		})
 	})
-	t.Run("released_rewrite", func(t *testing.T) {
+	t.Run("released_migration", func(t *testing.T) {
 		t.Parallel()
-		delay := v1.Duration(91 * time.Second)
-		cpus := 0
-		released := v1.UsersFile{Users: map[string]v1.Preferences{
-			"b": {Version: 1, Repositories: []v1.RepoPrefs{{Path: "github/a", BaseBranch: "main", Harness: "claude", Model: "m", LastUsed: 123}}, Harness: "claude", Models: map[string]string{"codex": "x", "claude": "m"}, Efforts: v1.EffortPreferences{"claude": {"m": "high", "": "low"}}, Settings: v1.Settings{AutoFixOnCIFailure: true, BaseImage: "img", Harnesses: v1.HarnessSettings{Pi: v1.PiSettings{ReserveTokens: &cpus}, Claude: v1.ClaudeSettings{AutoCompactTokenLimit: 100}}, RuntimeSettings: map[string]v1.RuntimeSettings{"podman": {}, "docker": {ContainerPlatform: "linux/arm64", MaxCPUs: 4}}, PurgeDelay: &delay, WellKnownCaches: map[string]bool{"npm": false, "go": true}, CacheMappings: []v1.CacheMapping{{HostPath: "~/c", Enabled: true}}, CustomMounts: []v1.MountMapping{{HostPath: "~/s", ContainerPath: "/s", ReadOnly: true}}, RuntimeName: "docker"}},
-			"a": {Version: 1, Settings: v1.Settings{PurgeDelay: &delay}},
-		}}
-		// v1 encoding of these values.
-		data, err := json.MarshalIndent(released, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		data = append(data, '\n')
+		// Version 1 as v0.16.0 wrote it: purgeDelay in nanoseconds.
+		const released = `{
+  "users": {
+    "a": {
+      "version": 1,
+      "settings": {
+        "autoFixOnCIFailure": false,
+        "autoFixOnPROpen": false,
+        "purgeDelay": 91000000000
+      }
+    },
+    "b": {
+      "version": 1,
+      "repositories": [
+        {
+          "path": "github/a",
+          "baseBranch": "main",
+          "harness": "claude",
+          "model": "m",
+          "lastUsed": 123
+        }
+      ],
+      "harness": "claude",
+      "models": {
+        "claude": "m",
+        "codex": "x"
+      },
+      "efforts": {
+        "claude": {
+          "": "low",
+          "m": "high"
+        }
+      },
+      "settings": {
+        "autoFixOnCIFailure": true,
+        "autoFixOnPROpen": false,
+        "baseImage": "img",
+        "harnesses": {
+          "claude": {
+            "autoCompactTokenLimit": 100
+          },
+          "pi": {
+            "reserveTokens": 0,
+            "keepRecentTokens": null
+          }
+        },
+        "runtimeSettings": {
+          "docker": {
+            "containerPlatform": "linux/arm64",
+            "maxCPUs": 4
+          },
+          "podman": {}
+        },
+        "purgeDelay": 91000000000,
+        "wellKnownCaches": {
+          "go": true,
+          "npm": false
+        },
+        "cacheMappings": [
+          {
+            "hostPath": "~/c",
+            "containerPath": "",
+            "enabled": true
+          }
+        ],
+        "customMounts": [
+          {
+            "hostPath": "~/s",
+            "containerPath": "/s",
+            "enabled": false,
+            "readOnly": true
+          }
+        ],
+        "runtimeName": "docker"
+      }
+    }
+  }
+}
+`
 		p := filepath.Join(t.TempDir(), "preferences.json")
-		if err := os.WriteFile(p, data, 0o600); err != nil {
+		if err := os.WriteFile(p, []byte(released), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		s, err := Open(p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := s.Get("b").Settings; got.PurgeDelay != 91*time.Second || got.RuntimeSettings["docker"].MaxCPUs != 4 {
-			t.Fatalf("settings = %+v", got)
+		b := s.Get("b")
+		if b.Version != currentVersion || b.Settings.PurgeDelay != 91*time.Second || b.Settings.RuntimeSettings["docker"].MaxCPUs != 4 || *b.Settings.Harnesses.Pi.ReserveTokens != 0 {
+			t.Fatalf("migrated preferences = %+v", b)
 		}
 		if err := s.Update("a", func(*Preferences) {}); err != nil {
 			t.Fatal(err)
@@ -96,13 +162,28 @@ func TestPreferencesPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(rewritten, data) {
-			t.Fatalf("rewrite changed preferences.json:\n%s\nwant:\n%s", rewritten, data)
+		var got, want any
+		if err := json.Unmarshal(rewritten, &got); err != nil {
+			t.Fatal(err)
+		}
+		v2 := strings.ReplaceAll(strings.ReplaceAll(released, `"version": 1`, `"version": 2`), "91000000000", "91.000")
+		if err := json.Unmarshal([]byte(v2), &want); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("migrated preferences.json:\n%s\nwant:\n%s", rewritten, v2)
+		}
+		again, err := Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after := again.Get("b"); !reflect.DeepEqual(after, b) {
+			t.Fatalf("preferences changed on reload: %+v", after)
 		}
 	})
 	t.Run("historical_round_trip", func(t *testing.T) {
 		t.Parallel()
-		const fixture = `{"users":{"fixture":{"version":1,"repositories":[{"path":"github/project","baseBranch":"develop","harness":"codex","model":"fixture-model","lastUsed":123}],"harness":"codex","models":{"codex":"fixture-model"},"efforts":{"codex":{"fixture-model":"high","":"low"}},"settings":{"autoFixOnCIFailure":true,"autoFixOnPROpen":false,"baseImage":"fixture-image","runtimeSettings":{"docker":{"containerPlatform":"linux/arm64","maxCPUs":4},"podman":{}},"purgeDelay":15000000000,"wellKnownCaches":{"go":true,"npm":false},"cacheMappings":[{"hostPath":"~/cache","containerPath":"","enabled":true}],"customMounts":[{"hostPath":"~/src","containerPath":"/src","enabled":false,"readOnly":true}],"runtimeName":"docker"}}}}`
+		const fixture = `{"users":{"fixture":{"version":2,"repositories":[{"path":"github/project","baseBranch":"develop","harness":"codex","model":"fixture-model","lastUsed":123}],"harness":"codex","models":{"codex":"fixture-model"},"efforts":{"codex":{"fixture-model":"high","":"low"}},"settings":{"autoFixOnCIFailure":true,"autoFixOnPROpen":false,"baseImage":"fixture-image","runtimeSettings":{"docker":{"containerPlatform":"linux/arm64","maxCPUs":4},"podman":{}},"purgeDelay":15,"wellKnownCaches":{"go":true,"npm":false},"cacheMappings":[{"hostPath":"~/cache","containerPath":"","enabled":true}],"customMounts":[{"hostPath":"~/src","containerPath":"/src","enabled":false,"readOnly":true}],"runtimeName":"docker"}}}}`
 		p := filepath.Join(t.TempDir(), "preferences.json")
 		if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 			t.Fatal(err)
@@ -149,7 +230,7 @@ func TestPreferencesPersistence(t *testing.T) {
 	})
 	t.Run("empty_collections", func(t *testing.T) {
 		t.Parallel()
-		f, err := decodeUsersFile([]byte(`{"users":{"fixture":{"version":1,"repositories":[],"models":{},"efforts":{"codex":null},"settings":{"cacheMappings":[],"customMounts":[],"runtimeSettings":{},"wellKnownCaches":{}}}}}`))
+		f, err := decodeUsersFile([]byte(`{"users":{"fixture":{"version":2,"repositories":[],"models":{},"efforts":{"codex":null},"settings":{"cacheMappings":[],"customMounts":[],"runtimeSettings":{},"wellKnownCaches":{}}}}}`))
 		if err != nil {
 			t.Fatal(err)
 		}

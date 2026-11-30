@@ -3,7 +3,7 @@
 package taskrun
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/ksid"
 
@@ -37,11 +37,11 @@ func TestBuildHandoffPrompt(t *testing.T) {
 			&agent.TextMessage{Text: "I added normalized quota state and started the recovery flow."},
 			&agent.UserInputMessage{Text: "Please preserve the existing fork behavior."},
 			&agent.ThinkingMessage{Text: "Private reasoning must not be transferred."},
-			&agent.ToolUseMessage{Name: "Shell", Input: json.RawMessage(`{"cmd":"git status"}`)},
+			&agent.ToolUseMessage{Name: "Shell", Input: jsontext.Value(`{"cmd":"git status"}`)},
 			&agent.ToolResultMessage{Error: "private tool error"},
 			&agent.TextMessage{Text: "The backend state is complete; the prompt builder remains."},
 			&agent.ResultMessage{IsError: true, Result: "The request stopped when the provider rejected the next turn."},
-			&agent.DiffStatMessage{DiffStat: v3.DiffStat{
+			&agent.DiffStatMessage{DiffStat: v4.DiffStat{
 				{Path: "backend/internal/task/task.go", LinesAdded: 34, LinesDeleted: 2},
 				{Path: "frontend/public/logo.png", Binary: true},
 			}},
@@ -65,7 +65,7 @@ func TestBuildHandoffPrompt(t *testing.T) {
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.UserInputMessage{Text: tk.InitialPrompt.Text},
 			&agent.ThinkingMessage{Text: "hidden-thought ghp_thinking_secret"},
-			&agent.ToolUseMessage{Name: "Shell", Input: json.RawMessage(`{"cmd":"echo ghp_tool_secret"}`)},
+			&agent.ToolUseMessage{Name: "Shell", Input: jsontext.Value(`{"cmd":"echo ghp_tool_secret"}`)},
 			&agent.ToolOutputDeltaMessage{Delta: "oversized-tool-output " + strings.Repeat("private-output", 1000)},
 			&agent.ToolResultMessage{Error: "Authorization: Bearer tool-secret"},
 			&agent.UserInputMessage{Text: `Credentials: {"access_token":"oauthvalue123"}; AWS_SECRET_ACCESS_KEY: AbCd1234; Authorization: Basic dXNlcjpwYXNz`},
@@ -158,7 +158,7 @@ func TestBuildHandoffPrompt(t *testing.T) {
 			&agent.UserInputMessage{Text: prompt},
 			&agent.TextMessage{Text: "most recent assistant context"},
 			&agent.ResultMessage{Result: "latest result marker"},
-			&agent.DiffStatMessage{DiffStat: v3.DiffStat{{Path: "current-change.go", LinesAdded: 2}}},
+			&agent.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "current-change.go", LinesAdded: 2}}},
 		}), nil)
 		got := BuildHandoffPrompt(tk, 0)
 		if len(got) > defaultHandoffPromptMaxBytes {

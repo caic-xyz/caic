@@ -3,7 +3,7 @@
 package agent
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"flag"
 	"os"
 	"path/filepath"
@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 var updateDiscussionGoldens = flag.Bool("update-discussion-goldens", false, "update reviewed discussion Markdown fixtures")
@@ -25,13 +26,13 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("full_conversation", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "fix the bug", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, &MetaResultMessage{State: "completed", CostUSD: 0.05, Duration: 120, NumTurns: 3}, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "fix the bug", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, &MetaResultMessage{State: "completed", CostUSD: 0.05, Duration: 120, NumTurns: 3}, nil, []Message{
 			&UserInputMessage{Text: "fix the bug"},
 			&ThinkingMessage{Text: "Let me analyze the issue carefully and find the root cause."},
 			&TextMessage{Text: "I'll look at the error logs first."},
-			&ToolUseMessage{ToolUseID: "t1", Name: "Bash", Input: json.RawMessage(`{"command":"cat /var/log/app.log"}`)},
+			&ToolUseMessage{ToolUseID: "t1", Name: "Bash", Input: jsontext.Value(`{"command":"cat /var/log/app.log"}`)},
 			&ToolResultMessage{ToolUseID: "t1"},
-			&ToolUseMessage{ToolUseID: "t2", Name: "Edit", Input: json.RawMessage(`{"path":"main.go","old_text":"buggy","new_text":"fixed"}`)},
+			&ToolUseMessage{ToolUseID: "t2", Name: "Edit", Input: jsontext.Value(`{"path":"main.go","old_text":"buggy","new_text":"fixed"}`)},
 			&ToolResultMessage{ToolUseID: "t2"},
 			&TextMessage{Text: "The bug is fixed. The issue was a nil pointer dereference."},
 		})
@@ -41,7 +42,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("metadata_only", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "hello", Harness: "claude", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, nil)
+		md := RenderDiscussion(&MetaMessage{Prompt: "hello", Harness: "claude", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, nil)
 		assertContains(t, md, "**Prompt**: hello")
 		assertContains(t, md, "**Harness**: claude")
 		assertContains(t, md, "# Task Discussion")
@@ -50,7 +51,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("with_PR_info", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "add feature", Harness: "claude", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, &MetaPRMessage{ForgeOwner: "octo", ForgeRepo: "app", ForgePR: 42}, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "add feature", Harness: "claude", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, &MetaPRMessage{ForgeOwner: "octo", ForgeRepo: "app", ForgePR: 42}, []Message{
 			&TextMessage{Text: "done"},
 		})
 		assertContains(t, md, "**PR**: octo/app#42")
@@ -77,19 +78,19 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("with_flags", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "test", Harness: "pi", Tailscale: true, Display: true, StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, nil)
+		md := RenderDiscussion(&MetaMessage{Prompt: "test", Harness: "pi", Tailscale: true, Display: true, StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, nil)
 		assertContains(t, md, "**Flags**: tailscale, display")
 	})
 
 	t.Run("with_repos", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "test", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC), Repos: []v3.MetaRepo{{Name: "app", BaseBranch: "main", Branch: "fix-bug"}}}, nil, nil, nil)
+		md := RenderDiscussion(&MetaMessage{Prompt: "test", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)), Repos: []v4.MetaRepo{{Name: "app", BaseBranch: "main", Branch: "fix-bug"}}}, nil, nil, nil)
 		assertContains(t, md, "**Repo**: app (`main..fix-bug`)")
 	})
 
 	t.Run("with_error_result", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, &MetaResultMessage{State: "failed", CostUSD: 0.01, Duration: 10, Error: "container died"}, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, &MetaResultMessage{State: "failed", CostUSD: 0.01, Duration: 10, Error: "container died"}, nil, []Message{
 			&TextMessage{Text: "something went wrong"},
 		})
 		assertContains(t, md, "**State**: failed")
@@ -98,7 +99,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("tool_error", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&ToolResultMessage{ToolUseID: "t1", Error: "command not found"},
 		})
 		assertContains(t, md, "⚠️ Tool error: command not found")
@@ -106,7 +107,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("native_subagent_activity", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", Label: "analyze logs", Status: NativeSubagentStatusRunning}},
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", Scope: NativeSubagentScopeBatch, Status: NativeSubagentStatusPaused, Result: "awaiting input"}},
 		})
@@ -117,7 +118,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("unreported_native_result", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "delegate", Harness: "dsh", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "delegate", Harness: "dsh", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", Label: "analyze logs", Prompt: "Find the failure", Status: NativeSubagentStatusUnknown, Background: true}},
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-2", Label: "partial report", Status: NativeSubagentStatusUnknown, Result: "Work is still in progress"}},
 		})
@@ -126,7 +127,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("compaction_boundary", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&SystemMessage{Subtype: "compact_boundary"},
 		})
 		assertContains(t, md, "Context compaction boundary")
@@ -134,7 +135,7 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("skips_control_messages", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&DiffStatMessage{},
 			&ExitMessage{ExitCode: 0},
 			&ModelInfoMessage{ContextWindow: 200000},
@@ -146,7 +147,7 @@ func TestRenderDiscussion(t *testing.T) {
 	t.Run("thinking_truncated", func(t *testing.T) {
 		t.Parallel()
 		long := strings.Repeat("a", 1000)
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&ThinkingMessage{Text: long},
 		})
 		if !strings.Contains(md, strings.Repeat("a", 500)+"...") {
@@ -156,22 +157,22 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("duration_hours", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, &MetaResultMessage{State: "completed", Duration: 7200}, nil, nil)
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, &MetaResultMessage{State: "completed", Duration: 7200}, nil, nil)
 		assertContains(t, md, "**Duration**: 2.0h")
 	})
 
 	t.Run("duration_seconds", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, &MetaResultMessage{State: "completed", Duration: 45}, nil, nil)
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, &MetaResultMessage{State: "completed", Duration: 45}, nil, nil)
 		assertContains(t, md, "**Duration**: 45s")
 	})
 
 	t.Run("skips_empty_tool_use", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
 			&TextMessage{Text: "Before"},
-			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: json.RawMessage(`{}`)},
-			&ToolUseMessage{ToolUseID: "t2", Name: "Read", Input: json.RawMessage(`{"path":"main.go"}`)},
+			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: jsontext.Value(`{}`)},
+			&ToolUseMessage{ToolUseID: "t2", Name: "Read", Input: jsontext.Value(`{"path":"main.go"}`)},
 			&TextMessage{Text: "After"},
 		})
 		// The empty ToolUseMessage should be skipped.
@@ -184,8 +185,8 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("skips_null_tool_use_input", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
-			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: json.RawMessage(`null`)},
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
+			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: jsontext.Value(`null`)},
 			&TextMessage{Text: "done"},
 		})
 		if strings.Contains(md, "### 🔧 Tool:") {
@@ -195,8 +196,8 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("write_tool_preview", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
-			&ToolUseMessage{ToolUseID: "t1", Name: "Write", Input: json.RawMessage(`{"path":"out.txt","content":"hello world"}`)},
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
+			&ToolUseMessage{ToolUseID: "t1", Name: "Write", Input: jsontext.Value(`{"path":"out.txt","content":"hello world"}`)},
 		})
 		assertContains(t, md, "**File**: `out.txt`")
 		assertContains(t, md, "hello world")
@@ -204,16 +205,16 @@ func TestRenderDiscussion(t *testing.T) {
 
 	t.Run("read_tool_path", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
-			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: json.RawMessage(`{"path":"main.go"}`)},
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
+			&ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: jsontext.Value(`{"path":"main.go"}`)},
 		})
 		assertContains(t, md, "**File**: `main.go`")
 	})
 
 	t.Run("grep_tool_pattern", func(t *testing.T) {
 		t.Parallel()
-		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC)}, nil, nil, []Message{
-			&ToolUseMessage{ToolUseID: "t1", Name: "Grep", Input: json.RawMessage(`{"pattern":"TODO","path":"."}`)},
+		md := RenderDiscussion(&MetaMessage{Prompt: "task", Harness: "pi", StartedAt: apitime.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
+			&ToolUseMessage{ToolUseID: "t1", Name: "Grep", Input: jsontext.Value(`{"pattern":"TODO","path":"."}`)},
 		})
 		assertContains(t, md, "**Pattern**: `TODO`")
 	})
@@ -224,7 +225,7 @@ func TestRenderDiscussion(t *testing.T) {
 			Prompt:    "do something",
 			Title:     "My Task Title",
 			Harness:   string(harness.Pi),
-			StartedAt: time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC),
+			StartedAt: apitime.FromTime(time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)),
 		}
 		md := RenderDiscussion(meta, nil, nil, nil)
 		if !strings.Contains(md, "**Title**: My Task Title") {
@@ -237,16 +238,16 @@ func TestIsInputEmpty(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name  string
-		raw   json.RawMessage
+		raw   jsontext.Value
 		empty bool
 	}{
 		{"nil", nil, true},
-		{"empty_slice", json.RawMessage{}, true},
-		{"empty_obj", json.RawMessage(`{}`), true},
-		{"null", json.RawMessage(`null`), true},
-		{"empty_str", json.RawMessage(`""`), true},
-		{"real_obj", json.RawMessage(`{"path":"x"}`), false},
-		{"real_str", json.RawMessage(`"hello"`), false},
+		{"empty_slice", jsontext.Value{}, true},
+		{"empty_obj", jsontext.Value(`{}`), true},
+		{"null", jsontext.Value(`null`), true},
+		{"empty_str", jsontext.Value(`""`), true},
+		{"real_obj", jsontext.Value(`{"path":"x"}`), false},
+		{"real_str", jsontext.Value(`"hello"`), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

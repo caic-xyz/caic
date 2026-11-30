@@ -271,7 +271,7 @@ func TestTaskFile(t *testing.T) {
 		w := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+id.String()+"/raw?path=/dir", nil)
 		testTaskHandlers(s).routes().ServeHTTP(w, req)
-		want := `{"path":"/dir","entries":[{"name":"a.txt","isDir":false,"size":1},{"name":"sub","isDir":true,"size":0}],"truncated":false}` + "\n"
+		want := `{"path":"/dir","entries":[{"name":"a.txt","isDir":false,"size":1},{"name":"sub","isDir":true,"size":0}],"truncated":false}`
 		if w.Code != http.StatusOK || w.Body.String() != want {
 			t.Fatalf("status %d, body %q", w.Code, w.Body.String())
 		}

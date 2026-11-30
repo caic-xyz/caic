@@ -15,6 +15,7 @@
 package metricsdb
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -33,9 +34,10 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/metrics"
-	v2 "github.com/caic-xyz/caic/metricsdb/data/v2"
+	v3 "github.com/caic-xyz/caic/metricsdb/data/v3"
 )
 
 const (
@@ -46,14 +48,14 @@ const (
 	zstdSuffix     = ".jsonl.zstd"
 	tempSuffix     = ".tmp"
 	retentionDays  = 90
-	currentVersion = 2
+	currentVersion = 3
 )
 
 // Log appends observations to per-day JSONL files. It implements
 // metrics.Recorder and is safe for concurrent use.
 type Log struct {
 	dir      string
-	resource v2.Resource
+	resource v3.Resource
 	log      *slog.Logger
 	now      func() time.Time
 
@@ -77,7 +79,7 @@ func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 	if res.ServiceName == "" {
 		return nil, errors.New("service name is required")
 	}
-	r := v2.Resource{Service: res.ServiceName, Version: res.ServiceVersion, Host: res.Host}
+	r := v3.Resource{Service: res.ServiceName, Version: res.ServiceVersion, Host: res.Host}
 	if err := os.MkdirAll(filepath.Join(dir, resourceID(r)), dirMode); err != nil {
 		return nil, fmt.Errorf("create metrics directory: %w", err)
 	}
@@ -96,12 +98,12 @@ func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 // Record appends one measurement. It implements metrics.Recorder.
 func (l *Log) Record(ctx context.Context, name string, outcome metrics.Outcome, m metrics.Measurement, attrs ...metrics.Attr) {
 	now := l.now()
-	line, err := json.Marshal(v2.Record{
-		Time:    now,
+	line, err := json.Marshal(v3.Record{
+		Time:    apitime.FromTime(now),
 		Name:    name,
-		Outcome: v2.Outcome(outcome),
-		Kind:    v2.Kind(m.Kind),
-		Unit:    v2.Unit(m.Unit),
+		Outcome: v3.Outcome(outcome),
+		Kind:    v3.Kind(m.Kind),
+		Unit:    v3.Unit(m.Unit),
 		Amount:  m.Amount,
 		Attrs:   metrics.DedupAttrs(attrs),
 	}, json.Deterministic(true))
@@ -177,19 +179,20 @@ func (l *Log) restoreFile(ctx context.Context, dst *metrics.Store, path string) 
 		in = dec
 	}
 	jsonDec := jsontext.NewDecoder(in)
-	var h v2.FileHeader
+	var h v3.FileHeader
 	if err := json.UnmarshalDecode(jsonDec, &h); err != nil {
 		return fmt.Errorf("decode header %s: %w", filepath.Base(path), err)
 	}
-	if h != l.header() {
-		return fmt.Errorf("decode header %s: unexpected metric resource or format", filepath.Base(path))
+	opts, err := l.recordOptions(h)
+	if err != nil {
+		return fmt.Errorf("decode header %s: %w", filepath.Base(path), err)
 	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var r v2.Record
-		if err := json.UnmarshalDecode(jsonDec, &r); errors.Is(err, io.EOF) {
+		var r v3.Record
+		if err := json.UnmarshalDecode(jsonDec, &r, opts...); errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
 			return fmt.Errorf("decode %s: %w", filepath.Base(path), err)
@@ -202,7 +205,7 @@ func (l *Log) restoreFile(ctx context.Context, dst *metrics.Store, path string) 
 			attrs = append(attrs, metrics.Attr{Key: key, Value: value})
 		}
 		slices.SortFunc(attrs, func(a, b metrics.Attr) int { return strings.Compare(a.Key, b.Key) })
-		dst.Restore(r.Time, r.Name, metrics.Outcome(r.Outcome), metrics.Measurement{Kind: metrics.Kind(r.Kind), Unit: metrics.Unit(r.Unit), Amount: r.Amount}, attrs...)
+		dst.Restore(r.Time.AsTime(), r.Name, metrics.Outcome(r.Outcome), metrics.Measurement{Kind: metrics.Kind(r.Kind), Unit: metrics.Unit(r.Unit), Amount: r.Amount}, attrs...)
 	}
 }
 
@@ -233,7 +236,7 @@ func (l *Log) rollLocked(ctx context.Context, day string) error {
 		empty = info.Size() == 0
 	}
 	if !empty {
-		if err := l.validateHeader(path); err != nil {
+		if err := l.migrateV2(path); err != nil {
 			return err
 		}
 	}
@@ -255,24 +258,98 @@ func (l *Log) rollLocked(ctx context.Context, day string) error {
 	return nil
 }
 
-func (l *Log) header() v2.FileHeader {
-	return v2.FileHeader{Type: "metrics", Version: currentVersion, Resource: l.resource}
+func (l *Log) header() v3.FileHeader {
+	return v3.FileHeader{Type: "metrics", Version: currentVersion, Resource: l.resource}
 }
 
-func (l *Log) validateHeader(path string) (err error) {
-	f, err := os.Open(path) //nolint:gosec // G304: a metrics log path under the configured directory.
+// recordOptions validates h and returns the options that decode its records.
+func (l *Log) recordOptions(h v3.FileHeader) ([]json.Options, error) {
+	want := l.header()
+	if h.Type != want.Type || h.Resource != want.Resource {
+		return nil, errors.New("unexpected metric resource or format")
+	}
+	switch h.Version {
+	case currentVersion:
+		return nil, nil
+	case 2:
+		// TODO(2026-12-07): delete v2 once this date has passed and two release tags contain v3.
+		// Version 2 wrote the record time as an RFC 3339 string.
+		return []json.Options{json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apitime.Time) error {
+			var v time.Time
+			if err := json.UnmarshalDecode(dec, &v); err != nil {
+				return err
+			}
+			*t = apitime.FromTime(v)
+			return nil
+		}))}, nil
+	default:
+		return nil, fmt.Errorf("unsupported metrics version %d", h.Version)
+	}
+}
+
+// migrateV2 validates the header of the plain day file at path and rewrites a
+// version 2 file as the current version, so appended records match its header.
+func (l *Log) migrateV2(path string) error {
+	temp := path + tempSuffix
+	migrated, err := l.writeMigrated(path, temp)
 	if err != nil {
-		return err
+		return errors.Join(fmt.Errorf("migrate %s: %w", filepath.Base(path), err), removeIfExists(temp))
 	}
-	defer func() { err = errors.Join(err, f.Close()) }()
-	var h v2.FileHeader
-	if err := json.UnmarshalDecode(jsontext.NewDecoder(f), &h); err != nil {
-		return err
+	if !migrated {
+		return nil
 	}
-	if h != l.header() {
-		return errors.New("unexpected metric resource or format")
+	// writeMigrated closed path, which Windows requires before replacing it.
+	if err := os.Rename(temp, path); err != nil {
+		return errors.Join(err, os.Remove(temp))
 	}
 	return nil
+}
+
+// writeMigrated streams the version 2 day file at path into temp as the current
+// version, one record at a time, and closes both files before it returns. It
+// reports false, writing nothing, when path already has the current version.
+func (l *Log) writeMigrated(path, temp string) (migrated bool, err error) {
+	src, err := os.Open(path) //nolint:gosec // G304: a metrics log path under the configured directory.
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, src.Close()) }()
+	dec := jsontext.NewDecoder(src)
+	var h v3.FileHeader
+	if err := json.UnmarshalDecode(dec, &h); err != nil {
+		return false, err
+	}
+	opts, err := l.recordOptions(h)
+	if err != nil || h.Version == currentVersion {
+		return false, err
+	}
+	dst, err := os.OpenFile(temp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, fileMode) //nolint:gosec // G304: a metrics log path under the configured directory.
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, dst.Close()) }()
+	w := bufio.NewWriter(dst)
+	if err := json.MarshalWrite(w, l.header()); err != nil {
+		return false, err
+	}
+	if err := w.WriteByte('\n'); err != nil {
+		return false, err
+	}
+	for {
+		var r v3.Record
+		if err := json.UnmarshalDecode(dec, &r, opts...); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return false, err
+		}
+		if err := json.MarshalWrite(w, &r, json.Deterministic(true)); err != nil {
+			return false, err
+		}
+		if err := w.WriteByte('\n'); err != nil {
+			return false, err
+		}
+	}
+	return true, w.Flush()
 }
 
 // finishLocked closes the current file and compresses its day. A day that
@@ -417,7 +494,15 @@ func writeCompressed(src, dst string) error {
 }
 
 // resourceID names a resource directory by its stable identity hash.
-func resourceID(r v2.Resource) string {
+func resourceID(r v3.Resource) string {
 	sum := sha256.Sum256([]byte(r.Service + "\x00" + r.Version + "\x00" + r.Host))
 	return hex.EncodeToString(sum[:])
+}
+
+// removeIfExists removes path, ignoring a missing file.
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }

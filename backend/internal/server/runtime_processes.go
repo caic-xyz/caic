@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 
@@ -41,7 +41,7 @@ func (h *runtimeProcessHandlers) HandleGetProcesses(w http.ResponseWriter, r *ht
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(v1.ProcessListResp{Processes: apiconv.ProcessInfos(procs)}); err != nil {
+	if err := json.MarshalWrite(w, v1.ProcessListResp{Processes: apiconv.ProcessInfos(procs)}); err != nil {
 		h.log.WarnContext(r.Context(), "encode process list response", "task", t.ID, "err", err)
 	}
 }

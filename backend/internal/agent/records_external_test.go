@@ -13,7 +13,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func TestRecords(t *testing.T) {
@@ -40,7 +40,7 @@ func TestRecords(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, ok := frame.Control.(*v3.TextMessage)
+			got, ok := frame.Control.(*v4.TextMessage)
 			if !ok || got.Text != text {
 				t.Fatal("large host text changed")
 			}

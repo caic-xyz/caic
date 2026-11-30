@@ -2,6 +2,160 @@
 import type { BotFixCIReq, BotFixPRReq, CILogResp, CacheSizesResp, CancelQueuedInputReq, CloneRepoReq, CompactReq, Config, CreateTaskReq, DiffResp, ErrorCode, ErrorResponse, EventStats, FileDiffResp, ForkTaskReq, HarnessInfo, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryReset, HistoryStats, HistoryTurnEstimate, HistoryTurnTimeline, ImageRefreshReq, ImageRefreshStatus, InputReq, MetricsResp, OAuthGrantsResp, PreferencesResp, ProcessListResp, RefreshHarnessReq, Repo, RepoBranchesResp, RestartReq, RevokeOAuthGrantReq, SessionsResp, SetTailscaleKeyReq, SetTailscaleTagsReq, SignalProcessReq, StatusResp, StreamHeartbeat, SyncReq, SyncResp, SystemStatsResp, TailscaleKeyResp, Task, TaskDiffIndexResp, TaskHandoffResp, TaskHistoryStreamError, TaskInfo, TaskListEvent, TaskRepoStatusResp, TaskToolInputResp, UpdatePreferencesReq, UpdateResp, UsageDashboardResp, UsageResp, UserResp, VersionResp, WebFetchReq, WebFetchResp, WellKnownCachesResp } from "./types.gen";
 import { validateEventStats, validateHistoryCheckpoint, validateHistoryEvent, validateHistoryManifest, validateHistoryReset, validateHistoryStats, validateStreamHeartbeat, validateTaskHistoryStreamError, validateTaskListEvent, validateUsageResp } from "./validate.gen";
 
+/** Replaces Go apitime.Time seconds since the Unix epoch with a Date, rounded to the millisecond. */
+function decodeTime(v: unknown): unknown {
+  return typeof v === "number" ? new Date(Math.round(v * 1000)) : v;
+}
+
+function decodeArray(v: unknown, decode: (v: unknown) => unknown): unknown {
+  return Array.isArray(v) ? v.map((e) => decode(e)) : v;
+}
+
+function decodeObject(v: unknown, fields: [string, (v: unknown) => unknown][]): unknown {
+  if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+    for (const [k, decode] of fields) {
+      if (Object.prototype.hasOwnProperty.call(v, k)) Object.defineProperty(v, k, { value: decode((v as Record<string, unknown>)[k]), enumerable: true, writable: true, configurable: true });
+    }
+  }
+  return v;
+}
+
+function decodeConfig(v: unknown): unknown {
+  return decodeObject(v, [["tailscaleAvailableUntil", decodeTime]]);
+}
+
+function decodeSessionsResp(v: unknown): unknown {
+  return decodeObject(v, [["sessions", (v) => decodeArray(v, decodeSessionResp)]]);
+}
+
+function decodeOAuthGrantsResp(v: unknown): unknown {
+  return decodeObject(v, [["grants", (v) => decodeArray(v, decodeOAuthGrantResp)]]);
+}
+
+function decodeTailscaleKeyResp(v: unknown): unknown {
+  return decodeObject(v, [["expiresAt", decodeTime], ["availableUntil", decodeTime]]);
+}
+
+function decodeCacheSizesResp(v: unknown): unknown {
+  return decodeObject(v, [["wellKnown", (v) => decodeArray(v, decodeCacheSize)]]);
+}
+
+function decodeSystemStatsResp(v: unknown): unknown {
+  return decodeObject(v, [["samples", (v) => decodeArray(v, decodeSystemSample)]]);
+}
+
+function decodeMetricsResp(v: unknown): unknown {
+  return decodeObject(v, [["since", decodeTime]]);
+}
+
+function decodeRepo(v: unknown): unknown {
+  return decodeObject(v, [["ciChecks", (v) => decodeArray(v, decodeForgeCheck)], ["checksDate", decodeTime]]);
+}
+
+function decodeTask(v: unknown): unknown {
+  return decodeObject(v, [["stateUpdatedAt", decodeTime], ["cacheExpiresAt", decodeTime], ["ciChecks", (v) => decodeArray(v, decodeForgeCheck)], ["startedAt", decodeTime], ["turnStartedAt", decodeTime], ["rateLimit", decodeTaskRateLimit], ["backgroundItems", (v) => decodeArray(v, decodeTaskBackgroundItem)]]);
+}
+
+function decodeTaskInfo(v: unknown): unknown {
+  return decodeObject(v, [["recorded", decodeTaskInfoRecorded]]);
+}
+
+function decodeProcessListResp(v: unknown): unknown {
+  return decodeObject(v, [["processes", (v) => decodeArray(v, decodeProcessInfo)]]);
+}
+
+function decodeUsageResp(v: unknown): unknown {
+  return decodeObject(v, [["providers", (v) => decodeArray(v, decodeProviderQuota)]]);
+}
+
+function decodeHistoryManifest(v: unknown): unknown {
+  return decodeObject(v, [["sections", (v) => decodeArray(v, decodeHistorySection)], ["metadata", decodeHistoryMetadata]]);
+}
+
+function decodeHistoryEvent(v: unknown): unknown {
+  return decodeObject(v, [["message", decodeEventMessage]]);
+}
+
+function decodeHistoryTurnTimeline(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
+}
+
+function decodeSessionResp(v: unknown): unknown {
+  return decodeObject(v, [["createdAt", decodeTime], ["expiresAt", decodeTime]]);
+}
+
+function decodeOAuthGrantResp(v: unknown): unknown {
+  return decodeObject(v, [["createdAt", decodeTime], ["lastUsedAt", decodeTime], ["expiresAt", decodeTime], ["revokedAt", decodeTime]]);
+}
+
+function decodeCacheSize(v: unknown): unknown {
+  return decodeObject(v, [["calculatedAt", decodeTime]]);
+}
+
+function decodeSystemSample(v: unknown): unknown {
+  return decodeObject(v, [["time", decodeTime]]);
+}
+
+function decodeForgeCheck(v: unknown): unknown {
+  return decodeObject(v, [["queuedAt", decodeTime], ["startedAt", decodeTime], ["completedAt", decodeTime]]);
+}
+
+function decodeTaskRateLimit(v: unknown): unknown {
+  return decodeObject(v, [["resetsAt", decodeTime]]);
+}
+
+function decodeTaskBackgroundItem(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime]]);
+}
+
+function decodeTaskInfoRecorded(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["stateUpdatedAt", decodeTime]]);
+}
+
+function decodeProcessInfo(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime]]);
+}
+
+function decodeProviderQuota(v: unknown): unknown {
+  return decodeObject(v, [["rateLimits", (v) => decodeArray(v, decodeQuotaRateLimit)], ["pricingTransitionAt", decodeTime]]);
+}
+
+function decodeHistorySection(v: unknown): unknown {
+  return decodeObject(v, [["boundary", decodeHistoryEvent], ["endBoundary", decodeHistoryEvent]]);
+}
+
+function decodeHistoryMetadata(v: unknown): unknown {
+  return decodeObject(v, [["setupEndedAt", decodeTime], ["turns", (v) => decodeArray(v, decodeHistoryTurn)], ["runningTurn", decodeHistoryRunningTurn], ["activities", (v) => decodeArray(v, decodeHistoryActivity)], ["backgroundCommands", (v) => decodeArray(v, decodeHistoryBackgroundCommand)], ["initialInit", decodeHistoryEvent]]);
+}
+
+function decodeEventMessage(v: unknown): unknown {
+  return decodeObject(v, [["rateLimit", decodeEventRateLimit]]);
+}
+
+function decodeQuotaRateLimit(v: unknown): unknown {
+  return decodeObject(v, [["resetsAt", decodeTime]]);
+}
+
+function decodeHistoryTurn(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["at", decodeTime]]);
+}
+
+function decodeHistoryRunningTurn(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["askingSince", decodeTime]]);
+}
+
+function decodeHistoryActivity(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime], ["anchorAt", decodeTime]]);
+}
+
+function decodeHistoryBackgroundCommand(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
+}
+
+function decodeEventRateLimit(v: unknown): unknown {
+  return decodeObject(v, [["resetsAt", decodeTime], ["overageResetsAt", decodeTime]]);
+}
+
 export interface GlobalTaskEventsHandlers {
   onMessage: (event: TaskListEvent) => void;
   // Decode and callback failures are reported here; the EventSource stays open.
@@ -53,7 +207,7 @@ function randomID(): string {
 }
 
 function makeRequester(fetchFn: FetchFn) {
-  return async function request<T>(method: string, path: string, body: unknown, headers: Record<string, string> | undefined, callerSignal?: AbortSignal): Promise<T> {
+  return async function request<T>(method: string, path: string, body: unknown, headers: Record<string, string> | undefined, callerSignal?: AbortSignal, decode?: (v: unknown) => unknown): Promise<T> {
     const deadline = AbortSignal.timeout(60_000);
     const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
     signal.throwIfAborted();
@@ -79,7 +233,8 @@ function makeRequester(fetchFn: FetchFn) {
       }
       throw e;
     }
-    return res.json() as Promise<T>;
+    const value: unknown = await res.json();
+    return (decode ? decode(value) : value) as T;
   };
 }
 
@@ -90,7 +245,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
   const request = makeRequester(fetchFn);
   return {
     /** Returns server capabilities and feature flags. */
-    getConfig: (signal?: AbortSignal): Promise<Config> => request<Config>("GET", "/api/caic/v1/server/config", undefined, undefined, signal),
+    getConfig: (signal?: AbortSignal): Promise<Config> => request<Config>("GET", "/api/caic/v1/server/config", undefined, undefined, signal, decodeConfig),
     /** Returns the current server version and checks for available updates. */
     getVersion: (signal?: AbortSignal): Promise<VersionResp> => request<VersionResp>("GET", "/api/caic/v1/server/version", undefined, undefined, signal),
     /** Triggers a background server auto-update to the latest release. */
@@ -100,7 +255,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Revokes an owned host login session. */
     revokeSession: (sessionID: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/auth/sessions/${encodeURIComponent(sessionID)}/revoke`, undefined, undefined, signal),
     /** Lists active host login sessions. */
-    listSessions: (signal?: AbortSignal): Promise<SessionsResp> => request<SessionsResp>("GET", "/auth/sessions", undefined, undefined, signal),
+    listSessions: (signal?: AbortSignal): Promise<SessionsResp> => request<SessionsResp>("GET", "/auth/sessions", undefined, undefined, signal, decodeSessionsResp),
     /** Invalidates the current session. */
     logout: (signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", "/auth/logout", undefined, undefined, signal),
     /** Returns server and per-repository preferences. */
@@ -108,21 +263,21 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Updates server settings and preferences. */
     updatePreferences: (req: UpdatePreferencesReq, signal?: AbortSignal): Promise<PreferencesResp> => request<PreferencesResp>("POST", "/api/caic/v1/server/preferences", req, undefined, signal),
     /** Lists the authenticated user's connected OAuth clients. */
-    listOAuthGrants: (signal?: AbortSignal): Promise<OAuthGrantsResp> => request<OAuthGrantsResp>("GET", "/api/caic/v1/oauth/grants", undefined, undefined, signal),
+    listOAuthGrants: (signal?: AbortSignal): Promise<OAuthGrantsResp> => request<OAuthGrantsResp>("GET", "/api/caic/v1/oauth/grants", undefined, undefined, signal, decodeOAuthGrantsResp),
     /** Revokes one connected OAuth client grant for the authenticated user. */
     revokeOAuthGrant: (grantID: string, req: RevokeOAuthGrantReq, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v1/oauth/grants/${encodeURIComponent(grantID)}/revoke`, req, undefined, signal),
     /** Lists available coding agent harnesses. */
-    listHarnesses: (signal?: AbortSignal): Promise<HarnessInfo[] | null> => request<HarnessInfo[] | null>("GET", "/api/caic/v1/server/harnesses", undefined, undefined, signal),
+    listHarnesses: (signal?: AbortSignal): Promise<HarnessInfo[]> => request<HarnessInfo[]>("GET", "/api/caic/v1/server/harnesses", undefined, undefined, signal),
     /** Refreshes one coding agent model inventory, bypassing its cache. */
     refreshHarness: (harness: string, req: RefreshHarnessReq, signal?: AbortSignal): Promise<HarnessInfo> => request<HarnessInfo>("POST", `/api/caic/v1/server/harnesses/${encodeURIComponent(harness)}/refresh`, req, undefined, signal),
     /** Describes the active Tailscale API access token without revealing it. Requires administrator authority. */
-    getTailscaleKey: (signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("GET", "/api/caic/v1/server/tailscale-key", undefined, undefined, signal),
+    getTailscaleKey: (signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("GET", "/api/caic/v1/server/tailscale-key", undefined, undefined, signal, decodeTailscaleKeyResp),
     /** Verifies a Tailscale API access token with Tailscale and saves it in place of the configured one. Requires administrator authority. */
-    setTailscaleKey: (req: SetTailscaleKeyReq, signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-key", req, undefined, signal),
+    setTailscaleKey: (req: SetTailscaleKeyReq, signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-key", req, undefined, signal, decodeTailscaleKeyResp),
     /** Removes the saved Tailscale API access token, falling back to the configured one. Requires administrator authority. */
-    removeTailscaleKey: (signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-key/remove", undefined, undefined, signal),
+    removeTailscaleKey: (signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-key/remove", undefined, undefined, signal, decodeTailscaleKeyResp),
     /** Saves the Tailscale tags of new tasks' nodes. Requires administrator authority. */
-    setTailscaleTags: (req: SetTailscaleTagsReq, signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-tags", req, undefined, signal),
+    setTailscaleTags: (req: SetTailscaleTagsReq, signal?: AbortSignal): Promise<TailscaleKeyResp> => request<TailscaleKeyResp>("POST", "/api/caic/v1/server/tailscale-tags", req, undefined, signal, decodeTailscaleKeyResp),
     /** Rebuilds one runtime's specialized image and updates its installed coding agents. */
     startImageRefresh: (runtime: string, req: ImageRefreshReq, signal?: AbortSignal): Promise<ImageRefreshStatus> => request<ImageRefreshStatus>("POST", `/api/caic/v1/server/runtimes/${encodeURIComponent(runtime)}/image/refresh`, req, undefined, signal),
     /** Returns one runtime's specialized image refresh progress. */
@@ -130,29 +285,29 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Lists well-known cache configurations. */
     listCaches: (signal?: AbortSignal): Promise<WellKnownCachesResp> => request<WellKnownCachesResp>("GET", "/api/caic/v1/server/caches", undefined, undefined, signal),
     /** Returns the latest size snapshot for well-known caches. */
-    getCacheSizes: (signal?: AbortSignal): Promise<CacheSizesResp> => request<CacheSizesResp>("GET", "/api/caic/v1/server/cache-sizes", undefined, undefined, signal),
+    getCacheSizes: (signal?: AbortSignal): Promise<CacheSizesResp> => request<CacheSizesResp>("GET", "/api/caic/v1/server/cache-sizes", undefined, undefined, signal, decodeCacheSizesResp),
     /** Returns recent whole-machine utilization samples. */
-    getSystemStats: (signal?: AbortSignal): Promise<SystemStatsResp> => request<SystemStatsResp>("GET", "/api/caic/v1/server/system-stats", undefined, undefined, signal),
+    getSystemStats: (signal?: AbortSignal): Promise<SystemStatsResp> => request<SystemStatsResp>("GET", "/api/caic/v1/server/system-stats", undefined, undefined, signal, decodeSystemStatsResp),
     /** Returns aggregated operation latency statistics. */
-    getMetrics: (signal?: AbortSignal): Promise<MetricsResp> => request<MetricsResp>("GET", "/api/caic/v1/server/metrics", undefined, undefined, signal),
+    getMetrics: (signal?: AbortSignal): Promise<MetricsResp> => request<MetricsResp>("GET", "/api/caic/v1/server/metrics", undefined, undefined, signal, decodeMetricsResp),
     /** Lists all discovered repositories. */
-    listRepos: (signal?: AbortSignal): Promise<Repo[] | null> => request<Repo[] | null>("GET", "/api/caic/v1/server/repos", undefined, undefined, signal),
+    listRepos: (signal?: AbortSignal): Promise<Repo[]> => request<Repo[]>("GET", "/api/caic/v1/server/repos", undefined, undefined, signal, (v) => decodeArray(v, decodeRepo)),
     /** Clones a repository into the server's root directory. */
-    cloneRepo: (req: CloneRepoReq, signal?: AbortSignal): Promise<Repo> => request<Repo>("POST", "/api/caic/v1/server/repos", req, undefined, signal),
+    cloneRepo: (req: CloneRepoReq, signal?: AbortSignal): Promise<Repo> => request<Repo>("POST", "/api/caic/v1/server/repos", req, undefined, signal, decodeRepo),
     /** Lists branches for a repository. */
     listRepoBranches: (repo: string, signal?: AbortSignal): Promise<RepoBranchesResp> => request<RepoBranchesResp>("GET", `/api/caic/v1/server/repos/branches?repo=${encodeURIComponent(repo)}`, undefined, undefined, signal),
     /** Creates a task to fix a failing CI pipeline. */
-    botFixCI: (req: BotFixCIReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", "/api/caic/v1/ci/fix-ci", req, undefined, signal),
+    botFixCI: (req: BotFixCIReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", "/api/caic/v1/ci/fix-ci", req, undefined, signal, decodeTask),
     /** Injects a CI fix command into an existing task's PR. */
     botFixPR: (req: BotFixPRReq, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", "/api/caic/v1/ci/fix-pr", req, undefined, signal),
     /** Returns all tasks. */
-    listTasks: (signal?: AbortSignal): Promise<Task[] | null> => request<Task[] | null>("GET", "/api/caic/v1/tasks", undefined, undefined, signal),
+    listTasks: (signal?: AbortSignal): Promise<Task[]> => request<Task[]>("GET", "/api/caic/v1/tasks", undefined, undefined, signal, (v) => decodeArray(v, decodeTask)),
     /** Returns a single task by id (404 if it does not exist). */
-    getTask: (id: string, signal?: AbortSignal): Promise<Task> => request<Task>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}`, undefined, undefined, signal),
+    getTask: (id: string, signal?: AbortSignal): Promise<Task> => request<Task>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}`, undefined, undefined, signal, decodeTask),
     /** Returns recorded and observed runtime metadata for a task. */
-    getTaskInfo: (id: string, signal?: AbortSignal): Promise<TaskInfo> => request<TaskInfo>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/info`, undefined, undefined, signal),
+    getTaskInfo: (id: string, signal?: AbortSignal): Promise<TaskInfo> => request<TaskInfo>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/info`, undefined, undefined, signal, decodeTaskInfo),
     /** Creates and starts a new coding agent task. Images use multipart/form-data; see InputImage. */
-    createTask: (req: CreateTaskReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", "/api/caic/v1/tasks", req, undefined, signal),
+    createTask: (req: CreateTaskReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", "/api/caic/v1/tasks", req, undefined, signal, decodeTask),
     /** Cancels a queued prompt before delivery. */
     cancelQueuedInput: (id: string, req: CancelQueuedInputReq, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v1/tasks/${encodeURIComponent(id)}/input/cancel`, req, undefined, signal),
     /** Sends user input immediately, or appends it to the pending prompt for the next waiting turn. Images use multipart/form-data; see InputImage. */
@@ -176,7 +331,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Cancels the task's running sync. Responds 409 when no sync is running. */
     cancelTaskSync: (id: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v1/tasks/${encodeURIComponent(id)}/sync/cancel`, undefined, undefined, signal),
     /** Forks a task by snapshotting its runtime instance and creating a new task on a derived branch. */
-    forkTask: (id: string, req: ForkTaskReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", `/api/caic/v1/tasks/${encodeURIComponent(id)}/fork`, req, undefined, signal),
+    forkTask: (id: string, req: ForkTaskReq, signal?: AbortSignal): Promise<Task> => request<Task>("POST", `/api/caic/v1/tasks/${encodeURIComponent(id)}/fork`, req, undefined, signal, decodeTask),
     /** Builds an editable handoff prompt for continuing a task in a fresh agent session. */
     getTaskHandoff: (id: string, signal?: AbortSignal): Promise<TaskHandoffResp> => request<TaskHandoffResp>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/handoff`, undefined, undefined, signal),
     /** Returns repository status and the unified diff for a task's branch. */
@@ -188,7 +343,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Returns compact Git state for every repository mapped to a task. */
     getTaskRepoStatus: (id: string, signal?: AbortSignal): Promise<TaskRepoStatusResp> => request<TaskRepoStatusResp>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/repo-status`, undefined, undefined, signal),
     /** Returns the list of running processes inside the task's runtime instance. */
-    getTaskProcesses: (id: string, signal?: AbortSignal): Promise<ProcessListResp> => request<ProcessListResp>("GET", `/api/caic/v1/processes/${encodeURIComponent(id)}`, undefined, undefined, signal),
+    getTaskProcesses: (id: string, signal?: AbortSignal): Promise<ProcessListResp> => request<ProcessListResp>("GET", `/api/caic/v1/processes/${encodeURIComponent(id)}`, undefined, undefined, signal, decodeProcessListResp),
     /** Sends SIGTERM or SIGKILL to a process inside the task's runtime instance. */
     signalProcess: (id: string, pid: string, req: SignalProcessReq, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v1/processes/${encodeURIComponent(id)}/${encodeURIComponent(pid)}/signal`, req, undefined, signal),
     /** Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. */
@@ -238,23 +393,23 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
       return es;
     },
     /** Returns current usage quota statistics. */
-    getUsage: (signal?: AbortSignal): Promise<UsageResp> => request<UsageResp>("GET", "/api/caic/v1/usage", undefined, undefined, signal),
+    getUsage: (signal?: AbortSignal): Promise<UsageResp> => request<UsageResp>("GET", "/api/caic/v1/usage", undefined, undefined, signal, decodeUsageResp),
     /** Returns daily cross-task usage rollups for the usage dashboard. */
     getUsageDashboard: (signal?: AbortSignal): Promise<UsageDashboardResp> => request<UsageDashboardResp>("GET", "/api/caic/v1/usage/dashboard", undefined, undefined, signal),
     /** Fetches a URL and returns its text content. */
     webFetch: (req: WebFetchReq, signal?: AbortSignal): Promise<WebFetchResp> => request<WebFetchResp>("POST", "/api/caic/v1/web/fetch", req, undefined, signal),
     /** Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. */
-    getHistoryManifest: (id: string, signal?: AbortSignal): Promise<HistoryManifest> => request<HistoryManifest>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/manifest`, undefined, undefined, signal),
+    getHistoryManifest: (id: string, signal?: AbortSignal): Promise<HistoryManifest> => request<HistoryManifest>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/manifest`, undefined, undefined, signal, decodeHistoryManifest),
     /** Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. */
-    getHistorySetup: (id: string, scope: string, version: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryEvent[] | null> => request<HistoryEvent[] | null>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/setup/${encodeURIComponent(through)}`, undefined, undefined, signal),
+    getHistorySetup: (id: string, scope: string, version: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryEvent[]> => request<HistoryEvent[]>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/setup/${encodeURIComponent(through)}`, undefined, undefined, signal, (v) => decodeArray(v, decodeHistoryEvent)),
     /** Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. */
-    getHistorySlice: (id: string, scope: string, version: string, generation: string, first: string, firstIndex: string, last: string, lastIndex: string, signal?: AbortSignal): Promise<HistoryEvent[] | null> => request<HistoryEvent[] | null>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/slice/${encodeURIComponent(first)}/${encodeURIComponent(firstIndex)}/${encodeURIComponent(last)}/${encodeURIComponent(lastIndex)}`, undefined, undefined, signal),
+    getHistorySlice: (id: string, scope: string, version: string, generation: string, first: string, firstIndex: string, last: string, lastIndex: string, signal?: AbortSignal): Promise<HistoryEvent[]> => request<HistoryEvent[]>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/slice/${encodeURIComponent(first)}/${encodeURIComponent(firstIndex)}/${encodeURIComponent(last)}/${encodeURIComponent(lastIndex)}`, undefined, undefined, signal, (v) => decodeArray(v, decodeHistoryEvent)),
     /** Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. */
-    getHistoryActivity: (id: string, scope: string, version: string, generation: string, activity: string, through: string, afterRecordID: string, afterIndex: string, signal?: AbortSignal): Promise<HistoryEvent[] | null> => request<HistoryEvent[] | null>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/activity/${encodeURIComponent(activity)}/${encodeURIComponent(through)}?afterRecordID=${encodeURIComponent(afterRecordID)}&afterIndex=${encodeURIComponent(afterIndex)}`, undefined, undefined, signal),
+    getHistoryActivity: (id: string, scope: string, version: string, generation: string, activity: string, through: string, afterRecordID: string, afterIndex: string, signal?: AbortSignal): Promise<HistoryEvent[]> => request<HistoryEvent[]>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/${encodeURIComponent(scope)}/${encodeURIComponent(version)}/${encodeURIComponent(generation)}/activity/${encodeURIComponent(activity)}/${encodeURIComponent(through)}?afterRecordID=${encodeURIComponent(afterRecordID)}&afterIndex=${encodeURIComponent(afterIndex)}`, undefined, undefined, signal, (v) => decodeArray(v, decodeHistoryEvent)),
     /** Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. */
-    getHistoryCosts: (id: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryTurnEstimate[] | null> => request<HistoryTurnEstimate[] | null>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/costs?generation=${encodeURIComponent(generation)}&through=${encodeURIComponent(through)}`, undefined, undefined, signal),
+    getHistoryCosts: (id: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryTurnEstimate[]> => request<HistoryTurnEstimate[]>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/costs?generation=${encodeURIComponent(generation)}&through=${encodeURIComponent(through)}`, undefined, undefined, signal),
     /** Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. */
-    getHistoryTurn: (id: string, n: string, generation: string, signal?: AbortSignal): Promise<HistoryTurnTimeline> => request<HistoryTurnTimeline>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/turns/${encodeURIComponent(n)}?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal),
+    getHistoryTurn: (id: string, n: string, generation: string, signal?: AbortSignal): Promise<HistoryTurnTimeline> => request<HistoryTurnTimeline>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/turns/${encodeURIComponent(n)}?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal, decodeHistoryTurnTimeline),
     /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. */
     historyEvents: (id: string, cursor: string, handlers: HistoryEventsHandlers): EventSource => {
       const es = new EventSource(`/api/caic/v1/tasks/${encodeURIComponent(id)}/history/events?cursor=${encodeURIComponent(cursor)}`);

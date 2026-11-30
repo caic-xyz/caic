@@ -78,7 +78,7 @@ export function createRunningElapsed(running: Accessor<HistoryRunningTurn | null
   return createLiveDuration(
     () => {
       const turn = running();
-      return turn ? Date.parse(turn.startedAt) : null;
+      return turn ? turn.startedAt.getTime() : null;
     },
     () => null,
     () => running() !== null,

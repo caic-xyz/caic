@@ -7,7 +7,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -21,13 +22,13 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func handlePrompt[In any, PtrIn interface {
 	*In
 	validatable
-}, Out any](fn func(context.Context, PtrIn, []logv3.ImageData) (*Out, error)) http.HandlerFunc {
+}, Out any](fn func(context.Context, PtrIn, []logv4.ImageData) (*Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		in, images, ok := readPromptRequest[In, PtrIn](w, r)
 		if !ok {
@@ -41,7 +42,7 @@ func handlePrompt[In any, PtrIn interface {
 func handleTaskPrompt[In any, PtrIn interface {
 	*In
 	validatable
-}, Out any](resolver taskEntryResolver, fn func(context.Context, *taskmgr.Entry, PtrIn, []logv3.ImageData) (*Out, error)) http.HandlerFunc {
+}, Out any](resolver taskEntryResolver, fn func(context.Context, *taskmgr.Entry, PtrIn, []logv4.ImageData) (*Out, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		entry, err := resolver.getTask(r)
 		if err != nil {
@@ -60,9 +61,9 @@ func handleTaskPrompt[In any, PtrIn interface {
 func readPromptRequest[In any, PtrIn interface {
 	*In
 	validatable
-}](w http.ResponseWriter, r *http.Request) (PtrIn, []logv3.ImageData, bool) {
+}](w http.ResponseWriter, r *http.Request) (PtrIn, []logv4.ImageData, bool) {
 	in := PtrIn(new(In))
-	var images []logv3.ImageData
+	var images []logv4.ImageData
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mediaType == "multipart/form-data" && err == nil {
 		images, err = readPromptMultipart(r, params["boundary"], in)
@@ -82,7 +83,7 @@ func readPromptRequest[In any, PtrIn interface {
 }
 
 // readPromptMultipart streams binary parts into the agent's base64 representation.
-func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv3.ImageData, retErr error) {
+func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv4.ImageData, retErr error) {
 	source := requestBodyReader{ctx: r.Context(), r: r.Body}
 	defer func() { retErr = errors.Join(retErr, source.err, r.Body.Close()) }()
 	reader := multipart.NewReader(&source, boundary)
@@ -93,14 +94,12 @@ func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv3
 	if part.FormName() != "request" || part.FileName() != "" {
 		return nil, errors.New("first multipart part must be request JSON")
 	}
-	decoder := json.NewDecoder(part)
-	decoder.DisallowUnknownFields()
-	decodeErr := decoder.Decode(input)
+	decodeErr := json.UnmarshalDecode(jsontext.NewDecoder(part), input, json.RejectUnknownMembers(true))
 	_, drainErr := io.Copy(io.Discard, part)
 	if err := errors.Join(decodeErr, drainErr); err != nil {
 		return nil, fmt.Errorf("invalid prompt metadata: %w", err)
 	}
-	var images []logv3.ImageData
+	var images []logv4.ImageData
 	for {
 		if err := r.Context().Err(); err != nil {
 			return nil, err
@@ -138,11 +137,11 @@ func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv3
 		if err := errors.Join(err, encoder.Close()); err != nil {
 			return nil, fmt.Errorf("read image payload: %w", err)
 		}
-		images = append(images, logv3.ImageData{MediaType: mediaType, Data: encoded.String()})
+		images = append(images, logv4.ImageData{MediaType: mediaType, Data: encoded.String()})
 	}
 }
 
-func promptToAgent(p v1.Prompt, images []logv3.ImageData) (agent.Prompt, error) {
+func promptToAgent(p v1.Prompt, images []logv4.ImageData) (agent.Prompt, error) {
 	if len(p.Images) != len(images) {
 		return agent.Prompt{}, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "prompt images must reference matching multipart files"}
 	}

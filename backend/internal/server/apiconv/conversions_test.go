@@ -3,13 +3,14 @@
 package apiconv
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -22,6 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/usage"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -35,7 +37,7 @@ func TestTaskBackgroundItems(t *testing.T) {
 			{Kind: taskrun.BackgroundKindAgent, Label: strings.Repeat("🌱", 40), AgentKind: "Explore", StartedAt: at},
 		})
 		want := []v1.TaskBackgroundItem{
-			{Kind: v1.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: at},
+			{Kind: v1.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: apitime.FromTime(at)},
 			{Kind: v1.TaskBackgroundItemKindCommand, Label: "cat <<EOF…"},
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -115,9 +117,9 @@ func TestForgeCheck(t *testing.T) {
 		JobID:       34,
 		Status:      v1.CheckStatusCompleted,
 		Conclusion:  v1.CheckConclusionSuccess,
-		QueuedAt:    queuedAt,
-		StartedAt:   queuedAt.Add(time.Minute),
-		CompletedAt: queuedAt.Add(3 * time.Minute),
+		QueuedAt:    apitime.FromTime(queuedAt),
+		StartedAt:   apitime.FromTime(queuedAt.Add(time.Minute)),
+		CompletedAt: apitime.FromTime(queuedAt.Add(3 * time.Minute)),
 	}
 	got, err := ForgeCheck(check)
 	if err != nil {
@@ -163,7 +165,7 @@ func TestDiffStat(t *testing.T) {
 	if got := DiffStat(nil); got != nil {
 		t.Errorf("DiffStat(nil) = %#v, want nil", got)
 	}
-	diff := logv3.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, Binary: true, OldSize: 1024, NewSize: 4096}}
+	diff := logv4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, Binary: true, OldSize: 1024, NewSize: 4096}}
 	want := v1.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, OldSize: 1024, NewSize: 4096}}
 	if got := DiffStat(diff); !reflect.DeepEqual(got, want) {
 		t.Errorf("DiffStat() = %#v, want %#v", got, want)
@@ -182,9 +184,9 @@ func TestRepoStates(t *testing.T) {
 	t.Run("fills repository names and drops unmatched indexes", func(t *testing.T) {
 		t.Parallel()
 		repos := []v1.TaskRepo{{Name: "caic"}, {Name: "genai"}}
-		states := []logv3.RepoState{
+		states := []logv4.RepoState{
 			{RepoIndex: 0, Branch: "caic-3", Ahead: 2, Behind: 1, ChangedFiles: 4, ChangedSubmodules: 1, LinesAdded: 10, LinesDeleted: 3, UncommittedFiles: 2, Conflicts: 1, Operation: "merge",
-				SubmoduleStats: []logv3.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}}},
+				SubmoduleStats: []logv4.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}}},
 			{RepoIndex: 5, Branch: "orphan"},
 		}
 		want := []v1.GitRepositoryState{{
@@ -208,7 +210,7 @@ func TestRepoStates(t *testing.T) {
 
 	t.Run("all indexes unmatched", func(t *testing.T) {
 		t.Parallel()
-		states := []logv3.RepoState{{RepoIndex: 5, Branch: "orphan"}}
+		states := []logv4.RepoState{{RepoIndex: 5, Branch: "orphan"}}
 		if got := RepoStates(states, []v1.TaskRepo{{Name: "caic"}}); got != nil {
 			t.Errorf("RepoStates() = %#v, want nil", got)
 		}
@@ -439,7 +441,7 @@ func TestTask(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var fields map[string]json.RawMessage
+		var fields map[string]jsontext.Value
 		if err := json.Unmarshal(encoded, &fields); err != nil {
 			t.Fatal(err)
 		}
@@ -664,7 +666,7 @@ func TestTask(t *testing.T) {
 			Snapshot: tk.Snapshot(),
 			Result: &task.Result{
 				State: task.StateFailed,
-				StartupFailure: &logv3.StartupFailure{
+				StartupFailure: &logv4.StartupFailure{
 					Harness: "claude",
 					Phase:   "agent startup",
 					Cause:   "handshake rejected configuration",
@@ -714,8 +716,8 @@ func TestProcessInfos(t *testing.T) {
 		CPU:       1.5,
 		Mem:       2.5,
 		RSSBytes:  2_097_152,
-		CPUTime:   3 * time.Second,
-		StartedAt: startedAt,
+		CPUTime:   apitime.FromDuration(3 * time.Second),
+		StartedAt: apitime.FromTime(startedAt),
 		Command:   "agent run",
 	}}
 	if !reflect.DeepEqual(got, want) {
@@ -756,7 +758,7 @@ func TestProviderQuota(t *testing.T) {
 		AuthKind:    v1.ProviderAuthKindOAuth,
 		FetchStatus: v1.ProviderFetchStatusFresh,
 		RateLimits: []v1.QuotaRateLimit{
-			{Label: "5h", Window: "5h", Utilization: 0.425, ResetsAt: resetsAt},
+			{Label: "5h", Window: "5h", Utilization: 0.425, ResetsAt: apitime.FromTime(resetsAt)},
 		},
 		Balance: v1.QuotaBalance{
 			Currency:     "USD",

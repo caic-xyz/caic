@@ -5,7 +5,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"net/http"
 	"sync"
@@ -20,6 +20,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	"github.com/gomodedev/gomode/sse"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -66,7 +67,7 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 			case <-ctx.Done():
 				return
 			case <-heartbeat.C:
-				data, err := json.Marshal(v1.StreamHeartbeat{Time: time.Now().UTC()})
+				data, err := json.Marshal(v1.StreamHeartbeat{Time: apitime.FromTime(time.Now().UTC())})
 				if err != nil {
 					h.log.WarnContext(ctx, "encode usage heartbeat", "err", err)
 					cancel()
@@ -113,7 +114,7 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
 	resp := h.buildResp(r.Context())
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
+	if err := json.MarshalWrite(w, resp); err != nil {
 		h.log.WarnContext(r.Context(), "encode usage response", "err", err)
 	}
 }
@@ -124,7 +125,7 @@ func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
 func (h *usageHandlers) handleGetDashboard(w http.ResponseWriter, r *http.Request) {
 	resp := apiconv.UsageDashboard(h.rollup.Days())
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(resp); err != nil {
+	if err := json.MarshalWrite(w, resp); err != nil {
 		h.log.WarnContext(r.Context(), "encode usage dashboard response", "err", err)
 	}
 }

@@ -3,7 +3,8 @@
 package opencode
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -42,7 +43,7 @@ func newTools() agentacp.ToolParser {
 // inferredSkillReads reports the skills an OpenCode tool call opens as files.
 // OpenCode has no Skill tool; it scans ~/.claude, ~/.agents, and its own
 // config directories, then the model opens the file it wants.
-func inferredSkillReads(name string, input json.RawMessage, sourceID string) []agent.Message {
+func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case "Read":
 		var in struct {

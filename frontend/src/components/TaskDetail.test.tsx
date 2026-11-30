@@ -8,7 +8,7 @@ import { Route, Router } from "@solidjs/router";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
-import type { EventMessage, HistoryEvent, ISOTimestamp, TaskPlan } from "@sdk/types.gen";
+import type { EventMessage, HistoryEvent, TaskPlan } from "@sdk/types.gen";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
 
 import TaskDetail from "./TaskDetail";
@@ -1497,7 +1497,7 @@ describe("TaskDetail", () => {
       rateLimit: {
         blocked: true,
         window: "5h",
-        resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-08T12:42:00Z"),
       },
       onQuotaRecovery,
       onFork,
@@ -1518,7 +1518,7 @@ describe("TaskDetail", () => {
       rateLimit: {
         blocked: true,
         window: "5h",
-        resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-08T12:42:00Z"),
       },
       onQuotaRecovery: vi.fn(),
     });
@@ -1536,7 +1536,7 @@ describe("TaskDetail", () => {
       rateLimit: {
         blocked: true,
         window: "5h",
-        resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-08T12:42:00Z"),
       },
       onDismissQuotaWarning,
     });
@@ -1555,7 +1555,7 @@ describe("TaskDetail", () => {
       rateLimit: {
         blocked: true,
         window: "5h",
-        resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-08T12:42:00Z"),
       },
       quotaDismissed: true,
     });
@@ -2395,7 +2395,7 @@ describe("TaskDetail", () => {
     });
 
     const { getByText } = await renderTaskDetail({
-      startedAt: new Date(1_000).toISOString(),
+      startedAt: new Date(1_000),
     });
 
     expect(getByText("0s")).toBeInTheDocument();
@@ -2427,7 +2427,7 @@ describe("TaskDetail", () => {
     });
 
     const { getByTestId, getByText } = await renderTaskDetail({
-      startedAt: new Date(1_000).toISOString(),
+      startedAt: new Date(1_000),
     });
 
     expect(getByTestId("task-setup")).not.toHaveAttribute("open");
@@ -2631,8 +2631,8 @@ describe("streamed conversation", () => {
         rateLimitType: "five_hour",
         utilization: 1,
         isUsingOverage: true,
-        resetsAt: "2024-03-21T04:26:40Z" as ISOTimestamp,
-        overageResetsAt: "2024-04-01T00:00:00Z" as ISOTimestamp,
+        resetsAt: new Date("2024-03-21T04:26:40Z"),
+        overageResetsAt: new Date("2024-04-01T00:00:00Z"),
       },
     });
     vi.advanceTimersByTime(100);
@@ -2658,7 +2658,7 @@ describe("streamed conversation", () => {
         status: "rejected",
         rateLimitType: "seven_day",
         utilization: 1,
-        resetsAt: "2026-07-10T13:00:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-10T13:00:00Z"),
       },
     });
     vi.advanceTimersByTime(100);
@@ -2683,7 +2683,7 @@ describe("streamed conversation", () => {
         status: "allowed_warning",
         rateLimitType: "seven_day",
         utilization: 0.89,
-        resetsAt: "2026-07-09T13:00:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-09T13:00:00Z"),
       },
     });
     vi.advanceTimersByTime(100);
@@ -2709,7 +2709,7 @@ describe("streamed conversation", () => {
         status: "allowed_warning",
         rateLimitType: "seven_day_opus",
         utilization: -1,
-        resetsAt: "2026-07-09T13:00:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-09T13:00:00Z"),
       },
     });
     vi.advanceTimersByTime(100);

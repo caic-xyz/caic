@@ -18,12 +18,17 @@
 - Send OAuth parameters in valid UTF-8. caic's OAuth endpoints return `invalid_request` for invalid UTF-8.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from caic, upgrade the standalone Go Mode gateway before upgrading caic. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
 - caic reads `preferences.json`, `settings.json`, `users.json`, and its other JSON files more strictly. A member name must match the case caic writes and appear once per object; caic used to accept another case and keep the last duplicate. Before upgrading, check the files you edit by hand.
+- The API and SSE streams send times and durations as Unix seconds with millisecond precision, for example `1767225600.123`, instead of RFC 3339 strings and nanosecond integers. MCP tool results and resources keep RFC 3339 times. `purgeDelay` and `cpuTime` are in seconds. Lists that used to be `null` are `[]`. Upgrade the web UI, Go Mode, and SDK clients together with caic.
+- caic's request bodies, harness output, and forge responses are matched case-sensitively and reject duplicate member names and invalid UTF-8.
+- On first start, caic migrates `users.json`, the sessions file, and `preferences.json` to their next version, and task logs and the metrics log write times as Unix seconds. Older caic releases cannot read the migrated files; keep a backup to roll back. Existing task logs stay readable.
+- On first start, caic discards and rebuilds the harness model, forge, and task header caches. A restored task with a pull request can then receive its CI result once more, and caic can retry its automatic merge or repair.
 
 ## Fixes
 
 - CI reads all GitHub check pages before deciding whether a commit passed and refreshes older cache entries that may be partial. A temporary error fetching a cancelled job’s annotations defers the CI decision while caic retries.
 - Task CI badges refresh after an incomplete run is rerun on the same commit, including when caic polls GitHub without an App.
 - CI shows gray when GitHub Actions reports that a job could not acquire a runner and the other checks pass. Fix CI and automatic repair remain available for actual failures.
+- The web UI bootstrap data escapes `<`, `>`, and `&`, so a task title cannot close the inline script.
 - Forked tasks show their own Tailscale link as soon as their container is ready and has a MagicDNS address.
 - Revived tasks keep their last disk reading until a new run supplies a fresh measurement. In a multi-runtime setup, disk readings appear as each runtime finishes measuring.
 - Active tasks keep their resource history coming in when other tasks start, stop, or go idle.
@@ -48,4 +53,6 @@
 - In the performance and monitoring sections of `docs.caic.xyz/caic/tasks.md`, explain the active and idle resource measurement cadences for tasks and the host, including how background work keeps a task active. Describe how System refreshes automatically as host measurements arrive. Explain the Disk chart's waiting and unavailable states, its five-minute active and fifteen-minute idle refresh intervals, and that a stopped task's last measured writable-layer disk usage persists across server restarts and remains visible until a fresh reading arrives after revival. Explain that disk readings can arrive at different times across runtimes. Explain that caic can use Docker's or Podman's reported writable-layer size when the layer cannot be measured directly on the host.
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `docs.caic.xyz/caic/voice.md`, document the v2 upgrade, the I-JSON requirement for voice messages, and the UTF-8 requirement for OAuth parameters.
+- In `docs.caic.xyz/caic/api.md` and `docs.caic.xyz/caic/mcp.md`, document that API and SSE times are Unix seconds with millisecond precision, durations are seconds, and MCP tool results and resources use RFC 3339 times.
+- In `docs.caic.xyz/caic/configuration.md`, state that `purgeDelay` in `preferences.json` is in seconds.
 - In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.

@@ -3,17 +3,17 @@
 package claudecode
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"path"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/buger/jsonparser"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/genai/providers/claudecode"
 
@@ -145,7 +145,7 @@ type decodedLine struct {
 	reasoningEstimate int                                 // Nonnegative thinking-token estimate from a system record.
 	system            *claudecode.OutputSystemMsg         // Set for a task lifecycle record or a background-task snapshot.
 	user              *claudecode.OutputUserMsg           // Set for a decoded user record.
-	source            v3.MessageSource                    // Actual session and delegating tool metadata of this record.
+	source            v4.MessageSource                    // Actual session and delegating tool metadata of this record.
 	askControl        bool                                // Native Ask controls match actual Ask ownership before session fallback.
 	controlAgentID    string                              // Agent named by a can_use_tool request, when reported.
 	controlRequest    *claudecode.OutputControlRequestMsg // Request identity is bound after resolving control ownership.
@@ -154,27 +154,21 @@ type decodedLine struct {
 }
 
 // parseRecordHeader reads dispatch and ownership together so streamed fragments
-// do not repeatedly scan the same envelope for optional metadata. First fields,
-// nulls, escaping and UTF-8 replacement match agent.JSONString semantics.
-func parseRecordHeader(line []byte) (typ string, source v3.MessageSource, err error) {
-	var seen uint8
+// do not repeatedly scan the same envelope for optional metadata. Nulls and
+// escaping match agent.JSONString.
+func parseRecordHeader(line []byte) (typ string, source v4.MessageSource, err error) {
 	err = jsonparser.ObjectEach(line, func(key, value []byte, kind jsonparser.ValueType, _ int) error {
 		var target *string
-		var bit uint8
 		switch string(key) {
 		case "type":
-			target, bit = &typ, 1
+			target = &typ
 		case "session_id":
-			target, bit = &source.ThreadID, 2
+			target = &source.ThreadID
 		case "parent_tool_use_id":
-			target, bit = &source.DelegationToolUseID, 4
+			target = &source.DelegationToolUseID
 		default:
 			return nil
 		}
-		if seen&bit != 0 {
-			return nil
-		}
-		seen |= bit
 		if kind == jsonparser.Null {
 			return nil
 		}
@@ -184,9 +178,6 @@ func parseRecordHeader(line []byte) (typ string, source v3.MessageSource, err er
 		text, err := jsonparser.ParseString(value)
 		if err != nil {
 			return err
-		}
-		if !utf8.ValidString(text) {
-			text = string([]rune(text))
 		}
 		*target = text
 		return nil
@@ -354,11 +345,11 @@ func parseControlRequest(line []byte, record *decodedLine) ([]agent.Message, err
 	}
 	return []agent.Message{&agent.PendingUserActionMessage{
 		MessageType: agent.PendingUserActionMessageType,
-		Action: v3.PendingUserAction{
+		Action: v4.PendingUserAction{
 			Kind:      agent.PendingUserActionAskUserQuestion,
 			RequestID: w.RequestID,
 			ToolUseID: can.ToolUseID,
-			Ask: v3.PendingAskAction{
+			Ask: v4.PendingAskAction{
 				Questions: askQuestionsFromClaude(input.Questions),
 			},
 		},
@@ -370,7 +361,7 @@ func decodeCanUseTool(m claudecode.OutputControlRequestMsg) (claudecode.ControlR
 	return can, err == nil
 }
 
-func decodeAskUserQuestionInput(raw json.RawMessage) (claudecode.AskUserQuestionInput, bool) {
+func decodeAskUserQuestionInput(raw jsontext.Value) (claudecode.AskUserQuestionInput, bool) {
 	var input claudecode.AskUserQuestionInput
 	err := json.Unmarshal(raw, &input)
 	return input, err == nil
@@ -510,7 +501,7 @@ func refusalReason(w *claudecode.OutputSystemMsg) string {
 }
 
 // jsonStringOrRaw returns a JSON string's value, or other JSON verbatim.
-func jsonStringOrRaw(raw json.RawMessage) string {
+func jsonStringOrRaw(raw jsontext.Value) string {
 	var s string
 	if json.Unmarshal(raw, &s) == nil {
 		return s
@@ -598,7 +589,7 @@ func parseToolUseBlock(b *claudecode.OutputContentBlock) ([]agent.Message, error
 // inferredSkillReads reports the skills a Claude tool call opens as files. The
 // Skill tool announces its own load, so only the file-facing tools need it: a
 // model that reads a SKILL.md directly still puts the skill in context.
-func inferredSkillReads(name string, input json.RawMessage, sourceID string) []agent.Message {
+func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case "Read":
 		var in struct {
@@ -684,7 +675,7 @@ func addEditInputView(use *agent.ToolUseMessage) {
 	use.InputView = agent.FileChangesInputViewFromReplacements(p, replacements)
 }
 
-func parseEditInput(raw json.RawMessage) (string, []agent.TextReplacement, bool) {
+func parseEditInput(raw jsontext.Value) (string, []agent.TextReplacement, bool) {
 	if len(raw) == 0 {
 		return "", nil, false
 	}
@@ -709,17 +700,17 @@ func parseEditInput(raw json.RawMessage) (string, []agent.TextReplacement, bool)
 	}}, true
 }
 
-func askQuestionsFromClaude(in []claudecode.AskUserQuestion) []v3.AskQuestion {
-	out := make([]v3.AskQuestion, len(in))
+func askQuestionsFromClaude(in []claudecode.AskUserQuestion) []v4.AskQuestion {
+	out := make([]v4.AskQuestion, len(in))
 	for i := range in {
-		out[i] = v3.AskQuestion{
+		out[i] = v4.AskQuestion{
 			Question:    in[i].Question,
 			Header:      in[i].Header,
 			MultiSelect: in[i].MultiSelect,
-			Options:     make([]v3.AskOption, len(in[i].Options)),
+			Options:     make([]v4.AskOption, len(in[i].Options)),
 		}
 		for j := range in[i].Options {
-			out[i].Options[j] = v3.AskOption{
+			out[i].Options[j] = v4.AskOption{
 				Label:       in[i].Options[j].Label,
 				Description: in[i].Options[j].Description,
 			}
@@ -740,11 +731,12 @@ func todoItemsFromClaude(in []claudecode.TodoWriteItem) []agent.TodoItem {
 	return out
 }
 
-func rawObject(m map[string]json.RawMessage) (json.RawMessage, error) {
+func rawObject(m map[string]jsontext.Value) (jsontext.Value, error) {
 	if m == nil {
 		return nil, nil
 	}
-	b, err := json.Marshal(m)
+	// Sorted members keep replayed history bytes stable, as encoding/json v1 did.
+	b, err := json.Marshal(m, json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}
@@ -805,7 +797,7 @@ func parseUserMessage(msg *claudecode.OutputUserMessage) []agent.Message {
 			ui.Text = b.Text
 		case "image":
 			if b.Source.Type != "" {
-				ui.Images = append(ui.Images, v3.ImageData{
+				ui.Images = append(ui.Images, v4.ImageData{
 					MediaType: b.Source.MediaType,
 					Data:      b.Source.Data,
 				})

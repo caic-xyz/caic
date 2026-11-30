@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { createSignal, type JSX } from "solid-js";
 import { expect, vi } from "@tests/expect";
 
-import type { EventStats, ISOTimestamp } from "@sdk/types.gen";
+import type { EventStats } from "@sdk/types.gen";
 import type { TaskCardProps } from "./TaskCard";
 
 import TaskCard from "./TaskCard";
@@ -21,7 +21,7 @@ function props(overrides: Partial<TaskCardProps> = {}): TaskCardProps {
     id: "1",
     title: "Task",
     state: "running",
-    stateUpdatedAt: "2026-07-08T11:59:00Z" as TaskCardProps["stateUpdatedAt"],
+    stateUpdatedAt: new Date("2026-07-08T11:59:00Z"),
     repos: [{ name: "repo", branch: "task-branch" }],
     harness: "claude",
     model: "claude-sonnet-4",
@@ -286,7 +286,7 @@ describe("TaskCard", () => {
       <TaskCard
         {...props({
           background: { commands: 0, watches: 0, agents: 1 },
-          backgroundItems: [{ kind: "agent", label: label(), startedAt: "2026-07-08T11:59:30Z" as ISOTimestamp }],
+          backgroundItems: [{ kind: "agent", label: label(), startedAt: new Date("2026-07-08T11:59:30Z") }],
           now: () => Date.now(),
         })}
       />
@@ -453,6 +453,34 @@ describe("TaskCard", () => {
     expect(screen.queryByRole("button", { name: "2 submodules changed" })).not.toBeInTheDocument();
   });
 
+  it("keeps the repository row elements and open tooltip when a snapshot pushes equal states", () => {
+    const state = () => ({
+      repository: 0,
+      submodule: "",
+      name: "repo",
+      branch: "task-branch",
+      ahead: 0,
+      behind: 0,
+      changedFiles: 2,
+      changedSubmodules: 2,
+      linesAdded: 9,
+      linesDeleted: 3,
+      uncommittedFiles: 0,
+      conflicts: 0,
+    });
+    const [repoStates, setRepoStates] = createSignal<TaskCardProps["repoStates"]>([state()]);
+    renderCard(() => <TaskCard {...props()} repoStates={repoStates()} />);
+    const warning = screen.getByRole("button", { name: "2 submodules changed" });
+    fireEvent.mouseEnter(warning);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+
+    setRepoStates([state()]);
+
+    expect(warning.isConnected).toBe(true);
+    expect(screen.getByRole("button", { name: "2 submodules changed" })).toBe(warning);
+    expect(screen.getByRole("tooltip")).toBeInTheDocument();
+  });
+
   it("falls back to the task diff stat while repository states are not pushed yet", () => {
     renderCard(() => (
       <TaskCard
@@ -518,7 +546,7 @@ describe("TaskCard", () => {
           rateLimit: {
             blocked: true,
             window: "five_hour",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         })}
       />
@@ -536,7 +564,7 @@ describe("TaskCard", () => {
           rateLimit: {
             blocked: true,
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
           onClick,
           onQuotaRecovery,
@@ -588,7 +616,7 @@ describe("TaskCard", () => {
           rateLimit: {
             blocked: true,
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
           onQuotaRecovery: vi.fn(),
         })}
@@ -609,7 +637,7 @@ describe("TaskCard", () => {
           rateLimit: {
             blocked: true,
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         })}
       />
@@ -629,7 +657,7 @@ describe("TaskCard", () => {
           rateLimit: {
             blocked: true,
             window: "5h",
-            resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+            resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
           quotaDismissed: true,
         })}

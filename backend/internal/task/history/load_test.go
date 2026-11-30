@@ -6,7 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -30,7 +31,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
@@ -113,7 +114,7 @@ func mustJSON(t testing.TB, v any) string {
 		return mustJSON(t, &m)
 	case *agent.MetaMessage:
 		// Fixtures include deliberately unsupported headers for reader validation.
-		meta := v3.MetaMessage(*m)
+		meta := v4.MetaMessage(*m)
 		meta.MessageType = "caic_meta"
 		data, err = json.Marshal(meta)
 	case agent.MetaSessionMessage:
@@ -584,7 +585,7 @@ func TestLoadLogHeader(t *testing.T) {
 							if r == nil || r.CostUSD != tc.cost || r.Duration != tc.duration || r.NumTurns != tc.turns || !r.Usage.Equal(tc.usage) {
 								t.Fatalf("completed-run accounting lost: %+v, want usage %+v", r, tc.usage)
 							}
-							if r.State != task.State(tc.state) || r.DiskUsedBytes == nil || *r.DiskUsedBytes != 456 || r.Err == nil || r.Err.Error() != "launch failed" || r.AgentResult != "completed" || r.StartupFailure == nil || *r.StartupFailure != (v3.StartupFailure{Harness: "claude", Phase: "launch", Cause: "interrupted"}) || len(r.DiffStat) != 1 || r.DiffStat[0].Path != "main.go" || r.DiffStat[0].LinesAdded != 4 || r.DiffStat[0].LinesDeleted != 1 {
+							if r.State != task.State(tc.state) || r.DiskUsedBytes == nil || *r.DiskUsedBytes != 456 || r.Err == nil || r.Err.Error() != "launch failed" || r.AgentResult != "completed" || r.StartupFailure == nil || *r.StartupFailure != (v4.StartupFailure{Harness: "claude", Phase: "launch", Cause: "interrupted"}) || len(r.DiffStat) != 1 || r.DiffStat[0].Path != "main.go" || r.DiffStat[0].LinesAdded != 4 || r.DiffStat[0].LinesDeleted != 1 {
 								t.Fatalf("latest trailer metadata lost: %+v", r)
 							}
 							if loaded.Timeline != nil {
@@ -617,15 +618,15 @@ func TestLoadLogHeader(t *testing.T) {
 		name := "task-a.jsonl"
 		path := filepath.Join(dir, name)
 		writeLogFile(t, dir, name,
-			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: prompt, Harness: "claude", RequestedModel: "requested",
-				Repos: []v3.MetaRepo{{Name: "org/repo", Branch: "caic-0"}}}),
+			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: prompt, Harness: "claude", RequestedModel: "requested",
+				Repos: []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}}}),
 			mustJSON(t, agent.MetaSessionMessage{MessageType: "caic_session", SessionID: "sess-1", ReportedModel: "claude-sonnet-4-6", AgentVersion: "2.1.0"}),
 			mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "org", ForgeRepo: "repo", ForgePR: 7}),
-			mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v3.DiffStat{{Path: "main.go", LinesAdded: 4, LinesDeleted: 1}}, Ts: 1767225600.5}),
+			mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 4, LinesDeleted: 1}}, Ts: 1767225600.5}),
 			claudeAssistant(t, map[string]any{"type": "text", "text": "hello"}),
 			mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged", Title: "done", CostUSD: 1.5,
 				Duration: 2.5, NumTurns: 2, InputTokens: 100, OutputTokens: 200,
-				DiffStat: v3.DiffStat{{Path: "main.go", LinesAdded: 4, LinesDeleted: 1}}, DiskUsedBytes: new(int64(456))}),
+				DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 4, LinesDeleted: 1}}, DiskUsedBytes: new(int64(456))}),
 		)
 		return path
 	}
@@ -640,7 +641,7 @@ func TestLoadLogHeader(t *testing.T) {
 						t.Run(fmt.Sprintf("compressed=%t/limit=%d", compressed, limit), func(t *testing.T) {
 							t.Parallel()
 							lines := []string{
-								mustJSON(t, agent.MetaMessage{Version: 3, Harness: string(h), Prompt: "test"}),
+								mustJSON(t, agent.MetaMessage{Version: 4, Harness: string(h), Prompt: "test"}),
 								`{"t":"session","session_id":"session","agent_version":"1.0","auto_compact_token_limit":400000}`,
 								mustJSON(t, agent.MetaSessionMessage{SessionID: "session"}),
 							}
@@ -739,7 +740,7 @@ func TestLoadLogHeader(t *testing.T) {
 	t.Run("AcceptsStandaloneCommitSnapshot", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		snapshot, err := agent.MarshalLogMessage(agent.NewTurnCommitSnapshotMessage([]v3.RepositoryCommit{{
+		snapshot, err := agent.MarshalLogMessage(agent.NewTurnCommitSnapshotMessage([]v4.RepositoryCommit{{
 			RepositoryPath: "/home/user/src/repo",
 			BranchName:     "caic-1",
 			CommitHash:     "1111111111111111111111111111111111111111",
@@ -753,7 +754,7 @@ func TestLoadLogHeader(t *testing.T) {
 		}
 		path := filepath.Join(dir, "task.jsonl")
 		writeLogFile(t, dir, filepath.Base(path),
-			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Prompt: "snapshot", Harness: string(harness.Codex)}),
+			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "snapshot", Harness: string(harness.Codex)}),
 			`{"t":"agent","ts":1.000,"msg":{"method":"thread/started","params":{"thread":{"id":"thread"}}}}`,
 			string(snapshot),
 			string(trailer),
@@ -772,7 +773,7 @@ func TestLoadLogHeader(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "task-a.jsonl")
 		writeLogFile(t, dir, "task-a.jsonl",
-			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Harness: "claude"}),
+			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Harness: "claude"}),
 			mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "running"}),
 		)
 		if _, err := loadLogHeader(testlog.New(t), path, true, backends.Default("", nil)); err != nil {
@@ -840,7 +841,7 @@ func TestLoadLogHeader(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "task-a.jsonl")
 		writeLogFile(t, dir, "task-a.jsonl",
-			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Harness: "claude"}),
+			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Harness: "claude"}),
 			mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "failed", Error: "boom"}),
 		)
 		if _, err := loadLogHeader(testlog.New(t), path, true, backends.Default("", nil)); err != nil {
@@ -913,7 +914,7 @@ func TestLoadLogHeader(t *testing.T) {
 		name := "task-live.jsonl"
 		path := filepath.Join(dir, name)
 		writeLogFile(t, dir, name,
-			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "live", Harness: "claude"}),
+			mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "live", Harness: "claude"}),
 			claudeAssistant(t, map[string]any{"type": "text", "text": "working"}),
 		)
 		if _, err := loadLogHeader(testlog.New(t), path, true, backends.Default("", nil)); err != nil {
@@ -951,7 +952,7 @@ func TestV3DirectionalNativeLoad(t *testing.T) {
 	writeLogFile(t, dir, "task.jsonl",
 		mustJSON(t, agent.MetaMessage{
 			MessageType: "caic_meta",
-			Version:     int(agent.LogVersionV3),
+			Version:     int(agent.LogVersion),
 			Prompt:      "task",
 			Harness:     string(harness.Claude),
 		}),
@@ -999,7 +1000,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessages", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "stream task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "stream task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 		a1 := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 		pr := mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "o", ForgeRepo: "r", ForgePR: 5})
 		a2 := claudeAssistant(t, map[string]any{"type": "text", "text": "world"})
@@ -1036,7 +1037,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesCancellation", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "stream task", Harness: string(harness.Claude)})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "stream task", Harness: string(harness.Claude)})
 		first := claudeAssistant(t, map[string]any{"type": "text", "text": "first"})
 		second := claudeAssistant(t, map[string]any{"type": "text", "text": "second"})
 		writeLogFile(t, dir, "t.jsonl", meta, first, second)
@@ -1072,7 +1073,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesStopsWhenConsumerReturns", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "stream task", Harness: string(harness.Claude)})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "stream task", Harness: string(harness.Claude)})
 		writeLogFile(t, dir, "t.jsonl", meta,
 			nativeLogLine(`{"type":"assistant","message":{"content":[]}}`),
 			nativeLogLine(`{"type":"assistant","message":{"content":[]}}`),
@@ -1104,7 +1105,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesIncludesProvisioningLogs", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "stream task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "stream task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 		setupLog := mustJSON(t, agent.LogMessage{Line: "creating runtime"})
 		trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "failed"})
 		writeLogFile(t, dir, "t.jsonl", meta, setupLog, trailer)
@@ -1144,12 +1145,12 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("SyncActivityRecords", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "sync task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "sync task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 		answer := claudeAssistant(t, map[string]any{"type": "text", "text": "done"})
 		records := []*agent.SyncActivityMessage{
-			{MessageType: "sync_activity", SyncID: "s1", Phase: v3.SyncPhaseStart, Ts: 10, Target: "origin", Branch: "caic-0"},
-			{MessageType: "sync_activity", SyncID: "s1", Phase: v3.SyncPhaseOutput, Ts: 11, Output: "checking\n"},
-			{MessageType: "sync_activity", SyncID: "s1", Phase: v3.SyncPhaseEnd, Ts: 12, Status: v3.SyncStatusFailed, Error: "hook rejected", DurationMS: 2000},
+			{MessageType: "sync_activity", SyncID: "s1", Phase: v4.SyncPhaseStart, Ts: 10, Target: "origin", Branch: "caic-0"},
+			{MessageType: "sync_activity", SyncID: "s1", Phase: v4.SyncPhaseOutput, Ts: 11, Output: "checking\n"},
+			{MessageType: "sync_activity", SyncID: "s1", Phase: v4.SyncPhaseEnd, Ts: 12, Status: v4.SyncStatusFailed, Error: "hook rejected", DurationMS: 2000},
 		}
 		lines := make([]string, 0, 2+len(records))
 		lines = append(lines, meta, answer)
@@ -1200,12 +1201,12 @@ func TestLoadedTask(t *testing.T) {
 
 	t.Run("OpenSync", func(t *testing.T) {
 		t.Parallel()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "sync task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "sync task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 		start := func(id string) string {
-			return mustJSON(t, &agent.SyncActivityMessage{MessageType: "sync_activity", SyncID: id, Phase: v3.SyncPhaseStart, Ts: 10})
+			return mustJSON(t, &agent.SyncActivityMessage{MessageType: "sync_activity", SyncID: id, Phase: v4.SyncPhaseStart, Ts: 10})
 		}
 		end := func(id string) string {
-			return mustJSON(t, &agent.SyncActivityMessage{MessageType: "sync_activity", SyncID: id, Phase: v3.SyncPhaseEnd, Ts: 12, Status: v3.SyncStatusPushed})
+			return mustJSON(t, &agent.SyncActivityMessage{MessageType: "sync_activity", SyncID: id, Phase: v4.SyncPhaseEnd, Ts: 12, Status: v4.SyncStatusPushed})
 		}
 		for name, tc := range map[string]struct {
 			records []string
@@ -1234,7 +1235,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesIncludesReplayControls", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Prompt: "replay controls", Harness: string(harness.Claude)})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "replay controls", Harness: string(harness.Claude)})
 		writeLogFile(t, dir, "t.jsonl", meta,
 			`{"t":"exit","exit_code":2,"error":"failed"}`,
 			`{"t":"log","line":"provisioning"}`,
@@ -1274,7 +1275,7 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesCompressed", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "stream task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "stream task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 		a1 := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 		a2 := claudeAssistant(t, map[string]any{"type": "text", "text": "world"})
 		trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "waiting"})
@@ -1304,10 +1305,10 @@ func TestLoadedTask(t *testing.T) {
 	t.Run("StreamMessagesEnforcesAuthority", func(t *testing.T) {
 		t.Parallel()
 		meta := mustJSON(t, agent.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "stream task", Harness: string(harness.Claude),
+			MessageType: "caic_meta", Version: 4, Prompt: "stream task", Harness: string(harness.Claude),
 		})
 		mismatch := mustJSON(t, agent.MetaMessage{
-			MessageType: "caic_meta", Version: 3, Prompt: "stream task", Harness: string(harness.Codex),
+			MessageType: "caic_meta", Version: 4, Prompt: "stream task", Harness: string(harness.Codex),
 		})
 		message := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 		for _, compressed := range []bool{false, true} {
@@ -1405,7 +1406,7 @@ func TestLoadedTask(t *testing.T) {
 		t.Parallel()
 		meta := mustJSON(t, agent.MetaMessage{
 			MessageType: "caic_meta",
-			Version:     int(agent.LogVersionV3),
+			Version:     int(agent.LogVersion),
 			Prompt:      "empty native records",
 			Harness:     string(harness.Codex),
 		})
@@ -1493,7 +1494,7 @@ func TestExportDiscussionReadsPlainAndCompressedLogs(t *testing.T) {
 	t.Parallel()
 	meta := mustJSON(t, agent.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     int(agent.LogVersionV3),
+		Version:     int(agent.LogVersion),
 		Prompt:      "export this",
 		Harness:     string(harness.Claude),
 	})
@@ -1569,11 +1570,11 @@ func newAdoptionBenchmarkFixture(b *testing.B) *adoptionBenchmarkFixture {
 	bw := bufio.NewWriterSize(f, 1<<20)
 	header := benchmarkJSONLine(b, agent.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     int(agent.LogVersionV3),
+		Version:     int(agent.LogVersion),
 		Prompt:      "benchmark adoption",
-		Repos:       []v3.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
+		Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
 		Harness:     string(harness.Claude),
-		StartedAt:   time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+		StartedAt:   apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	session := benchmarkJSONLine(b, agent.MetaSessionMessage{
 		MessageType:   "caic_session",
@@ -1662,7 +1663,7 @@ func (f *adoptionBenchmarkFixture) loadedTask() *LoadedTask {
 }
 
 func (f *adoptionBenchmarkFixture) header() *agent.MetaMessage {
-	return &agent.MetaMessage{Prompt: "benchmark adoption", Repos: []v3.MetaRepo{{Name: "org/repo", Branch: "caic-0"}}, Harness: string(harness.Claude)}
+	return &agent.MetaMessage{Prompt: "benchmark adoption", Repos: []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}}, Harness: string(harness.Claude)}
 }
 
 type adoptionBenchmarkOperation struct {
@@ -2002,9 +2003,9 @@ func BenchmarkSettledScanAgeFilter(b *testing.B) {
 // roughly size uncompressed bytes (multi-block) so decompressing has a cost.
 func writeSettledBenchLog(b *testing.B, dir, name, repoName string, size int) {
 	meta := benchmarkJSONLine(b, agent.MetaMessage{
-		MessageType: "caic_meta", Version: int(agent.LogVersionV3), Prompt: "settled bench",
-		Repos: []v3.MetaRepo{{Name: repoName, Branch: "caic-0"}}, Harness: string(harness.Claude),
-		StartedAt: time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC),
+		MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "settled bench",
+		Repos: []v4.MetaRepo{{Name: repoName, Branch: "caic-0"}}, Harness: string(harness.Claude),
+		StartedAt: apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	trailer := benchmarkJSONLine(b, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 	const prefix = `{"t":"agent","ts":1767225600.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"`

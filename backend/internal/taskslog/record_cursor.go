@@ -14,7 +14,7 @@ import (
 	"os"
 	"path/filepath"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // RawRecord is one nonempty physical log record. ID is one-based, includes
@@ -130,7 +130,7 @@ func (c *RawCursor) Read(ctx context.Context) iter.Seq2[RawRecord, error] {
 				yield(RawRecord{}, fmt.Errorf("parse physical history record: %w", err))
 				return
 			}
-			if meta, ok := frame.Control.(*v3.MetaMessage); ok && meta.Harness != c.authority {
+			if meta, ok := frame.Control.(*v4.MetaMessage); ok && meta.Harness != c.authority {
 				yield(RawRecord{}, errors.New("physical history segment authority changed"))
 				return
 			}

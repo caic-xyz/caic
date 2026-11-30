@@ -18,7 +18,7 @@ import (
 
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/md"
 
@@ -1178,7 +1178,7 @@ func (r *AgentRuntime) replaceSession(ctx context.Context, t *Task, prompt agent
 //
 // A failure leaves the turn without a commit snapshot, so it is logged and
 // the turn still completes.
-func (r *AgentRuntime) fetchTurnCommits(ctx context.Context, id runtime.ID) []v3.RepositoryCommit {
+func (r *AgentRuntime) fetchTurnCommits(ctx context.Context, id runtime.ID) []v4.RepositoryCommit {
 	fetchCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.Checkout.GitTimeout)
 	defer cancel()
 	fetched, err := r.Runtimes.Fetch(fetchCtx, id, runtime.FetchOpts{})
@@ -1186,9 +1186,9 @@ func (r *AgentRuntime) fetchTurnCommits(ctx context.Context, id runtime.ID) []v3
 		r.Log.WarnContext(ctx, "fetching turn commits failed", "id", id, "err", err)
 		return nil
 	}
-	commits := make([]v3.RepositoryCommit, len(fetched))
+	commits := make([]v4.RepositoryCommit, len(fetched))
 	for i, f := range fetched {
-		commits[i] = v3.RepositoryCommit{
+		commits[i] = v4.RepositoryCommit{
 			RepositoryPath: f.RepositoryPath,
 			BranchName:     f.BranchName,
 			CommitHash:     f.CommitHash,
@@ -1352,8 +1352,8 @@ func (e *StartupError) Error() string {
 func (e *StartupError) Unwrap() error { return e.Err }
 
 // Details returns the durable client-facing startup diagnostic.
-func (e *StartupError) Details() v3.StartupFailure {
-	return v3.StartupFailure{Harness: string(e.Harness), Phase: e.Phase, Cause: e.Err.Error()}
+func (e *StartupError) Details() v4.StartupFailure {
+	return v4.StartupFailure{Harness: string(e.Harness), Phase: e.Phase, Cause: e.Err.Error()}
 }
 
 type replaceSessionMode int

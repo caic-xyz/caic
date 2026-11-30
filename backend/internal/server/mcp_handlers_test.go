@@ -8,7 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -25,6 +25,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/gomodedev/gomode/mcp"
@@ -180,7 +181,7 @@ func TestMCPReleasedNotifications(t *testing.T) {
 				}()
 				var out mcp.JSONRPCResponse
 				if resp.StatusCode == http.StatusOK {
-					if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+					if err := json.UnmarshalRead(resp.Body, &out); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -592,7 +593,7 @@ func TestMCPHandlers(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.handleMCP(w, req)
 		var resp mcp.JSONRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("Decode: %v", err)
 		}
 		return w, resp
@@ -1059,7 +1060,7 @@ func TestMCPHandlers(t *testing.T) {
 		w := httptest.NewRecorder()
 		s.mcpHandlers.handleMCP(w, req)
 		var resp mcp.JSONRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("Decode: %v", err)
 		}
 		if resp.Error == nil || resp.Error.Code != mcp.InvalidParamsCode {
@@ -1425,7 +1426,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("systemStatsMatchesHTTP", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		s.serverHandlers.systemStats = &systemStats{samples: []v1.SystemSample{{Time: time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}, err: "memory unavailable"}
+		s.serverHandlers.systemStats = &systemStats{samples: []v1.SystemSample{{Time: apitime.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}, err: "memory unavailable"}
 		w := httptest.NewRecorder()
 		s.serverHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/server/system-stats", http.NoBody))
 		if w.Code != http.StatusOK {
@@ -1445,14 +1446,15 @@ func TestMCPHandlers(t *testing.T) {
 			t.Fatal(err)
 		}
 		var result struct {
-			StructuredContent v1.SystemStatsResp `json:"structuredContent"`
-			IsError           bool               `json:"isError"`
+			StructuredContent mcpschema.SystemStats `json:"structuredContent"`
+			IsError           bool                  `json:"isError"`
 		}
 		if err := json.Unmarshal(data, &result); err != nil {
 			t.Fatal(err)
 		}
-		if result.IsError || !reflect.DeepEqual(result.StructuredContent, rest) {
-			t.Fatalf("MCP = %+v, REST = %+v", result, rest)
+		// The tool carries the REST samples with RFC 3339 times.
+		if want := systemStatsMCP(rest, time.UTC); result.IsError || !reflect.DeepEqual(result.StructuredContent, want) {
+			t.Fatalf("MCP = %+v, REST = %+v", result, want)
 		}
 	})
 
@@ -1511,7 +1513,7 @@ func TestMCPHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
 		}
 		var resp mcp.JSONRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("Decode: %v", err)
 		}
 		if resp.Error == nil || resp.Error.Code != mcp.InvalidRequestCode {
@@ -1546,7 +1548,7 @@ func TestMCPHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 		var rpc map[string]any
-		if err := json.NewDecoder(w.Body).Decode(&rpc); err != nil {
+		if err := json.UnmarshalRead(w.Body, &rpc); err != nil {
 			t.Fatalf("Decode: %v", err)
 		}
 		result, ok := rpc["result"].(map[string]any)
@@ -1575,7 +1577,7 @@ func TestMCPHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusBadRequest)
 		}
 		var resp mcp.JSONRPCResponse
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("Decode: %v", err)
 		}
 		if resp.Error == nil || resp.Error.Code != mcp.UnsupportedProtocolVersionCode {
@@ -1684,7 +1686,7 @@ func registerTestClient(t *testing.T, h http.Handler, clientName string, redirec
 		t.Fatalf("Content-Type = %q, want application/json", contentType)
 	}
 	var resp oauth.RegisterResponse
-	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatalf("decode register response: %v", err)
 	}
 	return resp

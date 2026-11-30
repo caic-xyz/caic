@@ -3,7 +3,7 @@
 package claudecode
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"strconv"
 	"strings"
@@ -261,9 +261,7 @@ func TestParseRecordHeader(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct{ name, line, thread, delegation string }{
 			{"escaping", `{"type":"assistant","session_id":"sess\u0069on","parent_tool_use_id":"sp\u0061wn","extra":{"unknown":true}}`, "session", "spawn"},
-			{"first fields", `{"type":"assistant","session_id":"first","session_id":"second","parent_tool_use_id":null,"parent_tool_use_id":42}`, "first", ""},
 			{"missing metadata", `{"type":"assistant","extra":[1,{"arbitrary":false}]}`, "", ""},
-			{"invalid utf8", "{\"type\":\"assistant\",\"session_id\":\"\xff\"}", "\ufffd", ""},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -276,7 +274,11 @@ func TestParseRecordHeader(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
-		for _, line := range []string{`{"type":12}`, `{"type":"assistant","session_id":[]}`, `{"type":"assistant","parent_tool_use_id":false}`} {
+		for _, line := range []string{
+			`{"type":12}`,
+			`{"type":"assistant","session_id":[]}`,
+			`{"type":"assistant","parent_tool_use_id":false}`,
+		} {
 			if _, _, err := parseRecordHeader([]byte(line)); err == nil {
 				t.Fatalf("invalid header accepted: %s", line)
 			}

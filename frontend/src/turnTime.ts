@@ -10,9 +10,7 @@ export function turnTimeMs(turn: Pick<HistoryTurn, "durationMs" | "askMs">): num
 // elapsedMs of wall time has passed since its start: its past waits and the
 // current one.
 export function runningAskMs(turn: HistoryRunningTurn, elapsedMs: number): number {
-  const open = turn.askingSince
-    ? Math.max(0, Date.parse(turn.startedAt) + elapsedMs - Date.parse(turn.askingSince))
-    : 0;
+  const open = turn.askingSince ? Math.max(0, turn.startedAt.getTime() + elapsedMs - turn.askingSince.getTime()) : 0;
   return (turn.askMs ?? 0) + open;
 }
 

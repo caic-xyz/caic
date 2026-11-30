@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // AttachmentDir holds prompt images for harnesses that read them by path.
@@ -25,7 +25,7 @@ const AttachmentDir = RelayDir + "/attachments"
 // media subtype, with jpeg shortened to the usual jpg, is the extension harness
 // read tools use to detect the format; the prompt boundary already restricts
 // images to png, jpeg, gif, and webp.
-func AttachmentPath(img v3.ImageData) (string, error) {
+func AttachmentPath(img v4.ImageData) (string, error) {
 	subtype, ok := strings.CutPrefix(img.MediaType, "image/")
 	if !ok || subtype == "" {
 		return "", fmt.Errorf("unsupported prompt image media type %q", img.MediaType)
@@ -39,7 +39,7 @@ func AttachmentPath(img v3.ImageData) (string, error) {
 
 // DeployAttachments writes images to their AttachmentPath in the runtime with
 // one SSH invocation. Rewriting an existing attachment writes identical bytes.
-func DeployAttachments(ctx context.Context, target runtime.ConnectionTarget, images []v3.ImageData) error {
+func DeployAttachments(ctx context.Context, target runtime.ConnectionTarget, images []v4.ImageData) error {
 	files := make([]deployFile, 0, len(images))
 	for _, img := range images {
 		p, err := AttachmentPath(img)

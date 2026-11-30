@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
+import { wireJSON } from "@tests/wire";
 import { Route, Router } from "@solidjs/router";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
@@ -10,7 +11,7 @@ import FileContentViewer from "./FileContentViewer";
 import { dirListingMediaType } from "../taskFile";
 
 function listingResponse(listing: unknown): Response {
-  return new Response(JSON.stringify(listing), { headers: { "Content-Type": dirListingMediaType } });
+  return new Response(wireJSON(listing), { headers: { "Content-Type": dirListingMediaType } });
 }
 
 const textHeaders = { "Content-Type": "text/plain; charset=utf-8" };
@@ -184,7 +185,7 @@ describe("FileContentViewer", () => {
         path: "/home/user/src/artifacts",
         entries: [
           { name: "reports", isDir: true, size: 4096 },
-          { name: "summary.json", isDir: false, size: 1536, modified: "2026-11-03T12:00:00.000Z" },
+          { name: "summary.json", isDir: false, size: 1536, modified: new Date("2026-11-03T12:00:00.000Z") },
         ],
         truncated: false,
       }),

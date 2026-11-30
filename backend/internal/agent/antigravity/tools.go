@@ -3,7 +3,8 @@
 package antigravity
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"regexp"
 	"slices"
 	"strconv"
@@ -12,7 +13,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // inputKeys maps agy 1.5.9 tool argument names to the input keys shared ACP
@@ -44,7 +45,7 @@ type commandCall struct {
 }
 
 func (c *commandCall) message() *agent.BackgroundCommandMessage {
-	return &agent.BackgroundCommandMessage{Source: v3.MessageSource{ThreadID: c.sessionID}, Command: c.BackgroundCommand}
+	return &agent.BackgroundCommandMessage{Source: v4.MessageSource{ThreadID: c.sessionID}, Command: c.BackgroundCommand}
 }
 
 // tools projects agy tool calls, its asynchronous delegations and commands,
@@ -274,7 +275,7 @@ func (t *tools) wake(sid string, messages []agent.Message) []agent.Message {
 				t.woken, t.stepText = false, false
 				detached := t.detach(sid)
 				end := make([]agent.Message, 0, len(detached)+1)
-				ended := &agent.TurnEndedMessage{Source: v3.MessageSource{ThreadID: sid}}
+				ended := &agent.TurnEndedMessage{Source: v4.MessageSource{ThreadID: sid}}
 				for j := range detached {
 					end = append(end, detached[j].message())
 					ended.PendingToolUseIDs = append(ended.PendingToolUseIDs, detached[j].ToolUseID)
@@ -343,11 +344,11 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 func newTools() agentacp.ToolParser { return &tools{} }
 
 // canonicalInput renames agy argument keys; other keys and values stay.
-func canonicalInput(raw json.RawMessage) (json.RawMessage, error) {
+func canonicalInput(raw jsontext.Value) (jsontext.Value, error) {
 	if len(raw) == 0 {
 		return raw, nil
 	}
-	var in map[string]json.RawMessage
+	var in map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &in); err != nil {
 		// A non-object input has no keys to rename.
 		return raw, nil //nolint:nilerr // Keep the native input unchanged.
@@ -365,11 +366,12 @@ func canonicalInput(raw json.RawMessage) (json.RawMessage, error) {
 	if !renamed {
 		return raw, nil
 	}
-	return json.Marshal(in)
+	// Sorted members keep replayed history bytes stable.
+	return json.Marshal(in, json.Deterministic(true))
 }
 
 // inferredSkillReads reports the skill a read_file or run_command call opens.
-func inferredSkillReads(name string, input json.RawMessage, sourceID string) []agent.Message {
+func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case "Read":
 		p, err := agent.JSONString(input, "filePath")

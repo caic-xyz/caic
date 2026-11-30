@@ -5,7 +5,7 @@ package taskrun
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -70,7 +70,7 @@ func setStateAt(tk *Task, s task.State, at time.Time) {
 	case task.StateHasPlan:
 		turn = []agent.Message{
 			&agent.TurnStartedMessage{},
-			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: json.RawMessage(`{"file_path":"/root/.claude/plans/plan.md","content":"plan"}`)},
+			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/root/.claude/plans/plan.md","content":"plan"}`)},
 			&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
 			&agent.ResultMessage{},
 		}

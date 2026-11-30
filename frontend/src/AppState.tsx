@@ -14,6 +14,7 @@ import {
   type JSX,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import { applyWirePatch } from "./taskPatch";
 import { useNavigate, useLocation } from "@solidjs/router";
 
 import type {
@@ -471,7 +472,7 @@ function createAppStore() {
         const candidateActive = candidate.state !== "purged";
         const currentActive = current.state !== "purged";
         if (candidateActive !== currentActive) return candidateActive;
-        return (Date.parse(candidate.startedAt ?? "") || 0) > (Date.parse(current.startedAt ?? "") || 0);
+        return (candidate.startedAt?.getTime() ?? 0) > (current.startedAt?.getTime() ?? 0);
       };
       const consider = (task: Task | null | undefined) => {
         if (!task?.sessionID) return;
@@ -708,9 +709,10 @@ function createAppStore() {
     }
     setTasks((prev) => {
       const idx = prev.findIndex((task) => task.id === id);
-      if (idx < 0) return prev;
+      const current = prev[idx];
+      if (!current) return prev;
       const next = [...prev];
-      next[idx] = { ...next[idx], ...patch } as Task;
+      next[idx] = applyWirePatch(current, patch);
       return next;
     });
     notifyQuotaRecoveries(tasks());

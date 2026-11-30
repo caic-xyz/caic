@@ -4,8 +4,7 @@ package antigravity
 
 import (
 	"bytes"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"fmt"
 	"strconv"
 	"strings"
@@ -14,7 +13,7 @@ import (
 	antigravityv1 "github.com/caic-xyz/caic/backend/internal/agent/antigravity/data/v1"
 	"github.com/maruel/genai/providers/antigravity"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // newStreamWire creates independent per-session stream-json parser state.
@@ -50,7 +49,7 @@ type streamWire struct {
 // a text data URL.
 func (w *streamWire) ParseInput(line []byte) ([]agent.Message, error) {
 	var ev antigravityv1.InputMessage
-	if err := jsonv2.Unmarshal(line, &ev); err != nil {
+	if err := json.Unmarshal(line, &ev); err != nil {
 		return nil, fmt.Errorf("antigravity input: %w", err)
 	}
 	switch antigravity.EventType(ev.Event) {
@@ -61,9 +60,9 @@ func (w *streamWire) ParseInput(line []byte) ([]agent.Message, error) {
 				return nil, fmt.Errorf("antigravity: unsupported input content %q", c.Type)
 			}
 			if c.CaicImage != nil {
-				m.Images = append(m.Images, v3.ImageData{MediaType: c.CaicImage.MediaType, Data: c.CaicImage.Data})
+				m.Images = append(m.Images, v4.ImageData{MediaType: c.CaicImage.MediaType, Data: c.CaicImage.Data})
 			} else if mediaType, payload, ok := agent.ParseImageDataURL(c.Text); ok {
-				m.Images = append(m.Images, v3.ImageData{MediaType: mediaType, Data: payload})
+				m.Images = append(m.Images, v4.ImageData{MediaType: mediaType, Data: payload})
 			} else {
 				m.Text += c.Text
 			}

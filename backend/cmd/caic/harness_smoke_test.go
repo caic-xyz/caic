@@ -7,7 +7,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -248,7 +248,7 @@ func smokeStop(t *testing.T, smoke *smokeServer, taskID string) {
 				Message string `json:"message"`
 			} `json:"error"`
 		}
-		err = json.NewDecoder(resp.Body).Decode(&failure)
+		err = json.UnmarshalRead(resp.Body, &failure)
 		if err := errors.Join(err, resp.Body.Close()); err != nil {
 			t.Fatal(err)
 		}

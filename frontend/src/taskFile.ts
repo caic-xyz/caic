@@ -67,32 +67,32 @@ export async function readTaskFilePreview(taskId: string, path: string, signal: 
 
 // The raw endpoint answers a directory with its listing instead of bytes.
 async function readDirListing(res: Response): Promise<TaskFilePreview> {
-  const listing: unknown = await res.json().catch(() => null);
-  if (!isDirListing(listing)) {
+  const listing = decodeDirListing(await res.json().catch(() => null));
+  if (!listing) {
     throw new Error("invalid directory listing");
   }
-  return { kind: "dir", path: listing.path, entries: listing.entries ?? [], truncated: listing.truncated };
+  return { kind: "dir", ...listing };
 }
 
-function isDirListing(value: unknown): value is TaskDirListing {
-  if (typeof value !== "object" || value === null) return false;
+// decodeDirListing validates a raw TaskDirListing and converts each modified
+// time from seconds since the Unix epoch to a Date, rounded to the millisecond.
+function decodeDirListing(value: unknown): TaskDirListing | null {
+  if (typeof value !== "object" || value === null) return null;
   const { path, entries, truncated } = value as Record<string, unknown>;
-  return (
-    typeof path === "string" &&
-    typeof truncated === "boolean" &&
-    (entries === null ||
-      (Array.isArray(entries) &&
-        entries.every((entry: unknown) => {
-          if (typeof entry !== "object" || entry === null) return false;
-          const { name, isDir, size, modified } = entry as Record<string, unknown>;
-          return (
-            typeof name === "string" &&
-            typeof isDir === "boolean" &&
-            typeof size === "number" &&
-            (modified === undefined || modified === null || typeof modified === "string")
-          );
-        })))
-  );
+  if (typeof path !== "string" || typeof truncated !== "boolean" || !Array.isArray(entries)) return null;
+  const out: TaskDirEntry[] = [];
+  for (const entry of entries as unknown[]) {
+    if (typeof entry !== "object" || entry === null) return null;
+    const { name, isDir, size, modified } = entry as Record<string, unknown>;
+    if (typeof name !== "string" || typeof isDir !== "boolean" || typeof size !== "number") return null;
+    if (modified !== undefined && typeof modified !== "number") return null;
+    out.push(
+      modified === undefined
+        ? { name, isDir, size }
+        : { name, isDir, size, modified: new Date(Math.round(modified * 1000)) },
+    );
+  }
+  return { path, entries: out, truncated };
 }
 
 function contentLength(res: Response): number | null {

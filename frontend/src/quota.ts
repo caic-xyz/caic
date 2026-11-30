@@ -28,8 +28,8 @@ export class QuotaRecoveryTracker {
   }
 }
 
-export function formatQuotaCountdown(resetsAt: string, now: number): string {
-  const diffMs = Date.parse(resetsAt) - now;
+export function formatQuotaCountdown(resetsAt: Date | undefined, now: number): string {
+  const diffMs = (resetsAt?.getTime() ?? Number.NaN) - now;
   if (!Number.isFinite(diffMs) || diffMs <= 0) return "now";
 
   const totalMinutes = Math.ceil(diffMs / 60_000);
@@ -45,5 +45,5 @@ export function formatQuotaCountdown(resetsAt: string, now: number): string {
 
 export function quotaDismissalKey(rateLimit?: TaskRateLimit): string {
   if (!rateLimit) return "";
-  return `${rateLimit.window ?? ""}:${rateLimit.resetsAt ?? ""}:${rateLimit.quotaGroup ?? ""}`;
+  return `${rateLimit.window ?? ""}:${rateLimit.resetsAt?.getTime() ?? ""}:${rateLimit.quotaGroup ?? ""}`;
 }

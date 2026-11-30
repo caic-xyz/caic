@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { streamTaskStepFile, readTaskFilePreview } from "./taskFile";
 
 const fetchMock = vi.spyOn(globalThis, "fetch");
@@ -35,17 +36,39 @@ describe("readTaskFilePreview", () => {
     });
   }
 
-  it("normalizes null directory entries and rejects malformed entries", async () => {
+  it("decodes modified seconds as dates and rejects malformed entries", async () => {
     const headers = { "Content-Type": "application/vnd.caic.dir+json" };
-    fetchMock.mockResolvedValueOnce(Response.json({ path: "/x", entries: null, truncated: false }, { headers }));
+    fetchMock.mockResolvedValueOnce(
+      wireResponse(
+        {
+          path: "/x",
+          entries: [
+            { name: "a", isDir: false, size: 1, modified: 1700000000.1234 },
+            { name: "b", isDir: true, size: 0 },
+          ],
+          truncated: false,
+        },
+        { headers },
+      ),
+    );
     await expect(readTaskFilePreview("abc", "/x", new AbortController().signal)).resolves.toEqual({
       kind: "dir",
       path: "/x",
-      entries: [],
+      entries: [
+        { name: "a", isDir: false, size: 1, modified: new Date(1700000000123) },
+        { name: "b", isDir: true, size: 0 },
+      ],
       truncated: false,
     });
-    for (const entries of [undefined, "invalid", [null], [{ name: "bad", isDir: false, size: "1" }]]) {
-      fetchMock.mockResolvedValueOnce(Response.json({ path: "/x", entries, truncated: false }, { headers }));
+    for (const entries of [
+      null,
+      undefined,
+      "invalid",
+      [null],
+      [{ name: "bad", isDir: false, size: "1" }],
+      [{ name: "bad", isDir: false, size: 1, modified: "2026-01-01T00:00:00Z" }],
+    ]) {
+      fetchMock.mockResolvedValueOnce(wireResponse({ path: "/x", entries, truncated: false }, { headers }));
       await expect(readTaskFilePreview("abc", "/x", new AbortController().signal)).rejects.toThrow(
         "invalid directory listing",
       );

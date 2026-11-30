@@ -5,10 +5,10 @@
 package smoketest
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
@@ -174,12 +174,12 @@ func parseMessage(line []byte) ([]agent.Message, error) {
 // Wire types: thin wrappers matching the flat NDJSON the Python script emits.
 
 type textDelta struct {
-	Source v3.MessageSource `json:"source,omitzero"`
+	Source v4.MessageSource `json:"source,omitzero"`
 	Text   string           `json:"text"`
 }
 
 type toolOutputDelta struct {
-	v3.MessageProvenance
+	v4.MessageProvenance
 
 	ToolUseID string `json:"tool_use_id"`
 	Delta     string `json:"delta"`
@@ -187,7 +187,7 @@ type toolOutputDelta struct {
 
 type askMsg struct {
 	ID        string           `json:"id"`
-	Questions []v3.AskQuestion `json:"questions"`
+	Questions []v4.AskQuestion `json:"questions"`
 }
 
 type widgetMsg struct {

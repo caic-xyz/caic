@@ -130,7 +130,7 @@ export default function SettingsForm(props: SettingsFormProps) {
     const origin = st.source === "saved" ? "saved here" : "from TAILSCALE_API_KEY";
     if (st.error) return `${origin}.`;
     if (!st.expiresAt) return `${origin}, never expires.`;
-    return `${origin}, expires ${formatRemaining(Date.parse(st.expiresAt), Date.now())} (${formatTime(st.expiresAt)}).`;
+    return `${origin}, expires ${formatRemaining(st.expiresAt.getTime(), Date.now())} (${formatTime(st.expiresAt)}).`;
   };
   const saveLabel = () =>
     props.settingsError()
@@ -200,12 +200,7 @@ export default function SettingsForm(props: SettingsFormProps) {
     if (size.error) return "error";
     return formatBytes(size.sizeBytes ?? 0);
   };
-  const formatDate = (value?: string): string => {
-    if (!value) return "Never";
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "Unknown";
-    return date.toLocaleString();
-  };
+  const formatDate = (value?: Date): string => (value ? value.toLocaleString() : "Never");
   const caches = createMemo(() =>
     [...props.wellKnownCachesList()].sort((a, b) => {
       const firstPath = (mounts: string[]) => mounts.map(containerSortPath).sort()[0] ?? "";

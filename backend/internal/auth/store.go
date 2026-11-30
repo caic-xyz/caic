@@ -7,9 +7,8 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +17,8 @@ import (
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/auth/data/v2"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -529,12 +530,9 @@ func loadUsersFile(path string) (*usersFile, error) {
 		}
 		return nil, fmt.Errorf("read users: %w", err)
 	}
-	var f v1.UsersFile
-	if err := jsonv2.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("parse users: %w", err)
-	}
-	if f.Version != v1.Version {
-		return nil, fmt.Errorf("unsupported users version %d", f.Version)
+	f, err := decodeUsersFile(data)
+	if err != nil {
+		return nil, err
 	}
 	users := make([]User, len(f.Users))
 	if f.Users == nil {
@@ -544,9 +542,9 @@ func loadUsersFile(path string) (*usersFile, error) {
 		r := &f.Users[i]
 		var role Role
 		switch r.Role {
-		case "", v1.RoleMember:
+		case "", v2.RoleMember:
 			role = RoleMember
-		case v1.RoleAdmin:
+		case v2.RoleAdmin:
 			role = RoleAdmin
 		default:
 			return nil, fmt.Errorf("invalid role for user %q", r.ID)
@@ -554,32 +552,73 @@ func loadUsersFile(path string) (*usersFile, error) {
 		users[i] = User{
 			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: Provider(r.Provider), ProviderID: r.ProviderID,
 			Username: r.Username, AvatarURL: r.AvatarURL,
-			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: r.TokenExpiry,
-			CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
+			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: r.TokenExpiry.AsTime(),
+			CreatedAt: r.CreatedAt.AsTime(), LastSeenAt: r.LastSeenAt.AsTime(),
 		}
 	}
 	return &usersFile{Users: users}, nil
 }
 
+// decodeUsersFile reads users.json and migrates version 1, which stored times
+// as RFC 3339 strings.
+func decodeUsersFile(data []byte) (*v2.UsersFile, error) {
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return nil, fmt.Errorf("parse users: %w", err)
+	}
+	switch head.Version {
+	case v2.Version:
+		var f v2.UsersFile
+		if err := json.Unmarshal(data, &f); err != nil {
+			return nil, fmt.Errorf("parse users: %w", err)
+		}
+		return &f, nil
+	case v1.Version:
+		// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
+		var f v1.UsersFile
+		if err := json.Unmarshal(data, &f); err != nil {
+			return nil, fmt.Errorf("parse users: %w", err)
+		}
+		out := &v2.UsersFile{Version: v2.Version}
+		if f.Users != nil {
+			out.Users = make([]v2.User, len(f.Users))
+		}
+		for i := range f.Users {
+			r := &f.Users[i]
+			out.Users[i] = v2.User{
+				ID: r.ID, Role: v2.Role(r.Role), Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
+				Username: r.Username, AvatarURL: r.AvatarURL,
+				AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apitime.FromTime(r.TokenExpiry),
+				CreatedAt: apitime.FromTime(r.CreatedAt), LastSeenAt: apitime.FromTime(r.LastSeenAt),
+			}
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported users version %d", head.Version)
+	}
+}
+
 func saveUsersFile(f *usersFile, path string) error {
-	users := make([]v1.User, len(f.Users))
+	users := make([]v2.User, len(f.Users))
 	if f.Users == nil {
 		users = nil
 	}
 	for i := range f.Users {
 		r := &f.Users[i]
-		var role v1.Role
+		var role v2.Role
 		if r.Role == RoleAdmin {
-			role = v1.RoleAdmin
+			role = v2.RoleAdmin
 		}
-		users[i] = v1.User{
-			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v1.Provider(r.Provider), ProviderID: r.ProviderID,
+		users[i] = v2.User{
+			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
 			Username: r.Username, AvatarURL: r.AvatarURL,
-			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: r.TokenExpiry,
-			CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
+			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apitime.FromTime(r.TokenExpiry),
+			CreatedAt: apitime.FromTime(r.CreatedAt), LastSeenAt: apitime.FromTime(r.LastSeenAt),
 		}
 	}
-	data, err := jsonv2.Marshal(v1.UsersFile{Version: v1.Version, Users: users}, jsontext.WithIndent("  "))
+	data, err := json.Marshal(v2.UsersFile{Version: v2.Version, Users: users}, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("marshal users: %w", err)
 	}

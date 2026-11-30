@@ -3,7 +3,7 @@
 package v1
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strings"
@@ -207,7 +207,7 @@ func TestValidate(t *testing.T) {
 		t.Run("Valid", func(t *testing.T) {
 			t.Parallel()
 			var r UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"purgeDelay":91000000000}}`), &r); err != nil {
+			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"purgeDelay":91}}`), &r); err != nil {
 				t.Fatalf("Unmarshal: %v", err)
 			}
 			if err := r.Validate(); err != nil {
@@ -225,7 +225,7 @@ func TestValidate(t *testing.T) {
 		t.Run("InvalidPlatform", func(t *testing.T) {
 			t.Parallel()
 			var r UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"runtimeSettings":{"docker":{"containerPlatform":"linux/386"}},"purgeDelay":91000000000}}`), &r); err != nil {
+			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"runtimeSettings":{"docker":{"containerPlatform":"linux/386"}},"purgeDelay":91}}`), &r); err != nil {
 				t.Fatalf("Unmarshal: %v", err)
 			}
 			assertBadRequest(t, r.Validate(), `unsupported platform "linux/386"; use linux/amd64 or linux/arm64`)
@@ -241,7 +241,7 @@ func TestValidate(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				var r UpdatePreferencesReq
-				if err := json.Unmarshal([]byte(`{"settings":{"purgeDelay":91000000000,`+tc.settings+`}}`), &r); err != nil {
+				if err := json.Unmarshal([]byte(`{"settings":{"purgeDelay":91,`+tc.settings+`}}`), &r); err != nil {
 					t.Fatal(err)
 				}
 				assertBadRequest(t, r.Validate(), tc.want)
@@ -250,7 +250,7 @@ func TestValidate(t *testing.T) {
 		t.Run("AllowsUnsetHomeRelativeContainerPaths", func(t *testing.T) {
 			t.Parallel()
 			var r UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"purgeDelay":91000000000,"cacheMappings":[{"hostPath":"~/.claude","containerPath":""}],"customMounts":[{"hostPath":"~/.codex","containerPath":""}]}}`), &r); err != nil {
+			if err := json.Unmarshal([]byte(`{"settings":{"autoFixOnCIFailure":false,"autoFixOnPROpen":false,"purgeDelay":91,"cacheMappings":[{"hostPath":"~/.claude","containerPath":""}],"customMounts":[{"hostPath":"~/.codex","containerPath":""}]}}`), &r); err != nil {
 				t.Fatalf("Unmarshal: %v", err)
 			}
 			if err := r.Validate(); err != nil {
@@ -266,7 +266,7 @@ func TestValidate(t *testing.T) {
 		t.Run("InvalidPurgeDelay", func(t *testing.T) {
 			t.Parallel()
 			var r UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"purgeDelay":9000000000}}`), &r); err != nil {
+			if err := json.Unmarshal([]byte(`{"settings":{"purgeDelay":9}}`), &r); err != nil {
 				t.Fatalf("Unmarshal: %v", err)
 			}
 			assertBadRequest(t, r.Validate(), "purgeDelay must be between 10s and 24h0m0s")

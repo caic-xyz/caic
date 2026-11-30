@@ -4,7 +4,8 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 
 	pidto "github.com/maruel/genai/providers/pi"
@@ -66,15 +67,15 @@ func validatePiStrictContentBlocks(typ pidto.EventType, data []byte) error {
 // content-block fields. They are not Pi wire DTOs; use pidto's DTOs for those.
 type piResponseContentProbe struct {
 	Command pidto.EventType `json:"command"`
-	Data    json.RawMessage `json:"data"`
+	Data    jsontext.Value  `json:"data"`
 }
 
 type piGetMessagesContentProbe struct {
-	Messages []json.RawMessage `json:"messages"`
+	Messages []jsontext.Value `json:"messages"`
 }
 
 type piEntriesContentProbe struct {
-	Entries []json.RawMessage `json:"entries"`
+	Entries []jsontext.Value `json:"entries"`
 }
 
 type piTreeContentProbe struct {
@@ -82,46 +83,46 @@ type piTreeContentProbe struct {
 }
 
 type piSessionTreeContentProbe struct {
-	Entry    json.RawMessage             `json:"entry"`
+	Entry    jsontext.Value              `json:"entry"`
 	Children []piSessionTreeContentProbe `json:"children"`
 }
 
 type piAgentMessageContentProbe struct {
-	Content json.RawMessage `json:"content"`
+	Content jsontext.Value `json:"content"`
 }
 
 type piAgentEndContentProbe struct {
-	Messages []json.RawMessage `json:"messages"`
+	Messages []jsontext.Value `json:"messages"`
 }
 
 type piMessageEventContentProbe struct {
-	Message               json.RawMessage `json:"message"`
-	AssistantMessageEvent json.RawMessage `json:"assistantMessageEvent"`
+	Message               jsontext.Value `json:"message"`
+	AssistantMessageEvent jsontext.Value `json:"assistantMessageEvent"`
 }
 
 type piAssistantMessageEventContentProbe struct {
-	Error   json.RawMessage `json:"error"`
-	Message json.RawMessage `json:"message"`
-	Partial json.RawMessage `json:"partial"`
+	Error   jsontext.Value `json:"error"`
+	Message jsontext.Value `json:"message"`
+	Partial jsontext.Value `json:"partial"`
 }
 
 type piToolExecutionContentProbe struct {
-	PartialResult json.RawMessage `json:"partialResult"`
-	Result        json.RawMessage `json:"result"`
+	PartialResult jsontext.Value `json:"partialResult"`
+	Result        jsontext.Value `json:"result"`
 }
 
 type piToolExecutionResultContentProbe struct {
-	Content json.RawMessage `json:"content"`
+	Content jsontext.Value `json:"content"`
 }
 
 type piEntryAppendedContentProbe struct {
-	Entry json.RawMessage `json:"entry"`
+	Entry jsontext.Value `json:"entry"`
 }
 
 type piSessionEntryContentProbe struct {
-	Content     json.RawMessage `json:"content"`
-	Message     json.RawMessage `json:"message"`
-	Replacement json.RawMessage `json:"replacement"`
+	Content     jsontext.Value `json:"content"`
+	Message     jsontext.Value `json:"message"`
+	Replacement jsontext.Value `json:"replacement"`
 }
 
 func validatePiStrictResponse(data []byte) error {
@@ -178,7 +179,7 @@ func validatePiStrictSessionTreeNode(node piSessionTreeContentProbe) error {
 	return nil
 }
 
-func validatePiStrictAgentMessage(data json.RawMessage) error {
+func validatePiStrictAgentMessage(data jsontext.Value) error {
 	if isEmptyJSON(data) {
 		return nil
 	}
@@ -189,7 +190,7 @@ func validatePiStrictAgentMessage(data json.RawMessage) error {
 	return validatePiStrictContentBlockArray(raw.Content)
 }
 
-func validatePiStrictAssistantMessageEvent(data json.RawMessage) error {
+func validatePiStrictAssistantMessageEvent(data jsontext.Value) error {
 	if isEmptyJSON(data) {
 		return nil
 	}
@@ -197,7 +198,7 @@ func validatePiStrictAssistantMessageEvent(data json.RawMessage) error {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
 	}
-	for _, message := range []json.RawMessage{raw.Error, raw.Message, raw.Partial} {
+	for _, message := range []jsontext.Value{raw.Error, raw.Message, raw.Partial} {
 		if err := validatePiStrictAgentMessage(message); err != nil {
 			return err
 		}
@@ -205,7 +206,7 @@ func validatePiStrictAssistantMessageEvent(data json.RawMessage) error {
 	return nil
 }
 
-func validatePiStrictToolExecutionResult(data json.RawMessage) error {
+func validatePiStrictToolExecutionResult(data jsontext.Value) error {
 	if isEmptyJSON(data) {
 		return nil
 	}
@@ -216,7 +217,7 @@ func validatePiStrictToolExecutionResult(data json.RawMessage) error {
 	return validatePiStrictContentBlockArray(raw.Content)
 }
 
-func validatePiStrictSessionEntry(data json.RawMessage) error {
+func validatePiStrictSessionEntry(data jsontext.Value) error {
 	if isEmptyJSON(data) {
 		return nil
 	}
@@ -233,7 +234,7 @@ func validatePiStrictSessionEntry(data json.RawMessage) error {
 	return validatePiStrictContentBlockArray(raw.Content)
 }
 
-func validatePiStrictContentBlockArray(data json.RawMessage) error {
+func validatePiStrictContentBlockArray(data jsontext.Value) error {
 	if !bytes.HasPrefix(bytes.TrimSpace(data), []byte("[")) {
 		return nil
 	}

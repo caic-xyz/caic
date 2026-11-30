@@ -3,7 +3,8 @@
 package apiconv
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -36,7 +37,7 @@ func formatAsJSON(raw string) (ct v1.ToolOutputContentType, formatted string) {
 	if err := json.Unmarshal([]byte(raw), &v); err != nil {
 		return "", ""
 	}
-	formattedBytes, err := json.MarshalIndent(v, "", "  ")
+	formattedBytes, err := json.Marshal(v, jsontext.WithIndent("  "))
 	if err != nil {
 		return "", ""
 	}

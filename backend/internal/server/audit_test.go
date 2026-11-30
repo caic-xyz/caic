@@ -3,7 +3,8 @@
 package server
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,24 +12,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	auditv1 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v1"
+	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestAuditStore(t *testing.T) {
 	t.Parallel()
 
-	t.Run("historical full and minimal disk shapes", func(t *testing.T) {
+	t.Run("full and minimal disk shapes", func(t *testing.T) {
 		t.Parallel()
-		const full = `{"time":"2026-02-05T10:00:00.123456789Z","userID":"usr_1","subject":"task:abc","scopes":["caic:tasks.read"],"operation":"tools/call","name":"tasks_list","args":"{\"limit\":2}","decision":"allow","status":"ok"}`
-		var e auditv1.Event
+		const full = `{"time":1770285600.123,"userID":"usr_1","subject":"task:abc","scopes":["caic:tasks.read"],"operation":"tools/call","name":"tasks_list","args":"{\"limit\":2}","decision":"allow","status":"ok"}`
+		var e auditv2.Event
 		if err := json.Unmarshal([]byte(full), &e); err != nil {
 			t.Fatal(err)
 		}
-		if e.Time.Nanosecond() != 123456789 || e.Args != `{"limit":2}` || e.UserID != "usr_1" {
+		if e.Time.UnixMilli()%1000 != 123 || e.Args != `{"limit":2}` || e.UserID != "usr_1" {
 			t.Fatalf("historical event = %+v", e)
 		}
 		path := filepath.Join(t.TempDir(), "audit.jsonl")
@@ -36,7 +38,7 @@ func TestAuditStore(t *testing.T) {
 		if err := store.persistLocked(&e); err != nil {
 			t.Fatal(err)
 		}
-		minimal := auditv1.Event{Time: time.Date(2026, 2, 5, 10, 0, 0, 0, time.UTC), Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Scopes: []string{}}
+		minimal := auditv2.Event{Time: apitime.FromTime(time.Date(2026, 2, 5, 10, 0, 0, 0, time.UTC)), Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Scopes: []string{}}
 		if err := store.persistLocked(&minimal); err != nil {
 			t.Fatal(err)
 		}
@@ -44,7 +46,7 @@ func TestAuditStore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const wantMinimal = `{"time":"2026-02-05T10:00:00Z","operation":"resources/read","name":"caic://tasks","decision":"allow"}`
+		const wantMinimal = `{"time":1770285600,"operation":"resources/read","name":"caic://tasks","decision":"allow"}`
 		if string(raw) != full+"\n"+wantMinimal+"\n" {
 			t.Fatalf("audit JSON = %s", raw)
 		}
@@ -55,7 +57,7 @@ func TestAuditStore(t *testing.T) {
 
 		path := filepath.Join(t.TempDir(), "mcp_audit.jsonl")
 		store := &auditStore{log: testlog.New(t), path: path}
-		store.record(t.Context(), &auditv1.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "ok"})
+		store.record(t.Context(), &auditv2.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "ok"})
 
 		events := readAuditEvents(t, path)
 		if len(events) != 1 {
@@ -70,7 +72,7 @@ func TestAuditStore(t *testing.T) {
 	t.Run("argument summary preserves values", func(t *testing.T) {
 		t.Parallel()
 
-		got := auditArgsSummary(json.RawMessage(`{"token":"ghp_secret","url":"https://user:pass@example.com/repo.git","env":"OPENAI_API_KEY=sk-secret"}`))
+		got := auditArgsSummary(jsontext.Value(`{"token":"ghp_secret","url":"https://user:pass@example.com/repo.git","env":"OPENAI_API_KEY=sk-secret"}`))
 		for _, want := range []string{"ghp_secret", "pass", "sk-secret"} {
 			if !strings.Contains(got, want) {
 				t.Fatalf("audit args = %s, want preserved value %q", got, want)
@@ -83,7 +85,7 @@ func TestAuditStore(t *testing.T) {
 
 		path := filepath.Join(t.TempDir(), "mcp_audit.jsonl")
 		store := &auditStore{log: testlog.New(t), path: path}
-		store.record(t.Context(), &auditv1.Event{Operation: "tools/call", Name: "task_create", Args: auditArgsSummary(json.RawMessage(`{"prompt":"TOKEN=secret"}`)), Decision: "missing required MCP scope: caic:tasks.create", Status: "blocked"})
+		store.record(t.Context(), &auditv2.Event{Operation: "tools/call", Name: "task_create", Args: auditArgsSummary(jsontext.Value(`{"prompt":"TOKEN=secret"}`)), Decision: "missing required MCP scope: caic:tasks.create", Status: "blocked"})
 
 		events := readAuditEvents(t, path)
 		if len(events) != 1 {
@@ -106,7 +108,7 @@ func TestAuditStore(t *testing.T) {
 		}
 		store := &auditStore{log: testlog.New(t), path: path}
 		user := &auth.User{ID: "usr_1", Username: "alice"}
-		store.record(auth.NewContext(t.Context(), user), &auditv1.Event{Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Status: "ok"})
+		store.record(auth.NewContext(t.Context(), user), &auditv2.Event{Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Status: "ok"})
 
 		events := store.snapshot()
 		if len(events) != 1 {
@@ -121,13 +123,13 @@ func TestAuditStore(t *testing.T) {
 		t.Parallel()
 
 		cases := []struct {
-			event auditv1.Event
+			event auditv2.Event
 			want  slog.Level
 		}{
-			{auditv1.Event{Operation: "resources/read", Name: "gomode://notifications", Decision: "allow"}, slog.LevelDebug},
-			{auditv1.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "ok"}, slog.LevelDebug},
-			{auditv1.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "tool_error"}, slog.LevelInfo},
-			{auditv1.Event{Operation: "tools/call", Name: "task_create", Decision: "missing required MCP scope: caic:tasks.create"}, slog.LevelInfo},
+			{auditv2.Event{Operation: "resources/read", Name: "gomode://notifications", Decision: "allow"}, slog.LevelDebug},
+			{auditv2.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "ok"}, slog.LevelDebug},
+			{auditv2.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "tool_error"}, slog.LevelInfo},
+			{auditv2.Event{Operation: "tools/call", Name: "task_create", Decision: "missing required MCP scope: caic:tasks.create"}, slog.LevelInfo},
 		}
 		for _, c := range cases {
 			if got := auditLogLevel(&c.event); got != c.want {
@@ -142,7 +144,7 @@ func TestAuditStore(t *testing.T) {
 		store := &auditStore{log: testlog.New(t)}
 		id := ksid.NewID()
 		ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: id, Remote: true})
-		store.record(ctx, &auditv1.Event{Operation: "tools/call", Name: "task_create", Decision: "allow"})
+		store.record(ctx, &auditv2.Event{Operation: "tools/call", Name: "task_create", Decision: "allow"})
 		events := store.snapshot()
 		if len(events) != 1 || events[0].Subject != "task:"+id.String() {
 			t.Fatalf("audit events = %+v", events)
@@ -150,13 +152,13 @@ func TestAuditStore(t *testing.T) {
 	})
 }
 
-func readAuditEvents(t *testing.T, path string) []auditv1.Event {
+func readAuditEvents(t *testing.T, path string) []auditv2.Event {
 	data, err := os.ReadFile(path) //nolint:gosec // test path from t.TempDir.
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	events := make([]auditv1.Event, len(lines))
+	events := make([]auditv2.Event, len(lines))
 	for i, line := range lines {
 		if err := json.Unmarshal([]byte(line), &events[i]); err != nil {
 			t.Fatalf("Unmarshal line %d: %v", i+1, err)

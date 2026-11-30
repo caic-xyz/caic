@@ -1,9 +1,11 @@
-// Parses and formats nanosecond durations used by settings APIs.
+// Parses and formats settings durations, which the API holds as seconds with millisecond precision.
 
-const nanosecondsPerSecond = 1_000_000_000;
+const msPerSecond = 1000;
 const secondsPerMinute = 60;
 const secondsPerHour = 60 * secondsPerMinute;
 
+// parseDuration returns the positive duration in value, such as "1m31s", in
+// seconds rounded to the millisecond, or null when value is malformed.
 export function parseDuration(value: string): number | null {
   const input = value.trim();
   if (!input) return null;
@@ -22,26 +24,27 @@ export function parseDuration(value: string): number | null {
     count++;
   }
 
-  const nanoseconds = Math.round(seconds * nanosecondsPerSecond);
-  return count > 0 && Number.isSafeInteger(nanoseconds) && nanoseconds > 0 ? nanoseconds : null;
+  const ms = Math.round(seconds * msPerSecond);
+  return count > 0 && Number.isSafeInteger(ms) && ms > 0 ? ms / msPerSecond : null;
 }
 
-export function formatDuration(nanoseconds: number): string {
-  if (!Number.isSafeInteger(nanoseconds) || nanoseconds <= 0) return "0s";
+// formatDuration writes seconds in the compact syntax parseDuration reads.
+export function formatDuration(seconds: number): string {
+  const ms = Math.round(seconds * msPerSecond);
+  if (!Number.isSafeInteger(ms) || ms <= 0) return "0s";
 
-  let wholeSeconds = Math.floor(nanoseconds / nanosecondsPerSecond);
-  const fractionalNanoseconds = nanoseconds % nanosecondsPerSecond;
+  let wholeSeconds = Math.floor(ms / msPerSecond);
+  const fractionalMs = ms % msPerSecond;
   const hours = Math.floor(wholeSeconds / secondsPerHour);
   wholeSeconds %= secondsPerHour;
   const minutes = Math.floor(wholeSeconds / secondsPerMinute);
-  const seconds = wholeSeconds % secondsPerMinute;
+  const secs = wholeSeconds % secondsPerMinute;
   const parts: string[] = [];
   if (hours > 0) parts.push(`${hours}h`);
   if (minutes > 0) parts.push(`${minutes}m`);
-  if (seconds > 0 || fractionalNanoseconds > 0 || parts.length === 0) {
-    const fraction =
-      fractionalNanoseconds > 0 ? `.${String(fractionalNanoseconds).padStart(9, "0").replace(/0+$/, "")}` : "";
-    parts.push(`${seconds}${fraction}s`);
+  if (secs > 0 || fractionalMs > 0 || parts.length === 0) {
+    const fraction = fractionalMs > 0 ? `.${String(fractionalMs).padStart(3, "0").replace(/0+$/, "")}` : "";
+    parts.push(`${secs}${fraction}s`);
   }
   return parts.join("");
 }

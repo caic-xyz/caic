@@ -3,7 +3,7 @@
 package pi
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"strings"
 
 	"github.com/maruel/genai/providers/pi"

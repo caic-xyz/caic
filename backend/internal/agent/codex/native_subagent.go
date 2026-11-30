@@ -3,12 +3,13 @@
 package codex
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"path"
 	"slices"
 	"strings"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/genai/providers/codex"
 
@@ -21,13 +22,13 @@ import (
 // notification again. The thread-level records are carried the same way: the
 // adapter is the only reader of the child-thread lifecycle they report.
 type decodedItem struct {
-	raw           json.RawMessage
+	raw           jsontext.Value
 	activity      *codex.SubAgentActivityItem
 	collaboration *codex.CollabAgentToolCallItem
 	typ           codex.ItemType
 	statusChanged *codex.ThreadStatusChangedNotification
 	turnCompleted *codex.TurnCompletedNotification
-	source        taskslogv3.MessageSource // Origin of the observation, distinct from its subject.
+	source        taskslogv4.MessageSource // Origin of the observation, distinct from its subject.
 	threadStarted *codex.ThreadStartedNotification
 }
 
@@ -160,7 +161,7 @@ func (n *nativeSubagents) parseTurnCompleted(ev *codex.TurnCompletedNotification
 // parseCollabToolCall maps collaboration tool calls: a spawn with receiver
 // threads proves agents, while coordination tools only update threads the wire
 // has already seen.
-func (n *nativeSubagents) parseCollabToolCall(raw json.RawMessage) ([]agent.Message, error) {
+func (n *nativeSubagents) parseCollabToolCall(raw jsontext.Value) ([]agent.Message, error) {
 	var item codex.CollabAgentToolCallItem
 	if err := json.Unmarshal(raw, &item); err != nil {
 		return nil, err

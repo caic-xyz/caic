@@ -11,7 +11,7 @@ async function threeTurnTask(api: APIClient, prompt: string): Promise<string> {
     await expect
       .poll(async () => {
         const turn = (await api.getHistoryManifest(id)).metadata.turns?.[index];
-        return turn !== undefined && Date.now() > Date.parse(turn.at);
+        return turn !== undefined && Date.now() > turn.at.getTime();
       })
       .toBe(true);
     await waitForTaskState(api, id, "waiting");

@@ -5,7 +5,7 @@ import { render, screen } from "@solidjs/testing-library";
 import { Route, Router } from "@solidjs/router";
 import { expect } from "@tests/expect";
 
-import type { HistorySection, HistoryTurn, ISOTimestamp } from "@sdk/types.gen";
+import type { HistorySection, HistoryTurn } from "@sdk/types.gen";
 import { ContextDurationLink, TurnDurationLink } from "./InvocationDurations";
 
 const turn: HistoryTurn = {
@@ -13,8 +13,8 @@ const turn: HistoryTurn = {
   index: 0,
   number: 4,
   sectionID: "1",
-  startedAt: "2025-12-31T23:59:55Z" as ISOTimestamp,
-  at: "2026-01-01T00:00:00Z" as ISOTimestamp,
+  startedAt: new Date("2025-12-31T23:59:55Z"),
+  at: new Date("2026-01-01T00:00:00Z"),
   model: "test-model",
   cost: { usd: 0.125, source: "reported" },
   durationMs: 5000,

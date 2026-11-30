@@ -3,7 +3,7 @@
 package codex
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -89,7 +89,7 @@ func turnCompletedItem(threadID, status string) []byte {
 
 type codexAgentState struct {
 	Status  string  `json:"status"`
-	Message *string `json:"message,omitempty"`
+	Message *string `json:"message,omitzero"`
 }
 
 func collectNative(t *testing.T, wire agent.WireFormat, lines ...[]byte) []agent.NativeSubagent {

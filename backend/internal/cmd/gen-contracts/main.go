@@ -11,19 +11,20 @@ import (
 
 	acpv1 "github.com/caic-xyz/caic/backend/internal/agent/acp/data/v1"
 	antigravityv1 "github.com/caic-xyz/caic/backend/internal/agent/antigravity/data/v1"
-	harnesscachev1 "github.com/caic-xyz/caic/backend/internal/agent/data/harnesscache/v1"
+	harnesscachev2 "github.com/caic-xyz/caic/backend/internal/agent/data/harnesscache/v2"
 	appv1 "github.com/caic-xyz/caic/backend/internal/app/data/v1"
-	authv1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
+	authv2 "github.com/caic-xyz/caic/backend/internal/auth/data/v2"
 	configv1 "github.com/caic-xyz/caic/backend/internal/config/data/v1"
-	forgecachev1 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v1"
+	forgecachev2 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v2"
 	preferencesv1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
+	preferencesv2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
-	auditv1 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v1"
-	headercachev15 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v15"
+	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
+	headercachev16 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v16"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
-	metricsdbv2 "github.com/caic-xyz/caic/metricsdb/data/v2"
+	metricsdbv3 "github.com/caic-xyz/caic/metricsdb/data/v3"
 	"github.com/maruel/apisdkgen"
 )
 
@@ -44,18 +45,19 @@ func mainImpl() error {
 	schemas := []apisdkgen.StorageSchema{
 		apisdkgen.NewStorageSchema("../../../agent/acp/data/v1/schema.json", acpv1.Storage),
 		apisdkgen.NewStorageSchema("../../../agent/antigravity/data/v1/schema.json", antigravityv1.Storage),
-		apisdkgen.NewStorageSchema("../../../agent/data/harnesscache/v1/schema.json", harnesscachev1.Storage),
+		apisdkgen.NewStorageSchema("../../../agent/data/harnesscache/v2/schema.json", harnesscachev2.Storage),
 		apisdkgen.NewStorageSchema("../../../app/data/v1/schema.json", appv1.Storage),
-		apisdkgen.NewStorageSchema("../../../auth/data/v1/schema.json", authv1.Storage),
+		apisdkgen.NewStorageSchema("../../../auth/data/v2/schema.json", authv2.Storage),
 		apisdkgen.NewStorageSchema("../../../config/data/v1/schema.json", configv1.Storage),
-		apisdkgen.NewStorageSchema("../../../forge/forgecache/data/v1/schema.json", forgecachev1.Storage),
+		apisdkgen.NewStorageSchema("../../../forge/forgecache/data/v2/schema.json", forgecachev2.Storage),
 		apisdkgen.NewStorageSchema("../../../preferences/data/v1/schema.json", preferencesv1.Storage),
-		apisdkgen.NewStorageSchema("../../data/audit/v1/schema.json", auditv1.Storage),
-		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v15/schema.json", headercachev15.Storage),
+		apisdkgen.NewStorageSchema("../../../preferences/data/v2/schema.json", preferencesv2.Storage),
+		apisdkgen.NewStorageSchema("../../data/audit/v2/schema.json", auditv2.Storage),
+		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v16/schema.json", headercachev16.Storage),
 		apisdkgen.NewStorageSchema("../../../taskslog/data/inputqueue/v1/schema.json", inputqueuev1.Storage),
-		apisdkgen.NewStorageSchema("../../../taskslog/data/v3/schema.json", taskslogv3.Storage),
+		apisdkgen.NewStorageSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage),
 		apisdkgen.NewStorageSchema("../../../usagedb/data/v1/schema.json", usagedbv1.Storage),
-		apisdkgen.NewStorageSchema("../../../../../metricsdb/data/v2/schema.json", metricsdbv2.Storage),
+		apisdkgen.NewStorageSchema("../../../../../metricsdb/data/v3/schema.json", metricsdbv3.Storage),
 	}
 	if *check {
 		errs := make([]error, len(schemas)+1)

@@ -11,12 +11,12 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"slices"
 	"sync"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
-	forgecachev1 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v1"
+	forgecachev2 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v2"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // Result is the cached outcome for a commit SHA.
@@ -47,9 +47,9 @@ type Cache struct {
 
 // Open loads or creates a Cache backed by path. If path is empty, the cache
 // operates in-memory only (no persistence). Returns a functional empty cache
-// if the file does not exist or cannot be parsed. Malformed files are logged
-// and discarded in full, including notification records; filesystem errors
-// other than missing files are returned.
+// if the file does not exist, cannot be parsed, or holds another format
+// version. Such files are logged and discarded in full, including notification
+// records; filesystem errors other than missing files are returned.
 func Open(path string) (*Cache, error) {
 	c := &Cache{path: path, data: make(map[string]Result), notified: make(map[string]time.Time)}
 	if path == "" {
@@ -62,35 +62,28 @@ func Open(path string) (*Cache, error) {
 		}
 		return nil, fmt.Errorf("forgecache open %s: %w", path, err)
 	}
-	var f forgecachev1.File
-	if err := json.Unmarshal(raw, &f); err != nil {
+	var f forgecachev2.File
+	err = json.Unmarshal(raw, &f)
+	if err == nil && f.Version != forgecachev2.Version {
+		err = fmt.Errorf("version %d, want %d", f.Version, forgecachev2.Version)
+	}
+	if err != nil {
 		// Discard the complete file, including any partially decoded entries.
-		slog.Warn("discarding malformed CI cache", "path", path, "err", err)
+		slog.Warn("discarding CI cache", "path", path, "err", err)
 		return c, nil
 	}
 	cutoff := time.Now().Add(-maxAge)
 	for k, r := range f.Results {
-		if !r.CachedAt.IsZero() && r.CachedAt.Before(cutoff) {
+		if r.CachedAt.AsTime().Before(cutoff) {
 			continue
 		}
-		result := resultFromData(r)
-		// Older GitHub reads stopped at 30 jobs and treated missing annotations
-		// as a cancellation. Recheck these entries while preserving deduplication.
-		// TODO(2026-12-07): delete this filter once this date has passed and two
-		// release tags contain complete GitHub check reads.
-		if !f.CompleteGitHubChecks && (len(result.Checks) == 30 ||
-			result.Status == forge.CIStatusFailure && slices.ContainsFunc(result.Checks, func(c forge.Check) bool {
-				return c.RunID != 0 && c.Conclusion == forge.CheckRunConclusionCancelled
-			})) {
-			continue
-		}
-		c.data[k] = result
+		c.data[k] = resultFromData(r)
 	}
 	for k, t := range f.Notified {
-		if !t.IsZero() && t.Before(cutoff) {
+		if t.AsTime().Before(cutoff) {
 			continue
 		}
-		c.notified[k] = t
+		c.notified[k] = t.AsTime()
 	}
 	return c, nil
 }
@@ -147,11 +140,15 @@ func cacheKey(owner, repo, sha string) string {
 
 // save writes the cache to disk atomically. Must be called with c.mu held.
 func (c *Cache) save() error {
-	results := make(map[string]forgecachev1.Result, len(c.data))
+	results := make(map[string]forgecachev2.Result, len(c.data))
 	for k, r := range c.data {
 		results[k] = resultToData(r)
 	}
-	raw, err := json.Marshal(forgecachev1.File{CompleteGitHubChecks: true, Results: results, Notified: c.notified}, json.Deterministic(true), jsontext.WithIndent("  "))
+	notified := make(map[string]apitime.Time, len(c.notified))
+	for k, t := range c.notified {
+		notified[k] = apitime.FromTime(t)
+	}
+	raw, err := json.Marshal(forgecachev2.File{Version: forgecachev2.Version, Results: results, Notified: notified}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("forgecache marshal: %w", err)
 	}
@@ -167,7 +164,7 @@ func (c *Cache) save() error {
 	return nil
 }
 
-func resultFromData(r forgecachev1.Result) Result {
+func resultFromData(r forgecachev2.Result) Result {
 	var checks []forge.Check
 	if r.Checks != nil {
 		checks = make([]forge.Check, len(r.Checks))
@@ -183,34 +180,34 @@ func resultFromData(r forgecachev1.Result) Result {
 			Status:      forge.CheckRunStatus(c.Status),
 			Conclusion:  forge.CheckRunConclusion(c.Conclusion),
 			Labels:      c.Labels,
-			QueuedAt:    c.QueuedAt,
-			StartedAt:   c.StartedAt,
-			CompletedAt: c.CompletedAt,
+			QueuedAt:    c.QueuedAt.AsTime(),
+			StartedAt:   c.StartedAt.AsTime(),
+			CompletedAt: c.CompletedAt.AsTime(),
 		}
 	}
-	return Result{Status: forge.CIStatus(r.Status), Checks: checks, CachedAt: r.CachedAt}
+	return Result{Status: forge.CIStatus(r.Status), Checks: checks, CachedAt: r.CachedAt.AsTime()}
 }
 
-func resultToData(r Result) forgecachev1.Result {
-	var checks []forgecachev1.Check
+func resultToData(r Result) forgecachev2.Result {
+	var checks []forgecachev2.Check
 	if r.Checks != nil {
-		checks = make([]forgecachev1.Check, len(r.Checks))
+		checks = make([]forgecachev2.Check, len(r.Checks))
 	}
 	for i := range r.Checks {
 		c := &r.Checks[i]
-		checks[i] = forgecachev1.Check{
+		checks[i] = forgecachev2.Check{
 			Name:        c.Name,
 			Owner:       c.Owner,
 			Repo:        c.Repo,
 			RunID:       c.RunID,
 			JobID:       c.JobID,
-			Status:      forgecachev1.CheckRunStatus(c.Status),
-			Conclusion:  forgecachev1.CheckRunConclusion(c.Conclusion),
+			Status:      forgecachev2.CheckRunStatus(c.Status),
+			Conclusion:  forgecachev2.CheckRunConclusion(c.Conclusion),
 			Labels:      c.Labels,
-			QueuedAt:    c.QueuedAt,
-			StartedAt:   c.StartedAt,
-			CompletedAt: c.CompletedAt,
+			QueuedAt:    apitime.FromTime(c.QueuedAt),
+			StartedAt:   apitime.FromTime(c.StartedAt),
+			CompletedAt: apitime.FromTime(c.CompletedAt),
 		}
 	}
-	return forgecachev1.Result{Status: forgecachev1.CIStatus(r.Status), Checks: checks, CachedAt: r.CachedAt}
+	return forgecachev2.Result{Status: forgecachev2.CIStatus(r.Status), Checks: checks, CachedAt: apitime.FromTime(r.CachedAt)}
 }

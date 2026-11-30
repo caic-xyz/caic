@@ -172,7 +172,7 @@ func drawGlassesTasks(shape gomode.DisplayShape, width, height int, tasks []mcps
 	top := area.Min.Y + (area.Dy()-len(tasks)*rowHeight)/2
 	for i := range tasks {
 		y := top + i*rowHeight
-		fillCircle(img, image.Rect(area.Min.X, y+(rowHeight-dot)/2, area.Min.X+dot, y+(rowHeight+dot)/2), glassesStateColor(tasks[i].State))
+		fillCircle(img, image.Rect(area.Min.X, y+(rowHeight-dot)/2, area.Min.X+dot, y+(rowHeight+dot)/2), glassesStateColor(v1.TaskState(tasks[i].State)))
 		text := fitGlassesText(face, fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title), area.Max.X-textX)
 		drawGlassesText(img, face, text, textX, y+baseline)
 	}

@@ -22,7 +22,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
-	auditv1 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v1"
+	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/metrics"
@@ -78,7 +78,7 @@ func (m *mcpTools) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (m
 			continue
 		}
 		if authResult, ok := m.authorizeTool(ctx, params.Name); !ok {
-			m.audit.record(ctx, &auditv1.Event{Operation: "tools/call", Name: params.Name, Args: auditArgsSummary(params.Arguments), Decision: authResult})
+			m.audit.record(ctx, &auditv2.Event{Operation: "tools/call", Name: params.Name, Args: auditArgsSummary(params.Arguments), Decision: authResult})
 			return mcp.RawToolResult{Meta: mcp.MetaObject{
 				"mcp/www_authenticate":   []string{mcpScopeChallenge(requiredScopeForTool(params.Name))},
 				mcp.ToolErrorCodeMetaKey: string(api.CodeUnauthorized),
@@ -98,9 +98,9 @@ func (m *mcpTools) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (m
 			status, outcome = "tool_error", metrics.OutcomeError
 		}
 		m.metrics.Record(ctx, "mcp.tool."+params.Name, outcome, metrics.Duration(time.Since(start)))
-		m.audit.record(ctx, &auditv1.Event{Operation: "tools/call", Name: params.Name, Args: auditArgsSummary(params.Arguments), Decision: "allow", Status: status})
+		m.audit.record(ctx, &auditv2.Event{Operation: "tools/call", Name: params.Name, Args: auditArgsSummary(params.Arguments), Decision: "allow", Status: status})
 		if err == nil && mcpClientSessionFromContext(ctx) != "" {
-			projection, projectionErr := m.taskSvc.conversationFocus(ctx)
+			projection, projectionErr := mcpConversationContext(ctx, m.taskSvc)
 			if projectionErr != nil {
 				return res, projectionErr
 			}
@@ -119,7 +119,7 @@ func (m *mcpTools) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (m
 func (m *mcpTools) HandleInput(ctx context.Context, p *mcp.InputParams) (mcp.InputResult, error) {
 	const tool = "tasks_show_on_glasses"
 	if decision, ok := m.authorizeTool(ctx, tool); !ok {
-		m.audit.record(ctx, &auditv1.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: decision})
+		m.audit.record(ctx, &auditv2.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: decision})
 		return mcp.InputResult{}, mcp.ErrInvalidParams("tasks_show_on_glasses is unavailable")
 	}
 	start := time.Now()
@@ -130,7 +130,7 @@ func (m *mcpTools) HandleInput(ctx context.Context, p *mcp.InputParams) (mcp.Inp
 			outcome = metrics.OutcomeOK
 		}
 		m.metrics.Record(ctx, "mcp.input."+tool, outcome, metrics.Duration(time.Since(start)))
-		m.audit.record(ctx, &auditv1.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: "allow", Status: status})
+		m.audit.record(ctx, &auditv2.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: "allow", Status: status})
 	}()
 	cursor, err := mcpschema.ParseTaskGlassesCursor(p.Handle)
 	if err != nil || cursor.Start < 0 || cursor.Start%glassesTaskLimit != 0 {
@@ -378,7 +378,7 @@ func (m *mcpTools) handleHarnessesList(ctx context.Context, _ *mcp.ToolRequest[s
 		for _, model := range info.Models {
 			models = append(models, mcpschema.HarnessModel{ID: model.ID, EffortOptions: nonNilSlice(model.EffortOptions)})
 		}
-		out = append(out, mcpschema.HarnessInfo{Name: info.Name, Models: models})
+		out = append(out, mcpschema.HarnessInfo{Name: mcpschema.Harness(info.Name), Models: models})
 	}
 	return mcp.TypedToolResult(mcpschema.HarnessListOutput{Harnesses: out})
 }
@@ -607,11 +607,11 @@ func (m *mcpTools) firstHarness(ctx context.Context) (v1.Harness, error) {
 	return (*harnesses)[0].Name, nil
 }
 
-func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolRequest[mcpschema.TaskGetDetailArgs]) mcp.ToolResult[v1.MCPTaskDetail] {
+func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolRequest[mcpschema.TaskGetDetailArgs]) mcp.ToolResult[mcpschema.TaskDetail] {
 	keys, _ := taskKeys(ctx, m.taskSvc)
 	id, number, err := decodeTaskReference(call.Arguments.Task, len(keys))
 	if err != nil {
-		return domainToolError[v1.MCPTaskDetail](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()})
+		return domainToolError[mcpschema.TaskDetail](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()})
 	}
 	var ent *taskmgr.Entry
 	if number != 0 {
@@ -620,16 +620,16 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 		ent, err = m.entryByID(ctx, id)
 	}
 	if err != nil {
-		return domainToolError[v1.MCPTaskDetail](err)
+		return domainToolError[mcpschema.TaskDetail](err)
 	}
 	t, err := m.taskDTO(ctx, ent)
 	if err != nil {
-		return domainToolError[v1.MCPTaskDetail](err)
+		return domainToolError[mcpschema.TaskDetail](err)
 	}
 	rt := mcpTaskRuntime{background: ent.Task().BackgroundActivity(), logPath: ent.LogPath.Get()}
 	out, err := taskMCPDetail(number, &t, &rt)
 	if err != nil {
-		return domainToolError[v1.MCPTaskDetail](err)
+		return domainToolError[mcpschema.TaskDetail](err)
 	}
 	// Repository probes happen only when explicitly requested.
 	if call.Arguments.IncludeDiffstat {
@@ -639,8 +639,10 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 			if e, ok := errors.AsType[*api.Error](err); ok {
 				msg, code = e.Error(), e.Code
 			}
+			// Diff errors can quote git paths from arbitrary repositories, which
+			// may hold invalid UTF-8.
 			msg, cut := truncateMCPText(strings.ToValidUTF8(msg, "\ufffd"))
-			res := mcp.ToolErrorWithMeta[v1.MCPTaskDetail](msg, mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(code)})
+			res := mcp.ToolErrorWithMeta[mcpschema.TaskDetail](msg, mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(code)})
 			if cut {
 				res.Meta[mcpTruncatedMetaKey] = true
 			}
@@ -648,7 +650,7 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 		}
 		out.Diffstat, err = taskMCPDiffstat(idx)
 		if err != nil {
-			return domainToolError[v1.MCPTaskDetail](err)
+			return domainToolError[mcpschema.TaskDetail](err)
 		}
 	}
 	res := mcp.TypedToolResult(out)
@@ -859,8 +861,8 @@ func (m *mcpTools) handleTaskFork(ctx context.Context, call *mcp.ToolRequest[mcp
 	return mcp.TypedToolResult(mcpschema.TaskForkOutput{Result: fmt.Sprintf("Forked task #%d. New task ID: %s", num, resp.ID.String()), TaskID: resp.ID.String()})
 }
 
-func (m *mcpTools) handleGetSystemStats(_ context.Context, call *mcp.ToolRequest[struct{}]) mcp.ToolResult[v1.SystemStatsResp] {
-	return mcp.TypedToolResult(mcpSystemStatsInLocation(m.serverConfig.systemStats.snapshot(), mcpRequestLocation(&call.Params.Meta)))
+func (m *mcpTools) handleGetSystemStats(_ context.Context, call *mcp.ToolRequest[struct{}]) mcp.ToolResult[mcpschema.SystemStats] {
+	return mcp.TypedToolResult(systemStatsMCP(m.serverConfig.systemStats.snapshot(), mcpRequestLocation(&call.Params.Meta)))
 }
 
 func (m *mcpTools) handleGetUsage(ctx context.Context, call *mcp.ToolRequest[struct{}]) mcp.ToolResult[mcp.TextOutput] {
@@ -886,7 +888,7 @@ func (m *mcpTools) handleGetUsage(ctx context.Context, call *mcp.ToolRequest[str
 		for _, rl := range pq.RateLimits {
 			part := fmt.Sprintf("%s: %.0f%% remaining", rl.Window, (1-rl.Utilization)*100)
 			if !rl.ResetsAt.IsZero() {
-				part += " (resets at " + rl.ResetsAt.In(loc).Format("2006-01-02T15:04:05-07:00") + ")"
+				part += " (resets at " + rl.ResetsAt.AsTime().In(loc).Format("2006-01-02T15:04:05-07:00") + ")"
 			}
 			parts = append(parts, part)
 		}

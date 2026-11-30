@@ -4,7 +4,8 @@ package history
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -23,8 +24,9 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -54,9 +56,9 @@ func (t *testTask) logFilename() string {
 }
 
 func (t *testTask) logHeader() *agent.MetaMessage {
-	repos := make([]v3.MetaRepo, len(t.Repos))
+	repos := make([]v4.MetaRepo, len(t.Repos))
 	for i, repo := range t.Repos {
-		repos[i] = v3.MetaRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch, ContainerPath: repo.ContainerPath}
+		repos[i] = v4.MetaRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch, ContainerPath: repo.ContainerPath}
 	}
 	return &agent.MetaMessage{MessageType: "caic_meta", Prompt: t.InitialPrompt.Text, Repos: repos, Harness: string(t.Harness), RequestedModel: t.Model, RequestedEffort: t.Effort}
 }
@@ -112,7 +114,7 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 	t.Run("LoadRelayBoundaries", func(t *testing.T) {
 		t.Parallel()
-		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "boundary scan", Harness: string(harness.OpenCode)})
+		meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "boundary scan", Harness: string(harness.OpenCode)})
 		t.Run("unmarked repeated native records", func(t *testing.T) {
 			t.Parallel()
 			native := `{"t":"agent","ts":1.000,"msg":{"kind":"empty"}}`
@@ -182,7 +184,7 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			s := NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
 			id := ksid.NewID().String()
-			h := &agent.MetaMessage{Prompt: "prepared", Harness: string(harness.Claude), StartedAt: time.Now().UTC()}
+			h := &agent.MetaMessage{Prompt: "prepared", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().UTC())}
 			p, err := s.Initialize(id+"-repo-caic-0.jsonl", h)
 			if err != nil {
 				t.Fatal(err)
@@ -217,7 +219,7 @@ func TestStore(t *testing.T) {
 			if b, err := os.ReadFile(path); err != nil || string(b) != "existing" { //nolint:gosec // Test-owned pre-existing log.
 				t.Fatalf("existing file changed: %q %v", b, err)
 			}
-			h.StartedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+			h.Prompt = ""
 			if _, err := s.Initialize("bad.jsonl", h); err == nil {
 				t.Fatal("invalid metadata accepted")
 			}
@@ -250,9 +252,9 @@ func TestStore(t *testing.T) {
 	t.Run("OpenRemovesFailedNewHeader", func(t *testing.T) {
 		t.Parallel()
 		s := NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
-		h := &agent.MetaMessage{Prompt: "prepared", Harness: string(harness.Claude), StartedAt: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)}
+		h := &agent.MetaMessage{Harness: string(harness.Claude)}
 		if _, _, err := s.Open("failed.jsonl", h); err == nil {
-			t.Fatal("Open accepted unserializable metadata")
+			t.Fatal("Open accepted invalid metadata")
 		}
 		files, err := os.ReadDir(s.Journal.LogDir)
 		if err != nil || len(files) != 0 {
@@ -333,18 +335,18 @@ func TestStore(t *testing.T) {
 		if len(entries) != 1 {
 			t.Fatalf("log lines = %d, want 1", len(entries))
 		}
-		var raw map[string]json.RawMessage
+		var raw map[string]jsontext.Value
 		if err := json.Unmarshal([]byte(entries[0]), &raw); err != nil {
 			t.Fatal(err)
 		}
 		if string(raw["t"]) != `"caic_meta"` {
 			t.Fatalf("metadata discriminator = %s, want caic_meta", raw["t"])
 		}
-		var meta v3.MetaMessage
+		var meta v4.MetaMessage
 		if err := json.Unmarshal([]byte(entries[0]), &meta); err != nil {
 			t.Fatal(err)
 		}
-		if meta.Version != int(agent.LogVersionV3) || meta.Prompt != "test prompt" || meta.RequestedModel != "model-1" || meta.RequestedEffort != "high" {
+		if meta.Version != int(agent.LogVersion) || meta.Prompt != "test prompt" || meta.RequestedModel != "model-1" || meta.RequestedEffort != "high" {
 			t.Fatalf("unexpected metadata: %+v", meta)
 		}
 		if len(meta.Repos) != 1 || meta.Repos[0].ContainerPath != "~/src/org/repo" {
@@ -429,9 +431,9 @@ func TestStore(t *testing.T) {
 		path := filepath.Join(dir, tk.logFilename())
 		line := mustJSON(t, agent.MetaMessage{
 			MessageType: "caic_meta",
-			Version:     int(agent.LogVersionV3),
+			Version:     int(agent.LogVersion),
 			Prompt:      "test",
-			Repos:       []v3.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
+			Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
 			Harness:     string(harness.Claude),
 		}) + "\n"
 		if err := os.WriteFile(path, []byte(line), 0o600); err != nil {
@@ -448,7 +450,7 @@ func TestStore(t *testing.T) {
 		dir := t.TempDir()
 		tk := &testTask{ID: ksid.NewID(), InitialPrompt: agent.Prompt{Text: "test"}, Harness: harness.Codex}
 		path := filepath.Join(dir, tk.logFilename())
-		header := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Prompt: "test", Harness: string(harness.Codex)}) + "\n"
+		header := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "test", Harness: string(harness.Codex)}) + "\n"
 		if err := os.WriteFile(path, []byte(header), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -532,7 +534,7 @@ func TestStore(t *testing.T) {
 			t.Fatal(err)
 		}
 		var kept []string
-		if err := taskslog.ScanFile(compressed, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+		if err := taskslog.ScanFile(compressed, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 			for scanner.Scan() {
 				kept = append(kept, string(scanner.Bytes())+"\n")
 			}
@@ -617,7 +619,7 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			path := filepath.Join(dir, "purged.jsonl")
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: "task"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: "task"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, filepath.Base(path), meta, trailer)
 			updated := time.Date(2024, time.June, 1, 2, 3, 4, 0, time.UTC)
@@ -667,13 +669,13 @@ func TestStore(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "purged.jsonl")
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
-			staleMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: "stale source"})
+			staleMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: "stale source"})
 			writeLogFile(t, dir, filepath.Base(path), staleMeta, trailer)
 			// An interrupted compression left a stale compressed copy behind.
 			if _, err := taskslog.NewStore(filepath.Dir(path)).Compress(path, nil); err != nil {
 				t.Fatal(err)
 			}
-			authMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: "authoritative source"})
+			authMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: "authoritative source"})
 			writeLogFile(t, dir, filepath.Base(path), authMeta, trailer)
 			paths, err := logPaths(testlog.New(t), dir, nil, false, time.Time{})
 			if err != nil {
@@ -713,7 +715,7 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			path := filepath.Join(dir, "stopped.jsonl")
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: "task"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: "task"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "stopped"})
 			writeLogFile(t, dir, filepath.Base(path), meta, trailer)
 			if err := (NewStore(testlog.New(t), taskslog.NewStore(dir), backends.Default("", nil))).SettleTerminal(nil); err != nil {
@@ -731,7 +733,7 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			path := filepath.Join(dir, "purged.jsonl")
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: "task"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: "task"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, filepath.Base(path), meta, trailer)
 			updated := time.Date(2024, time.June, 1, 2, 3, 4, 0, time.UTC)
@@ -756,7 +758,7 @@ func TestStore(t *testing.T) {
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			for i := range 20 {
 				name := fmt.Sprintf("race%d.jsonl", i)
-				meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersionV3), Harness: string(harness.Claude), Prompt: fmt.Sprintf("race %d", i)})
+				meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: int(agent.LogVersion), Harness: string(harness.Claude), Prompt: fmt.Sprintf("race %d", i)})
 				writeLogFile(t, dir, name, meta, trailer)
 				path := filepath.Join(dir, name)
 				// The two production shapes of terminal compression settle the
@@ -811,9 +813,9 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			path := writePhysicalTestLog(t, false, mustJSON(t, agent.MetaMessage{
 				MessageType:      "caic_meta",
-				Version:          3,
+				Version:          4,
 				Prompt:           "forked task",
-				Repos:            []v3.MetaRepo{{Name: "r", Branch: "caic-1"}},
+				Repos:            []v4.MetaRepo{{Name: "r", Branch: "caic-1"}},
 				Harness:          string(harness.Claude),
 				ForkedFromTaskID: "3BL0EKDTO000",
 				ParentTaskID:     "3BL0EKDTO001",
@@ -843,9 +845,9 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			path := writePhysicalTestLog(t, false, mustJSON(t, agent.MetaMessage{
 				MessageType:      "caic_meta",
-				Version:          3,
+				Version:          4,
 				Prompt:           "ordinary fork",
-				Repos:            []v3.MetaRepo{{Name: "r", Branch: "caic-1"}},
+				Repos:            []v4.MetaRepo{{Name: "r", Branch: "caic-1"}},
 				Harness:          string(harness.Claude),
 				ForkedFromTaskID: "3BL0EKDTO000",
 			}))
@@ -868,7 +870,7 @@ func TestStore(t *testing.T) {
 			path := filepath.Join(dir, "task.jsonl")
 			meta := mustJSON(t, agent.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     int(agent.LogVersionV3),
+				Version:     int(agent.LogVersion),
 				Prompt:      "original",
 				Harness:     string(harness.Claude),
 			})
@@ -901,7 +903,7 @@ func TestStore(t *testing.T) {
 					MessageType: "caic_meta",
 					Version:     version,
 					Prompt:      "task",
-					Repos:       []v3.MetaRepo{{Name: "r", Branch: "caic-0"}},
+					Repos:       []v4.MetaRepo{{Name: "r", Branch: "caic-0"}},
 					Harness:     string(h),
 				})
 			}
@@ -916,7 +918,7 @@ func TestStore(t *testing.T) {
 				t.Run(label+"LeadingBlankLines", func(t *testing.T) {
 					t.Parallel()
 					dir := t.TempDir()
-					lines := []string{"", "  ", meta(agent.LogVersionV3, harness.Claude), assistant, meta(agent.LogVersionV3, harness.Claude)}
+					lines := []string{"", "  ", meta(agent.LogVersion, harness.Claude), assistant, meta(agent.LogVersion, harness.Claude)}
 					if compressed {
 						writeCompressedLogFile(t, dir, name, seqOf(lines...))
 					} else {
@@ -938,12 +940,12 @@ func TestStore(t *testing.T) {
 					errorText string
 				}{
 					{name: "ChangedVersion", line: meta(2, harness.Claude), errorText: "unsupported log version"},
-					{name: "ChangedHarness", line: meta(agent.LogVersionV3, harness.Codex), errorText: "harness changed"},
+					{name: "ChangedHarness", line: meta(agent.LogVersion, harness.Codex), errorText: "harness changed"},
 				} {
 					t.Run(label+mismatch.name, func(t *testing.T) {
 						t.Parallel()
 						dir := t.TempDir()
-						lines := []string{meta(agent.LogVersionV3, harness.Claude), assistant, mismatch.line}
+						lines := []string{meta(agent.LogVersion, harness.Claude), assistant, mismatch.line}
 						if compressed {
 							writeCompressedLogFile(t, dir, name, seqOf(lines...))
 						} else {
@@ -965,7 +967,7 @@ func TestStore(t *testing.T) {
 		t.Run("Valid", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			asst := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, "a.jsonl", meta, asst, trailer)
@@ -1091,7 +1093,7 @@ func TestStore(t *testing.T) {
 
 		t.Run("MalformedControlsFailClosed", func(t *testing.T) {
 			t.Parallel()
-			header := mustJSON(t, agent.MetaMessage{Version: 3, Harness: string(harness.Codex), Prompt: "task"})
+			header := mustJSON(t, agent.MetaMessage{Version: 4, Harness: string(harness.Codex), Prompt: "task"})
 			for _, tc := range []struct{ name, line string }{
 				{"session type", `{"t":"session","session_id":1}`},
 				{"session unknown field", `{"t":"session","session_id":"session-1","bogus":true}`},
@@ -1117,7 +1119,7 @@ func TestStore(t *testing.T) {
 		t.Run("MalformedNativeMessagesFailClosed", func(t *testing.T) {
 			t.Parallel()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: int(agent.LogVersionV3), Prompt: "native task", Harness: string(harness.Codex),
+				MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "native task", Harness: string(harness.Codex),
 			})
 			for _, compressed := range []bool{false, true} {
 				format := "plain"
@@ -1145,15 +1147,15 @@ func TestStore(t *testing.T) {
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
 				MessageType:       "caic_meta",
-				Version:           3,
+				Version:           4,
 				Prompt:            "task1",
-				Repos:             []v3.MetaRepo{{Name: "r", Branch: "caic-0"}},
+				Repos:             []v4.MetaRepo{{Name: "r", Branch: "caic-0"}},
 				Harness:           "claude",
 				BaseImage:         "ghcr.io/caic/base:v1",
 				ContainerPlatform: "linux/amd64",
 				MaxCPUs:           6,
-				CacheMounts:       []v3.MetaCacheMount{{Name: "npm", Description: "Node", HostPath: "~/.npm", ContainerPath: "/home/user/.npm", ReadOnly: true, Shallow: true}},
-				Mounts:            []v3.MetaMount{{HostPath: "/host/work", ContainerPath: "/workspace/work", ReadOnly: true}},
+				CacheMounts:       []v4.MetaCacheMount{{Name: "npm", Description: "Node", HostPath: "~/.npm", ContainerPath: "/home/user/.npm", ReadOnly: true, Shallow: true}},
+				Mounts:            []v4.MetaMount{{HostPath: "/host/work", ContainerPath: "/workspace/work", ReadOnly: true}},
 			})
 			writeLogFile(t, dir, "a.jsonl", meta)
 
@@ -1178,8 +1180,8 @@ func TestStore(t *testing.T) {
 		t.Run("DiffCreatedStickyAcrossEmptyTail", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
-			withDiff := mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v3.DiffStat{{Path: "a.go", LinesAdded: 3, LinesDeleted: 1}}, Ts: 1})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			withDiff := mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v4.DiffStat{{Path: "a.go", LinesAdded: 3, LinesDeleted: 1}}, Ts: 1})
 			// A later empty diff (agent committed, working tree clean) must not clear it.
 			emptyDiff := mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", Ts: 2})
 			writeLogFile(t, dir, "a.jsonl", meta, withDiff, emptyDiff)
@@ -1198,7 +1200,7 @@ func TestStore(t *testing.T) {
 		t.Run("DiffCreatedFalseWithoutDiff", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			emptyDiff := mustJSON(t, agent.DiffStatMessage{MessageType: "caic_diff_stat", Ts: 1})
 			writeLogFile(t, dir, "a.jsonl", meta, emptyDiff)
 
@@ -1216,7 +1218,7 @@ func TestStore(t *testing.T) {
 		t.Run("ResultReasoningTokens", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "task1", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "task1", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged", ReasoningOutputTokens: 123})
 			writeLogFile(t, dir, "a.jsonl", meta, trailer)
 
@@ -1237,7 +1239,7 @@ func TestStore(t *testing.T) {
 		t.Run("ValidCompressed", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "compressed", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "compressed", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			asst := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 			prMsg := mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "octo", ForgeRepo: "repo", ForgePR: 7})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
@@ -1270,8 +1272,8 @@ func TestStore(t *testing.T) {
 		t.Run("PreferPlainSourceAfterInterruptedCompression", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			plainMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "plain", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
-			compressedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "compressed", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			plainMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "plain", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			compressedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "compressed", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeCompressedLogFile(t, dir, "a.jsonl.zst", seqOf(compressedMeta, trailer))
 			writeLogFile(t, dir, "a.jsonl", plainMeta, trailer)
@@ -1314,11 +1316,11 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 
-			meta1 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "first", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)})
+			meta1 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "first", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})
 			asst1 := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 			writeLogFile(t, dir, "a.jsonl", meta1, asst1)
 
-			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "second", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)})
+			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "second", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))})
 			init2 := claudeInit(t, "sid-2")
 			asst2 := claudeAssistant(t, map[string]any{"type": "text", "text": "world"})
 			writeLogFile(t, dir, "b.jsonl", meta2, init2, asst2)
@@ -1362,8 +1364,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "feat task",
-				Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
+				MessageType: "caic_meta", Version: 4, Prompt: "feat task",
+				Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
 				RequestedModel: "model-1", RequestedEffort: "high",
 				Tailscale: true, USB: true, Display: true, Sudo: true, GitHubToken: true,
 			})
@@ -1404,8 +1406,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "plain task",
-				Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
+				MessageType: "caic_meta", Version: 4, Prompt: "plain task",
+				Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
 			})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, "plain.jsonl", meta, trailer)
@@ -1429,8 +1431,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "usb only",
-				Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
+				MessageType: "caic_meta", Version: 4, Prompt: "usb only",
+				Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude",
 				USB: true,
 			})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
@@ -1455,8 +1457,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "session task",
-				Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Codex),
+				MessageType: "caic_meta", Version: 4, Prompt: "session task",
+				Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Codex),
 			})
 			session := mustJSON(t, agent.MetaSessionMessage{
 				MessageType:   "caic_session",
@@ -1489,8 +1491,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "pi task",
-				Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Pi),
+				MessageType: "caic_meta", Version: 4, Prompt: "pi task",
+				Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Pi),
 			})
 			session := mustJSON(t, agent.MetaSessionMessage{MessageType: "caic_session", AgentVersion: "pi 1.2.3"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "stopped"})
@@ -1511,7 +1513,7 @@ func TestStore(t *testing.T) {
 		t.Run("InventoryEnforcesAuthority", func(t *testing.T) {
 			t.Parallel()
 			meta := mustJSON(t, agent.MetaMessage{
-				MessageType: "caic_meta", Version: 3, Prompt: "session task", Harness: string(harness.Claude),
+				MessageType: "caic_meta", Version: 4, Prompt: "session task", Harness: string(harness.Claude),
 			})
 			mismatch := mustJSON(t, agent.MetaMessage{
 				MessageType: "caic_meta", Version: 2, Prompt: "session task", Harness: string(harness.Claude),
@@ -1559,7 +1561,7 @@ func TestStore(t *testing.T) {
 		t.Run("ContextClearedResetsPlanState", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "plan task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "plan task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			// Old session: agent enters plan mode and writes a plan file.
 			planWrite := claudeAssistant(t, map[string]any{
 				"type":  "tool_use",
@@ -1570,7 +1572,7 @@ func TestStore(t *testing.T) {
 			// context_cleared written by RestartSession before starting new session.
 			cleared := mustJSON(t, agent.SystemMessage{MessageType: "system", Subtype: "context_cleared"})
 			// New session header + assistant message (no plan tools).
-			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "plan task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "plan task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
 			asst2 := claudeAssistant(t, map[string]any{"type": "text", "text": "done"})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, "task.jsonl", meta, planWrite, cleared, meta2, asst2, trailer)
@@ -1601,7 +1603,7 @@ func TestStore(t *testing.T) {
 		t.Run("PRHeaderOnly", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "pr task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pr task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: "claude"})
 			prMsg := mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "octocat", ForgeRepo: "hello", ForgePR: 42})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeLogFile(t, dir, "1-r-caic-1.jsonl", meta, prMsg, trailer)
@@ -1627,7 +1629,7 @@ func TestStore(t *testing.T) {
 		t.Run("PRFullParse", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "pr task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-2"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pr task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-2"}}, Harness: "claude"})
 			asst := claudeAssistant(t, map[string]any{"type": "text", "text": "done"})
 			prMsg := mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "org", ForgeRepo: "repo", ForgePR: 99})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
@@ -1657,7 +1659,7 @@ func TestStore(t *testing.T) {
 			// Full parser traversal derives its metadata even though tail messages
 			// remain bounded.
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "big task", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-3"}}, Harness: "claude"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "big task", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-3"}}, Harness: "claude"})
 			prMsg := mustJSON(t, agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: "acme", ForgeRepo: "widget", ForgePR: 77})
 
 			// Build lines: header, caic_pr, then enough assistant messages
@@ -1711,7 +1713,7 @@ func TestStore(t *testing.T) {
 			dir := t.TempDir()
 			line := mustJSON(t, agent.MetaMessage{
 				MessageType: "caic_meta",
-				Version:     int(agent.LogVersionV3),
+				Version:     int(agent.LogVersion),
 				Prompt:      "task",
 				Harness:     string(harness.Claude),
 			})
@@ -1737,7 +1739,7 @@ func TestStore(t *testing.T) {
 		t.Run("LoadsCompressed", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "settle", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "settle", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			writeCompressedLogFile(t, dir, "s.jsonl.zst", seqOf(meta, trailer))
 			st := NewStore(testlog.New(t), taskslog.NewStore(dir), backends.Default("", nil))
@@ -1765,7 +1767,7 @@ func TestStore(t *testing.T) {
 					// Distinct mtime per log (i=0 oldest, i=5 newest), all inside
 					// the production retention cutoff.
 					mtime := now.Add(time.Duration((i+1)*10+r) * time.Minute)
-					meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: prefix + strconv.Itoa(i), Repos: []v3.MetaRepo{{Name: repo, Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: mtime})
+					meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: prefix + strconv.Itoa(i), Repos: []v4.MetaRepo{{Name: repo, Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(mtime)})
 					path := filepath.Join(dir, name)
 					writeCompressedLogFile(t, dir, name, seqOf(meta, trailer))
 					if err := os.Chtimes(path, mtime, mtime); err != nil {
@@ -1813,8 +1815,8 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
-			metaNew := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "new", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
-			metaOld := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "old", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: string(harness.Claude)})
+			metaNew := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "new", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
+			metaOld := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "old", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: string(harness.Claude)})
 			writeCompressedLogFile(t, dir, "new.jsonl.zst", seqOf(metaNew, trailer))
 			writeCompressedLogFile(t, dir, "old.jsonl.zst", seqOf(metaOld, trailer))
 			oldTime := time.Now().Add(-15 * 24 * time.Hour)
@@ -1838,7 +1840,7 @@ func TestStore(t *testing.T) {
 		t.Run("SkipsPlainTwin", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "twin", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "twin", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude)})
 			trailer := mustJSON(t, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 			// A plain source and its compressed twin for the same base: the plain
 			// source is authoritative, so the compressed scan skips the twin.
@@ -1861,8 +1863,8 @@ func TestStore(t *testing.T) {
 		t.Run("Valid", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			wantedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "wanted", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
-			unrelatedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Prompt: "unrelated", Repos: []v3.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: "claude"})
+			wantedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "wanted", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude"})
+			unrelatedMeta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "unrelated", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-1"}}, Harness: "claude"})
 			writeLogFile(t, dir, "live1-repo-branch.jsonl", wantedMeta)
 			writeLogFile(t, dir, "live10-repo-branch.jsonl", unrelatedMeta)
 
@@ -1880,7 +1882,7 @@ func TestStore(t *testing.T) {
 		t.Run("ArchivedRetainedTask", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 3, Harness: "pi", Prompt: "retained"})
+			meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "pi", Prompt: "retained"})
 			writeCompressedLogFile(t, dir, "retained-repo-branch.jsonl.zst", seqOf(meta))
 			tasks, err := NewStore(testlog.New(t), taskslog.NewStore(dir), backends.Default("", nil)).LoadForTaskIDs([]string{"retained"})
 			if err != nil || len(tasks) != 1 {

@@ -3,7 +3,7 @@
 package server
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -25,7 +25,7 @@ func TestServiceItems(t *testing.T) {
 		t.Parallel()
 		id := ksid.NewID()
 		items := serviceItems([]v1.Task{{ID: id, Title: "Verification", State: v1.TaskStateRunning, CIStatus: v1.CIStatusFailure, ForgePR: 42}})
-		if len(items) != 1 || items[0].ID != id.String() || items[0].CIStatus != v1.CIStatusFailure || items[0].ForgePR != 42 || items[0].Reference != "" {
+		if len(items) != 1 || items[0].ID != id.String() || items[0].CIStatus != mcpschema.CIStatus(v1.CIStatusFailure) || items[0].ForgePR != 42 || items[0].Reference != "" {
 			t.Fatalf("public CI facts: %+v", items)
 		}
 	})

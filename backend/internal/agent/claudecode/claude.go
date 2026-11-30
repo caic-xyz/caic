@@ -3,7 +3,8 @@ package claudecode
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,7 +15,7 @@ import (
 
 	"github.com/buger/jsonparser"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/genai/providers/anthropic"
 	"github.com/maruel/genai/providers/claudecode"
@@ -181,9 +182,9 @@ var _ agent.Backend = (*Backend)(nil)
 // An observed request ID with no questions stays ineligible after conflicting
 // reuse, cancellation, or completion, until a new root session initializes.
 type recordedQuestion struct {
-	source    v3.MessageSource
+	source    v4.MessageSource
 	toolUseID string
-	questions []v3.AskQuestion
+	questions []v4.AskQuestion
 }
 
 // wireFormat holds per-session Claude Code parsing state: widget tracking,
@@ -206,7 +207,7 @@ type wireFormat struct {
 	// value is empty for a call naming no skill and for a subagent's call.
 	pendingSkillUses map[agent.ToolKey]string
 	// askSources retains Ask ownership across controls and retries until completion.
-	askSources       map[agent.ToolKey]v3.MessageSource
+	askSources       map[agent.ToolKey]v4.MessageSource
 	questionRequests map[string]recordedQuestion
 	// loadedSkill is the skill whose Skill call succeeded. Its load waits one
 	// record for the synthetic injection that names the skill directory.
@@ -227,7 +228,7 @@ func newWireFormat() *wireFormat {
 		turnQueue:          turnQueue{queued: make(map[string]string), childTools: make(map[string]struct{})},
 		widgetTracker:      newWidgetTracker(),
 		pendingSkillUses:   make(map[agent.ToolKey]string),
-		askSources:         make(map[agent.ToolKey]v3.MessageSource),
+		askSources:         make(map[agent.ToolKey]v4.MessageSource),
 		questionRequests:   make(map[string]recordedQuestion),
 		childModels:        make(map[agent.ToolKey]string),
 	}
@@ -311,7 +312,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 			w.askSources[agent.ToolKeyForSource(source, m.ToolUseID)] = *source
 		case *agent.PendingUserActionMessage:
 			requested := *source
-			var matched v3.MessageSource
+			var matched v4.MessageSource
 			var found, ambiguous bool
 			if question, recorded := w.questionRequests[m.Action.RequestID]; recorded {
 				// Request identity owns duplicates even when other agents later
@@ -453,7 +454,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	}
 	if len(retired) != 0 {
 		for _, m := range retired {
-			*m.Provenance() = v3.MessageSource{ThreadID: w.sessionID}
+			*m.Provenance() = v4.MessageSource{ThreadID: w.sessionID}
 		}
 		out = append(retired, out...)
 	}
@@ -553,7 +554,7 @@ func (w *wireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 				input.Text = content.Text
 			case "image":
 				if content.Source.Type != "" {
-					input.Images = append(input.Images, v3.ImageData{MediaType: content.Source.MediaType, Data: content.Source.Data})
+					input.Images = append(input.Images, v4.ImageData{MediaType: content.Source.MediaType, Data: content.Source.Data})
 				}
 			}
 		}
@@ -654,7 +655,7 @@ func (w *wireFormat) retireQuestion(id string) {
 	}
 }
 
-func (w *wireFormat) questionAnswer(response *claudecode.ControlResponse, source *v3.MessageSource) *agent.UserInputMessage {
+func (w *wireFormat) questionAnswer(response *claudecode.ControlResponse, source *v4.MessageSource) *agent.UserInputMessage {
 	question := w.questionRequests[response.RequestID]
 	if len(question.questions) == 0 || response.Subtype != claudecode.ControlResponseSuccess || response.Response.Behavior != claudecode.ControlCanUseToolBehaviorAllow {
 		return nil
@@ -708,7 +709,7 @@ func (w *wireFormat) questionAnswer(response *claudecode.ControlResponse, source
 // a root from a native child sharing its thread without delegation metadata.
 // Known identities must agree. Matching native IDs prove compatible missing
 // delegation metadata; matching delegation identity can gain a native ID later.
-func sameQuestionOwner(a, b *v3.MessageSource) bool {
+func sameQuestionOwner(a, b *v4.MessageSource) bool {
 	if a.IsChild() != b.IsChild() ||
 		a.AgentID != "" && b.AgentID != "" && a.AgentID != b.AgentID ||
 		a.ThreadID != "" && b.ThreadID != "" && a.ThreadID != b.ThreadID ||
@@ -756,6 +757,6 @@ func hasOAuth() bool {
 		return false
 	}
 	// Quick key check avoids unmarshaling the full config.
-	var m map[string]json.RawMessage
+	var m map[string]jsontext.Value
 	return json.Unmarshal(data, &m) == nil && m["oauthAccount"] != nil
 }

@@ -3,6 +3,7 @@
 import { ok } from "node:assert/strict";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
 import type { ForgeCheck, Repo, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import { wireJSON } from "../../frontend/tests/wire";
 
 test("runner unavailable leaves CI gray and hides repair actions", async ({ page, api, uniquePrompt }) => {
   const id = await createTaskAPI(api, uniquePrompt("runner unavailable"));
@@ -24,7 +25,7 @@ test("runner unavailable leaves CI gray and hides repair actions", async ({ page
     snapshot: [{ ...task, forgePR: 1, ciStatus: "incomplete", ciChecks: [check] }],
   } satisfies TaskListEvent;
   await page.route("**/api/caic/v1/tasks/events", (route) =>
-    route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+    route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   await page.route("**/api/caic/v1/server/repos", async (route) => {
     const response = await route.fetch();
@@ -73,7 +74,7 @@ test("purged-only repos disclose inline while mixed repos keep their task sectio
   } satisfies TaskListEvent;
   await page.route(
     (url) => url.pathname === "/api/caic/v1/tasks/events",
-    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   await page.goto("/");
   const list = page.getByTestId("task-list");
@@ -123,7 +124,7 @@ test("task navigation reveals the repository when it fits with the selected card
   } satisfies TaskListEvent;
   await page.route(
     (url) => url.pathname === "/api/caic/v1/tasks/events",
-    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`/task/@${first}`);
@@ -193,7 +194,7 @@ test("task-card title tooltip follows elision across resizes", async ({ page, ap
   const snapshot = { kind: "snapshot", snapshot: [{ ...(await api.getTask(id)), title }] } satisfies TaskListEvent;
   await page.route(
     (url) => url.pathname === "/api/caic/v1/tasks/events",
-    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   const heading = page.locator(`[data-task-id="${id}"]`).getByText(title, { exact: true });
   const tooltip = page.getByRole("tooltip").filter({ hasText: title });
@@ -236,7 +237,7 @@ test("task-card fixtures distinguish known zero from unknown cost", async ({ pag
     complete: true,
   } satisfies TaskListEvent;
   await page.route("**/api/caic/v1/tasks/events", (route) =>
-    route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+    route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -285,7 +286,7 @@ test("task-card harness tooltip stays open after the first touch tap", async ({
     const snapshot = { kind: "snapshot", snapshot: [await api.getTask(task.id)] } satisfies TaskListEvent;
     await page.route(
       (url) => url.pathname === "/api/caic/v1/tasks/events",
-      (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+      (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
     );
     await page.goto(`/task/@${task.id}`);
     const card = page.locator(`[data-task-id="${task.id}"]`);
@@ -570,7 +571,7 @@ test("failed refreshes retain counts and show a stale marker and submodule warni
   const event = { kind: "snapshot", snapshot: [snapshot] } satisfies TaskListEvent;
   await page.route(
     (url) => url.pathname === "/api/caic/v1/tasks/events",
-    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(event)}\n\n` }),
+    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(event)}\n\n` }),
   );
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });

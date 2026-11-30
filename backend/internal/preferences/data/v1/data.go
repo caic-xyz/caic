@@ -1,4 +1,6 @@
 // Package v1 defines version 1 of the persisted user preferences schema.
+//
+// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
 package v1
 
 // Platform is the stored container CPU architecture.

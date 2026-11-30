@@ -139,7 +139,7 @@ func usageLogPaths(ctx context.Context, s *Store) ([]string, error) {
 // buffer for every path during the metadata-only ordering pass.
 func loadUsageStartedAt(path string) (time.Time, error) {
 	meta, err := taskslog.ReadHeader(path)
-	return meta.StartedAt, err
+	return meta.StartedAt.AsTime(), err
 }
 
 func taskUsageRows(lt *LoadedTask, ctx context.Context) iter.Seq2[usagedbv1.UsageRow, error] {

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Entry": {
+      "type": "object",
+      "description": "Entry contains the inventory and freshness metadata for one harness.",
+      "properties": {
+        "env_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "SHA-256 of *_API_KEY env vars from config.toml"
+        },
+        "inventory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModelInventory"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updated": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Seconds since the Unix epoch, with millisecond precision."
+        }
+      }
+    },
+    "File": {
+      "type": "object",
+      "description": "File is harnesses.json.",
+      "properties": {
+        "harnesses": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Harnesses maps each harness name to its entry.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Entry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Version identifies the format. A reader discards a cache whose Version\ndiffers, or that fails to decode, and rebuilds it, with no migration."
+        }
+      }
+    },
+    "Model": {
+      "type": "object",
+      "description": "Model describes persisted model configuration choices.",
+      "properties": {
+        "contextWindow": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "ContextWindow is the model's context window size in tokens. It is 0 when\nthe harness does not publish one; the runtime usage the agent reports then\nbecomes the only source of the limit."
+        },
+        "effortOptions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ModelInventory": {
+      "type": "object",
+      "description": "ModelInventory contains the persisted models for a harness.",
+      "properties": {
+        "models": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Model"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

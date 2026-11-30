@@ -3,13 +3,14 @@
 package apiconv
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
 	"time"
 
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -551,11 +552,11 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			Ts:   ts,
 			RateLimit: &v1.EventRateLimit{
 				Status:          v1.EventRateLimitStatus(m.Status),
-				ResetsAt:        m.ResetsAt,
+				ResetsAt:        apitime.FromTime(m.ResetsAt),
 				RateLimitType:   m.RateLimitType,
 				Utilization:     m.Utilization,
 				IsUsingOverage:  m.IsUsingOverage,
-				OverageResetsAt: m.OverageResetsAt,
+				OverageResetsAt: apitime.FromTime(m.OverageResetsAt),
 			},
 		}}
 	default:
@@ -563,7 +564,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 	}
 }
 
-func (tt *ToolTimingTracker) rememberToolStart(source *logv3.MessageSource, toolUseID string, now time.Time, interruptible bool) {
+func (tt *ToolTimingTracker) rememberToolStart(source *logv4.MessageSource, toolUseID string, now time.Time, interruptible bool) {
 	key := agent.ToolKeyForSource(source, toolUseID)
 	if key.ToolUseID == "" {
 		return
@@ -582,7 +583,7 @@ func skillLoadEvent(m *agent.SkillLoadMessage, ts int64) v1.EventMessage {
 	}
 }
 
-func repositoryCommits(commits []logv3.RepositoryCommit) []v1.EventRepositoryCommit {
+func repositoryCommits(commits []logv4.RepositoryCommit) []v1.EventRepositoryCommit {
 	if len(commits) == 0 {
 		return nil
 	}
@@ -597,7 +598,7 @@ func repositoryCommits(commits []logv3.RepositoryCommit) []v1.EventRepositoryCom
 	return result
 }
 
-func changeStat(stat *logv3.ChangeStat) *v1.EventChangeStat {
+func changeStat(stat *logv4.ChangeStat) *v1.EventChangeStat {
 	if stat == nil {
 		return nil
 	}
@@ -611,7 +612,7 @@ func changeStat(stat *logv3.ChangeStat) *v1.EventChangeStat {
 
 // pendingTool is a tool call whose result has not been converted yet.
 type pendingTool struct {
-	source  logv3.MessageSource
+	source  logv4.MessageSource
 	started time.Time // Zero when the producer time is unknown.
 	// interruptible marks a generic tool call. Questions stay answerable by a
 	// later prompt and plan updates complete on their own, so neither is
@@ -628,7 +629,7 @@ func (p *pendingTool) elapsed(now time.Time) float64 {
 }
 
 // AskQuestions converts agent ask questions to API DTOs.
-func AskQuestions(qs []logv3.AskQuestion) []v1.AskQuestion {
+func AskQuestions(qs []logv4.AskQuestion) []v1.AskQuestion {
 	if len(qs) == 0 {
 		return nil
 	}

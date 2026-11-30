@@ -7,7 +7,7 @@ import { Route, Router, useParams } from "@solidjs/router";
 import userEvent from "@testing-library/user-event";
 import { expect } from "@tests/expect";
 
-import type { HistoryRunningTurn, HistorySection, HistoryTurn, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryRunningTurn, HistorySection, HistoryTurn } from "@sdk/types.gen";
 import ContextDetail from "./ContextDetail";
 
 function turn(number: number, sectionID: string, durationMs: number, contextTokens: number): HistoryTurn {
@@ -16,8 +16,8 @@ function turn(number: number, sectionID: string, durationMs: number, contextToke
     index: 0,
     number,
     sectionID,
-    startedAt: `2026-01-01T00:0${number}:00Z` as ISOTimestamp,
-    at: `2026-01-01T00:0${number}:30Z` as ISOTimestamp,
+    startedAt: new Date(`2026-01-01T00:0${number}:00Z`),
+    at: new Date(`2026-01-01T00:0${number}:30Z`),
     model: "test-model",
     durationMs,
     durationAPIMs: durationMs / 2,
@@ -170,7 +170,7 @@ describe("ContextDetail", () => {
     const running: HistoryRunningTurn = {
       number: 4,
       sectionID: "3",
-      startedAt: new Date(Date.now() - 10_000).toISOString() as ISOTimestamp,
+      startedAt: new Date(Date.now() - 10_000),
     };
     renderContext("3", running);
 

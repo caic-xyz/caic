@@ -127,7 +127,6 @@ func TestMetadataParser(t *testing.T) {
 				{"stream borrowed usage", `{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens_details":{"thinking_tokens":7}}}}`, 7},
 				{"escaped scalar names", `{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens_details":{"thinking\u005ftokens":8}}}}`, 8},
 				{"escaped discriminators", `{"type":"stream\u005fevent","event":{"type":"message\u005fdelta","usage":{"output_tokens_details":{"thinking_tokens":4}}}}`, 4},
-				{"repeated scalars and null", `{"type":"assistant","message":{"usage":{"input_tokens":0,"input_tokens":1,"input_tokens":null,"output_tokens_details":{"thinking_tokens":1,"thinking_tokens":6,"thinking_tokens":null}}}}`, 6},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
@@ -162,6 +161,7 @@ func TestMetadataParser(t *testing.T) {
 				`{"type":"system","subtype":"thinking_tokens","estimated_tokens_delta":1.5}`,
 				`{"type":"assistant","message":{"usage":{"input_tokens":"bad"}}}`,
 				`{"type":"assistant","message":{"usage":[]}}`,
+				`{"type":"assistant","message":{"usage":{"input_tokens":0,"input_tokens":1}}}`,
 				`{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens_details":{"thinking_tokens":"5"}}}}`,
 				`{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens_details":{"thinking_tokens":9223372036854775808}}}}`,
 				`{"type":"stream_event","event":{"type":"message_delta","usage":{"output_tokens_details":[]}}}`,

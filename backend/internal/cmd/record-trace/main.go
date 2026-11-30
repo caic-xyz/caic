@@ -24,7 +24,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -52,7 +54,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/relay"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 const image = "ghcr.io/caic-xyz/md-user:latest"
@@ -268,9 +270,9 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 		return err
 	}
 	defer func() { _ = os.RemoveAll(journalDir) }()
-	writer, journalPath, err := taskslog.NewStore(journalDir).Open("recording.jsonl", &v3.MetaMessage{
-		MessageType: "caic_meta", Version: agent.LogVersionV3,
-		Harness: string(b.Harness()), Prompt: sc.prompt, Repos: []v3.MetaRepo{}, StartedAt: time.Now().UTC(),
+	writer, journalPath, err := taskslog.NewStore(journalDir).Open("recording.jsonl", &v4.MetaMessage{
+		MessageType: "caic_meta", Version: agent.LogVersion,
+		Harness: string(b.Harness()), Prompt: sc.prompt, Repos: []v4.MetaRepo{}, StartedAt: apitime.FromTime(time.Now().UTC()),
 	})
 	if err != nil {
 		return err
@@ -634,7 +636,7 @@ func (o *recordObserver) HandleMessage(m agent.Message) (response []byte, handle
 		if err != nil {
 			return nil, false, err
 		}
-		var raw map[string]json.RawMessage
+		var raw map[string]jsontext.Value
 		if err := json.Unmarshal(input, &raw); err != nil {
 			return nil, false, err
 		}
@@ -686,7 +688,7 @@ func claudeControlResponse(line []byte, askAnswer string) ([]byte, error) {
 		return nil, fmt.Errorf("unsupported control request subtype %q", can.Subtype)
 	}
 
-	var updatedInput json.RawMessage
+	var updatedInput jsontext.Value
 	if can.ToolName == "AskUserQuestion" {
 		if askAnswer == "" {
 			return nil, errors.New("AskUserQuestion control request needs a scenario ask answer")
@@ -700,7 +702,7 @@ func claudeControlResponse(line []byte, askAnswer string) ([]byte, error) {
 	return claudeResponseBytes(msg.RequestID, updatedInput)
 }
 
-func claudeResponseBytes(requestID string, updatedInput json.RawMessage) ([]byte, error) {
+func claudeResponseBytes(requestID string, updatedInput jsontext.Value) ([]byte, error) {
 	res := claudedto.InputControlResponseMsg{
 		Type: claudedto.InputControlResponse,
 		Response: claudedto.ControlResponse{
@@ -722,7 +724,7 @@ func isClaudeControlRequest(line []byte) bool {
 	return json.Unmarshal(line, &probe) == nil && probe.Type == claudedto.OutputControlRequest
 }
 
-func askUserQuestionUpdatedInput(raw map[string]json.RawMessage, answer string) (json.RawMessage, error) {
+func askUserQuestionUpdatedInput(raw map[string]jsontext.Value, answer string) (jsontext.Value, error) {
 	inputRaw, err := json.Marshal(raw)
 	if err != nil {
 		return nil, fmt.Errorf("marshal AskUserQuestion input: %w", err)
@@ -834,13 +836,13 @@ func validateGoldenRecording(path, sanitized string, b agent.Backend, wantNative
 
 // buildGoldenContent prepends a caic_meta header and appends a caic_result footer.
 func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string) (string, error) {
-	meta := v3.MetaMessage{
+	meta := v4.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     agent.LogVersionV3,
+		Version:     agent.LogVersion,
 		Prompt:      promptText,
 		Harness:     string(harnessName),
-		Repos:       []v3.MetaRepo{},
-		StartedAt:   time.Now().UTC(),
+		Repos:       []v4.MetaRepo{},
+		StartedAt:   apitime.FromTime(time.Now().UTC()),
 	}
 	metaJSON, err := taskslog.EncodeHeader(&meta)
 	if err != nil {

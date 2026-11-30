@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"image"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +17,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/maruel/ksid"
 
@@ -106,7 +106,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("FileDiff calls = %d, want none", len(backend.fileDiffCalls))
 		}
 		var resp v1.TaskDiffIndexResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if len(resp.Repositories) != 1 || len(resp.Repositories[0].Commits) != 2 || len(resp.Repositories[0].Uncommitted) != 1 {
@@ -132,7 +132,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			return w
 		}
 		var index v1.TaskDiffIndexResp
-		if err := json.NewDecoder(request("/diff/index").Body).Decode(&index); err != nil {
+		if err := json.UnmarshalRead(request("/diff/index").Body, &index); err != nil {
 			t.Fatal(err)
 		}
 		if len(index.Repositories) != 2 || index.Repositories[1].Repository != 0 || index.Repositories[1].Submodule != "lib with space/nested" || index.Repositories[1].Commits[0].Stat[0].Path != "tracked.txt" {
@@ -143,14 +143,14 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("selector: %+v", backend.fileDiffCalls)
 		}
 		var combined v1.DiffResp
-		if err := json.NewDecoder(request("/diff").Body).Decode(&combined); err != nil {
+		if err := json.UnmarshalRead(request("/diff").Body, &combined); err != nil {
 			t.Fatal(err)
 		}
 		if len(combined.Repositories) != 2 || combined.Repositories[1].Submodule != "lib with space/nested" || combined.Repositories[1].Commits[0].Stat[0].Diff != "committed patch" {
 			t.Fatalf("combined: %+v", combined)
 		}
 		var compact v1.TaskRepoStatusResp
-		if err := json.NewDecoder(request("/repo-status").Body).Decode(&compact); err != nil {
+		if err := json.UnmarshalRead(request("/repo-status").Body, &compact); err != nil {
 			t.Fatal(err)
 		}
 		if len(compact.Repositories) != 2 || compact.Repositories[1].UncommittedFiles != 1 || compact.Repositories[1].Repository != 0 {
@@ -169,7 +169,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.FileDiffResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.Diff != "committed patch" {
@@ -192,7 +192,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.FileDiffResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if resp.Diff != "uncommitted patch" {
@@ -216,7 +216,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
 		var resp v1.DiffResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		if len(resp.Repositories) != 1 || resp.Repositories[0].Commits[0].Stat[0].Diff != "committed patch" || resp.Repositories[0].Uncommitted[0].Diff != "uncommitted patch" {
@@ -246,7 +246,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 		}
 		var got v1.TaskRepoStatusResp
-		if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatal(err)
 		}
 		want := v1.TaskRepoStatusResp{Repositories: []v1.GitRepositoryState{{
@@ -348,7 +348,7 @@ func TestTaskHandlersHandoff(t *testing.T) {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
 	var resp v1.TaskHandoffResp
-	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"# Continue this task in a new agent", "finish the feature", "The API remains to be connected."} {
@@ -369,8 +369,8 @@ func TestGitReadsRefreshTaskSummary(t *testing.T) {
 			tk := entry.Task()
 			tk.RestoreRepositorySummary(&repo.GitSnapshot{
 				Read:       repo.NewGitRead(tk.RuntimeInstanceID()),
-				DiffStat:   logv3.DiffStat{{Path: "stale.go", LinesAdded: 273, LinesDeleted: 108}},
-				RepoStates: []logv3.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 20}},
+				DiffStat:   logv4.DiffStat{{Path: "stale.go", LinesAdded: 273, LinesDeleted: 108}},
+				RepoStates: []logv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 20}},
 			})
 			backend.RepositoryStatusValue = runtime.RepositoryStatus{
 				Branch: "caic-1", Behind: 2,
@@ -410,7 +410,7 @@ func TestGitReadsRefreshTaskSummary(t *testing.T) {
 				t.Fatal("empty snapshot did not notify subscribers")
 			}
 			snap = tk.Snapshot()
-			if len(snap.DiffStat) != 0 || !reflect.DeepEqual(snap.RepoStates, []logv3.RepoState{{Branch: "caic-1"}}) {
+			if len(snap.DiffStat) != 0 || !reflect.DeepEqual(snap.RepoStates, []logv4.RepoState{{Branch: "caic-1"}}) {
 				t.Fatalf("clean snapshot kept stale stats: %+v, %+v", snap.DiffStat, snap.RepoStates)
 			}
 		})
@@ -428,7 +428,7 @@ func TestTaskHandlers(t *testing.T) {
 			insertTestTask(s, tk.ID, tk)
 			entry, _ := s.taskMgr.GetEntry(tk.ID)
 			data := testJPEG(t, 960, 480)
-			if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: "next", Images: []logv3.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
+			if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: "next", Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
 				t.Fatal(err)
 			}
 			apiTask, err := testTaskHandlers(s).taskSvc.getTask(t.Context(), entry, &api.EmptyReq{})
@@ -479,7 +479,7 @@ func TestTaskHandlers(t *testing.T) {
 					insertTestTask(s, tk.ID, tk)
 					entry, _ := s.taskMgr.GetEntry(tk.ID)
 					data := bytes.Repeat([]byte("queued attachment bytes"), 1000)
-					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv3.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
+					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv4.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(data)}}}); err != nil {
 						t.Fatal(err)
 					}
 					inputID := entry.PendingInput().ID
@@ -543,7 +543,7 @@ func TestTaskHandlers(t *testing.T) {
 					if tc.corrupt {
 						encoded = "invalid!"
 					}
-					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv3.ImageData{{MediaType: mediaType, Data: encoded}}}); err != nil {
+					if _, err := entry.Lifecycle.QueueInput(t.Context(), agent.Prompt{Images: []logv4.ImageData{{MediaType: mediaType, Data: encoded}}}); err != nil {
 						t.Fatal(err)
 					}
 					inputID := entry.PendingInput().ID

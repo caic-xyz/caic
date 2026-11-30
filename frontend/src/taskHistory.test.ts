@@ -5,9 +5,10 @@ import { afterEach, describe, it } from "node:test";
 import { setImmediate as yieldToTasks } from "node:timers/promises";
 import { createRoot, createEffect } from "solid-js";
 import { vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
-import type { EventStats, HistoryEvent, HistoryManifest, ISOTimestamp } from "@sdk/types.gen";
+import type { EventStats, HistoryEvent, HistoryManifest } from "@sdk/types.gen";
 import { api } from "./api";
 import { createTaskEventTimeline, type TaskHistory } from "./taskEventTimeline";
 const fetchMock = vi.spyOn(globalThis, "fetch");
@@ -39,7 +40,7 @@ function fixture(events: HistoryEvent[], value: HistoryManifest) {
     init?.signal?.throwIfAborted();
     const url = String(input);
     requests.push(url);
-    return url.endsWith("/manifest") ? Response.json(value) : fixtureHistoryResponse(url, events, "");
+    return url.endsWith("/manifest") ? wireResponse(value) : fixtureHistoryResponse(url, events, "");
   });
   const history = createRoot((dispose) => ({ ...createTaskEventTimeline({ taskId: () => "task" }), dispose }));
   return { ...history, connections, requests };
@@ -134,7 +135,7 @@ describe("section history owner", () => {
       const fresh = text(2, "fresh", 0);
       events.push(fresh);
       const next = historyManifest(events, "");
-      gate.resolve(Response.json(next));
+      gate.resolve(wireResponse(next));
       await loaded(owner);
       assert.deepEqual(values(owner), ["retained", "fresh"]);
       assert.equal(owner.messages()[0], first);
@@ -188,7 +189,7 @@ describe("section history owner", () => {
         }
         const gate = Promise.withResolvers<Response>();
         fetchMock.mockImplementation(async (input) =>
-          String(input).endsWith("/manifest") ? Response.json(next) : gate.promise,
+          String(input).endsWith("/manifest") ? wireResponse(next) : gate.promise,
         );
         owner.retry();
         for (let i = 0; streamMock.mock.calls.length < 2 && i < 30; i++) await yieldToTasks();
@@ -387,7 +388,7 @@ describe("section history owner", () => {
         let recovering = false;
         fetchMock.mockImplementation(async (input, init) => {
           const url = String(input);
-          if (url.endsWith("/manifest")) return Response.json(manifest);
+          if (url.endsWith("/manifest")) return wireResponse(manifest);
           if (recovering && url.includes("/slice/")) return historyResponse(events);
           reading = init?.signal ?? null;
           return gate.promise;
@@ -402,7 +403,7 @@ describe("section history owner", () => {
                 ? owner.readCosts(signal)
                 : owner.readActivity(
                     {
-                      anchorAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
+                      anchorAt: new Date("2026-01-01T00:00:00Z"),
                       first: { recordID: 1, index: 0 },
                       id: "child",
                       sectionID: "1",
@@ -418,7 +419,7 @@ describe("section history owner", () => {
         owner.retry();
         await loaded(owner);
         const aborted = (reading as AbortSignal | null)?.aborted;
-        gate.resolve(kind === "pricing" ? Response.json([]) : historyResponse(events));
+        gate.resolve(kind === "pricing" ? wireResponse([]) : historyResponse(events));
         const result = await read.then(
           (value) => ({ value, error: null }),
           (error: unknown) => ({ value: null, error }),
@@ -445,7 +446,7 @@ describe("section history owner", () => {
       next.bootstrap.generation = "replacement";
       next.bootstrap.resourceBase = "/history/owner/3/replacement";
       fetchMock.mockImplementation(async (input, init) => {
-        if (String(input).endsWith("/manifest")) return Response.json(next);
+        if (String(input).endsWith("/manifest")) return wireResponse(next);
         if (recovering) return newBody.promise;
         reading = init?.signal ?? null;
         return oldRead.promise;
@@ -757,7 +758,7 @@ it("retires a pending bootstrap body when the stream replaces its history genera
   let signal: AbortSignal | null = null;
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
-    if (url.endsWith("/manifest")) return Promise.resolve(Response.json(next));
+    if (url.endsWith("/manifest")) return Promise.resolve(wireResponse(next));
     if (url.includes("/test/slice/")) {
       signal = init?.signal ?? null;
       return new Promise<Response>((resolve) => {

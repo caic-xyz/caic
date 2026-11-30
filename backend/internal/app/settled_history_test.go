@@ -4,7 +4,7 @@ package app
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -26,7 +26,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/metrics"
 )
 
@@ -36,7 +36,7 @@ import (
 func writeSettledHistoryLog(t *testing.T, dir, name, state string, mtime time.Time) string {
 	meta, err := json.Marshal(logdata.MetaMessage{
 		MessageType: "caic_meta",
-		Version:     int(agent.LogVersionV3),
+		Version:     int(agent.LogVersion),
 		Harness:     string(harness.Claude),
 		Prompt:      "history",
 	})

@@ -6,23 +6,24 @@ import { Route, Router } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import userEvent from "@testing-library/user-event";
 import { expect, vi } from "@tests/expect";
+import { wireResponse } from "@tests/wire";
 import { defined, historyManifest } from "@tests/history";
 
-import type { HistoryTurnTimeline, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryTurnTimeline } from "@sdk/types.gen";
 import { api } from "../api";
 import { toolIdentity } from "../grouping";
 import { TaskTimelineProvider, useTranscriptLinks } from "../TaskTimelineContext";
 import { toolLinkKey, type TranscriptLinks, type TranscriptTarget } from "../transcriptLinks";
 import TurnTimeline from "./TurnTimeline";
 
-const startedAt = "2026-01-01T00:00:00Z" as ISOTimestamp;
-const start = Date.parse(startedAt);
+const startedAt = new Date("2026-01-01T00:00:00Z");
+const start = startedAt.getTime();
 const child = { agentID: "agent-1" };
 
 const timeline: HistoryTurnTimeline = {
   number: 2,
   startedAt,
-  endedAt: "2026-01-01T00:01:00Z" as ISOTimestamp,
+  endedAt: new Date("2026-01-01T00:01:00Z"),
   durationMs: 60_000,
   modelMs: 20_000,
   spans: [
@@ -67,7 +68,7 @@ const timeline: HistoryTurnTimeline = {
 
 beforeEach(() => {
   vi.spyOn(api, "historyEvents").mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json(historyManifest([], "")));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => wireResponse(historyManifest([], "")));
 });
 
 afterEach(() => vi.restoreAllMocks());

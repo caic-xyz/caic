@@ -42,7 +42,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -62,13 +63,13 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent/relay"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // Prompt bundles user text with optional images for a single interaction.
 type Prompt struct {
 	Text   string         `json:"text"`
-	Images []v3.ImageData `json:"images,omitempty,omitzero"`
+	Images []v4.ImageData `json:"images,omitempty,omitzero"`
 }
 
 // Options configures an agent session launch.
@@ -89,7 +90,7 @@ type Options struct {
 	// input after AttachRelay reconnects. It must not contain backend-only
 	// protocol state such as keepalive, auto-allow, or environment control
 	// messages.
-	PendingUserActions []v3.PendingUserAction
+	PendingUserActions []v4.PendingUserAction
 	// CurrentTurnProtocolMessages holds the RawMessage and
 	// PendingUserActionMessage values of every owner and the input-delivery
 	// controls from the restored current turn, oldest first. AttachRelay answers
@@ -102,10 +103,10 @@ type Options struct {
 
 // MCPRequest is one task-local MCP bridge request.
 type MCPRequest struct {
-	ID        string          `json:"id"`
-	Method    mcp.Method      `json:"method"`
-	Name      string          `json:"name,omitempty"`
-	Arguments json.RawMessage `json:"arguments,omitempty"`
+	ID        string         `json:"id"`
+	Method    mcp.Method     `json:"method"`
+	Name      string         `json:"name,omitempty"`
+	Arguments jsontext.Value `json:"arguments,omitzero"`
 }
 
 // MCPTextContent is one text block in a relayed MCP tool result.
@@ -118,15 +119,15 @@ type MCPTextContent struct {
 type MCPToolResponse struct {
 	Content           []MCPTextContent `json:"content"`
 	IsError           bool             `json:"isError"`
-	StructuredContent json.RawMessage  `json:"structuredContent,omitempty"`
+	StructuredContent jsontext.Value   `json:"structuredContent,omitzero"`
 }
 
 // MCPResponseEnvelope carries one task-local MCP response through the relay.
 type MCPResponseEnvelope struct {
-	Type   string          `json:"t"`
-	ID     string          `json:"id"`
-	Result json.RawMessage `json:"result,omitempty"`
-	Error  string          `json:"error,omitempty"`
+	Type   string         `json:"t"`
+	ID     string         `json:"id"`
+	Result jsontext.Value `json:"result,omitzero"`
+	Error  string         `json:"error,omitempty"`
 }
 
 // MCPToolsListResponse is the result of a task-local MCP tools/list request.
@@ -534,7 +535,7 @@ func MCPToolResultResponse(result mcp.RawToolResult) (MCPToolResponse, error) {
 		return MCPToolResponse{}, err
 	}
 	text := string(data)
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(data, &fields); err == nil {
 		if summary, ok := fields["result"]; ok {
 			var value *string
@@ -1231,7 +1232,7 @@ func relayOutputGeneration(ctx context.Context, container string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("decode relay generation: %w", err)
 	}
-	return frame.Control.(*v3.RelayGenerationMessage).Generation, nil //nolint:forcetypeassert // DecodeFrame builds this type for KindRelayGeneration.
+	return frame.Control.(*v4.RelayGenerationMessage).Generation, nil //nolint:forcetypeassert // DecodeFrame builds this type for KindRelayGeneration.
 }
 
 func relayGenerationCommand(ctx context.Context, container string) *exec.Cmd {

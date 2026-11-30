@@ -3,15 +3,20 @@
 package preferences
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"time"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
 	"github.com/caic-xyz/md"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 func decodeUsersFile(raw []byte) (*usersFile, error) {
-	var f v1.UsersFile
+	var f struct {
+		Users map[string]jsontext.Value `json:"users"`
+	}
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, err
 	}
@@ -19,14 +24,51 @@ func decodeUsersFile(raw []byte) (*usersFile, error) {
 	if f.Users != nil {
 		users = make(map[string]Preferences, len(f.Users))
 	}
-	for id := range f.Users {
-		p := f.Users[id]
-		users[id] = preferencesFromData(&p)
+	for id, rawUser := range f.Users {
+		p, err := decodePreferences(rawUser)
+		if err != nil {
+			return nil, fmt.Errorf("user %q: %w", id, err)
+		}
+		users[id] = preferencesFromData(p)
 	}
 	return &usersFile{Users: users}, nil
 }
 
-func preferencesFromData(p *v1.Preferences) Preferences {
+// decodePreferences reads one user's preferences and migrates version 1.
+//
+// Version 1 (v1.Duration) stored purgeDelay as integer nanoseconds; version 2
+// stores seconds. Every other member is unchanged.
+//
+// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
+func decodePreferences(raw jsontext.Value) (*v2.Preferences, error) {
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, err
+	}
+	var opts []json.Options
+	if head.Version == 1 {
+		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, d *apitime.Duration) error {
+			var ns int64
+			if err := json.UnmarshalDecode(dec, &ns); err != nil {
+				return err
+			}
+			*d = apitime.FromDuration(time.Duration(ns))
+			return nil
+		})))
+	}
+	p := &v2.Preferences{}
+	if err := json.Unmarshal(raw, p, opts...); err != nil {
+		return nil, err
+	}
+	if p.Version == 1 {
+		p.Version = currentVersion
+	}
+	return p, nil
+}
+
+func preferencesFromData(p *v2.Preferences) Preferences {
 	var repos []RepoPrefs
 	if p.Repositories != nil {
 		repos = make([]RepoPrefs, len(p.Repositories))
@@ -62,7 +104,7 @@ func preferencesFromData(p *v1.Preferences) Preferences {
 	// retained and validated by the behavioral owner.
 	delay := defaultSettings().PurgeDelay
 	if p.Settings.PurgeDelay != nil {
-		delay = time.Duration(*p.Settings.PurgeDelay)
+		delay = p.Settings.PurgeDelay.AsDuration()
 	}
 	return Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
@@ -85,51 +127,51 @@ func preferencesFromData(p *v1.Preferences) Preferences {
 	}
 }
 
-func preferencesToData(p *Preferences) v1.Preferences {
-	var repos []v1.RepoPrefs
+func preferencesToData(p *Preferences) v2.Preferences {
+	var repos []v2.RepoPrefs
 	if p.Repositories != nil {
-		repos = make([]v1.RepoPrefs, len(p.Repositories))
+		repos = make([]v2.RepoPrefs, len(p.Repositories))
 	}
 	for i := range p.Repositories {
 		r := &p.Repositories[i]
-		repos[i] = v1.RepoPrefs{Path: r.Path, BaseBranch: r.BaseBranch, Harness: r.Harness, Model: r.Model, LastUsed: r.LastUsed}
+		repos[i] = v2.RepoPrefs{Path: r.Path, BaseBranch: r.BaseBranch, Harness: r.Harness, Model: r.Model, LastUsed: r.LastUsed}
 	}
-	var caches []v1.CacheMapping
+	var caches []v2.CacheMapping
 	if p.Settings.CacheMappings != nil {
-		caches = make([]v1.CacheMapping, len(p.Settings.CacheMappings))
+		caches = make([]v2.CacheMapping, len(p.Settings.CacheMappings))
 	}
 	for i := range p.Settings.CacheMappings {
 		r := &p.Settings.CacheMappings[i]
-		caches[i] = v1.CacheMapping{HostPath: r.HostPath, ContainerPath: r.ContainerPath, Enabled: r.Enabled}
+		caches[i] = v2.CacheMapping{HostPath: r.HostPath, ContainerPath: r.ContainerPath, Enabled: r.Enabled}
 	}
-	var mounts []v1.MountMapping
+	var mounts []v2.MountMapping
 	if p.Settings.CustomMounts != nil {
-		mounts = make([]v1.MountMapping, len(p.Settings.CustomMounts))
+		mounts = make([]v2.MountMapping, len(p.Settings.CustomMounts))
 	}
 	for i := range p.Settings.CustomMounts {
 		r := &p.Settings.CustomMounts[i]
-		mounts[i] = v1.MountMapping{HostPath: r.HostPath, ContainerPath: r.ContainerPath, Enabled: r.Enabled, ReadOnly: r.ReadOnly}
+		mounts[i] = v2.MountMapping{HostPath: r.HostPath, ContainerPath: r.ContainerPath, Enabled: r.Enabled, ReadOnly: r.ReadOnly}
 	}
-	var runtimes map[string]v1.RuntimeSettings
+	var runtimes map[string]v2.RuntimeSettings
 	if p.Settings.RuntimeSettings != nil {
-		runtimes = make(map[string]v1.RuntimeSettings, len(p.Settings.RuntimeSettings))
+		runtimes = make(map[string]v2.RuntimeSettings, len(p.Settings.RuntimeSettings))
 	}
 	for name, r := range p.Settings.RuntimeSettings {
-		runtimes[name] = v1.RuntimeSettings{ContainerPlatform: v1.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
+		runtimes[name] = v2.RuntimeSettings{ContainerPlatform: v2.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
 	}
-	delay := v1.Duration(p.Settings.PurgeDelay)
-	return v1.Preferences{
+	delay := apitime.FromDuration(p.Settings.PurgeDelay)
+	return v2.Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
-		Models: p.Models, Efforts: v1.EffortPreferences(p.Efforts),
-		Settings: v1.Settings{
+		Models: p.Models, Efforts: v2.EffortPreferences(p.Efforts),
+		Settings: v2.Settings{
 			AutoFixOnCIFailure: p.Settings.AutoFixOnCIFailure,
 			AutoFixOnPROpen:    p.Settings.AutoFixOnPROpen,
 			BaseImage:          p.Settings.BaseImage,
-			Harnesses: v1.HarnessSettings{
-				Claude:   v1.ClaudeSettings{AutoCompactTokenLimit: p.Settings.Harnesses.Claude.AutoCompactTokenLimit},
-				Codex:    v1.CodexSettings{AutoCompactTokenLimit: p.Settings.Harnesses.Codex.AutoCompactTokenLimit},
-				Pi:       v1.PiSettings{ReserveTokens: p.Settings.Harnesses.Pi.ReserveTokens, KeepRecentTokens: p.Settings.Harnesses.Pi.KeepRecentTokens},
-				OpenCode: v1.OpenCodeSettings{BufferTokens: p.Settings.Harnesses.OpenCode.BufferTokens, KeepRecentTokens: p.Settings.Harnesses.OpenCode.KeepRecentTokens},
+			Harnesses: v2.HarnessSettings{
+				Claude:   v2.ClaudeSettings{AutoCompactTokenLimit: p.Settings.Harnesses.Claude.AutoCompactTokenLimit},
+				Codex:    v2.CodexSettings{AutoCompactTokenLimit: p.Settings.Harnesses.Codex.AutoCompactTokenLimit},
+				Pi:       v2.PiSettings{ReserveTokens: p.Settings.Harnesses.Pi.ReserveTokens, KeepRecentTokens: p.Settings.Harnesses.Pi.KeepRecentTokens},
+				OpenCode: v2.OpenCodeSettings{BufferTokens: p.Settings.Harnesses.OpenCode.BufferTokens, KeepRecentTokens: p.Settings.Harnesses.OpenCode.KeepRecentTokens},
 			},
 			WellKnownCaches: p.Settings.WellKnownCaches,
 			RuntimeName:     p.Settings.RuntimeName,
@@ -139,14 +181,14 @@ func preferencesToData(p *Preferences) v1.Preferences {
 	}
 }
 
-func usersFileToData(users map[string]Preferences) v1.UsersFile {
-	var stored map[string]v1.Preferences
+func usersFileToData(users map[string]Preferences) v2.UsersFile {
+	var stored map[string]v2.Preferences
 	if users != nil {
-		stored = make(map[string]v1.Preferences, len(users))
+		stored = make(map[string]v2.Preferences, len(users))
 	}
 	for id := range users {
 		p := users[id]
 		stored[id] = preferencesToData(&p)
 	}
-	return v1.UsersFile{Users: stored}
+	return v2.UsersFile{Users: stored}
 }

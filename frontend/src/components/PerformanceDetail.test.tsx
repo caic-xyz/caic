@@ -6,7 +6,7 @@ import { createSignal } from "solid-js";
 import userEvent from "@testing-library/user-event";
 import { expect, vi } from "@tests/expect";
 
-import type { EventStats, ISOTimestamp } from "@sdk/types.gen";
+import type { EventStats } from "@sdk/types.gen";
 
 import type { HistoryTurn } from "@sdk/types.gen";
 
@@ -28,8 +28,8 @@ const turns: [HistoryTurn] = [
     index: 0,
     number: 1,
     sectionID: "1",
-    startedAt: "2025-12-31T23:59:55Z" as ISOTimestamp,
-    at: "2026-01-01T00:00:00Z" as ISOTimestamp,
+    startedAt: new Date("2025-12-31T23:59:55Z"),
+    at: new Date("2026-01-01T00:00:00Z"),
     model: "test-model",
     durationMs: 5000,
     durationAPIMs: 4000,

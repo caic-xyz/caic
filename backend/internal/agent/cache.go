@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -16,8 +17,9 @@ import (
 	"sync"
 	"time"
 
-	harnesscachev1 "github.com/caic-xyz/caic/backend/internal/agent/data/harnesscache/v1"
+	harnesscachev2 "github.com/caic-xyz/caic/backend/internal/agent/data/harnesscache/v2"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 const cacheMaxAge = 24 * time.Hour
@@ -38,9 +40,10 @@ type HarnessCache struct {
 	data map[harness.Name]*HarnessCacheEntry
 }
 
-// OpenHarnessCache loads the cache from path. A missing or corrupt file
-// starts with an empty usable cache. Malformed files and read errors other
-// than missing files are logged; no error is returned.
+// OpenHarnessCache loads the cache from path. A missing file, a corrupt one,
+// or one of another format version starts with an empty usable cache. Discarded
+// files and read errors other than missing files are logged; no error is
+// returned.
 func OpenHarnessCache(path string) *HarnessCache {
 	c := &HarnessCache{path: path, data: make(map[harness.Name]*HarnessCacheEntry)}
 	raw, err := os.ReadFile(path) //nolint:gosec // path is derived from the server's cache directory, not user input
@@ -50,17 +53,17 @@ func OpenHarnessCache(path string) *HarnessCache {
 		}
 		return c
 	}
-	var disk harnesscachev1.File
-	if err := json.Unmarshal(raw, &disk); err != nil {
-		slog.Warn("discarding malformed harness cache", "path", path, "err", err)
+	var disk harnesscachev2.File
+	err = json.Unmarshal(raw, &disk)
+	if err == nil && disk.Version != harnesscachev2.Version {
+		err = fmt.Errorf("version %d, want %d", disk.Version, harnesscachev2.Version)
+	}
+	if err != nil {
+		slog.Warn("discarding harness cache", "path", path, "err", err)
 		return c
 	}
-	for k, e := range disk {
-		if e == nil {
-			c.data[harness.Name(k)] = nil
-			continue
-		}
-		c.data[harness.Name(k)] = &HarnessCacheEntry{Inventory: inventoryFromData(e.Inventory), Updated: e.Updated, EnvHash: e.EnvHash}
+	for k, e := range disk.Harnesses {
+		c.data[harness.Name(k)] = &HarnessCacheEntry{Inventory: inventoryFromData(e.Inventory), Updated: e.Updated.AsTime(), EnvHash: e.EnvHash}
 	}
 	return c
 }
@@ -124,13 +127,9 @@ func APIKeyHash(envVars []string) string {
 }
 
 func (c *HarnessCache) flush() {
-	disk := make(harnesscachev1.File, len(c.data))
+	disk := harnesscachev2.File{Version: harnesscachev2.Version, Harnesses: make(map[string]harnesscachev2.Entry, len(c.data))}
 	for k, e := range c.data {
-		if e == nil {
-			disk[string(k)] = nil
-			continue
-		}
-		disk[string(k)] = &harnesscachev1.Entry{Inventory: inventoryToData(e.Inventory), Updated: e.Updated, EnvHash: e.EnvHash}
+		disk.Harnesses[string(k)] = harnesscachev2.Entry{Inventory: inventoryToData(e.Inventory), Updated: apitime.FromTime(e.Updated), EnvHash: e.EnvHash}
 	}
 	data, err := json.Marshal(disk, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
@@ -154,7 +153,7 @@ func CachedModelInventory(cacheDir string, h harness.Name, envVars []string) Mod
 	return inventory
 }
 
-func inventoryFromData(i harnesscachev1.ModelInventory) ModelInventory {
+func inventoryFromData(i harnesscachev2.ModelInventory) ModelInventory {
 	var models []Model
 	if i.Models != nil {
 		models = make([]Model, len(i.Models))
@@ -165,13 +164,13 @@ func inventoryFromData(i harnesscachev1.ModelInventory) ModelInventory {
 	return ModelInventory{Models: models}
 }
 
-func inventoryToData(i ModelInventory) harnesscachev1.ModelInventory {
-	var models []harnesscachev1.Model
+func inventoryToData(i ModelInventory) harnesscachev2.ModelInventory {
+	var models []harnesscachev2.Model
 	if i.Models != nil {
-		models = make([]harnesscachev1.Model, len(i.Models))
+		models = make([]harnesscachev2.Model, len(i.Models))
 	}
 	for n, m := range i.Models {
-		models[n] = harnesscachev1.Model{ID: m.ID, EffortOptions: m.EffortOptions, ContextWindow: m.ContextWindow}
+		models[n] = harnesscachev2.Model{ID: m.ID, EffortOptions: m.EffortOptions, ContextWindow: m.ContextWindow}
 	}
-	return harnesscachev1.ModelInventory{Models: models}
+	return harnesscachev2.ModelInventory{Models: models}
 }

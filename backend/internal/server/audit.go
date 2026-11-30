@@ -4,8 +4,8 @@ package server
 
 import (
 	"context"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"os"
@@ -16,8 +16,9 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	auditv1 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v1"
+	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	"github.com/gomodedev/gomode/devicelogin"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 type auditStore struct {
@@ -25,12 +26,12 @@ type auditStore struct {
 	path string
 
 	mu     sync.Mutex
-	events []auditv1.Event
+	events []auditv2.Event
 }
 
 // RecordOAuth records an OAuth audit event.
 func (a *auditStore) RecordOAuth(ctx context.Context, userID, operation, name, decision, status string, args any) {
-	a.record(ctx, &auditv1.Event{
+	a.record(ctx, &auditv2.Event{
 		UserID:    userID,
 		Operation: operation,
 		Name:      name,
@@ -40,11 +41,11 @@ func (a *auditStore) RecordOAuth(ctx context.Context, userID, operation, name, d
 	})
 }
 
-func (a *auditStore) record(ctx context.Context, e *auditv1.Event) {
+func (a *auditStore) record(ctx context.Context, e *auditv2.Event) {
 	if a == nil || e == nil {
 		return
 	}
-	e.Time = time.Now().UTC()
+	e.Time = apitime.Now()
 	if u, ok := auth.UserFromContext(ctx); ok {
 		e.UserID = u.ID
 	}
@@ -67,25 +68,25 @@ func (a *auditStore) record(ctx context.Context, e *auditv1.Event) {
 
 // auditLogLevel keeps successful allows out of the default logs. The audit trail
 // is the persisted event log; the record mirrors only failures and denials.
-func auditLogLevel(e *auditv1.Event) slog.Level {
+func auditLogLevel(e *auditv2.Event) slog.Level {
 	if e.Decision != "allow" || (e.Status != "" && e.Status != "ok") {
 		return slog.LevelInfo
 	}
 	return slog.LevelDebug
 }
 
-func (a *auditStore) snapshot() []auditv1.Event {
+func (a *auditStore) snapshot() []auditv2.Event {
 	if a == nil {
 		return nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	out := make([]auditv1.Event, len(a.events))
+	out := make([]auditv2.Event, len(a.events))
 	copy(out, a.events)
 	return out
 }
 
-func auditArgsSummary(raw json.RawMessage) string {
+func auditArgsSummary(raw jsontext.Value) string {
 	if len(raw) == 0 {
 		return ""
 	}
@@ -111,7 +112,7 @@ func auditValueSummary(v any) string {
 	return auditArgsSummary(data)
 }
 
-func (a *auditStore) persistLocked(e *auditv1.Event) error {
+func (a *auditStore) persistLocked(e *auditv2.Event) error {
 	if a.path == "" {
 		return nil
 	}
@@ -119,7 +120,7 @@ func (a *auditStore) persistLocked(e *auditv1.Event) error {
 	if err != nil {
 		return err
 	}
-	data, err := jsonv2.Marshal(e)
+	data, err := json.Marshal(e)
 	if err != nil {
 		closeErr := f.Close()
 		if closeErr != nil {
@@ -159,7 +160,7 @@ func (a *auditStore) recordDeviceLogin(_ context.Context, e *devicelogin.AuditEv
 		status = "failed"
 	default:
 	}
-	event := auditv1.Event{Time: time.Now().UTC(), UserID: userID, Operation: "device_login", Name: string(e.Kind), Decision: decision, Status: status, Args: auditValueSummary(struct {
+	event := auditv2.Event{Time: apitime.Now(), UserID: userID, Operation: "device_login", Name: string(e.Kind), Decision: decision, Status: status, Args: auditValueSummary(struct {
 		RequestID   string    `json:"requestID"`
 		SessionID   string    `json:"sessionID,omitempty"`
 		IP          string    `json:"ip"`

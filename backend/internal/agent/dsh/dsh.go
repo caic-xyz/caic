@@ -5,7 +5,8 @@ package dsh
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -317,7 +318,7 @@ type discoveryRPC struct {
 	id    int64
 }
 
-func (r *discoveryRPC) call(method acp.Method, params any) (json.RawMessage, error) {
+func (r *discoveryRPC) call(method acp.Method, params any) (jsontext.Value, error) {
 	r.id++
 	raw, err := json.Marshal(params)
 	if err != nil {

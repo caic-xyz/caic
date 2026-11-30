@@ -3,7 +3,7 @@
 package apiconv
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"

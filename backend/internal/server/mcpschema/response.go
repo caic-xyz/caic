@@ -12,3 +12,5 @@ type TaskContext struct {
 type ConversationModel struct {
 	CurrentTask *TaskContext `json:"currentTask"`
 }
+
+func (ConversationModel) resourcePayload() {}

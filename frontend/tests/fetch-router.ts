@@ -3,6 +3,8 @@
 // installFetchRouter() replaces globalThis.fetch; routes are matched in registration
 // order and unmatched requests get an ok empty-JSON response, matching the old
 // permissive mockFetch default.
+import { toWire } from "./wire";
+
 export interface FetchRoute {
   match: string | RegExp;
   method?: string;
@@ -53,7 +55,7 @@ export function installFetchRouter(): FetchRouter {
           ok: true,
           status: 200,
           headers: new Headers({ "content-type": "application/json" }),
-          json: () => Promise.resolve(route.respond(url, init)),
+          json: () => Promise.resolve(toWire(route.respond(url, init))),
         } as unknown as Response);
       }
     }

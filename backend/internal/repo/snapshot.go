@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
@@ -50,8 +50,8 @@ type GitSnapshot struct {
 	Read        GitRead
 	Target      GitTarget
 	FailedRepos []int // Repositories whose previous summary must be retained and marked stale.
-	DiffStat    v3.DiffStat
-	RepoStates  []v3.RepoState
+	DiffStat    v4.DiffStat
+	RepoStates  []v4.RepoState
 	Statuses    []runtime.RepositoryStatus
 }
 
@@ -72,12 +72,12 @@ func (s *GitSnapshot) UnmodifiedBranches() []UnmodifiedBranch {
 
 // Summary retains the last known files and state for failed repositories.
 // Successful repositories replace their data, including newly clean states.
-func (s *GitSnapshot) Summary(previous v3.DiffStat, states []v3.RepoState) (v3.DiffStat, []v3.RepoState) {
+func (s *GitSnapshot) Summary(previous v4.DiffStat, states []v4.RepoState) (v4.DiffStat, []v4.RepoState) {
 	if len(s.FailedRepos) == 0 {
 		return s.DiffStat, s.RepoStates
 	}
-	var stats v3.DiffStat
-	var merged []v3.RepoState
+	var stats v4.DiffStat
+	var merged []v4.RepoState
 	for i := range s.Target.Repos {
 		r := &s.Target.Repos[i]
 		prefix := ""
@@ -95,7 +95,7 @@ func (s *GitSnapshot) Summary(previous v3.DiffStat, states []v3.RepoState) (v3.D
 				stats = append(stats, f)
 			}
 		}
-		state := v3.RepoState{RepoIndex: i, Branch: r.Branch}
+		state := v4.RepoState{RepoIndex: i, Branch: r.Branch}
 		candidates := s.RepoStates
 		if failed || len(s.RepoStates) == 0 {
 			candidates = states

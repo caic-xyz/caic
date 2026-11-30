@@ -299,7 +299,7 @@ for (const width of [1280, 390]) {
     const manifest = await api.getHistoryManifest(id);
     const turn = manifest.metadata.turns?.[0];
     if (!turn) throw new Error("the task has no first turn");
-    const start = Date.parse(turn.startedAt);
+    const start = turn.startedAt.getTime();
     const samples: EventStats[] = [-0.1, 0.05, 0.3, 0.55, 0.8, 0.98].map((share, index) => ({
       ts: Math.round(start + share * turn.durationMs),
       cpuPerc: [40, 85, 230, 310, 120, 60][index] ?? 0,

@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"mime/multipart"
@@ -17,7 +17,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 type promptPart struct {
@@ -32,7 +32,7 @@ func multipartPromptBody(t testing.TB, request any, parts ...promptPart) (data [
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.NewEncoder(p).Encode(request); err != nil {
+	if err := json.MarshalWrite(p, request); err != nil {
 		t.Fatal(err)
 	}
 	for _, part := range parts {
@@ -68,7 +68,7 @@ func TestPromptSubmission(t *testing.T) {
 				r := httptest.NewRequestWithContext(testHTTPContext(t), "POST", "/", bytes.NewReader(body))
 				r.Header.Set("Content-Type", typ)
 				var got agent.Prompt
-				h := handlePrompt(func(_ context.Context, req *v1.CreateTaskReq, images []logv3.ImageData) (*v1.StatusResp, error) {
+				h := handlePrompt(func(_ context.Context, req *v1.CreateTaskReq, images []logv4.ImageData) (*v1.StatusResp, error) {
 					var err error
 					got, err = promptToAgent(req.InitialPrompt, images)
 					return &v1.StatusResp{Status: "ok"}, err

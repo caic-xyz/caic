@@ -3,12 +3,12 @@ package task
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // OwnerPolicy binds task work to its owning account's current admission policy.
@@ -93,7 +93,7 @@ const (
 // Persistence uses explicit projections to versioned data schemas.
 type Result struct {
 	State    State
-	DiffStat v3.DiffStat
+	DiffStat v4.DiffStat
 	// DiskUsedBytes is the final measured writable-layer size. Nil means the
 	// runtime could not provide a measurement.
 	DiskUsedBytes  *int64
@@ -104,6 +104,6 @@ type Result struct {
 	NumTurns       int
 	Usage          agent.Usage
 	AgentResult    string
-	StartupFailure *v3.StartupFailure
+	StartupFailure *v4.StartupFailure
 	Err            error
 }

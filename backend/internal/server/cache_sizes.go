@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/md"
+	"github.com/maruel/apisdkgen/apitime"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
@@ -77,7 +78,7 @@ func calculateWellKnownCacheSizes(ctx context.Context, home string, caches map[s
 		snapshot := v1.CacheSize{
 			Name:         name,
 			SizeBytes:    size,
-			CalculatedAt: now,
+			CalculatedAt: apitime.FromTime(now),
 		}
 		if err != nil {
 			snapshot.Error = err.Error()

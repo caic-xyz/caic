@@ -3,7 +3,8 @@
 package agent
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"strings"
 )
@@ -36,7 +37,7 @@ func RenderDiscussion(meta *MetaMessage, result *MetaResultMessage, pr *MetaPRMe
 		}
 		fmt.Fprintf(&b, "- **Repo**: %s (`%s`)\n", r.Name, branch)
 	}
-	fmt.Fprintf(&b, "- **Started**: %s\n", meta.StartedAt.Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(&b, "- **Started**: %s\n", meta.StartedAt.AsTime().Format("2006-01-02 15:04:05"))
 
 	var flags []string
 	if meta.Tailscale {
@@ -233,7 +234,7 @@ func renderMsg(b *strings.Builder, msg Message) {
 }
 
 // renderToolInput writes a human-readable summary of tool arguments.
-func renderToolInput(b *strings.Builder, name string, raw json.RawMessage) {
+func renderToolInput(b *strings.Builder, name string, raw jsontext.Value) {
 	if len(raw) == 0 {
 		return
 	}
@@ -305,7 +306,7 @@ func renderToolInput(b *strings.Builder, name string, raw json.RawMessage) {
 }
 
 // isInputEmpty reports whether raw is nil, "null", or "{}".
-func isInputEmpty(raw json.RawMessage) bool {
+func isInputEmpty(raw jsontext.Value) bool {
 	if len(raw) == 0 {
 		return true
 	}

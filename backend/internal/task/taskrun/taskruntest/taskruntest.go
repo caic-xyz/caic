@@ -2,7 +2,7 @@
 package taskruntest
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -36,7 +36,7 @@ func SetState(tk *taskrun.Task, s task.State) {
 	case task.StateHasPlan:
 		history = []agent.Message{
 			&agent.TurnStartedMessage{},
-			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: json.RawMessage(`{"file_path":"/root/.claude/plans/plan.md","content":"plan"}`)},
+			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/root/.claude/plans/plan.md","content":"plan"}`)},
 			&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
 			&agent.ResultMessage{},
 		}

@@ -163,7 +163,7 @@ interface Props {
   taskState: string;
   cpuThrottled: boolean;
   autoFocusPrompt: boolean;
-  startedAt?: string;
+  startedAt?: Date;
   title?: string;
   error?: string;
   initialPrompt?: string;
@@ -245,9 +245,9 @@ function ciLabel(status: CIStatus, checks?: ForgeCheck[]): string {
 }
 
 function checkDuration(c: ForgeCheck, now: number): string {
-  const start = c.startedAt ? new Date(c.startedAt).getTime() : c.queuedAt ? new Date(c.queuedAt).getTime() : 0;
+  const start = (c.startedAt ?? c.queuedAt)?.getTime() ?? 0;
   if (!start) return "";
-  const end = c.completedAt ? new Date(c.completedAt).getTime() : now;
+  const end = c.completedAt?.getTime() ?? now;
   return formatElapsed(end - start);
 }
 
@@ -614,7 +614,7 @@ export default function TaskDetail(props: Props) {
     timingEpoch = epoch;
     const first = currentSection()?.body?.first;
     const previous = first ? metadata()?.turns?.findLast((turn) => compareHistoryPosition(turn, first) < 0) : null;
-    return timingTracker.derive(messages(), reset, previous ? Date.parse(previous.at) : 0);
+    return timingTracker.derive(messages(), reset, previous ? previous.at.getTime() : 0);
   });
   const numericTurns = createMemo(
     () => new Map((metadata()?.turns ?? []).map((turn) => [historyPositionKey(turn), turn])),
@@ -1013,7 +1013,7 @@ export default function TaskDetail(props: Props) {
   const nativeByAnchor = createMemo(() =>
     assignNativeAnchors(
       transcriptItems(),
-      nativeActivities().map((activity) => ({ ...activity, anchorTs: Date.parse(activity.anchorAt) })),
+      nativeActivities().map((activity) => ({ ...activity, anchorTs: activity.anchorAt.getTime() })),
     ),
   );
   // An activity whose turn produced no anchorable transcript item still needs a
@@ -1043,7 +1043,7 @@ export default function TaskDetail(props: Props) {
     const firstRootTs = firstRoot?.kind === "group" ? (firstRoot.group.events[0]?.ts ?? 0) : 0;
     const early = new Set(
       nativeActivities()
-        .filter((activity) => firstRootTs > Date.parse(activity.anchorAt))
+        .filter((activity) => firstRootTs > activity.anchorAt.getTime())
         .map((activity) => activity.id),
     );
     const syncItem = (entry: SyncEntry): TranscriptItem => ({ kind: "sync", entry, key: `sync:${entry.id}` });
@@ -1607,8 +1607,8 @@ export default function TaskDetail(props: Props) {
                 </h4>
                 <p class={styles.quotaRecoveryText}>
                   {props.rateLimit?.window || "Current"} quota resets in{" "}
-                  {formatQuotaCountdown(props.rateLimit?.resetsAt ?? "", props.now)}. You can keep this task unchanged
-                  and continue its workspace in a new agent.
+                  {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}. You can keep this task unchanged and
+                  continue its workspace in a new agent.
                 </p>
               </div>
               <div class={styles.quotaRecoveryActions}>
@@ -2266,7 +2266,7 @@ function ArchivedSessionBody(props: {
   );
 }
 
-function SetupHistory(props: { startedAt?: string }) {
+function SetupHistory(props: { startedAt?: Date }) {
   const timeline = useTaskTimeline();
   const metadata = () => timeline.manifest()?.metadata;
   const [open, setOpen] = createSignal(!metadata()?.initialInit);
@@ -2275,9 +2275,8 @@ function SetupHistory(props: { startedAt?: string }) {
     if (started()) setOpen(false);
   });
   const range = () => {
-    const start = props.startedAt ? Date.parse(props.startedAt) : 0;
-    const at = metadata()?.setupEndedAt;
-    const end = at ? Date.parse(at) : 0;
+    const start = props.startedAt?.getTime() ?? 0;
+    const end = metadata()?.setupEndedAt?.getTime() ?? 0;
     return start > 0 && end >= start && end - start <= maxCredibleSetupDurationMs ? { start, end } : null;
   };
   return (
@@ -2611,10 +2610,8 @@ function rateLimitLabel(rateLimitType: string | undefined): string {
 function RateLimitBanner(props: { ev: EventMessage }) {
   const rl = () => props.ev.rateLimit;
   const resetsLabel = () => {
-    const r = rl()?.resetsAt;
-    if (!r) return "";
-    const resetMS = Date.parse(r);
-    if (!Number.isFinite(resetMS) || resetMS <= 0) return "";
+    const resetMS = rl()?.resetsAt?.getTime() ?? 0;
+    if (resetMS <= 0) return "";
     const dayMS = 24 * 60 * 60 * 1000;
     const d = new Date(resetMS);
     const now = new Date();
@@ -2795,7 +2792,7 @@ function toolGroupWork(
   for (const call of calls) {
     const command = background.get(toolIdentity(call.source, call.use.toolUseID));
     running ||= toolCallRunning(call, command, settled);
-    const ended = command?.endedAt ? Date.parse(command.endedAt) : Number.NaN;
+    const ended = command?.endedAt?.getTime() ?? Number.NaN;
     if (ended > (end ?? 0)) end = ended;
   }
   return { running, end };
@@ -3178,13 +3175,13 @@ function ToolCallCard(props: {
     () => {
       const command = timedCommand();
       const at = command?.startedAt ?? timedAgent()?.startedAt;
-      const start = at ? Date.parse(at) : props.call.startedAt;
+      const start = at ? at.getTime() : props.call.startedAt;
       return start !== undefined && start > 0 ? start : null;
     },
     () => {
       const span = timedCommand() ?? timedAgent();
       if (!span) return props.durationMs;
-      return span.startedAt && span.endedAt ? Math.max(0, Date.parse(span.endedAt) - Date.parse(span.startedAt)) : null;
+      return span.startedAt && span.endedAt ? Math.max(0, span.endedAt.getTime() - span.startedAt.getTime()) : null;
     },
     () => {
       const agent = timedAgent();

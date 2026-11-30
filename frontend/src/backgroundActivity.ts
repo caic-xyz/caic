@@ -89,7 +89,7 @@ export function backgroundTooltip(
       if (item.kind !== kind) continue;
       const name =
         kind === "agent" ? agentKindName({ kind: item.agentKind, scope: item.agentScope }) : genericKindNames[kind];
-      const start = kind === "agent" && item.startedAt ? Date.parse(item.startedAt) : NaN;
+      const start = kind === "agent" && item.startedAt ? item.startedAt.getTime() : NaN;
       const elapsed = Number.isFinite(start) ? ` (${formatTimingDuration(Math.max(0, now - start))})` : "";
       lines.push(`• ${backgroundItemTitle(name, item.label)}${elapsed}`);
     }
@@ -122,7 +122,7 @@ export function activeBackgroundItems(
       kindName: command.watch ? genericKindNames.watch : genericKindNames.command,
       id: command.id,
       label: command.label || command.id,
-      startedAt: command.startedAt ? Date.parse(command.startedAt) : null,
+      startedAt: command.startedAt?.getTime() ?? null,
       toolKey: command.toolUseID ? toolIdentity(command.source, command.toolUseID) : null,
       ownerAgentID: command.source?.agentID || null,
     });
@@ -134,7 +134,7 @@ export function activeBackgroundItems(
       kindName: agentKindName(activity),
       id: activity.id,
       label: activity.label || activity.id,
-      startedAt: activity.startedAt ? Date.parse(activity.startedAt) : null,
+      startedAt: activity.startedAt?.getTime() ?? null,
       toolKey: null,
       ownerAgentID: null,
     });

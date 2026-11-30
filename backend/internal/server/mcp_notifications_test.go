@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"sync"
@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -37,19 +38,19 @@ func TestTaskQuotaBlocked(t *testing.T) {
 		blocked   bool
 		known     bool
 	}{
-		{"Claude ignores Gemini exhaustion", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: now.Add(time.Hour)}, {Window: "3p-weekly"}, {Window: "3p-5h"}}, false, true},
-		{"Gemini blocked", "gemini-flash", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-5h", Utilization: 1, ResetsAt: now.Add(time.Hour)}}, true, true},
-		{"reported model wins", "claude-sonnet", "gemini-flash", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: now.Add(time.Hour)}}, true, true},
+		{"Claude ignores Gemini exhaustion", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}, {Window: "3p-weekly"}, {Window: "3p-5h"}}, false, true},
+		{"Gemini blocked", "gemini-flash", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-5h", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}}, true, true},
+		{"reported model wins", "claude-sonnet", "gemini-flash", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}}, true, true},
 		{"GPT OSS uses third-party pool", "gpt-oss-120b", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly"}, {Window: "3p-5h"}}, false, true},
-		{"missing model", "", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: now.Add(time.Hour)}}, false, false},
-		{"unknown model", "future-model", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: now.Add(time.Hour)}}, false, false},
+		{"missing model", "", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}}, false, false},
+		{"unknown model", "future-model", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}}, false, false},
 		{"missing pool", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "gemini-weekly"}}, false, false},
 		{"missing window", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly"}}, false, false},
 		{"new bucket", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-future"}}, false, false},
-		{"additional exhausted window", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly"}, {Window: "3p-5h"}, {Window: "3p-monthly", Utilization: 1, ResetsAt: now.Add(time.Hour)}}, false, false},
+		{"additional exhausted window", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly"}, {Window: "3p-5h"}, {Window: "3p-monthly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(time.Hour))}}, false, false},
 		{"unmapped pool", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly"}, {Window: "3p-5h"}, {Window: "future-pool"}}, false, false},
 		{"stale quota", "claude-sonnet", "", v1.ProviderFetchStatusStale, []v1.QuotaRateLimit{{Window: "3p-weekly"}, {Window: "3p-5h"}}, false, false},
-		{"expired exhaustion", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly", Utilization: 1, ResetsAt: now.Add(-time.Hour)}, {Window: "3p-5h"}}, false, false},
+		{"expired exhaustion", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly", Utilization: 1, ResetsAt: apitime.FromTime(now.Add(-time.Hour))}, {Window: "3p-5h"}}, false, false},
 		{"exhausted without reset", "claude-sonnet", "", v1.ProviderFetchStatusFresh, []v1.QuotaRateLimit{{Window: "3p-weekly", Utilization: 1}}, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -351,7 +352,7 @@ func TestNotificationFeed(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
 		task := v1.Task{ID: ksid.NewID(), Title: "Claude task", State: v1.TaskStateWaiting, Harness: v1.HarnessAntigravity, RequestedModel: "claude-sonnet"}
-		usage := v1.UsageResp{Providers: []v1.ProviderQuota{{Provider: v1.QuotaProviderAntigravity, FetchStatus: v1.ProviderFetchStatusFresh, RateLimits: []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: time.Now().Add(time.Hour)}, {Window: "3p-weekly", ResetsAt: time.Now().Add(time.Hour)}, {Window: "3p-5h", ResetsAt: time.Now().Add(time.Hour)}}}}}
+		usage := v1.UsageResp{Providers: []v1.ProviderQuota{{Provider: v1.QuotaProviderAntigravity, FetchStatus: v1.ProviderFetchStatusFresh, RateLimits: []v1.QuotaRateLimit{{Window: "gemini-weekly", Utilization: 1, ResetsAt: apitime.FromTime(time.Now().Add(time.Hour))}, {Window: "3p-weekly", ResetsAt: apitime.FromTime(time.Now().Add(time.Hour))}, {Window: "3p-5h", ResetsAt: apitime.FromTime(time.Now().Add(time.Hour))}}}}}
 		if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, usage, ""); len(got) != 0 {
 			t.Fatal(got)
 		}
@@ -565,7 +566,7 @@ func TestNotificationFeed(t *testing.T) {
 			feed := newNotificationFeed()
 			var previous string
 			for range 2 {
-				task.RateLimit = v1.TaskRateLimit{Blocked: true, ResetsAt: time.Now().Add(time.Hour)}
+				task.RateLimit = v1.TaskRateLimit{Blocked: true, ResetsAt: apitime.FromTime(time.Now().Add(time.Hour))}
 				notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, v1.UsageResp{}, "")
 				task.RateLimit = v1.TaskRateLimit{}
 				got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, v1.UsageResp{}, "")
@@ -627,14 +628,14 @@ func TestNotificationFeed(t *testing.T) {
 		Provider: v1.QuotaProviderClaudeCode,
 		RateLimits: []v1.QuotaRateLimit{{
 			Utilization: 1,
-			ResetsAt:    now.Add(time.Hour),
+			ResetsAt:    apitime.FromTime(now.Add(time.Hour)),
 		}},
 	}}}
 	availableUsage := v1.UsageResp{Providers: []v1.ProviderQuota{{
 		Provider: v1.QuotaProviderClaudeCode,
 		RateLimits: []v1.QuotaRateLimit{{
 			Utilization: 0.42,
-			ResetsAt:    now.Add(time.Hour),
+			ResetsAt:    apitime.FromTime(now.Add(time.Hour)),
 		}},
 	}}}
 

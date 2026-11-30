@@ -4,7 +4,8 @@ package apiconv
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"reflect"
 	"slices"
@@ -12,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/codex"
@@ -47,7 +48,7 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Parallel()
 			tracker := NewToolTimingTracker("", harness.Claude, "", nil)
 			message := &agent.MetaSessionMessage{
-				Source:    logv3.MessageSource{ThreadID: "thread"},
+				Source:    logv4.MessageSource{ThreadID: "thread"},
 				SessionID: "session", ReportedModel: "model", ReportedEffort: "high", AgentVersion: "1",
 			}
 			events := tracker.ConvertMessage(2, 0, message, time.Unix(10, 0))
@@ -194,11 +195,11 @@ func TestToolTimingTracker(t *testing.T) {
 			gt := NewToolTimingTracker("", harness.Claude, "", nil)
 			msg := &agent.AskMessage{
 				ToolUseID: "ask_1",
-				Questions: []logv3.AskQuestion{
+				Questions: []logv4.AskQuestion{
 					{
 						Question: "Which approach?",
 						Header:   "Approach",
-						Options:  []logv3.AskOption{{Label: "A"}, {Label: "B"}},
+						Options:  []logv4.AskOption{{Label: "A"}, {Label: "B"}},
 					},
 				},
 			}
@@ -262,7 +263,7 @@ func TestToolTimingTracker(t *testing.T) {
 			toolUse := &agent.ToolUseMessage{
 				ToolUseID: "tool_1",
 				Name:      "Bash",
-				Input:     json.RawMessage(`{}`),
+				Input:     jsontext.Value(`{}`),
 			}
 			gt.ConvertMessage(2, 0, toolUse, t0)
 
@@ -315,7 +316,7 @@ func TestToolTimingTracker(t *testing.T) {
 				MessageType:  "result",
 				Subtype:      "success",
 				Result:       "done",
-				DiffStat:     logv3.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 3}},
+				DiffStat:     logv4.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 3}},
 				TotalCostUSD: 0.05,
 				NumTurns:     3,
 				Usage:        agent.Usage{InputTokens: 100, OutputTokens: 50},
@@ -461,7 +462,7 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Run("SmallInputPassedThrough", func(t *testing.T) {
 				t.Parallel()
 				gt := NewToolTimingTracker("", harness.Claude, "", nil)
-				msg := &agent.ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: json.RawMessage(`{"file_path":"/etc/hosts"}`)}
+				msg := &agent.ToolUseMessage{ToolUseID: "t1", Name: "Read", Input: jsontext.Value(`{"file_path":"/etc/hosts"}`)}
 				events := gt.ConvertMessage(2, 0, msg, time.Now())
 				if len(events) != 1 {
 					t.Fatalf("got %d events, want 1", len(events))
@@ -480,7 +481,7 @@ func TestToolTimingTracker(t *testing.T) {
 				for i := range largeContent {
 					largeContent[i] = 'x'
 				}
-				bigInput := json.RawMessage(`{"content":"` + string(largeContent) + `"}`)
+				bigInput := jsontext.Value(`{"content":"` + string(largeContent) + `"}`)
 				msg := &agent.ToolUseMessage{ToolUseID: "t2", Name: "Write", Input: bigInput}
 				events := gt.ConvertMessage(2, 0, msg, time.Now())
 				if len(events) != 1 {
@@ -496,7 +497,7 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Run("BackgroundTrue", func(t *testing.T) {
 				t.Parallel()
 				gt := NewToolTimingTracker("", harness.Claude, "", nil)
-				msg := &agent.ToolUseMessage{ToolUseID: "t3", Name: "Bash", Input: json.RawMessage(`{"command":"sleep 60","run_in_background":true}`)}
+				msg := &agent.ToolUseMessage{ToolUseID: "t3", Name: "Bash", Input: jsontext.Value(`{"command":"sleep 60","run_in_background":true}`)}
 				events := gt.ConvertMessage(2, 0, msg, time.Now())
 				if len(events) != 1 {
 					t.Fatalf("got %d events, want 1", len(events))
@@ -508,7 +509,7 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Run("BackgroundAbsent", func(t *testing.T) {
 				t.Parallel()
 				gt := NewToolTimingTracker("", harness.Claude, "", nil)
-				msg := &agent.ToolUseMessage{ToolUseID: "t4", Name: "Bash", Input: json.RawMessage(`{"command":"ls"}`)}
+				msg := &agent.ToolUseMessage{ToolUseID: "t4", Name: "Bash", Input: jsontext.Value(`{"command":"ls"}`)}
 				events := gt.ConvertMessage(2, 0, msg, time.Now())
 				if len(events) != 1 {
 					t.Fatalf("got %d events, want 1", len(events))
@@ -520,7 +521,7 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Run("BackgroundAgentTool", func(t *testing.T) {
 				t.Parallel()
 				gt := NewToolTimingTracker("", harness.Claude, "", nil)
-				msg := &agent.ToolUseMessage{ToolUseID: "t5", Name: "Agent", Input: json.RawMessage(`{"prompt":"search","run_in_background":true}`)}
+				msg := &agent.ToolUseMessage{ToolUseID: "t5", Name: "Agent", Input: jsontext.Value(`{"prompt":"search","run_in_background":true}`)}
 				events := gt.ConvertMessage(2, 0, msg, time.Now())
 				if len(events) != 1 {
 					t.Fatalf("got %d events, want 1", len(events))
@@ -587,8 +588,8 @@ func TestToolTimingTracker(t *testing.T) {
 		t.Run("tool timing separates owners and late correlation", func(t *testing.T) {
 			t.Parallel()
 			tracker := NewToolTimingTracker("", harness.Codex, "", nil)
-			root := logv3.MessageSource{ThreadID: "root", TurnID: "turn"}
-			child := logv3.MessageSource{ThreadID: "session", DelegationToolUseID: "delegate"}
+			root := logv4.MessageSource{ThreadID: "root", TurnID: "turn"}
+			child := logv4.MessageSource{ThreadID: "session", DelegationToolUseID: "delegate"}
 			t0 := time.Unix(10, 0)
 			tracker.ConvertMessage(2, 0, &agent.ToolUseMessage{Source: root, ToolUseID: "same", Name: "Bash"}, t0)
 			tracker.ConvertMessage(2, 0, &agent.ToolUseMessage{Source: child, ToolUseID: "same", Name: "Read"}, t0.Add(time.Second))
@@ -606,7 +607,7 @@ func TestToolTimingTracker(t *testing.T) {
 			payload := []byte("prompt image bytes")
 			events := tracker.ConvertMessage(42, 3, &agent.UserInputMessage{
 				Text:   "look",
-				Images: []logv3.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(payload)}, {MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(payload)}},
+				Images: []logv4.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(payload)}, {MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(payload)}},
 			}, time.Unix(1, 0))
 			if len(events) != 1 || events[0].UserInput == nil || len(events[0].UserInput.Images) != 2 {
 				t.Fatalf("events = %+v, want one user input image", events)
@@ -647,7 +648,7 @@ func TestToolTimingTracker(t *testing.T) {
 
 		t.Run("common provenance", func(t *testing.T) {
 			t.Parallel()
-			source := logv3.MessageSource{AgentID: "child", DelegationToolUseID: "delegation", ThreadID: "thread", TurnID: "turn", ItemID: "item"}
+			source := logv4.MessageSource{AgentID: "child", DelegationToolUseID: "delegation", ThreadID: "thread", TurnID: "turn", ItemID: "item"}
 			for _, message := range []agent.Message{
 				&agent.TextMessage{Text: "visible"}, &agent.TextDeltaMessage{Text: "fragment"},
 				&agent.ThinkingMessage{Text: "reason"}, &agent.ThinkingDeltaMessage{Text: "reason fragment"},
@@ -670,7 +671,7 @@ func TestToolTimingTracker(t *testing.T) {
 						t.Fatal(err)
 					}
 					var envelope struct {
-						Source logv3.MessageSource `json:"source"`
+						Source logv4.MessageSource `json:"source"`
 					}
 					if err := json.Unmarshal(encoded, &envelope); err != nil {
 						t.Fatal(err)
@@ -684,8 +685,8 @@ func TestToolTimingTracker(t *testing.T) {
 
 		t.Run("result fallback excludes child output", func(t *testing.T) {
 			t.Parallel()
-			parent := logv3.MessageSource{ThreadID: "parent", RootThreadID: "parent", TurnID: "turn", ItemID: "answer"}
-			child := logv3.MessageSource{ThreadID: "child", RootThreadID: "parent", TurnID: "turn", ItemID: "answer"}
+			parent := logv4.MessageSource{ThreadID: "parent", RootThreadID: "parent", TurnID: "turn", ItemID: "answer"}
+			child := logv4.MessageSource{ThreadID: "child", RootThreadID: "parent", TurnID: "turn", ItemID: "answer"}
 			for _, messages := range [][]agent.Message{
 				{&agent.TextMessage{Text: "Parent answer", Source: parent}, &agent.ToolUseMessage{Source: child, ToolUseID: "child-tool"}, &agent.ToolResultMessage{Source: child, ToolUseID: "child-tool"}, &agent.ThinkingDeltaMessage{Text: "child reasoning", Source: child}, &agent.TextMessage{Text: "Child answer", Source: child}},
 				{&agent.TextDeltaMessage{Text: "Parent ", Source: parent}, &agent.TextDeltaMessage{Text: "Child answer", Source: child}, &agent.TextDeltaMessage{Text: "answer", Source: parent}},
@@ -744,7 +745,7 @@ func TestToolTimingTracker(t *testing.T) {
 
 		t.Run("empty scoped completions remain observable", func(t *testing.T) {
 			t.Parallel()
-			source := logv3.MessageSource{ThreadID: "parent", TurnID: "turn", ItemID: "item"}
+			source := logv4.MessageSource{ThreadID: "parent", TurnID: "turn", ItemID: "item"}
 			for _, msg := range []agent.Message{
 				&agent.TextMessage{Source: source},
 				&agent.ThinkingMessage{Source: source},
@@ -754,7 +755,7 @@ func TestToolTimingTracker(t *testing.T) {
 					t.Errorf("%T completion = %+v", msg, events)
 				}
 			}
-			for _, partial := range []logv3.MessageSource{
+			for _, partial := range []logv4.MessageSource{
 				{},
 				{RootThreadID: "root"},
 				{ThreadID: "parent"},
@@ -945,7 +946,7 @@ func TestToolTimingTracker(t *testing.T) {
 		t.Run("root exit interrupts open tool calls", func(t *testing.T) {
 			t.Parallel()
 			tracker := NewToolTimingTracker("", harness.Claude, "", nil)
-			child := logv3.MessageSource{DelegationToolUseID: "agent-tool"}
+			child := logv4.MessageSource{DelegationToolUseID: "agent-tool"}
 			start := time.Unix(1, 0)
 			tracker.ConvertMessage(2, 0, &agent.ToolUseMessage{Source: child, ToolUseID: "child-tool", Name: "Read"}, start.Add(time.Second))
 			tracker.ConvertMessage(2, 0, &agent.ToolUseMessage{ToolUseID: "root-tool", Name: "Bash"}, start)
@@ -1040,11 +1041,11 @@ func TestToolTimingTracker(t *testing.T) {
 		t.Run("commit snapshot is a standalone event", func(t *testing.T) {
 			t.Parallel()
 			tracker := NewToolTimingTracker("", harness.Claude, "", nil)
-			events := tracker.ConvertMessage(2, 0, agent.NewTurnCommitSnapshotMessage([]logv3.RepositoryCommit{{
+			events := tracker.ConvertMessage(2, 0, agent.NewTurnCommitSnapshotMessage([]logv4.RepositoryCommit{{
 				RepositoryPath: "/home/user/src/repo",
 				BranchName:     "caic-1",
 				CommitHash:     "1111111111111111111111111111111111111111",
-			}}, true, &logv3.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1}), time.Unix(1, 0))
+			}}, true, &logv4.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1}), time.Unix(1, 0))
 			want := &v1.EventCommitSnapshot{
 				Baseline:   true,
 				ChangeStat: &v1.EventChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1},
@@ -1079,7 +1080,7 @@ func TestToolTimingTracker(t *testing.T) {
 			for _, msg := range []agent.Message{
 				&agent.SkillReadMessage{ToolUseID: "skill", Skill: "review"},
 				&agent.SkillLoadMessage{Skill: "review", SourceToolUseID: "skill"},
-				&agent.ToolUseMessage{ToolUseID: "skill", Name: "skill", Input: json.RawMessage(`{"name":"review"}`)},
+				&agent.ToolUseMessage{ToolUseID: "skill", Name: "skill", Input: jsontext.Value(`{"name":"review"}`)},
 				&agent.ToolOutputDeltaMessage{ToolUseID: "skill", Delta: "raw skill contents"},
 			} {
 				if got := tracker.ConvertMessage(1, 0, msg, at); len(got) != 0 {

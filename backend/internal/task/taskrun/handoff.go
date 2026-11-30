@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -135,7 +135,7 @@ type handoffPromptInput struct {
 	model         string
 	repos         []repo.Mount
 	rateLimit     RateLimit
-	diffStat      v3.DiffStat
+	diffStat      v4.DiffStat
 	result        handoffResult
 	hasResult     bool
 	turns         []handoffTurn

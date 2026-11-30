@@ -4,7 +4,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -19,12 +18,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
+	"github.com/gomodedev/gomode"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
-	"github.com/gomodedev/gomode"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -40,7 +39,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/metrics"
 )
 
@@ -184,9 +183,9 @@ func (s *taskService) focusedTaskID(ctx context.Context) (ksid.ID, bool) {
 }
 
 // conversationFocus captures identity and projection order under the existing
-// focus owner, then checks task visibility without holding that owner lock.
-// Stable task URIs avoid enumerating the item catalog to resolve display numbers.
-func (s *taskService) conversationFocus(ctx context.Context) (gomode.ConversationContext, error) {
+// focus owner, then checks task visibility without holding that owner lock. It
+// returns the projection without content and the visible focused task, or 0.
+func (s *taskService) conversationFocus(ctx context.Context) (gomode.ConversationContext, ksid.ID) {
 	s.focusMu.Lock()
 	var id ksid.ID
 	key := focusKey{owner: taskAccessFromContext(ctx).userID, session: mcpClientSessionFromContext(ctx)}
@@ -197,20 +196,13 @@ func (s *taskService) conversationFocus(ctx context.Context) (gomode.Conversatio
 	}
 	s.contextVersion++
 	out := gomode.ConversationContext{URI: "caic://conversation/context", Epoch: s.focusEpoch, Version: s.contextVersion, Dependencies: []gomode.ResourceDependency{}}
-	model := mcpschema.ConversationModel{}
 	s.focusMu.Unlock()
 	if id != 0 {
-		if _, ok := visibleTaskEntry(ctx, s, id); ok {
-			model.CurrentTask = &mcpschema.TaskContext{ID: id.String(), URI: "caic://tasks/" + id.String()}
+		if _, ok := visibleTaskEntry(ctx, s, id); !ok {
+			id = 0
 		}
 	}
-	encoded, err := json.MarshalIndent(model, "", "  ")
-	if err != nil {
-		return out, err
-	}
-	text := string(encoded)
-	out.Content = &text
-	return out, nil
+	return out, id
 }
 
 func (s *taskService) ownerFocusedTaskIDLocked(owner string) (ksid.ID, bool) {
@@ -473,8 +465,8 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 			ForkedFromTaskID:         t.ForkedFromTaskID,
 			ParentTaskID:             t.ParentTaskID,
 			CaicMCP:                  t.CaicMCP,
-			StartedAt:                t.StartedAt,
-			StateUpdatedAt:           snap.StateUpdatedAt,
+			StartedAt:                apitime.FromTime(t.StartedAt),
+			StateUpdatedAt:           apitime.FromTime(snap.StateUpdatedAt),
 			Harness:                  harnessName,
 			RequestedModel:           snap.RequestedModel,
 			RequestedEffort:          snap.RequestedEffort,
@@ -630,7 +622,7 @@ func taskInfoTailscaleURL(s *taskrun.Snapshot) string {
 	return ""
 }
 
-func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, images []logv3.ImageData) (*v1.Task, error) {
+func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, images []logv4.ImageData) (*v1.Task, error) {
 	if sourceID, ok := taskMCPTaskID(ctx); ok {
 		return s.createDelegatedTask(ctx, sourceID, req)
 	}
@@ -835,7 +827,7 @@ func (s *taskService) cancelQueuedInput(ctx context.Context, entry *taskmgr.Entr
 // The relay probe uses the server context (not the request context) because the
 // SSH round-trip may outlive a cancelled HTTP request, and we want the log line
 // regardless.
-func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *v1.InputReq, images []logv3.ImageData) (*v1.StatusResp, error) {
+func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *v1.InputReq, images []logv4.ImageData) (*v1.StatusResp, error) {
 	// Accepted input survives ordinary disconnects while retaining the original
 	// account generation, so suspension cannot be bypassed by re-enablement.
 	work := context.WithoutCancel(ctx)
@@ -911,7 +903,7 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	}
 }
 
-func (s *taskService) restartTask(ctx context.Context, entry *taskmgr.Entry, req *v1.RestartReq, images []logv3.ImageData) (*v1.StatusResp, error) {
+func (s *taskService) restartTask(ctx context.Context, entry *taskmgr.Entry, req *v1.RestartReq, images []logv4.ImageData) (*v1.StatusResp, error) {
 	prompt, resolveErr := promptToAgent(req.Prompt, images)
 	if resolveErr != nil {
 		return nil, resolveErr
@@ -961,7 +953,7 @@ func (s *taskService) getTaskHandoff(_ context.Context, entry *taskmgr.Entry, _ 
 	return &v1.TaskHandoffResp{Prompt: taskrun.BuildHandoffPrompt(entry.Task(), 0)}, nil
 }
 
-func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v1.ForkTaskReq, images []logv3.ImageData) (*v1.Task, error) {
+func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v1.ForkTaskReq, images []logv4.ImageData) (*v1.Task, error) {
 	if delegatingTaskID, ok := taskMCPTaskID(ctx); ok {
 		return s.forkDelegatedTask(ctx, delegatingTaskID, entry, req)
 	}
@@ -1095,7 +1087,7 @@ func (s *taskService) taskToolInput(ctx context.Context, entry *taskmgr.Entry, t
 	if toolUseID == "" {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "toolUseID required"}
 	}
-	source := logv3.MessageSource{AgentID: scope.AgentID, DelegationToolUseID: scope.DelegationToolUseID, ThreadID: scope.ThreadID, TurnID: scope.TurnID}
+	source := logv4.MessageSource{AgentID: scope.AgentID, DelegationToolUseID: scope.DelegationToolUseID, ThreadID: scope.ThreadID, TurnID: scope.TurnID}
 	toolUse, err := s.taskMgr.ToolInput(ctx, entry, &taskmgr.ToolInputQuery{ToolUseID: toolUseID, Source: source})
 	switch {
 	case errors.Is(err, taskmgr.ErrToolUseAmbiguous):

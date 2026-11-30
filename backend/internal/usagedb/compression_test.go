@@ -4,7 +4,8 @@ package usagedb
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -219,7 +220,7 @@ func BenchmarkCompressOldDays(b *testing.B) {
 			Ts:    usagedbv1.Time(1_770_000_000_000 + int64(i)*1_000),
 			Input: int64(i * 3), CacheRead: int64(i * 7), Output: int64(i + 1),
 		}
-		if err := json.NewEncoder(&fixture).Encode(&row); err != nil {
+		if err := json.MarshalEncode(jsontext.NewEncoder(&fixture), &row); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -268,10 +269,10 @@ func BenchmarkUsageDayRecovery(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			enc := json.NewEncoder(f)
+			enc := jsontext.NewEncoder(f)
 			row := usagedbv1.UsageRow{Kind: rowKindUsage, Day: day, TaskID: "same", Model: "priced", Harness: "claude", Output: 1000}
 			for range n {
-				if err := enc.Encode(&row); err != nil {
+				if err := json.MarshalEncode(enc, &row); err != nil {
 					b.Fatal(err)
 				}
 			}

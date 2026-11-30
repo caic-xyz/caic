@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
 
@@ -157,7 +158,7 @@ func TestWireFormat(t *testing.T) {
 			t.Fatal("unexpected protocol wire")
 		}
 		wire.session.SessionID = "s"
-		data, err := wire.EncodePrompt(agent.Prompt{Text: "describe", Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}})
+		data, err := wire.EncodePrompt(agent.Prompt{Text: "describe", Images: []v4.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}})
 		if err == nil || data != nil {
 			t.Fatalf("unsupported image: data=%s err=%v", data, err)
 		}
@@ -175,7 +176,7 @@ func TestWireFormat(t *testing.T) {
 			t.Fatal("unexpected protocol wire")
 		}
 		wire.session.SessionID = "s"
-		prompt := agent.Prompt{Text: "describe", Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
+		prompt := agent.Prompt{Text: "describe", Images: []v4.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}
 		data, err := wire.EncodePrompt(prompt)
 		if err != nil {
 			t.Fatal(err)
@@ -546,13 +547,13 @@ func TestHandshakeResultSetConfigOptions(t *testing.T) {
 		{
 			ID:           acp.ConfigOptionModel,
 			Type:         acp.ConfigOptionTypeSelect,
-			CurrentValue: json.RawMessage(`"openai/gpt-5"`),
+			CurrentValue: jsontext.Value(`"openai/gpt-5"`),
 			Options:      []acp.ConfigOptionValue{{Value: "openai/gpt-5"}, {Value: "anthropic/claude-sonnet-4"}},
 		},
 		{
 			ID:           acp.ConfigOptionID("effort"),
 			Type:         acp.ConfigOptionTypeSelect,
-			CurrentValue: json.RawMessage(`"high"`),
+			CurrentValue: jsontext.Value(`"high"`),
 			Options:      []acp.ConfigOptionValue{{Value: "minimal"}, {Value: "high"}},
 		},
 	})
@@ -567,7 +568,7 @@ func TestHandshakeResultSetConfigOptions(t *testing.T) {
 	}
 	if err := res.setConfigOptions([]acp.SessionConfigOption{{
 		ID:           acp.ConfigOptionModel,
-		CurrentValue: json.RawMessage(`true`),
+		CurrentValue: jsontext.Value(`true`),
 	}}); err == nil || !strings.Contains(err.Error(), "decode current model configuration") {
 		t.Fatalf("setConfigOptions error = %v, want model decoding error", err)
 	}
@@ -621,8 +622,8 @@ func BenchmarkWireFormatUsageUpdate(b *testing.B) {
 
 func BenchmarkHandshakeResultSetConfigOptions(b *testing.B) {
 	options := []acp.SessionConfigOption{
-		{ID: acp.ConfigOptionModel, CurrentValue: json.RawMessage(`"openai/gpt-5"`)},
-		{ID: acp.ConfigOptionID("effort"), CurrentValue: json.RawMessage(`"high"`)},
+		{ID: acp.ConfigOptionModel, CurrentValue: jsontext.Value(`"openai/gpt-5"`)},
+		{ID: acp.ConfigOptionID("effort"), CurrentValue: jsontext.Value(`"high"`)},
 	}
 	b.ReportAllocs()
 	for b.Loop() {

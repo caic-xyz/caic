@@ -25,7 +25,7 @@ import (
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
 
@@ -42,7 +42,7 @@ func (s *syncSink) record(_ context.Context, m agent.Message) error {
 	if !ok {
 		return errors.New("not a sync activity record")
 	}
-	if sa.Phase == v3.SyncPhaseOutput {
+	if sa.Phase == v4.SyncPhaseOutput {
 		if s.gate != nil {
 			<-s.gate
 		}
@@ -65,7 +65,7 @@ func (s *syncSink) snapshot() []agent.SyncActivityMessage {
 func joinedOutput(records []agent.SyncActivityMessage) string {
 	var b strings.Builder
 	for i := range records {
-		if records[i].Phase == v3.SyncPhaseOutput && !records[i].Truncated {
+		if records[i].Phase == v4.SyncPhaseOutput && !records[i].Truncated {
 			b.WriteString(records[i].Output)
 		}
 	}
@@ -83,15 +83,15 @@ func TestSyncRecorder(t *testing.T) {
 			if _, err := io.WriteString(s, "one\ntwo\n"); err != nil {
 				t.Fatal(err)
 			}
-			s.finish(v3.SyncStatusPushed, nil)
+			s.finish(v4.SyncStatusPushed, nil)
 			got := sink.snapshot()
-			if len(got) < 3 || got[0].Phase != v3.SyncPhaseStart || got[len(got)-1].Phase != v3.SyncPhaseEnd {
+			if len(got) < 3 || got[0].Phase != v4.SyncPhaseStart || got[len(got)-1].Phase != v4.SyncPhaseEnd {
 				t.Fatalf("records = %+v", got)
 			}
 			if got[0].Target != "origin" || got[0].Branch != "caic-3" {
 				t.Errorf("start = %+v", got[0])
 			}
-			if end := got[len(got)-1]; end.Status != v3.SyncStatusPushed || end.Error != "" {
+			if end := got[len(got)-1]; end.Status != v4.SyncStatusPushed || end.Error != "" {
 				t.Errorf("end = %+v", end)
 			}
 			for i := range got {
@@ -116,7 +116,7 @@ func TestSyncRecorder(t *testing.T) {
 				}
 				total += n
 			}
-			s.finish(v3.SyncStatusPushed, nil)
+			s.finish(v4.SyncStatusPushed, nil)
 			got := sink.snapshot()
 			if out := joinedOutput(got); len(out) != maxSyncOutputBytes {
 				t.Errorf("persisted %d bytes, want exactly the bound %d", len(out), maxSyncOutputBytes)
@@ -133,7 +133,7 @@ func TestSyncRecorder(t *testing.T) {
 					}
 				}
 			}
-			if markers != 1 || got[len(got)-1].Phase != v3.SyncPhaseEnd {
+			if markers != 1 || got[len(got)-1].Phase != v4.SyncPhaseEnd {
 				t.Errorf("markers = %d, last = %+v", markers, got[len(got)-1])
 			}
 		})
@@ -146,7 +146,7 @@ func TestSyncRecorder(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s.finish(v3.SyncStatusPushed, nil)
+			s.finish(v4.SyncStatusPushed, nil)
 			got := sink.snapshot()
 			if want := 10000 * len("progress line\n"); len(joinedOutput(got)) != want {
 				t.Fatalf("persisted %d bytes, want %d", len(joinedOutput(got)), want)
@@ -167,7 +167,7 @@ func TestSyncRecorder(t *testing.T) {
 			if _, err := s.Write([]byte{0xA9}); err != nil {
 				t.Fatal(err)
 			}
-			s.finish(v3.SyncStatusPushed, nil)
+			s.finish(v4.SyncStatusPushed, nil)
 			for _, r := range sink.snapshot() {
 				if !utf8.ValidString(r.Output) || strings.ContainsRune(r.Output, utf8.RuneError) {
 					t.Errorf("record output %q is not whole UTF-8", r.Output)
@@ -201,7 +201,7 @@ func TestSyncRecorder(t *testing.T) {
 				t.Fatal("Write blocked on a stalled log append")
 			}
 			close(sink.gate)
-			s.finish(v3.SyncStatusPushed, nil)
+			s.finish(v4.SyncStatusPushed, nil)
 			if out := joinedOutput(sink.snapshot()); len(out) != 200*1024 {
 				t.Errorf("persisted %d bytes, want %d", len(out), 200*1024)
 			}
@@ -210,10 +210,10 @@ func TestSyncRecorder(t *testing.T) {
 			t.Parallel()
 			sink := &syncSink{}
 			s := startSyncRecorder(t.Context(), testlog.New(t), sink.record, SyncTargetDefault, "main")
-			s.finish(v3.SyncStatusFailed, errors.New(strings.Repeat("é", maxSyncErrorBytes)))
+			s.finish(v4.SyncStatusFailed, errors.New(strings.Repeat("é", maxSyncErrorBytes)))
 			got := sink.snapshot()
 			end := got[len(got)-1]
-			if end.Status != v3.SyncStatusFailed || len(end.Error) > maxSyncErrorBytes+len("…[truncated]") || !utf8.ValidString(end.Error) || !strings.HasSuffix(end.Error, "[truncated]") {
+			if end.Status != v4.SyncStatusFailed || len(end.Error) > maxSyncErrorBytes+len("…[truncated]") || !utf8.ValidString(end.Error) || !strings.HasSuffix(end.Error, "[truncated]") {
 				t.Errorf("end = %d byte error %q", len(end.Error), end.Error[max(0, len(end.Error)-20):])
 			}
 		})
@@ -227,12 +227,12 @@ func TestSyncRecorder(t *testing.T) {
 			if _, err := io.WriteString(s, "x"); err != nil {
 				t.Fatal(err)
 			}
-			s.finish(v3.SyncStatusFailed, errors.New("push failed"))
+			s.finish(v4.SyncStatusFailed, errors.New("push failed"))
 			if _, err := io.WriteString(s, "more"); err == nil {
 				t.Error("Write after a log failure succeeded; the runtime must stop sending")
 			}
 			got := sink.snapshot()
-			if end := got[len(got)-1]; end.Phase != v3.SyncPhaseEnd || end.Error != "push failed" {
+			if end := got[len(got)-1]; end.Phase != v4.SyncPhaseEnd || end.Error != "push failed" {
 				t.Errorf("records = %+v, want an end record", got)
 			}
 		})
@@ -277,15 +277,15 @@ func newSyncTestEntry(t *testing.T, backend func(dir string, fetched []runtime.F
 }
 
 // loggedSyncRecords returns the sync records persisted in the task log, in order.
-func loggedSyncRecords(t *testing.T, e *Entry) []v3.SyncActivityMessage {
-	var out []v3.SyncActivityMessage
-	err := taskslog.ScanFile(e.LogPath.Get(), true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+func loggedSyncRecords(t *testing.T, e *Entry) []v4.SyncActivityMessage {
+	var out []v4.SyncActivityMessage
+	err := taskslog.ScanFile(e.LogPath.Get(), true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 		for scanner.Scan() {
 			frame, err := taskslog.DecodeFrame(scanner.Frame().Encoded)
 			if err != nil {
 				return err
 			}
-			if sa, ok := frame.Control.(*v3.SyncActivityMessage); ok {
+			if sa, ok := frame.Control.(*v4.SyncActivityMessage); ok {
 				out = append(out, *sa)
 			}
 		}
@@ -316,7 +316,7 @@ func TestLifecycleSyncRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := loggedSyncRecords(t, e)
-			if len(got) < 3 || got[0].Phase != v3.SyncPhaseStart || got[len(got)-1].Phase != v3.SyncPhaseEnd {
+			if len(got) < 3 || got[0].Phase != v4.SyncPhaseStart || got[len(got)-1].Phase != v4.SyncPhaseEnd {
 				t.Fatalf("records = %+v", got)
 			}
 			if got[0].Target != "origin" || got[0].Branch != "caic-0" {
@@ -324,7 +324,7 @@ func TestLifecycleSyncRecords(t *testing.T) {
 			}
 			var out strings.Builder
 			for _, r := range got[1 : len(got)-1] {
-				if r.Phase != v3.SyncPhaseOutput || r.SyncID != got[0].SyncID {
+				if r.Phase != v4.SyncPhaseOutput || r.SyncID != got[0].SyncID {
 					t.Errorf("middle record = %+v", r)
 				}
 				out.WriteString(r.Output)
@@ -332,7 +332,7 @@ func TestLifecycleSyncRecords(t *testing.T) {
 			if out.String() != "lint ok\ntests ok\n" {
 				t.Errorf("output = %q", out.String())
 			}
-			if end := got[len(got)-1]; end.Status != v3.SyncStatusPushed || end.Error != "" || end.SyncID != got[0].SyncID {
+			if end := got[len(got)-1]; end.Status != v4.SyncStatusPushed || end.Error != "" || end.SyncID != got[0].SyncID {
 				t.Errorf("end = %+v", end)
 			}
 		})
@@ -364,10 +364,10 @@ func TestLifecycleSyncRecords(t *testing.T) {
 				t.Fatal("Sync succeeded despite the rejected hook")
 			}
 			got := loggedSyncRecords(t, e)
-			if len(got) != 3 || got[0].Phase != v3.SyncPhaseStart || got[1].Output != "lint failed\n" {
+			if len(got) != 3 || got[0].Phase != v4.SyncPhaseStart || got[1].Output != "lint failed\n" {
 				t.Fatalf("records = %+v", got)
 			}
-			if end := got[2]; end.Phase != v3.SyncPhaseEnd || end.Status != v3.SyncStatusFailed || !strings.Contains(end.Error, "hook exited 1") {
+			if end := got[2]; end.Phase != v4.SyncPhaseEnd || end.Status != v4.SyncStatusFailed || !strings.Contains(end.Error, "hook exited 1") {
 				t.Errorf("end = %+v", end)
 			}
 		})
@@ -382,7 +382,7 @@ func TestLifecycleSyncRecords(t *testing.T) {
 				t.Fatal("Sync succeeded despite cancellation")
 			}
 			got := loggedSyncRecords(t, e)
-			if len(got) != 2 || got[1].Phase != v3.SyncPhaseEnd || got[1].Status != v3.SyncStatusFailed {
+			if len(got) != 2 || got[1].Phase != v4.SyncPhaseEnd || got[1].Status != v4.SyncStatusFailed {
 				t.Fatalf("records = %+v, want start and a failed end", got)
 			}
 		})
@@ -496,7 +496,7 @@ func TestLifecycleCancelSync(t *testing.T) {
 				t.Fatalf("Sync error = %v, want a cancelled conflict", err)
 			}
 			got := loggedSyncRecords(t, e)
-			if len(got) != 2 || got[1].Phase != v3.SyncPhaseEnd || got[1].Status != v3.SyncStatusCancelled || got[1].Error != "" {
+			if len(got) != 2 || got[1].Phase != v4.SyncPhaseEnd || got[1].Status != v4.SyncStatusCancelled || got[1].Error != "" {
 				t.Fatalf("records = %+v, want start and a cancelled end without details", got)
 			}
 			// The cancelled sync released its lock: a following sync succeeds.
@@ -504,7 +504,7 @@ func TestLifecycleCancelSync(t *testing.T) {
 				t.Fatalf("sync after cancel: %v", err)
 			}
 			got = loggedSyncRecords(t, e)
-			if len(got) != 4 || got[3].Status != v3.SyncStatusPushed {
+			if len(got) != 4 || got[3].Status != v4.SyncStatusPushed {
 				t.Fatalf("records = %+v, want a pushed end after the cancelled one", got)
 			}
 		})
@@ -563,7 +563,7 @@ func TestLifecycleCancelSync(t *testing.T) {
 				if len(records) == 0 {
 					t.Fatal("no sync records")
 				}
-				if end := records[len(records)-1]; end.Status != v3.SyncStatusCancelled || !strings.HasPrefix(end.Error, want+": ") {
+				if end := records[len(records)-1]; end.Status != v4.SyncStatusCancelled || !strings.HasPrefix(end.Error, want+": ") {
 					t.Fatalf("end record = %+v, want cancellation containing %q", end, want)
 				}
 				if got := preparationGit(t, child, "rev-parse", "refs/heads/caic-0"); got != childTip {
@@ -593,7 +593,7 @@ func TestLifecycleCancelSync(t *testing.T) {
 			// The summary refresh still follows the gone request; the push outcome is what counts.
 			_ = waitDone(t, done)
 			got := loggedSyncRecords(t, e)
-			if end := got[len(got)-1]; end.Status != v3.SyncStatusPushed {
+			if end := got[len(got)-1]; end.Status != v4.SyncStatusPushed {
 				t.Fatalf("records = %+v, want a pushed end", got)
 			}
 		})
@@ -650,9 +650,9 @@ func TestEndInterruptedSync(t *testing.T) {
 		}
 		return e
 	}
-	start := &agent.SyncActivityMessage{SyncID: "s1", Phase: v3.SyncPhaseStart, Target: "origin", Branch: "caic-0"}
-	out := &agent.SyncActivityMessage{SyncID: "s1", Phase: v3.SyncPhaseOutput, Output: "lint\n"}
-	end := &agent.SyncActivityMessage{SyncID: "s1", Phase: v3.SyncPhaseEnd, Status: v3.SyncStatusPushed}
+	start := &agent.SyncActivityMessage{SyncID: "s1", Phase: v4.SyncPhaseStart, Target: "origin", Branch: "caic-0"}
+	out := &agent.SyncActivityMessage{SyncID: "s1", Phase: v4.SyncPhaseOutput, Output: "lint\n"}
+	end := &agent.SyncActivityMessage{SyncID: "s1", Phase: v4.SyncPhaseEnd, Status: v4.SyncStatusPushed}
 
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
@@ -665,7 +665,7 @@ func TestEndInterruptedSync(t *testing.T) {
 				t.Fatalf("records = %+v, want start, output, end", got)
 			}
 			last := got[2]
-			if last.Phase != v3.SyncPhaseEnd || last.SyncID != "s1" || last.Status != v3.SyncStatusFailed || last.Error != syncInterruptedError || last.Ts == 0 {
+			if last.Phase != v4.SyncPhaseEnd || last.SyncID != "s1" || last.Status != v4.SyncStatusFailed || last.Error != syncInterruptedError || last.Ts == 0 {
 				t.Errorf("end = %+v", last)
 			}
 			// A second restart finds the sync ended and writes nothing.

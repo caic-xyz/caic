@@ -4,7 +4,8 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -128,8 +129,8 @@ func (f *OpenRouterFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	// Decode into RawMessage first to handle potential shape variations.
-	var raw json.RawMessage
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	var raw jsontext.Value
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode OpenRouter credits: %w", err)
 	}
 

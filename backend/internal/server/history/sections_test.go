@@ -5,7 +5,8 @@ package history
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -27,6 +28,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -34,7 +36,7 @@ func TestSourceSections(t *testing.T) {
 	t.Parallel()
 	t.Run("turns record the context size the task meter shows", func(t *testing.T) {
 		t.Parallel()
-		child := taskslogv3.MessageSource{AgentID: "child"}
+		child := taskslogv4.MessageSource{AgentID: "child"}
 		compaction := func(after int64) agent.Message {
 			return &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary, ContextTokensAfter: after}
 		}
@@ -118,7 +120,7 @@ func TestSourceSections(t *testing.T) {
 			}
 			_, meta := s.snapshot()
 			for _, a := range meta.Activities {
-				if a.ID == "child" && !a.AnchorAt.Equal(time.UnixMilli(1000)) {
+				if a.ID == "child" && !a.AnchorAt.AsTime().Equal(time.UnixMilli(1000)) {
 					t.Fatalf("incremental=%v: anchor = %v, want original spawn", incremental, a.AnchorAt)
 				}
 			}
@@ -140,7 +142,7 @@ func TestSourceSections(t *testing.T) {
 			t.Fatalf("activities = %#v", meta.Activities)
 		}
 		a := meta.Activities[0]
-		if a.RunID != "002" || a.Status != "running" || a.EndedAt != nil || a.StartedAt == nil || !a.StartedAt.Equal(time.UnixMilli(3000)) {
+		if a.RunID != "002" || a.Status != "running" || !a.EndedAt.IsZero() || a.StartedAt != apitime.UnixMilli(3000) {
 			t.Fatalf("activity = %#v, want the reopened run", a)
 		}
 	})
@@ -685,7 +687,7 @@ func TestSourceSections(t *testing.T) {
 						&agent.UserInputMessage{Text: "unfinished turn"},
 						&agent.ToolUseMessage{ToolUseID: "spawn", Name: "Agent"},
 						&agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "child", ToolUseID: "spawn", Status: agent.NativeSubagentStatusRunning}},
-						&agent.TextMessage{Source: taskslogv3.MessageSource{AgentID: "child"}, Text: "child transcript"},
+						&agent.TextMessage{Source: taskslogv4.MessageSource{AgentID: "child"}, Text: "child transcript"},
 					}
 					var opening agent.Message = &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}
 					if boundary == "changed init" {
@@ -1232,7 +1234,7 @@ func TestSectionIndex(t *testing.T) {
 		s := newSectionIndex()
 		events := []v1.EventMessage{
 			{Kind: v1.EventKindInit, Init: &v1.EventInit{SessionID: "first", ReportedModel: "model"}},
-			{Kind: v1.EventKindToolUse, Ts: 100, ToolUse: &v1.EventToolUse{ToolUseID: "child-tool", Name: "Bash", Input: json.RawMessage(`{"command":"large"}`)}, Source: v1.EventMessageSource{AgentID: "child"}},
+			{Kind: v1.EventKindToolUse, Ts: 100, ToolUse: &v1.EventToolUse{ToolUseID: "child-tool", Name: "Bash", Input: jsontext.Value(`{"command":"large"}`)}, Source: v1.EventMessageSource{AgentID: "child"}},
 			{Kind: v1.EventKindToolResult, Ts: 200, ToolResult: &v1.EventToolResult{ToolUseID: "child-tool", Error: strings.Repeat("payload", 100)}, Source: v1.EventMessageSource{AgentID: "child"}},
 			{Kind: v1.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v1.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Prompt: strings.Repeat("prompt", 100), Status: v1.EventNativeSubagentStatusRunning}},
 			{Kind: v1.EventKindSkillLoad, SkillLoad: &v1.EventSkillLoad{Skill: "quality"}},
@@ -1252,14 +1254,14 @@ func TestSectionIndex(t *testing.T) {
 			t.Fatalf("tool totals = %#v", metadata.Tools)
 		}
 		// The kind survives the terminal update that does not repeat it.
-		if len(metadata.Activities) != 1 || metadata.Activities[0].Status != "completed" || metadata.Activities[0].Kind != "general-purpose" || metadata.Activities[0].StartedAt == nil || metadata.Activities[0].EndedAt == nil {
+		if len(metadata.Activities) != 1 || metadata.Activities[0].Status != "completed" || metadata.Activities[0].Kind != "general-purpose" || metadata.Activities[0].StartedAt.IsZero() || metadata.Activities[0].EndedAt.IsZero() {
 			t.Fatalf("activities = %#v", metadata.Activities)
 		}
 		encoded, err := json.Marshal(v1.HistoryManifest{Sections: sections, Metadata: metadata})
 		if err != nil {
 			t.Fatal(err)
 		}
-		var value map[string]json.RawMessage
+		var value map[string]jsontext.Value
 		if err = json.Unmarshal(encoded, &value); err != nil {
 			t.Fatal(err)
 		}
@@ -1287,7 +1289,7 @@ func TestSectionIndex(t *testing.T) {
 		statuses := map[string]string{}
 		for _, a := range meta.Activities {
 			statuses[a.ID] = a.Status
-			if a.ID == "running" && !a.AnchorAt.Equal(time.UnixMilli(3000).UTC()) {
+			if a.ID == "running" && !a.AnchorAt.AsTime().Equal(time.UnixMilli(3000).UTC()) {
 				t.Errorf("running anchor = %v, want the exit time", a.AnchorAt)
 			}
 		}
@@ -1355,10 +1357,10 @@ func TestSectionIndex(t *testing.T) {
 		if len(meta.Activities) != 0 {
 			t.Fatalf("activities = %#v", meta.Activities)
 		}
-		started, watchStarted, ended := time.UnixMilli(3000).UTC(), time.UnixMilli(1000).UTC(), time.UnixMilli(4000).UTC()
+		started, watchStarted, ended := apitime.UnixMilli(3000), apitime.UnixMilli(1000), apitime.UnixMilli(4000)
 		want := []v1.HistoryBackgroundCommand{
-			{ID: "watch", Source: source, ToolUseID: "watch-tool", Status: "running", StartedAt: &watchStarted, Watch: true, WakesAgent: true},
-			{ID: "lint", Source: source, ToolUseID: "lint-tool", Label: "make lint", Status: "failed", StartedAt: &started, EndedAt: &ended, ExitCode: &exit, OutputRef: "/tmp/lint.output"},
+			{ID: "watch", Source: source, ToolUseID: "watch-tool", Status: "running", StartedAt: watchStarted, Watch: true, WakesAgent: true},
+			{ID: "lint", Source: source, ToolUseID: "lint-tool", Label: "make lint", Status: "failed", StartedAt: started, EndedAt: ended, ExitCode: &exit, OutputRef: "/tmp/lint.output"},
 		}
 		if !reflect.DeepEqual(meta.BackgroundCommands, want) {
 			t.Fatalf("background commands = %#v, want %#v", meta.BackgroundCommands, want)

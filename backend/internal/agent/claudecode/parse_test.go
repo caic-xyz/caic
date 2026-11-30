@@ -3,7 +3,8 @@
 package claudecode
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -1503,7 +1504,7 @@ func TestNew(t *testing.T) {
 
 		use := &agent.ToolUseMessage{
 			Name:  "Edit",
-			Input: json.RawMessage(`{"file_path":"src/main.ts","old_string":"before","new_string":"after"}`),
+			Input: jsontext.Value(`{"file_path":"src/main.ts","old_string":"before","new_string":"after"}`),
 		}
 		addEditInputView(use)
 		if use.Detail != "main.ts" {
@@ -1548,7 +1549,7 @@ func TestNew(t *testing.T) {
 
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
-			p, replacements, ok := parseEditInput(json.RawMessage(`{"file_path":"src/main.ts","old_string":"before","new_string":"after"}`))
+			p, replacements, ok := parseEditInput(jsontext.Value(`{"file_path":"src/main.ts","old_string":"before","new_string":"after"}`))
 			if !ok {
 				t.Fatal("parseEditInput returned false")
 			}
@@ -1559,7 +1560,7 @@ func TestNew(t *testing.T) {
 
 		t.Run("multi edit", func(t *testing.T) {
 			t.Parallel()
-			_, replacements, ok := parseEditInput(json.RawMessage(`{"file_path":"src/main.ts","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"d"}]}`))
+			_, replacements, ok := parseEditInput(jsontext.Value(`{"file_path":"src/main.ts","edits":[{"old_string":"a","new_string":"b"},{"old_string":"c","new_string":"d"}]}`))
 			if !ok {
 				t.Fatal("parseEditInput returned false")
 			}
@@ -1570,7 +1571,7 @@ func TestNew(t *testing.T) {
 
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
-			if _, _, ok := parseEditInput(json.RawMessage(`{"file_path":"src/main.ts","new_string":"after"}`)); ok {
+			if _, _, ok := parseEditInput(jsontext.Value(`{"file_path":"src/main.ts","new_string":"after"}`)); ok {
 				t.Fatal("parseEditInput accepted missing old string")
 			}
 		})

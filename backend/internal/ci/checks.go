@@ -201,6 +201,7 @@ func failureMetadata(s string, n int) string {
 	}
 	omitted := len(s) > n
 	s = s[:min(len(s), n)]
+	// CI log excerpts from arbitrary repositories may hold invalid UTF-8.
 	s = strings.ToValidUTF8(s, "\uFFFD")
 	if omitted || len(s) > n {
 		s = s[:min(len(s), n-3)]

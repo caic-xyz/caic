@@ -3,7 +3,6 @@ import { reportedUsageCost } from "../frontend/tests/usage";
 import { ok } from "node:assert/strict";
 import type {
   EventStats,
-  ISOTimestamp,
   ServerHealth,
   SystemStatsResp,
   UsageDashboardResp,
@@ -25,15 +24,15 @@ export function visualPositionTime(startMs: number, position: { recordID: number
  *  agent reads the prompt. A turn timed on the fake agent's fixture clock
  *  reports its exact length as the harness duration, which is shorter; other
  *  fake turns report inflated durations and keep the server's length. */
-export function visualTurnLengthMs(turn: { startedAt: string; at: string; durationMs: number }): number {
-  return Math.min(Date.parse(turn.at) - Date.parse(turn.startedAt), turn.durationMs);
+export function visualTurnLengthMs(turn: { startedAt: Date; at: Date; durationMs: number }): number {
+  return Math.min(turn.at.getTime() - turn.startedAt.getTime(), turn.durationMs);
 }
 
 /** Server health for the header level badge. The real server samples the host,
  *  so a capture would otherwise record whichever CPU level the machine had. */
 export function serverHealth(): ServerHealth {
   return {
-    time: new Date(visualEpoch).toISOString() as ISOTimestamp,
+    time: new Date(visualEpoch),
     cpuPerc: 34,
     cpuCount: 8,
     memUsed: 568 * 1024 * 1024,
@@ -74,7 +73,7 @@ export function resourceHistory(): EventStats[] {
 export function systemStats(): SystemStatsResp {
   return {
     samples: resourceHistory().map((sample) => ({
-      time: new Date(sample.ts).toISOString() as ISOTimestamp,
+      time: new Date(sample.ts),
       cpus: Array.from({ length: 8 }, (_, index) => ({ id: `cpu${index}`, usagePerc: sample.cpuPerc / 8 })),
       memUsed: sample.memUsed,
       memTotal: sample.memLimit,

@@ -14,7 +14,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/maruel/ksid"
 )
 
@@ -112,10 +112,10 @@ func (e *Entry) PendingInput() *PendingInput {
 }
 
 // PendingInputImage returns an original attachment only if the pending identity matches.
-func (e *Entry) PendingInputImage(id ksid.ID, index int) (v3.ImageData, bool) {
+func (e *Entry) PendingInputImage(id ksid.ID, index int) (v4.ImageData, bool) {
 	q := e.PendingInput()
 	if q == nil || q.ID != id || index < 0 || index >= len(q.Prompt.Images) {
-		return v3.ImageData{}, false
+		return v4.ImageData{}, false
 	}
 	return q.Prompt.Images[index], true
 }

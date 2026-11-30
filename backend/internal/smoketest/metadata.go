@@ -3,7 +3,7 @@
 package smoketest
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 
 	"github.com/buger/jsonparser"
 	"github.com/caic-xyz/caic/backend/internal/agent"

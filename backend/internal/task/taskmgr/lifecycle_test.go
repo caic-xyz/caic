@@ -24,7 +24,7 @@ import (
 	"github.com/caic-xyz/caic/internal/testlog"
 
 	"github.com/caic-xyz/caic/backend/internal/task"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -244,18 +244,18 @@ func TestLifecycle(t *testing.T) {
 			taskruntest.SetState(tk, task.StateRunning)
 			e := m.NewEntry(tk, nil)
 			m.Insert(tk.ID, e)
-			first := agent.Prompt{Text: "first", Images: []v3.ImageData{{MediaType: "image/png", Data: "Zmlyc3Q="}}}
+			first := agent.Prompt{Text: "first", Images: []v4.ImageData{{MediaType: "image/png", Data: "Zmlyc3Q="}}}
 			if _, err := e.Lifecycle.QueueInput(t.Context(), first); err != nil {
 				t.Fatal(err)
 			}
 			old := e.PendingInput()
 			taskruntest.SetState(tk, task.StateWaiting)
-			second := agent.Prompt{Text: "second", Images: []v3.ImageData{{MediaType: "image/jpeg", Data: "c2Vjb25k"}}}
+			second := agent.Prompt{Text: "second", Images: []v4.ImageData{{MediaType: "image/jpeg", Data: "c2Vjb25k"}}}
 			if queued, err := e.Lifecycle.QueueInput(t.Context(), second); err != nil || !queued {
 				t.Fatalf("append = %v, %v", queued, err)
 			}
 			q := e.PendingInput()
-			want := agent.Prompt{Text: "first\nsecond", Images: []v3.ImageData{first.Images[0], second.Images[0]}}
+			want := agent.Prompt{Text: "first\nsecond", Images: []v4.ImageData{first.Images[0], second.Images[0]}}
 			if q.ID == old.ID || !reflect.DeepEqual(q.Prompt, want) {
 				t.Fatalf("appended input = %+v", q)
 			}
@@ -287,7 +287,7 @@ func TestLifecycle(t *testing.T) {
 				e := m.NewEntry(tk, nil)
 				m.Insert(tk.ID, e)
 				for _, text := range []string{tc.first, tc.second} {
-					if _, err := e.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: text, Images: []v3.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}); err != nil {
+					if _, err := e.Lifecycle.QueueInput(t.Context(), agent.Prompt{Text: text, Images: []v4.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}}}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -583,7 +583,7 @@ func BenchmarkLifecycleInputDelivery(b *testing.B) {
 							taskruntest.SetState(other, task.StateRunning)
 							oe := m.NewEntry(other, nil)
 							m.Insert(other.ID, oe)
-							if _, err := oe.Lifecycle.QueueInput(b.Context(), agent.Prompt{Text: "pending", Images: []v3.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("a"), 1<<20))}}}); err != nil {
+							if _, err := oe.Lifecycle.QueueInput(b.Context(), agent.Prompt{Text: "pending", Images: []v4.ImageData{{MediaType: "image/png", Data: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("a"), 1<<20))}}}); err != nil {
 								b.Fatal(err)
 							}
 						}

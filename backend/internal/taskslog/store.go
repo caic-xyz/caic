@@ -14,7 +14,7 @@ import (
 	"sync"
 
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -38,7 +38,7 @@ func NewStore(logDir string) *Store { return &Store{LogDir: filepath.Clean(logDi
 // existing segment without rewriting its header. name must be a base
 // filename (no path separators or "."/".." elements); Open resolves it under
 // LogDir and returns the resolved path.
-func (s *Store) Open(name string, header *v3.MetaMessage) (Writer, string, error) {
+func (s *Store) Open(name string, header *v4.MetaMessage) (Writer, string, error) {
 	path, err := s.resolveName(name)
 	if err != nil {
 		return nil, "", err
@@ -61,7 +61,7 @@ func (s *Store) Open(name string, header *v3.MetaMessage) (Writer, string, error
 // Initialize exclusively creates and closes a new log with its metadata header.
 // Errors remove the newly created file. Existing files are never reopened or
 // modified. The caller owns Rollback until publication succeeds.
-func (s *Store) Initialize(name string, header *v3.MetaMessage) (*PreparedLog, error) {
+func (s *Store) Initialize(name string, header *v4.MetaMessage) (*PreparedLog, error) {
 	path, err := s.resolveName(name)
 	if err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func removeOwnedLog(path string, info os.FileInfo) error {
 // header. name must be a base filename (no path separators or "."/".."
 // elements); Reopen resolves it under LogDir and returns the resolved path.
 // A compressed log is restored to a validated plain log before appending.
-func (s *Store) Reopen(name string, header *v3.MetaMessage) (Writer, string, error) {
+func (s *Store) Reopen(name string, header *v4.MetaMessage) (Writer, string, error) {
 	path, err := s.resolveName(name)
 	if err != nil {
 		return nil, "", err
@@ -149,7 +149,7 @@ func (s *Store) Reopen(name string, header *v3.MetaMessage) (Writer, string, err
 
 // restorePlainLog publishes a complete, validated decoded log. A decode or
 // header error leaves the archive intact and never publishes a partial log.
-func restorePlainLog(path, plain string, header *v3.MetaMessage) (err error) {
+func restorePlainLog(path, plain string, header *v4.MetaMessage) (err error) {
 	in, err := OpenReader(path)
 	if err != nil {
 		return err
@@ -179,7 +179,7 @@ func restorePlainLog(path, plain string, header *v3.MetaMessage) (err error) {
 	return nil
 }
 
-func openTaskLogForAppend(path string, header *v3.MetaMessage, create bool) (w *taskLogWriter, created bool, err error) {
+func openTaskLogForAppend(path string, header *v4.MetaMessage, create bool) (w *taskLogWriter, created bool, err error) {
 	cleanPath := filepath.Clean(path)
 	if create {
 		w, err = newTaskLogWriter(cleanPath, os.O_CREATE|os.O_EXCL|os.O_RDWR|os.O_APPEND)
@@ -204,7 +204,7 @@ func openTaskLogForAppend(path string, header *v3.MetaMessage, create bool) (w *
 // validateRawLogAppend validates the immutable header needed to safely select
 // the append encoding. caic owns task-log writes, so reopening does not rescan
 // historical records.
-func validateRawLogAppend(f *os.File, path string, header *v3.MetaMessage) error {
+func validateRawLogAppend(f *os.File, path string, header *v4.MetaMessage) error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -444,14 +444,12 @@ func (p *PreparedLog) Rollback() error {
 	return removeOwnedLog(p.Path, p.info)
 }
 
-// EncodeHeader encodes and validates the canonical v3 physical header without LF.
-func EncodeHeader(header *v3.MetaMessage) ([]byte, error) {
+// EncodeHeader encodes and validates the canonical v4 physical header without LF.
+func EncodeHeader(header *v4.MetaMessage) ([]byte, error) {
 	meta := *header
-	meta.Version = 3
+	meta.Version = 4
 	meta.MessageType = "caic_meta"
-	// Repository paths can hold invalid UTF-8, which becomes U+FFFD as
-	// encoding/json v1 wrote it.
-	encoded, err := json.Marshal(meta, jsontext.AllowInvalidUTF8(true))
+	encoded, err := json.Marshal(meta)
 	if err != nil {
 		return nil, err
 	}
@@ -471,7 +469,7 @@ func EncodeHeader(header *v3.MetaMessage) ([]byte, error) {
 	return encoded, nil
 }
 
-func writeMetadataHeader(log Writer, header *v3.MetaMessage) error {
+func writeMetadataHeader(log Writer, header *v4.MetaMessage) error {
 	encoded, err := EncodeHeader(header)
 	if err != nil {
 		return err

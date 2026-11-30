@@ -3,7 +3,8 @@ package opencode
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -84,8 +85,8 @@ func fetchModels(ctx context.Context, target runtime.ConnectionTarget, extraEnv 
 // modelMetadata is the metadata "opencode models --verbose" prints beneath a
 // model ID.
 type modelMetadata struct {
-	Variants map[string]json.RawMessage `json:"variants"`
-	Limit    modelLimit                 `json:"limit"`
+	Variants map[string]jsontext.Value `json:"variants"`
+	Limit    modelLimit                `json:"limit"`
 }
 
 // modelLimit holds the token limits OpenCode publishes for a model.
@@ -152,6 +153,6 @@ func launchEnv(c agent.CompactionBudget) []string {
 	}
 	// This owned schema contains only structs, bools and integer pointers;
 	// json.Marshal cannot fail for these values.
-	v, _ := json.Marshal(cfg) //nolint:errchkjson // The owned schema contains only structs, bools, ints, and *int values.
+	v, _ := json.Marshal(cfg)
 	return []string{"OPENCODE_CONFIG_CONTENT=" + string(v)}
 }

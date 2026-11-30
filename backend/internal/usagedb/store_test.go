@@ -5,7 +5,8 @@ package usagedb
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"maps"
 	"math"
@@ -744,7 +745,7 @@ func TestStore(t *testing.T) {
 			}
 			var fixture bytes.Buffer
 			for _, row := range originalRows {
-				if err := json.NewEncoder(&fixture).Encode(row); err != nil {
+				if err := json.MarshalEncode(jsontext.NewEncoder(&fixture), row); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -1030,11 +1031,11 @@ func BenchmarkObserveTurnFlush(b *testing.B) {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = f.Close() })
-	dec := json.NewDecoder(f)
+	dec := jsontext.NewDecoder(f)
 	rows := 0
 	for {
 		var row usagedbv1.UsageRow
-		if err := dec.Decode(&row); errors.Is(err, io.EOF) {
+		if err := json.UnmarshalDecode(dec, &row); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
 			b.Fatal(err)
@@ -1054,7 +1055,7 @@ func BenchmarkBackfillMissingCosts(b *testing.B) {
 	var fixture bytes.Buffer
 	for i := range 1000 {
 		row := usagedbv1.UsageRow{Kind: rowKindUsage, Day: day, TaskID: strconv.Itoa(i), Model: "priced", Output: 1000}
-		if err := json.NewEncoder(&fixture).Encode(&row); err != nil {
+		if err := json.MarshalEncode(jsontext.NewEncoder(&fixture), &row); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -1101,10 +1102,10 @@ func BenchmarkBackfillMissingCostsLiveHeap(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				enc := json.NewEncoder(f)
+				enc := jsontext.NewEncoder(f)
 				row := usagedbv1.UsageRow{Kind: rowKindUsage, Day: day, TaskID: "same", Model: "priced", Output: 1000}
 				for range n {
-					if err := enc.Encode(&row); err != nil {
+					if err := json.MarshalEncode(enc, &row); err != nil {
 						b.Fatal(err)
 					}
 				}

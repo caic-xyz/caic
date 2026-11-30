@@ -3,6 +3,7 @@ import { ok } from "node:assert/strict";
 import type { Locator, Page } from "@playwright/test";
 import type { Config } from "../../sdk/caic/ts/v1/types.gen";
 import { test, expect, waitForTaskState, createTaskAPI } from "../helpers";
+import { toWire } from "../../frontend/tests/wire";
 
 test("create task, verify streaming text and result, then purge", async ({ page, api, uniquePrompt }) => {
   await page.goto("/");
@@ -102,7 +103,7 @@ async function installFeatureConfig(page: Page, config: Config, capabilitiesAvai
   ok(runtimeConfig);
   await page.route("**/server/config", (route) =>
     route.fulfill({
-      json: {
+      json: toWire({
         ...config,
         displayAvailable: capabilitiesAvailable,
         gitHubTokenAvailable: capabilitiesAvailable,
@@ -110,7 +111,7 @@ async function installFeatureConfig(page: Page, config: Config, capabilitiesAvai
         tailscaleAvailable: capabilitiesAvailable,
         usbAvailable: capabilitiesAvailable,
         runtimes: [...runtimes, { name: "standby" }],
-      } satisfies Config,
+      } satisfies Config),
     }),
   );
   return runtimeConfig.name;

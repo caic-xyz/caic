@@ -18,10 +18,9 @@ function pctColor(utilization: number) {
   return styles.green;
 }
 
-function formatReset(iso: string | undefined, now: number): string | undefined {
-  if (!iso) return undefined;
-  const d = new Date(iso);
-  const diffMs = d.getTime() - now;
+function formatReset(resetsAt: Date | undefined, now: number): string | undefined {
+  if (!resetsAt) return undefined;
+  const diffMs = resetsAt.getTime() - now;
   if (diffMs <= 0) return "now";
   const hours = Math.floor(diffMs / 3_600_000);
   const mins = Math.floor((diffMs % 3_600_000) / 60_000);
@@ -83,7 +82,7 @@ function pricingOf(pq: ProviderQuota): { phase: PricingPhase; transitionAt: numb
   }
   return {
     phase: pq.pricingPhase,
-    transitionAt: pq.pricingTransitionAt ? new Date(pq.pricingTransitionAt).getTime() : null,
+    transitionAt: pq.pricingTransitionAt?.getTime() ?? null,
   };
 }
 

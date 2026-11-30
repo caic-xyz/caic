@@ -21,7 +21,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // Lifecycle coordinates state transitions, session watching, and user
@@ -601,18 +601,18 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	}
 	cancelled := err != nil && errors.Is(context.Cause(pushCtx), errSyncCancelled)
 	endPush()
-	outcome, outcomeErr := v3.SyncStatusPushed, err
+	outcome, outcomeErr := v4.SyncStatusPushed, err
 	switch _, refreshFailed := errors.AsType[*repo.PushRefreshError](err); {
 	case cancelled:
-		outcome = v3.SyncStatusCancelled
+		outcome = v4.SyncStatusCancelled
 		if !updated {
 			outcomeErr = nil
 		}
 	case err == nil && status == "blocked":
-		outcome, outcomeErr = v3.SyncStatusFailed, fmt.Errorf("blocked by %d safety issue(s)", len(result.SafetyIssues))
+		outcome, outcomeErr = v4.SyncStatusFailed, fmt.Errorf("blocked by %d safety issue(s)", len(result.SafetyIssues))
 	case err != nil && !refreshFailed:
 		// A refresh failure follows pushes that all succeeded; its note keeps it visible.
-		outcome = v3.SyncStatusFailed
+		outcome = v4.SyncStatusFailed
 	}
 	recorder.finish(outcome, outcomeErr)
 	if cancelled {

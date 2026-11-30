@@ -3,7 +3,7 @@
 package server
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -16,6 +16,7 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // voiceTokenIssuer mints a narrow OAuth access token for the external gateway.
@@ -43,7 +44,7 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(voicev2.ServiceAuthorization{
+		if err := json.MarshalWrite(w, voicev2.ServiceAuthorization{
 			Kind:       goModeServiceCaic,
 			InstanceID: gateway.InstanceID,
 			BaseURL:    gateway.Issuer,
@@ -71,7 +72,7 @@ func issueVoiceToken(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer, subje
 		Subject:           subject.ID,
 		Capabilities:      []string{voicegateway.DefaultVoiceScope},
 		Audience:          gomode.ScopedTokenAudience,
-		Expiry:            time.Now().Add(5 * time.Minute),
+		Expiry:            apitime.FromTime(time.Now().Add(5 * time.Minute)),
 	}
 	return gomode.IssueServiceScopedToken(claims, gateway.SigningKey)
 }

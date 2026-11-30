@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import type { ISOTimestamp, Task } from "@sdk/types.gen";
+import type { Task } from "@sdk/types.gen";
 
 import { QuotaRecoveryTracker, formatQuotaCountdown, quotaDismissalKey } from "./quota";
 
@@ -22,7 +22,7 @@ describe("QuotaRecoveryTracker", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
       state: "waiting",
-      rateLimit: { blocked: true, window: "5h", resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp },
+      rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
     const available = { ...task, rateLimit: undefined };
 
@@ -35,7 +35,7 @@ describe("QuotaRecoveryTracker", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
       state: "waiting",
-      rateLimit: { blocked: true, window: "5h", resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp },
+      rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
     const available = { ...task, rateLimit: undefined };
 
@@ -48,7 +48,7 @@ describe("QuotaRecoveryTracker", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
       state: "waiting",
-      rateLimit: { blocked: true, window: "5h", resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp },
+      rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
 
     tracker.update([task]);
@@ -74,11 +74,11 @@ describe("QuotaRecoveryTracker", () => {
 
 describe("formatQuotaCountdown", () => {
   it("formats remaining minutes", () => {
-    expect(formatQuotaCountdown("2026-07-08T12:01:01Z", now)).toBe("2m");
+    expect(formatQuotaCountdown(new Date("2026-07-08T12:01:01Z"), now)).toBe("2m");
   });
 
   it("formats remaining hours", () => {
-    expect(formatQuotaCountdown("2026-07-08T14:05:00Z", now)).toBe("2h 5m");
+    expect(formatQuotaCountdown(new Date("2026-07-08T14:05:00Z"), now)).toBe("2h 5m");
   });
 });
 
@@ -92,10 +92,10 @@ describe("quotaDismissalKey", () => {
       quotaDismissalKey({
         blocked: true,
         window: "5h",
-        resetsAt: "2026-07-08T12:42:00Z" as ISOTimestamp,
+        resetsAt: new Date("2026-07-08T12:42:00Z"),
         quotaGroup: "claudecode",
       }),
-    ).toBe("5h:2026-07-08T12:42:00Z:claudecode");
+    ).toBe(`5h:${Date.parse("2026-07-08T12:42:00Z")}:claudecode`);
   });
 
   it("handles missing optional rateLimit fields", () => {

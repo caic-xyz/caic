@@ -89,8 +89,8 @@ function cpuThrottleBands(data: readonly ResourceDatum[], periods: readonly CPUT
   const last = data.at(-1);
   if (!first || !last) return [];
   return periods.flatMap((period) => {
-    const started = Date.parse(period.startedAt);
-    const ended = period.endedAt === undefined ? null : Date.parse(period.endedAt);
+    const started = period.startedAt.getTime();
+    const ended = period.endedAt?.getTime() ?? null;
     const start = Math.max(first.ts, started);
     const end = Math.min(last.ts, ended ?? last.ts);
     if (!(start < end)) return [];

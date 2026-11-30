@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
@@ -38,12 +38,12 @@ var errBranchInUse = errors.New("branch is in use by a host worktree")
 // When the output also contains an appended git diff --stat block (as produced
 // by --numstat --stat), binary sizes are attached to the matching entries.
 // Returns nil if there are no changed files.
-func ParseDiffNumstat(numstat string) v3.DiffStat {
+func ParseDiffNumstat(numstat string) v4.DiffStat {
 	numstat = strings.TrimSpace(numstat)
 	if numstat == "" {
 		return nil
 	}
-	var files v3.DiffStat
+	var files v4.DiffStat
 	statIndex := 0
 	for line := range strings.SplitSeq(numstat, "\n") {
 		line = strings.TrimSpace(line)
@@ -68,7 +68,7 @@ func ParseDiffNumstat(numstat string) v3.DiffStat {
 		if len(parts) != 3 {
 			continue
 		}
-		fs := v3.DiffFileStat{Path: parts[2]}
+		fs := v4.DiffFileStat{Path: parts[2]}
 		if parts[0] == "-" && parts[1] == "-" {
 			fs.Binary = true
 		} else {
@@ -583,7 +583,7 @@ func (w *Checkout) FetchAndCreateBranch(ctx context.Context, log *slog.Logger, t
 
 // TurnSnapshot fetches branch tips and measures branch/turn changes as one
 // runtime operation, stamped under the checkout lock like every Git query.
-func (w *Checkout) TurnSnapshot(ctx context.Context, log *slog.Logger, runtimes *runtime.Router, target GitTarget, previous []v3.RepositoryCommit) (GitSnapshot, []v3.RepositoryCommit, *v3.ChangeStat, error) {
+func (w *Checkout) TurnSnapshot(ctx context.Context, log *slog.Logger, runtimes *runtime.Router, target GitTarget, previous []v4.RepositoryCommit) (GitSnapshot, []v4.RepositoryCommit, *v4.ChangeStat, error) {
 	id, repos, err := w.queryRuntime(target)
 	if err != nil {
 		return GitSnapshot{}, nil, nil, err
@@ -598,8 +598,8 @@ func (w *Checkout) TurnSnapshot(ctx context.Context, log *slog.Logger, runtimes 
 	}
 	measured, err := runtimes.TurnSnapshot(ctx, id, baseline)
 	snapshot := GitSnapshot{Read: NewGitRead(id), Target: GitTarget{InstanceID: id, Repos: repos}}
-	var commits []v3.RepositoryCommit
-	change := &v3.ChangeStat{}
+	var commits []v4.RepositoryCommit
+	change := &v4.ChangeStat{}
 	hasBaseline := len(previous) > 0 && len(measured) == len(repos)
 	for i := range repos {
 		var entry *runtime.TurnRepository
@@ -621,7 +621,7 @@ func (w *Checkout) TurnSnapshot(ctx context.Context, log *slog.Logger, runtimes 
 			continue
 		}
 		for _, c := range entry.Branches {
-			commits = append(commits, v3.RepositoryCommit{RepositoryPath: c.RepositoryPath, BranchName: c.BranchName, CommitHash: c.CommitHash})
+			commits = append(commits, v4.RepositoryCommit{RepositoryPath: c.RepositoryPath, BranchName: c.BranchName, CommitHash: c.CommitHash})
 		}
 		if entry.TurnDiff == nil {
 			hasBaseline = false
@@ -658,8 +658,8 @@ func (w *Checkout) DiffStat(ctx context.Context, log *slog.Logger, runtimes *run
 	defer cancel()
 	w.branchMu.Lock()
 	defer w.branchMu.Unlock()
-	var result v3.DiffStat
-	var states []v3.RepoState
+	var result v4.DiffStat
+	var states []v4.RepoState
 	var errs []error
 	var failed []int
 	statuses := make([]runtime.RepositoryStatus, len(repos))
@@ -682,9 +682,9 @@ func (w *Checkout) DiffStat(ctx context.Context, log *slog.Logger, runtimes *run
 
 // summarizeRepositoryStatuses derives card statistics from the same snapshots
 // used by the diff view. Repos and statuses must have matching lengths.
-func summarizeRepositoryStatuses(repos []runtime.Repo, statuses []runtime.RepositoryStatus) (v3.DiffStat, []v3.RepoState) {
-	var result v3.DiffStat
-	states := make([]v3.RepoState, len(statuses))
+func summarizeRepositoryStatuses(repos []runtime.Repo, statuses []runtime.RepositoryStatus) (v4.DiffStat, []v4.RepoState) {
+	var result v4.DiffStat
+	states := make([]v4.RepoState, len(statuses))
 	for i := range statuses {
 		stat, state := repositorySummary(&repos[i], i, len(repos), &statuses[i])
 		result = append(result, stat...)
@@ -693,16 +693,16 @@ func summarizeRepositoryStatuses(repos []runtime.Repo, statuses []runtime.Reposi
 	return result, states
 }
 
-func repositorySummary(repo *runtime.Repo, i, repoCount int, status *runtime.RepositoryStatus) (v3.DiffStat, v3.RepoState) {
+func repositorySummary(repo *runtime.Repo, i, repoCount int, status *runtime.RepositoryStatus) (v4.DiffStat, v4.RepoState) {
 	files, uncommitted := repositoryFiles(status)
-	result := make(v3.DiffStat, 0, len(files))
+	result := make(v4.DiffStat, 0, len(files))
 	for j := range files {
 		stat := files[j]
 		path := stat.Path
 		if repoCount > 1 {
 			path = diffRepoPrefix(repo) + "/" + path
 		}
-		result = append(result, v3.DiffFileStat{
+		result = append(result, v4.DiffFileStat{
 			Path:         path,
 			LinesAdded:   stat.LinesAdded,
 			LinesDeleted: stat.LinesDeleted,
@@ -722,7 +722,7 @@ func repositorySummary(repo *runtime.Repo, i, repoCount int, status *runtime.Rep
 			conflicts++
 		}
 	}
-	state := v3.RepoState{
+	state := v4.RepoState{
 		RepoIndex:         i,
 		Branch:            status.Branch,
 		Operation:         string(status.Operation),
@@ -739,14 +739,14 @@ func repositorySummary(repo *runtime.Repo, i, repoCount int, status *runtime.Rep
 	return result, state
 }
 
-func summarizeChangedSubmodules(status *runtime.RepositoryStatus) []v3.SubmoduleDiffStat {
+func summarizeChangedSubmodules(status *runtime.RepositoryStatus) []v4.SubmoduleDiffStat {
 	if len(status.ChangedSubmodules) == 0 {
 		return nil
 	}
-	stats := make([]v3.SubmoduleDiffStat, len(status.ChangedSubmodules))
-	byPath := make(map[string]*v3.SubmoduleDiffStat, len(stats))
+	stats := make([]v4.SubmoduleDiffStat, len(status.ChangedSubmodules))
+	byPath := make(map[string]*v4.SubmoduleDiffStat, len(stats))
 	for i, path := range status.ChangedSubmodules {
-		stats[i] = v3.SubmoduleDiffStat{Path: path, Unavailable: true}
+		stats[i] = v4.SubmoduleDiffStat{Path: path, Unavailable: true}
 		byPath[path] = &stats[i]
 	}
 	for i := range status.Submodules {
@@ -1011,7 +1011,7 @@ type PushDestination struct {
 // PushResult reports what a Push published.
 type PushResult struct {
 	// DiffStat is the pre-push task diff, including pending edits.
-	DiffStat v3.DiffStat
+	DiffStat v4.DiffStat
 	// SafetyIssues block publication unless the caller bypassed them.
 	SafetyIssues []SafetyIssue
 	// UpdatedRefs lists destination changes confirmed by Git, in push order.

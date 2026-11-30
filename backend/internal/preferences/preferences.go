@@ -374,7 +374,7 @@ func (s *Store) BaseImages() []ContainerImage {
 }
 
 // currentVersion is the preferences file format version.
-const currentVersion = 1
+const currentVersion = 2
 
 // recentWindow is how far back we consider a repo "recent".
 const recentWindow = 7 * 24 * time.Hour

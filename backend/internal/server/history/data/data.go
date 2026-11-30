@@ -1,9 +1,7 @@
 // Package data defines the private, rebuildable history journal schema for pricing and per-call usage.
 package data
 
-import (
-	"time"
-)
+import "github.com/maruel/apisdkgen/apitime"
 
 // Kind identifies the pricing observation retained from an agent message.
 type Kind string
@@ -29,20 +27,20 @@ type Source struct {
 }
 
 // CacheWrite preserves a disjoint cache-write bucket and its applied lifetime.
-// TTL is encoded in nanoseconds; zero retains an unknown duration.
+// Zero TTL retains an unknown duration.
 type CacheWrite struct {
-	TTL    time.Duration `json:"ttl,omitempty"`
-	Tokens int64         `json:"tokens"`
+	TTL    apitime.Duration `json:"ttl,omitzero"`
+	Tokens int64            `json:"tokens"`
 }
 
 // Usage preserves request counters and duration buckets without agent runtime types.
 type Usage struct {
-	InputTokens              int          `json:"inputTokens,omitempty"`
-	OutputTokens             int          `json:"outputTokens,omitempty"`
-	CacheCreationInputTokens int          `json:"cacheCreationInputTokens,omitempty"`
-	CacheReadInputTokens     int          `json:"cacheReadInputTokens,omitempty"`
-	ReasoningOutputTokens    int          `json:"reasoningOutputTokens,omitempty"`
-	CacheTTLSeconds          int          `json:"cacheTTLSeconds,omitempty"`
+	InputTokens              int          `json:"inputTokens,omitzero"`
+	OutputTokens             int          `json:"outputTokens,omitzero"`
+	CacheCreationInputTokens int          `json:"cacheCreationInputTokens,omitzero"`
+	CacheReadInputTokens     int          `json:"cacheReadInputTokens,omitzero"`
+	ReasoningOutputTokens    int          `json:"reasoningOutputTokens,omitzero"`
+	CacheTTLSeconds          int          `json:"cacheTTLSeconds,omitzero"`
 	CacheWrites              []CacheWrite `json:"cacheWrites,omitempty"`
 }
 
@@ -52,19 +50,19 @@ type Usage struct {
 // when unknown. RecordID stays the first field: the journal locates a record by
 // each line's prefix.
 type Fact struct {
-	RecordID          uint64    `json:"recordID"`
-	Index             uint32    `json:"index,omitempty"`
-	At                time.Time `json:"at"`
-	Source            Source    `json:"source,omitzero"`
-	Kind              Kind      `json:"kind"`
-	Model             string    `json:"model,omitempty"`
-	Subtype           string    `json:"subtype,omitempty"`
-	Usage             Usage     `json:"usage,omitzero"`
-	PerCall           bool      `json:"perCall,omitempty"`
-	ModelDerived      bool      `json:"modelDerived,omitempty"`
-	CumulativeCostUSD *float64  `json:"cumulativeCostUSD,omitempty"`
-	ReportedCostUSD   *float64  `json:"reportedCostUSD,omitempty"`
-	CostReported      bool      `json:"costReported,omitempty"`
-	TotalCostUSD      float64   `json:"totalCostUSD,omitempty"`
-	ContextWindow     int       `json:"contextWindow,omitempty"`
+	RecordID          uint64       `json:"recordID"`
+	Index             uint32       `json:"index,omitzero"`
+	At                apitime.Time `json:"at"`
+	Source            Source       `json:"source,omitzero"`
+	Kind              Kind         `json:"kind"`
+	Model             string       `json:"model,omitempty"`
+	Subtype           string       `json:"subtype,omitempty"`
+	Usage             Usage        `json:"usage,omitzero"`
+	PerCall           bool         `json:"perCall,omitzero"`
+	ModelDerived      bool         `json:"modelDerived,omitzero"`
+	CumulativeCostUSD *float64     `json:"cumulativeCostUSD,omitzero"`
+	ReportedCostUSD   *float64     `json:"reportedCostUSD,omitzero"`
+	CostReported      bool         `json:"costReported,omitzero"`
+	TotalCostUSD      float64      `json:"totalCostUSD,omitzero"`
+	ContextWindow     int          `json:"contextWindow,omitzero"`
 }

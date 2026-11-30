@@ -13,7 +13,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // Run owns an execution's ordered records before and after transport startup.
@@ -82,7 +82,7 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 				continue
 			}
 			previous := t.latestCommitSnapshot()
-			var baseline []v3.RepositoryCommit
+			var baseline []v4.RepositoryCommit
 			if previous != nil {
 				baseline = previous.RepositoryCommits
 			}

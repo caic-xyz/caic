@@ -5,7 +5,7 @@ package auth
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +17,7 @@ import (
 
 func TestStoreSessions(t *testing.T) {
 	t.Parallel()
-	t.Run("released file reads and rewrites unchanged", func(t *testing.T) {
+	t.Run("released file migrates to version 2", func(t *testing.T) {
 		t.Parallel()
 		// v0.16.0 wrote this line with json.NewEncoder(f).Encode; encoding/json
 		// v1 wrote the [32]byte token hash as an array of numbers.
@@ -40,8 +40,23 @@ func TestStoreSessions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(rewritten) != released {
-			t.Fatalf("rewrite = %s\nwant %s", rewritten, released)
+		// Times truncate to milliseconds.
+		const migrated = `{"version":2,"sessions":[{"id":"ses_1","userID":"usr_1","accountEpoch":2,"createdAt":1795168800.123,"expiresAt":1795172400.123,"source":"cookie","ip":"203.0.113.5","userAgent":"Go-http-client/1.1","tokenHash":"PEaenWxYddN6Q/NT1PiOYfz4EsZu7jRXRlpAsNpBU+A="}]}` + "\n"
+		if string(rewritten) != migrated {
+			t.Fatalf("rewrite = %s\nwant %s", rewritten, migrated)
+		}
+		again, err := loadSessions(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := saveSessions(path, again); err != nil {
+			t.Fatal(err)
+		}
+		if rewritten, err = os.ReadFile(path); err != nil { //nolint:gosec // Test-owned file in t.TempDir.
+			t.Fatal(err)
+		}
+		if string(rewritten) != migrated {
+			t.Fatalf("second rewrite = %s\nwant %s", rewritten, migrated)
 		}
 	})
 	t.Run("independent cookie and bearer revocation survives restart", func(t *testing.T) {

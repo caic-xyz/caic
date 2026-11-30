@@ -4,7 +4,7 @@ package server
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -29,6 +29,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/gomodedev/gomode/autoupdate"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -203,7 +204,7 @@ func TestServerHandlers(t *testing.T) {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
 		var resp v1.RepoBranchesResp
-		if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
 		got := make(map[string]v1.BranchInfo, len(resp.Branches))
@@ -306,7 +307,7 @@ func TestServerHandlers(t *testing.T) {
 			t.Fatalf("Codex fetch target = %q, want no fetch", codex.target.SSHHost)
 		}
 		var got v1.HarnessInfo
-		if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatalf("decode response: %v", err)
 		}
 		if len(got.Models) != 1 || got.Models[0].ID != "refreshed-model" {
@@ -335,7 +336,7 @@ func TestServerHandlers(t *testing.T) {
 				Message string `json:"message"`
 			} `json:"error"`
 		}
-		if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatal(err)
 		}
 		if w.Code != http.StatusBadRequest || got.Error.Code != "BAD_REQUEST" || !strings.Contains(got.Error.Message, "native catalog unavailable") {
@@ -355,11 +356,11 @@ func TestServerHandlers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("getPreferences: %v", err)
 		}
-		if got.Settings.PurgeDelay != 15*time.Second {
-			t.Fatalf("default purge delay = %s, want %s", got.Settings.PurgeDelay, 15*time.Second)
+		if got.Settings.PurgeDelay.AsDuration() != 15*time.Second {
+			t.Fatalf("default purge delay = %s, want %s", got.Settings.PurgeDelay.AsDuration(), 15*time.Second)
 		}
 
-		want := 91 * time.Second
+		want := apitime.Milliseconds(91_000)
 		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{
 			Settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Claude: v1.ClaudeSettings{AutoCompactTokenLimit: 120000}, Codex: v1.CodexSettings{AutoCompactTokenLimit: 90000}, Pi: v1.PiSettings{ReserveTokens: new(0), KeepRecentTokens: new(2000)}, OpenCode: v1.OpenCodeSettings{BufferTokens: new(3000)}}, PurgeDelay: want, RuntimeSettings: map[string]v1.RuntimeSettings{"docker": {ContainerPlatform: "linux/amd64", MaxCPUs: 4}, "podman": {ContainerPlatform: "linux/arm64", MaxCPUs: 2}}},
 		})
@@ -373,7 +374,7 @@ func TestServerHandlers(t *testing.T) {
 			t.Fatalf("native budgets not preserved: %+v", got.Settings.Harnesses)
 		}
 		if got.Settings.PurgeDelay != want {
-			t.Errorf("updated purge delay = %s, want %s", got.Settings.PurgeDelay, want)
+			t.Errorf("updated purge delay = %s, want %s", got.Settings.PurgeDelay.AsDuration(), want.AsDuration())
 		}
 		if got.Settings.RuntimeSettings["docker"].MaxCPUs != 4 || got.Settings.RuntimeSettings["podman"].ContainerPlatform != "linux/arm64" {
 			t.Fatalf("runtime settings not preserved: %+v", got.Settings.RuntimeSettings)

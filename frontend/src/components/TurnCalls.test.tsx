@@ -5,7 +5,7 @@ import { render, screen, within } from "@solidjs/testing-library";
 import { expect } from "@tests/expect";
 import { defined } from "@tests/history";
 
-import type { HistoryTurnCall, HistoryTurnTimeline, ISOTimestamp } from "@sdk/types.gen";
+import type { HistoryTurnCall, HistoryTurnTimeline } from "@sdk/types.gen";
 import TurnCalls from "./TurnCalls";
 
 function call(number: number, fields: Partial<HistoryTurnCall>): HistoryTurnCall {
@@ -24,8 +24,8 @@ function call(number: number, fields: Partial<HistoryTurnCall>): HistoryTurnCall
 function timeline(calls: HistoryTurnCall[], fields: Partial<HistoryTurnTimeline>): HistoryTurnTimeline {
   return {
     number: 1,
-    startedAt: "2026-01-01T00:00:00Z" as ISOTimestamp,
-    endedAt: "2026-01-01T00:01:00Z" as ISOTimestamp,
+    startedAt: new Date("2026-01-01T00:00:00Z"),
+    endedAt: new Date("2026-01-01T00:01:00Z"),
     durationMs: 60_000,
     modelMs: 0,
     spans: [],

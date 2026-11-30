@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func TestExitStatus(t *testing.T) {
@@ -59,7 +59,7 @@ func TestExitStatus(t *testing.T) {
 		if status.TurnError != "" {
 			t.Fatalf("successful result kept the error: %+v", status)
 		}
-		status.Observe(&agent.ResultMessage{IsError: true, Result: "child", Source: v3.MessageSource{AgentID: "child"}})
+		status.Observe(&agent.ResultMessage{IsError: true, Result: "child", Source: v4.MessageSource{AgentID: "child"}})
 		if status.TurnError != "" {
 			t.Fatalf("child result set the root error: %+v", status)
 		}

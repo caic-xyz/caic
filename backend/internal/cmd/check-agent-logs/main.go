@@ -5,7 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -221,7 +222,7 @@ func run(args []string, out io.Writer) (runErr error) {
 			if _, err := fmt.Fprintf(out, "deleted obsolete v%d task log %s\n", result.version, path); err != nil {
 				runErr = errors.Join(runErr, err)
 			}
-		case agent.LogVersionV3:
+		case agent.LogVersionV3, agent.LogVersion:
 			if result.checked {
 				checked++
 			}
@@ -255,7 +256,7 @@ func run(args []string, out io.Writer) (runErr error) {
 			runErr = errors.Join(runErr, err)
 		}
 	}
-	if _, err := fmt.Fprintf(out, "checked %d v3 task logs; found %d issues\n", checked, len(findings)); err != nil {
+	if _, err := fmt.Fprintf(out, "checked %d v3 and v4 task logs; found %d issues\n", checked, len(findings)); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
 	if len(findings) != 0 {
@@ -281,7 +282,7 @@ func checkLog(path string, cutoff time.Time, resolver agent.Backends, store *his
 	if err != nil {
 		return logCheck{err: err}
 	}
-	if result.version != agent.LogVersionV3 || !result.checked {
+	if (result.version != agent.LogVersionV3 && result.version != agent.LogVersion) || !result.checked {
 		return logCheck{fileCheck: result}
 	}
 	var buf bytes.Buffer
@@ -409,7 +410,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 	if err != nil {
 		return fileCheck{}, fmt.Errorf("validate %s:1: %w", path, err)
 	}
-	if version != agent.LogVersionV3 {
+	if version != agent.LogVersionV3 && version != agent.LogVersion {
 		return fileCheck{version: version}, nil
 	}
 	if !cutoff.IsZero() {
@@ -589,79 +590,49 @@ type openCodeRequestKey struct {
 	id    string
 }
 
+// logHeader holds the identity fields of a task-log metadata header. T and
+// Type stay raw so that a present discriminator is detected even when null.
+type logHeader struct {
+	Version int            `json:"version"`
+	T       jsontext.Value `json:"t"`
+	Type    jsontext.Value `json:"type"`
+	Harness string         `json:"harness"`
+}
+
 // inspectHeader proves the format identity before a log can be deleted.
+// Member names match exactly and must not repeat.
 func inspectHeader(data []byte) (version int, harness string, err error) {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	opening, err := dec.Token()
-	if err != nil {
+	var h logHeader
+	if err := json.Unmarshal(data, &h); err != nil {
 		return 0, "", err
 	}
-	if opening != json.Delim('{') {
-		return 0, "", errors.New("metadata header must be a JSON object")
-	}
-	seen := make(map[string]struct{})
-	var token, legacyToken string
-	for dec.More() {
-		key, err := dec.Token()
-		if err != nil {
-			return 0, "", err
-		}
-		field, ok := key.(string)
-		if !ok {
-			return 0, "", errors.New("metadata field name must be a string")
-		}
-		for _, name := range []string{"t", "type", "version"} {
-			if field != name && strings.EqualFold(field, name) {
-				return 0, "", fmt.Errorf("metadata identity field %q must use exact casing", field)
-			}
-		}
-		if _, duplicate := seen[field]; duplicate {
-			return 0, "", fmt.Errorf("duplicate metadata field %q", field)
-		}
-		seen[field] = struct{}{}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return 0, "", err
-		}
-		switch field {
-		case "version":
-			err = json.Unmarshal(value, &version)
-		case "t":
-			err = json.Unmarshal(value, &token)
-		case "type":
-			err = json.Unmarshal(value, &legacyToken)
-		case "harness":
-			err = json.Unmarshal(value, &harness)
-		}
-		if err != nil {
-			return 0, "", fmt.Errorf("metadata field %q: %w", field, err)
-		}
-	}
-	if _, err := dec.Token(); err != nil {
-		return 0, "", err
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return 0, "", errors.New("metadata header has trailing data")
-	}
-	_, hasType := seen["type"]
-	_, hasToken := seen["t"]
-	if hasType && hasToken {
+	if len(h.T) != 0 && len(h.Type) != 0 {
 		return 0, "", errors.New("metadata header has ambiguous type and t discriminators")
 	}
+	var token, legacyToken string
+	if len(h.T) != 0 {
+		err = json.Unmarshal(h.T, &token)
+	} else if len(h.Type) != 0 {
+		err = json.Unmarshal(h.Type, &legacyToken)
+	}
+	if err != nil {
+		return 0, "", fmt.Errorf("metadata discriminator: %w", err)
+	}
+	version, harness = h.Version, h.Harness
 	switch version {
 	case 1:
 		if legacyToken != "caic_meta" {
 			return 0, "", errors.New("missing v1 metadata header")
 		}
-	case 2, agent.LogVersionV3:
+	case 2, agent.LogVersionV3, agent.LogVersion:
 		if token != "caic_meta" {
 			return 0, "", fmt.Errorf("missing v%d metadata header", version)
 		}
 	default:
 		return 0, "", fmt.Errorf("unsupported log version %d", version)
 	}
-	if version == agent.LogVersionV3 && harness == "" {
-		return 0, "", errors.New("v3 metadata is missing harness")
+	if version >= agent.LogVersionV3 && harness == "" {
+		return 0, "", fmt.Errorf("v%d metadata is missing harness", version)
 	}
 	return version, harness, nil
 }
@@ -731,18 +702,7 @@ func checkCodexInput(data []byte) (string, error) {
 }
 
 func strictDecode(data []byte, dst any) error {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return err
-	}
-	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("multiple JSON values")
-		}
-		return err
-	}
-	return nil
+	return json.Unmarshal(data, dst, json.RejectUnknownMembers(true))
 }
 
 func checkClaude(data []byte) (string, error) {
@@ -865,13 +825,13 @@ func checkOpenCode(data []byte, input bool, requests *openCodeRequests) (string,
 	return checkOpenCodeResponse(method, msg.Result)
 }
 
-func isEmptyJSON(raw json.RawMessage) bool {
+func isEmptyJSON(raw jsontext.Value) bool {
 	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 }
 
 // checkOpenCodeParams validates the params of a request or notification in
 // either direction, and the variant inside a session/update.
-func checkOpenCodeParams(method acp.Method, params json.RawMessage) (string, error) {
+func checkOpenCodeParams(method acp.Method, params jsontext.Value) (string, error) {
 	if method != acp.MethodSessionUpdate {
 		dst := acp.NewParams(method)
 		if dst == nil {
@@ -897,7 +857,7 @@ func checkOpenCodeParams(method acp.Method, params json.RawMessage) (string, err
 	return fmt.Sprintf("%T", dst), strictDecode(updateParams.Update, dst)
 }
 
-func checkOpenCodeResponse(method acp.Method, result json.RawMessage) (string, error) {
+func checkOpenCodeResponse(method acp.Method, result jsontext.Value) (string, error) {
 	dst := acp.NewResult(method)
 	if dst == nil {
 		return "JSONRPCMessage", fmt.Errorf("unrecognized OpenCode response method %q; add its DTO to acp.NewResult", method)

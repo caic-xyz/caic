@@ -127,7 +127,7 @@ class ApiClient(
     /** Revokes one connected OAuth client grant for the authenticated user. */
     suspend fun revokeOAuthGrant(grantID: String, req: RevokeOAuthGrantReq): StatusResp = request("POST", "/api/caic/v1/oauth/grants/$grantID/revoke", json.encodeToString(req))
     /** Lists available coding agent harnesses. */
-    suspend fun listHarnesses(): List<HarnessInfo>? = request("GET", "/api/caic/v1/server/harnesses")
+    suspend fun listHarnesses(): List<HarnessInfo> = request("GET", "/api/caic/v1/server/harnesses")
     /** Refreshes one coding agent model inventory, bypassing its cache. */
     suspend fun refreshHarness(harness: String, req: RefreshHarnessReq): HarnessInfo = request("POST", "/api/caic/v1/server/harnesses/$harness/refresh", json.encodeToString(req))
     /** Describes the active Tailscale API access token without revealing it. Requires administrator authority. */
@@ -151,7 +151,7 @@ class ApiClient(
     /** Returns aggregated operation latency statistics. */
     suspend fun getMetrics(): MetricsResp = request("GET", "/api/caic/v1/server/metrics")
     /** Lists all discovered repositories. */
-    suspend fun listRepos(): List<Repo>? = request("GET", "/api/caic/v1/server/repos")
+    suspend fun listRepos(): List<Repo> = request("GET", "/api/caic/v1/server/repos")
     /** Clones a repository into the server's root directory. */
     suspend fun cloneRepo(req: CloneRepoReq): Repo = request("POST", "/api/caic/v1/server/repos", json.encodeToString(req))
     /** Lists branches for a repository. */
@@ -161,7 +161,7 @@ class ApiClient(
     /** Injects a CI fix command into an existing task's PR. */
     suspend fun botFixPR(req: BotFixPRReq): StatusResp = request("POST", "/api/caic/v1/ci/fix-pr", json.encodeToString(req))
     /** Returns all tasks. */
-    suspend fun listTasks(): List<Task>? = request("GET", "/api/caic/v1/tasks")
+    suspend fun listTasks(): List<Task> = request("GET", "/api/caic/v1/tasks")
     /** Returns a single task by id (404 if it does not exist). */
     suspend fun getTask(id: String): Task = request("GET", "/api/caic/v1/tasks/$id")
     /** Returns recorded and observed runtime metadata for a task. */
@@ -217,13 +217,13 @@ class ApiClient(
     /** Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. */
     suspend fun getHistoryManifest(id: String): HistoryManifest = request("GET", "/api/caic/v1/tasks/$id/history/manifest")
     /** Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. */
-    suspend fun getHistorySetup(id: String, scope: String, version: String, generation: String, through: String): List<HistoryEvent>? = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/setup/$through")
+    suspend fun getHistorySetup(id: String, scope: String, version: String, generation: String, through: String): List<HistoryEvent> = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/setup/$through")
     /** Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. */
-    suspend fun getHistorySlice(id: String, scope: String, version: String, generation: String, first: String, firstIndex: String, last: String, lastIndex: String): List<HistoryEvent>? = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/slice/$first/$firstIndex/$last/$lastIndex")
+    suspend fun getHistorySlice(id: String, scope: String, version: String, generation: String, first: String, firstIndex: String, last: String, lastIndex: String): List<HistoryEvent> = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/slice/$first/$firstIndex/$last/$lastIndex")
     /** Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. */
-    suspend fun getHistoryActivity(id: String, scope: String, version: String, generation: String, activity: String, through: String, afterRecordID: String, afterIndex: String): List<HistoryEvent>? = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/activity/$activity/$through?afterRecordID=${java.net.URLEncoder.encode(afterRecordID, "UTF-8")}&afterIndex=${java.net.URLEncoder.encode(afterIndex, "UTF-8")}")
+    suspend fun getHistoryActivity(id: String, scope: String, version: String, generation: String, activity: String, through: String, afterRecordID: String, afterIndex: String): List<HistoryEvent> = request("GET", "/api/caic/v1/tasks/$id/history/$scope/$version/$generation/activity/$activity/$through?afterRecordID=${java.net.URLEncoder.encode(afterRecordID, "UTF-8")}&afterIndex=${java.net.URLEncoder.encode(afterIndex, "UTF-8")}")
     /** Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. */
-    suspend fun getHistoryCosts(id: String, generation: String, through: String): List<HistoryTurnEstimate>? = request("GET", "/api/caic/v1/tasks/$id/history/costs?generation=${java.net.URLEncoder.encode(generation, "UTF-8")}&through=${java.net.URLEncoder.encode(through, "UTF-8")}")
+    suspend fun getHistoryCosts(id: String, generation: String, through: String): List<HistoryTurnEstimate> = request("GET", "/api/caic/v1/tasks/$id/history/costs?generation=${java.net.URLEncoder.encode(generation, "UTF-8")}&through=${java.net.URLEncoder.encode(through, "UTF-8")}")
     /** Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. */
     suspend fun getHistoryTurn(id: String, n: String, generation: String): HistoryTurnTimeline = request("GET", "/api/caic/v1/tasks/$id/history/turns/$n?generation=${java.net.URLEncoder.encode(generation, "UTF-8")}")
 

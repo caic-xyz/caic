@@ -1,10 +1,10 @@
-// Tests historical CI cache compatibility, pruning, and notification deduplication.
+// Tests CI cache versioning, recovery, pruning, and notification deduplication.
 
 package forgecache
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,15 +13,15 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
-	forgecachev1 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v1"
+	forgecachev2 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v2"
 )
 
 func TestCache(t *testing.T) {
 	t.Parallel()
-	t.Run("historical load write reload", func(t *testing.T) {
+	t.Run("load write reload", func(t *testing.T) {
 		t.Parallel()
-		// Zero timestamps remain exempt from TTL pruning. Older main builds also wrote the obsolete runner flag.
-		fixture := `{"results":{"owner/repo/sha":{"status":"failure","checks":[{"name":"build","owner":"owner","repo":"repo","runID":12,"jobID":34,"status":"completed","conclusion":"timed_out","labels":["linux"],"queuedAt":"2020-01-01T00:00:00.123456789Z","startedAt":"2020-01-01T00:01:00Z","completedAt":"2020-01-01T00:02:00Z"}],"cachedAt":"0001-01-01T00:00:00Z"},"owner/repo/old":{"status":"success","cachedAt":"2020-01-01T00:00:00Z"}},"notified":{"task/sha":"0001-01-01T00:00:00Z","task/old":"2020-01-01T00:00:00Z"},"runnerAvailabilityClassified":true}`
+		now := time.Now().Unix()
+		fixture := fmt.Sprintf(`{"version":2,"results":{"owner/repo/sha":{"status":"failure","checks":[{"name":"build","owner":"owner","repo":"repo","runID":12,"jobID":34,"status":"completed","conclusion":"timed_out","labels":["linux"],"queuedAt":1577836800.123,"startedAt":1577836860,"completedAt":1577836920}],"cachedAt":%[1]d},"owner/repo/old":{"status":"success","cachedAt":1577836800}},"notified":{"task/sha":%[1]d,"task/old":1577836800}}`, now)
 		path := filepath.Join(t.TempDir(), "ci.json")
 		if err := os.WriteFile(path, []byte(fixture), 0o600); err != nil {
 			t.Fatal(err)
@@ -32,11 +32,11 @@ func TestCache(t *testing.T) {
 		}
 		r, ok := c.Get("owner", "repo", "sha")
 		if !ok || r.Status != forge.CIStatusFailure || len(r.Checks) != 1 {
-			t.Fatalf("historical result: %#v, hit=%t", r, ok)
+			t.Fatalf("result: %#v, hit=%t", r, ok)
 		}
 		check := r.Checks[0]
-		if check.Name != "build" || check.Owner != "owner" || check.Repo != "repo" || check.RunID != 12 || check.JobID != 34 || check.Status != forge.CheckRunStatusCompleted || check.Conclusion != forge.CheckRunConclusionTimedOut || !reflect.DeepEqual(check.Labels, []string{"linux"}) || check.QueuedAt.Nanosecond() != 123456789 || !check.StartedAt.Equal(time.Date(2020, 1, 1, 0, 1, 0, 0, time.UTC)) || !check.CompletedAt.Equal(time.Date(2020, 1, 1, 0, 2, 0, 0, time.UTC)) {
-			t.Fatalf("historical check: %#v", check)
+		if check.Name != "build" || check.Owner != "owner" || check.Repo != "repo" || check.RunID != 12 || check.JobID != 34 || check.Status != forge.CheckRunStatusCompleted || check.Conclusion != forge.CheckRunConclusionTimedOut || !reflect.DeepEqual(check.Labels, []string{"linux"}) || !check.QueuedAt.Equal(time.UnixMilli(1577836800123)) || !check.StartedAt.Equal(time.Date(2020, 1, 1, 0, 1, 0, 0, time.UTC)) || !check.CompletedAt.Equal(time.Date(2020, 1, 1, 0, 2, 0, 0, time.UTC)) {
+			t.Fatalf("check: %#v", check)
 		}
 		if _, ok := c.Get("owner", "repo", "old"); ok {
 			t.Fatal("expired result retained")
@@ -62,28 +62,12 @@ func TestCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var disk map[string]json.RawMessage
+		var disk forgecachev2.File
 		if err := json.Unmarshal(raw, &disk); err != nil {
 			t.Fatal(err)
 		}
-		var before, after struct {
-			Results map[string]struct {
-				Checks []map[string]any `json:"checks"`
-			} `json:"results"`
-		}
-		if err := json.Unmarshal([]byte(fixture), &before); err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(raw, &after); err != nil {
-			t.Fatal(err)
-		}
-		originalChecks := before.Results["owner/repo/sha"].Checks
-		writtenChecks := after.Results["owner/repo/sha"].Checks
-		if !reflect.DeepEqual(writtenChecks, originalChecks) {
-			t.Fatalf("historical check JSON changed: %s", raw)
-		}
-		if len(disk) != 3 || string(disk["completeGitHubChecks"]) != "true" || disk["results"] == nil || disk["notified"] == nil {
-			t.Fatalf("disk envelope: %s", raw)
+		if disk.Version != forgecachev2.Version || len(disk.Results) != 1 || len(disk.Notified) != 2 {
+			t.Fatalf("disk: %s", raw)
 		}
 	})
 	t.Run("incomplete results refresh after rerun interval", func(t *testing.T) {
@@ -105,63 +89,17 @@ func TestCache(t *testing.T) {
 			}
 		})
 	})
-	t.Run("Rewrite", func(t *testing.T) {
-		t.Parallel()
-		at := time.Now().UTC().Truncate(time.Second)
-		released := forgecachev1.File{
-			Results: map[string]forgecachev1.Result{
-				"o/r/b":         {Status: forgecachev1.CIStatusSuccess, CachedAt: at},
-				"o/r/truncated": {Status: forgecachev1.CIStatusSuccess, CachedAt: at, Checks: make([]forgecachev1.Check, 30)},
-				"o/r/a":         {Status: forgecachev1.CIStatusFailure, Checks: []forgecachev1.Check{{Name: "build", Owner: "o", Repo: "r", RunID: 1, JobID: 2, Status: forgecachev1.CheckRunStatusCompleted, Conclusion: forgecachev1.CheckRunConclusionCancelled, Labels: []string{"linux"}, StartedAt: at}}, CachedAt: at},
-				"o/r/c":         {Status: forgecachev1.CIStatusPending, CachedAt: at},
-			},
-			Notified: map[string]time.Time{"t2/b": at, "t1/a": at},
-		}
-		path := filepath.Join(t.TempDir(), "ci.json")
-		// v1 encoding of these values.
-		data, err := json.MarshalIndent(released, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, append(data, '\n'), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		c, err := Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := c.MarkNotified("t0", "c"); err != nil {
-			t.Fatal(err)
-		}
-		if _, ok := c.Get("o", "r", "a"); ok || !c.IsNotified("t1", "a") {
-			t.Fatal("legacy workflow failure must refresh while preserving notification deduplication")
-		}
-		if _, ok := c.Get("o", "r", "truncated"); ok {
-			t.Fatal("legacy one-page result was used as a complete result")
-		}
-		delete(released.Results, "o/r/a")
-		delete(released.Results, "o/r/truncated")
-		released.Notified["t0/c"] = c.notified["t0/c"]
-		released.CompleteGitHubChecks = true
-		want, err := json.MarshalIndent(released, "", "  ")
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := os.ReadFile(path) //nolint:gosec // Test-owned path inside t.TempDir.
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(got, append(want, '\n')) {
-			t.Fatalf("rewrite = %s\nwant %s", got, want)
-		}
-	})
 }
 
 func TestCacheRecovery(t *testing.T) {
 	t.Parallel()
 	for name, fixture := range map[string]string{
-		"partial decode": `{"results":{"owner/repo/sha":{"status":"success","cachedAt":"2099-01-01T00:00:00Z"}},"notified":{"task/sha":"2099-01-01T00:00:00Z","bad":42}}`,
+		"partial decode": `{"version":2,"results":{"owner/repo/sha":{"status":"success","cachedAt":4070908800}},"notified":{"task/sha":4070908800,"bad":"x"}}`,
+		"no version":     `{"results":{"owner/repo/sha":{"status":"success","cachedAt":4070908800}},"notified":{"task/sha":4070908800}}`,
 		"null":           `null`,
+		// v0.16.0 wrote version 1 with no version field.
+		"version 1":     `{"results":{"owner/repo/sha":{"status":"success","cachedAt":"2099-01-01T00:00:00Z"}},"notified":{"task/sha":"2099-01-01T00:00:00Z"}}`,
+		"other version": `{"version":3,"results":{"owner/repo/sha":{"status":"success","cachedAt":4070908800}},"notified":{"task/sha":4070908800}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

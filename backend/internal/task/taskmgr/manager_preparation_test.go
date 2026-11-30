@@ -176,7 +176,7 @@ func runPreparationTests(t *testing.T) {
 	t.Run("log_failure_after_branch", func(t *testing.T) {
 		m := preparationManager(t, "a", "b")
 		e := preparationTask(t, m, "a", "b")
-		e.Task().StartedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+		e.Task().InitialPrompt.Text = "" // The log header requires a prompt.
 		if err := m.publishEntry(t.Context(), e, 1, false); err == nil {
 			t.Fatal("invalid log metadata accepted")
 		}
@@ -259,7 +259,7 @@ func runPreparationTests(t *testing.T) {
 		preparationGit(t, b.Dir, "branch", "caic-0")
 		e := preparationTask(t, m, "a", "b")
 		e.Task().Repos[0].BaseBranch = "local-work"
-		e.Task().StartedAt = time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+		e.Task().InitialPrompt.Text = "" // The log header requires a prompt.
 		if err := m.publishEntry(t.Context(), e, 1, true); err == nil {
 			t.Fatal("bad header accepted")
 		}

@@ -3,7 +3,8 @@
 package v1
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"slices"
 	"testing"
@@ -28,7 +29,7 @@ func TestEventResultCostJSON(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var fields map[string]json.RawMessage
+			var fields map[string]jsontext.Value
 			if err := json.Unmarshal(data, &fields); err != nil {
 				t.Fatal(err)
 			}
@@ -49,7 +50,7 @@ func TestTaskListEvent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var event map[string]json.RawMessage
+		var event map[string]jsontext.Value
 		if err := json.Unmarshal(data, &event); err != nil {
 			t.Fatal(err)
 		}
@@ -292,7 +293,7 @@ func TestEventMessageSource(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					var fields map[string]json.RawMessage
+					var fields map[string]jsontext.Value
 					if err := json.Unmarshal(encoded, &fields); err != nil {
 						t.Fatal(err)
 					}
@@ -322,7 +323,7 @@ func TestUpdatePreferencesReq(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			var req UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"harnesses":{"antigravity":{},"claude":{"autoCompactTokenLimit":120000},"dsh":{}},"purgeDelay":15000000000}}`), &req); err != nil {
+			if err := json.Unmarshal([]byte(`{"settings":{"harnesses":{"antigravity":{},"claude":{"autoCompactTokenLimit":120000},"dsh":{}},"purgeDelay":15}}`), &req); err != nil {
 				t.Fatal(err)
 			}
 			if err := req.Validate(); err != nil {

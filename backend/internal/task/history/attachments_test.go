@@ -17,7 +17,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 func TestFindAttachment(t *testing.T) {
@@ -73,7 +73,7 @@ func TestFindAttachment(t *testing.T) {
 				if !seen {
 					return nil, errors.New("missing setup record")
 				}
-				return []agent.Message{&agent.TextMessage{Text: "before input"}, &agent.UserInputMessage{Images: []logv3.ImageData{{MediaType: "image/jpeg", Data: "b3RoZXI="}, {MediaType: "image/png", Data: encoded}}}}, nil
+				return []agent.Message{&agent.TextMessage{Text: "before input"}, &agent.UserInputMessage{Images: []logv4.ImageData{{MediaType: "image/jpeg", Data: "b3RoZXI="}, {MediaType: "image/png", Data: encoded}}}}, nil
 			}}, nil
 		})
 		path := writePhysicalTestLog(t, false, `{"t":"caic_meta","version":3,"harness":"claude","prompt":"original"}`, `{"t":"agent","ts":1.000,"msg":{"setup":true}}`, `{"t":"agent","ts":2.000,"msg":{"prompt":true}}`)

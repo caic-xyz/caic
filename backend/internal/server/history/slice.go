@@ -4,7 +4,7 @@ package history
 
 import (
 	"bufio"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"iter"
 
@@ -46,7 +46,6 @@ func writeHistoryEvents(w io.Writer, events iter.Seq2[v1.HistoryEvent, error]) e
 	if _, err := b.WriteString("[\n"); err != nil {
 		return err
 	}
-	encoder := json.NewEncoder(b)
 	comma := false
 	for e, err := range events {
 		if err != nil {
@@ -57,7 +56,10 @@ func writeHistoryEvents(w io.Writer, events iter.Seq2[v1.HistoryEvent, error]) e
 				return err
 			}
 		}
-		if err := encoder.Encode(e); err != nil {
+		if err := json.MarshalWrite(b, e); err != nil {
+			return err
+		}
+		if err := b.WriteByte('\n'); err != nil {
 			return err
 		}
 		comma = true

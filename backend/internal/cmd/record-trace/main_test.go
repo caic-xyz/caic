@@ -3,7 +3,7 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +18,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/codex"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 )
@@ -233,8 +233,8 @@ func TestValidateGoldenRecording(t *testing.T) {
 func TestRecordingRetainsNativeCorrelation(t *testing.T) {
 	t.Parallel()
 	backend := codex.New("", nil)
-	writer, journalPath, err := taskslog.NewStore(t.TempDir()).Open("recording.jsonl", &v3.MetaMessage{
-		MessageType: "caic_meta", Version: agent.LogVersionV3, Harness: string(harness.Codex), Prompt: "hello",
+	writer, journalPath, err := taskslog.NewStore(t.TempDir()).Open("recording.jsonl", &v4.MetaMessage{
+		MessageType: "caic_meta", Version: agent.LogVersion, Harness: string(harness.Codex), Prompt: "hello",
 	})
 	if err != nil {
 		t.Fatal(err)

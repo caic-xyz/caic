@@ -4,10 +4,10 @@ package history
 
 import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
-func runtimeCacheMountsFromMeta(in []v3.MetaCacheMount) []runtime.CacheMount {
+func runtimeCacheMountsFromMeta(in []v4.MetaCacheMount) []runtime.CacheMount {
 	if len(in) == 0 {
 		return nil
 	}
@@ -18,7 +18,7 @@ func runtimeCacheMountsFromMeta(in []v3.MetaCacheMount) []runtime.CacheMount {
 	return out
 }
 
-func runtimeMountsFromMeta(in []v3.MetaMount) []runtime.Mount {
+func runtimeMountsFromMeta(in []v4.MetaMount) []runtime.Mount {
 	if len(in) == 0 {
 		return nil
 	}

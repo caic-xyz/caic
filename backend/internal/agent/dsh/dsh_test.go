@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -383,8 +384,8 @@ func TestSubagentTool(t *testing.T) {
 			live := make([]agent.Message, 0, len(want))
 			for _, line := range records[1:] {
 				var record struct {
-					T   string          `json:"t"`
-					Msg json.RawMessage `json:"msg"`
+					T   string         `json:"t"`
+					Msg jsontext.Value `json:"msg"`
 				}
 				if err := json.Unmarshal(line, &record); err != nil {
 					t.Fatal(err)

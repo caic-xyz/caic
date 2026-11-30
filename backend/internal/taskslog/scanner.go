@@ -10,7 +10,7 @@ import (
 	"io"
 	"os"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // Scanner validates a header and each subsequent frame. Returned byte slices
@@ -35,9 +35,9 @@ func NewScanner(r io.Reader, src string) *Scanner {
 }
 
 // ReadHeader validates the first nonblank record as the immutable v3 authority.
-func (s *Scanner) ReadHeader() (v3.MetaMessage, error) {
+func (s *Scanner) ReadHeader() (v4.MetaMessage, error) {
 	if s.headerSet {
-		return v3.MetaMessage{}, errors.New("task log header already read")
+		return v4.MetaMessage{}, errors.New("task log header already read")
 	}
 	for s.scanner.Scan() {
 		line := s.scanner.Bytes()
@@ -46,11 +46,11 @@ func (s *Scanner) ReadHeader() (v3.MetaMessage, error) {
 		}
 		frame, err := DecodeFrame(line)
 		if err != nil {
-			return v3.MetaMessage{}, fmt.Errorf("%s: invalid first log header: %w", s.src, err)
+			return v4.MetaMessage{}, fmt.Errorf("%s: invalid first log header: %w", s.src, err)
 		}
-		meta, ok := frame.Control.(*v3.MetaMessage)
+		meta, ok := frame.Control.(*v4.MetaMessage)
 		if !ok {
-			return v3.MetaMessage{}, fmt.Errorf("%s: invalid first log header: not a caic log file", s.src)
+			return v4.MetaMessage{}, fmt.Errorf("%s: invalid first log header: not a caic log file", s.src)
 		}
 		frame.Encoded = bytes.Clone(frame.Encoded)
 		s.HeaderFrame = frame
@@ -59,9 +59,9 @@ func (s *Scanner) ReadHeader() (v3.MetaMessage, error) {
 		return *meta, nil
 	}
 	if err := s.scanner.Err(); err != nil {
-		return v3.MetaMessage{}, err
+		return v4.MetaMessage{}, err
 	}
-	return v3.MetaMessage{}, fmt.Errorf("%s: invalid first log header: not a caic log file", s.src)
+	return v4.MetaMessage{}, fmt.Errorf("%s: invalid first log header: not a caic log file", s.src)
 }
 
 // Scan advances to the next nonblank validated frame.
@@ -83,7 +83,7 @@ func (s *Scanner) Scan() bool {
 			s.err = fmt.Errorf("%s: invalid physical record: %w", s.src, err)
 			return false
 		}
-		if meta, ok := frame.Control.(*v3.MetaMessage); ok && meta.Harness != s.Harness {
+		if meta, ok := frame.Control.(*v4.MetaMessage); ok && meta.Harness != s.Harness {
 			s.err = fmt.Errorf("%s: log segment harness changed from %q to %q", s.src, s.Harness, meta.Harness)
 			return false
 		}
@@ -108,7 +108,7 @@ func (s *Scanner) EOFValidated() bool { return s.eof && s.Err() == nil }
 
 // ScanFile opens one journal and closes it after visit. A full scan must consume
 // EOF so decompression failures are observed. Header-only scans may stop early.
-func ScanFile(path string, validateEOF bool, visit func(os.FileInfo, *Scanner, v3.MetaMessage) error) (retErr error) {
+func ScanFile(path string, validateEOF bool, visit func(os.FileInfo, *Scanner, v4.MetaMessage) error) (retErr error) {
 	r, err := OpenReader(path)
 	if err != nil {
 		return err
@@ -133,7 +133,7 @@ func ScanFile(path string, validateEOF bool, visit func(os.FileInfo, *Scanner, v
 }
 
 // ReadHeader opens only the bounded schema header and releases its reader.
-func ReadHeader(path string) (meta v3.MetaMessage, retErr error) {
+func ReadHeader(path string) (meta v4.MetaMessage, retErr error) {
 	r, err := OpenReader(path)
 	if err != nil {
 		return meta, err

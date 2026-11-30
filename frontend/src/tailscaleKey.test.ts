@@ -1,8 +1,9 @@
 // Tests token loading, non-admin hiding, verified saves, tag saves, superseded responses, and expiry wording.
 import { afterEach, describe, it } from "node:test";
 import { createRoot } from "solid-js";
-import type { ISOTimestamp, TailscaleKeyResp } from "@sdk/types.gen";
+import type { TailscaleKeyResp } from "@sdk/types.gen";
 import { expect } from "@tests/expect";
+import { wireJSON } from "@tests/wire";
 import { availableUntilMs, createTailscaleKey, formatRemaining, parseTags } from "./tailscaleKey";
 
 const original = globalThis.fetch;
@@ -22,7 +23,7 @@ function stubFetch(handler: Handler) {
 }
 
 const json = (body: unknown, status = 200) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+  Promise.resolve(new Response(wireJSON(body), { status, headers: { "Content-Type": "application/json" } }));
 
 const failure = (status: number, code: string, message: string) => json({ error: { code, message } }, status);
 
@@ -37,7 +38,7 @@ describe("createTailscaleKey", () => {
     const status: TailscaleKeyResp = {
       source: "config",
       keyID: "kCfg",
-      expiresAt: "2099-01-01T00:00:00Z" as ISOTimestamp,
+      expiresAt: new Date("2099-01-01T00:00:00Z"),
       tags: ["tag:caic"],
     };
     stubFetch(() => json(status));
@@ -119,7 +120,7 @@ describe("createTailscaleKey", () => {
     const { key, changes } = setup();
     const loading = key.load();
     await key.save("tskey-api-kNew-s");
-    releaseLoad(new Response(JSON.stringify({ source: "none" }), { status: 200 }));
+    releaseLoad(new Response(wireJSON({ source: "none" }), { status: 200 }));
     await loading;
     expect(key.status()).toEqual(saved);
     expect(changes).toEqual([saved]);
@@ -135,9 +136,9 @@ describe("parseTags", () => {
 
 describe("availableUntilMs", () => {
   it("maps availability to a deadline", () => {
-    expect(availableUntilMs(false, "2099-01-01T00:00:00Z")).toBeNull();
+    expect(availableUntilMs(false, new Date("2099-01-01T00:00:00Z"))).toBeNull();
     expect(availableUntilMs(true, undefined)).toBe(Number.POSITIVE_INFINITY);
-    expect(availableUntilMs(true, "2099-01-01T00:00:00Z")).toBe(Date.parse("2099-01-01T00:00:00Z"));
+    expect(availableUntilMs(true, new Date("2099-01-01T00:00:00Z"))).toBe(Date.parse("2099-01-01T00:00:00Z"));
   });
 });
 

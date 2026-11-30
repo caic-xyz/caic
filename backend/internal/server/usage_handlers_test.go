@@ -5,7 +5,7 @@ package server
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,7 +20,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/gomodedev/gomode/mcp"
 
@@ -31,6 +31,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
+	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -61,7 +62,7 @@ func TestLocalUsage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				header, err := taskslog.EncodeHeader(&v3.MetaMessage{MessageType: "caic_meta", Version: 3, Harness: "pi", Prompt: "coverage", StartedAt: live.StartedAt})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "pi", Prompt: "coverage", StartedAt: apitime.FromTime(live.StartedAt)})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -249,7 +250,7 @@ func TestUsageHandlersHandleEvents(t *testing.T) {
 			before := writer.Body.String()
 			time.Sleep(45 * time.Second)
 			synctest.Wait()
-			want := "event: heartbeat\ndata: {\"time\":\"2000-01-01T00:00:15Z\"}\n\n"
+			want := "event: heartbeat\ndata: {\"time\":946684815}\n\n"
 			if body != want {
 				t.Fatalf("frames = %q, want %q", body, want)
 			}
@@ -370,7 +371,7 @@ func TestUsageHandlersHandleGetDashboard(t *testing.T) {
 		t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 	}
 	var got v1.UsageDashboardResp
-	if err := json.NewDecoder(w.Body).Decode(&got); err != nil {
+	if err := json.UnmarshalRead(w.Body, &got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if got.DataSince != "2026-02-05" || len(got.Days) != 1 {

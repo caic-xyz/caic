@@ -45,7 +45,7 @@ func serviceItems(tasks []v1.Task) []mcpschema.ServiceItem {
 			Title:          title,
 			State:          string(task.State),
 			NeedsAttention: taskNeedsAttention(task),
-			CIStatus:       task.CIStatus,
+			CIStatus:       mcpschema.CIStatus(task.CIStatus),
 			ForgePR:        task.ForgePR,
 		}
 	}

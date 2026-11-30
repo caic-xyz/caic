@@ -25,7 +25,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("valid_full", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "github/foo", BaseBranch: "develop"},
 					{Path: "github/bar"},
@@ -91,7 +91,7 @@ func TestPreferences(t *testing.T) {
 		})
 		t.Run("empty_repo_path", func(t *testing.T) {
 			t.Parallel()
-			p := &Preferences{Version: 1, Repositories: []RepoPrefs{{Path: ""}}}
+			p := &Preferences{Version: currentVersion, Repositories: []RepoPrefs{{Path: ""}}}
 			if err := p.Validate(); err == nil {
 				t.Fatal("expected error for empty repo path")
 			}
@@ -99,7 +99,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("duplicate_repo_path", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "github/foo"},
 					{Path: "github/foo"},
@@ -112,7 +112,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("valid_cache_mappings", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					PurgeDelay: MinPurgeDelay,
 					CacheMappings: []CacheMapping{
@@ -127,7 +127,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("valid_home_relative_default_container_path", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					PurgeDelay:    MinPurgeDelay,
 					CacheMappings: []CacheMapping{{HostPath: "~/.cache/tool", Enabled: true}},
@@ -141,7 +141,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("cache_mapping_empty_host", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					CacheMappings: []CacheMapping{
 						{HostPath: "", ContainerPath: "/container/a"},
@@ -155,7 +155,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("cache_mapping_empty_container", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					CacheMappings: []CacheMapping{
 						{HostPath: "/host/a", ContainerPath: ""},
@@ -169,7 +169,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("valid_custom_mounts", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					PurgeDelay: MinPurgeDelay,
 					CustomMounts: []MountMapping{
@@ -184,7 +184,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("custom_mount_empty_host", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					CustomMounts: []MountMapping{
 						{HostPath: "", ContainerPath: "/container/a"},
@@ -198,7 +198,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("custom_mount_empty_container", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Settings: Settings{
 					CustomMounts: []MountMapping{
 						{HostPath: "/host/a", ContainerPath: ""},
@@ -239,7 +239,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("move_to_front_preserves_existing", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "github/a"},
 					{Path: "github/b", BaseBranch: "develop", Harness: "codex", Model: "o3"},
@@ -269,7 +269,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("already_first", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "github/a", Harness: "claude"},
 					{Path: "github/b"},
@@ -293,7 +293,7 @@ func TestPreferences(t *testing.T) {
 			// TouchRepo alone can't clear model (empty = don't override), so the
 			// caller must clear it explicitly after TouchRepo.
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Models:  map[string]string{"claude": "opus"},
 				Repositories: []RepoPrefs{
 					{Path: "github/a", Harness: "claude", Model: "opus"},
@@ -313,7 +313,7 @@ func TestPreferences(t *testing.T) {
 		t.Run("empty_overrides_preserve_all", func(t *testing.T) {
 			t.Parallel()
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "github/a", Harness: "codex", Model: "o3", BaseBranch: "dev"},
 				},
@@ -336,7 +336,7 @@ func TestPreferences(t *testing.T) {
 			t.Parallel()
 			// Fewer than minRecentRepos repos, all old: all returned.
 			p := &Preferences{
-				Version: 1,
+				Version: currentVersion,
 				Repositories: []RepoPrefs{
 					{Path: "a", LastUsed: old},
 					{Path: "b", LastUsed: old},
@@ -354,7 +354,7 @@ func TestPreferences(t *testing.T) {
 			for i := range repos {
 				repos[i] = RepoPrefs{Path: string(rune('a' + i)), LastUsed: old}
 			}
-			p := &Preferences{Version: 1, Repositories: repos}
+			p := &Preferences{Version: currentVersion, Repositories: repos}
 			got := p.RecentRepos(now)
 			if len(got) != 10 {
 				t.Fatalf("got %d repos, want 10", len(got))
@@ -375,7 +375,7 @@ func TestPreferences(t *testing.T) {
 			}
 			// Make repo at index 11 (beyond min 10) recently used.
 			repos[11].LastUsed = recent
-			p := &Preferences{Version: 1, Repositories: repos}
+			p := &Preferences{Version: currentVersion, Repositories: repos}
 			got := p.RecentRepos(now)
 			if len(got) != 11 {
 				t.Fatalf("got %d repos, want 11", len(got))
@@ -392,7 +392,7 @@ func TestPreferences(t *testing.T) {
 			for i := range repos {
 				repos[i] = RepoPrefs{Path: string(rune('a' + i))}
 			}
-			p := &Preferences{Version: 1, Repositories: repos}
+			p := &Preferences{Version: currentVersion, Repositories: repos}
 			got := p.RecentRepos(now)
 			if len(got) != 10 {
 				t.Fatalf("got %d repos, want 10", len(got))
@@ -493,7 +493,7 @@ func TestUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := Preferences{
-			Version: 1,
+			Version: currentVersion,
 			Repositories: []RepoPrefs{
 				{Path: "github/caic", BaseBranch: "develop"},
 				{Path: "github/other"},

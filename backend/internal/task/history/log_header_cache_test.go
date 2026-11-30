@@ -4,7 +4,7 @@ package history
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,7 +18,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -31,7 +31,7 @@ import (
 // non-empty and every struct field set, so the marshaled form exercises the
 // complete snapshot shape.
 func pinnedHeaderCacheFixture() *LoadedTask {
-	diffStat := v3.DiffStat{{Path: "file", LinesAdded: 1, LinesDeleted: 1, Binary: true}}
+	diffStat := v4.DiffStat{{Path: "file", LinesAdded: 1, LinesDeleted: 1, Binary: true}}
 	return &LoadedTask{
 		TaskID: "task",
 		Prompt: "prompt",
@@ -109,7 +109,7 @@ type pinError struct{}
 func (pinError) Error() string { return "pin" }
 
 // pinnedHeaderTask pins the current persisted task snapshot independently of runtime types.
-const pinnedHeaderTask = `{"task_id":"task","prompt":"prompt","title":"title","repos":[{"name":"repo","base_branch":"main","branch":"caic-0","git_root":"/git","container_path":"/work"}],"harness":"claude","started_at":"2026-01-01T00:00:00.123Z","last_activity_at":"2026-01-01T00:00:00.123Z","state":"purged","forge_issue":1,"owner_id":"user-1","forked_from_task_id":"fork","parent_task_id":"parent","caic_mcp":true,"forge_owner":"owner","forge_repo":"repo","forge_pr":1,"tailscale":true,"usb":true,"display":true,"sudo":true,"github_token":true,"runtime_name":"runtime","base_image":"image","container_platform":"platform","max_cpus":1,"cache_mounts":[{"name":"cache","description":"desc","host_path":"/host","container_path":"/container","read_only":true,"shallow":true}],"mounts":[{"host_path":"/host","container_path":"/container","read_only":true}],"model":"model","requested_compaction_budget":{"reserve_tokens":0,"keep_recent_tokens":2000},"requested_auto_compact_token_limit":120000,"effort":"effort","reported_model":"reported-model","reported_effort":"reported-effort","session_id":"session","agent_version":"version","auto_compact_token_limit":244800,"log_size":1,"diff_created":true,"result":{"state":"purged","diff_stat":[{"path":"file","added":1,"deleted":1,"binary":true}],"cost_usd":1,"cost_known":true,"cost_complete":true,"duration":1000000000,"num_turns":1,"usage":{"input_tokens":1,"output_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"reasoning_output_tokens":1},"agent_result":"result","error":"pin"}}`
+const pinnedHeaderTask = `{"task_id":"task","prompt":"prompt","title":"title","repos":[{"name":"repo","base_branch":"main","branch":"caic-0","git_root":"/git","container_path":"/work"}],"harness":"claude","started_at":1767225600.123,"last_activity_at":1767225600.123,"state":"purged","forge_issue":1,"owner_id":"user-1","forked_from_task_id":"fork","parent_task_id":"parent","caic_mcp":true,"forge_owner":"owner","forge_repo":"repo","forge_pr":1,"tailscale":true,"usb":true,"display":true,"sudo":true,"github_token":true,"runtime_name":"runtime","base_image":"image","container_platform":"platform","max_cpus":1,"cache_mounts":[{"name":"cache","description":"desc","host_path":"/host","container_path":"/container","read_only":true,"shallow":true}],"mounts":[{"host_path":"/host","container_path":"/container","read_only":true}],"model":"model","requested_compaction_budget":{"reserve_tokens":0,"keep_recent_tokens":2000},"requested_auto_compact_token_limit":120000,"effort":"effort","reported_model":"reported-model","reported_effort":"reported-effort","session_id":"session","agent_version":"version","auto_compact_token_limit":244800,"log_size":1,"diff_created":true,"result":{"state":"purged","diff_stat":[{"path":"file","added":1,"deleted":1,"binary":true}],"cost_usd":1,"cost_known":true,"cost_complete":true,"duration":1,"num_turns":1,"usage":{"input_tokens":1,"output_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"reasoning_output_tokens":1},"agent_result":"result","error":"pin"}}`
 
 func TestHeaderCache(t *testing.T) {
 	t.Parallel()
@@ -218,7 +218,7 @@ func TestHeaderCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, version := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 16} {
+		for _, version := range []int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17} {
 			body := fmt.Sprintf(`{"version":%d,"log_size":1,"log_mtime_unix_nano":%d,"task":%s}`, version, info.ModTime().UnixNano(), pinnedHeaderTask)
 			if err := os.WriteFile(logHeaderCachePath(path), []byte(body), 0o600); err != nil {
 				t.Fatal(err)
@@ -239,7 +239,7 @@ func TestHeaderCache(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		body := fmt.Sprintf(`{"version":15,"log_size":1,"log_mtime_unix_nano":%d,"task":%s}`, info.ModTime().UnixNano(), pinnedHeaderTask)
+		body := fmt.Sprintf(`{"version":16,"log_size":1,"log_mtime_unix_nano":%d,"task":%s}`, info.ModTime().UnixNano(), pinnedHeaderTask)
 		if err := os.WriteFile(logHeaderCachePath(path), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -277,12 +277,12 @@ func TestHeaderCache(t *testing.T) {
 		fixture.Repos = []repo.Mount{}
 		fixture.CacheMounts = nil
 		fixture.Mounts = []runtime.Mount{}
-		fixture.LastTrailer.DiffStat = v3.DiffStat{{Path: "binary", OldSize: 42, NewSize: 84}}
+		fixture.LastTrailer.DiffStat = v4.DiffStat{{Path: "binary", OldSize: 42, NewSize: 84}}
 		fixture.LastTrailer.DiskUsedBytes = new(int64(0))
 		fixture.LastTrailer.Usage.CacheTTLSeconds = 300
 		fixture.LastTrailer.Usage.CacheCreationInputTokens = 117
 		fixture.LastTrailer.Usage.CacheWrites = tokens.CacheWrites{{TTL: 5 * time.Minute, Tokens: 10}, {TTL: time.Hour, Tokens: 100}, {TTL: 2 * time.Hour, Tokens: 7}}
-		fixture.LastTrailer.StartupFailure = &v3.StartupFailure{Harness: "claude", Phase: "start", Cause: "broken"}
+		fixture.LastTrailer.StartupFailure = &v4.StartupFailure{Harness: "claude", Phase: "start", Cause: "broken"}
 		raw := inventoryJSON(t, fixture)
 		if bytes.Contains(raw, []byte(`"cache_mounts"`)) {
 			t.Fatalf("nil cache_mounts written: %s", raw)
@@ -322,7 +322,7 @@ func TestHeaderCache(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					body := fmt.Sprintf(`{"version":15,"log_size":%d,"log_mtime_unix_nano":%d,"task":%s}`, info.Size(), info.ModTime().UnixNano(), tc.body)
+					body := fmt.Sprintf(`{"version":16,"log_size":%d,"log_mtime_unix_nano":%d,"task":%s}`, info.Size(), info.ModTime().UnixNano(), tc.body)
 					if err := os.WriteFile(logHeaderCachePath(path), []byte(body), 0o600); err != nil {
 						t.Fatal(err)
 					}
@@ -351,7 +351,7 @@ func TestHeaderCache(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					body := fmt.Sprintf(`{"version":15,"log_size":%d,"log_mtime_unix_nano":%d,"task":%s}`, info.Size(), info.ModTime().UnixNano(), tc.body)
+					body := fmt.Sprintf(`{"version":16,"log_size":%d,"log_mtime_unix_nano":%d,"task":%s}`, info.Size(), info.ModTime().UnixNano(), tc.body)
 					if err := os.WriteFile(logHeaderCachePath(path), []byte(body), 0o600); err != nil {
 						t.Fatal(err)
 					}

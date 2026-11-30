@@ -89,6 +89,8 @@ linters:
             - $gostd
             # Each data/vN package declares its storage schema specification.
             - github.com/maruel/apisdkgen/apispec
+            # Storage times and durations.
+            - github.com/maruel/apisdkgen/apitime
     custom:
       commentcheck:
         type: module

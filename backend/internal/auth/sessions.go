@@ -6,11 +6,14 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/auth/data/v2"
+	"github.com/maruel/apisdkgen/apitime"
 )
 
 // SessionInfo describes the device that receives a normal host session.
@@ -42,22 +45,59 @@ func loadSessions(path string) (out []Session, retErr error) {
 		return nil, fmt.Errorf("open sessions: %w", err)
 	}
 	defer func() { retErr = errors.Join(retErr, f.Close()) }()
-	var data v1.SessionsFile
-	if err := json.UnmarshalRead(f, &data); err != nil {
+	raw, err := io.ReadAll(f)
+	if err != nil {
 		return nil, fmt.Errorf("read sessions: %w", err)
 	}
-	if data.Version != v1.Version {
-		return nil, fmt.Errorf("unsupported sessions version %d", data.Version)
+	data, err := decodeSessionsFile(raw)
+	if err != nil {
+		return nil, err
 	}
 	out = make([]Session, len(data.Sessions))
 	for i := range data.Sessions {
 		r := &data.Sessions[i]
-		out[i] = Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Source: r.Source, IP: r.IP, UserAgent: r.UserAgent}
-		for j, b := range r.TokenHash {
-			out[i].TokenHash[j] = byte(b)
-		}
+		out[i] = Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: r.CreatedAt.AsTime(), ExpiresAt: r.ExpiresAt.AsTime(), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
 	}
 	return out, nil
+}
+
+// decodeSessionsFile reads the sessions file and migrates version 1, which
+// stored times as RFC 3339 strings.
+func decodeSessionsFile(raw []byte) (*v2.SessionsFile, error) {
+	var head struct {
+		Version int `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, fmt.Errorf("read sessions: %w", err)
+	}
+	switch head.Version {
+	case v2.Version:
+		var data v2.SessionsFile
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return nil, fmt.Errorf("read sessions: %w", err)
+		}
+		return &data, nil
+	case v1.Version:
+		// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
+		var data v1.SessionsFile
+		if err := json.Unmarshal(raw, &data); err != nil {
+			return nil, fmt.Errorf("read sessions: %w", err)
+		}
+		out := &v2.SessionsFile{Version: v2.Version}
+		if data.Sessions != nil {
+			out.Sessions = make([]v2.Session, len(data.Sessions))
+		}
+		for i := range data.Sessions {
+			r := &data.Sessions[i]
+			out.Sessions[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apitime.FromTime(r.CreatedAt), ExpiresAt: apitime.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent}
+			for j, b := range r.TokenHash {
+				out.Sessions[i].TokenHash[j] = byte(b)
+			}
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("unsupported sessions version %d", head.Version)
+	}
 }
 
 func saveSessions(path string, sessions []Session) error {
@@ -67,15 +107,12 @@ func saveSessions(path string, sessions []Session) error {
 	}
 	name := f.Name()
 	defer func() { _ = os.Remove(name) }()
-	records := make([]v1.Session, len(sessions))
+	records := make([]v2.Session, len(sessions))
 	for i := range sessions {
 		r := &sessions[i]
-		records[i] = v1.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Source: r.Source, IP: r.IP, UserAgent: r.UserAgent}
-		for j, b := range r.TokenHash {
-			records[i].TokenHash[j] = v1.HashByte(b)
-		}
+		records[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apitime.FromTime(r.CreatedAt), ExpiresAt: apitime.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
 	}
-	data, err := json.Marshal(v1.SessionsFile{Version: v1.Version, Sessions: records})
+	data, err := json.Marshal(v2.SessionsFile{Version: v2.Version, Sessions: records})
 	if err == nil {
 		_, err = f.Write(append(data, '\n'))
 	}

@@ -19,7 +19,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 )
 
@@ -252,7 +252,7 @@ func (s *Store) UsageRows(ctx context.Context) iter.Seq2[usagedbv1.UsageRow, err
 
 // Open creates or reopens a semantic recorder over a physical journal.
 func (s *Store) Open(name string, header *agent.MetaMessage) (agent.LogSink, string, error) {
-	meta := v3.MetaMessage(*header)
+	meta := v4.MetaMessage(*header)
 	w, path, err := s.Journal.Open(name, &meta)
 	if err != nil {
 		return nil, "", err
@@ -262,14 +262,14 @@ func (s *Store) Open(name string, header *agent.MetaMessage) (agent.LogSink, str
 
 // Initialize prepares a closed schema header before the task is published.
 func (s *Store) Initialize(name string, header *agent.MetaMessage) (*taskslog.PreparedLog, error) {
-	meta := v3.MetaMessage(*header)
+	meta := v4.MetaMessage(*header)
 	return s.Journal.Initialize(name, &meta)
 }
 
 // Reopen transfers an existing physical writer to the semantic recorder and
 // invalidates its rebuildable projection before the caller appends.
 func (s *Store) Reopen(name string, header *agent.MetaMessage) (agent.LogSink, string, error) {
-	meta := v3.MetaMessage(*header)
+	meta := v4.MetaMessage(*header)
 	w, path, err := s.Journal.Reopen(name, &meta)
 	if err != nil {
 		return nil, "", err
@@ -290,7 +290,7 @@ func (s *Store) LoadSource(path string) (loaded *LoadedTask, retErr error) {
 	if path == "" {
 		return nil, taskslog.ErrNoLog
 	}
-	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, _ *taskslog.Scanner, meta v3.MetaMessage) error {
+	retErr = taskslog.ScanFile(path, false, func(info os.FileInfo, _ *taskslog.Scanner, meta v4.MetaMessage) error {
 		base := taskslog.TrimExt(filepath.Base(path))
 		loaded = loadedTaskFromMeta(path, taskIDFromLogBase(base), &meta, info.ModTime().UTC(), info.Size())
 		return nil
@@ -307,7 +307,7 @@ func (s *Store) LoadSource(path string) (loaded *LoadedTask, retErr error) {
 // JSON envelopes; provider decoding follows once the final history is persisted.
 func (*Store) LoadRelayBoundaries(path string) (records []agent.RelayRecordBoundary, generation string, retErr error) {
 	var relay relayBoundaries
-	retErr = taskslog.ScanFile(path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+	retErr = taskslog.ScanFile(path, true, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 		for scanner.Scan() {
 			relay.observe(agent.ParsedRecord{Provenance: agent.FrameProvenance(scanner.Frame())}, scanner.Bytes())
 		}
@@ -335,7 +335,7 @@ func (s *Store) streamTrimElide(path string) (func(*taskslog.Frame) (bool, error
 	}
 	var trim agent.StreamTrim
 	// The copy pass validates EOF; this pass may stop early.
-	err := taskslog.ScanFile(path, false, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v3.MetaMessage) error {
+	err := taskslog.ScanFile(path, false, func(_ os.FileInfo, scanner *taskslog.Scanner, _ v4.MetaMessage) error {
 		parser, err := s.resolver.ResolveParser(harness.Name(scanner.Harness))
 		if err != nil {
 			return nil //nolint:nilerr // An unconfigured harness settles untrimmed.

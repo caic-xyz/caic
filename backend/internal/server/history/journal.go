@@ -6,7 +6,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +15,8 @@ import (
 	"os"
 	"strconv"
 
-	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -85,13 +87,13 @@ func costFactFor(message agent.TimedMessage, position v1.HistoryPosition) *data.
 	}
 	fact.RecordID = position.RecordID
 	fact.Index = position.Index
-	fact.At = message.ProducerTime
+	fact.At = apitime.FromTime(message.ProducerTime)
 	fact.Source = data.Source(*message.Message.Provenance())
 	return fact
 }
 
 func factMessage(f *data.Fact) (agent.Message, error) {
-	p := taskslogv3.MessageProvenance{Source: taskslogv3.MessageSource(f.Source)}
+	p := taskslogv4.MessageProvenance{Source: taskslogv4.MessageSource(f.Source)}
 	switch f.Kind {
 	case data.KindExit:
 		return &agent.ExitMessage{MessageProvenance: p}, nil
@@ -100,7 +102,7 @@ func factMessage(f *data.Fact) (agent.Message, error) {
 	case data.KindMetadata:
 		return &agent.SessionMetadataMessage{MessageProvenance: p, ReportedModel: f.Model}, nil
 	case data.KindSystem:
-		return &agent.SystemMessage{Source: taskslogv3.MessageSource(f.Source), Subtype: f.Subtype, ReportedModel: f.Model}, nil
+		return &agent.SystemMessage{Source: taskslogv4.MessageSource(f.Source), Subtype: f.Subtype, ReportedModel: f.Model}, nil
 	case data.KindUsage:
 		return &agent.UsageMessage{MessageProvenance: p, Usage: usageFromData(f.Usage), ReportedModel: f.Model, PerCall: f.PerCall, ModelDerived: f.ModelDerived, CumulativeCostUSD: f.CumulativeCostUSD, ReportedCostUSD: f.ReportedCostUSD}, nil
 	case data.KindResult:
@@ -114,14 +116,14 @@ func factMessage(f *data.Fact) (agent.Message, error) {
 // start, without decoding transcript data.
 func (j *costJournal) facts(ctx context.Context, start, end int64, last uint64) iter.Seq2[data.Fact, error] {
 	return func(yield func(data.Fact, error) bool) {
-		decoder := json.NewDecoder(bufio.NewReaderSize(io.NewSectionReader(j.file, start, end-start), 64<<10))
+		decoder := jsontext.NewDecoder(bufio.NewReaderSize(io.NewSectionReader(j.file, start, end-start), 64<<10))
 		for {
 			if err := ctx.Err(); err != nil {
 				yield(data.Fact{}, err)
 				return
 			}
 			var fact data.Fact
-			if err := decoder.Decode(&fact); err != nil {
+			if err := json.UnmarshalDecode(decoder, &fact); err != nil {
 				if !errors.Is(err, io.EOF) {
 					yield(data.Fact{}, err)
 				}
@@ -212,7 +214,7 @@ func usageToData(u agent.Usage) data.Usage {
 	if len(u.CacheWrites) > 0 {
 		out.CacheWrites = make([]data.CacheWrite, len(u.CacheWrites))
 		for i, b := range u.CacheWrites {
-			out.CacheWrites[i] = data.CacheWrite{TTL: b.TTL, Tokens: b.Tokens}
+			out.CacheWrites[i] = data.CacheWrite{TTL: apitime.FromDuration(b.TTL), Tokens: b.Tokens}
 		}
 	}
 	return out
@@ -223,7 +225,7 @@ func usageFromData(u data.Usage) agent.Usage {
 	if len(u.CacheWrites) > 0 {
 		out.CacheWrites = make(tokens.CacheWrites, len(u.CacheWrites))
 		for i, b := range u.CacheWrites {
-			out.CacheWrites[i] = tokens.CacheWrite{TTL: b.TTL, Tokens: b.Tokens}
+			out.CacheWrites[i] = tokens.CacheWrite{TTL: b.TTL.AsDuration(), Tokens: b.Tokens}
 		}
 	}
 	return out

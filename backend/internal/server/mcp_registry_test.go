@@ -5,7 +5,8 @@ package server
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -66,7 +67,7 @@ func TestMCPRegistry(t *testing.T) {
 		}{
 			{"instructions", func() error { _, err := registry.Instructions(t.Context(), &meta); return err }},
 			{"tools", func() error {
-				_, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: json.RawMessage(`{}`), Meta: meta})
+				_, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: meta})
 				return err
 			}},
 			{"resources", func() error {
@@ -155,7 +156,7 @@ func TestMCPRegistry(t *testing.T) {
 			if len(notifications) != 1 || notifications[0].ActiveTaskID != wantID {
 				t.Fatalf("%q alert focus=%+v, want %q", session, notifications, wantID)
 			}
-			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: json.RawMessage(`{}`), Meta: requestMeta})
+			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "tasks_list", Arguments: jsontext.Value(`{}`), Meta: requestMeta})
 			if err != nil || result.IsError {
 				t.Fatalf("tasks_list: result=%+v, err=%v", result, err)
 			}
@@ -201,7 +202,7 @@ func TestMCPRegistry(t *testing.T) {
 		s := newTestRouter(t, nil)
 		registry := s.TaskMCPScoper.ForTask(ksid.NewID())
 		for _, name := range []string{"task_send_message", "task_answer_question"} {
-			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: name, Arguments: json.RawMessage(`{"task_number":1,"message":"input","answer":"input"}`)})
+			result, err := registry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: name, Arguments: jsontext.Value(`{"task_number":1,"message":"input","answer":"input"}`)})
 			if err != nil || !result.IsError || result.Meta[mcp.ToolErrorCodeMetaKey] != string(api.CodeUnauthorized) {
 				t.Fatalf("task capability permitted %s: result=%+v, err=%v", name, result, err)
 			}
@@ -366,7 +367,7 @@ func TestMCPRegistry(t *testing.T) {
 				t.Fatalf("marshal delegated schema: %v", err)
 			}
 			var decoded struct {
-				Properties map[string]json.RawMessage `json:"properties"`
+				Properties map[string]jsontext.Value `json:"properties"`
 			}
 			if err := json.Unmarshal(schema, &decoded); err != nil {
 				t.Fatalf("decode delegated schema: %v", err)
@@ -401,7 +402,7 @@ func TestMCPRegistry(t *testing.T) {
 			t.Parallel()
 			registry := &mcpTools{metrics: metrics.NewStore(metrics.Resource{ServiceName: "caic"})}
 			scopedRegistry := (&mcpRegistry{mcpTools: registry}).ForTask(ksid.NewID())
-			result, err := scopedRegistry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: json.RawMessage(`{"prompt":"child","repos":["repo"]}`)})
+			result, err := scopedRegistry.CallTool(t.Context(), &mcp.ToolsCallParams{Name: "task_create", Arguments: jsontext.Value(`{"prompt":"child","repos":["repo"]}`)})
 			if err != nil {
 				t.Fatalf("CallTool() error: %v", err)
 			}

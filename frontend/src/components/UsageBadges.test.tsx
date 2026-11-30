@@ -11,7 +11,6 @@ import {
   QuotaProviderDeepSeek,
   type UsageResp,
   type ProviderQuota,
-  type ISOTimestamp,
   type QuotaBalance,
 } from "@sdk/types.gen";
 
@@ -20,7 +19,7 @@ import styles from "./UsageBadges.module.css";
 
 const [now] = createSignal(Date.now());
 
-function makeRateLimit(window: string, utilization: number, resetsAt?: ISOTimestamp) {
+function makeRateLimit(window: string, utilization: number, resetsAt?: Date) {
   return { label: window, window, utilization, resetsAt };
 }
 
@@ -145,7 +144,7 @@ describe("UsageBadges", () => {
       ]);
     });
 
-    for (const resetsAt of [undefined, new Date(Date.now() + 60_000).toISOString() as ISOTimestamp]) {
+    for (const resetsAt of [undefined, new Date(Date.now() + 60_000)]) {
       it(`keeps the full bucket ID in the tooltip ${resetsAt ? "with" : "without"} a reset time`, () => {
         const [usage] = createSignal(
           makeUsage([
@@ -283,7 +282,7 @@ describe("UsageBadges", () => {
       return render(() => <UsageBadges usage={usage} now={() => ms} />);
     }
 
-    function withPhase(phase: string, transitionAt: ISOTimestamp | undefined): Partial<ProviderQuota> {
+    function withPhase(phase: string, transitionAt: Date | undefined): Partial<ProviderQuota> {
       return { pricingPhase: phase, pricingTransitionAt: transitionAt };
     }
 
@@ -298,7 +297,7 @@ describe("UsageBadges", () => {
     it("tints the icon during peak pricing", () => {
       const { container } = renderAt(
         Date.parse("2026-09-21T02:00:00Z"),
-        withPhase("peak", "2026-09-21T04:00:00Z" as ISOTimestamp),
+        withPhase("peak", new Date("2026-09-21T04:00:00Z")),
       );
       const el = pricingIcon(container);
       expect(el?.getAttribute("data-pricing-phase")).toBe("peak");
@@ -312,7 +311,7 @@ describe("UsageBadges", () => {
     it("tints the icon when peak pricing is upcoming", () => {
       const { container } = renderAt(
         Date.parse("2026-09-21T00:45:00Z"),
-        withPhase("peak-soon", "2026-09-21T01:00:00Z" as ISOTimestamp),
+        withPhase("peak-soon", new Date("2026-09-21T01:00:00Z")),
       );
       const el = pricingIcon(container);
       expect(el?.getAttribute("data-pricing-phase")).toBe("peak-soon");

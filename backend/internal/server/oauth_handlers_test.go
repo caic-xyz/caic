@@ -9,7 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -546,7 +546,7 @@ func newMCPOAuthLifecycleRouter(t *testing.T, auditLogPath ...string) (*testRout
 		t.Fatalf("register status = %d, want %d: %s", w.Code, http.StatusCreated, w.Body.String())
 	}
 	var registered oauth.RegisterResponse
-	if err := json.NewDecoder(w.Body).Decode(&registered); err != nil {
+	if err := json.UnmarshalRead(w.Body, &registered); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(registered.ClientID, "caic_") {
@@ -583,7 +583,7 @@ func authorizeMCPClientWithScopes(t *testing.T, store *auth.Store, h http.Handle
 		t.Fatalf("token status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 	}
 	var tokenResp oauth.TokenResponse
-	if err := json.NewDecoder(w.Body).Decode(&tokenResp); err != nil {
+	if err := json.UnmarshalRead(w.Body, &tokenResp); err != nil {
 		t.Fatal(err)
 	}
 	return tokenResp
@@ -668,7 +668,7 @@ func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth
 		t.Fatalf("list MCP grants status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 	}
 	var grants v1.OAuthGrantsResp
-	if err := json.NewDecoder(w.Body).Decode(&grants); err != nil {
+	if err := json.UnmarshalRead(w.Body, &grants); err != nil {
 		t.Fatal(err)
 	}
 	return grants
@@ -685,7 +685,7 @@ func revokeOAuthGrant(t *testing.T, store *auth.Store, h http.Handler, user *aut
 	}
 	if wantCode != "" {
 		var response api.ErrorResponse
-		if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+		if err := json.UnmarshalRead(w.Body, &response); err != nil {
 			t.Fatalf("decode revoke MCP grant error: %v", err)
 		}
 		if response.Error.Code != wantCode {
@@ -718,7 +718,7 @@ func refreshMCPToken(t *testing.T, h http.Handler, clientID, refreshToken string
 	}
 	var tokenResp oauth.TokenResponse
 	if w.Code == http.StatusOK {
-		if err := json.NewDecoder(w.Body).Decode(&tokenResp); err != nil {
+		if err := json.UnmarshalRead(w.Body, &tokenResp); err != nil {
 			t.Fatal(err)
 		}
 	}

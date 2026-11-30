@@ -4,7 +4,7 @@ package usage
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,7 +73,7 @@ func (f *DeepSeekFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	var raw deepseekBalancePayload
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &raw); err != nil {
 		return nil, fmt.Errorf("decode DeepSeek balance: %w", err)
 	}
 

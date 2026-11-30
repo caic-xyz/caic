@@ -101,7 +101,7 @@ graph TD
   pkg_internal_agent_backends["internal/agent/backends"]
   pkg_internal_agent_claudecode["internal/agent/claudecode"]
   pkg_internal_agent_codex["internal/agent/codex"]
-  pkg_internal_agent_data_harnesscache_v1["internal/agent/data/harnesscache/v1"]
+  pkg_internal_agent_data_harnesscache_v2["internal/agent/data/harnesscache/v2"]
   pkg_internal_agent_dsh["internal/agent/dsh"]
   pkg_internal_agent_harness["internal/agent/harness"]
   pkg_internal_agent_opencode["internal/agent/opencode"]
@@ -112,19 +112,20 @@ graph TD
   pkg_internal_app_data_v1["internal/app/data/v1"]
   pkg_internal_auth["internal/auth"]
   pkg_internal_auth_data_v1["internal/auth/data/v1"]
+  pkg_internal_auth_data_v2["internal/auth/data/v2"]
   pkg_internal_bot["internal/bot"]
   pkg_internal_ci["internal/ci"]
   pkg_internal_config_data_v1["internal/config/data/v1"]
   pkg_internal_forge["internal/forge"]
   pkg_internal_forge_forgecache["internal/forge/forgecache"]
-  pkg_internal_forge_forgecache_data_v1["internal/forge/forgecache/data/v1"]
+  pkg_internal_forge_forgecache_data_v2["internal/forge/forgecache/data/v2"]
   pkg_internal_forge_forgemgr["internal/forge/forgemgr"]
   pkg_internal_forge_github["internal/forge/github"]
   pkg_internal_forge_gitlab["internal/forge/gitlab"]
   pkg_internal_gittest["internal/gittest"]
   pkg_internal_logtest["internal/logtest"]
   pkg_internal_preferences["internal/preferences"]
-  pkg_internal_preferences_data_v1["internal/preferences/data/v1"]
+  pkg_internal_preferences_data_v2["internal/preferences/data/v2"]
   pkg_internal_repo["internal/repo"]
   pkg_internal_runtime["internal/runtime"]
   pkg_internal_runtime_mdruntime["internal/runtime/mdruntime"]
@@ -133,7 +134,7 @@ graph TD
   pkg_internal_server_api["internal/server/api"]
   pkg_internal_server_api_v1["internal/server/api/v1"]
   pkg_internal_server_apiconv["internal/server/apiconv"]
-  pkg_internal_server_data_audit_v1["internal/server/data/audit/v1"]
+  pkg_internal_server_data_audit_v2["internal/server/data/audit/v2"]
   pkg_internal_server_history["internal/server/history"]
   pkg_internal_server_history_data["internal/server/history/data"]
   pkg_internal_server_mcpschema["internal/server/mcpschema"]
@@ -142,13 +143,13 @@ graph TD
   pkg_internal_tailscale_tailscaletest["internal/tailscale/tailscaletest"]
   pkg_internal_task["internal/task"]
   pkg_internal_task_history["internal/task/history"]
-  pkg_internal_task_history_data_headercache_v15["internal/task/history/data/headercache/v15"]
+  pkg_internal_task_history_data_headercache_v16["internal/task/history/data/headercache/v16"]
   pkg_internal_task_taskmgr["internal/task/taskmgr"]
   pkg_internal_task_taskrun["internal/task/taskrun"]
   pkg_internal_task_taskrun_taskruntest["internal/task/taskrun/taskruntest"]
   pkg_internal_taskslog["internal/taskslog"]
   pkg_internal_taskslog_data_inputqueue_v1["internal/taskslog/data/inputqueue/v1"]
-  pkg_internal_taskslog_data_v3["internal/taskslog/data/v3"]
+  pkg_internal_taskslog_data_v4["internal/taskslog/data/v4"]
   pkg_internal_tokens["internal/tokens"]
   pkg_internal_usage["internal/usage"]
   pkg_internal_usagedb["internal/usagedb"]
@@ -160,12 +161,12 @@ graph TD
   pkg_cmd_caic --> pkg_internal_forge_github
   pkg_cmd_caic --> pkg_internal_server
   pkg_cmd_caic -.-> pkg_internal_gittest
-  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v1
+  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_agent --> pkg_internal_agent_harness
   pkg_internal_agent --> pkg_internal_agent_relay
   pkg_internal_agent --> pkg_internal_runtime
   pkg_internal_agent --> pkg_internal_taskslog
-  pkg_internal_agent --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent --> pkg_internal_taskslog_data_v4
   pkg_internal_agent --> pkg_internal_tokens
   pkg_internal_agent -.-> pkg_internal_agent_agenttest
   pkg_internal_agent -.-> pkg_internal_agent_claudecode
@@ -173,18 +174,18 @@ graph TD
   pkg_internal_agent_acp --> pkg_internal_agent_acp_data_v1
   pkg_internal_agent_acp --> pkg_internal_agent_harness
   pkg_internal_agent_acp --> pkg_internal_runtime
-  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_acp -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_agenttest --> pkg_internal_agent
   pkg_internal_agent_agenttest --> pkg_internal_agent_harness
   pkg_internal_agent_agenttest --> pkg_internal_taskslog
-  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity --> pkg_internal_agent
   pkg_internal_agent_antigravity --> pkg_internal_agent_acp
   pkg_internal_agent_antigravity --> pkg_internal_agent_antigravity_data_v1
   pkg_internal_agent_antigravity --> pkg_internal_agent_harness
   pkg_internal_agent_antigravity --> pkg_internal_runtime
-  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_antigravity -.-> pkg_internal_task_history
   pkg_internal_agent_backends --> pkg_internal_agent
@@ -197,7 +198,7 @@ graph TD
   pkg_internal_agent_backends --> pkg_internal_agent_pi
   pkg_internal_agent_claudecode --> pkg_internal_agent
   pkg_internal_agent_claudecode --> pkg_internal_agent_harness
-  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_claudecode --> pkg_internal_tokens
   pkg_internal_agent_claudecode -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_claudecode -.-> pkg_internal_task_history
@@ -205,7 +206,7 @@ graph TD
   pkg_internal_agent_codex --> pkg_internal_agent
   pkg_internal_agent_codex --> pkg_internal_agent_harness
   pkg_internal_agent_codex --> pkg_internal_runtime
-  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_codex -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_codex -.-> pkg_internal_task_history
   pkg_internal_agent_dsh --> pkg_internal_agent
@@ -224,7 +225,7 @@ graph TD
   pkg_internal_agent_pi --> pkg_internal_agent
   pkg_internal_agent_pi --> pkg_internal_agent_harness
   pkg_internal_agent_pi --> pkg_internal_runtime
-  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_pi --> pkg_internal_tokens
   pkg_internal_agent_pi -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_pi -.-> pkg_internal_task_history
@@ -255,8 +256,9 @@ graph TD
   pkg_internal_app -.-> pkg_internal_gittest
   pkg_internal_app -.-> pkg_internal_runtime_runtimetest
   pkg_internal_app -.-> pkg_internal_server_api_v1
-  pkg_internal_app -.-> pkg_internal_taskslog_data_v3
+  pkg_internal_app -.-> pkg_internal_taskslog_data_v4
   pkg_internal_auth --> pkg_internal_auth_data_v1
+  pkg_internal_auth --> pkg_internal_auth_data_v2
   pkg_internal_bot --> pkg_internal_forge
   pkg_internal_bot --> pkg_internal_task
   pkg_internal_ci --> pkg_internal_agent
@@ -277,7 +279,7 @@ graph TD
   pkg_internal_ci -.-> pkg_internal_task_taskrun_taskruntest
   pkg_internal_ci -.-> pkg_internal_taskslog
   pkg_internal_forge_forgecache --> pkg_internal_forge
-  pkg_internal_forge_forgecache --> pkg_internal_forge_forgecache_data_v1
+  pkg_internal_forge_forgecache --> pkg_internal_forge_forgecache_data_v2
   pkg_internal_forge_forgemgr --> pkg_internal_forge
   pkg_internal_forge_forgemgr --> pkg_internal_forge_github
   pkg_internal_forge_forgemgr --> pkg_internal_forge_gitlab
@@ -286,10 +288,10 @@ graph TD
   pkg_internal_forge_gitlab --> pkg_internal_forge
   pkg_internal_preferences --> pkg_internal_agent
   pkg_internal_preferences --> pkg_internal_agent_harness
-  pkg_internal_preferences --> pkg_internal_preferences_data_v1
+  pkg_internal_preferences --> pkg_internal_preferences_data_v2
   pkg_internal_repo --> pkg_internal_forge
   pkg_internal_repo --> pkg_internal_runtime
-  pkg_internal_repo --> pkg_internal_taskslog_data_v3
+  pkg_internal_repo --> pkg_internal_taskslog_data_v4
   pkg_internal_repo -.-> pkg_internal_gittest
   pkg_internal_repo -.-> pkg_internal_logtest
   pkg_internal_repo -.-> pkg_internal_runtime_runtimetest
@@ -321,7 +323,7 @@ graph TD
   pkg_internal_server --> pkg_internal_server_api
   pkg_internal_server --> pkg_internal_server_api_v1
   pkg_internal_server --> pkg_internal_server_apiconv
-  pkg_internal_server --> pkg_internal_server_data_audit_v1
+  pkg_internal_server --> pkg_internal_server_data_audit_v2
   pkg_internal_server --> pkg_internal_server_history
   pkg_internal_server --> pkg_internal_server_mcpschema
   pkg_internal_server --> pkg_internal_tailscale
@@ -329,7 +331,7 @@ graph TD
   pkg_internal_server --> pkg_internal_task_history
   pkg_internal_server --> pkg_internal_task_taskmgr
   pkg_internal_server --> pkg_internal_task_taskrun
-  pkg_internal_server --> pkg_internal_taskslog_data_v3
+  pkg_internal_server --> pkg_internal_taskslog_data_v4
   pkg_internal_server --> pkg_internal_usage
   pkg_internal_server --> pkg_internal_usagedb
   pkg_internal_server -.-> pkg_internal_agent_agenttest
@@ -354,7 +356,7 @@ graph TD
   pkg_internal_server_apiconv --> pkg_internal_task
   pkg_internal_server_apiconv --> pkg_internal_task_taskmgr
   pkg_internal_server_apiconv --> pkg_internal_task_taskrun
-  pkg_internal_server_apiconv --> pkg_internal_taskslog_data_v3
+  pkg_internal_server_apiconv --> pkg_internal_taskslog_data_v4
   pkg_internal_server_apiconv --> pkg_internal_usage
   pkg_internal_server_apiconv --> pkg_internal_usagedb
   pkg_internal_server_apiconv --> pkg_internal_usagedb_data_v1
@@ -367,7 +369,7 @@ graph TD
   pkg_internal_server_history --> pkg_internal_server_history_data
   pkg_internal_server_history --> pkg_internal_task
   pkg_internal_server_history --> pkg_internal_task_history
-  pkg_internal_server_history --> pkg_internal_taskslog_data_v3
+  pkg_internal_server_history --> pkg_internal_taskslog_data_v4
   pkg_internal_server_history --> pkg_internal_tokens
   pkg_internal_server_history --> pkg_internal_usage
   pkg_internal_server_history -.-> pkg_internal_agent_agenttest
@@ -375,12 +377,11 @@ graph TD
   pkg_internal_server_history -.-> pkg_internal_agent_harness
   pkg_internal_server_history -.-> pkg_internal_task_taskrun
   pkg_internal_server_history -.-> pkg_internal_taskslog
-  pkg_internal_server_mcpschema --> pkg_internal_server_api_v1
   pkg_internal_tailscale --> pkg_internal_tailscale_data
   pkg_internal_tailscale -.-> pkg_internal_tailscale_tailscaletest
   pkg_internal_task --> pkg_internal_agent
   pkg_internal_task --> pkg_internal_agent_harness
-  pkg_internal_task --> pkg_internal_taskslog_data_v3
+  pkg_internal_task --> pkg_internal_taskslog_data_v4
   pkg_internal_task --> pkg_internal_usage
   pkg_internal_task --> pkg_internal_usagedb
   pkg_internal_task -.-> pkg_internal_agent_antigravity
@@ -390,9 +391,9 @@ graph TD
   pkg_internal_task_history --> pkg_internal_repo
   pkg_internal_task_history --> pkg_internal_runtime
   pkg_internal_task_history --> pkg_internal_task
-  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v15
+  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v16
   pkg_internal_task_history --> pkg_internal_taskslog
-  pkg_internal_task_history --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_history --> pkg_internal_taskslog_data_v4
   pkg_internal_task_history --> pkg_internal_tokens
   pkg_internal_task_history --> pkg_internal_usagedb
   pkg_internal_task_history --> pkg_internal_usagedb_data_v1
@@ -408,7 +409,7 @@ graph TD
   pkg_internal_task_taskmgr --> pkg_internal_task_taskrun
   pkg_internal_task_taskmgr --> pkg_internal_taskslog
   pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_v4
   pkg_internal_task_taskmgr --> pkg_internal_usage
   pkg_internal_task_taskmgr -.-> pkg_internal_agent_agenttest
   pkg_internal_task_taskmgr -.-> pkg_internal_agent_backends
@@ -431,7 +432,7 @@ graph TD
   pkg_internal_task_taskrun --> pkg_internal_task
   pkg_internal_task_taskrun --> pkg_internal_task_history
   pkg_internal_task_taskrun --> pkg_internal_taskslog
-  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v4
   pkg_internal_task_taskrun --> pkg_internal_usage
   pkg_internal_task_taskrun --> pkg_internal_usagedb
   pkg_internal_task_taskrun --> pkg_internal_usagedb_data_v1
@@ -452,7 +453,7 @@ graph TD
   pkg_internal_task_taskrun_taskruntest --> pkg_internal_task
   pkg_internal_task_taskrun_taskruntest --> pkg_internal_task_taskrun
   pkg_internal_taskslog --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_taskslog --> pkg_internal_taskslog_data_v3
+  pkg_internal_taskslog --> pkg_internal_taskslog_data_v4
   pkg_internal_usage --> pkg_internal_agent
   pkg_internal_usage --> pkg_internal_tokens
   pkg_internal_usagedb --> pkg_internal_tokens
@@ -472,7 +473,7 @@ graph TD
   pkg_internal_agent_backends["internal/agent/backends"]
   pkg_internal_agent_claudecode["internal/agent/claudecode"]
   pkg_internal_agent_codex["internal/agent/codex"]
-  pkg_internal_agent_data_harnesscache_v1["internal/agent/data/harnesscache/v1"]
+  pkg_internal_agent_data_harnesscache_v2["internal/agent/data/harnesscache/v2"]
   pkg_internal_agent_dsh["internal/agent/dsh"]
   pkg_internal_agent_harness["internal/agent/harness"]
   pkg_internal_agent_opencode["internal/agent/opencode"]
@@ -481,6 +482,7 @@ graph TD
   pkg_internal_agent_relay["internal/agent/relay"]
   pkg_internal_auth["internal/auth"]
   pkg_internal_auth_data_v1["internal/auth/data/v1"]
+  pkg_internal_auth_data_v2["internal/auth/data/v2"]
   pkg_internal_forge["internal/forge"]
   pkg_internal_gittest["internal/gittest"]
   pkg_internal_logtest["internal/logtest"]
@@ -489,22 +491,22 @@ graph TD
   pkg_internal_runtime_runtimetest["internal/runtime/runtimetest"]
   pkg_internal_task["internal/task"]
   pkg_internal_task_history["internal/task/history"]
-  pkg_internal_task_history_data_headercache_v15["internal/task/history/data/headercache/v15"]
+  pkg_internal_task_history_data_headercache_v16["internal/task/history/data/headercache/v16"]
   pkg_internal_task_taskrun["internal/task/taskrun"]
   pkg_internal_taskslog["internal/taskslog"]
   pkg_internal_taskslog_data_inputqueue_v1["internal/taskslog/data/inputqueue/v1"]
-  pkg_internal_taskslog_data_v3["internal/taskslog/data/v3"]
+  pkg_internal_taskslog_data_v4["internal/taskslog/data/v4"]
   pkg_internal_tokens["internal/tokens"]
   pkg_internal_usage["internal/usage"]
   pkg_internal_usagedb["internal/usagedb"]
   pkg_internal_usagedb_data_v1["internal/usagedb/data/v1"]
 
-  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v1
+  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_agent --> pkg_internal_agent_harness
   pkg_internal_agent --> pkg_internal_agent_relay
   pkg_internal_agent --> pkg_internal_runtime
   pkg_internal_agent --> pkg_internal_taskslog
-  pkg_internal_agent --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent --> pkg_internal_taskslog_data_v4
   pkg_internal_agent --> pkg_internal_tokens
   pkg_internal_agent -.-> pkg_internal_agent_agenttest
   pkg_internal_agent -.-> pkg_internal_agent_claudecode
@@ -512,18 +514,18 @@ graph TD
   pkg_internal_agent_acp --> pkg_internal_agent_acp_data_v1
   pkg_internal_agent_acp --> pkg_internal_agent_harness
   pkg_internal_agent_acp --> pkg_internal_runtime
-  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_acp -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_agenttest --> pkg_internal_agent
   pkg_internal_agent_agenttest --> pkg_internal_agent_harness
   pkg_internal_agent_agenttest --> pkg_internal_taskslog
-  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity --> pkg_internal_agent
   pkg_internal_agent_antigravity --> pkg_internal_agent_acp
   pkg_internal_agent_antigravity --> pkg_internal_agent_antigravity_data_v1
   pkg_internal_agent_antigravity --> pkg_internal_agent_harness
   pkg_internal_agent_antigravity --> pkg_internal_runtime
-  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_antigravity -.-> pkg_internal_task_history
   pkg_internal_agent_backends --> pkg_internal_agent
@@ -536,7 +538,7 @@ graph TD
   pkg_internal_agent_backends --> pkg_internal_agent_pi
   pkg_internal_agent_claudecode --> pkg_internal_agent
   pkg_internal_agent_claudecode --> pkg_internal_agent_harness
-  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_claudecode --> pkg_internal_tokens
   pkg_internal_agent_claudecode -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_claudecode -.-> pkg_internal_task_history
@@ -544,7 +546,7 @@ graph TD
   pkg_internal_agent_codex --> pkg_internal_agent
   pkg_internal_agent_codex --> pkg_internal_agent_harness
   pkg_internal_agent_codex --> pkg_internal_runtime
-  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_codex -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_codex -.-> pkg_internal_task_history
   pkg_internal_agent_dsh --> pkg_internal_agent
@@ -563,14 +565,15 @@ graph TD
   pkg_internal_agent_pi --> pkg_internal_agent
   pkg_internal_agent_pi --> pkg_internal_agent_harness
   pkg_internal_agent_pi --> pkg_internal_runtime
-  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_pi --> pkg_internal_tokens
   pkg_internal_agent_pi -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_pi -.-> pkg_internal_task_history
   pkg_internal_auth --> pkg_internal_auth_data_v1
+  pkg_internal_auth --> pkg_internal_auth_data_v2
   pkg_internal_repo --> pkg_internal_forge
   pkg_internal_repo --> pkg_internal_runtime
-  pkg_internal_repo --> pkg_internal_taskslog_data_v3
+  pkg_internal_repo --> pkg_internal_taskslog_data_v4
   pkg_internal_repo -.-> pkg_internal_gittest
   pkg_internal_repo -.-> pkg_internal_logtest
   pkg_internal_repo -.-> pkg_internal_runtime_runtimetest
@@ -579,7 +582,7 @@ graph TD
   pkg_internal_runtime_runtimetest --> pkg_internal_runtime
   pkg_internal_task --> pkg_internal_agent
   pkg_internal_task --> pkg_internal_agent_harness
-  pkg_internal_task --> pkg_internal_taskslog_data_v3
+  pkg_internal_task --> pkg_internal_taskslog_data_v4
   pkg_internal_task --> pkg_internal_usage
   pkg_internal_task --> pkg_internal_usagedb
   pkg_internal_task -.-> pkg_internal_agent_antigravity
@@ -589,9 +592,9 @@ graph TD
   pkg_internal_task_history --> pkg_internal_repo
   pkg_internal_task_history --> pkg_internal_runtime
   pkg_internal_task_history --> pkg_internal_task
-  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v15
+  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v16
   pkg_internal_task_history --> pkg_internal_taskslog
-  pkg_internal_task_history --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_history --> pkg_internal_taskslog_data_v4
   pkg_internal_task_history --> pkg_internal_tokens
   pkg_internal_task_history --> pkg_internal_usagedb
   pkg_internal_task_history --> pkg_internal_usagedb_data_v1
@@ -606,7 +609,7 @@ graph TD
   pkg_internal_task_taskrun --> pkg_internal_task
   pkg_internal_task_taskrun --> pkg_internal_task_history
   pkg_internal_task_taskrun --> pkg_internal_taskslog
-  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v4
   pkg_internal_task_taskrun --> pkg_internal_usage
   pkg_internal_task_taskrun --> pkg_internal_usagedb
   pkg_internal_task_taskrun --> pkg_internal_usagedb_data_v1
@@ -623,7 +626,7 @@ graph TD
   pkg_internal_task_taskrun -.-> pkg_internal_runtime_runtimetest
   pkg_internal_task_taskrun -.-> pkg_internal_tokens
   pkg_internal_taskslog --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_taskslog --> pkg_internal_taskslog_data_v3
+  pkg_internal_taskslog --> pkg_internal_taskslog_data_v4
   pkg_internal_usage --> pkg_internal_agent
   pkg_internal_usage --> pkg_internal_tokens
   pkg_internal_usagedb --> pkg_internal_tokens
@@ -657,7 +660,7 @@ graph TD
     pkg_internal_agent_backends["internal/agent/backends"]
     pkg_internal_agent_claudecode["internal/agent/claudecode"]
     pkg_internal_agent_codex["internal/agent/codex"]
-    pkg_internal_agent_data_harnesscache_v1["internal/agent/data/harnesscache/v1"]
+    pkg_internal_agent_data_harnesscache_v2["internal/agent/data/harnesscache/v2"]
     pkg_internal_agent_dsh["internal/agent/dsh"]
     pkg_internal_agent_harness["internal/agent/harness"]
     pkg_internal_agent_opencode["internal/agent/opencode"]
@@ -669,7 +672,7 @@ graph TD
   subgraph Forge["Forge"]
     pkg_internal_forge["internal/forge"]
     pkg_internal_forge_forgecache["internal/forge/forgecache"]
-    pkg_internal_forge_forgecache_data_v1["internal/forge/forgecache/data/v1"]
+    pkg_internal_forge_forgecache_data_v2["internal/forge/forgecache/data/v2"]
     pkg_internal_forge_forgemgr["internal/forge/forgemgr"]
     pkg_internal_forge_github["internal/forge/github"]
     pkg_internal_forge_gitlab["internal/forge/gitlab"]
@@ -680,7 +683,7 @@ graph TD
     pkg_internal_server_api["internal/server/api"]
     pkg_internal_server_api_v1["internal/server/api/v1"]
     pkg_internal_server_apiconv["internal/server/apiconv"]
-    pkg_internal_server_data_audit_v1["internal/server/data/audit/v1"]
+    pkg_internal_server_data_audit_v2["internal/server/data/audit/v2"]
     pkg_internal_server_history["internal/server/history"]
     pkg_internal_server_history_data["internal/server/history/data"]
     pkg_internal_server_mcpschema["internal/server/mcpschema"]
@@ -692,7 +695,7 @@ graph TD
     pkg_internal_runtime_runtimetest["internal/runtime/runtimetest"]
     pkg_internal_task["internal/task"]
     pkg_internal_task_history["internal/task/history"]
-    pkg_internal_task_history_data_headercache_v15["internal/task/history/data/headercache/v15"]
+    pkg_internal_task_history_data_headercache_v16["internal/task/history/data/headercache/v16"]
     pkg_internal_task_taskmgr["internal/task/taskmgr"]
     pkg_internal_task_taskrun["internal/task/taskrun"]
     pkg_internal_task_taskrun_taskruntest["internal/task/taskrun/taskruntest"]
@@ -707,6 +710,7 @@ graph TD
     pkg_internal_app_data_v1["internal/app/data/v1"]
     pkg_internal_auth["internal/auth"]
     pkg_internal_auth_data_v1["internal/auth/data/v1"]
+    pkg_internal_auth_data_v2["internal/auth/data/v2"]
     pkg_internal_bot["internal/bot"]
     pkg_internal_ci["internal/ci"]
     pkg_internal_config_data_v1["internal/config/data/v1"]
@@ -714,13 +718,14 @@ graph TD
     pkg_internal_logtest["internal/logtest"]
     pkg_internal_preferences["internal/preferences"]
     pkg_internal_preferences_data_v1["internal/preferences/data/v1"]
+    pkg_internal_preferences_data_v2["internal/preferences/data/v2"]
     pkg_internal_smoketest["internal/smoketest"]
     pkg_internal_tailscale["internal/tailscale"]
     pkg_internal_tailscale_data["internal/tailscale/data"]
     pkg_internal_tailscale_tailscaletest["internal/tailscale/tailscaletest"]
     pkg_internal_taskslog["internal/taskslog"]
     pkg_internal_taskslog_data_inputqueue_v1["internal/taskslog/data/inputqueue/v1"]
-    pkg_internal_taskslog_data_v3["internal/taskslog/data/v3"]
+    pkg_internal_taskslog_data_v4["internal/taskslog/data/v4"]
     pkg_internal_tokens["internal/tokens"]
     pkg_internal_usage["internal/usage"]
     pkg_internal_usagedb["internal/usagedb"]
@@ -733,12 +738,12 @@ graph TD
   pkg_cmd_caic --> pkg_internal_forge_github
   pkg_cmd_caic --> pkg_internal_server
   pkg_cmd_caic -.-> pkg_internal_gittest
-  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v1
+  pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_agent --> pkg_internal_agent_harness
   pkg_internal_agent --> pkg_internal_agent_relay
   pkg_internal_agent --> pkg_internal_runtime
   pkg_internal_agent --> pkg_internal_taskslog
-  pkg_internal_agent --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent --> pkg_internal_taskslog_data_v4
   pkg_internal_agent --> pkg_internal_tokens
   pkg_internal_agent -.-> pkg_internal_agent_agenttest
   pkg_internal_agent -.-> pkg_internal_agent_claudecode
@@ -746,18 +751,18 @@ graph TD
   pkg_internal_agent_acp --> pkg_internal_agent_acp_data_v1
   pkg_internal_agent_acp --> pkg_internal_agent_harness
   pkg_internal_agent_acp --> pkg_internal_runtime
-  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_acp --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_acp -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_agenttest --> pkg_internal_agent
   pkg_internal_agent_agenttest --> pkg_internal_agent_harness
   pkg_internal_agent_agenttest --> pkg_internal_taskslog
-  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_agenttest --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity --> pkg_internal_agent
   pkg_internal_agent_antigravity --> pkg_internal_agent_acp
   pkg_internal_agent_antigravity --> pkg_internal_agent_antigravity_data_v1
   pkg_internal_agent_antigravity --> pkg_internal_agent_harness
   pkg_internal_agent_antigravity --> pkg_internal_runtime
-  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_antigravity --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_antigravity -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_antigravity -.-> pkg_internal_task_history
   pkg_internal_agent_backends --> pkg_internal_agent
@@ -770,7 +775,7 @@ graph TD
   pkg_internal_agent_backends --> pkg_internal_agent_pi
   pkg_internal_agent_claudecode --> pkg_internal_agent
   pkg_internal_agent_claudecode --> pkg_internal_agent_harness
-  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_claudecode --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_claudecode --> pkg_internal_tokens
   pkg_internal_agent_claudecode -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_claudecode -.-> pkg_internal_task_history
@@ -778,7 +783,7 @@ graph TD
   pkg_internal_agent_codex --> pkg_internal_agent
   pkg_internal_agent_codex --> pkg_internal_agent_harness
   pkg_internal_agent_codex --> pkg_internal_runtime
-  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_codex --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_codex -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_codex -.-> pkg_internal_task_history
   pkg_internal_agent_dsh --> pkg_internal_agent
@@ -797,7 +802,7 @@ graph TD
   pkg_internal_agent_pi --> pkg_internal_agent
   pkg_internal_agent_pi --> pkg_internal_agent_harness
   pkg_internal_agent_pi --> pkg_internal_runtime
-  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v3
+  pkg_internal_agent_pi --> pkg_internal_taskslog_data_v4
   pkg_internal_agent_pi --> pkg_internal_tokens
   pkg_internal_agent_pi -.-> pkg_internal_agent_agenttest
   pkg_internal_agent_pi -.-> pkg_internal_task_history
@@ -828,8 +833,9 @@ graph TD
   pkg_internal_app -.-> pkg_internal_gittest
   pkg_internal_app -.-> pkg_internal_runtime_runtimetest
   pkg_internal_app -.-> pkg_internal_server_api_v1
-  pkg_internal_app -.-> pkg_internal_taskslog_data_v3
+  pkg_internal_app -.-> pkg_internal_taskslog_data_v4
   pkg_internal_auth --> pkg_internal_auth_data_v1
+  pkg_internal_auth --> pkg_internal_auth_data_v2
   pkg_internal_bot --> pkg_internal_forge
   pkg_internal_bot --> pkg_internal_task
   pkg_internal_ci --> pkg_internal_agent
@@ -861,17 +867,18 @@ graph TD
   pkg_internal_cmd_check_agent_logs --> pkg_internal_usage
   pkg_internal_cmd_gen_contracts --> pkg_internal_agent_acp_data_v1
   pkg_internal_cmd_gen_contracts --> pkg_internal_agent_antigravity_data_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_agent_data_harnesscache_v1
+  pkg_internal_cmd_gen_contracts --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_cmd_gen_contracts --> pkg_internal_app_data_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_auth_data_v1
+  pkg_internal_cmd_gen_contracts --> pkg_internal_auth_data_v2
   pkg_internal_cmd_gen_contracts --> pkg_internal_config_data_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_forge_forgecache_data_v1
+  pkg_internal_cmd_gen_contracts --> pkg_internal_forge_forgecache_data_v2
   pkg_internal_cmd_gen_contracts --> pkg_internal_preferences_data_v1
+  pkg_internal_cmd_gen_contracts --> pkg_internal_preferences_data_v2
   pkg_internal_cmd_gen_contracts --> pkg_internal_server_api_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_server_data_audit_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_task_history_data_headercache_v15
+  pkg_internal_cmd_gen_contracts --> pkg_internal_server_data_audit_v2
+  pkg_internal_cmd_gen_contracts --> pkg_internal_task_history_data_headercache_v16
   pkg_internal_cmd_gen_contracts --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_cmd_gen_contracts --> pkg_internal_taskslog_data_v3
+  pkg_internal_cmd_gen_contracts --> pkg_internal_taskslog_data_v4
   pkg_internal_cmd_gen_contracts --> pkg_internal_usagedb_data_v1
   pkg_internal_cmd_mcp_auth_smoke --> pkg_internal_agent_backends
   pkg_internal_cmd_mcp_auth_smoke --> pkg_internal_auth
@@ -898,9 +905,9 @@ graph TD
   pkg_internal_cmd_record_trace --> pkg_internal_agent_relay
   pkg_internal_cmd_record_trace --> pkg_internal_task_history
   pkg_internal_cmd_record_trace --> pkg_internal_taskslog
-  pkg_internal_cmd_record_trace --> pkg_internal_taskslog_data_v3
+  pkg_internal_cmd_record_trace --> pkg_internal_taskslog_data_v4
   pkg_internal_forge_forgecache --> pkg_internal_forge
-  pkg_internal_forge_forgecache --> pkg_internal_forge_forgecache_data_v1
+  pkg_internal_forge_forgecache --> pkg_internal_forge_forgecache_data_v2
   pkg_internal_forge_forgemgr --> pkg_internal_forge
   pkg_internal_forge_forgemgr --> pkg_internal_forge_github
   pkg_internal_forge_forgemgr --> pkg_internal_forge_gitlab
@@ -909,10 +916,10 @@ graph TD
   pkg_internal_forge_gitlab --> pkg_internal_forge
   pkg_internal_preferences --> pkg_internal_agent
   pkg_internal_preferences --> pkg_internal_agent_harness
-  pkg_internal_preferences --> pkg_internal_preferences_data_v1
+  pkg_internal_preferences --> pkg_internal_preferences_data_v2
   pkg_internal_repo --> pkg_internal_forge
   pkg_internal_repo --> pkg_internal_runtime
-  pkg_internal_repo --> pkg_internal_taskslog_data_v3
+  pkg_internal_repo --> pkg_internal_taskslog_data_v4
   pkg_internal_repo -.-> pkg_internal_gittest
   pkg_internal_repo -.-> pkg_internal_logtest
   pkg_internal_repo -.-> pkg_internal_runtime_runtimetest
@@ -944,7 +951,7 @@ graph TD
   pkg_internal_server --> pkg_internal_server_api
   pkg_internal_server --> pkg_internal_server_api_v1
   pkg_internal_server --> pkg_internal_server_apiconv
-  pkg_internal_server --> pkg_internal_server_data_audit_v1
+  pkg_internal_server --> pkg_internal_server_data_audit_v2
   pkg_internal_server --> pkg_internal_server_history
   pkg_internal_server --> pkg_internal_server_mcpschema
   pkg_internal_server --> pkg_internal_tailscale
@@ -952,7 +959,7 @@ graph TD
   pkg_internal_server --> pkg_internal_task_history
   pkg_internal_server --> pkg_internal_task_taskmgr
   pkg_internal_server --> pkg_internal_task_taskrun
-  pkg_internal_server --> pkg_internal_taskslog_data_v3
+  pkg_internal_server --> pkg_internal_taskslog_data_v4
   pkg_internal_server --> pkg_internal_usage
   pkg_internal_server --> pkg_internal_usagedb
   pkg_internal_server -.-> pkg_internal_agent_agenttest
@@ -977,7 +984,7 @@ graph TD
   pkg_internal_server_apiconv --> pkg_internal_task
   pkg_internal_server_apiconv --> pkg_internal_task_taskmgr
   pkg_internal_server_apiconv --> pkg_internal_task_taskrun
-  pkg_internal_server_apiconv --> pkg_internal_taskslog_data_v3
+  pkg_internal_server_apiconv --> pkg_internal_taskslog_data_v4
   pkg_internal_server_apiconv --> pkg_internal_usage
   pkg_internal_server_apiconv --> pkg_internal_usagedb
   pkg_internal_server_apiconv --> pkg_internal_usagedb_data_v1
@@ -990,7 +997,7 @@ graph TD
   pkg_internal_server_history --> pkg_internal_server_history_data
   pkg_internal_server_history --> pkg_internal_task
   pkg_internal_server_history --> pkg_internal_task_history
-  pkg_internal_server_history --> pkg_internal_taskslog_data_v3
+  pkg_internal_server_history --> pkg_internal_taskslog_data_v4
   pkg_internal_server_history --> pkg_internal_tokens
   pkg_internal_server_history --> pkg_internal_usage
   pkg_internal_server_history -.-> pkg_internal_agent_agenttest
@@ -998,7 +1005,6 @@ graph TD
   pkg_internal_server_history -.-> pkg_internal_agent_harness
   pkg_internal_server_history -.-> pkg_internal_task_taskrun
   pkg_internal_server_history -.-> pkg_internal_taskslog
-  pkg_internal_server_mcpschema --> pkg_internal_server_api_v1
   pkg_internal_smoketest --> pkg_internal_agent
   pkg_internal_smoketest --> pkg_internal_agent_harness
   pkg_internal_smoketest --> pkg_internal_forge
@@ -1006,14 +1012,14 @@ graph TD
   pkg_internal_smoketest --> pkg_internal_runtime
   pkg_internal_smoketest --> pkg_internal_task
   pkg_internal_smoketest --> pkg_internal_task_taskrun
-  pkg_internal_smoketest --> pkg_internal_taskslog_data_v3
+  pkg_internal_smoketest --> pkg_internal_taskslog_data_v4
   pkg_internal_smoketest --> pkg_internal_usage
   pkg_internal_smoketest -.-> pkg_internal_agent_agenttest
   pkg_internal_tailscale --> pkg_internal_tailscale_data
   pkg_internal_tailscale -.-> pkg_internal_tailscale_tailscaletest
   pkg_internal_task --> pkg_internal_agent
   pkg_internal_task --> pkg_internal_agent_harness
-  pkg_internal_task --> pkg_internal_taskslog_data_v3
+  pkg_internal_task --> pkg_internal_taskslog_data_v4
   pkg_internal_task --> pkg_internal_usage
   pkg_internal_task --> pkg_internal_usagedb
   pkg_internal_task -.-> pkg_internal_agent_antigravity
@@ -1023,9 +1029,9 @@ graph TD
   pkg_internal_task_history --> pkg_internal_repo
   pkg_internal_task_history --> pkg_internal_runtime
   pkg_internal_task_history --> pkg_internal_task
-  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v15
+  pkg_internal_task_history --> pkg_internal_task_history_data_headercache_v16
   pkg_internal_task_history --> pkg_internal_taskslog
-  pkg_internal_task_history --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_history --> pkg_internal_taskslog_data_v4
   pkg_internal_task_history --> pkg_internal_tokens
   pkg_internal_task_history --> pkg_internal_usagedb
   pkg_internal_task_history --> pkg_internal_usagedb_data_v1
@@ -1041,7 +1047,7 @@ graph TD
   pkg_internal_task_taskmgr --> pkg_internal_task_taskrun
   pkg_internal_task_taskmgr --> pkg_internal_taskslog
   pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_taskmgr --> pkg_internal_taskslog_data_v4
   pkg_internal_task_taskmgr --> pkg_internal_usage
   pkg_internal_task_taskmgr -.-> pkg_internal_agent_agenttest
   pkg_internal_task_taskmgr -.-> pkg_internal_agent_backends
@@ -1064,7 +1070,7 @@ graph TD
   pkg_internal_task_taskrun --> pkg_internal_task
   pkg_internal_task_taskrun --> pkg_internal_task_history
   pkg_internal_task_taskrun --> pkg_internal_taskslog
-  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v3
+  pkg_internal_task_taskrun --> pkg_internal_taskslog_data_v4
   pkg_internal_task_taskrun --> pkg_internal_usage
   pkg_internal_task_taskrun --> pkg_internal_usagedb
   pkg_internal_task_taskrun --> pkg_internal_usagedb_data_v1
@@ -1085,7 +1091,7 @@ graph TD
   pkg_internal_task_taskrun_taskruntest --> pkg_internal_task
   pkg_internal_task_taskrun_taskruntest --> pkg_internal_task_taskrun
   pkg_internal_taskslog --> pkg_internal_taskslog_data_inputqueue_v1
-  pkg_internal_taskslog --> pkg_internal_taskslog_data_v3
+  pkg_internal_taskslog --> pkg_internal_taskslog_data_v4
   pkg_internal_usage --> pkg_internal_agent
   pkg_internal_usage --> pkg_internal_tokens
   pkg_internal_usagedb --> pkg_internal_tokens
@@ -1098,69 +1104,71 @@ graph TD
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `cmd/caic`                                   | `internal/app`, `internal/auth`, `internal/config/data/v1`, `internal/forge/github`, `internal/server`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `internal/gittest`                                                                                                                                                                                                                                                                                                                         |
 | `frontend`                                   | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/agent`                             | `internal/agent/data/harnesscache/v1`, `internal/agent/harness`, `internal/agent/relay`, `internal/runtime`, `internal/taskslog`, `internal/taskslog/data/v3`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `internal/agent/agenttest`, `internal/agent/claudecode`                                                                                                                                                                                                                                                                                    |
-| `internal/agent/acp`                         | `internal/agent`, `internal/agent/acp/data/v1`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `internal/agent/agenttest`                                                                                                                                                                                                                                                                                                                 |
+| `internal/agent`                             | `internal/agent/data/harnesscache/v2`, `internal/agent/harness`, `internal/agent/relay`, `internal/runtime`, `internal/taskslog`, `internal/taskslog/data/v4`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `internal/agent/agenttest`, `internal/agent/claudecode`                                                                                                                                                                                                                                                                                    |
+| `internal/agent/acp`                         | `internal/agent`, `internal/agent/acp/data/v1`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `internal/agent/agenttest`                                                                                                                                                                                                                                                                                                                 |
 | `internal/agent/acp/data/v1`                 | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/agent/agenttest`                   | `internal/agent`, `internal/agent/harness`, `internal/taskslog`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/agent/antigravity`                 | `internal/agent`, `internal/agent/acp`, `internal/agent/antigravity/data/v1`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
+| `internal/agent/agenttest`                   | `internal/agent`, `internal/agent/harness`, `internal/taskslog`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/agent/antigravity`                 | `internal/agent`, `internal/agent/acp`, `internal/agent/antigravity/data/v1`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
 | `internal/agent/antigravity/data/v1`         | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/agent/backends`                    | `internal/agent`, `internal/agent/antigravity`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/harness`, `internal/agent/opencode`, `internal/agent/pi`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/agent/claudecode`                  | `internal/agent`, `internal/agent/harness`, `internal/taskslog/data/v3`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `internal/agent/agenttest`, `internal/task/history`, `internal/task/taskrun`                                                                                                                                                                                                                                                               |
-| `internal/agent/codex`                       | `internal/agent`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
-| `internal/agent/data/harnesscache/v1`        | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/agent/claudecode`                  | `internal/agent`, `internal/agent/harness`, `internal/taskslog/data/v4`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `internal/agent/agenttest`, `internal/task/history`, `internal/task/taskrun`                                                                                                                                                                                                                                                               |
+| `internal/agent/codex`                       | `internal/agent`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
+| `internal/agent/data/harnesscache/v2`        | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/agent/dsh`                         | `internal/agent`, `internal/agent/acp`, `internal/agent/harness`, `internal/runtime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
 | `internal/agent/harness`                     | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/agent/opencode`                    | `internal/agent`, `internal/agent/acp`, `internal/agent/harness`, `internal/agent/opencode/data`, `internal/runtime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
 | `internal/agent/opencode/data`               | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/agent/pi`                          | `internal/agent`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v3`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
+| `internal/agent/pi`                          | `internal/agent`, `internal/agent/harness`, `internal/runtime`, `internal/taskslog/data/v4`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `internal/agent/agenttest`, `internal/task/history`                                                                                                                                                                                                                                                                                        |
 | `internal/agent/relay`                       | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/app`                               | `internal/agent`, `internal/agent/backends`, `internal/agent/harness`, `internal/app/data/v1`, `internal/auth`, `internal/bot`, `internal/ci`, `internal/forge`, `internal/forge/forgecache`, `internal/forge/forgemgr`, `internal/forge/github`, `internal/preferences`, `internal/repo`, `internal/runtime`, `internal/runtime/mdruntime`, `internal/server`, `internal/tailscale`, `internal/task`, `internal/task/history`, `internal/task/taskmgr`, `internal/taskslog`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                          | `internal/gittest`, `internal/runtime/runtimetest`, `internal/server/api/v1`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                  |
+| `internal/app`                               | `internal/agent`, `internal/agent/backends`, `internal/agent/harness`, `internal/app/data/v1`, `internal/auth`, `internal/bot`, `internal/ci`, `internal/forge`, `internal/forge/forgecache`, `internal/forge/forgemgr`, `internal/forge/github`, `internal/preferences`, `internal/repo`, `internal/runtime`, `internal/runtime/mdruntime`, `internal/server`, `internal/tailscale`, `internal/task`, `internal/task/history`, `internal/task/taskmgr`, `internal/taskslog`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                          | `internal/gittest`, `internal/runtime/runtimetest`, `internal/server/api/v1`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                  |
 | `internal/app/data/v1`                       | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/auth`                              | `internal/auth/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/auth`                              | `internal/auth/data/v1`, `internal/auth/data/v2`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/auth/data/v1`                      | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/auth/data/v2`                      | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/bot`                               | `internal/forge`, `internal/task`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/ci`                                | `internal/agent`, `internal/auth`, `internal/forge`, `internal/forge/forgecache`, `internal/preferences`, `internal/repo`, `internal/task`, `internal/task/taskrun`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `internal/agent/backends`, `internal/agent/harness`, `internal/forge/github`, `internal/runtime`, `internal/runtime/runtimetest`, `internal/task/history`, `internal/task/taskmgr`, `internal/task/taskrun/taskruntest`, `internal/taskslog`                                                                                               |
 | `internal/cmd/check-agent-logs`              | `internal/agent`, `internal/agent/antigravity/data/v1`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/harness`, `internal/task`, `internal/task/history`, `internal/task/taskrun`, `internal/taskslog`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/cmd/gen-contracts`                 | `internal/agent/acp/data/v1`, `internal/agent/antigravity/data/v1`, `internal/agent/data/harnesscache/v1`, `internal/app/data/v1`, `internal/auth/data/v1`, `internal/config/data/v1`, `internal/forge/forgecache/data/v1`, `internal/preferences/data/v1`, `internal/server/api/v1`, `internal/server/data/audit/v1`, `internal/task/history/data/headercache/v15`, `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v3`, `internal/usagedb/data/v1`                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/cmd/gen-contracts`                 | `internal/agent/acp/data/v1`, `internal/agent/antigravity/data/v1`, `internal/agent/data/harnesscache/v2`, `internal/app/data/v1`, `internal/auth/data/v2`, `internal/config/data/v1`, `internal/forge/forgecache/data/v2`, `internal/preferences/data/v1`, `internal/preferences/data/v2`, `internal/server/api/v1`, `internal/server/data/audit/v2`, `internal/task/history/data/headercache/v16`, `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v4`, `internal/usagedb/data/v1`                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/cmd/mcp-auth-smoke`                | `internal/agent/backends`, `internal/auth`, `internal/ci`, `internal/forge/forgemgr`, `internal/preferences`, `internal/repo`, `internal/runtime`, `internal/server`, `internal/smoketest`, `internal/task`, `internal/task/history`, `internal/task/taskmgr`, `internal/taskslog`, `internal/usagedb`                                                                                                                                                                                                                                                                                                                                                                                  | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/cmd/record-trace`                  | `internal/agent`, `internal/agent/antigravity`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/harness`, `internal/agent/opencode`, `internal/agent/pi`, `internal/agent/relay`, `internal/task/history`, `internal/taskslog`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                  | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/cmd/record-trace`                  | `internal/agent`, `internal/agent/antigravity`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/harness`, `internal/agent/opencode`, `internal/agent/pi`, `internal/agent/relay`, `internal/task/history`, `internal/taskslog`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                  | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/cmd/upnp-dump`                     | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/config/data/v1`                    | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/forge`                             | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/forge/forgecache`                  | `internal/forge`, `internal/forge/forgecache/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/forge/forgecache/data/v1`          | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/forge/forgecache`                  | `internal/forge`, `internal/forge/forgecache/data/v2`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/forge/forgecache/data/v2`          | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/forge/forgemgr`                    | `internal/forge`, `internal/forge/github`, `internal/forge/gitlab`, `internal/repo`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/forge/github`                      | `internal/forge`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/forge/gitlab`                      | `internal/forge`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/gittest`                           | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/logtest`                           | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/preferences`                       | `internal/agent`, `internal/agent/harness`, `internal/preferences/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/preferences`                       | `internal/agent`, `internal/agent/harness`, `internal/preferences/data/v2`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/preferences/data/v1`               | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/repo`                              | `internal/forge`, `internal/runtime`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `internal/gittest`, `internal/logtest`, `internal/runtime/runtimetest`                                                                                                                                                                                                                                                                     |
+| `internal/preferences/data/v2`               | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/repo`                              | `internal/forge`, `internal/runtime`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `internal/gittest`, `internal/logtest`, `internal/runtime/runtimetest`                                                                                                                                                                                                                                                                     |
 | `internal/runtime`                           | `internal/agent/harness`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `internal/runtime/runtimetest`                                                                                                                                                                                                                                                                                                             |
 | `internal/runtime/mdruntime`                 | `internal/agent/harness`, `internal/runtime`, `internal/tailscale`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `internal/gittest`, `internal/logtest`, `internal/repo`, `internal/tailscale/tailscaletest`                                                                                                                                                                                                                                                |
 | `internal/runtime/runtimetest`               | `internal/runtime`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/server`                            | `frontend`, `internal/agent`, `internal/agent/harness`, `internal/auth`, `internal/bot`, `internal/ci`, `internal/forge`, `internal/forge/forgecache`, `internal/forge/forgemgr`, `internal/forge/github`, `internal/forge/gitlab`, `internal/preferences`, `internal/repo`, `internal/runtime`, `internal/runtime/mdruntime`, `internal/server/api`, `internal/server/api/v1`, `internal/server/apiconv`, `internal/server/data/audit/v1`, `internal/server/history`, `internal/server/mcpschema`, `internal/tailscale`, `internal/task`, `internal/task/history`, `internal/task/taskmgr`, `internal/task/taskrun`, `internal/taskslog/data/v3`, `internal/usage`, `internal/usagedb` | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/opencode`, `internal/gittest`, `internal/runtime/runtimetest`, `internal/tailscale/tailscaletest`, `internal/task/taskrun/taskruntest`, `internal/taskslog`, `internal/usagedb/data/v1`                        |
+| `internal/server`                            | `frontend`, `internal/agent`, `internal/agent/harness`, `internal/auth`, `internal/bot`, `internal/ci`, `internal/forge`, `internal/forge/forgecache`, `internal/forge/forgemgr`, `internal/forge/github`, `internal/forge/gitlab`, `internal/preferences`, `internal/repo`, `internal/runtime`, `internal/runtime/mdruntime`, `internal/server/api`, `internal/server/api/v1`, `internal/server/apiconv`, `internal/server/data/audit/v2`, `internal/server/history`, `internal/server/mcpschema`, `internal/tailscale`, `internal/task`, `internal/task/history`, `internal/task/taskmgr`, `internal/task/taskrun`, `internal/taskslog/data/v4`, `internal/usage`, `internal/usagedb` | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/opencode`, `internal/gittest`, `internal/runtime/runtimetest`, `internal/tailscale/tailscaletest`, `internal/task/taskrun/taskruntest`, `internal/taskslog`, `internal/usagedb/data/v1`                        |
 | `internal/server/api`                        | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/server/api/v1`                     | `internal/preferences`, `internal/server/api`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/server/apiconv`                    | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/repo`, `internal/runtime`, `internal/server/api/v1`, `internal/task`, `internal/task/taskmgr`, `internal/task/taskrun`, `internal/taskslog/data/v3`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/agenttest`, `internal/agent/codex`, `internal/task/taskrun/taskruntest`                                                                                                                                                                                                                                                    |
-| `internal/server/data/audit/v1`              | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/server/history`                    | `internal/agent`, `internal/server/api/v1`, `internal/server/apiconv`, `internal/server/history/data`, `internal/task`, `internal/task/history`, `internal/taskslog/data/v3`, `internal/tokens`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/harness`, `internal/task/taskrun`, `internal/taskslog`                                                                                                                                                                                                              |
+| `internal/server/apiconv`                    | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/repo`, `internal/runtime`, `internal/server/api/v1`, `internal/task`, `internal/task/taskmgr`, `internal/task/taskrun`, `internal/taskslog/data/v4`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/agenttest`, `internal/agent/codex`, `internal/task/taskrun/taskruntest`                                                                                                                                                                                                                                                    |
+| `internal/server/data/audit/v2`              | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/server/history`                    | `internal/agent`, `internal/server/api/v1`, `internal/server/apiconv`, `internal/server/history/data`, `internal/task`, `internal/task/history`, `internal/taskslog/data/v4`, `internal/tokens`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/harness`, `internal/task/taskrun`, `internal/taskslog`                                                                                                                                                                                                              |
 | `internal/server/history/data`               | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/server/mcpschema`                  | `internal/server/api/v1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/smoketest`                         | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/gittest`, `internal/runtime`, `internal/task`, `internal/task/taskrun`, `internal/taskslog/data/v3`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/agenttest`                                                                                                                                                                                                                                                                                                                 |
+| `internal/server/mcpschema`                  | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/smoketest`                         | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/gittest`, `internal/runtime`, `internal/task`, `internal/task/taskrun`, `internal/taskslog/data/v4`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/agenttest`                                                                                                                                                                                                                                                                                                                 |
 | `internal/tailscale`                         | `internal/tailscale/data`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `internal/tailscale/tailscaletest`                                                                                                                                                                                                                                                                                                         |
 | `internal/tailscale/data`                    | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/tailscale/tailscaletest`           | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/task`                              | `internal/agent`, `internal/agent/harness`, `internal/taskslog/data/v3`, `internal/usage`, `internal/usagedb`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/antigravity`, `internal/tokens`                                                                                                                                                                                                                                                                                            |
-| `internal/task/history`                      | `internal/agent`, `internal/agent/harness`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history/data/headercache/v15`, `internal/taskslog`, `internal/taskslog/data/v3`, `internal/tokens`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                     | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`                                                                                                                                                                                                                                                         |
-| `internal/task/history/data/headercache/v15` | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/task/taskmgr`                      | `internal/agent`, `internal/agent/harness`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history`, `internal/task/taskrun`, `internal/taskslog`, `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v3`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                          | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/opencode`, `internal/agent/pi`, `internal/auth`, `internal/forge`, `internal/gittest`, `internal/runtime/mdruntime`, `internal/runtime/runtimetest`, `internal/task/taskrun/taskruntest` |
-| `internal/task/taskrun`                      | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history`, `internal/taskslog`, `internal/taskslog/data/v3`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                         | `internal/agent/agenttest`, `internal/agent/antigravity`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/opencode`, `internal/agent/pi`, `internal/auth`, `internal/gittest`, `internal/logtest`, `internal/runtime/runtimetest`, `internal/tokens`                                       |
+| `internal/task`                              | `internal/agent`, `internal/agent/harness`, `internal/taskslog/data/v4`, `internal/usage`, `internal/usagedb`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `internal/agent/antigravity`, `internal/tokens`                                                                                                                                                                                                                                                                                            |
+| `internal/task/history`                      | `internal/agent`, `internal/agent/harness`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history/data/headercache/v16`, `internal/taskslog`, `internal/taskslog/data/v4`, `internal/tokens`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                     | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`                                                                                                                                                                                                                                                         |
+| `internal/task/history/data/headercache/v16` | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/task/taskmgr`                      | `internal/agent`, `internal/agent/harness`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history`, `internal/task/taskrun`, `internal/taskslog`, `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v4`, `internal/usage`                                                                                                                                                                                                                                                                                                                                                                                                                          | `internal/agent/agenttest`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/opencode`, `internal/agent/pi`, `internal/auth`, `internal/forge`, `internal/gittest`, `internal/runtime/mdruntime`, `internal/runtime/runtimetest`, `internal/task/taskrun/taskruntest` |
+| `internal/task/taskrun`                      | `internal/agent`, `internal/agent/harness`, `internal/forge`, `internal/repo`, `internal/runtime`, `internal/task`, `internal/task/history`, `internal/taskslog`, `internal/taskslog/data/v4`, `internal/usage`, `internal/usagedb`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                         | `internal/agent/agenttest`, `internal/agent/antigravity`, `internal/agent/backends`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/opencode`, `internal/agent/pi`, `internal/auth`, `internal/gittest`, `internal/logtest`, `internal/runtime/runtimetest`, `internal/tokens`                                       |
 | `internal/task/taskrun/taskruntest`          | `internal/agent`, `internal/agent/agenttest`, `internal/task`, `internal/task/taskrun`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/taskslog`                          | `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v3`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/taskslog`                          | `internal/taskslog/data/inputqueue/v1`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/taskslog/data/inputqueue/v1`       | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
-| `internal/taskslog/data/v3`                  | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
+| `internal/taskslog/data/v4`                  | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/tokens`                            | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/usage`                             | `internal/agent`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | None                                                                                                                                                                                                                                                                                                                                       |
 | `internal/usagedb`                           | `internal/tokens`, `internal/usagedb/data/v1`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | None                                                                                                                                                                                                                                                                                                                                       |

@@ -5,7 +5,6 @@ import type {
   HistorySection,
   HistoryTurn,
   HistoryRoute,
-  ISOTimestamp,
   EventBackgroundCommand,
   EventKind,
   EventMessage,
@@ -17,6 +16,7 @@ import { isChildEvent } from "../src/grouping";
 import { NativeActivityTracker } from "../src/nativeSubagents";
 import { ContextSkillsTracker } from "./contextSkills";
 import { compareHistoryPosition } from "../src/historyPosition";
+import { wireJSON, wireResponse } from "./wire";
 
 // Root output that proves the harness accepted the pending prompt.
 const acceptedOutputKinds: ReadonlySet<EventKind> = new Set<EventKind>([
@@ -38,7 +38,7 @@ const acceptedOutputKinds: ReadonlySet<EventKind> = new Set<EventKind>([
 ]);
 
 export function historyArray(events: readonly HistoryEvent[]): string {
-  const lines = events.map((event) => JSON.stringify(event));
+  const lines = events.map((event) => wireJSON(event));
   return "[\n" + lines.join("\n,") + (lines.length ? "\n" : "") + "]\n";
 }
 
@@ -106,7 +106,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
     promptAccepted = false;
     promptWait = -1;
   };
-  const iso = (ts: number) => new Date(ts).toISOString() as ISOTimestamp;
+  const iso = (ts: number) => new Date(ts);
   for (const event of events) {
     const m = event.message;
     if (isChildEvent(m)) continue;
@@ -135,7 +135,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       );
       const section = sections[sectionIndex];
       const sectionStart = sectionIndex > 0 ? (section?.boundary?.message.ts ?? 0) : (events[0]?.message.ts ?? 0);
-      const previousEnd = turns.length ? Date.parse(turns.at(-1)!.at) : 0;
+      const previousEnd = turns.length ? turns.at(-1)!.at.getTime() : 0;
       turns.push({
         recordID: event.recordID,
         index: event.index,
@@ -157,7 +157,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       turns.at(-1)!.changeStat = m.commitSnapshot.changeStat;
     if (m.userInput && waiting >= 0) {
       const turn = turns[waiting]!;
-      const wait = m.ts - Date.parse(turn.at);
+      const wait = m.ts - turn.at.getTime();
       if (wait > 0) {
         turn.waitMs = wait;
         turn.waitInput = { recordID: event.recordID, index: event.index };
@@ -275,7 +275,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       todo: events.findLast((event) => event.message.todo && !isChildEvent(event.message))?.message.todo,
       initialInit: initial,
       initialInput: input ? { recordID: input.recordID, index: input.index } : undefined,
-      setupEndedAt: Number.isFinite(end) ? (new Date(end).toISOString() as ISOTimestamp) : undefined,
+      setupEndedAt: Number.isFinite(end) ? new Date(end) : undefined,
       setup: logs.length
         ? {
             first: { recordID: logs[0]!.recordID, index: logs[0]!.index },
@@ -294,10 +294,9 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
         groupID: activity.groupID,
         label: activity.label,
         background: activity.background,
-        startedAt:
-          activity.startedAt !== null ? (new Date(activity.startedAt).toISOString() as ISOTimestamp) : undefined,
-        endedAt: activity.endedAt !== null ? (new Date(activity.endedAt).toISOString() as ISOTimestamp) : undefined,
-        anchorAt: new Date(activity.anchorTs).toISOString() as ISOTimestamp,
+        startedAt: activity.startedAt !== null ? new Date(activity.startedAt) : undefined,
+        endedAt: activity.endedAt !== null ? new Date(activity.endedAt) : undefined,
+        anchorAt: new Date(activity.anchorTs),
       })),
       backgroundCommands: foldBackgroundCommands(messages).map((command) => ({
         id: command.id,
@@ -307,16 +306,16 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
         label: command.label,
         exitCode: command.exitCode ?? undefined,
         outputRef: command.outputRef,
-        startedAt: command.startedAt !== null ? (new Date(command.startedAt).toISOString() as ISOTimestamp) : undefined,
-        endedAt: command.endedAt !== null ? (new Date(command.endedAt).toISOString() as ISOTimestamp) : undefined,
+        startedAt: command.startedAt !== null ? new Date(command.startedAt) : undefined,
+        endedAt: command.endedAt !== null ? new Date(command.endedAt) : undefined,
       })),
     },
   };
 }
 
 export function fixtureHistoryResponse(url: string, events: readonly HistoryEvent[], initialPrompt: string): Response {
-  if (url.endsWith("/manifest")) return Response.json(historyManifest(events, initialPrompt));
-  if (url.includes("/costs?")) return Response.json([]);
+  if (url.endsWith("/manifest")) return wireResponse(historyManifest(events, initialPrompt));
+  if (url.includes("/costs?")) return wireResponse([]);
   const slice = url.match(/\/slice\/(\d+)\/(\d+)\/(\d+)\/(\d+|end)$/);
   if (slice)
     return historyResponse(

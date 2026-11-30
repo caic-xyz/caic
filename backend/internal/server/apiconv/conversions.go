@@ -7,7 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	logv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/maruel/apisdkgen/apitime"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -218,7 +219,7 @@ func ProviderQuota(q *usage.ProviderQuota, now time.Time) (v1.ProviderQuota, err
 			Label:       label,
 			Window:      q.RateLimits[i].Window,
 			Utilization: q.RateLimits[i].Utilization,
-			ResetsAt:    q.RateLimits[i].ResetsAt,
+			ResetsAt:    apitime.FromTime(q.RateLimits[i].ResetsAt),
 		}
 	}
 	for i := range q.UnassessedWindows {
@@ -229,7 +230,7 @@ func ProviderQuota(q *usage.ProviderQuota, now time.Time) (v1.ProviderQuota, err
 	}
 	if phase, transition := usage.PricingPhaseFor(q.Provider, now); phase != "" {
 		out.PricingPhase = string(phase)
-		out.PricingTransitionAt = transition
+		out.PricingTransitionAt = apitime.FromTime(transition)
 	}
 	return out, nil
 }
@@ -265,9 +266,9 @@ func ForgeCheck(c *forge.Check) (v1.ForgeCheck, error) {
 		JobID:       c.JobID,
 		Status:      status,
 		Conclusion:  conclusion,
-		QueuedAt:    c.QueuedAt,
-		StartedAt:   c.StartedAt,
-		CompletedAt: c.CompletedAt,
+		QueuedAt:    apitime.FromTime(c.QueuedAt),
+		StartedAt:   apitime.FromTime(c.StartedAt),
+		CompletedAt: apitime.FromTime(c.CompletedAt),
 	}, nil
 }
 
@@ -280,7 +281,7 @@ func BinarySize(binary bool, size int64) int64 {
 }
 
 // DiffStat converts an agent diff stat to an API DTO.
-func DiffStat(ds logv3.DiffStat) v1.DiffStat {
+func DiffStat(ds logv4.DiffStat) v1.DiffStat {
 	if len(ds) == 0 {
 		return nil
 	}
@@ -300,7 +301,7 @@ func DiffStat(ds logv3.DiffStat) v1.DiffStat {
 // RepoStates aligns compact per-repo git states with the task's repositories,
 // filling repository names by index. States without a matching repository are
 // dropped.
-func RepoStates(states []logv3.RepoState, repos []v1.TaskRepo) []v1.GitRepositoryState {
+func RepoStates(states []logv4.RepoState, repos []v1.TaskRepo) []v1.GitRepositoryState {
 	if len(states) == 0 {
 		return nil
 	}
@@ -446,8 +447,8 @@ func ProcessInfos(procs []runtime.ProcessInfo) []v1.ProcessInfo {
 			CPU:       p.CPU,
 			Mem:       p.Mem,
 			RSSBytes:  p.RSSBytes,
-			CPUTime:   p.CPUTime,
-			StartedAt: p.StartedAt,
+			CPUTime:   apitime.FromDuration(p.CPUTime),
+			StartedAt: apitime.FromTime(p.StartedAt),
 			Command:   p.Command,
 		}
 	}
@@ -458,7 +459,10 @@ func ProcessInfos(procs []runtime.ProcessInfo) []v1.ProcessInfo {
 func TaskDirEntries(entries []runtime.DirEntry) []v1.TaskDirEntry {
 	out := make([]v1.TaskDirEntry, len(entries))
 	for i, e := range entries {
-		out[i] = v1.TaskDirEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size, Modified: e.Modified}
+		out[i] = v1.TaskDirEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size}
+		if e.Modified != nil {
+			out[i].Modified = apitime.FromTime(*e.Modified)
+		}
 	}
 	return out
 }
@@ -489,7 +493,7 @@ func StatsSnapshot(update taskrun.StatsUpdate) v1.HistoryStats {
 		out.Samples[i] = Stats(&update.Samples[i])
 	}
 	for _, period := range update.CPUThrottlePeriods {
-		out.CPUThrottlePeriods = append(out.CPUThrottlePeriods, v1.CPUThrottlePeriod(period))
+		out.CPUThrottlePeriods = append(out.CPUThrottlePeriods, v1.CPUThrottlePeriod{StartedAt: apitime.FromTime(period.StartedAt), EndedAt: apitime.FromTime(period.EndedAt)})
 	}
 	return out
 }

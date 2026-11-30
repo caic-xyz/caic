@@ -6,7 +6,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -63,7 +64,7 @@ func TestWriteError(t *testing.T) {
 				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
 			}
 			var response api.ErrorResponse
-			if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+			if err := json.UnmarshalRead(w.Body, &response); err != nil {
 				t.Fatalf("decode error response: %v", err)
 			}
 			if response.Error.Code != tt.wantCode {
@@ -430,7 +431,7 @@ func TestComputeTaskPatch(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !reflect.DeepEqual(patch, map[string]json.RawMessage{"id": json.RawMessage(`"abc"`), "currentPlan": json.RawMessage(tc.want)}) {
+				if !reflect.DeepEqual(patch, map[string]jsontext.Value{"id": jsontext.Value(`"abc"`), "currentPlan": jsontext.Value(tc.want)}) {
 					t.Fatalf("patch = %s", patch)
 				}
 			})
@@ -574,7 +575,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 							t.Fatalf("oversized body accepted: %d", w.Code)
 						}
 						var response api.ErrorResponse
-						if err := json.NewDecoder(w.Body).Decode(&response); err != nil {
+						if err := json.UnmarshalRead(w.Body, &response); err != nil {
 							t.Fatal(err)
 						}
 						if response.Error.Code != api.CodeBadRequest {
@@ -823,5 +824,16 @@ func TestHandleWithTask(t *testing.T) {
 	}
 	if entry.PendingInput() != nil {
 		t.Fatal("queue cancellation did not commit")
+	}
+}
+
+func TestTaskStatePatch(t *testing.T) {
+	t.Parallel()
+	patch, err := taskStatePatch("t1", v1.TaskStateRunning, time.Date(2026, 1, 1, 0, 0, 0, 123456789, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(patch["stateUpdatedAt"]); got != "1767225600.123" {
+		t.Fatalf("stateUpdatedAt = %s, want Unix seconds", got)
 	}
 }

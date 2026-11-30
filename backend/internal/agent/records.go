@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/maruel/ksid"
 )
 
@@ -439,7 +439,7 @@ func marshalInputRecords(data []byte) ([]byte, error) {
 		if len(line) == 1 {
 			continue
 		}
-		encoded, err := (&v3.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: line[:len(line)-1]}).MarshalJSON()
+		encoded, err := (&v4.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: line[:len(line)-1]}).MarshalJSON()
 		if err != nil {
 			return nil, err
 		}

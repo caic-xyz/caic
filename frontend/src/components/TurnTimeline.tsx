@@ -224,7 +224,7 @@ export default function TurnTimeline(props: {
 }) {
   const links = useTranscriptLinks();
   const navigate = useNavigate();
-  const start = () => Date.parse(props.timeline.startedAt);
+  const start = () => props.timeline.startedAt.getTime();
   const running = () => !props.timeline.endedAt;
   const duration = () => Math.max(0, props.timeline.durationMs, running() ? (props.runningMs ?? 0) : 0);
   // Refreshes merge into the lanes by span key, so a growing turn keeps each
