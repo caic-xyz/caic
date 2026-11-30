@@ -129,7 +129,7 @@ test-e2e: frontend-deps generate-sdks playwright-browser
 	done; \
 	if [ $$status -ne 0 ]; then \
 	  echo ""; echo "=== Failed trace summary ==="; \
-	  uv run --locked python scripts/summarize_playwright_trace.py test-results; \
+	  uv run --locked python scripts/summarize_playwright_trace.py test-results --server-log test-results/e2e-server.log; \
 	  echo ""; echo "=== Fake server log (test-results/e2e-server.log), last 100 lines: ==="; \
 	  tail -n 100 test-results/e2e-server.log 2>/dev/null; \
 	  auth_port=$${CAIC_E2E_AUTH_PORT:-$$(( $${CAIC_E2E_PORT:-8090} + 1 ))}; \

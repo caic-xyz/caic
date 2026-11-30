@@ -135,7 +135,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 				// state transition journal is what guarantees the transition is
 				// delivered.
 				goruntime.Gosched()
-				r.operationMu.Lock()
+				r.lockPurgeOperation(purgeCtx, "stop")
 				_, err := r.agentRuntime.StopTask(purgeCtx, t)
 				r.operationMu.Unlock()
 				if err != nil {
@@ -151,6 +151,9 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 			if !r.waitForPurgeDelay(purgeCtx, delay) {
 				return
 			}
+			// The cancelled-purge regression test gates on this exact message
+			// to pause the worker between expiry and the lifecycle lock.
+			r.manager.log.DebugContext(purgeCtx, "purge recovery window elapsed", "task", t.ID)
 		}
 		r.finishPurge(purgeCtx, t, purgeStoppedImmediately)
 	})
@@ -1027,13 +1030,19 @@ func (r *Lifecycle) stopFailedSessionInstance(ctx context.Context, t *taskrun.Ta
 	}
 }
 
+func (r *Lifecycle) lockPurgeOperation(ctx context.Context, phase string) {
+	start := time.Now()
+	r.operationMu.Lock()
+	r.manager.log.DebugContext(ctx, "purge lifecycle lock acquired", "task", r.entry.Task().ID, "phase", phase, "wait", time.Since(start))
+}
+
 // finishPurge transitions a settled task to purging and removes its runtime while
 // operationMu is held. A Stop that still owns the incarnation publishes its
 // terminal result and trailer first; otherwise the purge would finish first and
 // the superseded stop would describe the task afterwards. Nothing else can start
 // once the task is purging, so this hold adds no contention.
 func (r *Lifecycle) finishPurge(ctx context.Context, t *taskrun.Task, stoppedImmediately bool) {
-	r.operationMu.Lock()
+	r.lockPurgeOperation(ctx, "cleanup")
 	defer r.operationMu.Unlock()
 	if !stoppedImmediately {
 		// Revival can cancel the purge while the worker waits for operationMu.

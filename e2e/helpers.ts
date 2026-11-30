@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
-import { type FetchFn } from "../sdk/caic/ts/v1/api.gen";
+import { APIError, type FetchFn } from "../sdk/caic/ts/v1/api.gen";
 import { createPromptClient } from "../frontend/src/api";
 import type { HistoryBootstrap, PreferencesResp, Task } from "../sdk/caic/ts/v1/types.gen";
 
@@ -143,30 +143,35 @@ type UniquePrompt = (prefix: string) => string;
 type TaskPreferences = Pick<PreferencesResp, "repositories" | "harness" | "models" | "efforts">;
 
 async function purgeTasks(api: APIClient, taskIDs: Iterable<string>) {
-  await Promise.all(
+  const startingStates: Task["state"][] = ["branching", "pending", "provisioning", "starting"];
+  const failures = await Promise.all(
     Array.from(taskIDs, async (id) => {
-      let task: Task;
+      let task: Task | null = null;
       try {
         task = await api.getTask(id);
-      } catch {
-        return;
+        const readState = async () => {
+          task = await api.getTask(id);
+          return task.state;
+        };
+        // Wait for startup before asking the server to purge the task.
+        await expect.poll(async () => startingStates.includes(await readState()), { timeout: 30_000 }).toBe(false);
+        if (task.state === "failed" || task.state === "purged") return null;
+        if (task.state !== "purging") await api.purgeTask(id);
+        await expect.poll(readState, { timeout: 15_000, intervals: [100, 250, 500] }).toBe("purged");
+        return null;
+      } catch (error) {
+        if (error instanceof APIError && error.status === 404) return null;
+        const detail = error instanceof APIError ? `HTTP ${error.status} ${error.message}` : String(error);
+        // The trace summary uses this error header to locate server log entries.
+        return new Error(`Task cleanup failed for ${id} (last state ${task?.state ?? "unknown"})\n${detail}`, {
+          cause: error,
+        });
       }
-      // Purge rejects transient startup and sync states; let them settle.
-      // Failed and purged tasks need no further cleanup.
-      await expect
-        .poll(
-          async () => {
-            task = await api.getTask(id);
-            return ["branching", "pending", "provisioning", "starting"].includes(task.state);
-          },
-          { timeout: 30_000 },
-        )
-        .toBe(false);
-      if (task.state === "failed" || task.state === "purged") return;
-      if (task.state !== "purging") await api.purgeTask(id);
-      await waitForTaskState(api, id, "purged");
     }),
   );
+  const errors = failures.filter((failure) => failure !== null);
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, errors.map((error) => error.message).join("\n"));
 }
 
 export const test = base.extend<{

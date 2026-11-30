@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -504,6 +505,28 @@ func (b *gatedReviveRepository) CompactRepositoryStatus(ctx context.Context, id 
 		}
 	})
 	return b.FakeBackend.CompactRepositoryStatus(ctx, id, repoIdx)
+}
+
+// purgeWindowGate pauses the real delayed purge after its recovery window.
+type purgeWindowGate struct {
+	slog.Handler
+
+	elapsed chan struct{}
+	release chan struct{}
+}
+
+func (h *purgeWindowGate) Handle(ctx context.Context, r slog.Record) error { //nolint:gocritic // slog.Handler receives its record by value.
+	if r.Message == "purge recovery window elapsed" {
+		close(h.elapsed)
+		<-h.release
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h *purgeWindowGate) WithAttrs(attrs []slog.Attr) slog.Handler {
+	child := *h
+	child.Handler = h.Handler.WithAttrs(attrs)
+	return &child
 }
 
 // reconnectInputBackend drives a real relay session for reconnect tests. It
@@ -4447,7 +4470,27 @@ func TestManager(t *testing.T) {
 		t.Run("cancelled_purge_keeps_stopped_runtime", func(t *testing.T) {
 			t.Parallel()
 			fake := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+			gate := &purgeWindowGate{
+				Handler: testlog.New(t).Handler(),
+				elapsed: make(chan struct{}),
+				release: make(chan struct{}, 1),
+			}
+			backend := &localProcessBackend{
+				FakeBackend: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
+				command:     []string{"python3", "-c", "import sys; sys.stdin.buffer.read(1)"},
+			}
+			m := newTestManager(t, Config{
+				ServerCtx: t.Context(),
+				Log:       slog.New(gate),
+				Runtimes:  newTestRuntime(t, fake, nil),
+				Backends:  agent.Backends{harness.Claude: backend},
+			})
+			t.Cleanup(func() {
+				close(gate.release)
+				if err := m.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 			id, err := fake.Launch(t.Context(), nil, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -4457,15 +4500,38 @@ func TestManager(t *testing.T) {
 			}
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, harness.Claude, "")
 			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			taskruntest.SetState(tk, task.StateStopped)
+			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "accepted"}}), nil)
+			taskruntest.SetState(tk, task.StateCrashed)
 			entry := m.NewEntry(tk, nil)
 			m.Insert(tk.ID, entry)
 			recordTestTaskLog(t, m, entry)
 
-			// A cancelled purge can acquire the operation lock after a later stop.
-			ctx, cancel := context.WithCancel(t.Context())
-			cancel()
-			entry.Lifecycle.finishPurge(ctx, tk, false)
+			if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
+				t.Fatalf("Purge: %v", err)
+			}
+			select {
+			case <-gate.elapsed:
+			case <-time.After(time.Second):
+				t.Fatal("purge did not finish its recovery window")
+			}
+			if err := entry.Lifecycle.Revive(t.Context()); err != nil {
+				t.Fatalf("Revive: %v", err)
+			}
+			// Revive transfers the held lock to its startup worker. Join that
+			// worker and get the new incarnation's completion signal.
+			entry.Lifecycle.operationMu.Lock()
+			done := entry.Done()
+			entry.Lifecycle.operationMu.Unlock()
+			if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+				t.Fatalf("Stop after revive: %v", err)
+			}
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("the revived task did not stop")
+			}
+			gate.release <- struct{}{}
+			entry.Lifecycle.wg.Wait()
 			if got := fake.Status(id); got != runtimetest.StatusStopped {
 				t.Fatalf("runtime status = %s, want stopped", got)
 			}

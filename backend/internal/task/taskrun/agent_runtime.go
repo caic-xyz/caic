@@ -854,12 +854,16 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	h := &SessionHandle{Session: session, Run: run}
 	t.GoLive()
 	t.AttachSession(h)
+	verification := time.Now()
 	h, err = r.EnsureSession(run.parent, r.Log, t, h)
+	r.Log.DebugContext(ctx, "revive session verification finished", "dur", time.Since(verification), "err", err)
 	if err != nil {
 		return nil, r.finishReviveFailure(ctx, t, err, nil)
 	}
 	if r.Checkout != nil {
-		snapshot, _ := r.Checkout.DiffStat(ctx, r.Log, r.Runtimes, t.GitTarget())
+		refresh := time.Now()
+		snapshot, readErr := r.Checkout.DiffStat(ctx, r.Log, r.Runtimes, t.GitTarget())
+		r.Log.DebugContext(ctx, "revive repository status read finished", "dur", time.Since(refresh), "err", readErr)
 		if _, err := r.RecordRepositorySummary(ctx, t, &snapshot); err != nil {
 			return nil, err
 		}

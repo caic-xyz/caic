@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Summarize Playwright trace archives into a short, ordered failure report."""
+"""Summarize Playwright failures and correlate cleanup errors with server logs."""
 
 import argparse
 import json
 import re
 import sys
 import zipfile
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+CLEANUP_TASK = re.compile(r"^(?:(?:Aggregate)?Error: )?Task cleanup failed for ([A-Z0-9]+) \(last state ", re.MULTILINE)
+LOG_TASK = re.compile(r"\btask=([A-Z0-9]+)\b")
 ERROR_LINES = 6
+TASK_LOG_LIMIT = 20
+TASK_LIMIT = 8
 TRACE_SUFFIXES = (".trace", ".network")
 
 
@@ -79,13 +84,18 @@ def events(source: bytes) -> Iterator[dict[str, Any]]:
             yield event
 
 
-def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Page]]:
-    """Return the test error and the pages of one archive, keyed by page id."""
+def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Page], set[str]]:
+    """Return the first error, pages keyed by id, and tasks that failed cleanup."""
     error = ""
     pages: dict[str, Page] = {}
+    failed_tasks: set[str] = set()
     for name, source in files:
         if Path(name).name == "test.trace":
-            error = test_error(source)
+            for event in events(source):
+                if event.get("type") == "error":
+                    message = ANSI.sub("", str(event.get("message", "")))
+                    error = error or message
+                    failed_tasks.update(CLEANUP_TASK.findall(message))
             continue
         browser = ""
         page_id = ""
@@ -129,15 +139,7 @@ def group_traces(files: Iterator[tuple[str, bytes]]) -> tuple[str, dict[str, Pag
         documents = [r for r in page.requests if r.resource_type == "document"]
         if documents:
             page.url = documents[0].url
-    return error, pages
-
-
-def test_error(source: bytes) -> str:
-    """Return the first test error message, without ANSI escapes."""
-    for event in events(source):
-        if event.get("type") == "error":
-            return ANSI.sub("", str(event.get("message", "")))
-    return ""
+    return error, pages, failed_tasks
 
 
 def network_requests(source: bytes, page_id: str) -> tuple[list[Request], str]:
@@ -184,12 +186,12 @@ def describe_request(request: Request) -> str:
     return f"{request.method} {request.url} -> {status}{detail}"
 
 
-def report(path: Path, log_limit: int) -> None:
-    """Print the summary of one trace archive."""
-    error, pages = group_traces(trace_files(path))
+def report(path: Path, log_limit: int) -> set[str]:
+    """Print the summary of one trace archive and return failed cleanup task ids."""
+    error, pages, failed_tasks = group_traces(trace_files(path))
     if not pages and not error:
         print(f"{path}: no trace members", file=sys.stderr)
-        return
+        return failed_tasks
     print(f"=== {path}")
     if error:
         if "browserType.launch" in error and re.search(
@@ -206,6 +208,12 @@ def report(path: Path, log_limit: int) -> None:
             )
         for line in [line for line in error.splitlines() if line.strip()][:ERROR_LINES]:
             print(f"error: {line}")
+    if failed_tasks:
+        task_ids = ", ".join(sorted(failed_tasks)[:TASK_LIMIT])
+        omitted = len(failed_tasks) - TASK_LIMIT
+        if omitted > 0:
+            task_ids += f" ({omitted} more)"
+        print(f"failed cleanup tasks: {task_ids}")
     for page in sorted(pages.values(), key=lambda p: p.start):
         header = f"page {page.page_id} ({page.browser or 'unknown'})"
         print(f"{header} {page.url}".rstrip())
@@ -222,6 +230,26 @@ def report(path: Path, log_limit: int) -> None:
                 print(f"  {_offset(shown[0].time, page.start)}  {len(page.logs) - len(shown)} earlier lines omitted")
             for log in shown:
                 print(f"  {_offset(log.time, page.start)}           {log.message}")
+    return failed_tasks
+
+
+def report_task_logs(path: Path, task_ids: set[str]) -> None:
+    """Stream the server log and print a bounded tail for each failed task."""
+    lines_by_task: dict[str, deque[str]] = {
+        task_id: deque(maxlen=TASK_LOG_LIMIT) for task_id in sorted(task_ids)[:TASK_LIMIT]
+    }
+    with path.open(encoding="utf-8", errors="replace") as log:
+        for line in log:
+            match = LOG_TASK.search(line)
+            if match and match[1] in lines_by_task:
+                lines_by_task[match[1]].append(line.rstrip())
+    print(f"=== Fake server log ({path}), last {TASK_LOG_LIMIT} lines per failed cleanup task ===")
+    for task_id, lines in lines_by_task.items():
+        print(f"task {task_id}")
+        print("\n".join(lines) if lines else "  no matching server log lines")
+    omitted = len(task_ids) - len(lines_by_task)
+    if omitted:
+        print(f"{omitted} additional task(s) omitted")
 
 
 def collect_archives(paths: list[str]) -> list[Path]:
@@ -249,6 +277,7 @@ def main() -> int:
     parser.add_argument(
         "--logs", type=int, default=200, metavar="N", help="maximum log lines per page, 0 to disable (default: 200)"
     )
+    parser.add_argument("--server-log", type=Path, help="fake server log for failed cleanup tasks")
     args = parser.parse_args()
     if args.logs < 0:
         parser.error("--logs must not be negative")
@@ -256,8 +285,15 @@ def main() -> int:
     if not archives:
         print("no Playwright trace found", file=sys.stderr)
         return 1
+    task_ids: set[str] = set()
     for archive in archives:
-        report(archive, args.logs)
+        task_ids.update(report(archive, args.logs))
+    if task_ids and args.server_log is not None:
+        try:
+            report_task_logs(args.server_log, task_ids)
+        except OSError as error:
+            print(f"cannot read fake server log: {error}", file=sys.stderr)
+            return 1
     return 0
 
 
