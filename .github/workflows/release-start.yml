@@ -14,8 +14,11 @@ on:
         required: true
         type: string
       commit:
-        description: Full default-branch tip SHA selected by release preview
+        description: Full tip SHA of the selected branch from release preview
         required: true
+        type: string
+      branch:
+        description: Pushed branch selected by release preview (defaults to the repository default branch)
         type: string
 
 concurrency:
@@ -28,6 +31,7 @@ permissions:
 env:
   VERSION: ${{ inputs.version }}
   COMMIT: ${{ inputs.commit }}
+  RELEASE_BRANCH: ${{ inputs.branch || github.event.repository.default_branch }}
 
 jobs:
   build:
@@ -52,7 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          release_sha=$(go tool release prepare "$VERSION" --commit "$COMMIT" --require-ci ci.yml)
+          release_sha=$(go tool release prepare "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT" --require-ci ci.yml)
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
       - name: Build the four release archives
         env:
@@ -98,5 +102,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
         run: >-
-          go tool release publish-assets "$VERSION" --commit "$COMMIT"
+          go tool release publish-assets "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT"
           --release-commit "$RELEASE_SHA" --require-ci ci.yml --assets "$RUNNER_TEMP/assets"

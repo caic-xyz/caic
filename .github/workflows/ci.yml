@@ -1,8 +1,8 @@
-# CI workflow for pushes to main and pull requests.
+# CI workflow for branch pushes and pull requests.
 name: CI
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches-ignore: [gh-pages]
 permissions:
@@ -61,7 +61,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Upload Coverage
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -107,6 +107,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
       - name: Upload Smoke Coverage
+        if: github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
