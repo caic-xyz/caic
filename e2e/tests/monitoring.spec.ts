@@ -1,4 +1,4 @@
-// Browser coverage for Monitoring navigation, lazy sections, history, and inactive polling cleanup.
+// Browser coverage for Monitoring navigation, lazy sections, history, and inactive request cleanup.
 
 import type { Route } from "@playwright/test";
 import type { SystemStatsResp } from "../../sdk/caic/ts/v1/types.gen";
@@ -22,7 +22,7 @@ for (const width of [390, 1280]) {
     let pending: Route | undefined;
     await page.route("**/api/caic/v1/server/system-stats", async (route) => {
       requests.system++;
-      if (requests.system === 2) pending = route;
+      if (requests.system === 1) pending = route;
       else await route.fulfill({ json: fixture });
     });
 
@@ -57,9 +57,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole("region", { name: "Usage", exact: true })).toHaveCount(0);
     expect(await nav.boundingBox()).toEqual(frame);
 
-    // Hold the next poll across a section switch: its late completion must not
-    // schedule another request after System has been disposed.
-    await page.clock.runFor(6000);
+    // Hold the initial fetch across a section switch so disposal can cancel it.
     await expect.poll(() => pending !== undefined).toBe(true);
     await metrics.click();
     await expect(metrics).toHaveAttribute("aria-current", "page");
@@ -68,7 +66,7 @@ for (const width of [390, 1280]) {
     await expect.poll(() => requests.metrics).toBe(1);
     await pending?.fulfill({ json: fixture });
     await page.clock.runFor(11000);
-    expect(requests.system).toBe(2);
+    expect(requests.system).toBe(1);
     expect(requests.usage).toBe(1);
     expect(await nav.boundingBox()).toEqual(frame);
 
@@ -76,7 +74,7 @@ for (const width of [390, 1280]) {
 
     await page.goBack();
     await expect(system).toHaveAttribute("aria-current", "page");
-    await expect.poll(() => requests.system).toBe(3);
+    await expect.poll(() => requests.system).toBe(2);
     await page.goForward();
     await expect(metrics).toHaveAttribute("aria-current", "page");
     await page.reload();

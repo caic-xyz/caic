@@ -25,7 +25,7 @@ export default function ServerHealthIndicator(props: { health: ServerHealth | nu
   const memoryLevel = () => level((h) => h.memLevel);
   const description = () => {
     const h = props.health;
-    if (!h) return `Waiting for the first system sample${!props.connected ? "\nUpdates unavailable" : ""}`;
+    if (!h?.time) return `Waiting for the first system sample${!props.connected ? "\nUpdates unavailable" : ""}`;
     const percent = (p: number | null) => (p === null ? "—" : `${p.toFixed(1)}%`);
     const cpu = percent(hostCPUPercent(h));
     const memory = percent(hostMemoryPercent(h));

@@ -4461,6 +4461,20 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
   const link = screen.getByRole("link", { name: "CPU unavailable, memory unavailable — open System" });
   fireEvent.focus(link);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Waiting for the first system sample");
+  dispatchSSE({
+    kind: "health",
+    health: {
+      cpuPerc: 0,
+      cpuCount: 0,
+      cpuHigh: false,
+      memUsed: 0,
+      memTotal: 0,
+      memHigh: false,
+      error: "Waiting for the first system sample",
+    },
+  });
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Waiting for the first system sample");
+  expect(screen.getByRole("tooltip")).not.toHaveTextContent("CPU: 0.0%");
   dispatchSSE({ kind: "health", health: highHealth });
   expect(screen.getByRole("link", { name: "CPU high, memory high — open System" })).toBe(link);
   expect(link).toHaveAttribute("href", "/monitoring?section=system");

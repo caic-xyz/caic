@@ -1031,9 +1031,7 @@ function createAppStore() {
           setConnected(true);
           if (event.kind === "health" && event.health) {
             const health = event.health;
-            setServerHealth((previous) =>
-              health.time ? health : previous ? { ...previous, error: health.error } : null,
-            );
+            setServerHealth((previous) => (health.time || !previous ? health : { ...previous, error: health.error }));
           } else if (event.kind === "snapshot" && event.snapshot) {
             const snapshot = event.snapshot;
             const snapshotByID = new Map(snapshot.map((task) => [task.id, task]));

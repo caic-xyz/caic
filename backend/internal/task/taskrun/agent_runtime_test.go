@@ -2971,8 +2971,17 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 
+			log, err := r.LogStore.Initialize(tk.LogFilename(), tk.LogHeader())
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.LogPath.Set(log.Path)
+			setState(tk, task.StateStopping)
 			synctest.Test(t, func(t *testing.T) {
-				r.recordStoppedDiskUsage(context.WithoutCancel(t.Context()), tk, id, logtest.Logger(t))
+				result, err := r.StopTask(t.Context(), tk)
+				if err != nil || result == nil || result.DiskUsedBytes == nil || *result.DiskUsedBytes != 700 {
+					t.Fatalf("StopTask result = %+v, err = %v, want the final disk measurement", result, err)
+				}
 			})
 
 			if snapshot := tk.Snapshot(); !snapshot.DiskKnown || snapshot.DiskUsed != 700 {

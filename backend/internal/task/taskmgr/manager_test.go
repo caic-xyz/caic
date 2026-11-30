@@ -75,14 +75,36 @@ func (p *titleProvider) GenSync(context.Context, genai.Messages, ...genai.GenOpt
 
 type endedStatsInfo struct {
 	runtimetest.FakeInfo
+
+	ended runtime.ID
 }
 
-func (f *endedStatsInfo) WatchStats(ctx context.Context, ids []runtime.ID, _ runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
+func (f *endedStatsInfo) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
+	if !slices.Contains(ids, f.ended) {
+		return f.FakeInfo.WatchStats(ctx, ids, mode)
+	}
 	select {
 	case f.WatchStarted <- slices.Clone(ids):
 	case <-ctx.Done():
 	}
 	return func(func(runtime.StatsSample, error) bool) {}, nil
+}
+
+type trackedStatsInfo struct {
+	runtimetest.FakeInfo
+
+	stopped chan []runtime.ID
+}
+
+func (f *trackedStatsInfo) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
+	seq, err := f.FakeInfo.WatchStats(ctx, ids, mode)
+	if err != nil {
+		return nil, err
+	}
+	return func(yield func(runtime.StatsSample, error) bool) {
+		seq(yield)
+		f.stopped <- ids
+	}, nil
 }
 
 type testRuntimeInfo interface {
@@ -6993,93 +7015,104 @@ func TestManager(t *testing.T) {
 
 	t.Run("watchStatsChanges", func(t *testing.T) {
 		t.Parallel()
-		ctx, cancel := context.WithCancel(t.Context())
-		t.Cleanup(cancel)
-		started := make(chan []runtime.ID, 8)
-		fake := &runtimetest.FakeInfo{WatchStarted: started}
-		m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
-		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-		id := runtime.NewID("test-runtime", "ctr-1")
-		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-		taskruntest.SetState(tk, task.StateRunning)
-		m.Insert(tk.ID, m.NewEntry(tk, nil))
-		var workers sync.WaitGroup
-		workers.Go(func() { m.watchStats(ctx) })
-		t.Cleanup(func() { cancel(); workers.Wait() })
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for initial stats stream")
-		}
-
-		// Unrelated task updates must preserve the runtime's sampling interval.
-		m.NotifyTaskChange()
-		select {
-		case <-started:
-			t.Fatal("restarted stats stream without a container-set change")
-		case <-time.After(100 * time.Millisecond):
-		}
-
-		other := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "y"}, "", "")
-		otherID := runtime.NewID("test-runtime", "ctr-2")
-		other.SetRuntimeConnectionInfo(otherID, runtime.ConnectionTarget{SSHHost: "ctr-2"}, "", 0)
-		taskruntest.SetState(other, task.StateRunning)
-		m.Insert(other.ID, m.NewEntry(other, nil))
-		select {
-		case ids := <-started:
-			if !slices.Equal(ids, []runtime.ID{id, otherID}) {
-				t.Fatalf("watch ids = %v, want both containers in sorted order", ids)
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			started := make(chan []runtime.ID, 8)
+			stopped := make(chan []runtime.ID, 8)
+			fake := &trackedStatsInfo{WatchStarted: started, stopped: stopped}
+			m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
+			add := func(id runtime.ID) *taskrun.Task {
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+				tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				m.Insert(tk.ID, m.NewEntry(tk, nil))
+				return tk
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("did not restart stats stream after adding a container")
-		}
-		taskruntest.SetState(other, task.StateStopped)
-		m.NotifyTaskChange()
-		select {
-		case ids := <-started:
-			if !slices.Equal(ids, []runtime.ID{id}) {
-				t.Fatalf("watch ids = %v, want only the running container", ids)
+			id := runtime.NewID("test-runtime", "ctr-1")
+			otherID := runtime.NewID("test-runtime", "ctr-2")
+			add(id)
+			var workers sync.WaitGroup
+			workers.Go(func() { m.watchStats(ctx) })
+			t.Cleanup(func() { cancel(); workers.Wait() })
+			checkStart := func(want runtime.ID) {
+				synctest.Wait()
+				if len(started) != 1 || !slices.Equal(<-started, []runtime.ID{want}) {
+					t.Fatalf("expected only %s to start a stream", want)
+				}
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("did not restart stats stream after stopping a container")
-		}
+			checkStop := func(want runtime.ID) {
+				if len(stopped) != 1 || !slices.Equal(<-stopped, []runtime.ID{want}) {
+					t.Fatalf("expected only %s to close its stream", want)
+				}
+			}
+			checkStart(id)
+			other := add(otherID)
+			checkStart(otherID)
+			taskruntest.SetState(other, task.StateWaiting)
+			m.NotifyTaskUpdate(other.ID)
+			synctest.Wait()
+			checkStop(otherID)
+			if len(started) != 0 {
+				t.Fatal("going idle restarted another container's stream")
+			}
+			taskruntest.SetState(other, task.StateStarting)
+			m.NotifyTaskUpdate(other.ID)
+			checkStart(otherID)
+			taskruntest.SetState(other, task.StateStopped)
+			m.NotifyTaskUpdate(other.ID)
+			synctest.Wait()
+			checkStop(otherID)
+			if len(started) != 0 {
+				t.Fatal("stopping a task restarted another container's stream")
+			}
+		})
 	})
 
 	t.Run("watchStatsRetry", func(t *testing.T) {
 		t.Parallel()
-		ctx, cancel := context.WithCancel(t.Context())
-		t.Cleanup(cancel)
-		started := make(chan []runtime.ID)
-		fake := &endedStatsInfo{WatchStarted: started}
-		m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
-		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-		taskruntest.SetState(tk, task.StateRunning)
-		m.Insert(tk.ID, m.NewEntry(tk, nil))
-		var workers sync.WaitGroup
-		workers.Go(func() { m.watchStats(ctx) })
-		t.Cleanup(func() { cancel(); workers.Wait() })
-		select {
-		case <-started:
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for initial stats stream")
-		}
-		m.NotifyTaskChange()
-		select {
-		case <-started:
-			t.Fatal("retried ended stats stream without the retry delay")
-		case <-time.After(100 * time.Millisecond):
-		}
-		tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-2"), runtime.ConnectionTarget{SSHHost: "ctr-2"}, "", 0)
-		m.NotifyTaskChange()
-		select {
-		case ids := <-started:
-			if !slices.Equal(ids, []runtime.ID{"test-runtime:ctr-2"}) {
-				t.Fatalf("watch ids = %v, want the replacement container", ids)
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			started := make(chan []runtime.ID, 8)
+			id := runtime.NewID("test-runtime", "ctr-1")
+			otherID := runtime.NewID("test-runtime", "ctr-2")
+			fake := &endedStatsInfo{ended: id, WatchStarted: started}
+			m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
+			add := func(id runtime.ID) *taskrun.Task {
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+				tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				m.Insert(tk.ID, m.NewEntry(tk, nil))
+				return tk
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("container-set change did not bypass the retry delay")
-		}
+			tk := add(id)
+			var workers sync.WaitGroup
+			workers.Go(func() { m.watchStats(ctx) })
+			t.Cleanup(func() { cancel(); workers.Wait() })
+			checkStart := func(want runtime.ID) {
+				synctest.Wait()
+				if len(started) != 1 || !slices.Equal(<-started, []runtime.ID{want}) {
+					t.Fatalf("expected only %s to start a stream", want)
+				}
+			}
+			checkStart(id)
+			time.Sleep(time.Second)
+			add(otherID)
+			checkStart(otherID)
+			time.Sleep(3 * time.Second)
+			synctest.Wait()
+			if len(started) != 0 {
+				t.Fatal("retried the failed stream before its backoff")
+			}
+			time.Sleep(time.Second)
+			checkStart(id)
+			taskruntest.SetState(tk, task.StateStopped)
+			m.NotifyTaskUpdate(tk.ID)
+			time.Sleep(5 * time.Second)
+			synctest.Wait()
+			if len(started) != 0 {
+				t.Fatal("restarted a healthy or stopped container's stream")
+			}
+		})
 	})
 
 	t.Run("watchStatsFollowsActivity", func(t *testing.T) {
@@ -7166,7 +7199,8 @@ func TestManager(t *testing.T) {
 				return tk
 			}
 			tk := newRunningTask(id)
-			m.Insert(tk.ID, m.NewEntry(tk, nil))
+			entry := m.NewEntry(tk, nil)
+			m.Insert(tk.ID, entry)
 			missing := newRunningTask(missingID)
 
 			var workers sync.WaitGroup
@@ -7188,16 +7222,29 @@ func TestManager(t *testing.T) {
 			m.Insert(missing.ID, m.NewEntry(missing, nil))
 			check("second task starts", []runtime.ID{missingID})
 			time.Sleep(30 * time.Second)
-			taskruntest.SetState(missing, task.StateStopped)
+			taskruntest.SetState(missing, task.StateCrashed)
 			m.NotifyTaskChange()
-			check("second task stops", []runtime.ID{missingID})
+			check("second task exits spontaneously", []runtime.ID{missingID})
 			time.Sleep(2*time.Minute - time.Second)
 			check("before five-minute poll")
 			time.Sleep(time.Second)
 			check("five-minute poll", []runtime.ID{id})
-			taskruntest.SetState(tk, task.StateStopped)
+			log, err := m.logStore.Initialize(tk.LogFilename(), tk.LogHeader())
+			if err != nil {
+				t.Fatal(err)
+			}
+			entry.LogPath.Set(log.Path)
+			taskruntest.SetState(tk, task.StateStopping)
+			result, err := entry.Lifecycle.agentRuntime.StopTask(ctx, tk)
+			if err != nil || result == nil || result.DiskUsedBytes == nil || *result.DiskUsedBytes != 700 {
+				t.Fatalf("stop result = %+v, err = %v, want final disk reading", result, err)
+			}
 			m.NotifyTaskChange()
-			check("last task stops", []runtime.ID{id})
+			check("Stop only makes its own disk measurement", []runtime.ID{id})
+			tk.UpdateDiskUsage(id, 701)
+			if got := tk.Snapshot().DiskUsed; got != 700 {
+				t.Fatalf("a late live poll changed the stopped disk reading to %d", got)
+			}
 			time.Sleep(4 * time.Minute)
 			check("no active tasks")
 			nextID := runtime.NewID("test-runtime", "ctr-3")
@@ -7230,6 +7277,11 @@ func TestManager(t *testing.T) {
 			if len(history) != 1 || history[0].DiskUsed != -1 || !history[0].DiskUnavailable {
 				t.Fatalf("other stopped task stats = %+v, want unavailable disk usage", history)
 			}
+			if !tk.Transition(task.StateProvisioning) {
+				t.Fatal("cannot revive the stopped task")
+			}
+			m.NotifyTaskChange()
+			check("revived instance is measured again", []runtime.ID{id})
 		})
 	})
 

@@ -1292,10 +1292,13 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 		t.cpuThrottleSampleAt = val.Ts
 		t.cpuThrottleInterval = val.Interval
 	}
-	if val.DiskUsed >= 0 {
+	switch {
+	case t.diskMeasurement == diskMeasurementFinal:
+		val.DiskUsed = t.diskUsed
+	case val.DiskUsed >= 0:
 		t.diskUsed = val.DiskUsed
 		t.diskMeasurement = diskMeasurementKnown
-	} else if t.diskMeasurement == diskMeasurementKnown {
+	case t.diskMeasurement == diskMeasurementKnown:
 		val.DiskUsed = t.diskUsed
 	}
 	val.DiskUnavailable = t.diskMeasurement == diskMeasurementUnavailable
@@ -1320,28 +1323,16 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 func (t *Task) UpdateDiskUsage(id runtime.ID, bytes int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if id != t.runtimeInstanceID {
-		return
+	if id == t.runtimeInstanceID {
+		t.updateDiskUsageLocked(bytes)
 	}
-	if bytes < 0 {
-		if t.diskMeasurement != diskMeasurementPending {
-			return
-		}
-		t.diskMeasurement = diskMeasurementUnavailable
-		bytes = -1
-	} else {
-		t.diskUsed = bytes
-		t.diskMeasurement = diskMeasurementKnown
-	}
-	if !t.statsForInstance {
-		return
-	}
-	idx := (t.statsHead + t.statsLen - 1) % StatsRingSize
-	t.statsRing[idx].DiskUsed = bytes
-	t.statsRing[idx].DiskUnavailable = t.diskMeasurement == diskMeasurementUnavailable
-	t.statsSeq++
-	t.statsRingSeq[idx] = t.statsSeq
-	wakeLocked(t.statsWakeSubs)
+}
+
+// HasFinalDiskUsage reports whether Stop already measured this instance.
+func (t *Task) HasFinalDiskUsage(id runtime.ID) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return id == t.runtimeInstanceID && t.diskMeasurement == diskMeasurementFinal
 }
 
 // SubscribeStatsWakeups returns a channel that receives a coalesced signal
@@ -1709,7 +1700,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		DiffStat:           t.liveDiffStat,
 		RepoStates:         t.liveRepoStates,
 		DiskUsed:           t.diskUsed,
-		DiskKnown:          t.diskMeasurement == diskMeasurementKnown,
+		DiskKnown:          t.diskMeasurement >= diskMeasurementKnown,
 		ResourceUsage:      sample,
 		CPUThrottled:       t.cpuThrottledLocked(),
 		ForgeOwner:         t.forgeOwner,
@@ -1941,14 +1932,45 @@ func (t *Task) stateLocked() task.State {
 	}
 }
 
-// markStopped publishes successful stop and its branch checks together.
-func (t *Task) markStopped(branches []repo.UnmodifiedBranch) bool {
+func (t *Task) updateDiskUsageLocked(bytes int64) {
+	if t.diskMeasurement == diskMeasurementFinal {
+		return // A poll may have started before Stop measured the layer.
+	}
+	if bytes < 0 {
+		if t.diskMeasurement != diskMeasurementPending {
+			return
+		}
+		t.diskMeasurement = diskMeasurementUnavailable
+		bytes = -1
+	} else {
+		t.diskUsed = bytes
+		t.diskMeasurement = diskMeasurementKnown
+	}
+	if !t.statsForInstance {
+		return
+	}
+	idx := (t.statsHead + t.statsLen - 1) % StatsRingSize
+	t.statsRing[idx].DiskUsed = bytes
+	t.statsRing[idx].DiskUnavailable = t.diskMeasurement == diskMeasurementUnavailable
+	t.statsSeq++
+	t.statsRingSeq[idx] = t.statsSeq
+	wakeLocked(t.statsWakeSubs)
+}
+
+// markStopped publishes a successful stop with its final measurements and branch checks.
+func (t *Task) markStopped(id runtime.ID, branches []repo.UnmodifiedBranch, diskUsed int64) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if !t.transitionLocked(task.StateStopped) {
 		return false
 	}
 	t.stoppedBranches = branches
+	if id == t.runtimeInstanceID && id != "" {
+		t.updateDiskUsageLocked(diskUsed)
+		if diskUsed >= 0 {
+			t.diskMeasurement = diskMeasurementFinal
+		}
+	}
 	return true
 }
 
@@ -1974,6 +1996,10 @@ func (t *Task) transitionLocked(to task.State) bool {
 // goes live keeps the activity it already reported. Callers hold t.mu.
 func (t *Task) moveLocked(to task.State) {
 	prev := t.stateLocked()
+	if (to == task.StateProvisioning || to == live) && t.diskMeasurement == diskMeasurementFinal {
+		// A revived task can reuse the stopped container and its last reading.
+		t.diskMeasurement = diskMeasurementKnown
+	}
 	if to != task.StateStopped && to != task.StatePurging {
 		t.stoppedBranches = nil
 	}
@@ -2696,7 +2722,8 @@ type diskMeasurementState uint8
 const (
 	diskMeasurementPending diskMeasurementState = iota
 	diskMeasurementUnavailable
-	diskMeasurementKnown
+	diskMeasurementKnown // This and later states carry a valid size.
+	diskMeasurementFinal
 )
 
 var (

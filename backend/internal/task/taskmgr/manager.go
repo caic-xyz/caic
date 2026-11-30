@@ -1598,84 +1598,86 @@ func (m *Manager) allocateBranchesLocked(ctx context.Context, t *taskrun.Task, m
 	return created, nil
 }
 
-// watchStats streams resource measurements at the native cadence for working tasks.
+type activeStatsStream struct {
+	cancel context.CancelFunc
+	done   <-chan struct{}
+}
+
+// watchStats keeps a native stats subscription for each working instance.
 func (m *Manager) watchStats(ctx context.Context) {
-	const retryDelay = 5 * time.Second
-	for {
+	streams := make(map[runtime.ID]activeStatsStream)
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	for ctx.Err() == nil {
 		ids, changed := m.activeStatsIDs()
-		if len(ids) == 0 {
-			if !waitStatsChange(ctx, changed) {
-				return
+		for id, stream := range streams {
+			if _, keep := ids[id]; !keep {
+				stream.cancel()
 			}
-			continue
 		}
-
-		streamCtx, cancel := context.WithCancel(ctx)
-		var changedWatch sync.WaitGroup
-		changedWatch.Go(func() {
-			// Task data changes frequently without changing the sampled containers.
-			// Preserve the stream's CPU measurement interval across those updates.
-			ch := changed
-			for {
-				select {
-				case <-ch:
-					current, next := m.activeStatsIDs()
-					if !slices.Equal(ids, current) {
-						cancel()
-						return
-					}
-					ch = next
-				case <-streamCtx.Done():
-					return
-				}
+		for id, stream := range streams {
+			if _, keep := ids[id]; !keep {
+				<-stream.done
+				delete(streams, id)
 			}
-		})
-
-		stats, err := m.Runtimes.WatchStats(streamCtx, ids, runtime.StatsStreaming)
-		if err != nil {
-			cancel()
-			changedWatch.Wait()
-			m.log.WarnContext(ctx, "stats stream failed", "err", err)
-			if !m.waitStatsRetry(ctx, ids, retryDelay) {
-				return
-			}
-			continue
 		}
-		for sample, err := range stats {
-			if err != nil {
-				if streamCtx.Err() == nil {
-					m.log.WarnContext(ctx, "stats stream failed", "err", err)
-				}
-				break
+		for id := range ids {
+			if _, exists := streams[id]; exists {
+				continue
 			}
-			m.pushStatsSample(&sample, 0)
+			streamCtx, cancel := context.WithCancel(ctx)
+			done := make(chan struct{})
+			streams[id] = activeStatsStream{cancel: cancel, done: done}
+			workers.Go(func() {
+				defer close(done)
+				m.watchInstanceStats(streamCtx, id)
+			})
 		}
-		// Capture interruption before cleanup cancels the context. Otherwise an
-		// unexpected stream end would look interrupted and skip the retry delay.
-		interrupted := streamCtx.Err() != nil
-		cancel()
-		changedWatch.Wait()
-		if ctx.Err() != nil {
+		select {
+		case <-ctx.Done():
 			return
-		}
-		if !interrupted && !m.waitStatsRetry(ctx, ids, retryDelay) {
-			return
+		case <-changed:
 		}
 	}
 }
 
-func (m *Manager) activeStatsIDs() (ids []runtime.ID, changed <-chan struct{}) {
+// watchInstanceStats retries without interrupting other containers' streams.
+func (m *Manager) watchInstanceStats(ctx context.Context, id runtime.ID) {
+	const retryDelay = 5 * time.Second
+	for ctx.Err() == nil {
+		stats, err := m.Runtimes.WatchStats(ctx, []runtime.ID{id}, runtime.StatsStreaming)
+		if err == nil {
+			for sample, streamErr := range stats {
+				if streamErr != nil {
+					err = streamErr
+					break
+				}
+				m.pushStatsSample(&sample, 0)
+			}
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			m.log.WarnContext(ctx, "stats stream failed", "instance", id, "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(retryDelay):
+		}
+	}
+}
+
+func (m *Manager) activeStatsIDs() (ids map[runtime.ID]struct{}, changed <-chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	ids = make([]runtime.ID, 0, len(m.tasks))
+	ids = make(map[runtime.ID]struct{})
 	for _, e := range m.tasks {
-		id, _, working := e.task.ResourceActivity()
-		if id == "" || !working {
-			continue
+		if id, _, working := e.task.ResourceActivity(); id != "" && working {
+			ids[id] = struct{}{}
 		}
-		ids = append(ids, id)
 	}
-	slices.Sort(ids)
 	return ids, m.changed
 }
 
@@ -1716,8 +1718,6 @@ func (m *Manager) watchResourcePolls(ctx context.Context, kind resourcePollKind)
 		for id := range last {
 			if _, live := intervals[id]; !live {
 				if kind == diskUsagePoll {
-					// TODO: Skip the duplicate departure query after StopTask has measured
-					// the stopped container. Spontaneous exits rely on this measurement.
 					due = append(due, id)
 				}
 				delete(last, id)
@@ -1808,13 +1808,21 @@ func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
 		}
 	}
 	m.mu.Unlock()
+	ids = slices.DeleteFunc(ids, func(id runtime.ID) bool {
+		tk := tasks[id]
+		return tk != nil && tk.HasFinalDiskUsage(id)
+	})
+	if len(ids) == 0 {
+		return
+	}
 	pollCtx, cancel := context.WithTimeout(ctx, diskUsageTimeout)
 	defer cancel()
 	usage, err := m.Runtimes.DiskUsage(pollCtx, ids)
 	if err != nil {
 		m.log.WarnContext(ctx, "disk usage poll failed", "err", err)
 	}
-	for id, tk := range tasks {
+	for _, id := range ids {
+		tk := tasks[id]
 		if tk == nil {
 			continue
 		}
@@ -1834,37 +1842,6 @@ func resolveRuntimeName(router *runtime.Router, id runtime.Name) (runtime.Name, 
 		return "", &Error{Kind: KindBadRequest, Code: CodeUnknownRuntime, Msg: "unknown runtime: " + string(id)}
 	}
 	return id, nil
-}
-
-func waitStatsChange(ctx context.Context, changed <-chan struct{}) bool {
-	select {
-	case <-ctx.Done():
-		return false
-	case <-changed:
-		return true
-	}
-}
-
-// waitStatsRetry backs off after a failed or unexpectedly ended stats stream,
-// avoiding a tight runtime-command restart loop and repeated failure logs.
-// Container-set changes bypass the delay so sampling follows the new set;
-// ordinary task updates preserve the delay. It returns false on shutdown.
-func (m *Manager) waitStatsRetry(ctx context.Context, ids []runtime.ID, d time.Duration) bool {
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	for {
-		current, changed := m.activeStatsIDs()
-		if !slices.Equal(ids, current) {
-			return true
-		}
-		select {
-		case <-ctx.Done():
-			return false
-		case <-changed:
-		case <-timer.C:
-			return true
-		}
-	}
 }
 
 func (m *Manager) pushStatsSample(sample *runtime.StatsSample, interval time.Duration) {

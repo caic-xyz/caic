@@ -2,6 +2,7 @@
 
 ## Features
 
+- Monitoring System refreshes automatically as new host measurements arrive.
 - Host resource measurements refresh every five seconds while a task is working and every thirty seconds when all tasks are idle. Active containers continue streaming resource measurements. Idle containers refresh every thirty seconds, and tasks with background work retain the active cadence while waiting or asking for input.
 - When you ask to see your tasks on connected glasses, supported yes and no gestures move between pages of tasks. Image cards also support paging by swipe. On text cards, swipes scroll within the page. Paging requires a Go Mode client with glasses input support.
 - Task cards show how many submodules changed. The changes view compares a detached submodule with the commit pinned by its parent, clearing already-pushed changes when the parent advances.
@@ -20,6 +21,8 @@
 
 ## Fixes
 
+- Active tasks keep their resource history coming in when other tasks start, stop, or go idle.
+- Stopping a task reuses its final writable-layer reading and avoids an extra runtime disk scan.
 - Voice task selection moves only the tab for that voice conversation, so another tab on the same account stays on its current task.
 - Purging a task as soon as its session is ready after revival or server restart now completes reliably.
 - If a runtime stop fails, use Purge on the stopping task to retry. The action is available in the task list and the task detail header.
@@ -37,7 +40,7 @@
 - In `docs.caic.xyz/caic/voice.md`, document task card paging. Explain yes/no for the next/previous page, swipes for paging on image cards and line scrolling on text cards, and that available gestures depend on the glasses and firmware. If the task list changes during paging, ask to see the tasks again.
 - In `docs.caic.xyz/caic/tasks.md`, explain the submodule count and the parent commit used for the diff. In the performance section, explain that memory pressure on the host can temporarily lower a task's CPU quota and where to see it.
 - In the “Stop or purge” section of `docs.caic.xyz/caic/recovery.md`, explain the host branch cleanup conditions and why a branch with a changed tip or an active worktree is retained. Clarify that revival cancels the previous scheduled purge, that a new purge can be requested once the session is ready, and where to retry Purge while the task is stopping.
-- In the performance and monitoring sections of `docs.caic.xyz/caic/tasks.md`, explain the active and idle resource measurement cadences for tasks and the host, including how background work keeps a task active. Explain the Disk chart's waiting and unavailable states, its five-minute active and fifteen-minute idle refresh intervals, and that a stopped task's last measured writable-layer disk usage persists across server restarts. Explain that caic can use Docker's or Podman's reported writable-layer size when the layer cannot be measured directly on the host.
+- In the performance and monitoring sections of `docs.caic.xyz/caic/tasks.md`, explain the active and idle resource measurement cadences for tasks and the host, including how background work keeps a task active. Describe how System refreshes automatically as host measurements arrive. Explain the Disk chart's waiting and unavailable states, its five-minute active and fifteen-minute idle refresh intervals, and that a stopped task's last measured writable-layer disk usage persists across server restarts. Explain that caic can use Docker's or Podman's reported writable-layer size when the layer cannot be measured directly on the host.
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `docs.caic.xyz/caic/voice.md`, document the v2 upgrade, the I-JSON requirement for voice messages, and the UTF-8 requirement for OAuth parameters.
 - In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.

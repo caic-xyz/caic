@@ -5,11 +5,6 @@
   container-type: inline-size;
 }
 
-.controls {
-  display: flex;
-  justify-content: flex-end;
-}
-
 .error {
   color: var(--color-error);
 }

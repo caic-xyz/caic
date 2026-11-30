@@ -1,14 +1,12 @@
-// SystemPage is Monitoring's live whole-machine resource history view.
+// SystemPage refreshes whole-machine resource history from host health events.
 
 import { loadCode } from "../codeLoad";
-import { Show, Suspense, createMemo, createSignal, lazy, onCleanup, onMount } from "solid-js";
-import RefreshIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
+import { Show, Suspense, createEffect, createMemo, createSignal, lazy, on, onCleanup } from "solid-js";
 import type { SystemStatsResp } from "@sdk/types.gen";
 
+import { useAppState } from "../AppState";
 import { api } from "../api";
-import ActionButton from "../components/ActionButton";
 import type { ResourceSample } from "../components/StatsCharts";
-import SectionControls from "../components/SectionControls";
 import styles from "./SystemPage.module.css";
 
 const ResourceCharts = lazy(() =>
@@ -16,39 +14,59 @@ const ResourceCharts = lazy(() =>
 );
 
 export default function SystemPage() {
+  const state = useAppState();
   const [data, setData] = createSignal<SystemStatsResp | null>(null);
-  const [error, setError] = createSignal("");
-  const [refreshing, setRefreshing] = createSignal(false);
-  let active = true;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const refresh = async () => {
-    // A manual refresh restarts the polling cadence instead of adding to it.
-    clearTimeout(timer);
-    try {
-      const result = await api.getSystemStats();
-      if (active) {
-        setData(result);
-        setError(result.error ?? "");
-      }
-    } catch (e: unknown) {
-      if (active) setError(e instanceof Error ? e.message : "Could not load system utilization");
-    } finally {
-      if (active) timer = setTimeout(() => void refresh(), 5000);
-    }
-  };
-  const refreshNow = async () => {
-    setRefreshing(true);
-    try {
-      await refresh();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-  onMount(() => void refresh());
-  onCleanup(() => {
-    active = false;
-    clearTimeout(timer);
+  const [loadError, setLoadError] = createSignal("");
+  const error = () => loadError() || data()?.error || "";
+  const sampleTime = createMemo(() => state.serverHealth()?.time);
+  const samplingError = createMemo(() => {
+    const health = state.serverHealth();
+    // The health feed uses a warm-up status that the history response omits.
+    const warning = health?.error ?? "";
+    return !health?.time && warning === "Waiting for the first system sample" ? "" : warning;
   });
+  const lifetime = new AbortController();
+  onCleanup(() => lifetime.abort());
+  let loading = false;
+  let changed = false;
+  const needsRefresh = () => {
+    const snapshot = data();
+    if (!snapshot || loadError()) return true;
+    if (state.serverHealth() === null) return false;
+    const latest = snapshot.samples?.at(-1)?.time;
+    const observed = sampleTime();
+    // HTTP can already have a sample that has yet to reach the health stream.
+    if (observed && latest && Date.parse(observed) < Date.parse(latest)) return false;
+    return observed !== latest || samplingError() !== (snapshot.error ?? "");
+  };
+  const refresh = async () => {
+    if (loading) {
+      changed = true;
+      return;
+    }
+    if (!needsRefresh()) return;
+    loading = true;
+    do {
+      changed = false;
+      try {
+        const result = await api.getSystemStats(lifetime.signal);
+        if (!lifetime.signal.aborted) {
+          setData(result);
+          setLoadError("");
+        }
+      } catch (e: unknown) {
+        if (!lifetime.signal.aborted)
+          setLoadError(e instanceof Error ? e.message : "Could not load system utilization");
+      }
+      // One fetch can cover several health events that arrived while it ran.
+    } while (!lifetime.signal.aborted && changed && state.connected() && needsRefresh());
+    loading = false;
+  };
+  createEffect(
+    on([sampleTime, samplingError, state.connected], ([, , connected], previous) => {
+      if (connected || !previous) void refresh();
+    }),
+  );
   const stats = createMemo<ResourceSample[]>((previous) => {
     const samples = data()?.samples ?? [];
     const last = samples.at(-1);
@@ -76,13 +94,6 @@ export default function SystemPage() {
   }, []);
   return (
     <section class={styles.page} aria-label="System">
-      <SectionControls>
-        <div class={styles.controls}>
-          <ActionButton label="Refresh system" loading={refreshing()} onClick={() => void refreshNow()}>
-            <RefreshIcon width={20} height={20} />
-          </ActionButton>
-        </div>
-      </SectionControls>
       <Show when={error()}>
         <p role="alert" class={styles.error}>
           {error()} Retained samples may be out of date.

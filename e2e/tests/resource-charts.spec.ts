@@ -103,6 +103,11 @@ test("task-card resources open performance from either icon and the keyboard", a
     const link = card.getByRole("link", { name: /^Task performance:/ });
     await expect(link).toHaveAttribute("href", `/task/@${id}/perf`);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // A resize or scroll dismisses an open tooltip. Settle both before focusing.
+    await link.scrollIntoViewIfNeeded();
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
     await link.focus();
     await expect(link).toBeFocused();
     await expect(link).toHaveAccessibleDescription(/CPU: [\d.]+% · [\d.]+ \/ [\d.]+ CPUs.*RAM: /);

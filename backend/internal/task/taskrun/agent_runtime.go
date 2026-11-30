@@ -464,7 +464,7 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 	} else {
 		tlog.DebugContext(ctx, "stop: no instance to stop", "name", name)
 	}
-	r.recordStoppedDiskUsage(ctx, t, name, tlog)
+	diskUsed := r.measureStoppedDiskUsage(ctx, name, tlog)
 
 	// Drain session after instance is stopped, then wait for the dispatch
 	// goroutine to finish processing all buffered messages so that t.msgs
@@ -477,7 +477,7 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 		tlog.DebugContext(ctx, "stop: session drained", "dur", time.Since(dStart).Round(time.Millisecond))
 	}
 
-	if !t.markStopped(branches) {
+	if !t.markStopped(name, branches, diskUsed) {
 		// A purge or a crash already settled this incarnation and owns its record
 		// owner, so a stop must not record a result over it.
 		tlog.InfoContext(ctx, "stop abandoned", "state", t.GetState())
@@ -874,12 +874,12 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	return h, nil
 }
 
-// recordStoppedDiskUsage captures a stopped instance's writable-layer size
+// measureStoppedDiskUsage captures a stopped instance's writable-layer size
 // before its result is persisted. The deadline bounds how long stop waits for
 // this optional measurement, even when the lifecycle context has no deadline.
-func (r *AgentRuntime) recordStoppedDiskUsage(ctx context.Context, t *Task, id runtime.ID, log *slog.Logger) {
+func (r *AgentRuntime) measureStoppedDiskUsage(ctx context.Context, id runtime.ID, log *slog.Logger) int64 {
 	if id == "" || r.Runtimes == nil {
-		return
+		return -1
 	}
 	measureCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -896,7 +896,7 @@ func (r *AgentRuntime) recordStoppedDiskUsage(ctx context.Context, t *Task, id r
 			log.WarnContext(ctx, "stopped disk usage unavailable")
 		}
 	}
-	t.UpdateDiskUsage(id, sz)
+	return sz
 }
 
 func (r *AgentRuntime) openLog(t *Task) (agent.LogSink, error) {
