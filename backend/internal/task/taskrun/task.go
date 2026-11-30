@@ -126,9 +126,6 @@ type Task struct {
 	mu                     sync.Mutex
 	runtimeInstanceID      runtime.ID
 	runtimeConnection      runtime.ConnectionTarget
-	cpuThrottleMemory      uint64
-	cpuThrottleSampleAt    time.Time
-	cpuThrottleInterval    time.Duration
 	cpuThrottlePeriods     []CPUThrottlePeriod
 	cpuThrottleSeq         uint64
 	statsRing              [StatsRingSize]runtime.Stats
@@ -318,9 +315,6 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 	defer t.mu.Unlock()
 	if t.runtimeInstanceID != id {
 		t.stoppedBranches = nil
-		t.cpuThrottleMemory = 0
-		t.cpuThrottleSampleAt = time.Time{}
-		t.cpuThrottleInterval = 0
 		t.setCPUThrottledLocked(false)
 		t.lastGitRead = repo.NewGitRead(id)
 		t.statsForInstance = false
@@ -1244,11 +1238,11 @@ func (t *Task) RateLimitsSince(next int) (rateLimits []*agent.RateLimitMessage, 
 	return rateLimits, view.Len()
 }
 
-// CPUThrottleInputs reads the current instance and its last positive RAM sample.
-func (t *Task) CPUThrottleInputs() (runtime.ID, task.State, uint64, time.Time, time.Duration) {
+// RuntimeState reads the current runtime instance and task state together.
+func (t *Task) RuntimeState() (runtime.ID, task.State) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.runtimeInstanceID, t.stateLocked(), t.cpuThrottleMemory, t.cpuThrottleSampleAt, t.cpuThrottleInterval
+	return t.runtimeInstanceID, t.stateLocked()
 }
 
 // ResourceActivity reads the current instance and whether the task is doing work.
@@ -1289,11 +1283,6 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 		return
 	}
 	val := *s
-	if val.MemUsed > 0 {
-		t.cpuThrottleMemory = val.MemUsed
-		t.cpuThrottleSampleAt = val.Ts
-		t.cpuThrottleInterval = val.Interval
-	}
 	switch {
 	case t.diskMeasurement == diskMeasurementFinal:
 		val.DiskUsed = t.diskUsed

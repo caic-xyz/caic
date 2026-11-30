@@ -3,10 +3,8 @@
 package taskmgr
 
 import (
-	"cmp"
 	"context"
 	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -39,48 +37,26 @@ type cpuThrottlePolicy struct {
 	requests map[runtime.ID]cpuThrottleRequest
 	last     time.Time
 	since    time.Time
-	activeAt time.Time
+	active   bool
 }
 
 func (p *cpuThrottlePolicy) poll(ctx context.Context, m *Manager, now time.Time, ratio float64) {
 	p.observe(now, ratio)
-	if p.activeAt.IsZero() {
+	if !p.active {
 		for id := range p.requests {
 			p.apply(ctx, m, id, false, now, ratio)
 		}
 		return
 	}
 	desired := make(map[runtime.ID]struct{})
-	var unmeasured []runtime.ID
-	var ranked []cpuThrottleCandidate
 	m.Range(func(_ ksid.ID, e *Entry) bool {
-		t := e.Task()
-		id, state, used, at, interval := t.CPUThrottleInputs()
-		if id == "" || !statsStateActive(state) || !m.Runtimes.CanThrottleCPU(id) {
-			return ctx.Err() == nil
-		}
-		if !at.After(p.activeAt) || now.Sub(at) > cpuThrottleSampleGap+interval {
-			unmeasured = append(unmeasured, id)
+		id, state := e.Task().RuntimeState()
+		if id != "" && statsStateActive(state) && m.Runtimes.CanThrottleCPU(id) {
 			desired[id] = struct{}{}
-		} else {
-			ranked = append(ranked, cpuThrottleCandidate{id: id, used: used})
+			p.apply(ctx, m, id, true, now, ratio)
 		}
 		return ctx.Err() == nil
 	})
-	slices.SortFunc(ranked, func(a, b cpuThrottleCandidate) int {
-		return cmp.Or(cmp.Compare(b.used, a.used), cmp.Compare(a.id, b.id))
-	})
-	for _, sample := range ranked {
-		peak := ranked[0].used
-		if sample.used < peak-peak/2 {
-			break
-		}
-		desired[sample.id] = struct{}{}
-		p.apply(ctx, m, sample.id, true, now, ratio)
-	}
-	for _, id := range unmeasured {
-		p.apply(ctx, m, id, true, now, ratio)
-	}
 	for id := range p.requests {
 		if _, keep := desired[id]; !keep {
 			p.apply(ctx, m, id, false, now, ratio)
@@ -133,7 +109,7 @@ func (p *cpuThrottlePolicy) observe(now time.Time, ratio float64) {
 		p.since = time.Time{}
 	}
 	if now.Sub(p.last) >= cpuThrottleHostTimeout {
-		p.activeAt = time.Time{}
+		p.active = false
 	}
 	if ratio < 0 {
 		p.since = time.Time{}
@@ -141,7 +117,7 @@ func (p *cpuThrottlePolicy) observe(now time.Time, ratio float64) {
 	}
 	p.last = now
 	qualifies, duration := ratio >= p.prefs.TriggerMemoryFraction, p.prefs.TriggerDuration
-	if !p.activeAt.IsZero() {
+	if p.active {
 		qualifies, duration = ratio <= p.prefs.RecoveryMemoryFraction, p.prefs.RecoveryDuration
 	}
 	if !qualifies {
@@ -152,18 +128,9 @@ func (p *cpuThrottlePolicy) observe(now time.Time, ratio float64) {
 		p.since = now
 	}
 	if now.Sub(p.since) >= duration {
-		if p.activeAt.IsZero() {
-			p.activeAt = now
-		} else {
-			p.activeAt = time.Time{}
-		}
+		p.active = !p.active
 		p.since = time.Time{}
 	}
-}
-
-type cpuThrottleCandidate struct {
-	id   runtime.ID
-	used uint64
 }
 
 type cpuThrottleRequest struct {

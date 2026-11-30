@@ -59,7 +59,7 @@ func TestCPUThrottlePolicy(t *testing.T) {
 	}
 	p.poll(t.Context(), m, now.Add(5*time.Second), 0.80)
 	if !docker.Throttled(dockerID) || !large.Snapshot().CPUThrottled || !podman.Throttled(podmanID) || !small.Snapshot().CPUThrottled {
-		t.Fatal("expected all tasks to be throttled before fresh readings")
+		t.Fatal("expected all tasks to be throttled when host pressure triggers throttling")
 	}
 	_, _, changes, gap := m.TaskChanges(version)
 	if gap || len(changes) != 2 || changes[0].TaskID == changes[1].TaskID {
@@ -68,24 +68,20 @@ func TestCPUThrottlePolicy(t *testing.T) {
 	launched := addTask(newID, 0)
 	p.poll(t.Context(), m, now.Add(6*time.Second), 0.79)
 	if !podman.Throttled(newID) || !launched.Snapshot().CPUThrottled {
-		t.Fatal("new task was not throttled while awaiting its first memory sample")
+		t.Fatal("new task was not throttled during sustained host pressure")
 	}
-	small.PushStats(podmanID, &runtime.Stats{Ts: now.Add(7 * time.Second), MemUsed: 300})
+	taskruntest.SetState(small, task.StateWaiting)
+	small.PushStats(podmanID, &runtime.Stats{Ts: now.Add(7 * time.Second), MemUsed: 300, Interval: 30 * time.Second})
 	large.PushStats(dockerID, &runtime.Stats{Ts: now.Add(7 * time.Second), MemUsed: 900})
 	before := large.StatsSince(0)
 	p.poll(t.Context(), m, now.Add(10*time.Second), 0.79)
-	if podman.Throttled(podmanID) || small.Snapshot().CPUThrottled || !docker.Throttled(dockerID) {
-		t.Fatal("fresh readings did not release the smaller consumer")
+	if !podman.Throttled(podmanID) || !small.Snapshot().CPUThrottled || !docker.Throttled(dockerID) {
+		t.Fatal("expected both tasks to remain throttled despite their different memory usage")
 	}
 	p.poll(t.Context(), m, now.Add(20*time.Second), 0.79)
-	small.PushStats(podmanID, &runtime.Stats{Ts: now.Add(23 * time.Second)}) // unavailable memory is reported as zero
-	p.poll(t.Context(), m, now.Add(24*time.Second), 0.79)
-	if !docker.Throttled(dockerID) || !podman.Throttled(podmanID) {
-		t.Fatal("expected broad throttling once readings went stale")
-	}
 	p.poll(t.Context(), m, now.Add(25*time.Second), 0.75)
 	p.poll(t.Context(), m, now.Add(40*time.Second), 0.75)
-	if docker.Throttled(dockerID) || large.Snapshot().CPUThrottled || podman.Throttled(podmanID) || podman.Throttled(newID) {
+	if docker.Throttled(dockerID) || large.Snapshot().CPUThrottled || podman.Throttled(podmanID) || small.Snapshot().CPUThrottled || podman.Throttled(newID) {
 		t.Fatal("quota remained throttled after host recovery")
 	}
 	update := large.StatsSince(before.Through)
@@ -118,18 +114,4 @@ func TestCPUThrottlePolicy(t *testing.T) {
 	if docker.Throttled(dockerID) {
 		t.Fatal("shutdown context prevented quota restoration")
 	}
-	t.Run("ranks an idle measurement between polls", func(t *testing.T) {
-		t.Parallel()
-		taskruntest.SetState(small, task.StateWaiting)
-		policy := cpuThrottlePolicy{prefs: p.prefs, requests: make(map[runtime.ID]cpuThrottleRequest)}
-		at := now.Add(90 * time.Second)
-		policy.poll(t.Context(), m, at, 0.85)
-		policy.poll(t.Context(), m, at.Add(5*time.Second), 0.85)
-		small.PushStats(podmanID, &runtime.Stats{Ts: at.Add(6 * time.Second), MemUsed: 300, Interval: 30 * time.Second})
-		large.PushStats(dockerID, &runtime.Stats{Ts: at.Add(24 * time.Second), MemUsed: 900})
-		policy.poll(t.Context(), m, at.Add(25*time.Second), 0.85)
-		if podman.Throttled(podmanID) || !docker.Throttled(dockerID) {
-			t.Fatal("expected a measurement within the idle polling interval to rank the smaller consumer")
-		}
-	})
 }

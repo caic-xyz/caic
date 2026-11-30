@@ -28,13 +28,11 @@ require child processes to write `/proc/self/oom_score_adj`.
 ## CPU throttling under host memory pressure
 
 After 5 seconds with at least 80% of host RAM in use, caic roughly halves
-the CPU quota of every eligible task, with a floor of one CPU. As memory
-samples arrive, it ranks tasks across Docker and Podman and restores quotas
-for tasks using less than half as much RAM as the largest measured task.
-Tasks with missing or stale readings stay throttled. On macOS with Docker
-Desktop, the pressure signal comes from the Mac running caic. Throttling
-requires an engine ID and a baseline above one CPU from an existing
-metadata read, and issues no inspection commands.
+the CPU quota of every eligible task, with a floor of one CPU. Tasks that
+become eligible while throttling is active also have their quota reduced.
+On macOS with Docker Desktop, the pressure signal comes from the Mac
+running caic. Throttling requires an engine ID and a baseline above one
+CPU from an existing metadata read, and issues no inspection commands.
 
 After 15 seconds with host RAM usage at or below 75%, caic restores the
 original quotas. Quotas survive stats stream reconnects. The down-arrow
