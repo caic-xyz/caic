@@ -7234,6 +7234,7 @@ func TestManager(t *testing.T) {
 				t.Fatal(err)
 			}
 			entry.LogPath.Set(log.Path)
+			target := tk.DiskUsageTarget()
 			taskruntest.SetState(tk, task.StateStopping)
 			result, err := entry.Lifecycle.agentRuntime.StopTask(ctx, tk)
 			if err != nil || result == nil || result.DiskUsedBytes == nil || *result.DiskUsedBytes != 700 {
@@ -7241,7 +7242,7 @@ func TestManager(t *testing.T) {
 			}
 			m.NotifyTaskChange()
 			check("Stop only makes its own disk measurement", []runtime.ID{id})
-			tk.UpdateDiskUsage(id, 701)
+			tk.UpdateDiskUsage(target, 701)
 			if got := tk.Snapshot().DiskUsed; got != 700 {
 				t.Fatalf("a late live poll changed the stopped disk reading to %d", got)
 			}
@@ -7280,8 +7281,17 @@ func TestManager(t *testing.T) {
 			if !tk.Transition(task.StateProvisioning) {
 				t.Fatal("cannot revive the stopped task")
 			}
+			tk.UpdateDiskUsage(target, 701)
+			if got := tk.Snapshot().DiskUsed; got != 700 {
+				t.Fatalf("a pre-stop poll changed the revived disk reading to %d", got)
+			}
+			// The poller is parked in check's clock and change wait.
+			fake.DiskSizes = map[runtime.ID]int64{id: 800}
 			m.NotifyTaskChange()
 			check("revived instance is measured again", []runtime.ID{id})
+			if got := tk.Snapshot().DiskUsed; got != 800 {
+				t.Fatalf("revived instance kept disk usage %d, want the fresh reading", got)
+			}
 		})
 	})
 

@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
@@ -119,9 +121,12 @@ func TestRouter(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids := []runtime.ID{"docker:one", "podman:two", "docker:three"}
-		usage, err := router.DiskUsage(t.Context(), ids)
-		if err != nil {
-			t.Fatal(err)
+		usage := map[runtime.ID]int64{}
+		for batch, err := range router.DiskUsage(t.Context(), ids) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			maps.Copy(usage, batch.Sizes)
 		}
 		if docker.diskCalls != 1 || podman.diskCalls != 1 {
 			t.Fatalf("disk calls docker=%d podman=%d, want one each", docker.diskCalls, podman.diskCalls)
@@ -134,6 +139,33 @@ func TestRouter(t *testing.T) {
 		}
 	})
 
+	t.Run("publishes disk usage before a slow runtime completes", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			docker := newRouterFakeBackend("docker")
+			podman := &slowDiskUsageBackend{routerFakeBackend: newRouterFakeBackend("podman")}
+			router, err := runtime.NewRouter([]runtime.System{docker, podman}, metrics.Nop{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			ids := []runtime.ID{"podman:one", "docker:two"}
+			var got []runtime.ID
+			for batch, err := range router.DiskUsage(t.Context(), ids) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(got) == 0 && time.Since(start) != 0 {
+					t.Fatalf("healthy runtime reading took %s while the other runtime was slow", time.Since(start))
+				}
+				got = append(got, batch.IDs...)
+			}
+			if !slices.Equal(got, []runtime.ID{"docker:two", "podman:one"}) {
+				t.Fatalf("disk batch order = %v, want the fast runtime first", got)
+			}
+		})
+	})
+
 	t.Run("keeps disk readings across runtime errors", func(t *testing.T) {
 		t.Parallel()
 		docker := newRouterFakeBackend("docker")
@@ -143,9 +175,14 @@ func TestRouter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		usage, err := router.DiskUsage(t.Context(), []runtime.ID{"docker:one", "podman:two"})
-		if !errors.Is(err, podman.diskErr) || len(usage) != 1 || usage["docker:one"] != 1 {
-			t.Fatalf("usage = %v, error = %v, want the Docker size and Podman error", usage, err)
+		var resultErr error
+		usage := map[runtime.ID]int64{}
+		for batch, err := range router.DiskUsage(t.Context(), []runtime.ID{"docker:one", "podman:two"}) {
+			resultErr = errors.Join(resultErr, err)
+			maps.Copy(usage, batch.Sizes)
+		}
+		if !errors.Is(resultErr, podman.diskErr) || len(usage) != 1 || usage["docker:one"] != 1 {
+			t.Fatalf("usage = %v, error = %v, want the Docker size and Podman error", usage, resultErr)
 		}
 	})
 
@@ -414,8 +451,10 @@ func TestRouterRecordsOperationMetrics(t *testing.T) {
 	if err := router.Signal(t.Context(), id, 1234, "TERM"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.DiskUsage(t.Context(), []runtime.ID{id}); err != nil {
-		t.Fatal(err)
+	for _, err := range router.DiskUsage(t.Context(), []runtime.ID{id}) {
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := router.List(t.Context()); err != nil {
 		t.Fatal(err)
@@ -605,6 +644,15 @@ func (f *routerFakeBackend) DiskUsage(_ context.Context, ids []runtime.ID) (map[
 
 func (f *routerFakeBackend) WatchEvents(context.Context, runtime.EventFilter) (iter.Seq2[runtime.Event, error], error) {
 	return func(func(runtime.Event, error) bool) {}, nil
+}
+
+type slowDiskUsageBackend struct {
+	*routerFakeBackend
+}
+
+func (f *slowDiskUsageBackend) DiskUsage(ctx context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
+	time.Sleep(5 * time.Second)
+	return f.routerFakeBackend.DiskUsage(ctx, ids)
 }
 
 type setupFailStatsBackend struct {

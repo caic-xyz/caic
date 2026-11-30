@@ -883,20 +883,20 @@ func (r *AgentRuntime) measureStoppedDiskUsage(ctx context.Context, id runtime.I
 	}
 	measureCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	usage, err := r.Runtimes.DiskUsage(measureCtx, []runtime.ID{id})
-	if err != nil {
-		log.WarnContext(ctx, "measure stopped disk usage failed", "err", err)
-	}
-	sz, ok := usage[id]
-	if !ok {
-		sz = -1
+	for batch, err := range r.Runtimes.DiskUsage(measureCtx, []runtime.ID{id}) {
+		if err != nil {
+			log.WarnContext(ctx, "measure stopped disk usage failed", "err", err)
+		}
+		if size, ok := batch.Sizes[id]; ok {
+			return size
+		}
 		if err == nil {
 			// TODO: Remove this warning once Monitor.DiskUsage requires an error
 			// for each missing measurement. md already reports those errors.
 			log.WarnContext(ctx, "stopped disk usage unavailable")
 		}
 	}
-	return sz
+	return -1
 }
 
 func (r *AgentRuntime) openLog(t *Task) (agent.LogSink, error) {

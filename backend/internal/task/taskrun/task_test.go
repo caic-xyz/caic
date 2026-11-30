@@ -4254,7 +4254,7 @@ func TestTask(t *testing.T) {
 				t.Fatalf("live = %+v, want only CPU 100", live)
 			}
 			// A disk revision resends the latest sample with the same timestamp.
-			tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 700)
+			tk.UpdateDiskUsage(tk.DiskUsageTarget(), 700)
 			<-wake
 			if revised := tk.StatsSince(update.Through).Samples; len(revised) != 1 || revised[0].CPUPerc != 100.0 || revised[0].DiskUsed != 700 {
 				t.Fatalf("revised = %+v, want CPU 100 with disk 700", revised)
@@ -4317,13 +4317,13 @@ func TestTask(t *testing.T) {
 		if len(before.Samples) != 1 || before.Samples[0].DiskUnavailable {
 			t.Fatalf("before the first disk poll = %+v, want pending", before.Samples)
 		}
-		tk.UpdateDiskUsage(id, -1)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
 		u := tk.StatsSince(before.Through)
 		if len(u.Samples) != 1 || !u.Samples[0].Ts.Equal(time.Unix(1, 0)) || u.Samples[0].DiskUsed != -1 || !u.Samples[0].DiskUnavailable {
 			t.Fatalf("first disk poll = %+v, want an unavailable revision of the first sample", u.Samples)
 		}
-		tk.UpdateDiskUsage(id, 0)
-		tk.UpdateDiskUsage(id, -1)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 0)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
 		tk.PushStats(id, &runtime.Stats{Ts: time.Unix(2, 0), CPUPerc: 75, DiskUsed: -1})
 
 		history := tk.StatsSince(0).Samples
@@ -4338,7 +4338,7 @@ func TestTask(t *testing.T) {
 	t.Run("RecordsDiskUsageWithoutResourceSample", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
-		tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 700)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 700)
 
 		if snapshot := tk.Snapshot(); !snapshot.DiskKnown || snapshot.DiskUsed != 700 {
 			t.Fatalf("disk usage = (%d, %t), want (700, true)", snapshot.DiskUsed, snapshot.DiskKnown)
@@ -4355,12 +4355,34 @@ func TestTask(t *testing.T) {
 		old := runtime.NewID("test", "old")
 		id := runtime.NewID("test", "current")
 		tk.SetRuntimeConnectionInfo(old, runtime.ConnectionTarget{}, "", 0)
+		target := tk.DiskUsageTarget()
 		tk.PushStats(old, &runtime.Stats{DiskUsed: 700})
 		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
-		tk.UpdateDiskUsage(old, -1)
+		tk.UpdateDiskUsage(target, -1)
 		tk.PushStats(id, &runtime.Stats{DiskUsed: -1})
 		if s := tk.Snapshot().ResourceUsage; s.DiskUsed != -1 || s.DiskUnavailable {
 			t.Fatalf("replacement instance sample = %+v, want pending disk usage", s)
+		}
+	})
+
+	t.Run("DiskPollAfterRuntimeStarted", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
+		id := runtime.NewID("test", "retained")
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		setState(tk, task.StateRunning)
+		old := tk.DiskUsageTarget()
+		setState(tk, task.StateStopping)
+		if !tk.markStopped(id, nil, 900) || !tk.RuntimeStarted() {
+			t.Fatal("could not settle Stop and observe the runtime starting")
+		}
+		tk.UpdateDiskUsage(old, 650)
+		if got := tk.Snapshot().DiskUsed; got != 900 {
+			t.Fatalf("old poll overwrote the final size with %d", got)
+		}
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 950)
+		if got := tk.Snapshot().DiskUsed; got != 950 {
+			t.Fatalf("current poll left disk usage at %d, want 950", got)
 		}
 	})
 
@@ -4372,7 +4394,7 @@ func TestTask(t *testing.T) {
 		tk.SetRuntimeConnectionInfo(old, runtime.ConnectionTarget{}, "", 0)
 		tk.PushStats(old, &runtime.Stats{DiskUsed: 700})
 		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
-		tk.UpdateDiskUsage(id, -1)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
 		tk.PushStats(id, &runtime.Stats{DiskUsed: -1})
 		s := tk.StatsSince(0).Samples
 		if len(s) != 2 || s[0].DiskUsed != 700 || s[0].DiskUnavailable || s[1].DiskUsed != -1 || !s[1].DiskUnavailable {

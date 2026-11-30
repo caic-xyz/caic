@@ -420,7 +420,7 @@ func TestHistoryResources(t *testing.T) {
 		for i := range 75 {
 			tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(int64(i+1), 0), DiskUsed: -1})
 		}
-		tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 123)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 123)
 		b := historyBootstrap(t, s, tk, "")
 		r, cancel := historyStream(t, s, tk, b.Cursor, "")
 		t.Cleanup(cancel)
@@ -591,7 +591,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				taskruntest.SetState(tk, state)
 				if retained {
 					tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(1, 0), CPUQuota: new(0.0), DiskUsed: -1})
-					tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 42)
+					tk.UpdateDiskUsage(tk.DiskUsageTarget(), 42)
 				}
 				ctx, cancel := context.WithCancel(t.Context())
 				t.Cleanup(cancel)
@@ -717,7 +717,7 @@ func TestHistoryStream(t *testing.T) {
 		if f.name != "stats" || f.id != "" {
 			t.Fatalf("stats replaced raw cursor: %+v", f)
 		}
-		tk.UpdateDiskUsage(tk.RuntimeInstanceID(), -1)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
 		f = readHistoryFrame(t, r)
 		var stats v1.EventStats
 		if err := json.Unmarshal([]byte(f.data), &stats); err != nil {

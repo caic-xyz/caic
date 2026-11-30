@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -317,41 +316,66 @@ func (r *Router) Signal(ctx context.Context, id ID, pid int, sig string) (err er
 	return rt.Signal(ctx, id, pid, sig)
 }
 
-// DiskUsage returns writable-layer sizes across the requested runtime
-// instances. Each owning runtime receives one batched request.
-func (r *Router) DiskUsage(ctx context.Context, ids []ID) (usage map[ID]int64, err error) {
-	start := time.Now()
-	// A batched query spans runtimes, so its own duration names none of them. The
-	// sizes it returns are attributed per instance below.
-	defer func() { r.observe(ctx, metricContainerDiskUsage, start, err) }()
-	groups := map[Name][]ID{}
-	for _, id := range ids {
-		rt, err := r.runtimeForInstance(id)
-		if err != nil {
-			return nil, err
-		}
-		groups[rt.Name()] = append(groups[rt.Name()], id)
-	}
-	result := make(map[ID]int64, len(ids))
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	var resultErr error
-	for runtimeName, runtimeIDs := range groups {
-		wg.Go(func() {
-			usage, runtimeErr := r.ByName[runtimeName].DiskUsage(ctx, runtimeIDs)
-			mu.Lock()
-			defer mu.Unlock()
-			if runtimeErr != nil {
-				resultErr = errors.Join(resultErr, fmt.Errorf("disk usage %s: %w", runtimeName, runtimeErr))
+// DiskUsageBatch contains a runtime's measurements and the instances it
+// was asked to measure. A missing size means that instance was unavailable.
+type DiskUsageBatch struct {
+	IDs   []ID
+	Sizes map[ID]int64
+}
+
+// DiskUsage yields each runtime's writable-layer measurements as they finish,
+// including partial readings alongside errors.
+func (r *Router) DiskUsage(ctx context.Context, ids []ID) iter.Seq2[DiskUsageBatch, error] {
+	return func(yield func(DiskUsageBatch, error) bool) {
+		start := time.Now()
+		// A query can span runtimes. Its duration stays aggregate, and sizes
+		// are attributed per instance below.
+		var resultErr error
+		defer func() { r.observe(ctx, metricContainerDiskUsage, start, resultErr) }()
+		groups := map[Name][]ID{}
+		for _, id := range ids {
+			rt, err := r.runtimeForInstance(id)
+			if err != nil {
+				resultErr = errors.Join(resultErr, err)
+				if !yield(DiskUsageBatch{IDs: []ID{id}}, err) {
+					return
+				}
+				continue
 			}
-			maps.Copy(result, usage)
-		})
+			groups[rt.Name()] = append(groups[rt.Name()], id)
+		}
+
+		pollCtx, cancel := context.WithCancel(ctx)
+		var wg sync.WaitGroup
+		defer func() {
+			cancel()
+			wg.Wait()
+		}()
+		results := make(chan diskUsageResult, len(groups))
+		for name, group := range groups {
+			wg.Go(func() {
+				usage, err := r.ByName[name].DiskUsage(pollCtx, group)
+				if err != nil {
+					err = fmt.Errorf("disk usage %s: %w", name, err)
+				}
+				results <- diskUsageResult{batch: DiskUsageBatch{IDs: group, Sizes: usage}, err: err}
+			})
+		}
+		for range len(groups) {
+			result := <-results
+			if result.err != nil {
+				resultErr = errors.Join(resultErr, result.err)
+			}
+			for _, id := range result.batch.IDs {
+				if size, ok := result.batch.Sizes[id]; ok {
+					r.metrics.Record(ctx, metricContainerDiskSize, metrics.OutcomeOK, metrics.Bytes(size), r.runtimeAttrs(id.RuntimeName())...)
+				}
+			}
+			if !yield(result.batch, result.err) {
+				return
+			}
+		}
 	}
-	wg.Wait()
-	for id, size := range result {
-		r.metrics.Record(ctx, metricContainerDiskSize, metrics.OutcomeOK, metrics.Bytes(size), r.runtimeAttrs(id.RuntimeName())...)
-	}
-	return result, resultErr
 }
 
 // CanThrottleCPU reports whether the owning runtime can throttle the instance.
@@ -677,6 +701,11 @@ func (r *Router) runtimeForInstance(id ID) (System, error) {
 type statsStream struct {
 	runtimeName Name
 	seq         iter.Seq2[StatsSample, error]
+}
+
+type diskUsageResult struct {
+	batch DiskUsageBatch
+	err   error
 }
 
 type statsItem struct {

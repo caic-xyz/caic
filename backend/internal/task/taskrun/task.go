@@ -140,6 +140,7 @@ type Task struct {
 	statsForInstance       bool            // the latest sample belongs to the current instance
 	diskUsed               int64
 	diskMeasurement        diskMeasurementState
+	diskUsageGeneration    uint64            // Advances when the runtime instance is replaced or revived.
 	lifecycle              task.State        // Phase runtime code drives through the lifecycle transitions.
 	activity               task.State        // Turn activity the fold derived for the starting or live session; empty until it reports one.
 	stateUpdatedAt         time.Time         // UTC timestamp of the last published state transition.
@@ -324,6 +325,7 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 		t.lastGitRead = repo.NewGitRead(id)
 		t.statsForInstance = false
 		t.diskMeasurement = diskMeasurementPending
+		t.diskUsageGeneration++
 	}
 	t.runtimeInstanceID = id
 	t.runtimeConnection = target
@@ -1316,23 +1318,32 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 	t.mu.Unlock()
 }
 
-// UpdateDiskUsage records a writable-layer measurement for the current
-// instance. A negative size indicates an unsuccessful measurement and retains
-// any previously measured size. The latest and subsequent resource samples
-// inherit the outcome for this instance.
-func (t *Task) UpdateDiskUsage(id runtime.ID, bytes int64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if id == t.runtimeInstanceID {
-		t.updateDiskUsageLocked(bytes)
-	}
+// DiskUsageTarget identifies the runtime incarnation for a disk measurement.
+type DiskUsageTarget struct {
+	InstanceID runtime.ID // Immutable.
+	generation uint64
 }
 
-// HasFinalDiskUsage reports whether Stop already measured this instance.
-func (t *Task) HasFinalDiskUsage(id runtime.ID) bool {
+// DiskUsageTarget returns an empty target if there is no instance to measure
+// or Stop already saved its final reading.
+func (t *Task) DiskUsageTarget() DiskUsageTarget {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return id == t.runtimeInstanceID && t.diskMeasurement == diskMeasurementFinal
+	if t.diskMeasurement == diskMeasurementFinal {
+		return DiskUsageTarget{}
+	}
+	return DiskUsageTarget{InstanceID: t.runtimeInstanceID, generation: t.diskUsageGeneration}
+}
+
+// UpdateDiskUsage applies a measurement using a target captured on this
+// task. A negative size retains the last known reading. The latest and
+// subsequent resource samples inherit the outcome.
+func (t *Task) UpdateDiskUsage(target DiskUsageTarget, bytes int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if target.generation == t.diskUsageGeneration {
+		t.updateDiskUsageLocked(bytes)
+	}
 }
 
 // SubscribeStatsWakeups returns a channel that receives a coalesced signal
@@ -1996,9 +2007,12 @@ func (t *Task) transitionLocked(to task.State) bool {
 // goes live keeps the activity it already reported. Callers hold t.mu.
 func (t *Task) moveLocked(to task.State) {
 	prev := t.stateLocked()
-	if (to == task.StateProvisioning || to == live) && t.diskMeasurement == diskMeasurementFinal {
+	if to == task.StateProvisioning || (to == live && t.lifecycle == task.StateStopped) {
 		// A revived task can reuse the stopped container and its last reading.
-		t.diskMeasurement = diskMeasurementKnown
+		t.diskUsageGeneration++
+		if t.diskMeasurement == diskMeasurementFinal {
+			t.diskMeasurement = diskMeasurementKnown
+		}
 	}
 	if to != task.StateStopped && to != task.StatePurging {
 		t.stoppedBranches = nil

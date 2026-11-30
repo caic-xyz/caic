@@ -1792,45 +1792,43 @@ func (m *Manager) sampleIdleStats(ctx context.Context, ids []runtime.ID) {
 	}
 }
 
+type diskUsagePollTarget struct {
+	task   *taskrun.Task
+	target taskrun.DiskUsageTarget
+}
+
 func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
-	if len(ids) == 0 {
-		return
-	}
-	tasks := make(map[runtime.ID]*taskrun.Task, len(ids))
+	targets := make(map[runtime.ID]diskUsagePollTarget, len(ids))
 	for _, id := range ids {
-		tasks[id] = nil
+		targets[id] = diskUsagePollTarget{}
 	}
 	m.mu.Lock()
 	for _, e := range m.tasks {
-		id := e.task.RuntimeInstanceID()
-		if _, ok := tasks[id]; ok {
-			tasks[id] = e.task
+		tk := e.task
+		measurement := tk.DiskUsageTarget()
+		if _, ok := targets[measurement.InstanceID]; ok {
+			targets[measurement.InstanceID] = diskUsagePollTarget{task: tk, target: measurement}
 		}
 	}
 	m.mu.Unlock()
-	ids = slices.DeleteFunc(ids, func(id runtime.ID) bool {
-		tk := tasks[id]
-		return tk != nil && tk.HasFinalDiskUsage(id)
-	})
+	ids = slices.DeleteFunc(ids, func(id runtime.ID) bool { return targets[id].task == nil })
 	if len(ids) == 0 {
 		return
 	}
 	pollCtx, cancel := context.WithTimeout(ctx, diskUsageTimeout)
 	defer cancel()
-	usage, err := m.Runtimes.DiskUsage(pollCtx, ids)
-	if err != nil {
-		m.log.WarnContext(ctx, "disk usage poll failed", "err", err)
-	}
-	for _, id := range ids {
-		tk := tasks[id]
-		if tk == nil {
-			continue
+	for batch, err := range m.Runtimes.DiskUsage(pollCtx, ids) {
+		if err != nil {
+			m.log.WarnContext(ctx, "disk usage poll failed", "err", err)
 		}
-		sz, ok := usage[id]
-		if !ok {
-			sz = -1
+		for _, id := range batch.IDs {
+			poll := targets[id]
+			size, ok := batch.Sizes[id]
+			if !ok {
+				size = -1
+			}
+			poll.task.UpdateDiskUsage(poll.target, size)
 		}
-		tk.UpdateDiskUsage(id, sz)
 	}
 }
 
@@ -2653,7 +2651,7 @@ func (m *Manager) importInstance(ctx context.Context, checkout *repo.Checkout, c
 		t.Restore(task.StateProvisioning, time.Time{})
 	}
 	if r := lt.LastTrailer; r != nil && r.DiskUsedBytes != nil {
-		t.UpdateDiskUsage(c.ID, *r.DiskUsedBytes)
+		t.UpdateDiskUsage(t.DiskUsageTarget(), *r.DiskUsedBytes)
 	}
 	entry := m.NewEntry(t, lt)
 	entry.LogPath.Set(importLogPath)

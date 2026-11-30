@@ -612,7 +612,7 @@ func TestTask(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})
 		taskruntest.SetState(tk, task.StateStopped)
-		tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 1024)
+		tk.UpdateDiskUsage(tk.DiskUsageTarget(), 1024)
 
 		live, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
 		if err != nil {
