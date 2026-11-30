@@ -14,7 +14,7 @@ import (
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev1 "github.com/gomodedev/gomode/voicegateway/api/v1"
+	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 )
 
@@ -43,7 +43,7 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(voicev1.ServiceAuthorization{
+		if err := json.NewEncoder(w).Encode(voicev2.ServiceAuthorization{
 			Kind:       goModeServiceCaic,
 			InstanceID: gateway.InstanceID,
 			BaseURL:    gateway.Issuer,

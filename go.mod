@@ -9,13 +9,13 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2
-	github.com/gomodedev/gomode v0.6.1-0.20261128234658-8344f4c159c0
+	github.com/gomodedev/gomode v0.6.1-0.20261130004839-4e280134477f
 	github.com/google/go-cmp v0.7.0
 	github.com/huin/goupnp v1.3.0
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.20.3
 	github.com/lmittmann/tint v1.2.1
-	github.com/maruel/apisdkgen v0.4.1-0.20261128230758-434d794e5fd1
+	github.com/maruel/apisdkgen v0.4.1-0.20261129222632-49e26fd3da0e
 	github.com/maruel/genai v0.11.5
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.5.1

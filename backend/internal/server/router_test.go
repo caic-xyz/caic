@@ -44,7 +44,7 @@ import (
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
-	voicev1 "github.com/gomodedev/gomode/voicegateway/api/v1"
+	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -2169,10 +2169,8 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusOK {
 			t.Fatalf("token endpoint = %d, want 200", got)
 		}
-		for _, version := range []string{"v1", "v2"} {
-			if got := status(t, h, cookie, "/api/voicegateway/"+version+"/voice/text"); got != http.StatusNotFound {
-				t.Fatalf("%s gateway route = %d, want 404", version, got)
-			}
+		if got := status(t, h, cookie, "/api/voicegateway/v2/voice/text"); got != http.StatusNotFound {
+			t.Fatalf("v2 gateway route = %d, want 404", got)
 		}
 	})
 
@@ -2186,10 +2184,8 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		}
 		cookie := sessionCookie(t, s, user)
 		// A bridge without a local-stack backend cannot serve text sessions.
-		for _, version := range []string{"v1", "v2"} {
-			if got := status(t, h, cookie, "/api/voicegateway/"+version+"/voice/text"); got != http.StatusServiceUnavailable {
-				t.Fatalf("%s gateway route = %d, want 503", version, got)
-			}
+		if got := status(t, h, cookie, "/api/voicegateway/v2/voice/text"); got != http.StatusServiceUnavailable {
+			t.Fatalf("v2 gateway route = %d, want 503", got)
 		}
 		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusNotFound {
 			t.Fatalf("token endpoint = %d, want 404", got)
@@ -2204,7 +2200,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		for _, path := range []string{"/api/voicegateway/v1/voice/text", "/api/voicegateway/v2/voice/text", "/api/caic/v1/voice/token"} {
+		for _, path := range []string{"/api/voicegateway/v2/voice/text", "/api/caic/v1/voice/token"} {
 			if got := status(t, h, cookie, path); got != http.StatusNotFound {
 				t.Fatalf("%s = %d, want 404", path, got)
 			}
@@ -2281,7 +2277,7 @@ func TestExternalVoiceToken(t *testing.T) {
 		if w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("Cache-Control = %q", w.Header().Get("Cache-Control"))
 		}
-		var service voicev1.ServiceAuthorization
+		var service voicev2.ServiceAuthorization
 		if err := json.Unmarshal(w.Body.Bytes(), &service); err != nil {
 			t.Fatal(err)
 		}
