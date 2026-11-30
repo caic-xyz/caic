@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "cpuHeading": string;
   readonly "figure": string;
+  readonly "machine": string;
   readonly "networkCharts": string;
   readonly "networkRx": string;
   readonly "networkSeries": string;

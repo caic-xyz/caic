@@ -4,6 +4,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.55rem 0.75rem;
+  align-items: start;
 }
 
 .resourceRow {
@@ -15,16 +16,16 @@
   gap: 0.4rem;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 0.1rem;
-  font-size: 0.68rem;
+  margin-bottom: 0.15rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
 }
 
 .resourceHeader strong {
-  font-size: 0.7rem;
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
 }
 
 .resourceHeader span {
@@ -55,13 +56,13 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  font-size: 0.64rem;
+  font-size: 0.68rem;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
 }
 
 .networkSeriesHeader strong {
-  font-size: 0.64rem;
+  font-size: 0.68rem;
 }
 
 .networkSeriesHeader .networkRx {
@@ -99,8 +100,8 @@
 }
 
 .note {
-  margin-top: 0.1rem;
-  font-size: 0.66rem;
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
@@ -119,6 +120,38 @@
   content: "";
   background: var(--color-cpu-throttle-band);
   border: 1px solid var(--color-cpu-throttle);
+}
+
+/* Whole-machine monitoring renders each resource chart in its own surface card
+   matching the Usage and Metrics tabs and Task Performance sections. */
+.machine {
+  gap: 1rem;
+}
+
+.machine .resourceRow {
+  padding: 0.75rem;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+}
+
+.machine .resourceHeader {
+  margin-bottom: 0.5rem;
+  font-size: 0.82rem;
+}
+
+.machine .resourceHeader strong {
+  font-size: 0.9rem;
+}
+
+.machine .networkSeriesHeader,
+.machine .networkSeriesHeader strong {
+  font-size: 0.75rem;
+}
+
+.machine .note {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
 }
 
 @container (width <= 620px) {

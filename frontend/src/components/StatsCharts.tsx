@@ -331,7 +331,10 @@ export function ResourceCharts(props: {
       props.scope,
     );
   return (
-    <div class={styles.resourceGrid} data-testid="resource-charts">
+    <div
+      class={props.scope === "machine" ? `${styles.resourceGrid} ${styles.machine}` : styles.resourceGrid}
+      data-testid="resource-charts"
+    >
       <div class={styles.resourceRow}>
         <div class={styles.resourceHeader}>
           <div class={styles.cpuHeading}>
