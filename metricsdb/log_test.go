@@ -123,12 +123,12 @@ func TestLog(t *testing.T) {
 		if len(got) != 1 || got[0].Name != "repo.diff" || got[0].Outcome != metrics.OutcomeError || got[0].Kind != metrics.KindHistogram || got[0].Unit != metrics.UnitSeconds || got[0].Sum != .25 {
 			t.Fatalf("historical metrics = %+v", got)
 		}
-		log.Record(t.Context(), "container.launch", metrics.OutcomeOK, metrics.Count(1))
+		log.Record(t.Context(), "container.launch", metrics.OutcomeOK, metrics.Count(1), metrics.Attr{Key: "c", Value: "3"}, metrics.Attr{Key: "a", Value: "1"}, metrics.Attr{Key: "b", Value: "2"})
 		raw, err := os.ReadFile(path) //nolint:gosec // Temporary fixture directory.
 		if err != nil {
 			t.Fatal(err)
 		}
-		const added = `{"time":"2026-09-21T10:00:00.123456789Z","name":"container.launch","outcome":"ok","kind":"counter","unit":"1","amount":1}` + "\n"
+		const added = `{"time":"2026-09-21T10:00:00.123456789Z","name":"container.launch","outcome":"ok","kind":"counter","unit":"1","amount":1,"attrs":{"a":"1","b":"2","c":"3"}}` + "\n"
 		if string(raw) != historical+added {
 			t.Fatalf("historical append = %s", raw)
 		}

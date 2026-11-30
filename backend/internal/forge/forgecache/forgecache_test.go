@@ -3,6 +3,7 @@
 package forgecache
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
+	forgecachev1 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v1"
 )
 
 func TestCache(t *testing.T) {
@@ -81,6 +83,46 @@ func TestCache(t *testing.T) {
 		}
 		if len(disk) != 2 || disk["results"] == nil || disk["notified"] == nil {
 			t.Fatalf("disk envelope: %s", raw)
+		}
+	})
+	t.Run("Rewrite", func(t *testing.T) {
+		t.Parallel()
+		at := time.Now().UTC().Truncate(time.Second)
+		released := forgecachev1.File{
+			Results: map[string]forgecachev1.Result{
+				"o/r/b": {Status: forgecachev1.CIStatusSuccess, CachedAt: at},
+				"o/r/a": {Status: forgecachev1.CIStatusFailure, Checks: []forgecachev1.Check{{Name: "build", Owner: "o", Repo: "r", RunID: 1, JobID: 2, Status: forgecachev1.CheckRunStatusCompleted, Conclusion: forgecachev1.CheckRunConclusionFailure, Labels: []string{"linux"}, StartedAt: at}}, CachedAt: at},
+				"o/r/c": {Status: forgecachev1.CIStatusPending, CachedAt: at},
+			},
+			Notified: map[string]time.Time{"t2/b": at, "t1/a": at},
+		}
+		path := filepath.Join(t.TempDir(), "ci.json")
+		// v1 encoding of these values.
+		data, err := json.MarshalIndent(released, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(data, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.MarkNotified("t0", "c"); err != nil {
+			t.Fatal(err)
+		}
+		released.Notified["t0/c"] = c.notified["t0/c"]
+		want, err := json.MarshalIndent(released, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(path) //nolint:gosec // Test-owned path inside t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, append(want, '\n')) {
+			t.Fatalf("rewrite = %s\nwant %s", got, want)
 		}
 	})
 }

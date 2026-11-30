@@ -3,7 +3,8 @@
 package agent
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -86,16 +87,18 @@ func MarshalLogMessage(m Message) ([]byte, error) {
 	default:
 		return nil, fmt.Errorf("message type %q is not a task-log control", m.Type())
 	}
-	// Released Go controls use lexicographically sorted keys.
-	data, err := json.Marshal(record)
+	// Released controls sort top-level members and map keys.
+	// Git paths and process output can hold invalid UTF-8, which becomes
+	// U+FFFD as encoding/json v1 wrote it.
+	data, err := json.Marshal(record, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return nil, err
 	}
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return nil, err
 	}
-	return json.Marshal(fields)
+	return json.Marshal(fields, json.Deterministic(true))
 }
 
 // RecordedLog encodes runtime controls over an owned physical byte writer.

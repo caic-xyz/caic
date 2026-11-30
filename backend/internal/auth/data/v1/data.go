@@ -22,8 +22,8 @@ type Provider string
 type User struct {
 	ID           string    `json:"id"`
 	Role         Role      `json:"role,omitempty"`
-	Disabled     bool      `json:"disabled,omitempty"`
-	AccountEpoch int       `json:"accountEpoch,omitempty"`
+	Disabled     bool      `json:"disabled,omitzero"`
+	AccountEpoch int       `json:"accountEpoch,omitzero"`
 	Provider     Provider  `json:"provider"`
 	ProviderID   string    `json:"providerID"`
 	Username     string    `json:"username"`

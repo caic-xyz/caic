@@ -3,26 +3,34 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	appv1 "github.com/caic-xyz/caic/backend/internal/app/data/v1"
 )
 
 func TestSettingsPersistence(t *testing.T) {
 	t.Parallel()
-	const fixture = `{"sessionSecret":"fixture-session-secret","mcpOAuthPrivateKeyPEM":"fixture-key-pem","mcpOAuthKeyID":"fixture-key-id"}`
+	// v1 encoding of these values.
+	fixture, err := json.MarshalIndent(appv1.Settings{SessionSecret: "fixture-session-secret", OAuthPrivateKeyPEM: "-----BEGIN RSA PRIVATE KEY-----\nfixture+key/pem=\n-----END RSA PRIVATE KEY-----\n", OAuthKeyID: "fixture-key-id", TailscaleAPIKey: "tskey-api-fixture", TailscaleTags: []string{"tag:caic", "tag:dev"}}, "", "  ") //nolint:gosec // G117: test fixture secrets.
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture = append(fixture, '\n')
 	p := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
+	if err := os.WriteFile(p, fixture, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s, err := loadSettings(slog.Default(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.SessionSecret != "fixture-session-secret" || s.OAuthPrivateKeyPEM != "fixture-key-pem" || s.OAuthKeyID != "fixture-key-id" {
+	if s.SessionSecret != "fixture-session-secret" || s.OAuthKeyID != "fixture-key-id" || s.TailscaleAPIKey != "tskey-api-fixture" || len(s.TailscaleTags) != 2 {
 		t.Fatalf("historical secrets changed: %#v", s)
 	}
 	if err := writeSettingsAtomic(p, s); err != nil {
@@ -32,15 +40,8 @@ func TestSettingsPersistence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got, want any
-	if err := json.Unmarshal(raw, &got); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal([]byte(fixture), &want); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("settings shape = %#v, want %#v", got, want)
+	if !bytes.Equal(raw, fixture) {
+		t.Fatalf("rewrite changed settings.json:\n%s\nwant:\n%s", raw, fixture)
 	}
 	info, err := os.Stat(p)
 	if err != nil {

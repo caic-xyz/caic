@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "ContentBlock": {
+      "type": "object",
+      "description": "ContentBlock is an agy text block. agy 1.5.9 accepts only text blocks and\nignores unknown fields, so CaicImage keeps a prompt image in the recorded\nnative input while the model sees only Text, which names the file holding\nthat image.",
+      "properties": {
+        "caic_image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Image"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Image": {
+      "type": "object",
+      "description": "Image is a base64-encoded prompt image.",
+      "properties": {
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "media_type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "InputMessage": {
+      "type": "object",
+      "description": "InputMessage is one user turn written to agy's stdin.",
+      "properties": {
+        "event": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InputUserMessage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "InputUserMessage": {
+      "type": "object",
+      "description": "InputUserMessage carries the content blocks of an InputMessage.",
+      "properties": {
+        "content": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ContentBlock"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

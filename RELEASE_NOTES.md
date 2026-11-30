@@ -14,6 +14,7 @@
 - The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
 - Send OAuth parameters in valid UTF-8. caic's OAuth endpoints return `invalid_request` for invalid UTF-8.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from caic, upgrade the standalone Go Mode gateway before upgrading caic. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
+- caic reads `preferences.json`, `settings.json`, `users.json`, and its other JSON files more strictly. A member name must match the case caic writes and appear once per object; caic used to accept another case and keep the last duplicate. Before upgrading, check the files you edit by hand.
 
 ## Fixes
 
@@ -23,6 +24,7 @@
 - The Disk panel in Task Performance shows when the first measurement is pending and when disk usage is unavailable.
 - Live task disk usage refreshes every five minutes. When a task starts or stops, caic measures the affected container immediately.
 - Task disk usage uses Docker's or Podman's reported writable-layer size when caic cannot measure the layer directly on the host.
+- A `preferences.json` user entry without `settings` now loads with the default settings instead of failing validation.
 
 ## Documentation updates
 
@@ -33,3 +35,4 @@
 - In the performance section of `docs.caic.xyz/caic/tasks.md`, explain the Disk chart's waiting and unavailable states, the five-minute refresh interval for live tasks, and that a stopped task's last measured writable-layer disk usage persists across server restarts. Explain that caic can use Docker's or Podman's reported writable-layer size when the layer cannot be measured directly on the host.
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `docs.caic.xyz/caic/voice.md`, document the v2 upgrade, the I-JSON requirement for voice messages, and the UTF-8 requirement for OAuth parameters.
+- In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.

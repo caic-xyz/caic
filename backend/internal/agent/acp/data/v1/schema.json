@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PromptImage": {
+      "type": "object",
+      "description": "PromptImage is a base64-encoded prompt image.",
+      "properties": {
+        "imageData": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "PromptImageMeta": {
+      "type": "object",
+      "description": "PromptImageMeta is the _meta of a resource_link prompt block that references\na caic prompt image by path. It keeps the image in the recorded native input;\nACP agents ignore _meta keys they do not define.",
+      "properties": {
+        "caic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptImage"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

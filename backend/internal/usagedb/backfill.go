@@ -5,7 +5,8 @@ package usagedb
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -51,7 +52,7 @@ func (s *backfillStaging) append(row *usagedbv1.UsageRow) error {
 		}
 		s.days[row.Day] = day
 	}
-	encoded, err := json.Marshal(row)
+	encoded, err := json.Marshal(row, json.Deterministic(true))
 	if err != nil {
 		return fmt.Errorf("encode usage backfill row: %w", err)
 	}
@@ -186,7 +187,7 @@ func backfillDayCosts(ctx context.Context, s *Store, name string, estimate func(
 		if !ok || cost <= 0 || math.IsNaN(cost) || math.IsInf(cost, 0) {
 			return line, nil
 		}
-		var fields map[string]json.RawMessage
+		var fields map[string]jsontext.Value
 		if err := json.Unmarshal(line, &fields); err != nil {
 			return nil, fmt.Errorf("decode usage fields for %s: %w", name, err)
 		}
@@ -195,7 +196,7 @@ func backfillDayCosts(ctx context.Context, s *Store, name string, estimate func(
 			return nil, fmt.Errorf("encode estimated usage cost for %s: %w", name, err)
 		}
 		fields["cost_usd"] = costBytes
-		fields["cost_estimated"] = json.RawMessage("true")
+		fields["cost_estimated"] = jsontext.Value("true")
 		previous := row.CostProvenance()
 		estimated := usagedbv1.CostProvenance{EstimatedUSD: cost, EstimatedParts: 1}
 		if row.Cost != nil {
@@ -205,7 +206,7 @@ func backfillDayCosts(ctx context.Context, s *Store, name string, estimate func(
 			}
 			fields["cost"] = encodedCost
 		}
-		encoded, err := json.Marshal(fields)
+		encoded, err := json.Marshal(fields, json.Deterministic(true))
 		if err != nil {
 			return nil, fmt.Errorf("encode estimated usage cost for %s: %w", name, err)
 		}

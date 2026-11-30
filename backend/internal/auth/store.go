@@ -8,6 +8,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -528,7 +530,7 @@ func loadUsersFile(path string) (*usersFile, error) {
 		return nil, fmt.Errorf("read users: %w", err)
 	}
 	var f v1.UsersFile
-	if err := json.Unmarshal(data, &f); err != nil {
+	if err := jsonv2.Unmarshal(data, &f); err != nil {
 		return nil, fmt.Errorf("parse users: %w", err)
 	}
 	if f.Version != v1.Version {
@@ -577,7 +579,7 @@ func saveUsersFile(f *usersFile, path string) error {
 			CreatedAt: r.CreatedAt, LastSeenAt: r.LastSeenAt,
 		}
 	}
-	data, err := json.MarshalIndent(v1.UsersFile{Version: v1.Version, Users: users}, "", "  ")
+	data, err := jsonv2.Marshal(v1.UsersFile{Version: v1.Version, Users: users}, jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("marshal users: %w", err)
 	}

@@ -284,7 +284,10 @@ func TestHeaderCache(t *testing.T) {
 		fixture.LastTrailer.Usage.CacheWrites = tokens.CacheWrites{{TTL: 5 * time.Minute, Tokens: 10}, {TTL: time.Hour, Tokens: 100}, {TTL: 2 * time.Hour, Tokens: 7}}
 		fixture.LastTrailer.StartupFailure = &v3.StartupFailure{Harness: "claude", Phase: "start", Cause: "broken"}
 		raw := inventoryJSON(t, fixture)
-		for _, fragment := range []string{`"repos":[]`, `"cache_mounts":null`, `"mounts":[]`, `"oldSize":42`, `"newSize":84`, `"disk_used_bytes":0`, `"cache_ttl_seconds":300`, `"cache_writes":[{"ttl_seconds":300,"tokens":10},{"ttl_seconds":3600,"tokens":100},{"ttl_seconds":7200,"tokens":7}]`, `"startup_failure":{"harness":"claude","phase":"start","cause":"broken"}`} {
+		if bytes.Contains(raw, []byte(`"cache_mounts"`)) {
+			t.Fatalf("nil cache_mounts written: %s", raw)
+		}
+		for _, fragment := range []string{`"repos":[]`, `"mounts":[]`, `"oldSize":42`, `"newSize":84`, `"disk_used_bytes":0`, `"cache_ttl_seconds":300`, `"cache_writes":[{"ttl_seconds":300,"tokens":10},{"ttl_seconds":3600,"tokens":100},{"ttl_seconds":7200,"tokens":7}]`, `"startup_failure":{"harness":"claude","phase":"start","cause":"broken"}`} {
 			if !bytes.Contains(raw, []byte(fragment)) {
 				t.Fatalf("shape missing %s: %s", fragment, raw)
 			}

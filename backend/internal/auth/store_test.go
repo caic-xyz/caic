@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
 )
 
 func TestStore(t *testing.T) {
@@ -489,6 +491,41 @@ func TestStore(t *testing.T) {
 				t.Fatalf("permissions = %v", info.Mode().Perm())
 			}
 		})
+		t.Run("released rewrite", func(t *testing.T) {
+			t.Parallel()
+			at := time.Date(2026, 11, 20, 10, 0, 0, 123456789, time.UTC)
+			released := v1.UsersFile{Version: v1.Version, Users: []v1.User{
+				{ID: "usr_a", Role: v1.RoleAdmin, AccountEpoch: 3, Provider: "github", ProviderID: "1", Username: "a", AvatarURL: "https://example.invalid/a", AccessToken: "t", RefreshToken: "r", TokenExpiry: at, CreatedAt: at, LastSeenAt: at},
+				{ID: "usr_b", Disabled: true, Provider: "google", ProviderID: "2", Username: "b", AccessToken: "t", CreatedAt: at, LastSeenAt: at},
+			}}
+			// v1 encoding of these values.
+			data, err := json.MarshalIndent(released, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = append(data, '\n')
+			p := filepath.Join(t.TempDir(), "users.json")
+			if err := os.WriteFile(p, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Open(p, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u, ok := s.FindByID("usr_b"); !ok || !u.Disabled {
+				t.Fatalf("usr_b = %+v", u)
+			}
+			if err := saveUsersFile(&s.file, p); err != nil {
+				t.Fatal(err)
+			}
+			rewritten, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(rewritten, data) {
+				t.Fatalf("rewrite changed users.json:\n%s\nwant:\n%s", rewritten, data)
+			}
+		})
 		t.Run("unsupported version", func(t *testing.T) {
 			t.Parallel()
 			for _, fixture := range []string{`{"users":[]}`, `{"version":2,"users":[]}`} {
@@ -523,7 +560,8 @@ func TestStore(t *testing.T) {
 				if err := json.Unmarshal(raw, &got); err != nil {
 					t.Fatal(err)
 				}
-				if err := json.Unmarshal([]byte(fixture), &want); err != nil {
+				// encoding/json/v2 writes a nil slice as [].
+				if err := json.Unmarshal([]byte(`{"version":1,"users":[]}`), &want); err != nil {
 					t.Fatal(err)
 				}
 				if !reflect.DeepEqual(got, want) {

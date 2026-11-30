@@ -7,7 +7,8 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"encoding/pem"
 	"log/slog"
 	"os"
@@ -104,7 +105,7 @@ func newMCPOAuthSigningKey() (keyPEM, keyID string, err error) {
 }
 
 func writeSettingsAtomic(path string, s *settings) error {
-	raw, err := json.MarshalIndent(appv1.Settings{SessionSecret: s.SessionSecret, OAuthPrivateKeyPEM: s.OAuthPrivateKeyPEM, OAuthKeyID: s.OAuthKeyID, TailscaleAPIKey: s.TailscaleAPIKey, TailscaleTags: s.TailscaleTags}, "", "  ") //nolint:gosec // G117: sessionSecret is intentionally written to config file owned by the user
+	raw, err := json.Marshal(appv1.Settings{SessionSecret: s.SessionSecret, OAuthPrivateKeyPEM: s.OAuthPrivateKeyPEM, OAuthKeyID: s.OAuthKeyID, TailscaleAPIKey: s.TailscaleAPIKey, TailscaleTags: s.TailscaleTags}, jsontext.WithIndent("  "))
 	if err != nil {
 		return err
 	}

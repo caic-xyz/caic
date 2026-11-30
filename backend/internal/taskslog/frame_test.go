@@ -23,13 +23,6 @@ func TestDecodeFrame(t *testing.T) {
 			t.Parallel()
 			for _, raw := range []string{
 				`{"t":"caic_meta","version":3,"prompt":"p","harness":"future-provider"}`,
-				`{"t":"caic_meta","Version":2,"version":3,"prompt":"p","harness":"future-provider"}`,
-				`{"t":"caic_meta","version":3,"Version":3,"prompt":"p","harness":"future-provider"}`,
-				`{"t":"caic_meta","version":3,"Version":null,"prompt":"p","harness":"future-provider"}`,
-				`{"T":"other","t":"caic_meta","version":3,"prompt":"p","harness":"future-provider"}`,
-				`{"t":"caic_meta","T":null,"version":3,"prompt":"p","harness":"future-provider"}`,
-				`{"t":"caic_meta","version":3,"Prompt":"p","Harness":"future-provider"}`,
-				`{"t":"caic_meta","Version":2,"ver\u0073ion":3,"prompt":"p","harness":"future-provider"}`,
 			} {
 				t.Run(raw, func(t *testing.T) {
 					t.Parallel()
@@ -75,6 +68,14 @@ func TestDecodeFrame(t *testing.T) {
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
 			for _, raw := range []string{
+				// Member names match case-sensitively, so another case is unknown.
+				`{"t":"caic_meta","Version":2,"version":3,"prompt":"p","harness":"future-provider"}`,
+				`{"t":"caic_meta","version":3,"Version":3,"prompt":"p","harness":"future-provider"}`,
+				`{"t":"caic_meta","version":3,"Version":null,"prompt":"p","harness":"future-provider"}`,
+				`{"T":"other","t":"caic_meta","version":3,"prompt":"p","harness":"future-provider"}`,
+				`{"t":"caic_meta","T":null,"version":3,"prompt":"p","harness":"future-provider"}`,
+				`{"t":"caic_meta","version":3,"Prompt":"p","Harness":"future-provider"}`,
+				`{"t":"caic_meta","Version":2,"ver\u0073ion":3,"prompt":"p","harness":"future-provider"}`,
 				`{"t":"caic_meta","version":2,"Version":3,"prompt":"p","harness":"claude"}`,
 				`{"t":"caic_meta","Version":3,"version":2,"prompt":"p","harness":"claude"}`,
 				`{"t":"caic_meta","version":3,"Version":2,"prompt":"p","harness":"claude"}`,

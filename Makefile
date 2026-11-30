@@ -10,7 +10,7 @@ help:
 	@echo 'caic - Manage multiple coding agents'
 	@echo ''
 	@echo 'Available targets:'
-	@printf '  %-36s - %s\n' 'make fix' 'Apply every autofix and regenerate SDKs, indexes, and architecture docs'
+	@printf '  %-36s - %s\n' 'make fix' 'Apply every autofix and regenerate SDKs, storage schemas, indexes, and architecture docs'
 	@printf '  %-36s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
 	@printf '  %-36s - %s\n' 'make test [COVERAGE=1]' 'Run unit tests (Go, frontend, Python); COVERAGE=1 adds frontend coverage'
 	@printf '  %-36s - %s\n' 'make test-frontend [FILES=...]' 'Run frontend unit tests, or only the named test files'
@@ -58,8 +58,8 @@ build: frontend-build
 # The Go lint lane typechecks the smoke-tagged tests without starting containers.
 verify: custom-gcl frontend-deps git-hooks
 	@./scripts/run-concurrently.sh \
-		sdk,workflows,go,js,ts,eslint,python,shell,misc \
-		'cd ./backend/internal/server/api/v1 && go run ../../../cmd/gen-api-sdk -check' \
+		contracts,workflows,go,js,ts,eslint,python,shell,misc \
+		'cd ./backend/internal/server/api/v1 && go run ../../../cmd/gen-contracts -check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \
 		'pnpm exec prettier --check --log-level warn --cache --cache-location node_modules/.cache/prettier/.prettier-cache --cache-strategy content . && pnpm exec stylelint "frontend/src/**/*.css" && pnpm exec node scripts/lint_frontend_styles.mjs' \

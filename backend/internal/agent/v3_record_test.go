@@ -341,7 +341,7 @@ func TestV3AgentRecord(t *testing.T) {
 		if _, err := p.ParseRecord([]byte(`{"t":"caic_meta","type":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"claude"}`)); err == nil {
 			t.Fatal("v3 meta accepted the top-level type field")
 		}
-		if _, err := p.ParseRecord([]byte(`{"t":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"claude","unknown":true}`)); err == nil || !strings.Contains(err.Error(), `json: unknown field "unknown"`) {
+		if _, err := p.ParseRecord([]byte(`{"t":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"claude","unknown":true}`)); err == nil || !strings.Contains(err.Error(), `unknown object member name "unknown"`) {
 			t.Fatalf("v3 meta error = %v, want strict unknown-field error", err)
 		}
 		if _, err := p.ParseRecord([]byte(`{"t":"model_info","context_window":1000000}`)); err != nil {

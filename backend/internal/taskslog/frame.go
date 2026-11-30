@@ -5,6 +5,8 @@ package taskslog
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -68,63 +70,46 @@ func (t Kind) controlKind() (logControlKind, bool) {
 }
 
 type controlFields struct {
-	kind    Kind
-	names   []string
-	version json.RawMessage
+	kind  Kind
+	names []string
 }
 
 func decodeV3ControlFields(line []byte) (controlFields, error) {
 	var fields controlFields
-	decoder := json.NewDecoder(bytes.NewReader(line))
-	opening, err := decoder.Token()
+	// The decoder rejects duplicate member names at every depth.
+	decoder := jsontext.NewDecoder(bytes.NewReader(line))
+	opening, err := decoder.ReadToken()
 	if err != nil {
 		return controlFields{}, err
 	}
-	if opening != json.Delim('{') {
+	if opening.Kind() != '{' {
 		return controlFields{}, errors.New("record must be a JSON object")
 	}
-
-	seen := make(map[string]struct{})
-	for decoder.More() {
-		keyToken, err := decoder.Token()
+	for decoder.PeekKind() != '}' {
+		name, err := decoder.ReadToken()
 		if err != nil {
 			return controlFields{}, err
 		}
-		field, ok := keyToken.(string)
-		if !ok {
-			return controlFields{}, errors.New("record field name is not a string")
-		}
-		if _, duplicate := seen[field]; duplicate {
-			return controlFields{}, fmt.Errorf("duplicate top-level field %q", field)
-		}
-		seen[field] = struct{}{}
+		field := name.String()
 		fields.names = append(fields.names, field)
-
-		var value json.RawMessage
-		if err := decoder.Decode(&value); err != nil {
+		value, err := decoder.ReadValue()
+		if err != nil {
 			return controlFields{}, err
 		}
-		if field == "version" {
-			fields.version = value
-		}
 		if field == "t" {
-			if err := json.Unmarshal(value, &fields.kind); err != nil {
+			if err := jsonv2.Unmarshal(value, &fields.kind); err != nil {
 				return controlFields{}, fmt.Errorf("top-level t must be a string: %w", err)
 			}
 		}
 	}
-	closing, err := decoder.Token()
-	if err != nil {
+	if _, err := decoder.ReadToken(); err != nil {
 		return controlFields{}, err
 	}
-	if closing != json.Delim('}') {
-		return controlFields{}, errors.New("record has an invalid closing delimiter")
-	}
-	if trailing, err := decoder.Token(); !errors.Is(err, io.EOF) {
+	if _, err := decoder.ReadToken(); !errors.Is(err, io.EOF) {
 		if err != nil {
 			return controlFields{}, fmt.Errorf("invalid trailing data: %w", err)
 		}
-		return controlFields{}, fmt.Errorf("unexpected trailing token %v", trailing)
+		return controlFields{}, errors.New("unexpected trailing data")
 	}
 	return fields, nil
 }
@@ -213,20 +198,6 @@ func DecodeFrame(line []byte) (Frame, error) {
 	frame := Frame{Kind: token, Encoded: line}
 	if err := validateV3ControlFields(kind, token, fields.names); err != nil {
 		return frame, err
-	}
-	if kind == logControlMeta {
-		// Exact-name version is physical authority. A case-insensitive schema
-		// alias must not replace it, even if decoding the owned DTO accepts one.
-		if fields.version == nil {
-			return frame, errors.New("missing version")
-		}
-		var version int
-		if err := json.Unmarshal(fields.version, &version); err != nil {
-			return frame, fmt.Errorf("version must be an integer: %w", err)
-		}
-		if version != 3 {
-			return frame, fmt.Errorf("unsupported log version %d", version)
-		}
 	}
 	control, err := decodeControl(kind, line)
 	if err != nil {
@@ -346,6 +317,8 @@ func parseV3NativeRecord(line []byte, prefix string, kind Kind) (Frame, error) {
 	if bytes.Equal(msg, []byte("null")) {
 		return Frame{}, errors.New("corrupt v3 agent record: null msg")
 	}
+	// msg is verbatim harness output, so it keeps encoding/json v1 validation,
+	// which accepts duplicate member names.
 	if !json.Valid(msg) {
 		return Frame{}, errors.New("corrupt v3 agent record: invalid or noncanonical msg envelope")
 	}
@@ -476,11 +449,9 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 	out := newControl(kind)
 	var err error
 	if kind == logControlMeta || kind == logControlText {
-		decoder := json.NewDecoder(bytes.NewReader(line))
-		decoder.DisallowUnknownFields()
-		err = decoder.Decode(out)
+		err = jsonv2.Unmarshal(line, out, jsonv2.RejectUnknownMembers(true))
 	} else {
-		err = json.Unmarshal(line, out)
+		err = jsonv2.Unmarshal(line, out)
 	}
 	if err != nil {
 		return nil, err

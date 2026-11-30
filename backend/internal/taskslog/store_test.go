@@ -40,7 +40,7 @@ func TestEncodeHeader(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(canonical) != `{"effort":"high","harness":"pi","model":"gpt-5.6","prompt":"p","repos":null,"started_at":"0001-01-01T00:00:00Z","t":"caic_meta","version":3}` {
+	if string(canonical) != `{"effort":"high","harness":"pi","model":"gpt-5.6","prompt":"p","started_at":"0001-01-01T00:00:00Z","t":"caic_meta","version":3}` {
 		t.Fatalf("canonical header bytes = %s", canonical)
 	}
 }

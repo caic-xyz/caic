@@ -3,7 +3,8 @@
 package taskslog
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -231,27 +232,26 @@ func (s *Store) LoadInputQueue() ([]inputqueuev1.Entry, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	dec := json.NewDecoder(f)
-	token, err := dec.Token()
+	dec := jsontext.NewDecoder(f)
+	token, err := dec.ReadToken()
 	if err != nil {
 		return nil, fmt.Errorf("read input queue: %w", err)
 	}
-	if token != json.Delim('[') {
+	if token.Kind() != '[' {
 		return nil, errors.New("input queue must be an array")
 	}
 	var out []inputqueuev1.Entry
-	for dec.More() {
+	for dec.PeekKind() != ']' {
 		var entry inputqueuev1.Entry
-		if err := dec.Decode(&entry); err != nil {
+		if err := json.UnmarshalDecode(dec, &entry); err != nil {
 			return nil, fmt.Errorf("read queued prompt: %w", err)
 		}
 		out = append(out, entry)
 	}
-	if _, err := dec.Token(); err != nil {
+	if _, err := dec.ReadToken(); err != nil {
 		return nil, fmt.Errorf("close input queue: %w", err)
 	}
-	var extra json.RawMessage
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+	if _, err := dec.ReadValue(); !errors.Is(err, io.EOF) {
 		return nil, errors.New("unexpected trailing input queue data")
 	}
 	return out, nil
@@ -268,7 +268,6 @@ func (s *Store) SaveInputQueue(entries []inputqueuev1.Entry) error {
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
 	_, err = f.WriteString("[\n")
-	enc := json.NewEncoder(f)
 	for i, q := range entries {
 		if err != nil {
 			break
@@ -279,7 +278,10 @@ func (s *Store) SaveInputQueue(entries []inputqueuev1.Entry) error {
 				break
 			}
 		}
-		err = enc.Encode(q)
+		var data []byte
+		if data, err = json.Marshal(q); err == nil {
+			_, err = f.Write(append(data, '\n'))
+		}
 	}
 	if err == nil {
 		_, err = f.WriteString("]\n")
@@ -447,7 +449,9 @@ func EncodeHeader(header *v3.MetaMessage) ([]byte, error) {
 	meta := *header
 	meta.Version = 3
 	meta.MessageType = "caic_meta"
-	encoded, err := json.Marshal(meta)
+	// Repository paths can hold invalid UTF-8, which becomes U+FFFD as
+	// encoding/json v1 wrote it.
+	encoded, err := json.Marshal(meta, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return nil, err
 	}
@@ -455,11 +459,12 @@ func EncodeHeader(header *v3.MetaMessage) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fields map[string]json.RawMessage
+	// Released headers sort their top-level members.
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(encoded, &fields); err != nil {
 		return nil, err
 	}
-	encoded, err = json.Marshal(fields)
+	encoded, err = json.Marshal(fields, json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}

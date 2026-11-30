@@ -18,21 +18,21 @@ type DiffFileStat struct {
 	Path         string `json:"path"`
 	LinesAdded   int    `json:"added"`
 	LinesDeleted int    `json:"deleted"`
-	Binary       bool   `json:"binary,omitempty"`
-	OldSize      int64  `json:"oldSize,omitempty"` // Byte size of the binary pre-image; zero for added paths.
-	NewSize      int64  `json:"newSize,omitempty"` // Byte size of the binary post-image; zero for deleted paths.
+	Binary       bool   `json:"binary,omitzero"`
+	OldSize      int64  `json:"oldSize,omitzero"` // Byte size of the binary pre-image; zero for added paths.
+	NewSize      int64  `json:"newSize,omitzero"` // Byte size of the binary post-image; zero for deleted paths.
 }
 
 // RepoState is the persisted RepoState representation.
 type RepoState struct {
-	Stale             bool                `json:"stale,omitempty"` // A failed probe retained the last known data.
+	Stale             bool                `json:"stale,omitzero"` // A failed probe retained the last known data.
 	RepoIndex         int                 `json:"repo_index"`
 	Branch            string              `json:"branch"`
 	Operation         string              `json:"operation,omitempty"` // runtime.RepositoryOperation while a merge/rebase is in progress.
 	Ahead             int                 `json:"ahead"`
 	Behind            int                 `json:"behind"`
 	ChangedFiles      int                 `json:"changed_files"`
-	ChangedSubmodules int                 `json:"changed_submodules,omitempty"`
+	ChangedSubmodules int                 `json:"changed_submodules,omitzero"`
 	LinesAdded        int                 `json:"added"`
 	LinesDeleted      int                 `json:"deleted"`
 	UncommittedFiles  int                 `json:"uncommitted"`
@@ -46,7 +46,7 @@ type SubmoduleDiffStat struct {
 	Files       int    `json:"files"`
 	Added       int    `json:"added"`
 	Deleted     int    `json:"deleted"`
-	Unavailable bool   `json:"unavailable,omitempty"`
+	Unavailable bool   `json:"unavailable,omitzero"`
 }
 
 // MetaRepo is the persisted MetaRepo representation.
@@ -64,8 +64,8 @@ type MetaCacheMount struct {
 	HostPath    string `json:"hostPath,omitempty"`
 	// ContainerPath is the resolved target path in the runtime container.
 	ContainerPath string `json:"containerPath,omitempty"`
-	ReadOnly      bool   `json:"readOnly,omitempty"`
-	Shallow       bool   `json:"shallow,omitempty"`
+	ReadOnly      bool   `json:"readOnly,omitzero"`
+	Shallow       bool   `json:"shallow,omitzero"`
 }
 
 // MetaMount is the persisted MetaMount representation.
@@ -73,7 +73,7 @@ type MetaMount struct {
 	HostPath string `json:"hostPath,omitempty"`
 	// ContainerPath is the resolved target path in the runtime container.
 	ContainerPath string `json:"containerPath,omitempty"`
-	ReadOnly      bool   `json:"readOnly,omitempty"`
+	ReadOnly      bool   `json:"readOnly,omitzero"`
 }
 
 // StartupFailure is the persisted StartupFailure representation.
@@ -111,8 +111,8 @@ type AskOption struct {
 type AskQuestion struct {
 	Question    string      `json:"question"`
 	Header      string      `json:"header,omitempty"`
-	Options     []AskOption `json:"options"`
-	MultiSelect bool        `json:"multiSelect,omitempty"`
+	Options     []AskOption `json:"options,omitzero"`
+	MultiSelect bool        `json:"multiSelect,omitzero"`
 }
 
 // PendingAskAction is the persisted PendingAskAction representation.
@@ -199,7 +199,7 @@ type UserInputMessage struct {
 	MessageProvenance
 
 	MessageType string      `json:"t"`
-	Ts          float64     `json:"ts,omitempty"` // Server observation time, Unix seconds with millisecond precision; zero means unknown.
+	Ts          float64     `json:"ts,omitzero"` // Server observation time, Unix seconds with millisecond precision; zero means unknown.
 	Text        string      `json:"text,omitempty"`
 	Images      []ImageData `json:"images,omitempty"`
 }
@@ -216,14 +216,14 @@ type SystemMessage struct {
 	ReportedModel string `json:"model,omitempty"`  // Active model after SystemSubtypeModelRerouted; used to update task.reportedModel.
 	// Ts is the producer time in Unix seconds for private delivery controls.
 	// Zero means the record predates delivery timestamps.
-	Ts float64 `json:"ts,omitempty"`
+	Ts float64 `json:"ts,omitzero"`
 	// ContextTokensBefore is the harness-reported context size before a
 	// SystemSubtypeCompactBoundary. Zero means the harness did not report it.
-	ContextTokensBefore int64 `json:"context_tokens_before,omitempty"`
+	ContextTokensBefore int64 `json:"context_tokens_before,omitzero"`
 	// ContextTokensAfter is the harness's context size after a
 	// SystemSubtypeCompactBoundary, measured or estimated by the harness. Zero
 	// means the harness did not report it.
-	ContextTokensAfter int64 `json:"context_tokens_after,omitempty"`
+	ContextTokensAfter int64 `json:"context_tokens_after,omitzero"`
 }
 
 // LogMessage is the persisted LogMessage representation.
@@ -257,7 +257,7 @@ type SyncActivityMessage struct {
 	MessageType string  `json:"t"`
 	SyncID      string  `json:"sync_id"`
 	Phase       string  `json:"phase"`
-	Ts          float64 `json:"ts,omitempty"` // Producer time in Unix seconds.
+	Ts          float64 `json:"ts,omitzero"` // Producer time in Unix seconds.
 
 	// Target is the kind of sync, "origin" or "default". Start only.
 	Target string `json:"target,omitempty"`
@@ -267,14 +267,14 @@ type SyncActivityMessage struct {
 	// Output is a chunk of the hook output, or the truncation marker when
 	// Truncated is set. Output only.
 	Output    string `json:"output,omitempty"`
-	Truncated bool   `json:"truncated,omitempty"`
+	Truncated bool   `json:"truncated,omitzero"`
 
 	// Status is one of the SyncStatus values. End only.
 	Status string `json:"status,omitempty"`
 	// Error is the bounded failure text. End only.
 	Error string `json:"error,omitempty"`
 	// DurationMS is the attempt's wall time in milliseconds. End only.
-	DurationMS int64 `json:"duration_ms,omitempty"`
+	DurationMS int64 `json:"duration_ms,omitzero"`
 }
 
 // StrippedEnvMessage is the persisted StrippedEnvMessage representation.
@@ -282,7 +282,7 @@ type StrippedEnvMessage struct {
 	MessageProvenance
 
 	MessageType string            `json:"t"`
-	Variables   map[string]string `json:"variables"`
+	Variables   map[string]string `json:"variables,omitzero"`
 }
 
 // DiffStatMessage is the persisted DiffStatMessage representation.
@@ -290,11 +290,11 @@ type DiffStatMessage struct {
 	MessageProvenance
 
 	MessageType string   `json:"t"`
-	DiffStat    DiffStat `json:"diff_stat"`
+	DiffStat    DiffStat `json:"diff_stat,omitzero"`
 	// Repos carries one compact git state per task repository, filled by the
 	// backend's post-tool probe. The relay watcher omits it.
 	Repos []RepoState `json:"repos,omitempty"`
-	Ts    float64     `json:"ts,omitempty"` // Unix epoch seconds (ms precision) when the relay emitted this record.
+	Ts    float64     `json:"ts,omitzero"` // Unix epoch seconds (ms precision) when the relay emitted this record.
 }
 
 // ExitMessage is the persisted ExitMessage representation.
@@ -304,16 +304,16 @@ type ExitMessage struct {
 	MessageType     string   `json:"t"`
 	ExitCode        int      `json:"exit_code"`
 	Command         []string `json:"cmd,omitempty"`
-	Signal          int      `json:"signal,omitempty"`
+	Signal          int      `json:"signal,omitzero"`
 	Error           string   `json:"error,omitempty"`
-	StderrTruncated bool     `json:"stderr_truncated,omitempty"`
-	Ts              float64  `json:"ts,omitempty"`
+	StderrTruncated bool     `json:"stderr_truncated,omitzero"`
+	Ts              float64  `json:"ts,omitzero"`
 }
 
 // CompactionBudget stores selected native headroom and retained-history overrides.
 type CompactionBudget struct {
-	ReserveTokens    *int `json:"reserve_tokens,omitempty"`
-	KeepRecentTokens *int `json:"keep_recent_tokens,omitempty"`
+	ReserveTokens    *int `json:"reserve_tokens,omitzero"`
+	KeepRecentTokens *int `json:"keep_recent_tokens,omitzero"`
 }
 
 // MetaMessage is the persisted MetaMessage representation.
@@ -324,27 +324,27 @@ type MetaMessage struct {
 	Version                        int              `json:"version"`
 	Prompt                         string           `json:"prompt"`
 	Title                          string           `json:"title,omitempty"`
-	Repos                          []MetaRepo       `json:"repos"`
+	Repos                          []MetaRepo       `json:"repos,omitzero"`
 	Harness                        string           `json:"harness"`
 	RequestedModel                 string           `json:"model,omitempty"`
 	RequestedCompactionBudget      CompactionBudget `json:"compaction_budget,omitzero"`
-	RequestedAutoCompactTokenLimit int              `json:"auto_compact_token_limit,omitempty"`
+	RequestedAutoCompactTokenLimit int              `json:"auto_compact_token_limit,omitzero"`
 	RequestedEffort                string           `json:"effort,omitempty"`
 	StartedAt                      time.Time        `json:"started_at"`
-	ForgeIssue                     int              `json:"forge_issue,omitempty"` // Originating issue/PR number for bot comment callbacks.
-	OwnerID                        string           `json:"owner_id,omitempty"`    // Human authorization principal; distinct from task lineage.
+	ForgeIssue                     int              `json:"forge_issue,omitzero"` // Originating issue/PR number for bot comment callbacks.
+	OwnerID                        string           `json:"owner_id,omitempty"`   // Human authorization principal; distinct from task lineage.
 	ForkedFromTaskID               string           `json:"forked_from_task_id,omitempty"`
 	ParentTaskID                   string           `json:"parent_task_id,omitempty"` // Delegating task identity; empty for roots and ordinary forks.
-	CaicMCP                        bool             `json:"caic_mcp,omitempty"`       // Enables task-scoped CAIC MCP delegation.
-	Tailscale                      bool             `json:"tailscale,omitempty"`
-	USB                            bool             `json:"usb,omitempty"`
-	Display                        bool             `json:"display,omitempty"`
-	Sudo                           bool             `json:"sudo,omitempty"`
-	GitHubToken                    bool             `json:"gitHubToken,omitempty"`
+	CaicMCP                        bool             `json:"caic_mcp,omitzero"`        // Enables task-scoped CAIC MCP delegation.
+	Tailscale                      bool             `json:"tailscale,omitzero"`
+	USB                            bool             `json:"usb,omitzero"`
+	Display                        bool             `json:"display,omitzero"`
+	Sudo                           bool             `json:"sudo,omitzero"`
+	GitHubToken                    bool             `json:"gitHubToken,omitzero"`
 	RuntimeName                    string           `json:"runtimeName,omitempty"`
 	BaseImage                      string           `json:"baseImage,omitempty"`
 	ContainerPlatform              string           `json:"containerPlatform,omitempty"`
-	MaxCPUs                        int              `json:"maxCPUs,omitempty"`
+	MaxCPUs                        int              `json:"maxCPUs,omitzero"`
 	CacheMounts                    []MetaCacheMount `json:"cacheMounts,omitempty"`
 	Mounts                         []MetaMount      `json:"mounts,omitempty"`
 }
@@ -360,7 +360,7 @@ type MetaSessionMessage struct {
 	AgentVersion   string `json:"agent_version,omitempty"`
 	// AutoCompactTokenLimit replaces the configured threshold when present;
 	// zero means native default, while omission preserves earlier metadata.
-	AutoCompactTokenLimit *int `json:"auto_compact_token_limit,omitempty"`
+	AutoCompactTokenLimit *int `json:"auto_compact_token_limit,omitzero"`
 }
 
 // RelayGenerationMessage is the persisted RelayGenerationMessage representation.
@@ -398,23 +398,23 @@ type MetaResultMessage struct {
 	MessageType              string       `json:"t"`
 	State                    string       `json:"state"`
 	Title                    string       `json:"title,omitempty"`
-	CostUSD                  float64      `json:"cost_usd,omitempty"`
-	CostKnown                bool         `json:"cost_known,omitempty"`
-	CostComplete             bool         `json:"cost_complete,omitempty"`
-	Duration                 float64      `json:"duration,omitempty"` // Seconds.
-	NumTurns                 int          `json:"num_turns,omitempty"`
-	InputTokens              int          `json:"input_tokens,omitempty"`
-	OutputTokens             int          `json:"output_tokens,omitempty"`
-	CacheCreationInputTokens int          `json:"cache_creation_input_tokens,omitempty"`
+	CostUSD                  float64      `json:"cost_usd,omitzero"`
+	CostKnown                bool         `json:"cost_known,omitzero"`
+	CostComplete             bool         `json:"cost_complete,omitzero"`
+	Duration                 float64      `json:"duration,omitzero"` // Seconds.
+	NumTurns                 int          `json:"num_turns,omitzero"`
+	InputTokens              int          `json:"input_tokens,omitzero"`
+	OutputTokens             int          `json:"output_tokens,omitzero"`
+	CacheCreationInputTokens int          `json:"cache_creation_input_tokens,omitzero"`
 	CacheWrites              []CacheWrite `json:"cache_writes,omitempty"`
-	CacheReadInputTokens     int          `json:"cache_read_input_tokens,omitempty"`
-	ReasoningOutputTokens    int          `json:"reasoning_output_tokens,omitempty"`
+	CacheReadInputTokens     int          `json:"cache_read_input_tokens,omitzero"`
+	ReasoningOutputTokens    int          `json:"reasoning_output_tokens,omitzero"`
 	DiffStat                 DiffStat     `json:"diff_stat,omitzero"`
 	// DiskUsedBytes is nil when the runtime could not measure disk usage.
-	DiskUsedBytes  *int64          `json:"disk_used_bytes,omitempty"`
+	DiskUsedBytes  *int64          `json:"disk_used_bytes,omitzero"`
 	Error          string          `json:"error,omitempty"`
 	AgentResult    string          `json:"agent_result,omitempty"`
-	StartupFailure *StartupFailure `json:"startup_failure,omitempty"`
+	StartupFailure *StartupFailure `json:"startup_failure,omitzero"`
 }
 
 // MetaPRMessage is the persisted MetaPRMessage representation.
@@ -432,15 +432,15 @@ type TurnCommitSnapshotMessage struct {
 	MessageProvenance
 
 	MessageType string  `json:"t"`
-	Ts          float64 `json:"ts,omitempty"` // Producer time in Unix seconds; zero means unknown.
+	Ts          float64 `json:"ts,omitzero"` // Producer time in Unix seconds; zero means unknown.
 	// Baseline marks the snapshot taken before a newly started agent session.
-	Baseline bool `json:"baseline,omitempty"`
+	Baseline bool `json:"baseline,omitzero"`
 	// RepositoryCommits contains the immutable Git branch tips fetched from
 	// every repository in the task runtime at this boundary.
-	RepositoryCommits []RepositoryCommit `json:"repository_commits"`
+	RepositoryCommits []RepositoryCommit `json:"repository_commits,omitzero"`
 	// ChangeStat is the completed turn's net committed change since the prior
 	// snapshot. It is nil when no complete comparison was available.
-	ChangeStat *ChangeStat `json:"change_stat,omitempty"`
+	ChangeStat *ChangeStat `json:"change_stat,omitzero"`
 }
 
 // PendingUserActionMessage is the persisted PendingUserActionMessage representation.

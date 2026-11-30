@@ -18,7 +18,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -103,7 +104,7 @@ func (l *Log) Record(ctx context.Context, name string, outcome metrics.Outcome, 
 		Unit:    v2.Unit(m.Unit),
 		Amount:  m.Amount,
 		Attrs:   metrics.DedupAttrs(attrs),
-	})
+	}, json.Deterministic(true))
 	if err != nil {
 		l.log.ErrorContext(ctx, "encode metrics observation", "err", err, "name", name)
 		return
@@ -175,9 +176,9 @@ func (l *Log) restoreFile(ctx context.Context, dst *metrics.Store, path string) 
 		defer dec.Close()
 		in = dec
 	}
-	jsonDec := json.NewDecoder(in)
+	jsonDec := jsontext.NewDecoder(in)
 	var h v2.FileHeader
-	if err := jsonDec.Decode(&h); err != nil {
+	if err := json.UnmarshalDecode(jsonDec, &h); err != nil {
 		return fmt.Errorf("decode header %s: %w", filepath.Base(path), err)
 	}
 	if h != l.header() {
@@ -188,7 +189,7 @@ func (l *Log) restoreFile(ctx context.Context, dst *metrics.Store, path string) 
 			return err
 		}
 		var r v2.Record
-		if err := jsonDec.Decode(&r); errors.Is(err, io.EOF) {
+		if err := json.UnmarshalDecode(jsonDec, &r); errors.Is(err, io.EOF) {
 			return nil
 		} else if err != nil {
 			return fmt.Errorf("decode %s: %w", filepath.Base(path), err)
@@ -265,7 +266,7 @@ func (l *Log) validateHeader(path string) (err error) {
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
 	var h v2.FileHeader
-	if err := json.NewDecoder(f).Decode(&h); err != nil {
+	if err := json.UnmarshalDecode(jsontext.NewDecoder(f), &h); err != nil {
 		return err
 	}
 	if h != l.header() {

@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -423,7 +424,7 @@ func imageLink(img v3.ImageData) (acp.PromptContent, error) {
 	if err != nil {
 		return acp.PromptContent{}, err
 	}
-	meta, err := json.Marshal(acpv1.PromptImageMeta{Caic: acpv1.PromptImage{ImageData: img.Data}})
+	meta, err := jsonv2.Marshal(acpv1.PromptImageMeta{Caic: acpv1.PromptImage{ImageData: img.Data}})
 	if err != nil {
 		return acp.PromptContent{}, err
 	}
@@ -437,7 +438,7 @@ func linkedImage(content *acp.PromptContent) (v3.ImageData, bool) {
 		return v3.ImageData{}, false
 	}
 	var meta acpv1.PromptImageMeta
-	if err := json.Unmarshal(content.Meta, &meta); err != nil || meta.Caic.ImageData == "" {
+	if err := jsonv2.Unmarshal(content.Meta, &meta); err != nil || meta.Caic.ImageData == "" {
 		return v3.ImageData{}, false
 	}
 	return v3.ImageData{MediaType: content.MimeType, Data: meta.Caic.ImageData}, true

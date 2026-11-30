@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -16,6 +17,33 @@ import (
 
 func TestStoreSessions(t *testing.T) {
 	t.Parallel()
+	t.Run("released file reads and rewrites unchanged", func(t *testing.T) {
+		t.Parallel()
+		// v0.16.0 wrote this line with json.NewEncoder(f).Encode; encoding/json
+		// v1 wrote the [32]byte token hash as an array of numbers.
+		const released = `{"version":1,"sessions":[{"id":"ses_1","userID":"usr_1","accountEpoch":2,"createdAt":"2026-11-20T10:00:00.123456789Z","expiresAt":"2026-11-20T11:00:00.123456789Z","source":"cookie","ip":"203.0.113.5","userAgent":"Go-http-client/1.1","tokenHash":[60,70,158,157,108,88,117,211,122,67,243,83,212,248,142,97,252,248,18,198,110,238,52,87,70,90,64,176,218,65,83,224]}]}` + "\n"
+		path := filepath.Join(t.TempDir(), "sessions.json")
+		if err := os.WriteFile(path, []byte(released), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sessions, err := loadSessions(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(sessions) != 1 || sessions[0].TokenHash != sha256.Sum256([]byte("token")) || sessions[0].AccountEpoch != 2 {
+			t.Fatalf("sessions = %+v", sessions)
+		}
+		if err := saveSessions(path, sessions); err != nil {
+			t.Fatal(err)
+		}
+		rewritten, err := os.ReadFile(path) //nolint:gosec // Test-owned file in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(rewritten) != released {
+			t.Fatalf("rewrite = %s\nwant %s", rewritten, released)
+		}
+	})
 	t.Run("independent cookie and bearer revocation survives restart", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")

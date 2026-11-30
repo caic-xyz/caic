@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"log/slog"
 	"os"
@@ -118,7 +119,7 @@ func (a *auditStore) persistLocked(e *auditv1.Event) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(e)
+	data, err := jsonv2.Marshal(e)
 	if err != nil {
 		closeErr := f.Close()
 		if closeErr != nil {

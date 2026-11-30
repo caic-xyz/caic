@@ -1,0 +1,422 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CacheWrite": {
+      "type": "object",
+      "description": "CacheWrite stores the token count for an applied lifetime in seconds.\nA zero lifetime means unknown.",
+      "properties": {
+        "tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "ttl_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "CostProvenance": {
+      "type": "object",
+      "description": "CostProvenance separates known amounts and signed coverage components.\nCounts preserve exact zero costs. A later native report can subtract an\nearlier estimate's amount and parts before adding the reported component.",
+      "properties": {
+        "estimated_parts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "estimated_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "reported_parts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reported_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "unknown_parts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "DurationBucket": {
+      "type": "object",
+      "description": "DurationBucket counts measured calls whose duration falls above the previous\nbucket's UpperMs and at most its own. Bounds come from durationBucketUpperMs,\nso merging only needs to sum counts per bound.",
+      "properties": {
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "upper_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "QuotaRow": {
+      "type": "object",
+      "description": "QuotaRow records a provider quota-window status change.",
+      "properties": {
+        "day": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "always \"quota\""
+        },
+        "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resets_at": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the window resets; 0 = unknown"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "When the change was observed."
+        },
+        "utilization": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "fraction in [0, 1]; -1 when unknown"
+        },
+        "window": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ToolTiming": {
+      "type": "object",
+      "description": "ToolTiming sums completed calls with a measured duration and keeps the\nduration distribution its median needs. Calls without a usable native\nduration or producer-time pair are excluded, and rows written before the\ndistribution existed carry no buckets.",
+      "properties": {
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "duration_buckets": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DurationBucket"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "UsageRow": {
+      "type": "object",
+      "description": "UsageRow records a task/model delta for one UTC day.\nCostEstimated marks a historical estimate that a live cost may correct.",
+      "properties": {
+        "api_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_read": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_write_1h": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_write_5m": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_writes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CacheWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "compactions": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "context_window": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cost": {
+          "description": "Nil means a row predates explicit provenance; {} is a neutral contribution.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CostProvenance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cost_estimated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "day": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "UTC day; matches the file the row lives in"
+        },
+        "errored_turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "CacheWrite5m and CacheWrite1h preserve fields in released daily rows.\nNewly observed usage uses CacheWrites."
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "always \"usage\""
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reasoning_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "skill_reads": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "subagent_spawns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "subagent_spawns_background": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tool_calls": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "tool_timings": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ToolTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "ts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Newest producer time covered by this delta."
+        },
+        "turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "wall_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    }
+  }
+}

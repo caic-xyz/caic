@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AI": {
+      "type": "object",
+      "description": "AI is the persisted AI section.",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      }
+    },
+    "Config": {
+      "type": "object",
+      "description": "Config mirrors the TOML file layout at ~/.config/caic/config.toml.\nZero values mean \"not set in file\".\nIMPORTANT: When adding or modifying configuration fields, update contrib/config.toml\naccordingly. Document all default values in the example config file.",
+      "properties": {
+        "ai": {
+          "$ref": "#/$defs/AI"
+        },
+        "core": {
+          "$ref": "#/$defs/Core"
+        },
+        "debug": {
+          "$ref": "#/$defs/Debug"
+        },
+        "github": {
+          "$ref": "#/$defs/GitHub"
+        },
+        "gitlab": {
+          "$ref": "#/$defs/GitLab"
+        },
+        "google": {
+          "$ref": "#/$defs/Google"
+        },
+        "harness": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Harness"
+          }
+        },
+        "server": {
+          "$ref": "#/$defs/Server"
+        },
+        "voice-gateway": {
+          "$ref": "#/$defs/VoiceGateway"
+        }
+      }
+    },
+    "Core": {
+      "type": "object",
+      "description": "Core is the persisted Core section.",
+      "properties": {
+        "auto_update": {
+          "type": "string",
+          "description": "nil = default schedule; \"\" = disabled; else cron expression"
+        },
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "prune": {
+          "type": "string",
+          "description": "nil = default schedule; \"\" = disabled; else cron expression"
+        },
+        "repo_repack": {
+          "type": "string",
+          "description": "nil = default schedule; \"\" = disabled; else cron expression"
+        },
+        "root": {
+          "type": "string"
+        },
+        "shell_env": {
+          "type": "boolean",
+          "description": "default true; load interactive login shell exports at startup"
+        }
+      }
+    },
+    "Debug": {
+      "type": "object",
+      "description": "Debug is the persisted Debug section.",
+      "properties": {
+        "cpuprofile": {
+          "type": "string"
+        },
+        "log_level": {
+          "type": "string"
+        },
+        "memprofile": {
+          "type": "string"
+        },
+        "no_log_time": {
+          "type": "boolean"
+        },
+        "pprof": {
+          "type": "boolean"
+        },
+        "trace": {
+          "type": "string"
+        }
+      }
+    },
+    "GitHub": {
+      "type": "object",
+      "description": "GitHub is the persisted GitHub section.",
+      "properties": {
+        "app": {
+          "$ref": "#/$defs/GitHubApp"
+        },
+        "oauth": {
+          "$ref": "#/$defs/OAuth"
+        },
+        "pat": {
+          "$ref": "#/$defs/PAT"
+        }
+      }
+    },
+    "GitHubApp": {
+      "type": "object",
+      "description": "GitHubApp is the persisted GitHubApp section.",
+      "properties": {
+        "allowed_owners": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "private_key_pem": {
+          "type": "string",
+          "description": "file path, read at load time"
+        },
+        "webhook_secret": {
+          "type": "string"
+        }
+      }
+    },
+    "GitLab": {
+      "type": "object",
+      "description": "GitLab is the persisted GitLab section.",
+      "properties": {
+        "oauth": {
+          "$ref": "#/$defs/OAuth"
+        },
+        "pat": {
+          "$ref": "#/$defs/PAT"
+        },
+        "url": {
+          "type": "string"
+        },
+        "webhook_secret": {
+          "type": "string"
+        }
+      }
+    },
+    "Google": {
+      "type": "object",
+      "description": "Google is the persisted Google section.",
+      "properties": {
+        "oauth": {
+          "$ref": "#/$defs/OAuth"
+        }
+      }
+    },
+    "Harness": {
+      "type": "object",
+      "description": "Harness is the persisted Harness section.",
+      "properties": {
+        "env": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "OAuth": {
+      "type": "object",
+      "description": "OAuth is the persisted OAuth section.",
+      "properties": {
+        "allowed_users": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        }
+      }
+    },
+    "PAT": {
+      "type": "object",
+      "description": "PAT is the persisted PAT section.",
+      "properties": {
+        "token": {
+          "type": "string"
+        }
+      }
+    },
+    "Server": {
+      "type": "object",
+      "description": "Server is the persisted Server section.",
+      "properties": {
+        "allow_origins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "external_url": {
+          "type": "string"
+        },
+        "geo_db": {
+          "type": "string"
+        },
+        "http": {
+          "type": "string"
+        },
+        "super_admin": {
+          "type": "string"
+        },
+        "trusted_proxies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "VoiceGateway": {
+      "type": "object",
+      "description": "VoiceGateway is the persisted VoiceGateway section.",
+      "properties": {
+        "instance_id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/VoiceGatewayMode"
+        },
+        "signing_private_key_pem": {
+          "type": "string"
+        },
+        "stun_servers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "token_mode": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "webrtc_udp_port": {
+          "type": "integer",
+          "format": "int64"
+        }
+      }
+    },
+    "VoiceGatewayMode": {
+      "type": "string",
+      "enum": [
+        "disabled",
+        "embedded",
+        "external"
+      ],
+      "description": "VoiceGatewayMode selects whether and where the host serves voice.\n\n- `disabled`: VoiceGatewayModeDisabled leaves voice disabled.\n- `embedded`: VoiceGatewayModeEmbedded starts configured pipelines in the host.\n- `external`: VoiceGatewayModeExternal advertises a separately hosted gateway."
+    }
+  }
+}

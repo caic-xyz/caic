@@ -7,6 +7,8 @@ build
 coverage
 pnpm-lock.yaml
 sdk/caic
+# Storage schemas are written by backend/internal/cmd/gen-contracts.
+**/schema.json
 backend/docs/ARCHITECTURE.md
 **/testdata/**
 backend/internal/agent/*/testdata/*.md

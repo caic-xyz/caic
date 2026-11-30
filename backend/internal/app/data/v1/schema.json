@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Settings": {
+      "type": "object",
+      "description": "Settings stores session and OAuth signing secrets and the Tailscale API\naccess token and node tags an administrator saved.",
+      "properties": {
+        "mcpOAuthKeyID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mcpOAuthPrivateKeyPEM": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "TODO: Migrate to a oauth section."
+        },
+        "sessionSecret": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tailscaleAPIKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tailscaleTags": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "TailscaleTags are the node tags of new tasks; empty means tag:caic.",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

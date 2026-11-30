@@ -5,6 +5,7 @@ package antigravity
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strconv"
 	"strings"
@@ -49,7 +50,7 @@ type streamWire struct {
 // a text data URL.
 func (w *streamWire) ParseInput(line []byte) ([]agent.Message, error) {
 	var ev antigravityv1.InputMessage
-	if err := json.Unmarshal(line, &ev); err != nil {
+	if err := jsonv2.Unmarshal(line, &ev); err != nil {
 		return nil, fmt.Errorf("antigravity input: %w", err)
 	}
 	switch antigravity.EventType(ev.Event) {

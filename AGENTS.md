@@ -58,6 +58,11 @@ A breaking change ships as version N+1 beside version N:
   default, is not breaking.
 - Copy the vN package to vN+1 and change the copy: `api/v2` beside `api/v1`,
   `data/v4` beside `data/v3`.
+- Each storage `vN` package declares its persisted root types as `Storage` in
+  `schema.go`. `make fix` regenerates `schema.json` beside it; it and
+  `make verify` reject a change that stops the reader from accepting data
+  written by the previous release tag. JSON readers and writers use
+  `encoding/json/v2`.
 - Use the vN types directly. Do not declare type, constant, or variable
   aliases or forwarding wrappers for them; saving churn does not justify an
   alias.

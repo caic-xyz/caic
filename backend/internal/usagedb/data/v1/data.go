@@ -135,7 +135,7 @@ type Delta struct {
 	SpawnsBackground int                   `json:"subagent_spawns_background,omitzero"`
 	ContextWindow    int                   `json:"context_window,omitzero"`
 	CostUSD          float64               `json:"cost_usd,omitzero"`
-	Cost             *CostProvenance       `json:"cost,omitempty"` // Nil means a row predates explicit provenance; {} is a neutral contribution.
+	Cost             *CostProvenance       `json:"cost,omitzero"` // Nil means a row predates explicit provenance; {} is a neutral contribution.
 }
 
 // Add merges one delta into the accumulator: counters sum, maps merge, and
@@ -255,7 +255,7 @@ type UsageRow struct {
 	Harness       string   `json:"harness,omitempty"`
 	Repos         []string `json:"repos,omitzero"`
 	Model         string   `json:"model,omitempty"`
-	CostEstimated bool     `json:"cost_estimated,omitempty"`
+	CostEstimated bool     `json:"cost_estimated,omitzero"`
 }
 
 // CostProvenance normalizes released rows without inventing their cost source.

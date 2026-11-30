@@ -3,12 +3,15 @@
 package preferences
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
+
+	v1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
 )
 
 func TestPreferencesPersistence(t *testing.T) {
@@ -20,6 +23,7 @@ func TestPreferencesPersistence(t *testing.T) {
 			for _, tc := range []struct {
 				name, settings string
 			}{
+				{"missing", ""},
 				{"null", `,"settings":null`},
 				{"empty", `,"settings":{}`},
 				{"null_delay", `,"settings":{"purgeDelay":null}`},
@@ -45,7 +49,6 @@ func TestPreferencesPersistence(t *testing.T) {
 			for _, tc := range []struct {
 				name, settings string
 			}{
-				{"missing", ""},
 				{"zero_delay", `,"settings":{"purgeDelay":0}`},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -60,6 +63,42 @@ func TestPreferencesPersistence(t *testing.T) {
 				})
 			}
 		})
+	})
+	t.Run("released_rewrite", func(t *testing.T) {
+		t.Parallel()
+		delay := v1.Duration(91 * time.Second)
+		cpus := 0
+		released := v1.UsersFile{Users: map[string]v1.Preferences{
+			"b": {Version: 1, Repositories: []v1.RepoPrefs{{Path: "github/a", BaseBranch: "main", Harness: "claude", Model: "m", LastUsed: 123}}, Harness: "claude", Models: map[string]string{"codex": "x", "claude": "m"}, Efforts: v1.EffortPreferences{"claude": {"m": "high", "": "low"}}, Settings: v1.Settings{AutoFixOnCIFailure: true, BaseImage: "img", Harnesses: v1.HarnessSettings{Pi: v1.PiSettings{ReserveTokens: &cpus}, Claude: v1.ClaudeSettings{AutoCompactTokenLimit: 100}}, RuntimeSettings: map[string]v1.RuntimeSettings{"podman": {}, "docker": {ContainerPlatform: "linux/arm64", MaxCPUs: 4}}, PurgeDelay: &delay, WellKnownCaches: map[string]bool{"npm": false, "go": true}, CacheMappings: []v1.CacheMapping{{HostPath: "~/c", Enabled: true}}, CustomMounts: []v1.MountMapping{{HostPath: "~/s", ContainerPath: "/s", ReadOnly: true}}, RuntimeName: "docker"}},
+			"a": {Version: 1, Settings: v1.Settings{PurgeDelay: &delay}},
+		}}
+		// v1 encoding of these values.
+		data, err := json.MarshalIndent(released, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, '\n')
+		p := filepath.Join(t.TempDir(), "preferences.json")
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Get("b").Settings; got.PurgeDelay != 91*time.Second || got.RuntimeSettings["docker"].MaxCPUs != 4 {
+			t.Fatalf("settings = %+v", got)
+		}
+		if err := s.Update("a", func(*Preferences) {}); err != nil {
+			t.Fatal(err)
+		}
+		rewritten, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(rewritten, data) {
+			t.Fatalf("rewrite changed preferences.json:\n%s\nwant:\n%s", rewritten, data)
+		}
 	})
 	t.Run("historical_round_trip", func(t *testing.T) {
 		t.Parallel()

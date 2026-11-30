@@ -1158,6 +1158,55 @@ func TestMarshalLogMessage(t *testing.T) {
 			}
 		}
 	})
+	t.Run("ReleasedEncoding", func(t *testing.T) {
+		t.Parallel()
+		pending := new(int64(7))
+		for name, record := range map[string]any{
+			"stripped_env": &v3.StrippedEnvMessage{MessageType: "stripped_env", Variables: map[string]string{"C": "3", "A": "1", "B": "2"}},
+			"git_summary":  &v3.DiffStatMessage{MessageType: "git_summary", DiffStat: v3.DiffStat{{Path: "a.go", LinesAdded: 1}, {Path: "b.bin", Binary: true, NewSize: 4}}, Repos: []v3.RepoState{{Branch: "caic-1", Ahead: 1}}, Ts: 1.5},
+			"exit":         &v3.ExitMessage{MessageType: "exit", Command: []string{"agent"}},
+			"result":       &v3.MetaResultMessage{MessageType: "result", State: "failed", CostUSD: 0.25, CostKnown: true, CacheCreationInputTokens: 3, CacheWrites: []v3.CacheWrite{{TTLSeconds: 300, Tokens: 3}}, DiskUsedBytes: pending, StartupFailure: &v3.StartupFailure{}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				// Released binaries encoded controls with these encoding/json v1
+				// calls: the record, then its members re-encoded as a sorted map.
+				data, err := json.Marshal(record)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var fields map[string]json.RawMessage
+				if err := json.Unmarshal(data, &fields); err != nil {
+					t.Fatal(err)
+				}
+				want, err := json.Marshal(fields)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var m Message
+				switch r := record.(type) {
+				case *v3.StrippedEnvMessage:
+					m = new(StrippedEnvMessage(*r))
+				case *v3.DiffStatMessage:
+					m = new(DiffStatMessage(*r))
+				case *v3.ExitMessage:
+					m = new(ExitMessage(*r))
+				case *v3.MetaResultMessage:
+					m = new(MetaResultMessage(*r))
+				}
+				got, err := MarshalLogMessage(m)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !bytes.Equal(got, want) {
+					t.Fatalf("encoded %s\nreleased %s", got, want)
+				}
+				if _, err := taskslog.DecodeFrame(got); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	})
 	t.Run("TextSourceRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		const withoutSource = `{"phase":"commentary","t":"text","text":"visible"}`

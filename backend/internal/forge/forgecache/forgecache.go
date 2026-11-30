@@ -5,7 +5,8 @@
 package forgecache
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -134,7 +135,7 @@ func (c *Cache) save() error {
 	for k, r := range c.data {
 		results[k] = resultToData(r)
 	}
-	raw, err := json.MarshalIndent(forgecachev1.File{Results: results, Notified: c.notified}, "", "  ")
+	raw, err := json.Marshal(forgecachev1.File{Results: results, Notified: c.notified}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("forgecache marshal: %w", err)
 	}

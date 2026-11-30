@@ -5,7 +5,8 @@ package agent
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"os"
@@ -49,7 +50,7 @@ func OpenHarnessCache(path string) *HarnessCache {
 		}
 		return c
 	}
-	var disk map[string]*harnesscachev1.Entry
+	var disk harnesscachev1.File
 	if err := json.Unmarshal(raw, &disk); err != nil {
 		slog.Warn("discarding malformed harness cache", "path", path, "err", err)
 		return c
@@ -123,7 +124,7 @@ func APIKeyHash(envVars []string) string {
 }
 
 func (c *HarnessCache) flush() {
-	disk := make(map[string]*harnesscachev1.Entry, len(c.data))
+	disk := make(harnesscachev1.File, len(c.data))
 	for k, e := range c.data {
 		if e == nil {
 			disk[string(k)] = nil
@@ -131,7 +132,7 @@ func (c *HarnessCache) flush() {
 		}
 		disk[string(k)] = &harnesscachev1.Entry{Inventory: inventoryToData(e.Inventory), Updated: e.Updated, EnvHash: e.EnvHash}
 	}
-	data, err := json.MarshalIndent(disk, "", "  ")
+	data, err := json.Marshal(disk, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return
 	}

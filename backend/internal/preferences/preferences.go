@@ -4,7 +4,8 @@
 package preferences
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -332,7 +333,7 @@ func (s *Store) Update(userID string, fn func(*Preferences)) error {
 		return fmt.Errorf("validate preferences: %w", err)
 	}
 	s.cached[userID] = p
-	data, err := json.MarshalIndent(usersFileToData(s.cached), "", "  ")
+	data, err := json.Marshal(usersFileToData(s.cached), json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("marshal preferences: %w", err)
 	}

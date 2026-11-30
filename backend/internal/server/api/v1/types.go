@@ -21,7 +21,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 )
 
-//go:generate go run github.com/caic-xyz/caic/backend/internal/cmd/gen-api-sdk
+//go:generate go run github.com/caic-xyz/caic/backend/internal/cmd/gen-contracts
 
 // Forge identifies the code hosting forge.
 // Values must match forge.Kind constants.

@@ -3,7 +3,7 @@
 package preferences
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
@@ -58,14 +58,11 @@ func preferencesFromData(p *v1.Preferences) Preferences {
 	for name, r := range p.Settings.RuntimeSettings {
 		runtimes[name] = RuntimeSettings{ContainerPlatform: md.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
 	}
-	// Settings absent leaves zero values; a present object or null applies defaults.
-	// Explicit purgeDelay zero is retained and validated by the behavioral owner.
-	var delay time.Duration
-	if p.Settings.Present {
-		delay = defaultSettings().PurgeDelay
-	}
+	// An absent or null purgeDelay applies the default. Explicit zero is
+	// retained and validated by the behavioral owner.
+	delay := defaultSettings().PurgeDelay
 	if p.Settings.PurgeDelay != nil {
-		delay = *p.Settings.PurgeDelay
+		delay = time.Duration(*p.Settings.PurgeDelay)
 	}
 	return Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
@@ -120,7 +117,7 @@ func preferencesToData(p *Preferences) v1.Preferences {
 	for name, r := range p.Settings.RuntimeSettings {
 		runtimes[name] = v1.RuntimeSettings{ContainerPlatform: v1.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
 	}
-	delay := p.Settings.PurgeDelay
+	delay := v1.Duration(p.Settings.PurgeDelay)
 	return v1.Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
 		Models: p.Models, Efforts: v1.EffortPreferences(p.Efforts),

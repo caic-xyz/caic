@@ -1165,28 +1165,18 @@ func relayOutputGeneration(ctx context.Context, container string) (string, error
 	if err != nil {
 		return "", fmt.Errorf("read relay generation: %w", err)
 	}
-	newline := bytes.IndexByte(out, '\n')
-	if newline < 0 {
+	line, _, found := bytes.Cut(out, []byte{'\n'})
+	if !found {
 		return "", nil
 	}
-	out = out[:newline]
-	var record struct {
-		Type       string `json:"t"`
-		Generation string `json:"generation"`
-	}
-	if !json.Valid(out) {
+	frame, err := taskslog.DecodeFrame(line)
+	if frame.Kind != taskslog.KindRelayGeneration {
 		return "", nil
 	}
-	if err := json.Unmarshal(out, &record); err != nil {
+	if err != nil {
 		return "", fmt.Errorf("decode relay generation: %w", err)
 	}
-	if record.Type != string(taskslog.KindRelayGeneration) {
-		return "", nil
-	}
-	if record.Generation == "" {
-		return "", errors.New("relay generation record is empty")
-	}
-	return record.Generation, nil
+	return frame.Control.(*v3.RelayGenerationMessage).Generation, nil //nolint:forcetypeassert // DecodeFrame builds this type for KindRelayGeneration.
 }
 
 func relayGenerationCommand(ctx context.Context, container string) *exec.Cmd {

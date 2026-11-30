@@ -1,13 +1,13 @@
 // Package v1 defines version 1 of the persisted user preferences schema.
 package v1
 
-import (
-	"encoding/json"
-	"time"
-)
-
 // Platform is the stored container CPU architecture.
 type Platform string
+
+// Duration is a time span in nanoseconds, the JSON number encoding/json v1
+// wrote for time.Duration; encoding/json/v2 has no default form for
+// time.Duration.
+type Duration int64
 
 // EffortPreferences stores effort choices by harness and model.
 type EffortPreferences map[string]map[string]string
@@ -61,9 +61,6 @@ type Preferences struct {
 
 // Settings is the persisted Settings representation.
 type Settings struct {
-	// Present records whether settings was decoded, including an explicit null.
-	// It is serialization metadata and is never written to the file.
-	Present bool `json:"-"`
 	// AutoFixOnCIFailure automatically starts a new task to fix CI when a
 	// task's PR CI fails and the original task can no longer receive input.
 	AutoFixOnCIFailure bool `json:"autoFixOnCIFailure"`
@@ -77,8 +74,9 @@ type Settings struct {
 	Harnesses HarnessSettings `json:"harnesses,omitzero"`
 	// RuntimeSettings stores CPU architecture and limits by runtime name.
 	RuntimeSettings map[string]RuntimeSettings `json:"runtimeSettings,omitempty"`
-	// PurgeDelay is the recovery window before a stopped task is deleted.
-	PurgeDelay *time.Duration `json:"purgeDelay"`
+	// PurgeDelay is the recovery window before a stopped task is deleted. Null
+	// uses the default.
+	PurgeDelay *Duration `json:"purgeDelay"`
 	// WellKnownCaches maps cache name to enabled state. Absent or false means
 	// disabled, true means enabled. Caches are opt-in.
 	WellKnownCaches map[string]bool `json:"wellKnownCaches,omitempty"`
@@ -88,18 +86,6 @@ type Settings struct {
 	CustomMounts []MountMapping `json:"customMounts,omitempty"`
 	// RuntimeName is the last selected runtime backend for new tasks.
 	RuntimeName string `json:"runtimeName,omitempty"`
-}
-
-// UnmarshalJSON records settings presence without applying runtime defaults.
-func (s *Settings) UnmarshalJSON(raw []byte) error {
-	type plain Settings
-	var v plain
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return err
-	}
-	*s = Settings(v)
-	s.Present = true
-	return nil
 }
 
 // HarnessSettings groups the independently configurable agent harnesses.
@@ -153,7 +139,7 @@ type RuntimeSettings struct {
 	// ContainerPlatform selects the CPU architecture. Empty means native.
 	ContainerPlatform Platform `json:"containerPlatform,omitempty"`
 	// MaxCPUs limits CPU cores. Zero uses md's automatic runtime default.
-	MaxCPUs int `json:"maxCPUs,omitempty"`
+	MaxCPUs int `json:"maxCPUs,omitzero"`
 }
 
 // RepoPrefs is the persisted RepoPrefs representation.
@@ -168,5 +154,5 @@ type RepoPrefs struct {
 	Model string `json:"model,omitempty"`
 	// LastUsed is the Unix timestamp (seconds) of the last task created for
 	// this repo.
-	LastUsed int64 `json:"lastUsed,omitempty"`
+	LastUsed int64 `json:"lastUsed,omitzero"`
 }

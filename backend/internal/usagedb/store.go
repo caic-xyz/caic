@@ -9,7 +9,7 @@ package usagedb
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -705,7 +705,7 @@ func (s *Store) flushTaskLocked(id string) {
 // returned, never fatal: the caller keeps the delta pending so aggregates only
 // ever reflect rows on disk. The caller holds s.mu.
 func (s *Store) appendRowLocked(day string, row any) error {
-	encoded, err := json.Marshal(row)
+	encoded, err := json.Marshal(row, json.Deterministic(true))
 	if err != nil {
 		s.log.Warn("encode usage rollup row", "err", err)
 		return err

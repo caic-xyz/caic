@@ -16,7 +16,7 @@ type Task struct {
 	TaskID                         string           `json:"task_id"`
 	Prompt                         string           `json:"prompt"`
 	Title                          string           `json:"title"`
-	Repos                          []Repo           `json:"repos"`
+	Repos                          []Repo           `json:"repos,omitzero"`
 	Harness                        string           `json:"harness"`
 	StartedAt                      time.Time        `json:"started_at"`
 	LastActivityAt                 time.Time        `json:"last_activity_at"`
@@ -38,8 +38,8 @@ type Task struct {
 	BaseImage                      string           `json:"base_image"`
 	ContainerPlatform              string           `json:"container_platform"`
 	MaxCPUs                        int              `json:"max_cpus"`
-	CacheMounts                    []CacheMount     `json:"cache_mounts"`
-	Mounts                         []Mount          `json:"mounts"`
+	CacheMounts                    []CacheMount     `json:"cache_mounts,omitzero"`
+	Mounts                         []Mount          `json:"mounts,omitzero"`
 	RequestedModel                 string           `json:"model"`
 	RequestedCompactionBudget      CompactionBudget `json:"requested_compaction_budget,omitzero"`
 	RequestedAutoCompactTokenLimit int              `json:"requested_auto_compact_token_limit"`
@@ -48,11 +48,16 @@ type Task struct {
 	ReportedEffort                 string           `json:"reported_effort"`
 	SessionID                      string           `json:"session_id"`
 	AgentVersion                   string           `json:"agent_version"`
-	AutoCompactTokenLimit          int              `json:"auto_compact_token_limit,omitempty"`
+	AutoCompactTokenLimit          int              `json:"auto_compact_token_limit,omitzero"`
 	LogSize                        int64            `json:"log_size"`
 	DiffCreated                    bool             `json:"diff_created"`
 	LastTrailer                    *Result          `json:"result"`
 }
+
+// Duration is a time span in nanoseconds, the JSON number encoding/json v1
+// wrote for time.Duration; encoding/json/v2 has no default form for
+// time.Duration.
+type Duration int64
 
 // Repo preserves the cached RepoMount fields.
 type Repo struct {
@@ -85,9 +90,9 @@ type DiffFileStat struct {
 	Path         string `json:"path"`
 	LinesAdded   int    `json:"added"`
 	LinesDeleted int    `json:"deleted"`
-	Binary       bool   `json:"binary,omitempty"`
-	OldSize      int64  `json:"oldSize,omitempty"` // Byte size of the binary pre-image; zero for added paths.
-	NewSize      int64  `json:"newSize,omitempty"` // Byte size of the binary post-image; zero for deleted paths.
+	Binary       bool   `json:"binary,omitzero"`
+	OldSize      int64  `json:"oldSize,omitzero"` // Byte size of the binary pre-image; zero for added paths.
+	NewSize      int64  `json:"newSize,omitzero"` // Byte size of the binary post-image; zero for deleted paths.
 }
 
 // CacheWrite preserves an applied lifetime in seconds and its token count.
@@ -103,8 +108,8 @@ type Usage struct {
 	CacheCreationInputTokens int          `json:"cache_creation_input_tokens"`
 	CacheWrites              []CacheWrite `json:"cache_writes,omitempty"`
 	CacheReadInputTokens     int          `json:"cache_read_input_tokens"`
-	ReasoningOutputTokens    int          `json:"reasoning_output_tokens,omitempty"`
-	CacheTTLSeconds          int          `json:"cache_ttl_seconds,omitempty"` // Effective cache TTL from last API call; 0 = unknown.
+	ReasoningOutputTokens    int          `json:"reasoning_output_tokens,omitzero"`
+	CacheTTLSeconds          int          `json:"cache_ttl_seconds,omitzero"` // Effective cache TTL from last API call; 0 = unknown.
 }
 
 // StartupFailure preserves the cached StartupFailure fields.
@@ -117,21 +122,21 @@ type StartupFailure struct {
 // Result stores the last recorded completion outcome.
 type Result struct {
 	State          string          `json:"state"`
-	DiffStat       []DiffFileStat  `json:"diff_stat"`
-	DiskUsedBytes  *int64          `json:"disk_used_bytes,omitempty"`
+	DiffStat       []DiffFileStat  `json:"diff_stat,omitzero"`
+	DiskUsedBytes  *int64          `json:"disk_used_bytes,omitzero"`
 	CostUSD        float64         `json:"cost_usd"`
 	CostKnown      bool            `json:"cost_known"`
 	CostComplete   bool            `json:"cost_complete"`
-	Duration       time.Duration   `json:"duration"`
+	Duration       Duration        `json:"duration"`
 	NumTurns       int             `json:"num_turns"`
 	Usage          Usage           `json:"usage"`
 	AgentResult    string          `json:"agent_result"`
-	StartupFailure *StartupFailure `json:"startup_failure,omitempty"`
+	StartupFailure *StartupFailure `json:"startup_failure,omitzero"`
 	Error          string          `json:"error,omitempty"`
 }
 
 // CompactionBudget stores selected native headroom and retained-history overrides.
 type CompactionBudget struct {
-	ReserveTokens    *int `json:"reserve_tokens,omitempty"`
-	KeepRecentTokens *int `json:"keep_recent_tokens,omitempty"`
+	ReserveTokens    *int `json:"reserve_tokens,omitzero"`
+	KeepRecentTokens *int `json:"keep_recent_tokens,omitzero"`
 }

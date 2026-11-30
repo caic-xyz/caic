@@ -87,6 +87,8 @@ linters:
           list-mode: strict
           allow:
             - $gostd
+            # Each data/vN package declares its storage schema specification.
+            - github.com/maruel/apisdkgen/apispec
     custom:
       commentcheck:
         type: module
