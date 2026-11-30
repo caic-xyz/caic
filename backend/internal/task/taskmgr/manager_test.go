@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
@@ -733,34 +734,15 @@ sys.exit(subprocess.run(command, shell=True).returncode)
 	}
 }
 
-func BenchmarkUnionRuntimeIDs(b *testing.B) {
-	for _, n := range []int{1, 5, 20} {
-		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
-			a := make([]runtime.ID, n)
-			other := make([]runtime.ID, n)
-			for i := range n {
-				a[i] = runtime.ID(fmt.Sprintf("docker:a-%d", i))
-				other[i] = runtime.ID(fmt.Sprintf("docker:a-%d", i+n/2))
-			}
-			b.ReportAllocs()
-			for b.Loop() {
-				if got := unionRuntimeIDs(a, other); len(got) == 0 {
-					b.Fatal("empty union")
-				}
-			}
-		})
-	}
-}
-
-func TestUnionRuntimeIDs(t *testing.T) {
+func TestChangedRuntimeIDs(t *testing.T) {
 	t.Parallel()
-	got := unionRuntimeIDs(
-		[]runtime.ID{"docker:three", "docker:one", "docker:one"},
-		[]runtime.ID{"docker:two", "docker:three"},
+	got := changedRuntimeIDs(
+		[]runtime.ID{"docker:one", "docker:three"},
+		[]runtime.ID{"docker:three", "docker:two"},
 	)
-	want := []runtime.ID{"docker:one", "docker:three", "docker:two"}
+	want := []runtime.ID{"docker:one", "docker:two"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("union = %v, want %v", got, want)
+		t.Fatalf("changed runtime IDs = %v, want %v", got, want)
 	}
 }
 
@@ -6102,6 +6084,40 @@ func TestManager(t *testing.T) {
 				t.Fatalf("primary repo = %#v, want none", adopted[0].Task().Primary())
 			}
 		})
+		t.Run("valid_restores_stopped_disk_usage", func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name  string
+				bytes *int64
+				known bool
+			}{
+				{"empty_layer", new(int64(0)), true},
+				{"missing_measurement", nil, false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					taskID := ksid.NewID()
+					id := runtime.NewID("test-runtime", "md-agent-disk-layer")
+					fake := &runtimetest.FakeInfo{Meta: map[string]string{string(id) + "\x00caic.id": taskID.String()}}
+					m := newTestManager(t, Config{
+						ServerCtx: t.Context(),
+						Runtimes:  newTestRuntime(t, &runtimetest.FakeBackend{}, fake),
+						Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
+					})
+					entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: id, State: "exited"}}, []*taskhistory.LoadedTask{{
+						TaskID: taskID.String(), Harness: harness.Claude, Prompt: "test", Title: "Saved task", State: task.StateStopped,
+						LastTrailer: &task.Result{State: task.StateStopped, DiskUsedBytes: tc.bytes},
+					}})
+					if err != nil || len(entries) != 1 {
+						t.Fatalf("ImportInstances = %v, %v", entries, err)
+					}
+					s := entries[0].Task().Snapshot()
+					if s.State != task.StateStopped || s.DiskKnown != tc.known || s.DiskUsed != 0 {
+						t.Fatalf("state = %s, disk usage = (%d, %t), want stopped with (0, %t)", s.State, s.DiskUsed, s.DiskKnown, tc.known)
+					}
+				})
+			}
+		})
 		t.Run("log_only_history_is_fixed_prefix", func(t *testing.T) {
 			t.Parallel()
 			taskID := ksid.NewID()
@@ -7001,55 +7017,77 @@ func TestManager(t *testing.T) {
 
 	t.Run("watchDiskUsage", func(t *testing.T) {
 		t.Parallel()
-		ctx, cancel := context.WithCancel(t.Context())
-		started := make(chan []runtime.ID, 4)
-		id := runtime.NewID("test-runtime", "ctr-1")
-		fake := &runtimetest.FakeInfo{
-			DiskSizes:        map[runtime.ID]int64{id: 700},
-			DiskUsageStarted: started,
-			DiskErr:          errors.New("partial disk usage"),
-		}
-		m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
-		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-		taskruntest.SetState(tk, task.StateRunning)
-		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 2.5, DiskUsed: -1})
-		m.Insert(tk.ID, m.NewEntry(tk, nil))
-
-		var workers sync.WaitGroup
-		workers.Go(func() { m.watchDiskUsage(ctx) })
-		t.Cleanup(func() { cancel(); workers.Wait() })
-		select {
-		case ids := <-started:
-			if !slices.Equal(ids, []runtime.ID{id}) {
-				t.Fatalf("disk usage ids = %v, want [%s]", ids, id)
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			started := make(chan []runtime.ID, 8)
+			id := runtime.NewID("test-runtime", "ctr-1")
+			missingID := runtime.NewID("test-runtime", "ctr-2")
+			fake := &runtimetest.FakeInfo{
+				DiskSizes:        map[runtime.ID]int64{id: 700},
+				DiskUsageStarted: started,
+				DiskErr:          errors.New("partial disk usage"),
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for initial disk usage")
-		}
-
-		taskruntest.SetState(tk, task.StateStopping)
-		m.NotifyTaskChange()
-		taskruntest.SetState(tk, task.StateStopped)
-		m.NotifyTaskChange()
-		select {
-		case ids := <-started:
-			if !slices.Equal(ids, []runtime.ID{id}) {
-				t.Fatalf("final disk usage ids = %v, want [%s]", ids, id)
+			m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
+			newRunningTask := func(id runtime.ID) *taskrun.Task {
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+				tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: string(id.InstanceID())}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				tk.PushStats(id, &runtime.Stats{DiskUsed: -1})
+				return tk
 			}
-		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for final disk usage")
-		}
+			tk := newRunningTask(id)
+			m.Insert(tk.ID, m.NewEntry(tk, nil))
+			missing := newRunningTask(missingID)
 
-		history := tk.StatsSince(0).Samples
-		if len(history) != 1 || history[0].DiskUsed != 700 {
-			t.Fatalf("stopped task stats = %+v, want disk usage 700", history)
-		}
-		select {
-		case ids := <-started:
-			t.Fatalf("unexpected disk usage poll with no active task: %v", ids)
-		case <-time.After(100 * time.Millisecond):
-		}
+			var workers sync.WaitGroup
+			workers.Go(func() { m.watchDiskUsage(ctx) })
+			t.Cleanup(func() { cancel(); workers.Wait() })
+			check := func(stage string, want ...[]runtime.ID) {
+				synctest.Wait()
+				var got [][]runtime.ID
+				for len(started) > 0 {
+					got = append(got, <-started)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Errorf("%s: disk usage batches = %v, want %v", stage, got, want)
+				}
+			}
+			check("first task", []runtime.ID{id})
+			time.Sleep(2*time.Minute + 30*time.Second)
+			check("before another task starts")
+			m.Insert(missing.ID, m.NewEntry(missing, nil))
+			check("second task starts", []runtime.ID{missingID})
+			time.Sleep(30 * time.Second)
+			taskruntest.SetState(missing, task.StateStopped)
+			m.NotifyTaskChange()
+			check("second task stops", []runtime.ID{missingID})
+			time.Sleep(2*time.Minute - time.Second)
+			check("before five-minute poll")
+			time.Sleep(time.Second)
+			check("five-minute poll", []runtime.ID{id})
+			taskruntest.SetState(tk, task.StateStopped)
+			m.NotifyTaskChange()
+			check("last task stops", []runtime.ID{id})
+			time.Sleep(4 * time.Minute)
+			check("no active tasks")
+			nextID := runtime.NewID("test-runtime", "ctr-3")
+			next := newRunningTask(nextID)
+			m.Insert(next.ID, m.NewEntry(next, nil))
+			check("first task after idle", []runtime.ID{nextID})
+			time.Sleep(5*time.Minute - time.Second)
+			check("before next five-minute poll")
+			time.Sleep(time.Second)
+			check("five minutes after idle", []runtime.ID{nextID})
+
+			history := tk.StatsSince(0).Samples
+			if len(history) != 1 || history[0].DiskUsed != 700 || history[0].DiskUnavailable {
+				t.Fatalf("stopped task stats = %+v, want disk usage 700", history)
+			}
+			history = missing.StatsSince(0).Samples
+			if len(history) != 1 || history[0].DiskUsed != -1 || !history[0].DiskUnavailable {
+				t.Fatalf("other stopped task stats = %+v, want unavailable disk usage", history)
+			}
+		})
 	})
 
 	t.Run("watchRuntimeEvents", func(t *testing.T) {

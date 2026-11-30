@@ -302,14 +302,17 @@ export function ResourceCharts(props: {
     const observed = Math.max(0, ...props.stats.map((sample) => sample.memUsed));
     return limit > 0 ? Math.max(limit, observed) : byteScaleMax(memory());
   };
-  const disk = () =>
+  const disk = createMemo(() =>
     windowAnchored(
       props.stats.map((sample) => ({
         ts: sample.ts,
         value: sample.diskUsed >= 0 ? sample.diskUsed : null,
       })),
       props.scope,
-    );
+    ),
+  );
+  const hasDiskHistory = createMemo(() => disk().some((sample) => sample.value !== null));
+  const diskStatus = () => (latest()?.diskUnavailable ? "Unavailable" : "Waiting for first measurement");
   const diskScaleMax = () => {
     const total = Math.max(0, ...props.stats.map((sample) => sample.diskTotal ?? 0));
     const observed = Math.max(0, ...props.stats.map((sample) => (sample.diskUsed >= 0 ? sample.diskUsed : 0)));
@@ -446,20 +449,34 @@ export function ResourceCharts(props: {
           </div>
         </Show>
       </div>
-      <div class={`${cardClass()} ${styles.fullRow}`}>
+      <div class={`${cardClass()} ${styles.fullRow}`} data-testid="resource-disk">
         <div class={styles.resourceHeader}>
           <strong>Disk</strong>
-          <span>
-            {(latest()?.diskUsed ?? -1) >= 0 ? formatBytes(latest()?.diskUsed ?? 0) : "Unavailable"}
-            <Show when={(latest()?.diskUsed ?? -1) >= 0 && latest()?.diskTotal !== undefined}>
-              {" / "}
-              {formatBytes(latest()?.diskTotal ?? 0)}
-            </Show>
-          </span>
+          <Show when={props.scope === "machine" || hasDiskHistory()}>
+            <span>
+              {(latest()?.diskUsed ?? -1) >= 0
+                ? formatBytes(latest()?.diskUsed ?? 0)
+                : props.scope === "machine"
+                  ? "Unavailable"
+                  : diskStatus()}
+              <Show when={(latest()?.diskUsed ?? -1) >= 0 && latest()?.diskTotal !== undefined}>
+                {" / "}
+                {formatBytes(latest()?.diskTotal ?? 0)}
+              </Show>
+            </span>
+          </Show>
         </div>
         <Show
-          when={disk().some((sample) => sample.value !== null)}
-          fallback={<div class={styles.resourceUnavailable}>No disk history available</div>}
+          when={hasDiskHistory()}
+          fallback={
+            <div
+              class={styles.resourceUnavailable}
+              style={{ "--resource-placeholder-height": props.scope === "task" ? `${heights().value}px` : undefined }}
+              role={props.scope === "task" ? "status" : undefined}
+            >
+              {props.scope === "task" ? diskStatus() : "No disk history available"}
+            </div>
+          }
         >
           <PlotHost
             label="Writable disk usage over time"

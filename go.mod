@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/buger/jsonparser v1.6.1
-	github.com/caic-xyz/md v0.21.1-0.20261129155100-bdf5c2d23b8d
+	github.com/caic-xyz/md v0.21.1-0.20261130015715-b470cbb98c75
 	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2

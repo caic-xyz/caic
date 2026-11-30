@@ -257,6 +257,7 @@ export function validateEventStats(raw: ValidatorInput): EventStats {
     blockRead: asNumber(obj["blockRead"], "EventStats.blockRead"),
     blockWrite: asNumber(obj["blockWrite"], "EventStats.blockWrite"),
     diskUsed: asNumber(obj["diskUsed"], "EventStats.diskUsed"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "diskUnavailable") ? { diskUnavailable: asBoolean(obj["diskUnavailable"], "EventStats.diskUnavailable") } : {}),
   };
 }
 

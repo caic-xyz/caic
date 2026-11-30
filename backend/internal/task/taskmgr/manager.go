@@ -1666,47 +1666,39 @@ func (m *Manager) activeStatsIDs() (ids []runtime.ID, changed <-chan struct{}) {
 }
 
 const (
-	diskUsageInterval = time.Minute
+	diskUsageInterval = 5 * time.Minute
 	diskUsageTimeout  = 45 * time.Second
 )
 
 // watchDiskUsage periodically samples all active writable layers in one batch.
-// A final sample is taken after an instance stops, then the timer remains
-// disabled until another task becomes active.
+// Between polls, only newly active and departing instances are sampled. The
+// timer runs while there are active instances and keeps its cadence as they join
+// and leave.
 func (m *Manager) watchDiskUsage(ctx context.Context) {
 	var tracked []runtime.ID
-	var timer *time.Timer
 	var tick <-chan time.Time
 	for {
 		active, changed := m.activeDiskUsageIDs()
 		if !slices.Equal(active, tracked) {
-			m.updateDiskUsage(ctx, unionRuntimeIDs(active, tracked))
-			tracked = slices.Clone(active)
-			if timer == nil && len(active) > 0 {
-				timer = time.NewTimer(diskUsageInterval)
-				tick = timer.C
-			} else if timer != nil {
-				timer.Stop()
-				if len(active) > 0 {
-					timer.Reset(diskUsageInterval)
-					tick = timer.C
-				} else {
-					timer = nil
-					tick = nil
-				}
+			// TODO: Skip the duplicate departure query after StopTask has measured
+			// the stopped container. Spontaneous exits rely on this measurement.
+			m.updateDiskUsage(ctx, changedRuntimeIDs(active, tracked))
+			tracked = active
+			switch {
+			case len(active) == 0:
+				tick = nil
+			case tick == nil:
+				tick = time.After(diskUsageInterval)
 			}
 		}
 
 		select {
 		case <-ctx.Done():
-			if timer != nil {
-				timer.Stop()
-			}
 			return
 		case <-changed:
 		case <-tick:
 			m.updateDiskUsage(ctx, active)
-			timer.Reset(diskUsageInterval)
+			tick = time.After(diskUsageInterval)
 		}
 	}
 }
@@ -1730,38 +1722,54 @@ func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
 	if len(ids) == 0 {
 		return
 	}
+	tasks := make(map[runtime.ID]*taskrun.Task, len(ids))
+	for _, id := range ids {
+		tasks[id] = nil
+	}
+	m.mu.Lock()
+	for _, e := range m.tasks {
+		id := e.task.RuntimeInstanceID()
+		if _, ok := tasks[id]; ok {
+			tasks[id] = e.task
+		}
+	}
+	m.mu.Unlock()
 	pollCtx, cancel := context.WithTimeout(ctx, diskUsageTimeout)
 	defer cancel()
 	usage, err := m.Runtimes.DiskUsage(pollCtx, ids)
 	if err != nil {
 		m.log.WarnContext(ctx, "disk usage poll failed", "err", err)
 	}
-	m.mu.Lock()
-	tasks := make(map[runtime.ID]*taskrun.Task, len(usage))
-	for _, e := range m.tasks {
-		if _, ok := usage[e.task.RuntimeInstanceID()]; ok {
-			tasks[e.task.RuntimeInstanceID()] = e.task
+	for id, tk := range tasks {
+		if tk == nil {
+			continue
 		}
-	}
-	m.mu.Unlock()
-	for id, size := range usage {
-		if target := tasks[id]; target != nil {
-			target.UpdateDiskUsage(size)
+		sz, ok := usage[id]
+		if !ok {
+			sz = -1
 		}
+		tk.UpdateDiskUsage(id, sz)
 	}
 }
 
-func unionRuntimeIDs(a, b []runtime.ID) []runtime.ID {
-	ids := make([]runtime.ID, 0, len(a)+len(b))
-	for _, candidates := range [][]runtime.ID{a, b} {
-		for _, id := range candidates {
-			if !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
+// changedRuntimeIDs returns the IDs that differ between two sorted sets.
+func changedRuntimeIDs(a, b []runtime.ID) []runtime.ID {
+	var ids []runtime.ID
+	for len(a) > 0 && len(b) > 0 {
+		switch {
+		case a[0] < b[0]:
+			ids = append(ids, a[0])
+			a = a[1:]
+		case b[0] < a[0]:
+			ids = append(ids, b[0])
+			b = b[1:]
+		default:
+			a = a[1:]
+			b = b[1:]
 		}
 	}
-	slices.Sort(ids)
-	return ids
+	ids = append(ids, a...)
+	return append(ids, b...)
 }
 
 func resolveRuntimeName(router *runtime.Router, id runtime.Name) (runtime.Name, error) {
@@ -2608,6 +2616,9 @@ func (m *Manager) importInstance(ctx context.Context, checkout *repo.Checkout, c
 	recoverImported := !ownerDisabled && importFailure == nil && relayConfirmedDead && canRecoverImportedTask(t, lt)
 	if recoverImported {
 		t.Restore(task.StateProvisioning, time.Time{})
+	}
+	if r := lt.LastTrailer; r != nil && r.DiskUsedBytes != nil {
+		t.UpdateDiskUsage(c.ID, *r.DiskUsedBytes)
 	}
 	entry := m.NewEntry(t, lt)
 	entry.LogPath.Set(importLogPath)

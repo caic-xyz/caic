@@ -4231,7 +4231,7 @@ func TestTask(t *testing.T) {
 				t.Fatalf("live = %+v, want only CPU 100", live)
 			}
 			// A disk revision resends the latest sample with the same timestamp.
-			tk.UpdateDiskUsage(700)
+			tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 700)
 			<-wake
 			if revised := tk.StatsSince(update.Through).Samples; len(revised) != 1 || revised[0].CPUPerc != 100.0 || revised[0].DiskUsed != 700 {
 				t.Fatalf("revised = %+v, want CPU 100 with disk 700", revised)
@@ -4286,24 +4286,36 @@ func TestTask(t *testing.T) {
 	t.Run("UpdateDiskUsage", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
-		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 50, DiskUsed: -1})
+		id := runtime.NewID("test", "current")
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		tk.PushStats(id, &runtime.Stats{Ts: time.Unix(1, 0), CPUPerc: 50, DiskUsed: -1})
 
-		tk.UpdateDiskUsage(700)
-		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{CPUPerc: 75, DiskUsed: -1})
+		before := tk.StatsSince(0)
+		if len(before.Samples) != 1 || before.Samples[0].DiskUnavailable {
+			t.Fatalf("before the first disk poll = %+v, want pending", before.Samples)
+		}
+		tk.UpdateDiskUsage(id, -1)
+		u := tk.StatsSince(before.Through)
+		if len(u.Samples) != 1 || !u.Samples[0].Ts.Equal(time.Unix(1, 0)) || u.Samples[0].DiskUsed != -1 || !u.Samples[0].DiskUnavailable {
+			t.Fatalf("first disk poll = %+v, want an unavailable revision of the first sample", u.Samples)
+		}
+		tk.UpdateDiskUsage(id, 0)
+		tk.UpdateDiskUsage(id, -1)
+		tk.PushStats(id, &runtime.Stats{Ts: time.Unix(2, 0), CPUPerc: 75, DiskUsed: -1})
 
 		history := tk.StatsSince(0).Samples
 		if len(history) != 2 {
 			t.Fatalf("history len = %d, want 2", len(history))
 		}
-		if history[0].DiskUsed != 700 || history[1].DiskUsed != 700 {
-			t.Fatalf("disk usage = [%d, %d], want [700, 700]", history[0].DiskUsed, history[1].DiskUsed)
+		if history[0].DiskUsed != 0 || history[1].DiskUsed != 0 || history[0].DiskUnavailable || history[1].DiskUnavailable {
+			t.Fatalf("stats history = %+v, want both samples to retain the zero measurement", history)
 		}
 	})
 
 	t.Run("RecordsDiskUsageWithoutResourceSample", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
-		tk.UpdateDiskUsage(700)
+		tk.UpdateDiskUsage(tk.RuntimeInstanceID(), 700)
 
 		if snapshot := tk.Snapshot(); !snapshot.DiskKnown || snapshot.DiskUsed != 700 {
 			t.Fatalf("disk usage = (%d, %t), want (700, true)", snapshot.DiskUsed, snapshot.DiskKnown)
@@ -4311,6 +4323,37 @@ func TestTask(t *testing.T) {
 		history := tk.StatsSince(0).Samples
 		if len(history) != 0 {
 			t.Fatalf("stats history = %+v, want none", history)
+		}
+	})
+
+	t.Run("DiskPollForReplacement", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
+		old := runtime.NewID("test", "old")
+		id := runtime.NewID("test", "current")
+		tk.SetRuntimeConnectionInfo(old, runtime.ConnectionTarget{}, "", 0)
+		tk.PushStats(old, &runtime.Stats{DiskUsed: 700})
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		tk.UpdateDiskUsage(old, -1)
+		tk.PushStats(id, &runtime.Stats{DiskUsed: -1})
+		if s := tk.Snapshot().ResourceUsage; s.DiskUsed != -1 || s.DiskUnavailable {
+			t.Fatalf("replacement instance sample = %+v, want pending disk usage", s)
+		}
+	})
+
+	t.Run("DiskUnavailableBeforeFirstResourceSample", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "", "")
+		old := runtime.NewID("test", "old")
+		id := runtime.NewID("test", "current")
+		tk.SetRuntimeConnectionInfo(old, runtime.ConnectionTarget{}, "", 0)
+		tk.PushStats(old, &runtime.Stats{DiskUsed: 700})
+		tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{}, "", 0)
+		tk.UpdateDiskUsage(id, -1)
+		tk.PushStats(id, &runtime.Stats{DiskUsed: -1})
+		s := tk.StatsSince(0).Samples
+		if len(s) != 2 || s[0].DiskUsed != 700 || s[0].DiskUnavailable || s[1].DiskUsed != -1 || !s[1].DiskUnavailable {
+			t.Fatalf("stats history = %+v, want unavailable only for the replacement sample", s)
 		}
 	})
 

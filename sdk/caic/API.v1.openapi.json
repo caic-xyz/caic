@@ -5058,9 +5058,14 @@
             "format": "double",
             "description": "Explicit quota in CPU units; zero is unrestricted, null is unknown."
           },
+          "diskUnavailable": {
+            "type": "boolean",
+            "description": "A disk measurement was attempted and no size is available."
+          },
           "diskUsed": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Writable-layer bytes, or -1 while no size is available."
           },
           "memLimit": {
             "type": "integer",

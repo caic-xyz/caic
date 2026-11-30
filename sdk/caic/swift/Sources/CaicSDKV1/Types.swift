@@ -2323,7 +2323,10 @@ public struct EventStats: Codable {
     public let netTx: Int
     public let blockRead: Int
     public let blockWrite: Int
+    /// Writable-layer bytes, or -1 while no size is available.
     public let diskUsed: Int
+    /// A disk measurement was attempted and no size is available.
+    public let diskUnavailable: Bool?
 
     private enum CodingKeys: String, CodingKey {
         case ts
@@ -2340,9 +2343,10 @@ public struct EventStats: Codable {
         case blockRead
         case blockWrite
         case diskUsed
+        case diskUnavailable
     }
 
-    public init(ts: Int, cpuPerc: Double, cpuCeiling: Double?, cpuQuota: Double?, runtimeCPUs: Int?, cpuError: String? = nil, memUsed: Int, memLimit: Int, memPerc: Double, netRx: Int, netTx: Int, blockRead: Int, blockWrite: Int, diskUsed: Int) {
+    public init(ts: Int, cpuPerc: Double, cpuCeiling: Double?, cpuQuota: Double?, runtimeCPUs: Int?, cpuError: String? = nil, memUsed: Int, memLimit: Int, memPerc: Double, netRx: Int, netTx: Int, blockRead: Int, blockWrite: Int, diskUsed: Int, diskUnavailable: Bool? = nil) {
         self.ts = ts
         self.cpuPerc = cpuPerc
         self.cpuCeiling = cpuCeiling
@@ -2357,6 +2361,7 @@ public struct EventStats: Codable {
         self.blockRead = blockRead
         self.blockWrite = blockWrite
         self.diskUsed = diskUsed
+        self.diskUnavailable = diskUnavailable
     }
 
     public init(from decoder: Decoder) throws {
@@ -2375,6 +2380,7 @@ public struct EventStats: Codable {
         self.blockRead = try c.decode(Int.self, forKey: .blockRead)
         self.blockWrite = try c.decode(Int.self, forKey: .blockWrite)
         self.diskUsed = try c.decode(Int.self, forKey: .diskUsed)
+        self.diskUnavailable = try c.decodeIfPresent(Bool.self, forKey: .diskUnavailable)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -2393,6 +2399,7 @@ public struct EventStats: Codable {
         try c.encode(self.blockRead, forKey: .blockRead)
         try c.encode(self.blockWrite, forKey: .blockWrite)
         try c.encode(self.diskUsed, forKey: .diskUsed)
+        try c.encodeIfPresent(self.diskUnavailable, forKey: .diskUnavailable)
     }
 }
 

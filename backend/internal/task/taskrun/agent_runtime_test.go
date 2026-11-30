@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gomodedev/gomode/mcp"
@@ -189,6 +190,16 @@ type testRuntimeSystem struct {
 }
 
 func (*testRuntimeSystem) Name() runtime.Name { return "test-runtime" }
+
+type slowDiskUsageRuntime struct {
+	*testRuntimeSystem
+}
+
+func (r *slowDiskUsageRuntime) DiskUsage(ctx context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
+	<-ctx.Done()
+	sizes, err := r.testRuntimeSystem.DiskUsage(ctx, ids)
+	return sizes, errors.Join(err, ctx.Err())
+}
 
 type testRuntimeBackend interface {
 	runtime.Files
@@ -2959,21 +2970,22 @@ else:
 		t.Run("recordsStoppedDiskUsage", func(t *testing.T) {
 			t.Parallel()
 			stub := testContainer()
-			runtimes, err := runtime.NewRouter([]runtime.System{&testRuntimeSystem{
+			id := runtime.NewID("test-runtime", "ctr-1")
+			runtimes, err := runtime.NewRouter([]runtime.System{&slowDiskUsageRuntime{testRuntimeSystem: &testRuntimeSystem{
 				testRuntimeBackend: stub,
-				DiskSizes: map[runtime.ID]int64{
-					runtime.NewID("test-runtime", "ctr-1"): 700,
-				},
-			}}, metrics.Nop{})
+				DiskSizes:          map[runtime.ID]int64{id: 700},
+			}}}, metrics.Nop{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			r := newTestAgentRuntimeWithRuntime(t, stub, nil, "")
 			r.Runtimes = runtimes
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 
-			r.recordStoppedDiskUsage(t.Context(), tk, tk.RuntimeInstanceID(), logtest.Logger(t))
+			synctest.Test(t, func(t *testing.T) {
+				r.recordStoppedDiskUsage(context.WithoutCancel(t.Context()), tk, id, logtest.Logger(t))
+			})
 
 			if snapshot := tk.Snapshot(); !snapshot.DiskKnown || snapshot.DiskUsed != 700 {
 				t.Fatalf("disk usage = (%d, %t), want (700, true)", snapshot.DiskUsed, snapshot.DiskKnown)

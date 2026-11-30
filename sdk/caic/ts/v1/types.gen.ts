@@ -1222,7 +1222,10 @@ export interface EventStats {
   netTx: number /* uint64 */;
   blockRead: number /* uint64 */;
   blockWrite: number /* uint64 */;
+  /** Writable-layer bytes, or -1 while no size is available. */
   diskUsed: number /* int64 */;
+  /** A disk measurement was attempted and no size is available. */
+  diskUnavailable?: boolean;
 }
 
 /** TaskRateLimit is the current quota block resolved by the backend for one task. */

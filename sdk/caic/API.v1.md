@@ -1275,7 +1275,8 @@ EventStats is a runtime resource usage snapshot emitted periodically.
 | `netTx` | `uint64` |  | yes |
 | `blockRead` | `uint64` |  | yes |
 | `blockWrite` | `uint64` |  | yes |
-| `diskUsed` | `int64` |  | yes |
+| `diskUsed` | `int64` | Writable-layer bytes, or -1 while no size is available. | yes |
+| `diskUnavailable` | `boolean` | A disk measurement was attempted and no size is available. |  |
 
 ### TaskRateLimit
 

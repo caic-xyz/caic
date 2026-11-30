@@ -279,6 +279,8 @@ type Stats struct {
 	BlockRead   uint64
 	BlockWrite  uint64
 	DiskUsed    int64
+	// DiskUnavailable reports an attempted disk measurement without a retained size.
+	DiskUnavailable bool
 }
 
 // StatsSample is a streamed runtime resource usage snapshot for one instance.

@@ -2283,7 +2283,10 @@ data class EventStats(
     val netTx: Long,
     val blockRead: Long,
     val blockWrite: Long,
+    /** Writable-layer bytes, or -1 while no size is available. */
     val diskUsed: Long,
+    /** A disk measurement was attempted and no size is available. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diskUnavailable: Boolean? = null,
 )
 
 /** TaskRateLimit is the current quota block resolved by the backend for one task. */

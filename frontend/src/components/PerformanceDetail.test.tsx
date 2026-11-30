@@ -2,6 +2,7 @@
 
 import { afterEach, describe, it } from "node:test";
 import { render, waitFor, within } from "@solidjs/testing-library";
+import { createSignal } from "solid-js";
 import userEvent from "@testing-library/user-event";
 import { expect, vi } from "@tests/expect";
 
@@ -182,7 +183,7 @@ describe("PerformanceContent", () => {
     expect(resources).toHaveTextContent("CPU50.0% · 0.50 CPUs");
     expect(resources).toHaveTextContent("Memory3.0 KiB / 4.0 KiB");
     expect(resources).toHaveTextContent("NetworkRX 3.0 KiB · TX 1.0 KiB");
-    expect(resources).toHaveTextContent("DiskUnavailable");
+    expect(within(resources).getByTestId("resource-disk")).toHaveTextContent("Waiting for first measurement");
     const cpuChart = await findByLabelText("CPU utilization over time");
     expect(cpuChart).toBeInTheDocument();
     const cpuDots = Array.from(cpuChart.querySelectorAll("circle"));
@@ -222,6 +223,23 @@ describe("PerformanceContent", () => {
     hover(txChart, 140);
     expect(rxChart).toHaveTextContent("RX 2.0 KiB/s");
     expect(txChart).toHaveTextContent("TX 1.0 KiB/s");
+  });
+
+  it("updates a pending disk sample when the runtime reports unavailable or zero bytes", async () => {
+    const [samples, setSamples] = createSignal<EventStats[]>([stats[0]]);
+    const { findByTestId } = render(() => <PerformanceContent tools={[]} stats={samples()} turns={[]} />);
+    const disk = within(await findByTestId("resource-disk"));
+    expect(disk.getByRole("status")).toHaveTextContent("Waiting for first measurement");
+    expect(disk.queryByRole("img")).toBeNull();
+
+    setSamples([{ ...stats[0], diskUnavailable: true }]);
+    expect(disk.getByRole("status")).toHaveTextContent("Unavailable");
+    expect(disk.queryByRole("img")).toBeNull();
+
+    setSamples([{ ...stats[0], diskUsed: 0 }]);
+    expect(disk.queryByRole("status")).toBeNull();
+    expect(disk.getByText("0 B", { selector: "span" })).toBeInTheDocument();
+    expect(await disk.findByRole("img", { name: "Writable disk usage over time" })).toBeInTheDocument();
   });
 
   it("shows CPU equivalents without inventing unknown capacity", async () => {
@@ -274,7 +292,6 @@ describe("PerformanceContent", () => {
     ));
     const resources = await findByTestId("resource-charts");
     expect(resources).toHaveTextContent("Waiting for another sample");
-    expect(resources).toHaveTextContent("No disk history available");
     expect(warn).not.toHaveBeenCalled();
   });
 

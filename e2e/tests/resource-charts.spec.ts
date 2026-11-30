@@ -164,6 +164,107 @@ test("task CPU charts retain measured usage and configured scales through metada
   await expect(ticks).toHaveText(["0%", "400%", "800%"]);
 });
 
+test("task Disk shows the first poll outcome without moving the chart slot", async ({ page, api }, testInfo) => {
+  const id = await createTaskAPI(api, "Monitor writable-layer disk usage");
+  await waitForTaskState(api, id, "waiting");
+  const { through } = (await api.getHistoryManifest(id)).bootstrap;
+  const sample = validateEventStats({
+    ts: Date.now() - 20_000,
+    cpuPerc: 25,
+    cpuCeiling: 2,
+    cpuQuota: 2,
+    runtimeCPUs: 4,
+    memUsed: 512 * 1024 ** 2,
+    memLimit: 1024 ** 3,
+    memPerc: 50,
+    netRx: 0,
+    netTx: 0,
+    blockRead: 0,
+    blockWrite: 0,
+    diskUsed: -1,
+  });
+  const snapshot = validateHistoryStats({
+    // Keep the other resource charts populated throughout the disk transition.
+    samples: [{ ...sample, ts: sample.ts - 20_000 }, sample],
+    retained: 60,
+  });
+  const clients = new Set<ServerResponse>();
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
+    clients.add(response);
+    response.on("close", () => clients.delete(response));
+    response.write(
+      `event: statsSnapshot\ndata: ${JSON.stringify(snapshot)}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,
+    );
+  });
+  const send = (stats: EventStats) => {
+    const event = validateEventStats(stats);
+    expect(clients.size).toBe(1);
+    for (const client of clients) client.write(`event: stats\ndata: ${JSON.stringify(event)}\n\n`);
+  };
+  try {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Stats fixture server did not start");
+    await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
+      route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
+    );
+    await page.goto(`/task/@${id}/perf`);
+    const resources = page.getByTestId("resource-charts");
+    const disk = resources.getByTestId("resource-disk");
+    const chart = disk.getByRole("img", { name: "Writable disk usage over time" });
+    const slotHeight = () => disk.evaluate((el) => el.getBoundingClientRect().height);
+    const viewports = [
+      { width: 1280, height: 900 },
+      { width: 390, height: 844 },
+    ];
+    const pendingHeights = new Map<number, number>();
+    const capture = async (state: string, width: number) => {
+      if (process.env.CAIC_E2E_VISUALS === "1") {
+        await resources.screenshot({ path: testInfo.outputPath(`disk-${state}-${width}.png`) });
+      }
+    };
+
+    await test.step("wait for the first measurement", async () => {
+      await expect(disk.getByRole("status")).toHaveText("Waiting for first measurement");
+      await expect(chart).toHaveCount(0);
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+        pendingHeights.set(viewport.width, await slotHeight());
+      }
+    });
+
+    await test.step("show an unavailable revision", async () => {
+      send({ ...sample, diskUnavailable: true });
+      await expect(disk.getByRole("status")).toHaveText("Unavailable");
+      await expect(chart).toHaveCount(0);
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+        await expect.poll(slotHeight).toBe(pendingHeights.get(viewport.width));
+        await capture("unavailable", viewport.width);
+      }
+    });
+
+    await test.step("show zero bytes and subsequent measurements", async () => {
+      send({ ...sample, diskUsed: 0 });
+      await expect(disk.locator("span").filter({ hasText: /^0 B$/ })).toBeVisible();
+      await expect(disk.getByRole("status")).toHaveCount(0);
+      await expect(chart).toBeVisible();
+      send({ ...sample, ts: sample.ts + 20_000, diskUsed: 1024 ** 2 });
+      await expect(disk.locator("span").filter({ hasText: /^1\.0 MiB$/ })).toBeVisible();
+      await expect(chart.locator('[aria-label="y-axis tick label"] text')).toHaveText(["0 B", "512 KiB", "1.0 MiB"]);
+      for (const viewport of viewports) {
+        await page.setViewportSize(viewport);
+        await expect.poll(slotHeight).toBe(pendingHeights.get(viewport.width));
+        await capture("measured", viewport.width);
+      }
+    });
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});
+
 for (const history of ["clustered", "live"] as const) {
   test(`resource charts read ${history} samples through the crosshair`, async ({ page, api }) => {
     const id = await createTaskAPI(api, "Seed the resource charts");

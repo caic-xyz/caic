@@ -872,23 +872,28 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 }
 
 // recordStoppedDiskUsage captures a stopped instance's writable-layer size
-// before its result is persisted. The measurement is optional: stop remains
-// successful when a runtime cannot inspect the stopped instance.
+// before its result is persisted. The deadline bounds how long stop waits for
+// this optional measurement, even when the lifecycle context has no deadline.
 func (r *AgentRuntime) recordStoppedDiskUsage(ctx context.Context, t *Task, id runtime.ID, log *slog.Logger) {
 	if id == "" || r.Runtimes == nil {
 		return
 	}
-	usage, err := r.Runtimes.DiskUsage(ctx, []runtime.ID{id})
+	measureCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	usage, err := r.Runtimes.DiskUsage(measureCtx, []runtime.ID{id})
 	if err != nil {
 		log.WarnContext(ctx, "measure stopped disk usage failed", "err", err)
-		return
 	}
-	diskUsed, ok := usage[id]
+	sz, ok := usage[id]
 	if !ok {
-		log.WarnContext(ctx, "stopped disk usage unavailable")
-		return
+		sz = -1
+		if err == nil {
+			// TODO: Remove this warning once Monitor.DiskUsage requires an error
+			// for each missing measurement. md already reports those errors.
+			log.WarnContext(ctx, "stopped disk usage unavailable")
+		}
 	}
-	t.UpdateDiskUsage(diskUsed)
+	t.UpdateDiskUsage(id, sz)
 }
 
 func (r *AgentRuntime) openLog(t *Task) (agent.LogSink, error) {

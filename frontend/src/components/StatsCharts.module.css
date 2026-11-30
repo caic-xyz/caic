@@ -74,10 +74,12 @@
 }
 
 .resourceUnavailable {
+  --resource-placeholder-height: 58px;
+
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 58px;
+  height: var(--resource-placeholder-height);
   font-size: 0.66rem;
   color: var(--color-text-muted);
 }

@@ -136,8 +136,9 @@ type Task struct {
 	statsHead              int
 	statsSeq               uint64          // counts sample writes, disk revisions, and throttle changes
 	statsWakeSubs          []chan struct{} // active coalescing stats wakeup subscribers
+	statsForInstance       bool            // the latest sample belongs to the current instance
 	diskUsed               int64
-	diskKnown              bool
+	diskMeasurement        diskMeasurementState
 	lifecycle              task.State        // Phase runtime code drives through the lifecycle transitions.
 	activity               task.State        // Turn activity the fold derived for the starting or live session; empty until it reports one.
 	stateUpdatedAt         time.Time         // UTC timestamp of the last published state transition.
@@ -319,6 +320,8 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 		t.cpuThrottleSampleAt = time.Time{}
 		t.setCPUThrottledLocked(false)
 		t.lastGitRead = repo.NewGitRead(id)
+		t.statsForInstance = false
+		t.diskMeasurement = diskMeasurementPending
 	}
 	t.runtimeInstanceID = id
 	t.runtimeConnection = target
@@ -1272,12 +1275,14 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 	}
 	if val.DiskUsed >= 0 {
 		t.diskUsed = val.DiskUsed
-		t.diskKnown = true
-	} else if t.diskKnown {
+		t.diskMeasurement = diskMeasurementKnown
+	} else if t.diskMeasurement == diskMeasurementKnown {
 		val.DiskUsed = t.diskUsed
 	}
+	val.DiskUnavailable = t.diskMeasurement == diskMeasurementUnavailable
 	idx := (t.statsHead + t.statsLen) % StatsRingSize
 	t.statsRing[idx] = val
+	t.statsForInstance = true
 	t.statsSeq++
 	t.statsRingSeq[idx] = t.statsSeq
 	if t.statsLen < StatsRingSize {
@@ -1289,23 +1294,35 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 	t.mu.Unlock()
 }
 
-// UpdateDiskUsage records the latest writable-layer size and applies it to the
-// most recent resource sample. Future samples inherit the value until the next
-// disk measurement.
-func (t *Task) UpdateDiskUsage(bytes int64) {
+// UpdateDiskUsage records a writable-layer measurement for the current
+// instance. A negative size indicates an unsuccessful measurement and retains
+// any previously measured size. The latest and subsequent resource samples
+// inherit the outcome for this instance.
+func (t *Task) UpdateDiskUsage(id runtime.ID, bytes int64) {
 	t.mu.Lock()
-	t.diskUsed = bytes
-	t.diskKnown = true
-	if t.statsLen == 0 {
-		t.mu.Unlock()
+	defer t.mu.Unlock()
+	if id != t.runtimeInstanceID {
+		return
+	}
+	if bytes < 0 {
+		if t.diskMeasurement != diskMeasurementPending {
+			return
+		}
+		t.diskMeasurement = diskMeasurementUnavailable
+		bytes = -1
+	} else {
+		t.diskUsed = bytes
+		t.diskMeasurement = diskMeasurementKnown
+	}
+	if !t.statsForInstance {
 		return
 	}
 	idx := (t.statsHead + t.statsLen - 1) % StatsRingSize
 	t.statsRing[idx].DiskUsed = bytes
+	t.statsRing[idx].DiskUnavailable = t.diskMeasurement == diskMeasurementUnavailable
 	t.statsSeq++
 	t.statsRingSeq[idx] = t.statsSeq
 	wakeLocked(t.statsWakeSubs)
-	t.mu.Unlock()
 }
 
 // SubscribeStatsWakeups returns a channel that receives a coalesced signal
@@ -1673,7 +1690,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		DiffStat:           t.liveDiffStat,
 		RepoStates:         t.liveRepoStates,
 		DiskUsed:           t.diskUsed,
-		DiskKnown:          t.diskKnown,
+		DiskKnown:          t.diskMeasurement == diskMeasurementKnown,
 		ResourceUsage:      sample,
 		CPUThrottled:       t.cpuThrottledLocked(),
 		ForgeOwner:         t.forgeOwner,
@@ -2654,6 +2671,14 @@ func (t *Task) setTitleLocked(title string) {
 	}
 	t.title = title
 }
+
+type diskMeasurementState uint8
+
+const (
+	diskMeasurementPending diskMeasurementState = iota
+	diskMeasurementUnavailable
+	diskMeasurementKnown
+)
 
 var (
 	compactedTextDelta     = &agent.TextDeltaMessage{}

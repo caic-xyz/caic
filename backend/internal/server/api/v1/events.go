@@ -576,5 +576,7 @@ type EventStats struct {
 	NetTx       uint64   `json:"netTx"`
 	BlockRead   uint64   `json:"blockRead"`
 	BlockWrite  uint64   `json:"blockWrite"`
-	DiskUsed    int64    `json:"diskUsed"`
+
+	DiskUsed        int64 `json:"diskUsed"`                  // Writable-layer bytes, or -1 while no size is available.
+	DiskUnavailable bool  `json:"diskUnavailable,omitempty"` // A disk measurement was attempted and no size is available.
 }

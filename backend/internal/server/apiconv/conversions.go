@@ -474,7 +474,7 @@ func Stats(cs *runtime.Stats) v1.EventStats {
 		CPUQuota: cs.CPUQuota, RuntimeCPUs: runtimeCPUs, CPUError: cs.CPUError,
 		MemUsed: cs.MemUsed, MemLimit: cs.MemLimit, MemPerc: cs.MemPerc,
 		NetRx: cs.NetRx, NetTx: cs.NetTx, BlockRead: cs.BlockRead,
-		BlockWrite: cs.BlockWrite, DiskUsed: cs.DiskUsed,
+		BlockWrite: cs.BlockWrite, DiskUsed: cs.DiskUsed, DiskUnavailable: cs.DiskUnavailable,
 	}
 }
 
