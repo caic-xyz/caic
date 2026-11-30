@@ -284,7 +284,7 @@ Flags:
 	return errors.Join(err, context.Cause(ctx))
 }
 
-// releaseArchiveName matches the published GoReleaser asset contract.
+// releaseArchiveName selects the published archive for the running platform.
 func releaseArchiveName(version string) string {
 	arch := runtime.GOARCH
 	ext := ".tar.gz"
