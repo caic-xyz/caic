@@ -937,7 +937,8 @@ export interface SystemSample {
 }
 
 /**
- * SystemStatsResp contains up to five minutes of five-second samples.
+ * SystemStatsResp contains up to five minutes of host measurements. Sampling
+ * runs every five seconds with task activity and every thirty seconds while idle.
  * Error describes the most recent sampling failure; retained samples remain available.
  */
 export interface SystemStatsResp {
@@ -1205,6 +1206,8 @@ export interface RuntimeInstance {
 /** EventStats is a runtime resource usage snapshot emitted periodically. */
 export interface EventStats {
   ts: number /* int64 */;
+  /** Expected milliseconds between periodic samples; omitted for runtime streaming. */
+  intervalMs?: number /* int64 */;
   /** 100% is one fully busy logical CPU. */
   cpuPerc: number /* float64 */;
   /** Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity. */

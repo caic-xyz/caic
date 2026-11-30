@@ -1987,7 +1987,8 @@ data class SystemSample(
 )
 
 /**
- * SystemStatsResp contains up to five minutes of five-second samples.
+ * SystemStatsResp contains up to five minutes of host measurements. Sampling
+ * runs every five seconds with task activity and every thirty seconds while idle.
  * Error describes the most recent sampling failure; retained samples remain available.
  */
 @Serializable
@@ -2266,6 +2267,8 @@ data class RuntimeInstance(
 @Serializable
 data class EventStats(
     val ts: Long,
+    /** Expected milliseconds between periodic samples; omitted for runtime streaming. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val intervalMs: Long? = null,
     /** 100% is one fully busy logical CPU. */
     val cpuPerc: Double,
     /** Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity. */

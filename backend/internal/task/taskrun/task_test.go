@@ -4203,6 +4203,29 @@ func TestTask(t *testing.T) {
 		})
 	})
 
+	t.Run("ResourceActivity", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+		setState(tk, task.StateAsking)
+		cmd := agent.BackgroundCommand{ID: "command", Status: agent.BackgroundCommandStatusRunning}
+		if _, state, active := tk.ResourceActivity(); state != task.StateAsking || active {
+			t.Fatal("task awaiting an answer should be idle")
+		}
+		addTaskMessage(tk, &agent.BackgroundCommandMessage{Command: cmd})
+		if _, state, active := tk.ResourceActivity(); state != task.StateAsking || !active {
+			t.Fatal("task with a detached command should be active while awaiting an answer")
+		}
+		cmd.Status = agent.BackgroundCommandStatusCompleted
+		addTaskMessage(tk, &agent.BackgroundCommandMessage{Command: cmd})
+		if _, state, active := tk.ResourceActivity(); state != task.StateAsking || active {
+			t.Fatal("task awaiting an answer should return to idle when the command exits")
+		}
+		setState(tk, task.StateStopping)
+		if _, _, active := tk.ResourceActivity(); active {
+			t.Fatal("an unsettled stop should not keep host sampling at the active cadence")
+		}
+	})
+
 	t.Run("PushStats", func(t *testing.T) {
 		t.Parallel()
 		t.Run("StatsSince", func(t *testing.T) {

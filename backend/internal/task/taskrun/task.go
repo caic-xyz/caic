@@ -128,6 +128,7 @@ type Task struct {
 	runtimeConnection      runtime.ConnectionTarget
 	cpuThrottleMemory      uint64
 	cpuThrottleSampleAt    time.Time
+	cpuThrottleInterval    time.Duration
 	cpuThrottlePeriods     []CPUThrottlePeriod
 	cpuThrottleSeq         uint64
 	statsRing              [StatsRingSize]runtime.Stats
@@ -318,6 +319,7 @@ func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.Connection
 		t.stoppedBranches = nil
 		t.cpuThrottleMemory = 0
 		t.cpuThrottleSampleAt = time.Time{}
+		t.cpuThrottleInterval = 0
 		t.setCPUThrottledLocked(false)
 		t.lastGitRead = repo.NewGitRead(id)
 		t.statsForInstance = false
@@ -1241,10 +1243,26 @@ func (t *Task) RateLimitsSince(next int) (rateLimits []*agent.RateLimitMessage, 
 }
 
 // CPUThrottleInputs reads the current instance and its last positive RAM sample.
-func (t *Task) CPUThrottleInputs() (runtime.ID, task.State, uint64, time.Time) {
+func (t *Task) CPUThrottleInputs() (runtime.ID, task.State, uint64, time.Time, time.Duration) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.runtimeInstanceID, t.stateLocked(), t.cpuThrottleMemory, t.cpuThrottleSampleAt
+	return t.runtimeInstanceID, t.stateLocked(), t.cpuThrottleMemory, t.cpuThrottleSampleAt, t.cpuThrottleInterval
+}
+
+// ResourceActivity reads the current instance and whether the task is doing work.
+func (t *Task) ResourceActivity() (runtime.ID, task.State, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	st := t.stateLocked()
+	switch st {
+	case task.StateWaiting, task.StateAsking, task.StateHasPlan:
+		counts := t.backgroundCountsLocked()
+		return t.runtimeInstanceID, st, counts.Commands+counts.Watches+counts.Agents > 0
+	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning:
+		return t.runtimeInstanceID, st, true
+	default:
+		return t.runtimeInstanceID, st, false
+	}
 }
 
 // SetCPUThrottled publishes a confirmed state for the current runtime instance.
@@ -1272,6 +1290,7 @@ func (t *Task) PushStats(id runtime.ID, s *runtime.Stats) {
 	if val.MemUsed > 0 {
 		t.cpuThrottleMemory = val.MemUsed
 		t.cpuThrottleSampleAt = val.Ts
+		t.cpuThrottleInterval = val.Interval
 	}
 	if val.DiskUsed >= 0 {
 		t.diskUsed = val.DiskUsed

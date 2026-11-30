@@ -5,7 +5,7 @@ import { expect } from "@tests/expect";
 
 import type { EventStats, ServerHealth } from "@sdk/types.gen";
 
-import { hostPressure, taskLevel } from "./resourceLevel";
+import { hostPressure, isSampleFresh, taskLevel } from "./resourceLevel";
 
 function sample(cpuPerc: number, memUsed: number): EventStats {
   return {
@@ -37,6 +37,16 @@ const health: ServerHealth = {
 };
 
 const GiB = 1024 ** 3;
+
+describe("isSampleFresh", () => {
+  it("honors the reported idle interval and still expires missed readings", () => {
+    const active = sample(20, 100);
+    const idle = { ...active, intervalMs: 30_000 };
+    expect(isSampleFresh(active, 29_000)).toBe(false);
+    expect(isSampleFresh(idle, 29_000)).toBe(true);
+    expect(isSampleFresh(idle, 46_000)).toBe(false);
+  });
+});
 
 describe("hostPressure", () => {
   it("reports contributors only while the host is at warning or high level", () => {

@@ -65,7 +65,7 @@ type mdClient interface {
 	Metadata(ctx context.Context, id runtime.InstanceID, key runtime.MetadataKey) (map[string]string, error)
 	Inspect(ctx context.Context, id runtime.InstanceID) (*runtime.InstanceInspect, error)
 	DiskUsage(ctx context.Context, ids []runtime.InstanceID) (map[runtime.InstanceID]int64, error)
-	WatchStats(ctx context.Context, ids []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error)
+	WatchStats(ctx context.Context, ids []runtime.InstanceID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error)
 	WatchEvents(ctx context.Context, filter runtime.EventFilter) (iter.Seq2[runtime.Event, error], error)
 	SudoPassword(ctx context.Context, id runtime.InstanceID) (string, error)
 }
@@ -198,14 +198,21 @@ func (a mdClientAdapter) DiskUsage(ctx context.Context, ids []runtime.InstanceID
 	return usage, err
 }
 
-func (a mdClientAdapter) WatchStats(ctx context.Context, ids []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (a mdClientAdapter) WatchStats(ctx context.Context, ids []runtime.InstanceID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	names := make([]string, len(ids))
 	for i, id := range ids {
 		names[i] = string(id)
 	}
-	stats, err := a.c.Runtime.WatchStats(ctx, names)
-	if err != nil {
-		return nil, err
+	var stats iter.Seq2[containers.StatsSample, error]
+	if mode == runtime.StatsSnapshot {
+		stats = a.snapshotStats(ctx, names)
+	} else {
+		var err error
+		stats, err = a.c.Runtime.WatchStats(ctx, names)
+		if err != nil {
+			return nil, err
+		}
+		stats = a.intervalStats(stats, names)
 	}
 	return func(yield func(runtime.StatsSample, error) bool) {
 		// Runtime info and inspect may be remote. Keep usage flowing while
@@ -214,14 +221,21 @@ func (a mdClientAdapter) WatchStats(ctx context.Context, ids []runtime.InstanceI
 		var mu sync.Mutex
 		var metadata map[string]cpuInfo
 		var observer sync.WaitGroup
+		ready := make(chan struct{})
 		observer.Go(func() {
 			ticker := time.NewTicker(30 * time.Second)
 			defer ticker.Stop()
-			for {
+			for first := true; ; first = false {
 				observed := a.readCPUInfo(ctx, names)
 				mu.Lock()
 				metadata = observed
 				mu.Unlock()
+				if first {
+					close(ready)
+				}
+				if mode == runtime.StatsSnapshot {
+					return
+				}
 				select {
 				case <-ctx.Done():
 					return
@@ -237,6 +251,15 @@ func (a mdClientAdapter) WatchStats(ctx context.Context, ids []runtime.InstanceI
 			if err != nil {
 				_ = yield(runtime.StatsSample{}, err)
 				return
+			}
+			if mode == runtime.StatsSnapshot {
+				// The bounded engine query has finished. Use its concurrent CPU
+				// metadata observation without extending the engine stream.
+				select {
+				case <-ready:
+				case <-ctx.Done():
+					return
+				}
 			}
 			mu.Lock()
 			info := metadata[sample.Name]
@@ -309,6 +332,85 @@ type cpuInfo struct {
 	quota       *float64
 	runtimeCPUs int
 	err         string
+}
+
+// snapshotStats stops the engine stream once each requested instance has
+// a reading or the probe times out, then yields the available results.
+func (a mdClientAdapter) snapshotStats(ctx context.Context, names []string) iter.Seq2[containers.StatsSample, error] {
+	return func(yield func(containers.StatsSample, error) bool) {
+		pollCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+		defer cancel()
+		stats, err := a.c.Runtime.WatchStats(pollCtx, names)
+		if err != nil {
+			if ctx.Err() == nil {
+				a.log.WarnContext(ctx, "start idle stats poll", "err", err)
+			}
+			return
+		}
+		pending := make(map[string]struct{}, len(names))
+		for _, name := range names {
+			pending[name] = struct{}{}
+		}
+		results := make([]containers.StatsSample, 0, len(names))
+		for sample, e := range a.intervalStats(stats, names) {
+			if e != nil {
+				err = e
+				break
+			}
+			if _, ok := pending[sample.Name]; !ok {
+				continue
+			}
+			delete(pending, sample.Name)
+			results = append(results, sample)
+			if len(pending) == 0 {
+				break
+			}
+		}
+		if len(pending) > 0 && ctx.Err() == nil {
+			a.log.WarnContext(ctx, "incomplete idle stats poll", "missing", len(pending), "err", errors.Join(err, pollCtx.Err()))
+		}
+		for _, sample := range results {
+			if !yield(sample, nil) {
+				return
+			}
+		}
+	}
+}
+
+// intervalStats filters the initial engine readings until each instance has a
+// CPU baseline. Podman's second line uses the next engine reading. Docker can
+// redraw a line several times before its one-second daemon interval has elapsed.
+func (a mdClientAdapter) intervalStats(stats iter.Seq2[containers.StatsSample, error], names []string) iter.Seq2[containers.StatsSample, error] {
+	var warmup time.Duration
+	if a.Runtime() == "docker" {
+		warmup = 2 * time.Second
+	}
+	return func(yield func(containers.StatsSample, error) bool) {
+		pending := make(map[string]time.Time, len(names))
+		for _, name := range names {
+			pending[name] = time.Time{}
+		}
+		for sample, err := range stats {
+			if err != nil {
+				_ = yield(sample, err)
+				return
+			}
+			if after, ok := pending[sample.Name]; ok {
+				now := time.Now()
+				if after.IsZero() {
+					pending[sample.Name] = now.Add(warmup)
+					continue
+				}
+				if now.Before(after) {
+					continue
+				}
+				delete(pending, sample.Name)
+			}
+			if !yield(sample, nil) {
+				return
+			}
+		}
+	}
 }
 
 // readCPUInfo bounds metadata latency without terminating usage collection.
@@ -1164,7 +1266,7 @@ func (b *Backend) SetCPUThrottled(ctx context.Context, id runtime.ID, enabled bo
 }
 
 // WatchStats streams resource stats for the named runtime instances.
-func (b *Backend) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (b *Backend) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	localIDs := make([]runtime.InstanceID, len(ids))
 	for i, id := range ids {
 		localID, err := b.localID(id)
@@ -1173,7 +1275,7 @@ func (b *Backend) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[r
 		}
 		localIDs[i] = localID
 	}
-	seq, err := b.client.WatchStats(ctx, localIDs)
+	seq, err := b.client.WatchStats(ctx, localIDs, mode)
 	if err != nil {
 		return nil, err
 	}

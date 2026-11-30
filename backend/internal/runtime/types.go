@@ -266,11 +266,12 @@ type ProcessInfo struct {
 // Stats is a snapshot of runtime resource usage.
 type Stats struct {
 	Ts          time.Time
-	CPUPerc     float64  // 100% is one fully busy logical CPU.
-	CPUCeiling  float64  // Configured upper bound in CPU units; zero when unknown. Excludes inherited limits and process affinity.
-	CPUQuota    *float64 // Explicit quota in CPU units; zero is unrestricted, nil is unknown.
-	RuntimeCPUs int      // Logical CPUs on the owning runtime; zero when unknown.
-	CPUError    string   // Runtime CPU metadata observation failure.
+	Interval    time.Duration // Scheduled interval for periodic samples; zero for native streaming.
+	CPUPerc     float64       // 100% is one fully busy logical CPU.
+	CPUCeiling  float64       // Configured upper bound in CPU units; zero when unknown. Excludes inherited limits and process affinity.
+	CPUQuota    *float64      // Explicit quota in CPU units; zero is unrestricted, nil is unknown.
+	RuntimeCPUs int           // Logical CPUs on the owning runtime; zero when unknown.
+	CPUError    string        // Runtime CPU metadata observation failure.
 	MemUsed     uint64
 	MemLimit    uint64
 	MemPerc     float64
@@ -288,6 +289,16 @@ type StatsSample struct {
 	InstanceID ID
 	Stats      Stats
 }
+
+// StatsMode selects continuous engine reporting or a finite batch of current readings.
+type StatsMode uint8
+
+const (
+	// StatsStreaming follows the engine's reporting interval.
+	StatsStreaming StatsMode = iota
+	// StatsSnapshot collects one current reading per available instance.
+	StatsSnapshot
+)
 
 // EventKind identifies a runtime lifecycle event.
 type EventKind string
@@ -558,7 +569,10 @@ type Monitor interface {
 	// DiskUsage returns writable-layer sizes for the requested instances in one
 	// batch. Missing entries have no available measurement.
 	DiskUsage(ctx context.Context, ids []ID) (map[ID]int64, error)
-	WatchStats(ctx context.Context, ids []ID) (iter.Seq2[StatsSample, error], error)
+	// WatchStats streams at the engine cadence or collects up to one reading
+	// per requested instance in snapshot mode. Snapshot collection returns
+	// within the backend's probe timeout, including when some readings fail.
+	WatchStats(ctx context.Context, ids []ID, mode StatsMode) (iter.Seq2[StatsSample, error], error)
 	WatchEvents(ctx context.Context, filter EventFilter) (iter.Seq2[Event, error], error)
 }
 

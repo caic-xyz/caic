@@ -470,7 +470,7 @@ func Stats(cs *runtime.Stats) v1.EventStats {
 		runtimeCPUs = new(cs.RuntimeCPUs)
 	}
 	return v1.EventStats{
-		Ts: cs.Ts.UnixMilli(), CPUPerc: cs.CPUPerc, CPUCeiling: ceiling,
+		Ts: cs.Ts.UnixMilli(), IntervalMs: cs.Interval.Milliseconds(), CPUPerc: cs.CPUPerc, CPUCeiling: ceiling,
 		CPUQuota: cs.CPUQuota, RuntimeCPUs: runtimeCPUs, CPUError: cs.CPUError,
 		MemUsed: cs.MemUsed, MemLimit: cs.MemLimit, MemPerc: cs.MemPerc,
 		NetRx: cs.NetRx, NetTx: cs.NetTx, BlockRead: cs.BlockRead,

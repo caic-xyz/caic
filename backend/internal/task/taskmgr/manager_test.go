@@ -77,7 +77,7 @@ type endedStatsInfo struct {
 	runtimetest.FakeInfo
 }
 
-func (f *endedStatsInfo) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (f *endedStatsInfo) WatchStats(ctx context.Context, ids []runtime.ID, _ runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	select {
 	case f.WatchStarted <- slices.Clone(ids):
 	case <-ctx.Done():
@@ -745,18 +745,6 @@ sys.exit(subprocess.run(command, shell=True).returncode)
 				}
 			}
 		})
-	}
-}
-
-func TestChangedRuntimeIDs(t *testing.T) {
-	t.Parallel()
-	got := changedRuntimeIDs(
-		[]runtime.ID{"docker:one", "docker:three"},
-		[]runtime.ID{"docker:three", "docker:two"},
-	)
-	want := []runtime.ID{"docker:one", "docker:two"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("changed runtime IDs = %v, want %v", got, want)
 	}
 }
 
@@ -7024,9 +7012,7 @@ func TestManager(t *testing.T) {
 			t.Fatal("timed out waiting for initial stats stream")
 		}
 
-		// Running and waiting tasks both retain their running container. Updates
-		// to either task's data must not reset the runtime's sampling interval.
-		taskruntest.SetState(tk, task.StateWaiting)
+		// Unrelated task updates must preserve the runtime's sampling interval.
 		m.NotifyTaskChange()
 		select {
 		case <-started:
@@ -7096,6 +7082,69 @@ func TestManager(t *testing.T) {
 		}
 	})
 
+	t.Run("watchStatsFollowsActivity", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			calls := make(chan []runtime.ID, 8)
+			fake := &runtimetest.FakeInfo{
+				WatchStarted: calls,
+				Stats:        []runtime.StatsSample{{InstanceID: "ctr-1", Stats: runtime.Stats{MemUsed: 100, DiskUsed: -1}}},
+			}
+			m := newTestManager(t, Config{ServerCtx: ctx, Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake)})
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+			id := runtime.NewID("test-runtime", "ctr-1")
+			tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			taskruntest.SetState(tk, task.StateWaiting)
+			m.Insert(tk.ID, m.NewEntry(tk, nil))
+			var workers sync.WaitGroup
+			workers.Go(func() { m.watchStats(ctx) })
+			workers.Go(func() { m.watchResourcePolls(ctx, idleStatsPoll) })
+			t.Cleanup(func() { cancel(); workers.Wait() })
+
+			synctest.Wait()
+			active, _ := m.ResourceActivity()
+			samples := tk.StatsSince(0).Samples
+			if active || len(calls) != 1 || !slices.Equal(<-calls, []runtime.ID{id}) || len(samples) != 1 || samples[0].Interval != 30*time.Second {
+				t.Fatalf("waiting task did not select idle cadence: %+v", samples)
+			}
+			time.Sleep(10 * time.Second)
+			other := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "y"}, "", "")
+			otherID := runtime.NewID("test-runtime", "ctr-2")
+			other.SetRuntimeConnectionInfo(otherID, runtime.ConnectionTarget{SSHHost: "ctr-2"}, "", 0)
+			taskruntest.SetState(other, task.StateWaiting)
+			m.Insert(other.ID, m.NewEntry(other, nil))
+			synctest.Wait()
+			if len(calls) != 1 || !slices.Equal(<-calls, []runtime.ID{otherID}) {
+				t.Fatal("adding an idle task resampled another idle container early")
+			}
+			time.Sleep(19 * time.Second)
+			synctest.Wait()
+			if len(calls) != 0 {
+				t.Fatal("resampled an idle container before its deadline")
+			}
+			time.Sleep(time.Second)
+			synctest.Wait()
+			if len(calls) != 1 || !slices.Equal(<-calls, []runtime.ID{id}) {
+				t.Fatal("an idle container did not get its next reading at thirty seconds")
+			}
+			_, changed := m.ResourceActivity()
+			taskruntest.SetState(tk, task.StateStarting)
+			m.NotifyTaskUpdate(tk.ID)
+			synctest.Wait()
+			select {
+			case <-changed:
+			default:
+				t.Fatal("task activation did not notify the host sampler")
+			}
+			active, _ = m.ResourceActivity()
+			samples = tk.StatsSince(0).Samples
+			if !active || len(calls) != 1 || !slices.Equal(<-calls, []runtime.ID{id}) || len(samples) != 3 || samples[2].Interval != 0 {
+				t.Fatalf("working task did not select native cadence: %+v", samples)
+			}
+		})
+	})
+
 	t.Run("watchDiskUsage", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
@@ -7121,7 +7170,7 @@ func TestManager(t *testing.T) {
 			missing := newRunningTask(missingID)
 
 			var workers sync.WaitGroup
-			workers.Go(func() { m.watchDiskUsage(ctx) })
+			workers.Go(func() { m.watchResourcePolls(ctx, diskUsagePoll) })
 			t.Cleanup(func() { cancel(); workers.Wait() })
 			check := func(stage string, want ...[]runtime.ID) {
 				synctest.Wait()
@@ -7159,6 +7208,19 @@ func TestManager(t *testing.T) {
 			check("before next five-minute poll")
 			time.Sleep(time.Second)
 			check("five minutes after idle", []runtime.ID{nextID})
+			taskruntest.SetState(next, task.StateWaiting)
+			m.NotifyTaskChange()
+			time.Sleep(5 * time.Minute)
+			check("idle task skips active poll")
+			taskruntest.SetState(next, task.StateStarting)
+			m.NotifyTaskChange()
+			check("resumed after active interval elapsed", []runtime.ID{nextID})
+			taskruntest.SetState(next, task.StateWaiting)
+			m.NotifyTaskChange()
+			time.Sleep(15*time.Minute - time.Second)
+			check("before idle poll")
+			time.Sleep(time.Second)
+			check("after fifteen minutes idle", []runtime.ID{nextID})
 
 			history := tk.StatsSince(0).Samples
 			if len(history) != 1 || history[0].DiskUsed != 700 || history[0].DiskUnavailable {

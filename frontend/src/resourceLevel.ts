@@ -5,13 +5,13 @@ import type { EventStats, ResourceLevel as HostLevel, ServerHealth } from "@sdk/
 /** A server-classified host level, or unavailable when no reading applies. */
 export type ResourceLevel = HostLevel | "unavailable";
 
-/** A task sample older than this no longer describes the running container. */
-const sampleTTLMs = 15_000;
+/** Allow this much time beyond the expected arrival of the next reading. */
+const sampleGraceMs = 15_000;
 
 const rank: Record<ResourceLevel, number> = { unavailable: 0, normal: 1, warning: 2, high: 3 };
 
 export function isSampleFresh(sample: EventStats, now: number): boolean {
-  return now - sample.ts <= sampleTTLMs;
+  return now - sample.ts <= (sample.intervalMs ?? 0) + sampleGraceMs;
 }
 
 /** Classifies a task percentage of its own container capacity. */

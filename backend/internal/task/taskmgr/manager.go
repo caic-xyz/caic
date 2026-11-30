@@ -344,11 +344,12 @@ func (m *Manager) Start(scoper TaskMCPScoper) error {
 	events, err := m.Runtimes.WatchEvents(m.serverCtx, runtime.EventFilter{MetadataKey: runtime.MetadataLegacyTaskID})
 	m.background.Go(func() { m.watchRuntimeEvents(m.serverCtx, events) })
 	m.background.Go(func() { m.watchStats(m.serverCtx) })
+	m.background.Go(func() { m.watchResourcePolls(m.serverCtx, idleStatsPoll) })
 	if m.cpuThrottle != nil {
 		m.background.Go(func() { watchCPUThrottle(m.serverCtx, m, *m.cpuThrottle) })
 	}
 	m.background.Go(func() { m.watchInputQueue(m.serverCtx) })
-	m.background.Go(func() { m.watchDiskUsage(m.serverCtx) })
+	m.background.Go(func() { m.watchResourcePolls(m.serverCtx, diskUsagePoll) })
 	if err != nil {
 		return fmt.Errorf("watch runtime events: %w", err)
 	}
@@ -493,6 +494,19 @@ func (m *Manager) Changed() <-chan struct{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.changed
+}
+
+// ResourceActivity reports whether any task is doing work and subscribes to
+// task changes in the same registry snapshot.
+func (m *Manager) ResourceActivity() (active bool, changed <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, e := range m.tasks {
+		if _, _, working := e.task.ResourceActivity(); working {
+			return true, m.changed
+		}
+	}
+	return false, m.changed
 }
 
 // ChangeSnapshot returns the current task-change version and its notification
@@ -1584,7 +1598,7 @@ func (m *Manager) allocateBranchesLocked(ctx context.Context, t *taskrun.Task, m
 	return created, nil
 }
 
-// watchStats streams runtime resource stats for the current active task set.
+// watchStats streams resource measurements at the native cadence for working tasks.
 func (m *Manager) watchStats(ctx context.Context) {
 	const retryDelay = 5 * time.Second
 	for {
@@ -1617,7 +1631,7 @@ func (m *Manager) watchStats(ctx context.Context) {
 			}
 		})
 
-		stats, err := m.Runtimes.WatchStats(streamCtx, ids)
+		stats, err := m.Runtimes.WatchStats(streamCtx, ids, runtime.StatsStreaming)
 		if err != nil {
 			cancel()
 			changedWatch.Wait()
@@ -1634,7 +1648,7 @@ func (m *Manager) watchStats(ctx context.Context) {
 				}
 				break
 			}
-			m.pushStatsSample(&sample)
+			m.pushStatsSample(&sample, 0)
 		}
 		// Capture interruption before cleanup cancels the context. Otherwise an
 		// unexpected stream end would look interrupted and skip the retry delay.
@@ -1655,67 +1669,127 @@ func (m *Manager) activeStatsIDs() (ids []runtime.ID, changed <-chan struct{}) {
 	defer m.mu.Unlock()
 	ids = make([]runtime.ID, 0, len(m.tasks))
 	for _, e := range m.tasks {
-		name := e.task.RuntimeInstanceID()
-		if name == "" || !statsStateActive(e.task.GetState()) {
-			continue
-		}
-		ids = append(ids, name)
-	}
-	slices.Sort(ids)
-	return ids, m.changed
-}
-
-const (
-	diskUsageInterval = 5 * time.Minute
-	diskUsageTimeout  = 45 * time.Second
-)
-
-// watchDiskUsage periodically samples all active writable layers in one batch.
-// Between polls, only newly active and departing instances are sampled. The
-// timer runs while there are active instances and keeps its cadence as they join
-// and leave.
-func (m *Manager) watchDiskUsage(ctx context.Context) {
-	var tracked []runtime.ID
-	var tick <-chan time.Time
-	for {
-		active, changed := m.activeDiskUsageIDs()
-		if !slices.Equal(active, tracked) {
-			// TODO: Skip the duplicate departure query after StopTask has measured
-			// the stopped container. Spontaneous exits rely on this measurement.
-			m.updateDiskUsage(ctx, changedRuntimeIDs(active, tracked))
-			tracked = active
-			switch {
-			case len(active) == 0:
-				tick = nil
-			case tick == nil:
-				tick = time.After(diskUsageInterval)
-			}
-		}
-
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		case <-tick:
-			m.updateDiskUsage(ctx, active)
-			tick = time.After(diskUsageInterval)
-		}
-	}
-}
-
-func (m *Manager) activeDiskUsageIDs() (ids []runtime.ID, changed <-chan struct{}) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	ids = make([]runtime.ID, 0, len(m.tasks))
-	for _, e := range m.tasks {
-		id := e.task.RuntimeInstanceID()
-		if id == "" || !diskUsageStateActive(e.task.GetState()) {
+		id, _, working := e.task.ResourceActivity()
+		if id == "" || !working {
 			continue
 		}
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
 	return ids, m.changed
+}
+
+type resourcePollKind uint8
+
+const (
+	idleStatsPoll resourcePollKind = iota
+	diskUsagePoll
+)
+
+const (
+	idleStatsInterval       = 30 * time.Second
+	diskUsageActiveInterval = 5 * time.Minute
+	diskUsageIdleInterval   = 15 * time.Minute
+	diskUsageTimeout        = 45 * time.Second
+)
+
+// watchResourcePolls batches instances that are due for a measurement.
+// Each instance keeps its deadline as other tasks change activity.
+func (m *Manager) watchResourcePolls(ctx context.Context, kind resourcePollKind) {
+	last := make(map[runtime.ID]time.Time)
+	timer := time.NewTimer(diskUsageActiveInterval)
+	defer timer.Stop()
+	for ctx.Err() == nil {
+		intervals, changed := m.resourcePollIntervals(kind)
+		now := time.Now()
+		var due []runtime.ID
+		var next time.Time
+		for id, interval := range intervals {
+			at := last[id].Add(interval)
+			if !at.After(now) {
+				due = append(due, id)
+				last[id] = now
+			} else if next.IsZero() || at.Before(next) {
+				next = at
+			}
+		}
+		for id := range last {
+			if _, live := intervals[id]; !live {
+				if kind == diskUsagePoll {
+					// TODO: Skip the duplicate departure query after StopTask has measured
+					// the stopped container. Spontaneous exits rely on this measurement.
+					due = append(due, id)
+				}
+				delete(last, id)
+			}
+		}
+		if len(due) > 0 {
+			slices.Sort(due)
+			if kind == diskUsagePoll {
+				m.updateDiskUsage(ctx, due)
+			} else {
+				m.sampleIdleStats(ctx, due)
+			}
+			continue
+		}
+
+		var tick <-chan time.Time
+		if next.IsZero() {
+			timer.Stop()
+		} else {
+			timer.Reset(time.Until(next))
+			tick = timer.C
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-tick:
+		}
+	}
+}
+
+func (m *Manager) resourcePollIntervals(kind resourcePollKind) (intervals map[runtime.ID]time.Duration, changed <-chan struct{}) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	intervals = make(map[runtime.ID]time.Duration)
+	for _, e := range m.tasks {
+		id, state, working := e.task.ResourceActivity()
+		if id == "" {
+			continue
+		}
+		if kind == idleStatsPoll {
+			if !working && statsStateActive(state) {
+				intervals[id] = idleStatsInterval
+			}
+		} else if diskUsageStateActive(state) {
+			interval := diskUsageIdleInterval
+			if working {
+				interval = diskUsageActiveInterval
+			}
+			intervals[id] = interval
+		}
+	}
+	return intervals, m.changed
+}
+
+func (m *Manager) sampleIdleStats(ctx context.Context, ids []runtime.ID) {
+	stats, err := m.Runtimes.WatchStats(ctx, ids, runtime.StatsSnapshot)
+	if err != nil {
+		if ctx.Err() == nil {
+			m.log.WarnContext(ctx, "idle stats poll failed", "err", err)
+		}
+		return
+	}
+	for sample, err := range stats {
+		if err != nil {
+			if ctx.Err() == nil {
+				m.log.WarnContext(ctx, "idle stats poll failed", "err", err)
+			}
+			return
+		}
+		m.pushStatsSample(&sample, idleStatsInterval)
+	}
 }
 
 func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
@@ -1750,26 +1824,6 @@ func (m *Manager) updateDiskUsage(ctx context.Context, ids []runtime.ID) {
 		}
 		tk.UpdateDiskUsage(id, sz)
 	}
-}
-
-// changedRuntimeIDs returns the IDs that differ between two sorted sets.
-func changedRuntimeIDs(a, b []runtime.ID) []runtime.ID {
-	var ids []runtime.ID
-	for len(a) > 0 && len(b) > 0 {
-		switch {
-		case a[0] < b[0]:
-			ids = append(ids, a[0])
-			a = a[1:]
-		case b[0] < a[0]:
-			ids = append(ids, b[0])
-			b = b[1:]
-		default:
-			a = a[1:]
-			b = b[1:]
-		}
-	}
-	ids = append(ids, a...)
-	return append(ids, b...)
 }
 
 func resolveRuntimeName(router *runtime.Router, id runtime.Name) (runtime.Name, error) {
@@ -1813,7 +1867,7 @@ func (m *Manager) waitStatsRetry(ctx context.Context, ids []runtime.ID, d time.D
 	}
 }
 
-func (m *Manager) pushStatsSample(sample *runtime.StatsSample) {
+func (m *Manager) pushStatsSample(sample *runtime.StatsSample, interval time.Duration) {
 	m.mu.Lock()
 	var target *taskrun.Task
 	for _, e := range m.tasks {
@@ -1824,11 +1878,15 @@ func (m *Manager) pushStatsSample(sample *runtime.StatsSample) {
 		break
 	}
 	m.mu.Unlock()
-	if target == nil || !statsStateActive(target.GetState()) {
+	if target == nil {
+		return
+	}
+	if _, state, working := target.ResourceActivity(); !statsStateActive(state) || working != (interval == 0) {
 		return
 	}
 	s := sample.Stats
 	s.Ts = time.Now()
+	s.Interval = interval
 	target.PushStats(sample.InstanceID, &s)
 }
 

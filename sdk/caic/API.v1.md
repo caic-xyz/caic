@@ -1002,7 +1002,8 @@ Disk measures the filesystem containing the server working directory.
 
 ### SystemStatsResp
 
-SystemStatsResp contains up to five minutes of five-second samples.
+SystemStatsResp contains up to five minutes of host measurements. Sampling
+runs every five seconds with task activity and every thirty seconds while idle.
 Error describes the most recent sampling failure; retained samples remain available.
 
 | Field | Type | Description | Required |
@@ -1263,6 +1264,7 @@ EventStats is a runtime resource usage snapshot emitted periodically.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `ts` | `int64` |  | yes |
+| `intervalMs` | `int64` | Expected milliseconds between periodic samples; omitted for runtime streaming. |  |
 | `cpuPerc` | `float64` | 100% is one fully busy logical CPU. | yes |
 | `cpuCeiling` | `float64 \| null` | Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity. | yes |
 | `cpuQuota` | `float64 \| null` | Explicit quota in CPU units; zero is unrestricted, null is unknown. | yes |

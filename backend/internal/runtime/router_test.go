@@ -30,7 +30,7 @@ func TestRouter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		stream, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"})
+		stream, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -352,7 +352,7 @@ func TestRouterWatchStatsSetupFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}); err == nil {
+	if _, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming); err == nil {
 		t.Fatal("WatchStats succeeded, want setup failure")
 	}
 	select {
@@ -508,7 +508,7 @@ type routerEventMonitor struct {
 	ctxDone   chan<- struct{}
 }
 
-func (m *routerEventMonitor) WatchStats(context.Context, []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (m *routerEventMonitor) WatchStats(context.Context, []runtime.ID, runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(func(runtime.StatsSample, error) bool) {}, nil
 }
 
@@ -586,7 +586,7 @@ func (f *routerFakeBackend) SudoPassword(context.Context, runtime.ID) (string, e
 	return "", nil
 }
 
-func (f *routerFakeBackend) WatchStats(context.Context, []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (f *routerFakeBackend) WatchStats(context.Context, []runtime.ID, runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(func(runtime.StatsSample, error) bool) {}, nil
 }
 
@@ -614,7 +614,7 @@ type setupFailStatsBackend struct {
 	drained chan struct{}
 }
 
-func (f *setupFailStatsBackend) WatchStats(ctx context.Context, _ []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (f *setupFailStatsBackend) WatchStats(ctx context.Context, _ []runtime.ID, _ runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	if f.starts.Add(1) == 2 {
 		return nil, errors.New("setup failure")
 	}
@@ -631,7 +631,7 @@ type routerStatsBackend struct {
 	stopped chan struct{}
 }
 
-func (f *routerStatsBackend) WatchStats(ctx context.Context, _ []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (f *routerStatsBackend) WatchStats(ctx context.Context, _ []runtime.ID, _ runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(yield func(runtime.StatsSample, error) bool) {
 		if f.stopped != nil {
 			close(f.started)

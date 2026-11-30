@@ -1905,7 +1905,8 @@ type SystemSample struct {
 	DiskTotal uint64     `json:"diskTotal"`
 }
 
-// SystemStatsResp contains up to five minutes of five-second samples.
+// SystemStatsResp contains up to five minutes of host measurements. Sampling
+// runs every five seconds with task activity and every thirty seconds while idle.
 // Error describes the most recent sampling failure; retained samples remain available.
 type SystemStatsResp struct {
 	Samples []SystemSample `json:"samples"`

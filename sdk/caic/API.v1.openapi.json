@@ -5067,6 +5067,11 @@
             "format": "int64",
             "description": "Writable-layer bytes, or -1 while no size is available."
           },
+          "intervalMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Expected milliseconds between periodic samples; omitted for runtime streaming."
+          },
           "memLimit": {
             "type": "integer",
             "minimum": 0
@@ -8313,7 +8318,7 @@
       },
       "SystemStatsResp": {
         "type": "object",
-        "description": "SystemStatsResp contains up to five minutes of five-second samples.\nError describes the most recent sampling failure; retained samples remain available.",
+        "description": "SystemStatsResp contains up to five minutes of host measurements. Sampling\nruns every five seconds with task activity and every thirty seconds while idle.\nError describes the most recent sampling failure; retained samples remain available.",
         "properties": {
           "error": {
             "type": "string"

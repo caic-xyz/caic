@@ -497,12 +497,9 @@ export function ResourceCharts(props: {
   );
 }
 
-// machineWindowMs is the machine ring: sixty samples five seconds apart. The
-// server publishes its first sample five seconds after it starts, so anchoring
-// the series at the start of that window keeps the plot from rescaling with
-// every sample while the server is fresh. The anchor carries no value, so it
-// draws nothing and the table keeps only measured rows.
-const machineWindowMs = 60 * 5_000;
+// Anchor the plot to the server's five-minute history while it fills. The
+// anchor carries no value and adds no reading to the chart.
+const machineWindowMs = 5 * 60_000;
 
 function windowAnchored(data: readonly ResourceDatum[], scope: "machine" | "task"): readonly ResourceDatum[] {
   const first = data[0];

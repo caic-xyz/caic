@@ -244,6 +244,7 @@ export function validateEventStats(raw: ValidatorInput): EventStats {
   if (!Object.prototype.hasOwnProperty.call(obj, "diskUsed")) throw new TypeError("missing required field: EventStats.diskUsed");
   return {
     ts: asNumber(obj["ts"], "EventStats.ts"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "intervalMs") ? { intervalMs: asNumber(obj["intervalMs"], "EventStats.intervalMs") } : {}),
     cpuPerc: asNumber(obj["cpuPerc"], "EventStats.cpuPerc"),
     cpuCeiling: (obj["cpuCeiling"] === null ? null : asNumber(obj["cpuCeiling"], "EventStats.cpuCeiling")),
     cpuQuota: (obj["cpuQuota"] === null ? null : asNumber(obj["cpuQuota"], "EventStats.cpuQuota")),

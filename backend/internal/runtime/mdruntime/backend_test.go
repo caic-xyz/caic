@@ -232,7 +232,7 @@ func (f *fakeMDClient) DiskUsage(_ context.Context, ids []runtime.InstanceID) (m
 	return maps.Clone(f.diskSizes), f.diskErr
 }
 
-func (*fakeMDClient) WatchStats(context.Context, []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (*fakeMDClient) WatchStats(context.Context, []runtime.InstanceID, runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(func(runtime.StatsSample, error) bool) {}, nil
 }
 
@@ -273,7 +273,7 @@ type statsCapacityClient struct {
 	fakeMDClient
 }
 
-func (*statsCapacityClient) WatchStats(context.Context, []runtime.InstanceID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (*statsCapacityClient) WatchStats(context.Context, []runtime.InstanceID, runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(yield func(runtime.StatsSample, error) bool) {
 		for range 2 {
 			if !yield(runtime.StatsSample{InstanceID: "task", Stats: runtime.Stats{CPUPerc: 150, CPUCeiling: 2.5, CPUQuota: new(2.5), RuntimeCPUs: 8}}, nil) {
@@ -339,6 +339,10 @@ func (r *cpuInfoRuntime) InspectInfo(_ context.Context, name string) (*container
 func (r *cpuInfoRuntime) WatchStats(_ context.Context, names []string) (iter.Seq2[containers.StatsSample, error], error) {
 	r.names = names
 	return func(yield func(containers.StatsSample, error) bool) {
+		if !yield(containers.StatsSample{Name: "task", Stats: &containers.Stats{CPUPerc: 800}}, nil) {
+			return
+		}
+		time.Sleep(2 * time.Second)
 		for i := range 3 {
 			if i > 0 {
 				time.Sleep(31 * time.Second)
@@ -359,6 +363,40 @@ type partialDiskRuntime struct {
 
 func (r *partialDiskRuntime) DiskUsageBatch(_ context.Context, names []string) (map[string]int64, error) {
 	return map[string]int64{names[0]: 10, "unrequested": 1}, r.err
+}
+
+type snapshotStatsRuntime struct {
+	cpuInfoRuntime
+
+	name        string
+	readings    []float64
+	period      time.Duration
+	unavailable string
+	reads       int
+}
+
+func (r *snapshotStatsRuntime) Name() string { return r.name }
+
+func (r *snapshotStatsRuntime) WatchStats(ctx context.Context, names []string) (iter.Seq2[containers.StatsSample, error], error) {
+	return func(yield func(containers.StatsSample, error) bool) {
+		synctest.Wait()
+		for _, usage := range r.readings {
+			for _, name := range names {
+				if name == r.unavailable {
+					continue
+				}
+				r.reads++
+				if !yield(containers.StatsSample{Name: name, Stats: &containers.Stats{CPUPerc: usage}}, nil) {
+					return
+				}
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(r.period):
+			}
+		}
+	}, nil
 }
 
 func TestMDClientAdapter(t *testing.T) {
@@ -391,7 +429,7 @@ func TestMDClientAdapter(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					log := testlog.New(t)
 					a := newTestMDClientAdapter(log, &tc.r)
-					seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"})
+					seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, runtime.StatsStreaming)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -416,7 +454,7 @@ func TestMDClientAdapter(t *testing.T) {
 			log := testlog.New(t)
 			a := newTestMDClientAdapter(log, r)
 			b := newTestBackend(t, a)
-			seq, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"})
+			seq, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"}, runtime.StatsStreaming)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -455,7 +493,7 @@ func TestMDClientAdapter(t *testing.T) {
 			log := testlog.New(t)
 			a := newTestMDClientAdapter(log, r)
 			start := time.Now()
-			seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"})
+			seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, runtime.StatsStreaming)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -465,8 +503,88 @@ func TestMDClientAdapter(t *testing.T) {
 				}
 				break
 			}
-			if elapsed := time.Since(start); elapsed != 0 {
-				t.Fatalf("metadata observation delayed usage or cancellation by %v", elapsed)
+			if elapsed := time.Since(start); elapsed != 2*time.Second {
+				t.Fatalf("CPU warm-up plus metadata observation took %v, want 2s", elapsed)
+			}
+		})
+	})
+	t.Run("filters CPU warmup", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			engine   string
+			period   time.Duration
+			readings []float64
+		}{
+			{engine: "podman", period: 5 * time.Second, readings: []float64{800, 25, 40}},
+			{engine: "docker", period: 500 * time.Millisecond, readings: []float64{800, 800, 800, 800, 25, 40}},
+		} {
+			for _, mode := range []struct {
+				name     string
+				mode     runtime.StatsMode
+				expected []float64
+			}{
+				{"snapshot", runtime.StatsSnapshot, []float64{25}},
+				{"stream", runtime.StatsStreaming, []float64{25, 40}},
+			} {
+				t.Run(tc.engine+"/"+mode.name, func(t *testing.T) {
+					t.Parallel()
+					synctest.Test(t, func(t *testing.T) {
+						r := &snapshotStatsRuntime{name: tc.engine, readings: tc.readings, period: tc.period}
+						a := newTestMDClientAdapter(testlog.New(t), r)
+						seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, mode.mode)
+						if err != nil {
+							t.Fatal(err)
+						}
+						var usage []float64
+						for sample, err := range seq {
+							if err != nil {
+								t.Fatal(err)
+							}
+							usage = append(usage, sample.Stats.CPUPerc)
+							if sample.Stats.RuntimeCPUs != 8 {
+								t.Fatalf("reading lost CPU metadata: %+v", sample)
+							}
+						}
+						if !slices.Equal(usage, mode.expected) {
+							t.Fatalf("CPU observations %v, want %v", usage, mode.expected)
+						}
+						if mode.mode == runtime.StatsSnapshot && r.reads != len(tc.readings)-1 {
+							t.Fatalf("snapshot consumed %d engine readings; want it to close after publishing expected readings", r.reads)
+						}
+					})
+				})
+			}
+		}
+	})
+	t.Run("snapshot recovers after a partial timeout", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			r := &snapshotStatsRuntime{
+				inspect: &containers.InspectInfo{CPULimit: 1.5},
+				name:    "podman", period: 5 * time.Second, readings: []float64{800, 25, 40}, unavailable: "other",
+			}
+			a := newTestMDClientAdapter(testlog.New(t), r)
+			read := func() []runtime.ID {
+				seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task", "other"}, runtime.StatsSnapshot)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var names []runtime.ID
+				for sample, err := range seq {
+					if err != nil {
+						t.Fatal(err)
+					}
+					names = append(names, sample.InstanceID)
+				}
+				return names
+			}
+			start := time.Now()
+			if got := read(); !slices.Equal(got, []runtime.ID{"task"}) || time.Since(start) != 12*time.Second {
+				t.Fatalf("probe should time out with partial results, got %v after %v", got, time.Since(start))
+			}
+			r.unavailable = ""
+			if got := read(); !slices.Equal(got, []runtime.ID{"task", "other"}) {
+				t.Fatalf("next probe did not recover the omitted instance: %v", got)
 			}
 		})
 	})
@@ -568,7 +686,7 @@ func TestBackend(t *testing.T) {
 	t.Run("WatchStats", func(t *testing.T) {
 		t.Parallel()
 		b := newTestBackend(t, &statsCapacityClient{})
-		stream, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"})
+		stream, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"}, runtime.StatsStreaming)
 		if err != nil {
 			t.Fatal(err)
 		}

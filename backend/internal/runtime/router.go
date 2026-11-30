@@ -377,7 +377,7 @@ func (r *Router) SetCPUThrottled(ctx context.Context, id ID, enabled bool) (bool
 }
 
 // WatchStats streams stats across the requested runtime instances.
-func (r *Router) WatchStats(ctx context.Context, ids []ID) (iter.Seq2[StatsSample, error], error) {
+func (r *Router) WatchStats(ctx context.Context, ids []ID, mode StatsMode) (iter.Seq2[StatsSample, error], error) {
 	groups := map[Name][]ID{}
 	for _, id := range ids {
 		rt, err := r.runtimeForInstance(id)
@@ -393,7 +393,7 @@ func (r *Router) WatchStats(ctx context.Context, ids []ID) (iter.Seq2[StatsSampl
 	streams := make([]statsStream, 0, len(groups))
 	for runtimeName, runtimeIDs := range groups {
 		rt := r.ByName[runtimeName]
-		seq, err := rt.WatchStats(watchCtx, runtimeIDs)
+		seq, err := rt.WatchStats(watchCtx, runtimeIDs, mode)
 		if err != nil {
 			cancel()
 			for _, stream := range streams {

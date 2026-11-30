@@ -1,4 +1,4 @@
-// Tests whole-machine history, immediate pressure, retained warnings, shared health updates, and scoped access.
+// Tests activity-driven host sampling, bounded history, pressure, shared health updates, and scoped access.
 
 package server
 
@@ -128,6 +128,57 @@ func TestSystemCPUUsage(t *testing.T) {
 
 func TestSystemStats(t *testing.T) {
 	t.Parallel()
+	t.Run("cadence follows activity", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			changed := make(chan struct{})
+			active := false
+			var activityMu sync.Mutex
+			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+			var wg sync.WaitGroup
+			wg.Go(func() {
+				s.run(ctx, func() (bool, <-chan struct{}) {
+					activityMu.Lock()
+					defer activityMu.Unlock()
+					return active, changed
+				})
+			})
+			t.Cleanup(func() { cancel(); wg.Wait() })
+			setActivity := func(on bool) {
+				activityMu.Lock()
+				active = on
+				close(changed)
+				changed = make(chan struct{})
+				activityMu.Unlock()
+				synctest.Wait()
+			}
+			check := func(n int) {
+				synctest.Wait()
+				if got := s.snapshot(); len(got.Samples) != n || got.Error != "" {
+					t.Fatalf("got %d host measurements with error %q, want %d", len(got.Samples), got.Error, n)
+				}
+			}
+			time.Sleep(5 * time.Second)
+			check(1)
+			time.Sleep(29 * time.Second)
+			check(1)
+			time.Sleep(time.Second)
+			check(2)
+			time.Sleep(10 * time.Second)
+			setActivity(true)
+			check(3)
+			time.Sleep(5 * time.Second)
+			check(4)
+			setActivity(false)
+			time.Sleep(29 * time.Second)
+			check(4)
+			time.Sleep(time.Second)
+			check(5)
+			time.Sleep(6 * time.Minute)
+			check(11) // Five minutes of readings at 30-second intervals, including both endpoints.
+		})
+	})
 	t.Run("immediate_pressure_and_failure", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {

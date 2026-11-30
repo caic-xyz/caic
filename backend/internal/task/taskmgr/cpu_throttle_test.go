@@ -118,4 +118,18 @@ func TestCPUThrottlePolicy(t *testing.T) {
 	if docker.Throttled(dockerID) {
 		t.Fatal("shutdown context prevented quota restoration")
 	}
+	t.Run("ranks an idle measurement between polls", func(t *testing.T) {
+		t.Parallel()
+		taskruntest.SetState(small, task.StateWaiting)
+		policy := cpuThrottlePolicy{prefs: p.prefs, requests: make(map[runtime.ID]cpuThrottleRequest)}
+		at := now.Add(90 * time.Second)
+		policy.poll(t.Context(), m, at, 0.85)
+		policy.poll(t.Context(), m, at.Add(5*time.Second), 0.85)
+		small.PushStats(podmanID, &runtime.Stats{Ts: at.Add(6 * time.Second), MemUsed: 300, Interval: 30 * time.Second})
+		large.PushStats(dockerID, &runtime.Stats{Ts: at.Add(24 * time.Second), MemUsed: 900})
+		policy.poll(t.Context(), m, at.Add(25*time.Second), 0.85)
+		if podman.Throttled(podmanID) || !docker.Throttled(dockerID) {
+			t.Fatal("expected a measurement within the idle polling interval to rank the smaller consumer")
+		}
+	})
 }

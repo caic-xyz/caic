@@ -197,7 +197,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	// requests a minute.
 	mcpRateLimiter := ratelimit.New(120, time.Minute, 120)
 	oauthRateLimiter := ratelimit.New(60, time.Minute, 20)
-	systemStats := newSystemStats(ctx, workers) //nolint:contextcheck // router context derives from the caller and ends at shutdown
+	systemStats := newSystemStats(ctx, workers, d.TaskMgr.ResourceActivity) //nolint:contextcheck // router context derives from the caller and ends at shutdown
 
 	s := &Router{
 		log:     log,

@@ -38,8 +38,8 @@ type FakeInfo struct {
 }
 
 // WatchStats implements runtime.Monitor.
-func (f *FakeInfo) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
-	return watchStats(ctx, ids, f.WatchStarted, f.Stats)
+func (f *FakeInfo) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
+	return watchStats(ctx, ids, mode, f.WatchStarted, f.Stats)
 }
 
 // DiskUsage implements runtime.Monitor.
@@ -93,8 +93,8 @@ type FakeMonitor struct {
 }
 
 // WatchStats implements runtime.Monitor.
-func (f *FakeMonitor) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
-	return watchStats(ctx, ids, f.WatchStarted, f.Stats)
+func (f *FakeMonitor) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
+	return watchStats(ctx, ids, mode, f.WatchStarted, f.Stats)
 }
 
 // DiskUsage implements runtime.Monitor.
@@ -158,17 +158,22 @@ var (
 	_ runtime.PrivilegeInfo = (*FakePrivilegeInfo)(nil)
 )
 
-func watchStats(ctx context.Context, ids []runtime.ID, started chan []runtime.ID, stats []runtime.StatsSample) (iter.Seq2[runtime.StatsSample, error], error) {
+func watchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode, started chan []runtime.ID, stats []runtime.StatsSample) (iter.Seq2[runtime.StatsSample, error], error) {
 	if started != nil {
 		started <- slices.Clone(ids)
 	}
 	return func(yield func(runtime.StatsSample, error) bool) {
 		for i := range stats {
+			if !slices.ContainsFunc(ids, func(id runtime.ID) bool { return id.InstanceID() == stats[i].InstanceID.InstanceID() }) {
+				continue
+			}
 			if !yield(stats[i], nil) {
 				return
 			}
 		}
-		<-ctx.Done()
+		if mode == runtime.StatsStreaming {
+			<-ctx.Done()
+		}
 	}, nil
 }
 

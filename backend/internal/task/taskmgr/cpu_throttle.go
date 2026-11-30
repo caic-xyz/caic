@@ -55,11 +55,11 @@ func (p *cpuThrottlePolicy) poll(ctx context.Context, m *Manager, now time.Time,
 	var ranked []cpuThrottleCandidate
 	m.Range(func(_ ksid.ID, e *Entry) bool {
 		t := e.Task()
-		id, state, used, at := t.CPUThrottleInputs()
+		id, state, used, at, interval := t.CPUThrottleInputs()
 		if id == "" || !statsStateActive(state) || !m.Runtimes.CanThrottleCPU(id) {
 			return ctx.Err() == nil
 		}
-		if !at.After(p.activeAt) || now.Sub(at) > cpuThrottleSampleGap {
+		if !at.After(p.activeAt) || now.Sub(at) > cpuThrottleSampleGap+interval {
 			unmeasured = append(unmeasured, id)
 			desired[id] = struct{}{}
 		} else {

@@ -1,4 +1,4 @@
-// Samples bounded machine history and publishes last-observed CPU/memory pressure without additional sampling.
+// Samples machine resources according to task activity and publishes retained CPU and memory pressure.
 
 package server
 
@@ -26,9 +26,9 @@ type systemStats struct {
 	changed chan struct{}
 }
 
-func newSystemStats(ctx context.Context, workers *backgroundWorkers) *systemStats {
+func newSystemStats(ctx context.Context, workers *backgroundWorkers, activity func() (bool, <-chan struct{})) *systemStats {
 	s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
-	workers.Go(func() { s.run(ctx) })
+	workers.Go(func() { s.run(ctx, activity) })
 	return s
 }
 
@@ -79,9 +79,16 @@ func (s *systemStats) record(sample *v1.SystemSample, err error) {
 		s.err = err.Error()
 	} else {
 		s.err = ""
-		if len(s.samples) == cap(s.samples) {
-			copy(s.samples, s.samples[1:])
-			s.samples = s.samples[:len(s.samples)-1]
+		cutoff := sample.Time.Add(-systemHistoryWindow)
+		first := 0
+		for first < len(s.samples) && s.samples[first].Time.Before(cutoff) {
+			first++
+		}
+		if len(s.samples)-first == cap(s.samples) {
+			first++
+		}
+		if first > 0 {
+			s.samples = slices.Delete(s.samples, 0, first)
 		}
 		s.samples = append(s.samples, *sample)
 	}
@@ -99,25 +106,49 @@ func (s *systemStats) snapshot() v1.SystemStatsResp {
 	return v1.SystemStatsResp{Samples: samples, Error: s.err}
 }
 
-func (s *systemStats) run(ctx context.Context) {
+func (s *systemStats) run(ctx context.Context, activity func() (bool, <-chan struct{})) {
 	// Establish a CPU baseline before publishing the first interval.
 	previous, err := cpu.TimesWithContext(ctx, true)
 	if err != nil {
 		s.record(&v1.SystemSample{}, fmt.Errorf("CPU: %w", err))
 	}
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
+	active, changed := activity()
+	last := time.Now()
+	interval := systemActiveInterval // Publish the first reading promptly even when idle.
+	first := true
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-changed:
+			wasActive := active
+			active, changed = activity()
+			if first || active == wasActive {
+				continue
+			}
+		case <-timer.C:
 			sample, next, err := readSystemSample(ctx, previous)
 			previous = next
 			s.record(&sample, err)
+			last = time.Now()
+			first = false
+			active, changed = activity()
 		}
+		interval = systemIdleInterval
+		if active {
+			interval = systemActiveInterval
+		}
+		timer.Reset(time.Until(last.Add(interval)))
 	}
 }
+
+const (
+	systemActiveInterval = 5 * time.Second
+	systemIdleInterval   = 30 * time.Second
+	systemHistoryWindow  = 5 * time.Minute
+)
 
 func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v1.SystemSample, []cpu.TimesStat, error) {
 	current, err := cpu.TimesWithContext(ctx, true)

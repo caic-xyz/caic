@@ -379,7 +379,7 @@ const (
 )
 
 // WatchStats implements runtime.Monitor.
-func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID) (iter.Seq2[runtime.StatsSample, error], error) {
+func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(yield func(runtime.StatsSample, error) bool) {
 		if b.StreamStats {
 			const (
@@ -391,7 +391,11 @@ func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID) (iter
 			)
 			ticker := time.NewTicker(statsSampleInterval)
 			defer ticker.Stop()
-			for i := range statsStreamSize {
+			count := statsStreamSize
+			if mode == runtime.StatsSnapshot {
+				count = 1
+			}
+			for i := range count {
 				memUsed := uint64(memStart + i*memStep)
 				stats := runtime.Stats{
 					CPUPerc:     float64(b.nextStatsSeq()%statsCPUPeriod + 1),
@@ -417,7 +421,9 @@ func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID) (iter
 				}
 			}
 		}
-		<-ctx.Done()
+		if mode == runtime.StatsStreaming {
+			<-ctx.Done()
+		}
 	}, nil
 }
 

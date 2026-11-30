@@ -1849,7 +1849,8 @@ public struct SystemSample: Codable {
     }
 }
 
-/// SystemStatsResp contains up to five minutes of five-second samples.
+/// SystemStatsResp contains up to five minutes of host measurements. Sampling
+/// runs every five seconds with task activity and every thirty seconds while idle.
 /// Error describes the most recent sampling failure; retained samples remain available.
 public struct SystemStatsResp: Codable {
     public let samples: [SystemSample]?
@@ -2306,6 +2307,8 @@ public struct RuntimeInstance: Codable {
 /// EventStats is a runtime resource usage snapshot emitted periodically.
 public struct EventStats: Codable {
     public let ts: Int
+    /// Expected milliseconds between periodic samples; omitted for runtime streaming.
+    public let intervalMs: Int?
     /// 100% is one fully busy logical CPU.
     public let cpuPerc: Double
     /// Configured upper bound in CPU units; null when unknown. Excludes inherited limits and process affinity.
@@ -2330,6 +2333,7 @@ public struct EventStats: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case ts
+        case intervalMs
         case cpuPerc
         case cpuCeiling
         case cpuQuota
@@ -2346,8 +2350,9 @@ public struct EventStats: Codable {
         case diskUnavailable
     }
 
-    public init(ts: Int, cpuPerc: Double, cpuCeiling: Double?, cpuQuota: Double?, runtimeCPUs: Int?, cpuError: String? = nil, memUsed: Int, memLimit: Int, memPerc: Double, netRx: Int, netTx: Int, blockRead: Int, blockWrite: Int, diskUsed: Int, diskUnavailable: Bool? = nil) {
+    public init(ts: Int, intervalMs: Int? = nil, cpuPerc: Double, cpuCeiling: Double?, cpuQuota: Double?, runtimeCPUs: Int?, cpuError: String? = nil, memUsed: Int, memLimit: Int, memPerc: Double, netRx: Int, netTx: Int, blockRead: Int, blockWrite: Int, diskUsed: Int, diskUnavailable: Bool? = nil) {
         self.ts = ts
+        self.intervalMs = intervalMs
         self.cpuPerc = cpuPerc
         self.cpuCeiling = cpuCeiling
         self.cpuQuota = cpuQuota
@@ -2367,6 +2372,7 @@ public struct EventStats: Codable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Self.CodingKeys.self)
         self.ts = try c.decode(Int.self, forKey: .ts)
+        self.intervalMs = try c.decodeIfPresent(Int.self, forKey: .intervalMs)
         self.cpuPerc = try c.decode(Double.self, forKey: .cpuPerc)
         self.cpuCeiling = try c.decode(Double?.self, forKey: .cpuCeiling)
         self.cpuQuota = try c.decode(Double?.self, forKey: .cpuQuota)
@@ -2386,6 +2392,7 @@ public struct EventStats: Codable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Self.CodingKeys.self)
         try c.encode(self.ts, forKey: .ts)
+        try c.encodeIfPresent(self.intervalMs, forKey: .intervalMs)
         try c.encode(self.cpuPerc, forKey: .cpuPerc)
         try c.encode(self.cpuCeiling, forKey: .cpuCeiling)
         try c.encode(self.cpuQuota, forKey: .cpuQuota)
