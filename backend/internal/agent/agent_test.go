@@ -758,6 +758,36 @@ func TestSession(t *testing.T) {
 			}
 		})
 	})
+	t.Run("ProbeStartup", func(t *testing.T) {
+		t.Parallel()
+		r, w := io.Pipe()
+		t.Cleanup(func() { _ = r.Close() })
+		started := make(chan struct{})
+		writer := &stopTestWriter{PipeWriter: w, started: started}
+		ctx, cancel := context.WithCancel(t.Context())
+		stdout, output := io.Pipe()
+		cmd := exec.CommandContext(ctx, "sleep", "60")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		s := NewSession(ctx, cmd, NewConn(ctx, testlog.New(t), writer, newTestRecords(t, ctx, DiscardLogSink{}, nil), nil), stdout, testlog.New(t))
+		t.Cleanup(func() { cancel(); _ = output.Close(); _ = s.Wait() })
+		s.ProbeStartup([]byte(`{"type":"probe"}` + "\n"))
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			t.Fatal("startup probe did not reach stdin")
+		}
+		cancel()
+		select {
+		case <-s.Done():
+			if err := s.Wait(); !errors.Is(err, context.Canceled) {
+				t.Fatalf("Wait error = %v, want canceled", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("blocked startup probe prevented shutdown")
+		}
+	})
 	t.Run("Lifecycle", func(t *testing.T) {
 		t.Parallel()
 		stdinR, stdinW := io.Pipe()
@@ -772,6 +802,14 @@ func TestSession(t *testing.T) {
 
 		var workers sync.WaitGroup
 		t.Cleanup(func() { s.Cancel(); _ = s.Wait(); workers.Wait() })
+
+		const probe = `{"type":"probe"}` + "\n"
+		s.ProbeStartup([]byte(probe))
+		// The pipe still has no reader, so the probe must hold the input reservation.
+		if s.inputMu.TryLock() {
+			s.inputMu.Unlock()
+			t.Fatal("startup probe did not reserve input before returning")
+		}
 
 		stdinBuf := make(chan string, 1)
 		workers.Go(func() {
@@ -808,8 +846,8 @@ func TestSession(t *testing.T) {
 		}
 
 		got := <-stdinBuf
-		if !strings.Contains(got, `"content":"test prompt"`) {
-			t.Errorf("missing first prompt in stdin: %s", got)
+		if !strings.HasPrefix(got, probe) || !strings.Contains(got, `"content":"test prompt"`) {
+			t.Errorf("stdin = %s, want startup probe before first prompt", got)
 		}
 		if !strings.Contains(got, `"content":"follow-up"`) {
 			t.Errorf("missing follow-up in stdin: %s", got)
@@ -826,15 +864,20 @@ func TestSession(t *testing.T) {
 			if rm, ok := m.Message.(*ResultMessage); ok {
 				gotResult = rm
 			}
-			if count == 1 {
+			switch count {
+			case 1:
+				if raw, ok := m.Message.(*RawMessage); !ok || raw.MessageType != "probe" {
+					t.Fatalf("first message = %#v, want raw startup probe", m.Message)
+				}
+			case 2:
 				input, ok := m.Message.(*UserInputMessage)
 				if !ok || input.Text != "test prompt" || len(input.Images) != 1 || input.Images[0].Data != "image" {
-					t.Fatalf("first message = %#v, want independent prompt copy", m.Message)
+					t.Fatalf("second message = %#v, want independent prompt copy", m.Message)
 				}
 			}
 		}
-		if count != 3 {
-			t.Errorf("message count = %d, want 3", count)
+		if count != 4 {
+			t.Errorf("message count = %d, want 4", count)
 		}
 		if gotResult == nil {
 			t.Fatal("expected ResultMessage in msgCh, got none")

@@ -117,6 +117,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options, launch Launch)
 			return nil, fmt.Errorf("write prompt: %w", errors.Join(err, s.Wait()))
 		}
 	}
+	s.MarkReady()
 	return s, nil
 }
 

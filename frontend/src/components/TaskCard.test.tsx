@@ -786,6 +786,19 @@ describe("TaskCard", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("offers purge while a task is stopping", () => {
+    const onPurge = vi.fn();
+    const { container } = renderCard(() => <TaskCard {...props({ state: "stopping", selected: true, onPurge })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Purge" }));
+    expect(onPurge).toHaveBeenCalledOnce();
+
+    const card = container.querySelector("[data-task-id='1']");
+    if (!card) throw new Error("task card not rendered");
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Purge" }));
+    expect(onPurge).toHaveBeenCalledTimes(2);
+  });
+
   it("stops a failed task with a retained runtime", () => {
     const onStop = vi.fn();
     const { getByRole, unmount } = renderCard(() => <TaskCard {...props({ state: "failed", onStop })} />);

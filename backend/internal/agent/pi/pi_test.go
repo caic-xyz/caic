@@ -343,6 +343,11 @@ func TestBackend(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Start: %v", err)
 		}
+		select {
+		case <-sess.Ready():
+		default:
+			t.Fatal("Pi session did not report readiness after retry")
+		}
 		args, err := os.ReadFile(filepath.Join(dir, "relay-args")) //nolint:gosec // test-owned temporary directory
 		if err != nil || !strings.Contains(string(args), "--session ses-1") {
 			t.Fatalf("Pi resume command=%s err=%v", args, err)

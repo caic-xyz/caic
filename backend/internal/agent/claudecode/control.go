@@ -1,4 +1,4 @@
-// Claude Code stdio control requests: answer every permission request, route root questions to the next prompt, and deny subagent questions, including after reconnect.
+// Claude Code stdio controls confirm resumed startup and route permission requests and questions, including after reconnect.
 
 package claudecode
 
@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"reflect"
 	"sync"
+
+	"github.com/maruel/ksid"
 
 	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
 
@@ -130,6 +132,22 @@ func (c *controlConn) HandleMessage(m agent.Message) (response []byte, handled b
 		}
 	}
 	return nil, false, nil
+}
+
+// startupProbe wraps the live connection before its reader starts and encodes
+// the native SDK initialize request Claude Code can acknowledge before a prompt.
+func (c *controlConn) startupProbe() (*startupConn, []byte, error) {
+	p := &startupConn{controlConn: c, requestID: ksid.NewID().String()}
+	req, err := json.Marshal(claudecode.ControlReqInitialize{Subtype: claudecode.ControlInitialize})
+	if err != nil {
+		return nil, nil, err
+	}
+	data, err := json.Marshal(claudecode.InputControlRequestMsg{
+		Type:      claudecode.InputControlRequest,
+		RequestID: p.requestID,
+		Request:   req,
+	})
+	return p, append(data, '\n'), err
 }
 
 // handleControlRequest answers every request except a valid AskUserQuestion.
@@ -309,6 +327,22 @@ func (c *controlConn) unansweredReplies(msgs []agent.Message) ([][]byte, error) 
 		}
 	}
 	return replies, nil
+}
+
+// startupConn recognizes the response to this launch's initialize request.
+type startupConn struct {
+	*controlConn
+
+	requestID string
+}
+
+func (c *startupConn) AcknowledgesStartup(m agent.Message) bool {
+	raw, ok := m.(*agent.RawMessage)
+	if !ok || raw.MessageType != string(claudecode.OutputControlResponse) {
+		return false
+	}
+	var reply claudecode.InputControlResponseMsg
+	return json.Unmarshal(raw.Raw, &reply) == nil && reply.Response.RequestID == c.requestID && reply.Response.Subtype == claudecode.ControlResponseSuccess
 }
 
 func allowControlResponse(requestID string, updatedInput json.RawMessage) ([]byte, error) {

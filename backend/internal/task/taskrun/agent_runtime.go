@@ -109,10 +109,9 @@ func (r *AgentRuntime) Reconnect(ctx context.Context, t *Task) (*SessionHandle, 
 	return h, nil
 }
 
-// EnsureSession waits briefly for h to confirm it's alive. If the session
-// exits within 10 seconds (agent had already finished), it detaches and,
-// only when the task has no saved session, records a context boundary and
-// starts a fresh idle relay.
+// EnsureSession waits for positive startup evidence or the verification window.
+// An exit before readiness detaches the session and, only when the task has no
+// saved session, records a context boundary and starts a fresh idle relay.
 // Existing conversations fail instead of silently losing history. The supplied
 // context must also own the session process; cancellation drains its local
 // transport without sending a stop sentinel to the retained remote agent.
@@ -121,9 +120,21 @@ func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case <-h.Done():
-		// Session exited immediately (agent was already done).
+	case <-h.Session.Ready():
+	case <-timer.C:
+	case <-ctx.Done():
+	}
+	if err := ctx.Err(); err != nil {
+		t.DetachSession()
+		return nil, errors.Join(err, h.Drain(), r.closeRun(t, h.Run)) //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
+	}
+	// Prefer an already observed exit over simultaneously available readiness.
+	select {
+	case <-h.Done():
 		t.DetachSession()
 		err := h.Drain()
 		closeErr := r.closeRun(t, h.Run) //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
@@ -141,12 +152,8 @@ func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *
 			return nil, err
 		}
 		return r.StartSession(ctx, t, agent.Prompt{})
-	case <-time.After(timeout):
-		// Session is alive — all good.
+	default:
 		return h, nil
-	case <-ctx.Done():
-		t.DetachSession()
-		return nil, errors.Join(ctx.Err(), h.Drain(), r.closeRun(t, h.Run)) //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
 	}
 }
 
@@ -476,10 +483,6 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 		tlog.InfoContext(ctx, "stop abandoned", "state", t.GetState())
 		return nil, nil //nolint:nilnil // A superseding lifecycle operation owns the settled result.
 	}
-	// Announce the settled state now: a scheduled purge waits for the change
-	// signal to observe it, and unrelated activity must not be what wakes it.
-	r.NotifyTaskChange()
-
 	// Write log trailer so the task reloads as "stopped" (not "failed")
 	// after a server restart, preserving live stats for the UI.
 	snapshot := t.Snapshot()
@@ -843,7 +846,7 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	}
 	t.SetVNCPort(r.Runtimes.VNCPort(ctx, id))
 	t.Transition(task.StateStarting)
-	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.runtimeDir(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records}
+	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.runtimeDir(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records, ProbeStartup: true}
 	if err := r.configureTaskMCP(t, opts); err != nil {
 		return nil, r.finishReviveFailure(ctx, t, err, run)
 	}

@@ -664,6 +664,15 @@ function resultEvent(ts: number): EventMessage {
 }
 
 describe("TaskDetail", () => {
+  it("can request purge from a stopping task's header", async () => {
+    const onPurge = vi.fn();
+    await renderTaskDetail({ taskState: "stopping", onPurge });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Purge task" }));
+
+    expect(onPurge).toHaveBeenCalledWith("abc");
+  });
+
   it("keeps conversation anchor keys unique across sessions, turns, and groups", async () => {
     const source = { threadID: "live", turnID: "turn", itemID: "item" };
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {

@@ -22,6 +22,7 @@ import { A, useLocation } from "@solidjs/router";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
+import DeleteIcon from "@material-symbols/svg-400/outlined/delete.svg?solid";
 import InfoIcon from "@material-symbols/svg-400/outlined/info.svg?solid";
 import SkillIcon from "@material-symbols/svg-400/outlined/menu_book.svg?solid";
 import ProcessesIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
@@ -1555,6 +1556,11 @@ export default function TaskDetail(props: Props) {
                 </span>
               </Show>
             </div>
+            <Show when={props.taskState === "stopping"}>
+              <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId)}>
+                <DeleteIcon width={20} height={20} aria-hidden="true" />
+              </ActionButton>
+            </Show>
             <TaskViewControls
               fullscreen={fullscreen()}
               toggleFullscreen={isTaskDetailPath(location.pathname) ? toggleFullscreen : undefined}

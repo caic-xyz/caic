@@ -79,12 +79,28 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 		args = append(args, "--mcp-config", agent.ClaudeCodeCaicMCPConfigPath)
 		relayArgs = append(relayArgs, "--caic-mcp")
 	}
+	c := &controlConn{}
+	var conn agent.Conn = c
+	var initialize []byte
+	if opts.ProbeStartup {
+		conn, initialize, err = c.startupProbe()
+		if err != nil {
+			return nil, fmt.Errorf("encode Claude Code initialization: %w", err)
+		}
+	}
 	rp, err := agent.PrepareRelay(ctx, opts, relayArgs, args)
 	if err != nil {
 		return nil, err
 	}
-	c := agent.Conn(&controlConn{Conn: agent.NewConn(ctx, opts.Logger, rp.Stdin, opts.Records, opts.MCP)})
-	return agent.StartSession(ctx, rp, c, opts)
+	c.Conn = agent.NewConn(ctx, opts.Logger, rp.Stdin, opts.Records, opts.MCP)
+	s, err := agent.StartSession(ctx, rp, conn, opts)
+	if err != nil {
+		return nil, err
+	}
+	if len(initialize) > 0 {
+		s.ProbeStartup(initialize)
+	}
+	return s, nil
 }
 
 // AgentArgs implements agent.Backend.

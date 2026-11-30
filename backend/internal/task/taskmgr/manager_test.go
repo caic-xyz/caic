@@ -439,6 +439,20 @@ func (b *blockingStopBackend) Purge(ctx context.Context, id runtime.ID) error {
 	return b.FakeBackend.Purge(ctx, id)
 }
 
+// failOnceStopBackend simulates a transient error before the runtime stops.
+type failOnceStopBackend struct {
+	runtimetest.FakeBackend
+
+	stops atomic.Int32
+}
+
+func (b *failOnceStopBackend) Stop(ctx context.Context, id runtime.ID) error {
+	if b.stops.Add(1) == 1 {
+		return errors.New("temporary runtime stop failure")
+	}
+	return b.FakeBackend.Stop(ctx, id)
+}
+
 // blockedStopBackend ignores cancellation until the test releases it.
 type blockedStopBackend struct {
 	*runtimetest.FakeBackend
@@ -4286,6 +4300,73 @@ func TestManager(t *testing.T) {
 	})
 	t.Run("Purge", func(t *testing.T) {
 		t.Parallel()
+		t.Run("retries_unconfirmed_stop", func(t *testing.T) {
+			t.Parallel()
+			for _, first := range []string{"Purge", "Stop"} {
+				t.Run("after_"+first, func(t *testing.T) {
+					t.Parallel()
+					fake := &failOnceStopBackend{}
+					m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+					t.Cleanup(func() {
+						if err := m.Close(); err != nil {
+							t.Error(err)
+						}
+					})
+					id, err := fake.Launch(t.Context(), nil, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "retry stop"}, harness.Claude, "")
+					tk.SetRuntimeConnectionInfo(id, runtime.ConnectionTarget{SSHHost: "test"}, "", 0)
+					taskruntest.SetState(tk, task.StateWaiting)
+					entry := m.NewEntry(tk, nil)
+					m.Insert(tk.ID, entry)
+					recordTestTaskLog(t, m, entry)
+
+					if first == "Purge" {
+						err = entry.Lifecycle.Purge(t.Context(), 0)
+					} else {
+						err = entry.Lifecycle.Stop(t.Context())
+					}
+					if err != nil {
+						t.Fatalf("%s: %v", first, err)
+					}
+					entry.Lifecycle.wg.Wait()
+					if got := fake.Status(id); got != runtimetest.StatusRunning {
+						t.Fatalf("runtime status after failed stop = %s, want running", got)
+					}
+					if got := tk.GetState(); got != task.StateStopping {
+						t.Fatalf("task state after failed stop = %s, want stopping", got)
+					}
+
+					if err := entry.Lifecycle.Purge(t.Context(), 0); err != nil {
+						t.Fatalf("retry with Purge: %v", err)
+					}
+					timeout := time.NewTimer(time.Second)
+					t.Cleanup(func() { timeout.Stop() })
+					for {
+						changed := m.Changed()
+						if result := entry.Result(); result != nil && result.State == task.StatePurged {
+							if result.Err != nil {
+								t.Fatalf("purge retained stop error: %v", result.Err)
+							}
+							break
+						}
+						select {
+						case <-changed:
+						case <-timeout.C:
+							t.Fatalf("retry failed to purge: state = %s, runtime stop attempts = %d", tk.GetState(), fake.stops.Load())
+						}
+					}
+					if got := fake.Status(id); got != runtimetest.StatusPurged {
+						t.Fatalf("runtime status after retry = %s, want purged", got)
+					}
+					if got := fake.stops.Load(); got != 2 {
+						t.Fatalf("runtime stop attempts = %d, want 2", got)
+					}
+				})
+			}
+		})
 		t.Run("stopped_task_skips_recovery_window", func(t *testing.T) {
 			t.Parallel()
 			fake := &blockingPurgeBackend{

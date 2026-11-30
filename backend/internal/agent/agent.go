@@ -83,6 +83,8 @@ type Options struct {
 	InitialPrompt         Prompt // Initial prompt; never mutated after creation.
 	ResumeSessionID       string
 	RelayOffset           int64 // Byte offset into relay output.jsonl for AttachRelay.
+	// ProbeStartup requests a native readiness probe when the backend needs one.
+	ProbeStartup bool
 	// PendingUserActions is the restored user-facing work that still needs
 	// input after AttachRelay reconnects. It must not contain backend-only
 	// protocol state such as keepalive, auto-allow, or environment control
@@ -212,6 +214,27 @@ var ErrCompactInstructionsUnsupported = errors.New("custom compaction instructio
 // bounded response worker. handled suppresses normal message publication.
 type MessageInterceptor interface {
 	HandleMessage(m Message) (response []byte, handled bool, err error)
+}
+
+// startupAcknowledger recognizes native readiness evidence on a live connection.
+type startupAcknowledger interface {
+	AcknowledgesStartup(m Message) bool
+}
+
+type startupInterceptor struct {
+	session *Session
+	ack     startupAcknowledger
+	next    MessageInterceptor
+}
+
+func (i *startupInterceptor) HandleMessage(m Message) (response []byte, handled bool, err error) {
+	if i.ack.AcknowledgesStartup(m) {
+		i.session.MarkReady()
+	}
+	if i.next != nil {
+		return i.next.HandleMessage(m)
+	}
+	return nil, false, nil
 }
 
 // Conn handles wire-format I/O for a single agent session. It is safe for
@@ -567,6 +590,9 @@ type Session struct {
 	err     error
 	workers sync.WaitGroup
 
+	readyOnce sync.Once
+	ready     chan struct{}
+
 	inputMu     sync.Mutex // Serializes prompt attempts and joins sends before session completion.
 	inputClosed bool       // Protected by inputMu; Wait prevents any later publications.
 }
@@ -586,16 +612,20 @@ func NewSession(ctx context.Context, cmd *exec.Cmd, c Conn, stdout io.ReadCloser
 		panic("logger is required")
 	}
 	s := &Session{
-		Conn: c,
-		ctx:  ctx,
-		cmd:  cmd,
-		log:  log,
-		done: make(chan struct{}),
+		Conn:  c,
+		ctx:   ctx,
+		cmd:   cmd,
+		log:   log,
+		done:  make(chan struct{}),
+		ready: make(chan struct{}),
 	}
 
 	s.workers.Go(func() {
 		defer close(s.done)
 		intercept, _ := c.(MessageInterceptor)
+		if ack, ok := c.(startupAcknowledger); ok {
+			intercept = &startupInterceptor{session: s, ack: ack, next: intercept}
+		}
 		parseErr := s.ReadMessages(stdout, intercept)
 		if parseErr != nil {
 			// A failed automatic response ends the session, including when the
@@ -731,6 +761,19 @@ func (s *Session) SendPrompt(p Prompt) error {
 	return nil
 }
 
+// ProbeStartup schedules a native readiness probe before publishing the
+// session. It reserves input so a prompt cannot overtake initialization.
+// The probe cannot block verification, and Wait joins it after teardown.
+func (s *Session) ProbeStartup(data []byte) {
+	s.inputMu.Lock()
+	s.workers.Go(func() {
+		defer s.inputMu.Unlock()
+		if err := s.SendRaw(data); err != nil {
+			s.log.DebugContext(s.ctx, "agent startup probe write failed", "err", err)
+		}
+	})
+}
+
 // Stop sends the null-byte sentinel, closes stdin, and waits for the agent
 // process to exit or the context to expire. Returns nil on clean exit, the
 // process exit error on abnormal exit, or the context error on timeout.
@@ -773,6 +816,18 @@ func (s *Session) Stop(ctx context.Context) error {
 // Done returns a channel that is closed when the agent process exits.
 func (s *Session) Done() <-chan struct{} {
 	return s.done
+}
+
+// Ready closes after positive startup evidence for this session. It stays open
+// if the session supplies no such evidence, including attachment to a live relay.
+func (s *Session) Ready() <-chan struct{} {
+	return s.ready
+}
+
+// MarkReady reports that this session completed its startup handshake.
+// Repeated reports are safe.
+func (s *Session) MarkReady() {
+	s.readyOnce.Do(func() { close(s.ready) })
 }
 
 // Wait blocks until the agent process exits.

@@ -129,23 +129,26 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 			r.purgeMu.Unlock()
 		}()
 		if !purgeStoppedImmediately {
-			if state != task.StateStopping && state != task.StateCrashed {
+			if state != task.StateCrashed {
 				// Yield so the task-list snapshot loop can observe the stopping
 				// state before StopTask advances it. This is best-effort: the
 				// state transition journal is what guarantees the transition is
 				// delivered.
 				goruntime.Gosched()
 				r.lockPurgeOperation(purgeCtx, "stop")
-				_, err := r.agentRuntime.StopTask(purgeCtx, t)
+				if purgeCtx.Err() != nil {
+					r.operationMu.Unlock()
+					return
+				}
+				// StopTask skips a stop already completed under this lock. If the
+				// task is still stopping, this purge owns the retry.
+				err := r.stopTaskLocked(purgeCtx)
 				r.operationMu.Unlock()
+				r.manager.NotifyTaskUpdate(t.ID)
 				if err != nil {
 					r.manager.log.ErrorContext(purgeCtx, "stop before purge failed", "task", t.ID, "err", err)
 					return
 				}
-				r.manager.NotifyTaskUpdate(r.entry.Task().ID)
-			}
-			if !r.waitForStopped(purgeCtx) {
-				return
 			}
 
 			if !r.waitForPurgeDelay(purgeCtx, delay) {
@@ -171,12 +174,13 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	if !r.operationMu.TryLock() {
 		return conflict("task lifecycle operation is in progress")
 	}
-	defer r.operationMu.Unlock()
 	if err := ctx.Err(); err != nil {
+		r.operationMu.Unlock()
 		return err
 	}
 	t := r.entry.Task()
 	if (t.GetState() == task.StateFailed || t.GetState() == task.StateCrashed) && t.RuntimeInstanceID() == "" {
+		r.operationMu.Unlock()
 		return conflict("task has no runtime instance to stop")
 	}
 	// Accept durable user intent before publishing a runtime transition or
@@ -184,21 +188,19 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StateStopping, task.StateStopping,
 		task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateFailed, task.StateCrashed)
 	if err != nil {
+		r.operationMu.Unlock()
 		return fmt.Errorf("persist stop intent: %w", err)
 	}
 	if !accepted {
+		r.operationMu.Unlock()
 		return conflict("task is not running or waiting")
 	}
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	r.manager.log.InfoContext(ctx, "stop requested", "task", t.ID, "instance", t.RuntimeInstanceID(), "state", state)
+	// Transfer the reservation so purge can only take over after Stop settles.
 	r.wg.Go(func() {
-		r.operationMu.Lock()
 		defer r.operationMu.Unlock()
-		res, err := r.agentRuntime.StopTask(r.ctx, t)
-		if res != nil {
-			r.entry.Finish(res)
-		}
-		if err != nil {
+		if err := r.stopTaskLocked(r.ctx); err != nil {
 			r.manager.log.ErrorContext(r.ctx, "stop failed", "task", t.ID, "err", err)
 		}
 		r.manager.log.InfoContext(r.ctx, "stop completed", "task", t.ID, "instance", t.RuntimeInstanceID(), "final_state", t.GetState())
@@ -803,25 +805,6 @@ func (r *Lifecycle) waitForPurgeDelay(ctx context.Context, delay time.Duration) 
 	}
 }
 
-// waitForStopped waits until the task leaves the stopping state and reports
-// whether it settled as stopped. It wakes on task-change announcements, so the
-// stop that sets the state announces it; a purge must not depend on unrelated
-// activity to observe the transition.
-func (r *Lifecycle) waitForStopped(ctx context.Context) bool {
-	for r.entry.Task().GetState() == task.StateStopping {
-		changed := r.manager.Changed()
-		if r.entry.Task().GetState() != task.StateStopping {
-			continue
-		}
-		select {
-		case <-changed:
-		case <-ctx.Done():
-			return false
-		}
-	}
-	return r.entry.Task().GetState() == task.StateStopped
-}
-
 // scheduleImportedRecovery waits until buffered inventory events are applied
 // before stopping and reviving the selected retained instance.
 func (r *Lifecycle) scheduleImportedRecovery() {
@@ -1036,6 +1019,15 @@ func (r *Lifecycle) lockPurgeOperation(ctx context.Context, phase string) {
 	r.manager.log.DebugContext(ctx, "purge lifecycle lock acquired", "task", r.entry.Task().ID, "phase", phase, "wait", time.Since(start))
 }
 
+// stopTaskLocked publishes the stop result before releasing the lifecycle reservation.
+func (r *Lifecycle) stopTaskLocked(ctx context.Context) error {
+	res, err := r.agentRuntime.StopTask(ctx, r.entry.Task())
+	if res != nil {
+		r.entry.Finish(res)
+	}
+	return err
+}
+
 // finishPurge transitions a settled task to purging and removes its runtime while
 // operationMu is held. A Stop that still owns the incarnation publishes its
 // terminal result and trailer first; otherwise the purge would finish first and
@@ -1124,10 +1116,7 @@ func (r *Lifecycle) suspend(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("persist account suspension intent: %w", err)
 	}
-	res, err := r.agentRuntime.StopTask(ctx, t)
-	if res != nil {
-		r.entry.Finish(res)
-	}
+	err = r.stopTaskLocked(ctx)
 	r.manager.NotifyTaskUpdate(t.ID)
 	return err
 }

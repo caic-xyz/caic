@@ -229,6 +229,7 @@ func (b *Backend) start(ctx context.Context, opts *agent.Options) (session *agen
 		return nil, err
 	}
 
+	sess.MarkReady()
 	return sess, nil
 }
 

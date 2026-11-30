@@ -23,6 +23,7 @@ interface TaskActionsMenuProps {
   baseBranch: string;
   active: boolean;
   recoverable: boolean;
+  stopping?: boolean;
   waiting: boolean;
   purging: boolean;
   supportsCompact?: boolean;
@@ -89,7 +90,7 @@ export default function TaskActionsMenu(props: TaskActionsMenuProps) {
           Revive
         </button>
       </Show>
-      <Show when={props.active || props.recoverable}>
+      <Show when={props.active || props.recoverable || props.stopping}>
         <button type="button" role="menuitem" class={`${styles.item} ${styles.danger}`} onClick={() => props.onPurge()}>
           <DeleteIcon width="1em" height="1em" />
           Purge

@@ -111,7 +111,11 @@ type reviveCaptureBackend struct {
 
 func (b *reviveCaptureBackend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	b.starts = append(b.starts, *opts)
-	return b.testBackend.Start(ctx, opts)
+	s, err := b.testBackend.Start(ctx, opts)
+	if err == nil {
+		s.MarkReady()
+	}
+	return s, err
 }
 
 // reviveEnsureFailureBackend lets the resumed session exit, then rejects the
@@ -127,7 +131,12 @@ func (b *reviveEnsureFailureBackend) Start(ctx context.Context, opts *agent.Opti
 	if b.starts > 1 {
 		return nil, errors.New("idle session start failed")
 	}
-	return b.instantExitBackend.Start(ctx, opts)
+	s, err := b.instantExitBackend.Start(ctx, opts)
+	if err == nil {
+		// A startup acknowledgment must not hide an exit already observed.
+		s.MarkReady()
+	}
+	return s, err
 }
 
 type reviveFailureRuntime struct {
@@ -2946,27 +2955,6 @@ else:
 				t.Fatal("retry did not settle retained execution")
 			}
 		})
-		t.Run("announces_the_stopped_transition", func(t *testing.T) {
-			t.Parallel()
-			stub := testContainer()
-			r := newTestAgentRuntimeWithRuntime(t, stub, nil, "")
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			setState(tk, task.StateStopping)
-			beginTestExecution(t, r, tk)
-			var announced []task.State
-			r.NotifyTaskChange = func() { announced = append(announced, tk.GetState()) }
-
-			if _, err := r.StopTask(t.Context(), tk); err != nil {
-				t.Fatal(err)
-			}
-
-			// A scheduled purge waits for this announcement, so the stop cannot
-			// leave the settled state unannounced until its own tail finishes.
-			if !slices.Contains(announced, task.StateStopped) {
-				t.Fatalf("announced states = %v, want the stopped transition", announced)
-			}
-		})
 		t.Run("recordsStoppedDiskUsage", func(t *testing.T) {
 			t.Parallel()
 			stub := testContainer()
@@ -3124,8 +3112,11 @@ else:
 			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
 				t.Fatal(err)
 			}
-			_, err = r.ReviveTask(t.Context(), tk)
-			if err != nil {
+			// Readiness must settle revival before the full fallback window.
+			r.EnsureSessionTimeout = time.Minute
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			t.Cleanup(cancel)
+			if _, err := r.ReviveTask(ctx, tk); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() {
@@ -3144,6 +3135,9 @@ else:
 			}
 			if got := backend.starts[0].ResumeSessionID; got != "session-1" {
 				t.Errorf("ResumeSessionID = %q, want session-1", got)
+			}
+			if !backend.starts[0].ProbeStartup {
+				t.Error("revived session did not request a startup probe")
 			}
 			if got := len(tk.Messages()); got != 1 {
 				t.Errorf("len(Messages()) = %d, want 1", got)

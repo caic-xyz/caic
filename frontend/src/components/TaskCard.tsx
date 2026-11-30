@@ -135,6 +135,7 @@ function confirmDirectPurge(title: string, branch: string): boolean {
 
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
+  const isRecoverable = () => props.state === "stopped" || props.state === "crashed";
   const stale = () =>
     !terminalStates.has(props.state) && props.state !== "running" && isCacheStale(props.now(), props.cacheExpiresAt);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
@@ -342,7 +343,7 @@ export default function TaskCard(props: TaskCardProps) {
               </StatusBadge>
             </Show>
             {/* Mobile exposes revive without selection; purge still requires selection. */}
-            <Show when={props.state === "stopped" || props.state === "crashed"}>
+            <Show when={isRecoverable()}>
               <Show when={props.onRevive}>
                 <span class={`${styles.reviveBtn} ${!props.selected ? styles.mobileRevive : ""}`}>
                   <button
@@ -361,22 +362,22 @@ export default function TaskCard(props: TaskCardProps) {
                   </button>
                 </span>
               </Show>
-              <Show when={props.selected && props.onPurge}>
-                <span class={styles.purgeBtn}>
-                  <button
-                    class={styles.purgeIcon}
-                    disabled={props.actionLoading}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      props.onPurge?.();
-                    }}
-                    title="Purge"
-                    data-testid="purge-task"
-                  >
-                    <DeleteIcon width="0.85rem" height="0.85rem" />
-                  </button>
-                </span>
-              </Show>
+            </Show>
+            <Show when={props.selected && props.onPurge && (isRecoverable() || props.state === "stopping")}>
+              <span class={styles.purgeBtn}>
+                <button
+                  class={styles.purgeIcon}
+                  disabled={props.actionLoading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    props.onPurge?.();
+                  }}
+                  title="Purge"
+                  data-testid="purge-task"
+                >
+                  <DeleteIcon width="0.85rem" height="0.85rem" />
+                </button>
+              </span>
             </Show>
             {/* Active states: stop button. Shift-click or double-click/tap skips stop and goes straight to purge. */}
             <Show
@@ -711,7 +712,8 @@ export default function TaskCard(props: TaskCardProps) {
               forgePR={props.forgePR}
               baseBranch={props.repos?.[0]?.baseBranch ?? "main"}
               active={actionMenuActiveStates.has(props.state)}
-              recoverable={props.state === "stopped" || props.state === "crashed"}
+              recoverable={isRecoverable()}
+              stopping={props.state === "stopping"}
               waiting={actionMenuWaitingStates.has(props.state)}
               purging={props.state === "purging"}
               supportsCompact={props.supportsCompact}

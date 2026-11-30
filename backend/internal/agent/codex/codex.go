@@ -126,6 +126,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (session *agen
 			return nil, fmt.Errorf("write prompt: %w", errors.Join(err, s.Wait()))
 		}
 	}
+	s.MarkReady()
 	return s, nil
 }
 

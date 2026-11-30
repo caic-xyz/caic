@@ -72,7 +72,8 @@ func (b *FakeBackend) Start(ctx context.Context, opts *agent.Options) (*agent.Se
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, opts.Logger, stdin, opts.Records, nil), stdout, opts.Logger)
+	c := &fakeStartupConn{Conn: agent.NewConn(ctx, opts.Logger, stdin, opts.Records, nil)}
+	s := agent.NewSession(ctx, cmd, c, stdout, opts.Logger)
 	if opts.InitialPrompt.Text != "" {
 		if err := s.SendPrompt(opts.InitialPrompt); err != nil {
 			s.Cancel()
@@ -132,4 +133,14 @@ var _ agent.Backend = (*FakeBackend)(nil)
 // ParseInput decodes the fake agent's recorded plain-text prompts.
 func (*FakeBackend) ParseInput(line []byte) ([]agent.Message, error) {
 	return parsePromptInput(line)
+}
+
+// fakeStartupConn observes the startup record emitted by the fake subprocess.
+type fakeStartupConn struct {
+	agent.Conn
+}
+
+func (*fakeStartupConn) AcknowledgesStartup(m agent.Message) bool {
+	_, ok := m.(*agent.InitMessage)
+	return ok
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -600,6 +601,74 @@ func containsArgPair(args []string, key, value string) bool {
 
 func TestControlConn(t *testing.T) {
 	t.Parallel()
+	t.Run("startup confirmation", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		log := testlog.New(t)
+		stdin := agenttest.NewStdinPipe()
+		stdout, output := io.Pipe()
+		messages := make(chan agent.TimedMessage, 4)
+		owner := claudeProtocolRecords(t, ctx, &agenttest.RecordHandler{Messages: messages})
+		c := &controlConn{Conn: agent.NewConn(ctx, log, stdin, owner, nil)}
+		probe, data, err := c.startupProbe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var request claudecode.InputControlRequestMsg
+		if err := json.Unmarshal(data, &request); err != nil {
+			t.Fatal(err)
+		}
+		var setup claudecode.ControlReqInitialize
+		if err := json.Unmarshal(request.Request, &setup); err != nil {
+			t.Fatal(err)
+		}
+		if request.Type != claudecode.InputControlRequest || request.RequestID == "" || setup.Subtype != claudecode.ControlInitialize || data[len(data)-1] != '\n' {
+			t.Fatalf("initialize request = %s", data)
+		}
+		w := newWireFormat()
+		input, err := w.ParseInput(data)
+		if err != nil || len(input) != 1 {
+			t.Fatalf("replay initialize input: messages=%v err=%v", input, err)
+		}
+		if raw, ok := input[0].(*agent.RawMessage); !ok || raw.MessageType != "control_request" {
+			t.Fatalf("initialize replay = %#v, want a raw control without a user turn", input)
+		}
+		cmd := exec.CommandContext(ctx, "true")
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		s := agent.NewSession(ctx, cmd, probe, stdout, log)
+		t.Cleanup(func() { s.Cancel(); _ = output.Close(); _ = stdin.Reader.Close(); _ = s.Wait() })
+		for _, tc := range []struct {
+			id        string
+			subtype   string
+			wantReady bool
+		}{
+			{id: "other", subtype: "success"},
+			{id: request.RequestID, subtype: "error"},
+			{id: request.RequestID, subtype: "success", wantReady: true},
+			{id: request.RequestID, subtype: "success", wantReady: true},
+		} {
+			line := fmt.Sprintf(`{"t":"agent","ts":1.000,"msg":{"type":"control_response","response":{"request_id":%q,"subtype":%q}}}`+"\n", tc.id, tc.subtype)
+			if _, err := io.WriteString(output, line); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-messages:
+			case <-time.After(time.Second):
+				t.Fatal("startup response was not delivered")
+			}
+			ready := false
+			select {
+			case <-s.Ready():
+				ready = true
+			default:
+			}
+			if ready != tc.wantReady {
+				t.Fatalf("after %s: ready = %t, want %t", line, ready, tc.wantReady)
+			}
+		}
+	})
 	t.Run("ReadMessages/AutomaticResponseWhileInputBlocked", func(t *testing.T) {
 		t.Parallel()
 		stdin := agenttest.NewStdinPipe()

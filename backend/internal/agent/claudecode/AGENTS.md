@@ -246,6 +246,19 @@ and a pending load from `Read` (`file_path`) and `Bash` (`command`). Those
 tool calls stay in the timeline, and their inferred read carries no tool use
 ID so it suppresses nothing.
 
+## Native controls
+
+During revival or recovery that launches a new Claude Code process, caic sends
+an `initialize` control request before user input. A `success` reply with the
+same request ID confirms startup. Attachment to an existing relay uses the
+lifecycle verification window.
+
+caic also answers the CLI's `can_use_tool` requests. Claude Code blocks on each
+request until it reads the reply, including a subagent's. Recorded subagent
+requests (Claude Code 2.1, `Bash`, `WebFetch`, `WebSearch`) carry
+`request.agent_id` and omit the top-level `session_id` and `parent_tool_use_id`.
+No recorded log holds a subagent `AskUserQuestion` request.
+
 ## Not Yet Exposed
 
 `control_request` subtypes Claude Code accepts that caic does not send. caic
@@ -264,10 +277,3 @@ offers, since caic has no Claude `ModelFetcher` and its inventory is the
 hardcoded alias list in `claude.go`
 - Rewind files — `rewind_files`
 - Cancel a queued async message — `cancel_async_message`
-
-caic answers the CLI's own `can_use_tool` requests and sends no other subtype.
-Claude Code blocks on each request until it reads the reply, including a
-subagent's. Recorded subagent requests (Claude Code 2.1, `Bash`, `WebFetch`,
-`WebSearch`) carry `request.agent_id` and no top-level `session_id` or
-`parent_tool_use_id`. No recorded log holds a subagent `AskUserQuestion`
-request.
