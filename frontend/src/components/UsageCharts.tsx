@@ -5,7 +5,7 @@ import * as Plot from "@observablehq/plot";
 
 import { basePlot, crosshairMarks } from "../chartPlot";
 import { formatCost, formatTokens } from "../formatting";
-import { formatUsageCost, usageCostSource, type UsageDailyPoint } from "../usageDashboard";
+import { formatUsageCost, usageCostReadout, usageCostSource, type UsageDailyPoint } from "../usageDashboard";
 import type { UsageDashboardCost } from "@sdk/types.gen";
 import PlotHost from "./PlotHost";
 import styles from "./UsageCharts.module.css";
@@ -252,11 +252,13 @@ export default function UsageCharts(props: {
   };
   const cost: TrendSeries = {
     label: "Cost",
-    value: (item) => (usageCostSource(item.cost) === "unknown" && item.costUSD === 0 ? NaN : item.costUSD),
+    value: (item) => (usageCostSource(item.cost) === "unknown" && item.costUSD === 0 ? NaN : Math.max(0, item.costUSD)),
     color: "var(--color-plan)",
     format: formatCost,
-    detail: (item) => formatUsageCost(item.costUSD, item.cost),
+    detail: (item) => formatUsageCost(Math.max(0, item.costUSD), item.cost),
   };
+  const costTotal = () => usageCostReadout(props.totals.costUSD, props.totals.cost);
+  const costDetail = () => formatUsageCost(props.totals.costUSD, props.totals.cost);
   const turns: TrendSeries[] = [
     { label: "Turns", value: (item) => item.turns, color: "var(--color-primary)", format: count },
     { label: "Compactions", value: (item) => item.compactions, color: "var(--color-plan)", format: count },
@@ -289,11 +291,8 @@ export default function UsageCharts(props: {
         <section class={`surface-card ${styles.figure}`}>
           <header class={styles.header}>
             <h2>Cost per day</h2>
-            <strong
-              aria-label={`Total ${formatUsageCost(props.totals.costUSD, props.totals.cost)}`}
-              title="Cost over the selected range"
-            >
-              {formatUsageCost(props.totals.costUSD, props.totals.cost)}
+            <strong aria-label={`Total ${costDetail()}`} title={costDetail()}>
+              {costTotal().amount ?? "Unknown"}
             </strong>
           </header>
           <PlotHost

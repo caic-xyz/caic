@@ -213,6 +213,7 @@ func backfillDayCosts(ctx context.Context, s *Store, name string, estimate func(
 		movement := estimated.Difference(previous)
 		changes.addUsageRow(&usagedbv1.UsageRow{Day: row.Day, Model: row.Model, Harness: row.Harness, CostUSD: cost, Cost: &movement, CostEstimated: true})
 		changes.flushedCost[row.TaskID] += cost
+		addTaskDayCost(changes.flushedDayCost, row.TaskID, row.Day, cost)
 		current := changes.flushedProvenance[row.TaskID]
 		current.Add(movement)
 		changes.flushedProvenance[row.TaskID] = current

@@ -24,7 +24,6 @@ import {
   usageDailySeries,
   usageDaysForRange,
   usageRangeFrom,
-  type UsageDailyPoint,
   type UsageDrilldown,
 } from "../usageDashboard";
 import styles from "./UsagePage.module.css";
@@ -185,10 +184,6 @@ export default function UsagePage() {
               </header>
               <CountList entries={summary().skills} empty="No skill use." />
             </section>
-            <section class={`surface-card ${styles.panel}`}>
-              <h2>Daily totals</h2>
-              <DailyTotals points={points()} />
-            </section>
           </div>
         </Show>
       </Show>
@@ -270,31 +265,6 @@ function CostCell(props: { usd: number; cost: UsageDashboardCost }) {
       <span aria-hidden="true">{readout().amount === null ? "—" : formatCostShort(props.usd)}</span>
       <span class={styles.visuallyHidden}>{exact()}</span>
     </td>
-  );
-}
-
-function DailyTotals(props: { points: readonly UsageDailyPoint[] }) {
-  return (
-    <Table class={styles.tableWrap} label="Daily usage totals">
-      <thead>
-        <tr>
-          <th scope="col">Day</th>
-          <th scope="col">Tokens</th>
-          <th scope="col">Cost</th>
-        </tr>
-      </thead>
-      <tbody>
-        <For each={[...props.points].reverse()}>
-          {(point) => (
-            <tr>
-              <th scope="row">{point.inProgress ? `${point.day} (in progress)` : point.day}</th>
-              <td>{formatTokens(point.tokens)}</td>
-              <CostCell usd={point.costUSD} cost={point.cost} />
-            </tr>
-          )}
-        </For>
-      </tbody>
-    </Table>
   );
 }
 

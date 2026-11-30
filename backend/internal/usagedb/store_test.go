@@ -134,6 +134,26 @@ func TestStore(t *testing.T) {
 				t.Fatalf("purged cost = %+v", got)
 			}
 		})
+
+		t.Run("cross-day cost reduction never writes or surfaces a negative day cost", func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			meta := testMeta(ksid.NewID())
+			s := newTestStore(t, dir)
+			s.Observe(meta, &Event{At: atUTC(5, 23, 59, 0), Model: "priced", CostUSD: 2, CostProvenance: usagedbv1.CostProvenance{EstimatedUSD: 2, EstimatedParts: 1}, TurnBoundary: true, Delta: usagedbv1.Delta{Turns: 1}})
+			s.Observe(meta, &Event{At: atUTC(6, 0, 1, 0), Model: "priced", CostUSD: 0.25, CostProvenance: usagedbv1.CostProvenance{ReportedUSD: 0.25, ReportedParts: 1}, TurnBoundary: true, Delta: usagedbv1.Delta{Turns: 1}})
+			days := s.Days()
+			if len(days) != 2 {
+				t.Fatalf("days = %+v", days)
+			}
+			if days[1].CostUSD != 0 || days[1].Models["priced"].CostUSD != 0 || days[1].Harnesses["claude"].CostUSD != 0 {
+				t.Fatalf("second day leaked negative cost = %+v", days[1])
+			}
+			rows := readRows(t, dir, "2026-02-06")
+			if len(rows) != 1 || rows[0].CostUSD < 0 {
+				t.Fatalf("second day wrote negative row = %+v", rows)
+			}
+		})
 		t.Run("reported zero is not backfilled", func(t *testing.T) {
 			t.Parallel()
 			s := newTestStore(t, t.TempDir())

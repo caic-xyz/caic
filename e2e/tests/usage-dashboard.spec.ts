@@ -28,8 +28,6 @@ test("usage dashboard shows rollup activity and stays contained on mobile", asyn
   await expect(page.getByRole("columnheader", { name: "Compactions" })).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "Tools" })).toBeVisible();
   await expect(page.getByTestId("usage-charts")).toBeVisible();
-  // Daily totals are a normal table at the end of the panels, newest first.
-  await expect(page.getByRole("region", { name: "Daily usage totals" })).toBeVisible();
   await page.getByLabel("Usage date range").selectOption("all");
   await expect(page.getByLabel("Usage date range")).toHaveValue("all");
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -110,19 +108,9 @@ test("usage cost distinguishes native zero, estimates, and unknown coverage", as
   dashboard.days[0]?.tools?.push({ name: "mcp__plugin_example_server__search_every_indexed_document", count: 1 });
   await page.route("**/api/caic/v1/usage/dashboard", (route) => route.fulfill({ json: dashboard }));
   await page.goto("/monitoring?range=all");
-  const daily = page.getByRole("region", { name: "Daily usage totals" });
-  // Cost cells show a rounded amount; the exact amount and provenance are the
-  // tooltip and the accessible name.
-  for (const [name, visible] of [
-    ["$0 · reported", "$0"],
-    ["Unknown", "—"],
-    ["$0.25 · estimated", "$0.25"],
-    ["≥ $2993.82 · reported + estimated", "$2.99k"],
-  ] as const) {
-    const cell = daily.getByRole("cell", { name, exact: true });
-    await expect(cell).toHaveAttribute("title", name);
-    await expect(cell.locator("[aria-hidden=true]")).toHaveText(visible);
-  }
+  const costHeading = page.getByRole("heading", { name: "Cost per day" }).locator("..").locator("strong");
+  await expect(costHeading).toHaveText("≥ $2994.07");
+  await expect(costHeading).toHaveAttribute("title", "≥ $2994.07 · reported + estimated");
   const chart = page.getByRole("img", { name: "Cost per day in US dollars" });
   await expect(chart).toBeVisible();
   // A native zero is a plotted point; a missing cost is a gap.

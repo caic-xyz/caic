@@ -40,6 +40,25 @@ type Config struct {
 	Dir string
 }
 
+type taskDayCost struct {
+	day string
+	usd float64
+}
+
+func addTaskDayCost(m map[string]taskDayCost, id, day string, usd float64) {
+	if id == "" {
+		return
+	}
+	prev := m[id]
+	switch {
+	case day == prev.day:
+		prev.usd += usd
+		m[id] = prev
+	case day > prev.day:
+		m[id] = taskDayCost{day: day, usd: usd}
+	}
+}
+
 // Store owns the usage rollup directory and every file in it. It is safe for
 // concurrent use: task folds call Observe under their own task mutex, and the
 // store serializes all file and aggregate access behind a single writer
@@ -57,6 +76,7 @@ type Store struct {
 	// pending.costInFlight is the movement assigned to unflushed buckets;
 	// a later live snapshot reconciles any estimate in that baseline.
 	flushedCost        map[string]float64
+	flushedDayCost     map[string]taskDayCost // task id -> cost flushed on its latest UTC day
 	flushedProvenance  map[string]usagedbv1.CostProvenance
 	costProtectedTasks map[string]struct{}           // tasks with a recorded non-estimated cost row
 	pending            map[string]*taskPending       // task id -> unflushed deltas
@@ -87,6 +107,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 		days:               make(map[string]*dayAggregate),
 		watermarks:         make(map[string]time.Time),
 		flushedCost:        make(map[string]float64),
+		flushedDayCost:     make(map[string]taskDayCost),
 		flushedProvenance:  make(map[string]usagedbv1.CostProvenance),
 		costProtectedTasks: make(map[string]struct{}),
 		pending:            make(map[string]*taskPending),
@@ -196,6 +217,7 @@ func (s *Store) Discard(meta TaskMeta) {
 	delete(s.toolTimings, id)
 	delete(s.watermarks, id)
 	delete(s.flushedCost, id)
+	delete(s.flushedDayCost, id)
 	delete(s.flushedProvenance, id)
 }
 
@@ -452,6 +474,9 @@ func (s *Store) mergeRecoveryState(staged *recoveryState) {
 			s.flushedCost[id] += cost
 		}
 	}
+	for id, dayCost := range staged.flushedDayCost {
+		addTaskDayCost(s.flushedDayCost, id, dayCost.day, dayCost.usd)
+	}
 	for id, cost := range staged.flushedProvenance {
 		current := s.flushedProvenance[id]
 		current.Add(cost)
@@ -588,25 +613,38 @@ func (s *Store) flushTaskLocked(id string) {
 	// Attribute the cost movement since the last flush to the delta's newest
 	// model (the active one at flush time). The movement lands on disk with
 	// that row: flushedCost advances only when its append succeeds.
+	var newestKey bucketKey
+	var newest *bucket
+	for key, b := range p.buckets {
+		if newest == nil || b.ts > newest.ts {
+			newest = b
+			newestKey = key
+		}
+	}
 	amount := p.costUSD - s.flushedCost[id] - p.costInFlight
+	if amount < 0 && newest != nil {
+		// Allow negative adjustments only up to what this task already flushed
+		// on the same UTC day (e.g., same-day estimate replacement), never
+		// writing a cross-day negative cost onto a later day file.
+		dayCost := 0.0
+		if prev := s.flushedDayCost[id]; prev.day == newestKey.day {
+			dayCost = prev.usd
+		}
+		if floor := -max(0, dayCost); amount < floor {
+			s.log.Warn("clamped negative usage cost delta", "task_id", id, "day", newestKey.day, "delta_usd", amount, "flushed_usd", s.flushedCost[id], "snapshot_usd", p.costUSD)
+			amount = floor
+		}
+	}
 	provenance := p.costProvenance.Difference(s.flushedProvenance[id])
 	provenance = provenance.Difference(p.provenanceInFlight)
-	if amount != 0 || !provenance.IsZero() {
-		var newest *bucket
-		for _, b := range p.buckets {
-			if newest == nil || b.ts > newest.ts {
-				newest = b
-			}
+	if (amount != 0 || !provenance.IsZero()) && newest != nil {
+		newest.CostUSD += amount
+		p.costInFlight += amount
+		if newest.Cost == nil {
+			newest.Cost = &usagedbv1.CostProvenance{}
 		}
-		if newest != nil {
-			newest.CostUSD += amount
-			p.costInFlight += amount
-			if newest.Cost == nil {
-				newest.Cost = &usagedbv1.CostProvenance{}
-			}
-			newest.Cost.Add(provenance)
-			p.provenanceInFlight.Add(provenance)
-		}
+		newest.Cost.Add(provenance)
+		p.provenanceInFlight.Add(provenance)
 	}
 
 	keys := make([]bucketKey, 0, len(p.buckets))
@@ -641,6 +679,7 @@ func (s *Store) flushTaskLocked(id string) {
 			s.costProtectedTasks[id] = struct{}{}
 		}
 		s.flushedCost[id] += row.CostUSD
+		addTaskDayCost(s.flushedDayCost, id, key.day, row.CostUSD)
 		p.costInFlight -= row.CostUSD
 		current := s.flushedProvenance[id]
 		current.Add(row.CostProvenance())
@@ -811,7 +850,7 @@ func (s *Store) dayRollupLocked(day string) DayRollup {
 		Compactions:              d.Compactions,
 		SubagentSpawns:           d.Spawns,
 		SubagentSpawnsBackground: d.SpawnsBackground,
-		CostUSD:                  d.CostUSD,
+		CostUSD:                  max(0, d.CostUSD),
 		Cost:                     bucketCost(&d.bucket),
 		Models:                   make(map[string]ModelRollup, len(d.models)),
 		Harnesses:                make(map[string]HarnessRollup, len(d.harnesses)),
@@ -890,6 +929,7 @@ func (s *Store) createBackfillDay(day string, staged *backfillDay) error {
 	}
 	for id, cost := range staged.costs {
 		s.flushedCost[id] += cost
+		addTaskDayCost(s.flushedDayCost, id, day, cost)
 	}
 	for id, cost := range staged.provenance {
 		current := s.flushedProvenance[id]
@@ -1290,7 +1330,7 @@ func newModelRollup(b *bucket) ModelRollup {
 		WallMs:         b.WallMs,
 		Compactions:    b.Compactions,
 		SubagentSpawns: b.Spawns,
-		CostUSD:        b.CostUSD,
+		CostUSD:        max(0, b.CostUSD),
 		Cost:           bucketCost(b),
 		ContextWindow:  b.ContextWindow,
 		ToolCalls:      cloneCounts(b.ToolCalls),
@@ -1311,7 +1351,7 @@ func newHarnessRollup(harness string, b *bucket, crosses map[crossKey]*bucket) H
 		WallMs:         b.WallMs,
 		Compactions:    b.Compactions,
 		SubagentSpawns: b.Spawns,
-		CostUSD:        b.CostUSD,
+		CostUSD:        max(0, b.CostUSD),
 		Cost:           bucketCost(b),
 		ToolCalls:      cloneCounts(b.ToolCalls),
 		ToolTimings:    cloneToolTimings(b.ToolTimings),
@@ -1334,6 +1374,7 @@ type recoveryState struct {
 	days               map[string]*dayAggregate
 	watermarks         map[string]time.Time
 	flushedCost        map[string]float64
+	flushedDayCost     map[string]taskDayCost // task id -> cost flushed on its latest UTC day
 	flushedProvenance  map[string]usagedbv1.CostProvenance
 	costProtectedTasks map[string]struct{}
 	lastQuota          map[quotaKey]quotaSeen
@@ -1344,7 +1385,7 @@ type recoveryState struct {
 func newRecoveryState() *recoveryState {
 	return &recoveryState{
 		days: make(map[string]*dayAggregate), watermarks: make(map[string]time.Time),
-		flushedCost: make(map[string]float64), flushedProvenance: make(map[string]usagedbv1.CostProvenance), costProtectedTasks: make(map[string]struct{}),
+		flushedCost: make(map[string]float64), flushedDayCost: make(map[string]taskDayCost), flushedProvenance: make(map[string]usagedbv1.CostProvenance), costProtectedTasks: make(map[string]struct{}),
 		lastQuota: make(map[quotaKey]quotaSeen),
 	}
 }
@@ -1368,6 +1409,7 @@ func (s *recoveryState) addUsageRow(row *usagedbv1.UsageRow) {
 		}
 	}
 	s.flushedCost[row.TaskID] += row.CostUSD
+	addTaskDayCost(s.flushedDayCost, row.TaskID, row.Day, row.CostUSD)
 	cost := s.flushedProvenance[row.TaskID]
 	cost.Add(row.CostProvenance())
 	s.flushedProvenance[row.TaskID] = cost

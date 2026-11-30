@@ -210,4 +210,34 @@ describe("UsageCharts", () => {
     expect(yLabels(await findByLabelText("Turns and compactions per day"))).toEqual(["0", "1"]);
     expect(yLabels(await findByLabelText("Subagent spawns per day"))).toEqual(["0", "1"]);
   });
+
+  it("shows a single cost total in the header and clamps negative daily cost at zero", async () => {
+    const partial = {
+      ...day(utcDay(-2), 500, 100),
+      cost: { reportedUSD: 80, estimatedUSD: 10, reportedParts: 1, estimatedParts: 1, unknownParts: 1 },
+    };
+    const negative = day(utcDay(-1), 500, -25);
+    const points = usageDailySeries([partial, negative], "all", null);
+    const { findByLabelText, getByLabelText } = render(() => (
+      <UsageCharts
+        points={points}
+        totals={{
+          tokens: 1000,
+          costUSD: 100,
+          cost: partial.cost,
+          turns: 0,
+          subagentSpawns: 0,
+        }}
+      />
+    ));
+
+    const header = getByLabelText(/^Total ≥ \$100/);
+    expect(header).toHaveTextContent("≥ $100");
+    expect(header).not.toHaveTextContent("reported + estimated");
+    expect(header).toHaveAttribute("title", "≥ $100 · $90 reported + estimated");
+
+    const costChart = await findByLabelText("Cost per day in US dollars");
+    hover(costChart, 1);
+    expect(readoutText(costChart.parentElement as HTMLElement)).toContain("$0 · reported");
+  });
 });
