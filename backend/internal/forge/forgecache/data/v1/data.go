@@ -18,14 +18,15 @@ type CheckRunConclusion string
 
 // Persisted CheckRunConclusion values.
 const (
-	CheckRunConclusionActionRequired CheckRunConclusion = "action_required"
-	CheckRunConclusionCancelled      CheckRunConclusion = "cancelled"
-	CheckRunConclusionFailure        CheckRunConclusion = "failure"
-	CheckRunConclusionNeutral        CheckRunConclusion = "neutral"
-	CheckRunConclusionSkipped        CheckRunConclusion = "skipped"
-	CheckRunConclusionStale          CheckRunConclusion = "stale"
-	CheckRunConclusionSuccess        CheckRunConclusion = "success"
-	CheckRunConclusionTimedOut       CheckRunConclusion = "timed_out"
+	CheckRunConclusionActionRequired    CheckRunConclusion = "action_required"
+	CheckRunConclusionCancelled         CheckRunConclusion = "cancelled"
+	CheckRunConclusionFailure           CheckRunConclusion = "failure"
+	CheckRunConclusionNeutral           CheckRunConclusion = "neutral"
+	CheckRunConclusionRunnerUnavailable CheckRunConclusion = "runner_unavailable"
+	CheckRunConclusionSkipped           CheckRunConclusion = "skipped"
+	CheckRunConclusionStale             CheckRunConclusion = "stale"
+	CheckRunConclusionSuccess           CheckRunConclusion = "success"
+	CheckRunConclusionTimedOut          CheckRunConclusion = "timed_out"
 )
 
 // CIStatus is the persisted CI discriminator.
@@ -33,10 +34,11 @@ type CIStatus string
 
 // Persisted CIStatus values.
 const (
-	CIStatusFailure CIStatus = "failure"
-	CIStatusNone    CIStatus = ""
-	CIStatusPending CIStatus = "pending"
-	CIStatusSuccess CIStatus = "success"
+	CIStatusFailure    CIStatus = "failure"
+	CIStatusNone       CIStatus = ""
+	CIStatusIncomplete CIStatus = "incomplete"
+	CIStatusPending    CIStatus = "pending"
+	CIStatusSuccess    CIStatus = "success"
 )
 
 // Check contains a persisted fully-qualified CI check run.
@@ -63,6 +65,7 @@ type Result struct {
 
 // File contains results and notification deduplication timestamps.
 type File struct {
-	Results  map[string]Result    `json:"results"`
-	Notified map[string]time.Time `json:"notified,omitempty"`
+	Results                      map[string]Result    `json:"results"`
+	Notified                     map[string]time.Time `json:"notified,omitempty"`
+	RunnerAvailabilityClassified bool                 `json:"runnerAvailabilityClassified,omitempty"`
 }

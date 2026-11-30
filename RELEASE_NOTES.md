@@ -21,6 +21,7 @@
 
 ## Fixes
 
+- CI shows gray when GitHub Actions reports that a job could not acquire a runner and the other checks pass. Fix CI and automatic repair remain available for actual failures.
 - Forked tasks show their own Tailscale link as soon as their container is ready and has a MagicDNS address.
 - Revived tasks keep their last disk reading until a new run supplies a fresh measurement. In a multi-runtime setup, disk readings appear as each runtime finishes measuring.
 - Active tasks keep their resource history coming in when other tasks start, stop, or go idle.

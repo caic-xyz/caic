@@ -8,6 +8,7 @@ import Tooltip from "./Tooltip";
 import styles from "./CIDot.module.css";
 
 const DOT_CLASS: Record<string, string> = {
+  incomplete: styles.dot_incomplete,
   pending: styles.dot_pending,
   success: styles.dot_success,
   failure: styles.dot_failure,
@@ -17,6 +18,7 @@ function checkSummary(status: CIStatus, checks?: ForgeCheck[]): string {
   if (!checks || checks.length === 0) return `CI: ${status}`;
   const done = checks.filter((c) => c.status === "completed").length;
   const lines = checks.map((c) => {
+    if (c.conclusion === "runner_unavailable") return `○ ${c.name}: runner unavailable`;
     const icon =
       c.status === "completed"
         ? c.conclusion === "success" || c.conclusion === "neutral" || c.conclusion === "skipped"
@@ -35,7 +37,7 @@ function checkSummary(status: CIStatus, checks?: ForgeCheck[]): string {
           : "queued";
     return `${icon} ${c.name}: ${label}`;
   });
-  const header = `CI: ${done}/${checks.length} completed`;
+  const header = status === "incomplete" ? "CI: incomplete" : `CI: ${done}/${checks.length} completed`;
   return [header, ...lines].join("\n");
 }
 

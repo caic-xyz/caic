@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -72,7 +73,17 @@ func Open(path string) (*Cache, error) {
 		if !r.CachedAt.IsZero() && r.CachedAt.Before(cutoff) {
 			continue
 		}
-		c.data[k] = resultFromData(r)
+		result := resultFromData(r)
+		// Refresh cancellations cached before GitHub runner availability was checked.
+		// TODO(2026-12-07): delete the filter and RunnerAvailabilityClassified
+		// once this date has passed and two release tags contain the classification.
+		if !f.RunnerAvailabilityClassified && result.Status == forge.CIStatusFailure &&
+			slices.ContainsFunc(result.Checks, func(c forge.Check) bool {
+				return c.RunID != 0 && c.Conclusion == forge.CheckRunConclusionCancelled
+			}) {
+			continue
+		}
+		c.data[k] = result
 	}
 	for k, t := range f.Notified {
 		if !t.IsZero() && t.Before(cutoff) {
@@ -89,6 +100,10 @@ func (c *Cache) Get(owner, repo, sha string) (Result, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r, ok := c.data[cacheKey(owner, repo, sha)]
+	// A rerun can complete the same SHA after a runner becomes available.
+	if r.Status == forge.CIStatusIncomplete && time.Since(r.CachedAt) >= time.Minute {
+		return Result{}, false
+	}
 	return r, ok
 }
 
@@ -135,7 +150,7 @@ func (c *Cache) save() error {
 	for k, r := range c.data {
 		results[k] = resultToData(r)
 	}
-	raw, err := json.Marshal(forgecachev1.File{Results: results, Notified: c.notified}, json.Deterministic(true), jsontext.WithIndent("  "))
+	raw, err := json.Marshal(forgecachev1.File{Results: results, Notified: c.notified, RunnerAvailabilityClassified: true}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
 		return fmt.Errorf("forgecache marshal: %w", err)
 	}

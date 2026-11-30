@@ -12,12 +12,14 @@ export const BranchActionAdopt = "adopt";
 export const BranchActionBranchOff = "branch_off";
 
 export type CIStatus =
+  | "incomplete"
   | "pending"
   | "success"
   | "failure";
 /**
  * Supported values.
  */
+export const CIStatusIncomplete = "incomplete";
 export const CIStatusPending = "pending";
 export const CIStatusSuccess = "success";
 export const CIStatusFailure = "failure";
@@ -26,6 +28,7 @@ export type CheckConclusion =
   | "success"
   | "failure"
   | "neutral"
+  | "runner_unavailable"
   | "skipped"
   | "cancelled"
   | "timed_out"
@@ -37,6 +40,7 @@ export type CheckConclusion =
 export const CheckConclusionSuccess = "success";
 export const CheckConclusionFailure = "failure";
 export const CheckConclusionNeutral = "neutral";
+export const CheckConclusionRunnerUnavailable = "runner_unavailable";
 export const CheckConclusionSkipped = "skipped";
 export const CheckConclusionCancelled = "cancelled";
 export const CheckConclusionTimedOut = "timed_out";

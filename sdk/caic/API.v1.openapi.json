@@ -3785,6 +3785,7 @@
       "CIStatus": {
         "type": "string",
         "enum": [
+          "incomplete",
           "pending",
           "success",
           "failure"
@@ -3908,6 +3909,7 @@
           "success",
           "failure",
           "neutral",
+          "runner_unavailable",
           "skipped",
           "cancelled",
           "timed_out",

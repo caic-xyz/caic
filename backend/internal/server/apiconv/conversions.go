@@ -137,6 +137,8 @@ func CIStatus(s forge.CIStatus) (v1.CIStatus, error) {
 	switch s {
 	case forge.CIStatusNone:
 		return "", nil
+	case forge.CIStatusIncomplete:
+		return v1.CIStatusIncomplete, nil
 	case forge.CIStatusPending:
 		return v1.CIStatusPending, nil
 	case forge.CIStatusSuccess:
@@ -409,6 +411,8 @@ func checkConclusion(c forge.CheckRunConclusion) (v1.CheckConclusion, error) {
 		return v1.CheckConclusionFailure, nil
 	case forge.CheckRunConclusionNeutral:
 		return v1.CheckConclusionNeutral, nil
+	case forge.CheckRunConclusionRunnerUnavailable:
+		return v1.CheckConclusionRunnerUnavailable, nil
 	case forge.CheckRunConclusionSkipped:
 		return v1.CheckConclusionSkipped, nil
 	case forge.CheckRunConclusionCancelled:

@@ -8,6 +8,10 @@
   border-radius: 50%;
 }
 
+.dot_incomplete {
+  background: var(--color-text-secondary);
+}
+
 .dot_pending {
   background: var(--color-warning-border);
 }

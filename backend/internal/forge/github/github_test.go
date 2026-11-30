@@ -22,6 +22,34 @@ func NewClientForTest(token, baseURL string) *Client {
 
 func TestClient(t *testing.T) {
 	t.Parallel()
+	t.Run("GetCheckRuns", func(t *testing.T) {
+		t.Parallel()
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/repos/owner/repo/commits/sha/check-runs":
+				_, _ = io.WriteString(w, `{"check_runs":[
+					{"id":42,"name":"macOS","status":"completed","conclusion":"cancelled","html_url":"https://github.com/owner/repo/actions/runs/1/job/42","output":{"annotations_count":2}},
+					{"id":43,"name":"Linux","status":"completed","conclusion":"failure","html_url":"https://github.com/owner/repo/actions/runs/1/job/43","output":{"annotations_count":1}}
+				]}`)
+			case "/repos/owner/repo/check-runs/42/annotations":
+				_, _ = io.WriteString(w, `[
+					{"annotation_level":"failure","path":".github","message":"The job was not acquired by Runner of type hosted even after multiple attempts"},
+					{"annotation_level":"notice","path":".github","message":"Jobs may experience longer queue times"}
+				]`)
+			default:
+				t.Errorf("unexpected request: %s", r.URL.Path)
+				http.NotFound(w, r)
+			}
+		}))
+		t.Cleanup(srv.Close)
+		runs, err := NewClientForTest("token", srv.URL).GetCheckRuns(t.Context(), "owner", "repo", "sha")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(runs) != 2 || runs[0].Conclusion != "runner_unavailable" || runs[1].Conclusion != "failure" {
+			t.Fatalf("unexpected check runs: %+v", runs)
+		}
+	})
 	t.Run("GetJobLog", func(t *testing.T) {
 		t.Parallel()
 		t.Run("follows redirect without Authorization header", func(t *testing.T) {

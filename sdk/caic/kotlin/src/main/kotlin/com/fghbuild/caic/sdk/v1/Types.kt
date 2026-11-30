@@ -86,6 +86,10 @@ object BranchActionSerializer : KSerializer<BranchAction> {
 sealed interface CIStatus {
     val value: String
     @Serializable
+    data object Incomplete : CIStatus {
+        override val value = "incomplete"
+    }
+    @Serializable
     data object Pending : CIStatus {
         override val value = "pending"
     }
@@ -107,6 +111,7 @@ object CIStatusSerializer : KSerializer<CIStatus> {
     override fun deserialize(decoder: Decoder): CIStatus {
         val v = decoder.decodeString()
         return when (v) {
+            "incomplete" -> CIStatus.Incomplete
             "pending" -> CIStatus.Pending
             "success" -> CIStatus.Success
             "failure" -> CIStatus.Failure
@@ -129,6 +134,10 @@ sealed interface CheckConclusion {
     @Serializable
     data object Neutral : CheckConclusion {
         override val value = "neutral"
+    }
+    @Serializable
+    data object RunnerUnavailable : CheckConclusion {
+        override val value = "runner_unavailable"
     }
     @Serializable
     data object Skipped : CheckConclusion {
@@ -163,6 +172,7 @@ object CheckConclusionSerializer : KSerializer<CheckConclusion> {
             "success" -> CheckConclusion.Success
             "failure" -> CheckConclusion.Failure
             "neutral" -> CheckConclusion.Neutral
+            "runner_unavailable" -> CheckConclusion.RunnerUnavailable
             "skipped" -> CheckConclusion.Skipped
             "cancelled" -> CheckConclusion.Cancelled
             "timed_out" -> CheckConclusion.TimedOut

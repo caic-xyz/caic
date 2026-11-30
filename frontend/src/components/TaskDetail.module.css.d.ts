@@ -30,6 +30,7 @@ declare const classes: {
   readonly "ciDropdown": string;
   readonly "ciStatus": string;
   readonly "ciStatus_failure": string;
+  readonly "ciStatus_incomplete": string;
   readonly "ciStatus_pending": string;
   readonly "ciStatus_success": string;
   readonly "composerMenu": string;

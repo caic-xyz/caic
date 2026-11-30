@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "dot": string;
   readonly "dot_failure": string;
+  readonly "dot_incomplete": string;
   readonly "dot_pending": string;
   readonly "dot_success": string;
 };

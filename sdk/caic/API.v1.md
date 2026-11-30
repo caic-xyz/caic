@@ -161,6 +161,7 @@ CIStatus is the CI check state for a task or repo default branch.
 
 | Value | Description |
 |-------|-------------|
+| `incomplete` |  |
 | `pending` |  |
 | `success` |  |
 | `failure` |  |
@@ -174,6 +175,7 @@ CheckConclusion is the conclusion of a completed CI check run.
 | `success` |  |
 | `failure` |  |
 | `neutral` |  |
+| `runner_unavailable` |  |
 | `skipped` |  |
 | `cancelled` |  |
 | `timed_out` |  |

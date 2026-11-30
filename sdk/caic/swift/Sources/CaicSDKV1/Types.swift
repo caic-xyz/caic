@@ -84,6 +84,7 @@ public struct CIStatus: Codable, Equatable, Hashable {
 
     public init(_ value: String) { self.value = value }
 
+    public static let Incomplete = CIStatus("incomplete")
     public static let Pending = CIStatus("pending")
     public static let Success = CIStatus("success")
     public static let Failure = CIStatus("failure")
@@ -109,6 +110,7 @@ public struct CheckConclusion: Codable, Equatable, Hashable {
     public static let Success = CheckConclusion("success")
     public static let Failure = CheckConclusion("failure")
     public static let Neutral = CheckConclusion("neutral")
+    public static let RunnerUnavailable = CheckConclusion("runner_unavailable")
     public static let Skipped = CheckConclusion("skipped")
     public static let Cancelled = CheckConclusion("cancelled")
     public static let TimedOut = CheckConclusion("timed_out")

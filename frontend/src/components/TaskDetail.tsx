@@ -51,6 +51,7 @@ import type {
   ImageConstraints,
   SyncTarget,
   DiffFileStat,
+  CIStatus,
   ForgeCheck,
   EventSkillLoad,
   EventToolInputView,
@@ -176,7 +177,7 @@ interface Props {
   forgeOwner?: string;
   forgeRepo?: string;
   forgePR?: number;
-  ciStatus?: string;
+  ciStatus?: CIStatus;
   ciChecks?: ForgeCheck[];
   harness: string;
   costUSD?: number;
@@ -220,15 +221,15 @@ interface Props {
   onCancelInputConversion: () => void;
 }
 
-type CIStatus = "pending" | "success" | "failure";
-
 const CI_STATUS_CLASS: Record<CIStatus, string> = {
+  incomplete: styles.ciStatus_incomplete,
   pending: styles.ciStatus_pending,
   success: styles.ciStatus_success,
   failure: styles.ciStatus_failure,
 };
 
 const CI_STATUS_LABEL: Record<CIStatus, string> = {
+  incomplete: "CI: incomplete",
   pending: "CI: pending",
   success: "CI: passed",
   failure: "CI: failed",
@@ -252,6 +253,7 @@ function checkDuration(c: ForgeCheck, now: number): string {
 
 function checkStatusLabel(c: ForgeCheck): string {
   if (c.status === "completed") {
+    if (c.conclusion === "runner_unavailable") return "runner unavailable";
     if (c.conclusion === "success" || c.conclusion === "neutral" || c.conclusion === "skipped") return "passed";
     return c.conclusion || "failed";
   }
@@ -1340,9 +1342,8 @@ export default function TaskDetail(props: Props) {
                     {prLabel()}
                   </a>
                 </Show>
-                <Show when={props.ciStatus && props.ciStatus in CI_STATUS_CLASS}>
-                  {(() => {
-                    const s = props.ciStatus as CIStatus;
+                <Show when={props.ciStatus} keyed>
+                  {(s) => {
                     const hasChecks = () => (props.ciChecks?.length ?? 0) > 0;
                     const actionsURL = () => ciActionsURL(props.remoteURL, props.forge);
                     return (
@@ -1385,7 +1386,9 @@ export default function TaskDetail(props: Props) {
                                         c.conclusion === "neutral" ||
                                         c.conclusion === "skipped"
                                         ? styles.ciCheckPassed
-                                        : styles.ciCheckFailed
+                                        : c.conclusion === "runner_unavailable"
+                                          ? styles.ciCheckQueued
+                                          : styles.ciCheckFailed
                                       : c.status === "in_progress"
                                         ? styles.ciCheckRunning
                                         : styles.ciCheckQueued;
@@ -1430,7 +1433,11 @@ export default function TaskDetail(props: Props) {
                             s === "failure" &&
                             props.ciChecks?.some(
                               (c) =>
-                                c.conclusion !== "success" && c.conclusion !== "neutral" && c.conclusion !== "skipped",
+                                c.status === "completed" &&
+                                c.conclusion !== "success" &&
+                                c.conclusion !== "neutral" &&
+                                c.conclusion !== "skipped" &&
+                                c.conclusion !== "runner_unavailable",
                             )
                           }
                         >
@@ -1440,7 +1447,7 @@ export default function TaskDetail(props: Props) {
                         </Show>
                       </>
                     );
-                  })()}
+                  }}
                 </Show>
               </span>
               <span class={styles.repoLinks}>

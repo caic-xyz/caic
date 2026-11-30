@@ -231,6 +231,12 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 	defer release()
 	t := entry.Task()
 
+	if result.Status == forge.CIStatusIncomplete {
+		t.SetCIStatus(result.Status, result.Checks)
+		svc.backend.NotifyTaskChange(t.ID)
+		return
+	}
+
 	// Dedup: skip if we already notified this task for this SHA.
 	if svc.cache.IsNotified(t.ID.String(), sha) {
 		svc.log.InfoContext(ctx, "already notified; skipping", "task", t.ID, "sha", sha[:min(7, len(sha))])
@@ -299,8 +305,8 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 // PollCIForActiveRepos checks the default branch CI status for all repos that
 // have active (non-terminal) tasks. ctx must carry the user's auth token (via
 // context.WithoutCancel so it is not cancelled when the SSE request ends).
-// The outer timeout scales with repo count: 2 API calls per repo at 1 req/s
-// (via the throttled HTTP client) plus headroom for retry backoff.
+// The outer timeout scales with repo count. A standard check needs up to two
+// API calls, with additional annotation lookups for cancelled Actions jobs.
 func (svc *Service) PollCIForActiveRepos(ctx context.Context) {
 	// SSE connections and ticks can overlap. Run one round per account so
 	// an older healthy round cannot resolve a newer failing round's alert.
@@ -322,7 +328,7 @@ func (svc *Service) PollCIForActiveRepos(ctx context.Context) {
 	}()
 	active := svc.backend.ListActiveRepos()
 
-	// 5 s per API call gives room for the 1 QPS throttle plus Retry backoff.
+	// The budget includes headroom for the 1 QPS throttle and retry backoff.
 	total := time.Duration(5*len(active)+60) * time.Second
 	ctx, cancel := context.WithTimeout(ctx, total)
 	defer cancel()

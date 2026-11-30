@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
@@ -215,6 +216,11 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v1.BotFixPRReq) (*v1.Status
 		}
 		result, _ := ci.EvaluateCheckRuns(snap.ForgeOwner, snap.ForgeRepo, runs)
 		checks = result.Checks
+	}
+	if !slices.ContainsFunc(checks, func(c forge.Check) bool {
+		return c.Status == forge.CheckRunStatusCompleted && c.Conclusion.IsFailed()
+	}) {
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "no failing CI checks"}
 	}
 	result := forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
 	summary := ci.FailureSummary(ctx, h.log, f, h.provider, result)

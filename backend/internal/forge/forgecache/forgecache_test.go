@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
@@ -81,9 +82,28 @@ func TestCache(t *testing.T) {
 		if !reflect.DeepEqual(writtenChecks, originalChecks) {
 			t.Fatalf("historical check JSON changed: %s", raw)
 		}
-		if len(disk) != 2 || disk["results"] == nil || disk["notified"] == nil {
+		if len(disk) != 3 || disk["results"] == nil || disk["notified"] == nil || string(disk["runnerAvailabilityClassified"]) != "true" {
 			t.Fatalf("disk envelope: %s", raw)
 		}
+	})
+	t.Run("incomplete results refresh after rerun interval", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			c, err := Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.Put("o", "r", "sha", Result{Status: forge.CIStatusIncomplete}); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := c.Get("o", "r", "sha"); !ok {
+				t.Fatal("fresh incomplete result missing")
+			}
+			time.Sleep(time.Minute)
+			if _, ok := c.Get("o", "r", "sha"); ok {
+				t.Fatal("incomplete result prevented fetching a rerun")
+			}
+		})
 	})
 	t.Run("Rewrite", func(t *testing.T) {
 		t.Parallel()
@@ -91,7 +111,7 @@ func TestCache(t *testing.T) {
 		released := forgecachev1.File{
 			Results: map[string]forgecachev1.Result{
 				"o/r/b": {Status: forgecachev1.CIStatusSuccess, CachedAt: at},
-				"o/r/a": {Status: forgecachev1.CIStatusFailure, Checks: []forgecachev1.Check{{Name: "build", Owner: "o", Repo: "r", RunID: 1, JobID: 2, Status: forgecachev1.CheckRunStatusCompleted, Conclusion: forgecachev1.CheckRunConclusionFailure, Labels: []string{"linux"}, StartedAt: at}}, CachedAt: at},
+				"o/r/a": {Status: forgecachev1.CIStatusFailure, Checks: []forgecachev1.Check{{Name: "build", Owner: "o", Repo: "r", RunID: 1, JobID: 2, Status: forgecachev1.CheckRunStatusCompleted, Conclusion: forgecachev1.CheckRunConclusionCancelled, Labels: []string{"linux"}, StartedAt: at}}, CachedAt: at},
 				"o/r/c": {Status: forgecachev1.CIStatusPending, CachedAt: at},
 			},
 			Notified: map[string]time.Time{"t2/b": at, "t1/a": at},
@@ -112,7 +132,12 @@ func TestCache(t *testing.T) {
 		if err := c.MarkNotified("t0", "c"); err != nil {
 			t.Fatal(err)
 		}
+		if _, ok := c.Get("o", "r", "a"); ok || !c.IsNotified("t1", "a") {
+			t.Fatal("legacy workflow failure must refresh while preserving notification deduplication")
+		}
+		delete(released.Results, "o/r/a")
 		released.Notified["t0/c"] = c.notified["t0/c"]
+		released.RunnerAvailabilityClassified = true
 		want, err := json.MarshalIndent(released, "", "  ")
 		if err != nil {
 			t.Fatal(err)

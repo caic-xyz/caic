@@ -301,9 +301,10 @@ type CIStatus string
 
 // CI status values.
 const (
-	CIStatusPending CIStatus = "pending"
-	CIStatusSuccess CIStatus = "success"
-	CIStatusFailure CIStatus = "failure"
+	CIStatusIncomplete CIStatus = "incomplete"
+	CIStatusPending    CIStatus = "pending"
+	CIStatusSuccess    CIStatus = "success"
+	CIStatusFailure    CIStatus = "failure"
 )
 
 // CheckConclusion is the conclusion of a completed CI check run.
@@ -311,14 +312,15 @@ type CheckConclusion string
 
 // CI check-run conclusion values.
 const (
-	CheckConclusionSuccess        CheckConclusion = "success"
-	CheckConclusionFailure        CheckConclusion = "failure"
-	CheckConclusionNeutral        CheckConclusion = "neutral"
-	CheckConclusionSkipped        CheckConclusion = "skipped"
-	CheckConclusionCancelled      CheckConclusion = "cancelled"
-	CheckConclusionTimedOut       CheckConclusion = "timed_out"
-	CheckConclusionActionRequired CheckConclusion = "action_required"
-	CheckConclusionStale          CheckConclusion = "stale"
+	CheckConclusionSuccess           CheckConclusion = "success"
+	CheckConclusionFailure           CheckConclusion = "failure"
+	CheckConclusionNeutral           CheckConclusion = "neutral"
+	CheckConclusionRunnerUnavailable CheckConclusion = "runner_unavailable"
+	CheckConclusionSkipped           CheckConclusion = "skipped"
+	CheckConclusionCancelled         CheckConclusion = "cancelled"
+	CheckConclusionTimedOut          CheckConclusion = "timed_out"
+	CheckConclusionActionRequired    CheckConclusion = "action_required"
+	CheckConclusionStale             CheckConclusion = "stale"
 )
 
 // TaskState is the lifecycle state of a task.

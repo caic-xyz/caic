@@ -578,6 +578,11 @@ a.headerPR:hover {
   border-radius: var(--radius-sm);
 }
 
+.ciStatus_incomplete {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-hover);
+}
+
 .ciStatus_pending {
   color: var(--color-warning-text);
   background: var(--color-warning-bg);

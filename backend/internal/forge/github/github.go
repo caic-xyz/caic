@@ -153,7 +153,7 @@ func (c *Client) GetDefaultBranchSHA(ctx context.Context, owner, repo, branch st
 
 // GetCheckRuns returns all check runs for the given commit SHA.
 func (c *Client) GetCheckRuns(ctx context.Context, owner, repo, sha string) ([]forge.CheckRun, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/commits/%s/check-runs", owner, repo, sha)
+	url := fmt.Sprintf("%s/repos/%s/%s/commits/%s/check-runs", c.apiBase(), owner, repo, sha)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return nil, err
@@ -193,12 +193,17 @@ func (c *Client) GetCheckRuns(ctx context.Context, owner, repo, sha string) ([]f
 		if cr.CompletedAt != nil {
 			completedAt = *cr.CompletedAt
 		}
+		conclusion := cr.Conclusion
+		if runID != 0 && cr.Status == forge.CheckRunStatusCompleted && conclusion == forge.CheckRunConclusionCancelled &&
+			cr.Output.AnnotationsCount > 0 && c.runnerUnavailable(ctx, owner, repo, cr.ID) {
+			conclusion = forge.CheckRunConclusionRunnerUnavailable
+		}
 		runs[i] = forge.CheckRun{
 			JobID:       cr.ID,
 			RunID:       runID,
 			Name:        cr.Name,
 			Status:      cr.Status,
-			Conclusion:  cr.Conclusion,
+			Conclusion:  conclusion,
 			QueuedAt:    queuedAt,
 			StartedAt:   startedAt,
 			CompletedAt: completedAt,
@@ -373,6 +378,37 @@ func (c *Client) PostComment(ctx context.Context, owner, repo string, issueNumbe
 // Name returns "GitHub".
 func (c *Client) Name() string { return "GitHub" }
 
+// runnerUnavailable recognizes the GitHub Actions annotation for a job that
+// never acquired a runner. An unavailable annotation leaves the original
+// conclusion in place.
+func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobID int64) bool {
+	url := fmt.Sprintf("%s/repos/%s/%s/check-runs/%d/annotations", c.apiBase(), owner, repo, jobID)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return false
+	}
+	resp, err := c.HTTPClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return false
+	}
+	var annotations []checkRunAnnotation
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&annotations); err != nil {
+		return false
+	}
+	for _, a := range annotations {
+		if a.Level == "failure" && a.Path == ".github" &&
+			strings.HasPrefix(a.Message, "The job was not acquired by Runner of type ") &&
+			strings.HasSuffix(a.Message, " even after multiple attempts") {
+			return true
+		}
+	}
+	return false
+}
+
 // apiBase returns the GitHub API base URL, using the override if set.
 func (c *Client) apiBase() string {
 	if c.baseURL != "" {
@@ -406,6 +442,16 @@ type refResponse struct {
 	} `json:"object"`
 }
 
+type checkRunOutput struct {
+	AnnotationsCount int `json:"annotations_count"`
+}
+
+type checkRunAnnotation struct {
+	Level   string `json:"annotation_level"`
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
 // checkRunsResponse is the relevant subset of the GitHub check-runs list response.
 type checkRunsResponse struct {
 	CheckRuns []struct {
@@ -417,6 +463,7 @@ type checkRunsResponse struct {
 		CreatedAt   *time.Time               `json:"created_at"`
 		StartedAt   *time.Time               `json:"started_at"`
 		CompletedAt *time.Time               `json:"completed_at"`
+		Output      checkRunOutput           `json:"output"`
 	} `json:"check_runs"`
 }
 

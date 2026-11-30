@@ -91,6 +91,28 @@ func TestCIHandlers(t *testing.T) {
 	t.Run("fix PR", func(t *testing.T) {
 		t.Parallel()
 
+		t.Run("runner unavailable", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			s.ciHandlers.forgeMgr = forgemgr.New(testlog.New(t), "test-token", "", nil, forgemgr.NoOAuthTokenSource())
+			checkout := newRouterTestCheckout(t.TempDir())
+			checkout.Repository = &repo.Repository{ForgeKind: forge.KindGitHub, ForgeOwner: "acme", ForgeRepo: "project"}
+			registerRouterCheckout(t, s.checkouts, "project", checkout)
+			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
+			task.Repos = []repo.Mount{{Name: "project"}}
+			task.SetPR("acme", "project", 1)
+			task.SetCIStatus(forge.CIStatusIncomplete, []forge.Check{
+				{Status: forge.CheckRunStatusCompleted, Conclusion: forge.CheckRunConclusionRunnerUnavailable},
+			})
+			insertTestTask(s, task.ID, task)
+
+			_, err := s.ciHandlers.fixPR(t.Context(), &v1.BotFixPRReq{TaskID: task.ID.String()})
+			apiErr, ok := errors.AsType[*api.Error](err)
+			if !ok || apiErr.Status != http.StatusConflict || apiErr.Message != "no failing CI checks" {
+				t.Fatalf("error = %v, want no failing CI checks conflict", err)
+			}
+		})
+
 		t.Run("task without pull request", func(t *testing.T) {
 			t.Parallel()
 

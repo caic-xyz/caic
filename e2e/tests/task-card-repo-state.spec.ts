@@ -2,7 +2,52 @@
 
 import { ok } from "node:assert/strict";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
-import type { TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { ForgeCheck, Repo, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+
+test("runner unavailable leaves CI gray and hides repair actions", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("runner unavailable"));
+  await waitForTaskState(api, id, "waiting");
+  const task = await api.getTask(id);
+  const repoPath = task.repos?.[0]?.name;
+  ok(repoPath);
+  const check: ForgeCheck = {
+    name: "test (macos-latest)",
+    owner: "example",
+    repo: "caic",
+    status: "completed",
+    conclusion: "runner_unavailable",
+    runID: 1,
+    jobID: 2,
+  };
+  const snapshot = {
+    kind: "snapshot",
+    snapshot: [{ ...task, forgePR: 1, ciStatus: "incomplete", ciChecks: [check] }],
+  } satisfies TaskListEvent;
+  await page.route("**/api/caic/v1/tasks/events", (route) =>
+    route.fulfill({ contentType: "text/event-stream", body: `data: ${JSON.stringify(snapshot)}\n\n` }),
+  );
+  await page.route("**/api/caic/v1/server/repos", async (route) => {
+    const response = await route.fetch();
+    const repos = (await response.json()) as Repo[];
+    ok(repos.some((repo) => repo.path === repoPath));
+    await route.fulfill({
+      response,
+      json: repos.map((repo) => (repo.path === repoPath ? { ...repo, ci: "incomplete", ciChecks: [check] } : repo)),
+    });
+  });
+  await page.goto("/");
+  const list = page.getByTestId("task-list");
+  const header = list.getByText(repoPath, { exact: true }).locator("..");
+  const dot = header.getByTestId("ci-status");
+  await expect(dot).toHaveAttribute("data-status", "incomplete");
+  await expect(header.getByRole("button", { name: "Fix CI", exact: true })).toHaveCount(0);
+  const card = list.locator(`[data-task-id="${id}"]`);
+  await expect(card.getByTestId("ci-status")).toHaveAttribute("data-status", "incomplete");
+  await card.click();
+  await page.getByText("CI: incomplete", { exact: true }).click();
+  await expect(page.getByText("runner unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fix PR", exact: true })).toHaveCount(0);
+});
 
 test("purged-only repos disclose inline while mixed repos keep their task sections", async ({
   page,

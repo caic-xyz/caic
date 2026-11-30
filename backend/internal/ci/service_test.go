@@ -172,6 +172,34 @@ func TestService(t *testing.T) {
 		})
 	})
 
+	t.Run("ApplyMonitorCIResult", func(t *testing.T) {
+		t.Parallel()
+		t.Run("incomplete CI does not trigger automation", func(t *testing.T) {
+			t.Parallel()
+			_, entry, _, _ := ownedCIEntry(t)
+			client := &ownerMergeForge{}
+			cache, err := forgecache.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := NewService(testlog.New(t), cache, nil, &notificationBackend{})
+			t.Cleanup(svc.Close)
+			entry.Task().SetPR("owner", "repo", 42)
+			checks := []forge.Check{{Status: forge.CheckRunStatusCompleted, Conclusion: forge.CheckRunConclusionRunnerUnavailable}}
+			svc.ApplyMonitorCIResult(t.Context(), entry, client, "owner", "repo", "abc", forgecache.Result{
+				Status: forge.CIStatusIncomplete,
+				Checks: checks,
+			})
+			snap := entry.Task().Snapshot()
+			if snap.CIStatus != forge.CIStatusIncomplete || len(snap.CIChecks) != 1 {
+				t.Fatalf("incomplete CI was not published: %s, %v", snap.CIStatus, snap.CIChecks)
+			}
+			if client.merged || cache.IsNotified(entry.Task().ID.String(), "abc") {
+				t.Fatal("incomplete CI triggered a merge or notification")
+			}
+		})
+	})
+
 	t.Run("disabled owner cannot merge", func(t *testing.T) {
 		t.Parallel()
 		_, entry, store, user := ownedCIEntry(t)

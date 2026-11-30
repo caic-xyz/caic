@@ -43,6 +43,27 @@ func TestEvaluateCheckRuns(t *testing.T) {
 		}
 	})
 
+	for _, tc := range []struct {
+		name       string
+		conclusion forge.CheckRunConclusion
+		want       forge.CIStatus
+	}{
+		{"runner unavailable and passing check", forge.CheckRunConclusionSuccess, forge.CIStatusIncomplete},
+		{"runner unavailable and failing check", forge.CheckRunConclusionFailure, forge.CIStatusFailure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runs := []forge.CheckRun{
+				{Status: forge.CheckRunStatusCompleted, Conclusion: forge.CheckRunConclusionRunnerUnavailable},
+				{Status: forge.CheckRunStatusCompleted, Conclusion: tc.conclusion},
+			}
+			result, done := EvaluateCheckRuns("o", "r", runs)
+			if !done || result.Status != tc.want {
+				t.Fatalf("status = %q, done = %t, want %q and done", result.Status, done, tc.want)
+			}
+		})
+	}
+
 	t.Run("not done returns checks", func(t *testing.T) {
 		t.Parallel()
 		now := time.Now()

@@ -46,24 +46,26 @@ const (
 // Empty when not yet completed.
 type CheckRunConclusion string
 
-// IsFailed reports whether the conclusion counts as a CI failure
-// (anything other than success, neutral, or skipped).
+// IsFailed reports whether the conclusion counts as a CI failure.
+// A job that could not acquire a runner leaves CI incomplete.
 func (c CheckRunConclusion) IsFailed() bool {
 	return c != CheckRunConclusionSuccess &&
 		c != CheckRunConclusionNeutral &&
-		c != CheckRunConclusionSkipped
+		c != CheckRunConclusionSkipped &&
+		c != CheckRunConclusionRunnerUnavailable
 }
 
 // Check run conclusion values.
 const (
-	CheckRunConclusionSuccess        CheckRunConclusion = "success"
-	CheckRunConclusionFailure        CheckRunConclusion = "failure"
-	CheckRunConclusionNeutral        CheckRunConclusion = "neutral"
-	CheckRunConclusionSkipped        CheckRunConclusion = "skipped"
-	CheckRunConclusionCancelled      CheckRunConclusion = "cancelled"
-	CheckRunConclusionTimedOut       CheckRunConclusion = "timed_out"
-	CheckRunConclusionActionRequired CheckRunConclusion = "action_required"
-	CheckRunConclusionStale          CheckRunConclusion = "stale"
+	CheckRunConclusionSuccess           CheckRunConclusion = "success"
+	CheckRunConclusionFailure           CheckRunConclusion = "failure"
+	CheckRunConclusionNeutral           CheckRunConclusion = "neutral"
+	CheckRunConclusionRunnerUnavailable CheckRunConclusion = "runner_unavailable"
+	CheckRunConclusionSkipped           CheckRunConclusion = "skipped"
+	CheckRunConclusionCancelled         CheckRunConclusion = "cancelled"
+	CheckRunConclusionTimedOut          CheckRunConclusion = "timed_out"
+	CheckRunConclusionActionRequired    CheckRunConclusion = "action_required"
+	CheckRunConclusionStale             CheckRunConclusion = "stale"
 )
 
 // CheckRun describes a single CI check run.
@@ -118,10 +120,11 @@ type CIStatus string
 
 // Aggregate CI status values.
 const (
-	CIStatusNone    CIStatus = ""
-	CIStatusPending CIStatus = "pending"
-	CIStatusSuccess CIStatus = "success"
-	CIStatusFailure CIStatus = "failure"
+	CIStatusNone       CIStatus = ""
+	CIStatusIncomplete CIStatus = "incomplete"
+	CIStatusPending    CIStatus = "pending"
+	CIStatusSuccess    CIStatus = "success"
+	CIStatusFailure    CIStatus = "failure"
 )
 
 // PRState is the state of a pull/merge request.

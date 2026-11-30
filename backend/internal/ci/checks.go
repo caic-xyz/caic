@@ -20,21 +20,20 @@ import (
 func EvaluateCheckRuns(owner, repo string, runs []forge.CheckRun) (forgecache.Result, bool) {
 	checks := make([]forge.Check, len(runs))
 	allDone := true
-	anyFailed := false
+	status := forge.CIStatusSuccess
 	for i := range runs {
 		checks[i] = forge.CheckFromRun(owner, repo, &runs[i])
-		if runs[i].Status != forge.CheckRunStatusCompleted {
+		switch {
+		case runs[i].Status != forge.CheckRunStatusCompleted:
 			allDone = false
-		} else if runs[i].Conclusion.IsFailed() {
-			anyFailed = true
+		case runs[i].Conclusion.IsFailed():
+			status = forge.CIStatusFailure
+		case runs[i].Conclusion == forge.CheckRunConclusionRunnerUnavailable && status == forge.CIStatusSuccess:
+			status = forge.CIStatusIncomplete
 		}
 	}
 	if !allDone {
 		return forgecache.Result{Checks: checks}, false
-	}
-	status := forge.CIStatusSuccess
-	if anyFailed {
-		status = forge.CIStatusFailure
 	}
 	return forgecache.Result{Status: status, Checks: checks}, true
 }
