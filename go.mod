@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/buger/jsonparser v1.6.1
-	github.com/caic-xyz/md v0.21.1-0.20261130015715-b470cbb98c75
+	github.com/caic-xyz/md v0.21.1-0.20261130185259-2835d7179d85
 	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gofrs/flock v0.13.2
@@ -16,7 +16,7 @@ require (
 	github.com/klauspost/compress v1.20.3
 	github.com/lmittmann/tint v1.2.1
 	github.com/maruel/apisdkgen v0.4.1-0.20261129222632-49e26fd3da0e
-	github.com/maruel/genai v0.11.5
+	github.com/maruel/genai v0.11.6
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.5.1
 	github.com/mattn/go-colorable v0.1.16

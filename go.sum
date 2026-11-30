@@ -86,8 +86,8 @@ github.com/butuzov/ireturn v0.4.1 h1:vWb3NO4t77iku/sjCQ/2pHTQeOmxEhjIriJqRLg1Y+I
 github.com/butuzov/ireturn v0.4.1/go.mod h1:q+DXKzTDV5guNuXLnIab9fKXizTn2miZHLhxH7V/GB4=
 github.com/butuzov/mirror v1.3.3 h1:v0RsWBhfFc1RQqE/f3sHpSttKDtodFn0gFmtYyD4/hA=
 github.com/butuzov/mirror v1.3.3/go.mod h1:h9BzzwYnTiHO0GzgvaTqIg7VSsOUhdIv51cHFFBmX1w=
-github.com/caic-xyz/md v0.21.1-0.20261130015715-b470cbb98c75 h1:l0OtBLyr8Zf9S4KgcjnGty2PmvnajASQPVXPAzvz6pU=
-github.com/caic-xyz/md v0.21.1-0.20261130015715-b470cbb98c75/go.mod h1:Mw3FxmClrVYgeJcq5uagjFedFFsUjtgTNv/bcLbyoqg=
+github.com/caic-xyz/md v0.21.1-0.20261130185259-2835d7179d85 h1:9K1AhMNOjN6hD7M4Y+qf1R/NEoYWe6Zr5MMLQPubiG4=
+github.com/caic-xyz/md v0.21.1-0.20261130185259-2835d7179d85/go.mod h1:ZO99a9T2ip4/Ngu6EX91YXFElHDdK9lgLwYT5W19+Sw=
 github.com/catenacyber/perfsprint v0.10.1 h1:u7Riei30bk46XsG8nknMhKLXG9BcXz3+3tl/WpKm0PQ=
 github.com/catenacyber/perfsprint v0.10.1/go.mod h1:DJTGsi/Zufpuus6XPGJyKOTMELe347o6akPvWG9Zcsc=
 github.com/ccojocar/zxcvbn-go v1.0.4 h1:FWnCIRMXPj43ukfX000kvBZvV6raSxakYr1nzyNrUcc=
@@ -321,8 +321,8 @@ github.com/maratori/testpackage v1.1.2 h1:ffDSh+AgqluCLMXhM19f/cpvQAKygKAJXFl9aU
 github.com/maratori/testpackage v1.1.2/go.mod h1:8F24GdVDFW5Ew43Et02jamrVMNXLUNaOynhDssITGfc=
 github.com/maruel/apisdkgen v0.4.1-0.20261129222632-49e26fd3da0e h1:H4EdKybz5sXMW7MdVj8doZO0jQiE9RUXByyeOtYTCXU=
 github.com/maruel/apisdkgen v0.4.1-0.20261129222632-49e26fd3da0e/go.mod h1:1sH1317qb67v2yW5UJXin6qmQcaPcyZX6r2MC2x/tjk=
-github.com/maruel/genai v0.11.5 h1:KBtYHS7ix9YKa9vEBbVy+/BlDt0VUwtFEng7IVT/tXg=
-github.com/maruel/genai v0.11.5/go.mod h1:s1k7dxL59wB8/LVPuqL4M5rfxUK6eVljdeJYWIjcgNg=
+github.com/maruel/genai v0.11.6 h1:xKqjSbNrSLab/RfWRQpMxeIW/NUMWDczRFiUbnMG5Pg=
+github.com/maruel/genai v0.11.6/go.mod h1:s1k7dxL59wB8/LVPuqL4M5rfxUK6eVljdeJYWIjcgNg=
 github.com/maruel/genaipy v0.2.1 h1:CjnEqu4vt1+ZxThP37SBtYZ1R1xngo93sqSGEwSRXBs=
 github.com/maruel/genaipy v0.2.1/go.mod h1:BqsvGArtRjsue8LbYgWU2nW4I9NCh8x5I9JqZHjW8F0=
 github.com/maruel/httpjson v0.5.3 h1:GXxDoiaMJyax0nMR0RfefzDiKd86lbMeqPIgkoFqI2I=
