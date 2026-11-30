@@ -256,8 +256,35 @@ func TestTaskService(t *testing.T) {
 		second := ksid.NewID()
 		firstSession := withMCPClientSession(owner, "tab-a")
 		secondSession := withMCPClientSession(owner, "tab-b")
+		firstEvents, stopFirst := svc.subscribeTaskFocus(firstSession)
+		t.Cleanup(stopFirst)
+		secondEvents, stopSecond := svc.subscribeTaskFocus(secondSession)
+		t.Cleanup(stopSecond)
+		accountEvents, stopAccount := svc.subscribeTaskFocus(owner)
+		t.Cleanup(stopAccount)
 
 		svc.focusTask(firstSession, first)
+		select {
+		case got := <-firstEvents:
+			if got != first.String() {
+				t.Fatalf("first session event = %q, want %q", got, first)
+			}
+		default:
+			t.Fatal("first session received no focus event")
+		}
+		select {
+		case got := <-secondEvents:
+			t.Fatalf("second session received first session's focus %q", got)
+		default:
+		}
+		select {
+		case got := <-accountEvents:
+			if got != first.String() {
+				t.Fatalf("sessionless focus event = %q, want %q", got, first)
+			}
+		default:
+			t.Fatal("sessionless subscription received no focus refresh")
+		}
 		if got, ok := svc.focusedTaskID(firstSession); !ok || got != first {
 			t.Fatalf("first session focus = %q, %t; want %q", got, ok, first)
 		}

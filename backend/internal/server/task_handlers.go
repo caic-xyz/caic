@@ -68,7 +68,23 @@ func (h *taskHandlers) pollCI(ctx context.Context) {
 	})
 }
 
+func (h *taskHandlers) handleConversationTaskEvents(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.URL.Query().Get("conversationID")
+	if sessionID == "" {
+		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "conversationID is required"})
+		return
+	}
+	ctx, err := mcpRequestSession(r.Context(), sessionID)
+	if err != nil {
+		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("conversationID exceeds the %d-byte limit", maxMCPClientSessionBytes)})
+		return
+	}
+	h.handleTaskListEvents(w, r.WithContext(ctx))
+}
+
 func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	conversation := mcpClientSessionFromContext(ctx) != ""
 	stream := sse.New(w)
 	if err := stream.Flush(); err != nil {
 		if errors.Is(err, http.ErrNotSupported) {
@@ -94,7 +110,6 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 
 	// Seed CI status immediately on connect (once); subsequent updates come from
 	// webhooks (App) or the ciTicker (polling).
-	ctx := r.Context()
 	var healthChanged <-chan struct{}
 	heartbeatTicker := time.NewTicker(15 * time.Second)
 	defer heartbeatTicker.Stop()
@@ -117,8 +132,12 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 	if u, ok := auth.UserFromContext(ctx); ok {
 		ownerID = u.ID
 	}
-	focusCh, unsubscribeFocus := h.taskSvc.subscribeTaskFocus(ctx)
-	defer unsubscribeFocus()
+	var focusCh <-chan string
+	if conversation {
+		var unsubscribeFocus func()
+		focusCh, unsubscribeFocus = h.taskSvc.subscribeTaskFocus(ctx)
+		defer unsubscribeFocus()
+	}
 	var lastWarnSeq uint64
 	var prevSettledLoading bool
 	var prevSettledError string
@@ -134,8 +153,10 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		complete := h.taskMgr.TaskListComplete()
 		out, replays, membership := h.taskSvc.taskListSnapshotWithReplay(ctx, prevStateSeq)
 		focusID := ""
-		if id, ok := h.taskSvc.focusedTaskID(ctx); ok && taskNumberForID(out, id.String()) != 0 {
-			focusID = id.String()
+		if conversation {
+			if id, ok := h.taskSvc.focusedTaskID(ctx); ok && taskNumberForID(out, id.String()) != 0 {
+				focusID = id.String()
+			}
 		}
 		currentIDs := make(map[string]struct{}, len(membership))
 		for _, id := range membership {
@@ -507,6 +528,7 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("GET /tasks", handle(h.taskSvc.listTasks))
 	m.HandleFunc("POST /tasks", handlePrompt(h.taskSvc.createTask))
 	m.HandleFunc("GET /tasks/events", h.handleTaskListEvents)
+	m.HandleFunc("GET /tasks/events/voice", h.handleConversationTaskEvents)
 	m.HandleFunc("GET /tasks/{id}", handleWithTask(h, h.taskSvc.getTask))
 	m.HandleFunc("GET /tasks/{id}/info", handleWithTask(h, h.taskSvc.getTaskInfo))
 	hh := &historyHandlers{taskHandlers: h}

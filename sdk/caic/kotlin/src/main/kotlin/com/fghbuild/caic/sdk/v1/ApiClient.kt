@@ -228,8 +228,10 @@ class ApiClient(
     suspend fun getHistoryTurn(id: String, n: String, generation: String): HistoryTurnTimeline = request("GET", "/api/caic/v1/tasks/$id/history/turns/$n?generation=${java.net.URLEncoder.encode(generation, "UTF-8")}")
 
     // SSE endpoints
-    /** Streams task list updates for all tasks via SSE. */
+    /** Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. */
     fun globalTaskEvents(): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v1/tasks/events")
+    /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
+    fun conversationTaskEvents(conversationID: String): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v1/tasks/events/voice?conversationID=${java.net.URLEncoder.encode(conversationID, "UTF-8")}")
     /** Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. */
     fun globalUsageEvents(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = namedSSEFlow("/api/caic/v1/usage/events", lastEventID, onEventID) { type, data ->
         when (type) {
@@ -402,8 +404,10 @@ class ApiClient(
     }
 
     // Reconnecting SSE wrappers with exponential backoff.
-    /** Streams task list updates for all tasks via SSE. */
+    /** Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. */
     fun globalTaskEventsReconnecting(): Flow<TaskListEvent> = reconnectingFlow { globalTaskEvents() }
+    /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
+    fun conversationTaskEventsReconnecting(conversationID: String): Flow<TaskListEvent> = reconnectingFlow { conversationTaskEvents(conversationID) }
     /** Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. */
     fun globalUsageEventsReconnecting(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = flow {
         // This cold flow starts a fresh cursor for each collection.

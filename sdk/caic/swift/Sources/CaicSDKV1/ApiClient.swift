@@ -622,9 +622,13 @@ public final class ApiClient {
     }
 
     // SSE endpoints
-    /// Streams task list updates for all tasks via SSE.
+    /// Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream.
     public func globalTaskEvents() -> AsyncThrowingStream<TaskListEvent, Error> {
         sseStream(path: "/api/caic/v1/tasks/events", decodeFailure: .discard)
+    }
+    /// Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.
+    public func conversationTaskEvents(conversationID: String) -> AsyncThrowingStream<TaskListEvent, Error> {
+        sseStream(path: "/api/caic/v1/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", decodeFailure: .discard)
     }
     /// Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE.
     public func globalUsageEvents(onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<UsageResp, Error> {
@@ -656,6 +660,10 @@ public final class ApiClient {
     public func globalTaskEventsReconnecting() -> AsyncThrowingStream<TaskListEvent, Error> {
         // Reconnecting plain streams terminate on malformed payloads.
         reconnectingStream { self.sseStream(path: "/api/caic/v1/tasks/events", decodeFailure: .terminate) }
+    }
+    public func conversationTaskEventsReconnecting(conversationID: String) -> AsyncThrowingStream<TaskListEvent, Error> {
+        // Reconnecting plain streams terminate on malformed payloads.
+        reconnectingStream { self.sseStream(path: "/api/caic/v1/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", decodeFailure: .terminate) }
     }
     public func globalUsageEventsReconnecting(onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<UsageResp, Error> {
         // Each returned stream owns its cursor; create another stream for independent consumption.

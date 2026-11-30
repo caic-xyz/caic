@@ -196,6 +196,7 @@ const apiSpyNames = [
   "purgeTask",
   "reviveTask",
   "globalTaskEvents",
+  "conversationTaskEvents",
   "globalUsageEvents",
   "historyEvents",
   "sendInput",
@@ -302,7 +303,7 @@ beforeEach(() => {
   window.__CAIC_BOOTSTRAP__ = { authProviders: [] };
   window.history.replaceState(null, "", "/");
   delete window.goModeHost;
-  vi.mocked(api.globalTaskEvents).mockImplementation(((handlers: { onMessage: (event: unknown) => void }) => {
+  const taskEvents: typeof api.globalTaskEvents = (handlers) => {
     const es = new FakeEventSource();
     // Mirror the real client: parse the SSE payload before invoking the handler.
     es.addEventListener("message", (e: { data: string }) => handlers.onMessage(JSON.parse(e.data)));
@@ -310,8 +311,10 @@ beforeEach(() => {
     const initial = initialTaskSnapshot;
     if (initial !== null)
       queueMicrotask(() => handlers.onMessage({ kind: "snapshot", snapshot: initial, complete: true }));
-    return es;
-  }) as unknown as typeof api.globalTaskEvents);
+    return es as unknown as EventSource;
+  };
+  vi.mocked(api.globalTaskEvents).mockImplementation(taskEvents);
+  vi.mocked(api.conversationTaskEvents).mockImplementation((_conversationID, handlers) => taskEvents(handlers));
   vi.mocked(api.globalUsageEvents).mockImplementation(((handlers: { onMessage: (event: unknown) => void }) => {
     const es = new FakeEventSource("", fakeUsageESListeners);
     es.addEventListener("message", (e: { data: string }) => handlers.onMessage(JSON.parse(e.data)));
@@ -393,9 +396,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function preparationBridge() {
+function preparationBridge(voiceSessionCapable?: true) {
   const auth: Record<string, unknown>[] = [];
-  const readiness: Array<{ ready: boolean; token: string; tools: Array<{ name: string }> }> = [];
+  const readiness: Array<{ ready: boolean; token: string; scope: string; tools: Array<{ name: string }> }> = [];
   window.goModeHost = { isVoiceConnected: () => false };
   window.goModeFrontendDocument = Promise.resolve("app-document");
   const bridge: NonNullable<Window["gomodeAuth"]> = {
@@ -404,13 +407,30 @@ function preparationBridge() {
       auth.push(request);
       if (request.authChanged === true && request.nativeAccess === true) {
         // Synchronous acknowledgement deliberately stresses subtree replacement.
-        bridge.onmessage?.({ data: JSON.stringify({ ...request, frontendToken: `identity-${auth.length}` }) });
+        bridge.onmessage?.({
+          data: JSON.stringify({
+            ...request,
+            frontendToken: `identity-${auth.length}`,
+            ...(voiceSessionCapable && { voiceSessionVersion: 1 }),
+          }),
+        });
       }
     },
   };
   window.gomodeAuth = bridge;
   window.gomodeFrontendReadiness = { postMessage: (message) => readiness.push(JSON.parse(message)) };
-  return { auth, readiness };
+  return {
+    auth,
+    readiness,
+    selectConversation(sessionID: string | null) {
+      const binding = readiness.at(-1);
+      if (!binding?.ready) throw new Error("Frontend preparation is not ready");
+      const { scope, token } = binding;
+      window.gomodeFrontendReadiness?.onmessage?.({
+        data: JSON.stringify({ document: "app-document", scope, token, voiceSessionVersion: 1, sessionID }),
+      });
+    },
+  };
 }
 
 it("waits after tool registration for an authoritative initial snapshot, including an empty one", async () => {
@@ -2256,20 +2276,50 @@ describe("App repo chips: No repository", () => {
     expect(screen.getByTestId("detail-pane")).toBeInTheDocument();
   });
 
-  it("selects a task requested by a service tool", async () => {
+  it("applies the current conversation's focus across its first connection, reconnect, and retirement", async () => {
+    const { readiness, selectConversation } = preparationBridge(true);
+    const tasks = [makeTask({ id: "task1", title: "Review output" }), makeTask({ id: "task2", title: "Other task" })];
+    initialTaskSnapshot = tasks;
     const { history } = renderApp("/task/@task1");
-    await waitForTaskEventsSubscription();
-    dispatchSSE({
-      kind: "snapshot",
-      snapshot: [makeTask({ id: "task1", title: "Review output" }), makeTask({ id: "task2", title: "Other task" })],
-    });
-    await waitFor(() => expect(screen.getByTestId("detail-pane")).toBeInTheDocument());
+    await waitFor(() => expect(readiness.at(-1)?.ready).toBe(true));
+
+    selectConversation("native-a");
+    expect(vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[0]).toBe("native-a");
+    dispatchSSE({ kind: "snapshot", snapshot: tasks, focus: "task2" });
+    await waitFor(() => expect(history.get()).toContain("@task2"));
+    const firstTask = screen.getByRole("button", { name: /Review output/ });
+    fireEvent.click(firstTask);
+    await waitFor(() => expect(history.get()).toContain("@task1"));
+    const manualPath = history.get();
+
+    networkOnline(false);
+    networkOnline(true);
+    expect(vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[0]).toBe("native-a");
+    dispatchSSE({ kind: "snapshot", snapshot: tasks, focus: "task2" });
+    expect(history.get()).toBe(manualPath);
+    const previous = vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[1];
+    if (!previous) throw new Error("Missing conversation task stream");
+
+    selectConversation("native-b");
+    expect(vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[0]).toBe("native-b");
+    expect(fakeESListeners).toHaveLength(1);
+    previous.onMessage({ kind: "focus", focus: "task2" });
+    expect(history.get()).toBe(manualPath);
     dispatchSSE({ kind: "focus", focus: "task2" });
     await waitFor(() => expect(history.get()).toContain("@task2"));
-    expect(screen.getByTestId("detail-pane")).toBeInTheDocument();
+    const focusedPath = history.get();
+    const current = vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[1];
+    if (!current) throw new Error("Missing replacement conversation task stream");
+
+    selectConversation(null);
+    expect(api.globalTaskEvents).toHaveBeenCalledTimes(2);
+    expect(fakeESListeners).toHaveLength(1);
+    current.onMessage({ kind: "focus", focus: "task1" });
+    expect(history.get()).toBe(focusedPath);
   });
 
   it("retains mobile tool focus until its upsert and clears authoritative removals", async () => {
+    const { readiness, selectConversation } = preparationBridge(true);
     window.goModeHost = { isVoiceConnected: () => true };
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
       matches: query === "(max-width: 768px)",
@@ -2286,6 +2336,8 @@ describe("App repo chips: No repository", () => {
     const first = makeTask({ id: "task1", title: "First task", state: "waiting" });
     dispatchSSE({ kind: "snapshot", snapshot: [first], complete: true });
     const voiceView = await screen.findByTestId("mobile-voice-tasks");
+    await waitFor(() => expect(readiness.at(-1)?.ready).toBe(true));
+    selectConversation("native-mobile");
     dispatchSSE({ kind: "focus", focus: "task2" });
     expect(focusedVoiceTask()).toBe("task2");
     dispatchSSE({ kind: "upsert", upsert: makeTask({ id: "task2", title: "Second task", state: "waiting" }) });

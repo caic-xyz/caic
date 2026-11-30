@@ -1,4 +1,4 @@
-// Registers account-scoped task focus and mirrors native voice task navigation.
+// Registers voice task focus and navigates to the active conversation's selected task.
 
 import { createEffect, on, onCleanup, type Accessor } from "solid-js";
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";

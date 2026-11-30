@@ -7,7 +7,7 @@ import type { ServiceAuthorization } from "@gomodedev/gomode/sdk/voicegateway/v2
 import type { voiceSession } from "@gomodedev/gomode/web/VoiceSession";
 import { useAppState } from "./AppState";
 import { TaskNumberMap } from "./TaskNumberMap";
-import { setVoiceConnected, setVoiceTaskNumberMap } from "./voiceTaskState";
+import { setBrowserVoiceConversationID, setVoiceConnected, setVoiceTaskNumberMap } from "./voiceTaskState";
 
 export default function BrowserVoiceShell() {
   const s = useAppState();
@@ -35,6 +35,9 @@ export function VoiceTaskUpdates(props: { tasks: Accessor<Task[]>; session: type
   // The MCP server owns model context. This adapter only maintains screen-facing numbers.
   const numberMap = new TaskNumberMap();
   createEffect(() => {
+    setBrowserVoiceConversationID(props.session.state.conversationActive ? props.session.conversationID : null);
+  });
+  createEffect(() => {
     const connected = props.session.state.connected;
     numberMap.update(props.tasks());
     setVoiceConnected(connected);
@@ -42,6 +45,7 @@ export function VoiceTaskUpdates(props: { tasks: Accessor<Task[]>; session: type
   });
 
   onCleanup(() => {
+    setBrowserVoiceConversationID(null);
     setVoiceConnected(false);
     setVoiceTaskNumberMap(null);
   });

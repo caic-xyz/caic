@@ -1357,7 +1357,89 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Streams task list updates for all tasks via SSE.",
+        "description": "Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream.",
+        "responses": {
+          "200": {
+            "description": "Server-sent event stream.",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/TaskListEvent"
+                          }
+                        },
+                        "event": {
+                          "const": "message"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
+    "/api/caic/v1/tasks/events/voice": {
+      "get": {
+        "operationId": "conversationTaskEvents",
+        "tags": [
+          "Tasks"
+        ],
+        "description": "Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.",
+        "parameters": [
+          {
+            "name": "conversationID",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Server-sent event stream.",
@@ -9005,7 +9087,7 @@
       },
       "TaskListEvent": {
         "type": "object",
-        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nkind==\"snapshot\": Snapshot carries task data on connect and when restoration becomes complete.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.\nkind==\"upsert\":   Upsert holds a newly created task.\nkind==\"patch\":    Patch holds only the changed fields (always includes \"id\") for an existing task.\nkind==\"focus\":    Focus holds the stable task ID selected by a user-directed tool call.\nkind==\"delete\":   Delete holds the string ID of the removed task.\nkind==\"repos\":    Repos holds the updated repo list (emitted when default-branch CI status changes).\nkind==\"warning\": Warning holds a categorized alert with identity and diagnostic details.\nkind==\"health\": Health holds last-observed machine CPU/memory health for server administrators.\nkind==\"heartbeat\": Keeps the stream observable every 15 seconds even if sampling stalls.\nkind==\"status\":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).",
+        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nkind==\"snapshot\": Snapshot carries task data on connect and when restoration becomes complete.\nFocus on a snapshot holds the current task for a conversation-scoped stream.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.\nkind==\"upsert\":   Upsert holds a newly created task.\nkind==\"patch\":    Patch holds only the changed fields (always includes \"id\") for an existing task.\nkind==\"focus\":    Focus holds the stable task ID selected in the stream's conversation.\nkind==\"delete\":   Delete holds the string ID of the removed task.\nkind==\"repos\":    Repos holds the updated repo list (emitted when default-branch CI status changes).\nkind==\"warning\": Warning holds a categorized alert with identity and diagnostic details.\nkind==\"health\": Health holds last-observed machine CPU/memory health for server administrators.\nkind==\"heartbeat\": Keeps the stream observable every 15 seconds even if sampling stalls.\nkind==\"status\":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).",
         "properties": {
           "complete": {
             "type": "boolean"

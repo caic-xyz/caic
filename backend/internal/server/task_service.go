@@ -93,8 +93,10 @@ type taskService struct {
 	contextVersion   int64
 }
 
-// subscribeTaskFocus delivers live user-directed tool focus changes. Only the
-// latest pending selection matters; focus is never replayed on reconnect.
+// subscribeTaskFocus delivers live user-directed tool focus changes for the
+// caller's account and conversation. Sessionless MCP subscriptions use these
+// events to refresh account-level focus. Only the latest pending selection
+// matters; a reconnect reads current focus separately.
 func (s *taskService) subscribeTaskFocus(ctx context.Context) (events <-chan string, unsubscribe func()) {
 	ch := make(chan string, 1)
 	key := focusKey{owner: taskAccessFromContext(ctx).userID, session: mcpClientSessionFromContext(ctx)}
@@ -141,17 +143,13 @@ func (s *taskService) focusTask(ctx context.Context, id ksid.ID) {
 }
 
 func (s *taskService) publishTaskFocusLocked(changed focusKey, id ksid.ID) {
+	value := ""
+	if id != 0 {
+		value = id.String()
+	}
 	for ch, key := range s.focusSubscribers {
 		if key.owner != changed.owner || (key.session != "" && key.session != changed.session) {
 			continue
-		}
-		focus := id
-		if focus == 0 && key.session == "" {
-			focus, _ = s.ownerFocusedTaskIDLocked(key.owner)
-		}
-		value := ""
-		if focus != 0 {
-			value = focus.String()
 		}
 		select {
 		case <-ch:

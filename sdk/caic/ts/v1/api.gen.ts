@@ -8,6 +8,12 @@ export interface GlobalTaskEventsHandlers {
   onError: (err: unknown) => void;
 }
 
+export interface ConversationTaskEventsHandlers {
+  onMessage: (event: TaskListEvent) => void;
+  // Decode and callback failures are reported here; the EventSource stays open.
+  onError: (err: unknown) => void;
+}
+
 export interface GlobalUsageEventsHandlers {
   onMessage: (event: UsageResp) => void;
   // Decode and callback failures are reported here; the EventSource stays open.
@@ -187,9 +193,21 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     signalProcess: (id: string, pid: string, req: SignalProcessReq, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v1/processes/${encodeURIComponent(id)}/${encodeURIComponent(pid)}/signal`, req, undefined, signal),
     /** Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. */
     getTaskToolInput: (id: string, toolUseID: string, agentID: string, delegationToolUseID: string, threadID: string, turnID: string, signal?: AbortSignal): Promise<TaskToolInputResp> => request<TaskToolInputResp>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/tool/${encodeURIComponent(toolUseID)}?agentID=${encodeURIComponent(agentID)}&delegationToolUseID=${encodeURIComponent(delegationToolUseID)}&threadID=${encodeURIComponent(threadID)}&turnID=${encodeURIComponent(turnID)}`, undefined, undefined, signal),
-    /** Streams task list updates for all tasks via SSE. */
+    /** Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. */
     globalTaskEvents: (handlers: GlobalTaskEventsHandlers): EventSource => {
       const es = new EventSource("/api/caic/v1/tasks/events");
+      es.addEventListener("message", (e) => {
+        try {
+          handlers.onMessage(validateTaskListEvent(JSON.parse(e.data)));
+        } catch (err) {
+          handlers.onError(err);
+        }
+      });
+      return es;
+    },
+    /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
+    conversationTaskEvents: (conversationID: string, handlers: ConversationTaskEventsHandlers): EventSource => {
+      const es = new EventSource(`/api/caic/v1/tasks/events/voice?conversationID=${encodeURIComponent(conversationID)}`);
       es.addEventListener("message", (e) => {
         try {
           handlers.onMessage(validateTaskListEvent(JSON.parse(e.data)));

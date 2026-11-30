@@ -50,7 +50,7 @@ import type { FrontendPreparationScope } from "@gomodedev/gomode/web/FrontendVoi
 
 import type { RepoEntry } from "./components/RepoChipStrip";
 import { useAuth } from "./AuthContext";
-import { focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
+import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker, quotaDismissalKey } from "./quota";
 import { quotaRecoveryTargets } from "./quotaTargets";
@@ -142,6 +142,9 @@ function createAppStore() {
   );
   onCleanup(() => untrack(frontendPreparation).dispose());
   const hostMode = useHostMode();
+  const voiceConversationID = createMemo(() =>
+    hostMode.isGoModeHost() ? frontendPreparation().nativeVoiceSessionID() : browserVoiceConversationID(),
+  );
   const initialTaskId = taskIdFromPath(location.pathname);
   let initialTaskFocusClaimed = false;
 
@@ -986,8 +989,10 @@ function createAppStore() {
       };
     }
     const initialScriptSrc = document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.src ?? "";
+    let latestFocus: string | undefined;
 
     const taskConnection = createConnection((attempt) => {
+      const conversationID = untrack(voiceConversationID);
       taskAttempt = attempt;
       setTaskStreamReady(false);
       setTaskSnapshotComplete(false);
@@ -1019,7 +1024,7 @@ function createAppStore() {
         };
         watchdog = pending;
       };
-      const source = api.globalTaskEvents({
+      const handlers: Parameters<typeof api.globalTaskEvents>[0] = {
         onMessage: (event) => {
           if (!currentStream()) return;
           armWatchdog();
@@ -1067,9 +1072,14 @@ function createAppStore() {
               if (complete) setInitialTasksReady(true);
               setTaskStreamReady(true);
               notifyQuotaRecoveries(reconciled);
+              if (event.focus && event.focus !== latestFocus) {
+                latestFocus = event.focus;
+                setTaskFocusRequest(event.focus);
+              }
             });
-          } else if (event.kind === "focus" && event.focus) {
-            setTaskFocusRequest(event.focus);
+          } else if (event.kind === "focus") {
+            latestFocus = event.focus;
+            if (event.focus) setTaskFocusRequest(event.focus);
           } else if (event.kind === "upsert" && event.upsert) {
             const task = event.upsert;
             taskMembership.add(task.id);
@@ -1126,7 +1136,9 @@ function createAppStore() {
           const msg = err instanceof Error ? err.message : String(err);
           showWarning(`Task list event error: ${msg}`);
         },
-      });
+      };
+      const source =
+        conversationID === null ? api.globalTaskEvents(handlers) : api.conversationTaskEvents(conversationID, handlers);
       source.addEventListener("open", () => {
         if (!currentStream()) return;
         armWatchdog();
@@ -1205,6 +1217,17 @@ function createAppStore() {
     }
 
     connectAll();
+    createEffect(
+      on(
+        voiceConversationID,
+        () => {
+          latestFocus = undefined;
+          setFocusedVoiceTask(null);
+          taskConnection.start();
+        },
+        { defer: true },
+      ),
+    );
     document.addEventListener("visibilitychange", connectAll);
     const stopObserving = observeNetworkChanges(connectAll);
     onCleanup(() => {

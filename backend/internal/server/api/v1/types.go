@@ -662,11 +662,12 @@ type ServiceActiveTask struct {
 
 // TaskListEvent is a discriminated-union event for the task list SSE stream.
 // kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+// Focus on a snapshot holds the current task for a conversation-scoped stream.
 // Complete is present on snapshots only: false preserves prior membership and drafts;
 // true certifies omissions after successful runtime/history restoration and DTO conversion.
 // kind=="upsert":   Upsert holds a newly created task.
 // kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-// kind=="focus":    Focus holds the stable task ID selected by a user-directed tool call.
+// kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
 // kind=="delete":   Delete holds the string ID of the removed task.
 // kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 // kind=="warning": Warning holds a categorized alert with identity and diagnostic details.

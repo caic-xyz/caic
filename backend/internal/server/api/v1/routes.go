@@ -433,12 +433,22 @@ var Routes = []apispec.Route{
 	},
 	{
 		Name:     "globalTaskEvents",
-		Doc:      "Streams task list updates for all tasks via SSE.",
+		Doc:      "Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream.",
 		Method:   "GET",
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/events",
 		Resp:     reflect.TypeFor[TaskListEvent](),
 		IsSSE:    true,
+	},
+	{
+		Name:        "conversationTaskEvents",
+		Doc:         "Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.",
+		Method:      "GET",
+		Category:    "Tasks",
+		Path:        "/api/caic/v1/tasks/events/voice",
+		QueryParams: []string{"conversationID"},
+		Resp:        reflect.TypeFor[TaskListEvent](),
+		IsSSE:       true,
 	},
 	{
 		Name:      "globalUsageEvents",

@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -65,7 +66,7 @@ func readTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
 
 // connectTaskListStream opens a raw TCP SSE connection to the task-list
 // endpoint and returns a reader positioned after the HTTP response head.
-func connectTaskListStream(t *testing.T, s *testRouter) *bufio.Reader {
+func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *bufio.Reader {
 	h, err := s.buildHandler()
 	if err != nil {
 		t.Fatalf("buildHandler: %v", err)
@@ -83,7 +84,11 @@ func connectTaskListStream(t *testing.T, s *testRouter) *bufio.Reader {
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/tasks/events", http.NoBody)
+	path := "/api/caic/v1/tasks/events"
+	if conversationID != "" {
+		path += "/voice?" + url.Values{"conversationID": {conversationID}}.Encode()
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 	if err != nil {
 		t.Fatalf("new task-list request: %v", err)
 	}
@@ -121,7 +126,7 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 	t.Parallel()
 	check := func(t *testing.T, finish error, wantErr string) {
 		s := newTestRouter(t, nil)
-		r := connectTaskListStream(t, s)
+		r := connectTaskListStream(t, s, "")
 
 		// The pass state is emitted as a status event before the snapshot so the
 		// client's indicator and empty-list handling are correct on first paint.
@@ -163,7 +168,7 @@ func TestTaskListEventsRestorationStatus(t *testing.T) {
 func TestTaskListCompleteSnapshotAfterRestoration(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	r := connectTaskListStream(t, s)
+	r := connectTaskListStream(t, s, "")
 	readNextTaskListEvent(t, r) // restoration status
 	initial := readNextTaskListEvent(t, r)
 	if initial.Kind != "snapshot" || initial.Complete == nil || *initial.Complete {
@@ -187,7 +192,7 @@ func TestTaskListDTOFailurePreservesMembership(t *testing.T) {
 	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "private prompt"}, harness.Claude)
 	insertTestTask(s, tk.ID, tk)
 	s.taskMgr.CompleteRestoration(nil)
-	r := connectTaskListStream(t, s)
+	r := connectTaskListStream(t, s, "")
 	readNextTaskListEvent(t, r)
 	initial := readNextTaskListEvent(t, r)
 	if initial.Kind != "snapshot" || len(initial.Snapshot) != 1 || initial.Complete == nil || !*initial.Complete {
@@ -261,46 +266,96 @@ func TestTaskListIncompleteDTOOnConnect(t *testing.T) {
 func TestTaskListToolFocus(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	id := ksid.NewID()
-	target := mustNewTask(t, id, agent.Prompt{Text: "focus target"}, harness.Claude)
-	insertTestTask(s, id, target)
-	r := connectTaskListStream(t, s)
-	for readNextTaskListEvent(t, r).Kind != "snapshot" {
-	}
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, id.String()))))
-	req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
-	req.Header.Set("Mcp-Method", "tools/call")
-	req.Header.Set("Mcp-Name", "task_get_detail")
-	w := httptest.NewRecorder()
-	s.mcpHandlers.protocol.HandleMCP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("tool call status = %d: %s", w.Code, w.Body.String())
-	}
-	for {
-		ev := readNextTaskListEvent(t, r)
-		if ev.Kind == "focus" {
-			if ev.Focus != id.String() {
-				t.Fatalf("focus = %q, want %q", ev.Focus, id)
+	first, second := ksid.NewID(), ksid.NewID()
+	insertTestTask(s, first, mustNewTask(t, first, agent.Prompt{Text: "first tab's task"}, harness.Claude))
+	insertTestTask(s, second, mustNewTask(t, second, agent.Prompt{Text: "second tab's task"}, harness.Claude))
+	taskSvc := testTaskHandlers(s).taskSvc
+	// One tool call completes before its tab opens a scoped stream.
+	taskSvc.focusTask(withMCPClientSession(t.Context(), "tab-a"), first)
+	a := connectTaskListStream(t, s, "tab-a")
+	b := connectTaskListStream(t, s, "tab-b")
+	inactive := connectTaskListStream(t, s, "")
+	for _, tab := range []struct {
+		stream *bufio.Reader
+		want   string
+	}{{a, first.String()}, {b, ""}, {inactive, ""}} {
+		for {
+			if e := readNextTaskListEvent(t, tab.stream); e.Kind == "snapshot" {
+				if e.Focus != tab.want || len(e.Snapshot) != 2 {
+					t.Fatalf("initial snapshot = %+v, want focus %q and both tasks", e, tab.want)
+				}
+				break
 			}
+		}
+	}
+	for _, tab := range []struct {
+		stream       *bufio.Reader
+		conversation string
+		id           ksid.ID
+	}{{a, "tab-a", second}, {b, "tab-b", first}, {a, "tab-a", first}} {
+		body := mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, tab.id))
+		body = strings.Replace(body, `"_meta":{`, fmt.Sprintf(`"_meta":{"openai/session":%q,`, tab.conversation), 1)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
+		req.Header.Set("Mcp-Method", "tools/call")
+		req.Header.Set("Mcp-Name", "task_get_detail")
+		w := httptest.NewRecorder()
+		s.mcpHandlers.protocol.HandleMCP(w, req)
+		var res mcp.JSONRPCResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &res); w.Code != http.StatusOK || err != nil || res.Error != nil {
+			t.Fatalf("tool call for %s = %d: %s", tab.conversation, w.Code, w.Body.String())
+		}
+		for {
+			if e := readNextTaskListEvent(t, tab.stream); e.Kind == "focus" {
+				if e.Focus != tab.id.String() {
+					t.Fatalf("focus for %s = %q, want %q", tab.conversation, e.Focus, tab.id)
+				}
+				break
+			}
+		}
+	}
+	marker := ksid.NewID()
+	insertTestTask(s, marker, mustNewTask(t, marker, agent.Prompt{Text: "task visible without voice"}, harness.Claude))
+	for {
+		e := readNextTaskListEvent(t, inactive)
+		if e.Kind == "focus" {
+			t.Fatalf("inactive task stream received focus %q", e.Focus)
+		}
+		if e.Kind == "upsert" && e.Upsert != nil && e.Upsert.ID == marker {
 			break
 		}
 	}
 }
 
-func TestTaskListSnapshotFocus(t *testing.T) {
+func TestConversationTaskEventsRequiresID(t *testing.T) {
 	t.Parallel()
 	s := newTestRouter(t, nil)
-	id := ksid.NewID()
-	insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: "snapshot focus target"}, harness.Claude))
-	testTaskHandlers(s).taskSvc.focusTask(t.Context(), id)
-	r := connectTaskListStream(t, s)
-	for {
-		ev := readNextTaskListEvent(t, r)
-		if ev.Kind == "snapshot" {
-			if ev.Focus != id.String() {
-				t.Fatalf("snapshot focus = %q, want %q", ev.Focus, id)
+	h, err := s.buildHandler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		query string
+		want  string
+	}{
+		{"missing", "", "conversationID is required"},
+		{"oversized", "?conversationID=" + strings.Repeat("x", 257), "conversationID exceeds the 256-byte limit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			t.Cleanup(cancel)
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/caic/v1/tasks/events/voice"+tc.query, http.NoBody)
+			req.RemoteAddr = "127.0.0.1:12345"
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusBadRequest, w.Body.String())
 			}
-			return
-		}
+			if got := decodeError(t, w).Message; got != tc.want {
+				t.Fatalf("error = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

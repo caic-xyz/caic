@@ -7,6 +7,8 @@ import type { TaskNumberMap } from "./TaskNumberMap";
 /** Whether a voice gateway session is currently connected. */
 export const [voiceConnected, setVoiceConnected] = createSignal(false);
 
+export const [browserVoiceConversationID, setBrowserVoiceConversationID] = createSignal<string | null>(null);
+
 export const [focusedVoiceTask, setFocusedVoiceTask] = createSignal<string | null>(null);
 
 const [taskNumberMap, setTaskNumberMap] = createSignal<TaskNumberMap | null>(null, {

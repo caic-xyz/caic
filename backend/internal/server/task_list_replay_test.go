@@ -31,7 +31,7 @@ func TestTaskListEventsReplayTransitions(t *testing.T) {
 	taskruntest.SetState(tk, task.StateWaiting)
 	insertTestTask(s, tk.ID, tk)
 
-	r := connectTaskListStream(t, s)
+	r := connectTaskListStream(t, s, "")
 	for range 3 {
 		// Initial connect emits status, snapshot, then repos.
 		readNextTaskListEvent(t, r)
@@ -74,7 +74,7 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 	insertTestTask(s, tk.ID, tk)
 	recordRouterTaskLog(t, s, tk)
 
-	r := connectTaskListStream(t, s)
+	r := connectTaskListStream(t, s, "")
 	for range 3 {
 		readNextTaskListEvent(t, r)
 	}

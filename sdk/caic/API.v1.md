@@ -82,7 +82,8 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/tasks/{id}/diff/file` | Returns one committed or uncommitted file patch. |  | `FileDiffResp` |
 | GET | `/api/caic/v1/tasks/{id}/repo-status` | Returns compact Git state for every repository mapped to a task. |  | `TaskRepoStatusResp` |
 | GET | `/api/caic/v1/tasks/{id}/tool/{toolUseID}` | Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. |  | `TaskToolInputResp` |
-| GET | `/api/caic/v1/tasks/events` | Streams task list updates for all tasks via SSE. |  | `TaskListEvent` SSE |
+| GET | `/api/caic/v1/tasks/events` | Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. |  | `TaskListEvent` SSE |
+| GET | `/api/caic/v1/tasks/events/voice` | Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v1/tasks/{id}/history/manifest` | Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. |  | `HistoryManifest` |
 | GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}` | Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. |  | `HistoryEvent[] \| null` |
 | GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. |  | `HistoryEvent[] \| null` |
@@ -1863,11 +1864,12 @@ separately; Time identifies the last successful measurement.
 
 TaskListEvent is a discriminated-union event for the task list SSE stream.
 kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+Focus on a snapshot holds the current task for a conversation-scoped stream.
 Complete is present on snapshots only: false preserves prior membership and drafts;
 true certifies omissions after successful runtime/history restoration and DTO conversion.
 kind=="upsert":   Upsert holds a newly created task.
 kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-kind=="focus":    Focus holds the stable task ID selected by a user-directed tool call.
+kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
 kind=="delete":   Delete holds the string ID of the removed task.
 kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 kind=="warning": Warning holds a categorized alert with identity and diagnostic details.

@@ -16,10 +16,12 @@
 
 ## Fixes
 
+- Voice task selection moves only the tab for that voice conversation, so another tab on the same account stays on its current task.
 - Purging a task as soon as its session is ready after revival or server restart now completes reliably.
 
 ## Documentation updates
 
+- In `docs.caic.xyz/caic/voice.md`, explain that task navigation follows the browser tab or hosted Go Mode page for the active voice conversation.
 - In `docs.caic.xyz/caic/tasks.md`, explain the submodule count and the parent commit used for the diff. In the performance section, explain that memory pressure on the host can temporarily lower a task's CPU quota and where to see it.
 - In the “Stop or purge” section of `docs.caic.xyz/caic/recovery.md`, explain the host branch cleanup conditions and why a branch with a changed tip or an active worktree is retained. Clarify that revival cancels the previous scheduled purge and a new purge can be requested once the session is ready.
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
