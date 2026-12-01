@@ -39,6 +39,7 @@
 - Voice task selection moves only the tab for that voice conversation, so another tab on the same account stays on its current task.
 - Purging a task as soon as its session is ready after revival or server restart now completes reliably.
 - If a runtime stop fails, use Purge on the stopping task to retry. The action is available in the task list and the task detail header.
+- In a browser that allows caic notifications, "is ready" and "quota is available" notifications now appear while the caic tab is hidden, including for a task that became ready while the connection was down. The web UI keeps its task list connected while hidden only in that case.
 - Revived sessions that confirm startup skip the fixed ten-second verification wait, so Stop and Purge can proceed sooner.
 - Stopped tasks retain their last measured writable-layer disk usage after a server restart. The final measurement has a 10-second limit, and caic keeps any size returned with a runtime warning.
 - The Disk panel in Task Performance shows when the first measurement is pending and when disk usage is unavailable.

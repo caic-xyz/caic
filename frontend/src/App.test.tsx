@@ -285,6 +285,27 @@ function networkOnline(online: boolean) {
   fireEvent(window, new Event(online ? "online" : "offline"));
 }
 
+/**
+ * Hide the page and grant browser notifications through a window.Notification
+ * double, so the real notify path runs. Returns the notifications shown.
+ */
+function hideWithBrowserAlerts(): Array<{ title: string; tag: string | undefined }> {
+  const shown: Array<{ title: string; tag: string | undefined }> = [];
+  class FakeNotification {
+    static permission: NotificationPermission = "granted";
+    onclick: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor(title: string, options?: NotificationOptions) {
+      shown.push({ title, tag: options?.tag });
+    }
+    close(): void {}
+  }
+  Object.defineProperty(window, "Notification", { configurable: true, value: FakeNotification });
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  return shown;
+}
+
 beforeEach(() => {
   spySeams();
   vi.clearAllMocks();
@@ -392,6 +413,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  Reflect.deleteProperty(window, "Notification");
   delete window.__CAIC_BOOTSTRAP__;
   delete window.goModeFrontendDocument;
   delete window.gomodeAuth;
@@ -883,6 +905,40 @@ describe("App task-list SSE recovery", () => {
     expect(notifications.notify).toHaveBeenCalledWith("other", "do something is ready", "caic-waiting-other", {
       enabled: true,
     });
+  });
+
+  it("shows no browser notification for a task already waiting in the page's first snapshot", async () => {
+    const shown = hideWithBrowserAlerts();
+    renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ id: "ready", state: "waiting" })], complete: true });
+    await waitFor(() => expect(document.querySelector("[data-task-id='ready']")).toHaveTextContent("waiting"));
+    expect(shown).toEqual([]);
+  });
+
+  it("shows browser notifications while hidden for a live patch and for a reconnect snapshot", async () => {
+    const shown = hideWithBrowserAlerts();
+    renderApp();
+    // The hidden page keeps the task stream for alerts and pauses usage.
+    await waitForTaskEventsSubscription();
+    expect(api.globalUsageEvents).not.toHaveBeenCalled();
+    const running = [makeTask({ id: "live", state: "running" }), makeTask({ id: "gap", state: "running" })];
+    dispatchSSE({ kind: "snapshot", snapshot: running, complete: true });
+
+    dispatchSSE({ kind: "patch", patch: { id: "live", state: "waiting" } });
+    expect(shown).toEqual([{ title: "do something is ready", tag: "caic-waiting-live" }]);
+
+    networkOnline(false);
+    networkOnline(true);
+    expect(api.globalTaskEvents).toHaveBeenCalledTimes(2);
+    const ready = [makeTask({ id: "live", state: "waiting" }), makeTask({ id: "gap", state: "waiting" })];
+    dispatchSSE({ kind: "snapshot", snapshot: ready, complete: true });
+    // A later snapshot of the same state is not a new transition.
+    dispatchSSE({ kind: "snapshot", snapshot: ready, complete: true });
+    expect(shown).toEqual([
+      { title: "do something is ready", tag: "caic-waiting-live" },
+      { title: "do something is ready", tag: "caic-waiting-gap" },
+    ]);
   });
 
   it("uses fetched tasks for derived notification and quota recovery bookkeeping", async () => {

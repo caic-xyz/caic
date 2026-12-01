@@ -154,7 +154,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 	if err := response.Body.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if frame.name != "reset" {
-		t.Fatalf("stale process cursor returned %q", frame.name)
+	if frame.event != "reset" {
+		t.Fatalf("stale process cursor returned %q", frame.event)
 	}
 }

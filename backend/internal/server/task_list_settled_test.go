@@ -1,4 +1,4 @@
-// Tests task-list restoration, complete snapshots, tool focus, and registered membership during DTO failures.
+// Tests task-list restoration, complete snapshots on connect and reconnect, tool focus, and registered membership during DTO failures.
 
 package server
 
@@ -39,27 +39,16 @@ func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
 	}
 }
 
-// readTaskListEvent reads one SSE data event.
+// readTaskListEvent reads one task-list event. The stream sends no SSE id, so
+// a native EventSource reconnect carries no Last-Event-ID and a new connection
+// must rebuild the client's state.
 func readTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
-	var data []string
-	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read task-list SSE: %v", err)
-		}
-		line = strings.TrimSuffix(line, "\r\n")
-		if line == "" {
-			break // end of one event frame
-		}
-		if v, ok := strings.CutPrefix(line, "data:"); ok {
-			data = append(data, strings.TrimPrefix(v, " "))
-		}
-	}
-	if len(data) == 0 {
-		t.Fatal("task-list SSE event had no data payload")
+	f := readSSEFrame(t, r)
+	if f.id != "" {
+		t.Fatalf("task-list frame carries id %q", f.id)
 	}
 	var ev v1.TaskListEvent
-	if err := json.Unmarshal([]byte(strings.Join(data, "\n")), &ev); err != nil {
+	if err := json.Unmarshal([]byte(f.data), &ev); err != nil {
 		t.Fatalf("parse task-list SSE event: %v", err)
 	}
 	return ev
@@ -68,6 +57,17 @@ func readTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
 // connectTaskListStream opens a raw TCP SSE connection to the task-list
 // endpoint and returns a reader positioned after the HTTP response head.
 func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *bufio.Reader {
+	path := "/api/caic/v1/tasks/events"
+	if conversationID != "" {
+		path += "/voice?" + url.Values{"conversationID": {conversationID}}.Encode()
+	}
+	_, r := dialSSE(t, s, path)
+	return r
+}
+
+// dialSSE opens a raw TCP SSE connection to path and returns the connection,
+// so a test can drop it, and a reader positioned after the HTTP response head.
+func dialSSE(t *testing.T, s *testRouter, path string) (net.Conn, *bufio.Reader) {
 	h, err := s.buildHandler()
 	if err != nil {
 		t.Fatalf("buildHandler: %v", err)
@@ -81,20 +81,16 @@ func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *
 	}
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", net.JoinHostPort(host, port))
 	if err != nil {
-		t.Fatalf("dial task-list stream: %v", err)
+		t.Fatalf("dial %s: %v", path, err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 
-	path := "/api/caic/v1/tasks/events"
-	if conversationID != "" {
-		path += "/voice?" + url.Values{"conversationID": {conversationID}}.Encode()
-	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 	if err != nil {
-		t.Fatalf("new task-list request: %v", err)
+		t.Fatalf("new %s request: %v", path, err)
 	}
 	if err := req.Write(conn); err != nil {
-		t.Fatalf("write task-list request: %v", err)
+		t.Fatalf("write %s request: %v", path, err)
 	}
 
 	// Skip the response head (status line + headers up to the blank line) so
@@ -103,21 +99,21 @@ func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *
 	head := bufio.NewReader(conn)
 	statusLine, err := head.ReadString('\n')
 	if err != nil {
-		t.Fatalf("read task-list status line: %v", err)
+		t.Fatalf("read %s status line: %v", path, err)
 	}
 	if !strings.Contains(statusLine, " 200 ") {
-		t.Fatalf("task-list stream status line = %q, want 200", strings.TrimSpace(statusLine))
+		t.Fatalf("%s status line = %q, want 200", path, strings.TrimSpace(statusLine))
 	}
 	for {
 		line, err := head.ReadString('\n')
 		if err != nil {
-			t.Fatalf("read task-list response head: %v", err)
+			t.Fatalf("read %s response head: %v", path, err)
 		}
 		if strings.TrimRight(line, "\r\n") == "" {
 			break // end of headers
 		}
 	}
-	return head
+	return conn, head
 }
 
 // TestTaskListEventsRestorationStatus verifies that a connection opens with a
@@ -191,6 +187,67 @@ func TestTaskListCompleteSnapshotAfterRestoration(t *testing.T) {
 	complete := readNextTaskListEvent(t, r)
 	if complete.Kind != "snapshot" || complete.Complete == nil || !*complete.Complete || complete.Snapshot == nil {
 		t.Fatalf("completed snapshot = %+v", complete)
+	}
+}
+
+// TestTaskListEventsReconnect drops the connection between two changes. The
+// stream sends no event IDs, so a native EventSource reconnect carries no
+// Last-Event-ID; the new connection must carry the change made during the gap
+// in its heartbeat-first, complete snapshot.
+func TestTaskListEventsReconnect(t *testing.T) {
+	t.Parallel()
+	s := newTestRouter(t, nil)
+	kept := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "kept"}, harness.Claude)
+	taskruntest.SetState(kept, task.StateWaiting)
+	insertTestTask(s, kept.ID, kept)
+	s.taskMgr.CompleteRestoration(nil)
+
+	// connect checks the heartbeat-first contract and returns the
+	// connection's first snapshot.
+	connect := func() (net.Conn, *bufio.Reader, v1.TaskListEvent) {
+		conn, r := dialSSE(t, s, "/api/caic/v1/tasks/events")
+		if hb := readTaskListEvent(t, r); hb.Kind != "heartbeat" || hb.Heartbeat == nil {
+			t.Fatalf("first event = %+v, want heartbeat", hb)
+		}
+		if ev := readNextTaskListEvent(t, r); ev.Kind != "status" {
+			t.Fatalf("second event = %+v, want status", ev)
+		}
+		snap := readNextTaskListEvent(t, r)
+		if snap.Kind != "snapshot" || snap.Complete == nil || !*snap.Complete {
+			t.Fatalf("third event = %+v, want complete snapshot", snap)
+		}
+		return conn, r, snap
+	}
+
+	connA, a, _ := connect()
+	taskruntest.SetState(kept, task.StateRunning)
+	s.taskMgr.NotifyTaskChange()
+	for {
+		if ev := readNextTaskListEvent(t, a); ev.Kind == "patch" && string(ev.Patch["state"]) == `"running"` {
+			break
+		}
+	}
+	if err := connA.Close(); err != nil {
+		t.Fatal(err)
+	}
+	taskruntest.SetState(kept, task.StateWaiting)
+	added := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "added"}, harness.Claude)
+	insertTestTask(s, added.ID, added)
+	testTaskHandlers(s).warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("gap")})
+
+	_, b, snap := connect()
+	states := map[ksid.ID]v1.TaskState{}
+	for i := range snap.Snapshot {
+		states[snap.Snapshot[i].ID] = snap.Snapshot[i].State
+	}
+	if len(states) != 2 || states[kept.ID] != v1.TaskStateWaiting || states[added.ID] == "" {
+		t.Fatalf("reconnect snapshot states = %v, want kept waiting and added", states)
+	}
+	if ev := readNextTaskListEvent(t, b); ev.Kind != "repos" {
+		t.Fatalf("event after snapshot = %+v, want repos", ev)
+	}
+	if ev := readNextTaskListEvent(t, b); ev.Kind != "warning" || ev.Warning == nil || ev.Warning.Category != v1.WarningCategoryRuntimeRestoreFailed {
+		t.Fatalf("event after repos = %+v, want the warning raised during the gap", ev)
 	}
 }
 

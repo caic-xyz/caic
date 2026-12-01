@@ -1,8 +1,9 @@
-// Tests and benchmarks HTTP handler wrappers and bounded SSE response writes.
+// Tests and benchmarks HTTP handler wrappers and bounded SSE response writes, and owns the SSE frame reader stream tests share.
 
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -837,5 +838,39 @@ func TestTaskStatePatch(t *testing.T) {
 	}
 	if got := string(patch["stateUpdatedAt"]); got != "1767225600.123" {
 		t.Fatalf("stateUpdatedAt = %s, want Unix seconds", got)
+	}
+}
+
+// sseFrame is one raw SSE frame. event is empty when the frame names none.
+type sseFrame struct{ event, id, data string }
+
+// readSSEFrame reads the next SSE frame that carries data. Callers check id:
+// it is the cursor a native EventSource sends back as Last-Event-ID.
+func readSSEFrame(t testing.TB, r *bufio.Reader) sseFrame {
+	var f sseFrame
+	var lines []string
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			t.Fatalf("read SSE frame: %v", err)
+		}
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" {
+			if len(lines) == 0 {
+				continue
+			}
+			f.data = strings.Join(lines, "\n")
+			return f
+		}
+		field, value, _ := strings.Cut(line, ":")
+		value = strings.TrimPrefix(value, " ")
+		switch field {
+		case "event":
+			f.event = value
+		case "id":
+			f.id = value
+		case "data":
+			lines = append(lines, value)
+		}
 	}
 }

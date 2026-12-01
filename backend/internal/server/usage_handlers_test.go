@@ -1,11 +1,13 @@
-// Tests for immediate usage SSE updates from harness-reported quota changes.
+// Tests immediate usage SSE updates from harness-reported quota changes and the complete snapshot resent on reconnect.
 
 package server
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -312,6 +314,81 @@ func TestUsageHandlersHandleEvents(t *testing.T) {
 			t.Fatalf("usage stream = %q, want rejected quota update", writer.Body.String())
 		}
 	})
+
+	// A change made while the client is disconnected reaches it on reconnect:
+	// the stream sends no event IDs, so a native EventSource reconnect carries
+	// no Last-Event-ID, and every connection resends the complete snapshot.
+	t.Run("reconnect after a drop resends the complete snapshot", func(t *testing.T) {
+		t.Parallel()
+		s := newTestRouter(t, nil)
+		s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
+			Provider:   agent.QuotaProviderClaudeCode,
+			Label:      "Claude Code",
+			AuthKind:   usage.AuthKindOAuth,
+			RateLimits: []usage.QuotaRateLimit{{Window: "5h", Utilization: 0.25}},
+		}}}
+		apply := func(window string, status agent.RateLimitStatus, utilization float64) {
+			s.taskMgr.QuotaTracker.Apply(&usage.TaskQuotaUpdate{
+				Provider: agent.QuotaProviderClaudeCode, ProviderLabel: "Claude Code", Window: window,
+				Status: status, Utilization: utilization, ObservedAt: time.Now(),
+			})
+			s.taskMgr.NotifyTaskChange()
+		}
+		// connect checks the heartbeat-first contract and returns the
+		// connection's first snapshot.
+		connect := func() (net.Conn, *bufio.Reader, map[string]float64) {
+			conn, r := dialSSE(t, s, "/api/caic/v1/usage/events")
+			if f := readSSEFrame(t, r); f.event != "heartbeat" || f.id != "" {
+				t.Fatalf("first frame = %+v, want heartbeat without id", f)
+			}
+			return conn, r, nextUsageWindows(t, r)
+		}
+
+		connA, a, initial := connect()
+		if initial["5h"] != 0.25 {
+			t.Fatalf("initial windows = %v", initial)
+		}
+		apply("5h", agent.RateLimitStatusRejected, 0)
+		if got := nextUsageWindows(t, a); got["5h"] != 1 {
+			t.Fatalf("live windows = %v, want 5h exhausted", got)
+		}
+		if err := connA.Close(); err != nil {
+			t.Fatal(err)
+		}
+		apply("7d", agent.RateLimitStatusAllowed, 0.5)
+
+		_, _, got := connect()
+		if want := map[string]float64{"5h": 1, "7d": 0.5}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("reconnect windows = %v, want %v", got, want)
+		}
+	})
+}
+
+// nextUsageWindows reads usage frames up to the next snapshot and returns its
+// Claude Code utilization by window.
+func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
+	for {
+		f := readSSEFrame(t, r)
+		if f.id != "" {
+			t.Fatalf("usage frame carries id %q", f.id)
+		}
+		if f.event != "message" {
+			continue
+		}
+		var resp v1.UsageResp
+		if err := json.Unmarshal([]byte(f.data), &resp); err != nil {
+			t.Fatal(err)
+		}
+		windows := map[string]float64{}
+		for i := range resp.Providers {
+			if p := &resp.Providers[i]; p.Provider == v1.QuotaProviderClaudeCode {
+				for _, l := range p.RateLimits {
+					windows[l.Window] = l.Utilization
+				}
+			}
+		}
+		return windows
+	}
 }
 
 func TestUsageHandlersBuildResp(t *testing.T) {

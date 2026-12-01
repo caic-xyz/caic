@@ -902,7 +902,7 @@ function createAppStore() {
   // Backoff: 500ms × 1.5 each failure, capped at 30s with ±25% jitter, reset on success.
   // On a confirmed missing session, stop retrying and clear account state.
   // On reconnect, check if the frontend was rebuilt and reload if so.
-  // Pauses reconnection when tab is hidden or browser goes offline.
+  // Pauses reconnection while offline, and while hidden unless browser alerts can show.
   const [connected, setConnected] = createSignal(true);
   // Resource warnings retain the last observation; connection liveness is separate.
   const [serverHealth, setServerHealth] = createSignal<ServerHealth | null>(null);
@@ -929,9 +929,21 @@ function createAppStore() {
       return false;
     }
 
+    // A hidden page learns of the task transitions it alerts on only from the
+    // task stream, and notify() shows a browser notification only while the page
+    // is hidden. Keep that stream connected while hidden when an alert can show.
+    // TODO: this copies gomode's canNotify (web/src/notifications.ts), which
+    // gomode does not export. Export it from gomode, roll gomode, and call it
+    // here so both agree on when an alert can show.
+    const alertsWhileHidden = () =>
+      hostMode.browserNotificationsEnabled() &&
+      "Notification" in window &&
+      window.Notification.permission === "granted";
+
     // Both streams own a transport followed by one cancellable probe/retry.
-    // Stream-specific snapshots and liveness stay with their callers.
-    function createConnection(open: (attempt: EventConnectionAttempt) => EventSource) {
+    // Stream-specific snapshots and liveness stay with their callers. A stream
+    // pauses while offline, and while hidden unless runsHidden holds.
+    function createConnection(runsHidden: () => boolean, open: (attempt: EventConnectionAttempt) => EventSource) {
       type State =
         | { kind: "stream"; controller: AbortController; source: EventSource | null }
         | { kind: "retry"; controller: AbortController; timer: ReturnType<typeof setTimeout> | null };
@@ -947,7 +959,7 @@ function createAppStore() {
       };
       const connect = () => {
         stop();
-        if (lifetime.signal.aborted || document.hidden || !navigator.onLine) return;
+        if (lifetime.signal.aborted || (document.hidden && !runsHidden()) || !navigator.onLine) return;
         const stream: Extract<State, { kind: "stream" }> = {
           kind: "stream",
           controller: new AbortController(),
@@ -993,7 +1005,7 @@ function createAppStore() {
     const initialScriptSrc = document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.src ?? "";
     let latestFocus: string | undefined;
 
-    const taskConnection = createConnection((attempt) => {
+    const taskConnection = createConnection(alertsWhileHidden, (attempt) => {
       const conversationID = untrack(voiceConversationID);
       taskAttempt = attempt;
       setTaskStreamReady(false);
@@ -1069,6 +1081,10 @@ function createAppStore() {
                 for (const id of snapshotByID.keys()) taskMembership.add(id);
               }
               const reconciled = [...snapshot, ...retained];
+              // A reconnect snapshot carries transitions made while the stream
+              // was down; alert on them as a live patch would have. The page's
+              // first snapshot has no previous state and so alerts on nothing.
+              for (const task of snapshot) checkAndNotify(task);
               prevStates = new Map(reconciled.map((task) => [task.id, task.state]));
               setTasks(reconciled);
               if (detailTask() && snapshotByID.has(detailTask()?.id ?? "")) setDetailTask(null);
@@ -1164,63 +1180,62 @@ function createAppStore() {
       return source;
     });
 
-    const usageConnection = createConnection((attempt) => {
-      const currentStream = attempt.current;
-      let watchdog: { timer: ReturnType<typeof setTimeout> } | null = null;
-      // The stream's first heartbeat announces it; until then, native
-      // EventSource errors own failure detection.
-      let silenceLimit: number | null = null;
-      attempt.signal.addEventListener(
-        "abort",
-        () => {
+    // Usage raises no alerts; quota recovery alerts come from task snapshots.
+    const usageConnection = createConnection(
+      () => false,
+      (attempt) => {
+        const currentStream = attempt.current;
+        let watchdog: { timer: ReturnType<typeof setTimeout> } | null = null;
+        // The stream's first heartbeat announces it; until then, native
+        // EventSource errors own failure detection.
+        let silenceLimit: number | null = null;
+        attempt.signal.addEventListener(
+          "abort",
+          () => {
+            if (watchdog !== null) clearTimeout(watchdog.timer);
+            watchdog = null;
+          },
+          { once: true },
+        );
+        const alive = () => {
+          if (!currentStream() || silenceLimit === null) return;
           if (watchdog !== null) clearTimeout(watchdog.timer);
-          watchdog = null;
-        },
-        { once: true },
-      );
-      const alive = () => {
-        if (!currentStream() || silenceLimit === null) return;
-        if (watchdog !== null) clearTimeout(watchdog.timer);
-        const pending = {
-          timer: setTimeout(() => {
-            if (watchdog === pending && currentStream()) attempt.retry();
-          }, silenceLimit),
+          const pending = {
+            timer: setTimeout(() => {
+              if (watchdog === pending && currentStream()) attempt.retry();
+            }, silenceLimit),
+          };
+          watchdog = pending;
         };
-        watchdog = pending;
-      };
-      const source = api.globalUsageEvents({
-        onHeartbeat: (heartbeat) => {
-          silenceLimit = streamSilenceLimitMs(heartbeat);
-          alive();
-        },
-        onMessage: (event) => {
-          if (currentStream()) {
+        const source = api.globalUsageEvents({
+          onHeartbeat: (heartbeat) => {
+            silenceLimit = streamSilenceLimitMs(heartbeat);
             alive();
-            setUsage(event);
-          }
-        },
-        onError: (err) => {
+          },
+          onMessage: (event) => {
+            if (currentStream()) {
+              alive();
+              setUsage(event);
+            }
+          },
+          onError: (err) => {
+            if (!currentStream()) return;
+            const msg = err instanceof Error ? err.message : String(err);
+            showWarning(`Usage event error: ${msg}`);
+          },
+        });
+        source.addEventListener("open", () => {
           if (!currentStream()) return;
-          const msg = err instanceof Error ? err.message : String(err);
-          showWarning(`Usage event error: ${msg}`);
-        },
-      });
-      source.addEventListener("open", () => {
-        if (!currentStream()) return;
-        attempt.opened();
-      });
-      return source;
-    });
+          attempt.opened();
+        });
+        return source;
+      },
+    );
 
     function connectAll() {
-      taskConnection.stop();
-      usageConnection.stop();
-      if (document.hidden || !navigator.onLine) {
-        setConnected(false);
-        return;
-      }
       taskConnection.start();
       usageConnection.start();
+      if (!navigator.onLine || (document.hidden && !alertsWhileHidden())) setConnected(false);
     }
 
     connectAll();

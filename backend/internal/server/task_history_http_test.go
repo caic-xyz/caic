@@ -85,9 +85,9 @@ func TestTaskHistoryHTTP(t *testing.T) {
 				if _, err := r.Peek(1); err != nil {
 					break
 				}
-				f := readHistoryFrameIncludingHeartbeats(t, r)
-				names = append(names, f.name)
-				if f.name != "heartbeat" {
+				f := readSSEFrame(t, r)
+				names = append(names, f.event)
+				if f.event != "heartbeat" {
 					continue
 				}
 				if f.id != "" {
@@ -443,7 +443,7 @@ func TestHistoryResources(t *testing.T) {
 		r, cancel := historyStream(t, s, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		f := readHistoryFrame(t, r)
-		if f.name != "statsSnapshot" || f.id != "" {
+		if f.event != "statsSnapshot" || f.id != "" {
 			t.Fatalf("resource snapshot must precede history without a cursor: %+v", f)
 		}
 		var stats v1.HistoryStats
@@ -482,12 +482,10 @@ func TestHistoryResources(t *testing.T) {
 	})
 }
 
-type historyTestFrame struct{ name, id, data string }
-
-func readHistoryFrame(t testing.TB, r *bufio.Reader) historyTestFrame {
+func readHistoryFrame(t testing.TB, r *bufio.Reader) sseFrame {
 	for {
 		f := readHistoryFrameIncludingMetadata(t, r)
-		if f.name != "manifest" {
+		if f.event != "manifest" {
 			return f
 		}
 	}
@@ -495,40 +493,15 @@ func readHistoryFrame(t testing.TB, r *bufio.Reader) historyTestFrame {
 
 // readHistoryFrameIncludingMetadata reads the next frame, skipping liveness
 // heartbeats.
-func readHistoryFrameIncludingMetadata(t testing.TB, r *bufio.Reader) historyTestFrame {
+func readHistoryFrameIncludingMetadata(t testing.TB, r *bufio.Reader) sseFrame {
 	for {
-		f := readHistoryFrameIncludingHeartbeats(t, r)
-		if f.name != "heartbeat" {
+		f := readSSEFrame(t, r)
+		if f.event != "heartbeat" {
 			return f
 		}
 	}
 }
 
-func readHistoryFrameIncludingHeartbeats(t testing.TB, r *bufio.Reader) historyTestFrame {
-	var f historyTestFrame
-	for {
-		line, err := r.ReadString('\n')
-		if err != nil {
-			t.Fatalf("read SSE: %v", err)
-		}
-		line = strings.TrimSuffix(line, "\n")
-		if line == "" {
-			if f.data != "" {
-				return f
-			}
-			continue
-		}
-		if value, ok := strings.CutPrefix(line, "event: "); ok {
-			f.name = value
-		}
-		if value, ok := strings.CutPrefix(line, "id: "); ok {
-			f.id = value
-		}
-		if value, ok := strings.CutPrefix(line, "data: "); ok {
-			f.data = value
-		}
-	}
-}
 func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header string) (*bufio.Reader, context.CancelFunc) {
 	server := httptest.NewServer(s.taskHandlers.routes())
 	t.Cleanup(server.Close)
@@ -559,7 +532,7 @@ func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header
 
 func assertStatsSnapshot(t testing.TB, r *bufio.Reader) v1.HistoryStats {
 	f := readHistoryFrame(t, r)
-	if f.name != "statsSnapshot" || f.id != "" {
+	if f.event != "statsSnapshot" || f.id != "" {
 		t.Fatalf("resource snapshot: %+v", f)
 	}
 	var stats v1.HistoryStats
@@ -586,7 +559,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 		b := historyBootstrap(t, s, tk, "")
 		r, cancel := historyStream(t, s, tk, b.Cursor, "")
 		baseline := assertStatsSnapshot(t, r)
-		for readHistoryFrame(t, r).name != "checkpoint" {
+		for readHistoryFrame(t, r).event != "checkpoint" {
 		}
 		tk.SetCPUThrottled(id, true)
 		active := assertStatsSnapshot(t, r)
@@ -641,7 +614,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				})
 				reader := bufio.NewReader(resp.Body)
 				frame := readHistoryFrame(t, reader)
-				if frame.name != "statsSnapshot" || frame.id != "" {
+				if frame.event != "statsSnapshot" || frame.id != "" {
 					t.Fatalf("snapshot must precede disk replay: %+v", frame)
 				}
 				var snapshot v1.HistoryStats
@@ -654,12 +627,12 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				if retained && (len(snapshot.Samples) != 1 || snapshot.Samples[0].DiskUsed != 42 || snapshot.Samples[0].CPUQuota == nil || *snapshot.Samples[0].CPUQuota != 0 || snapshot.Samples[0].CPUCeiling != nil) {
 					t.Fatalf("retained resources: %+v", snapshot)
 				}
-				for frame.name != "checkpoint" {
+				for frame.event != "checkpoint" {
 					frame = readHistoryFrame(t, reader)
 				}
 				tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: time.Unix(2, 0), DiskUsed: -1})
 				frame = readHistoryFrame(t, reader)
-				if frame.name != "stats" || frame.id != "" {
+				if frame.event != "stats" || frame.id != "" {
 					t.Fatalf("live resource update: %+v", frame)
 				}
 
@@ -696,7 +669,7 @@ func TestHistoryStream(t *testing.T) {
 		output := readHistoryFrameIncludingMetadata(t, r)
 		checkpoint := readHistoryFrameIncludingMetadata(t, r)
 		metadata := readHistoryFrameIncludingMetadata(t, r)
-		if output.name != "" || checkpoint.name != "checkpoint" || metadata.name != "manifest" || metadata.id != "" {
+		if output.event != "" || checkpoint.event != "checkpoint" || metadata.event != "manifest" || metadata.id != "" {
 			t.Fatalf("handoff frames = %#v %#v %#v", output, checkpoint, metadata)
 		}
 		var manifest v1.HistoryManifest
@@ -718,7 +691,7 @@ func TestHistoryStream(t *testing.T) {
 		first := readHistoryFrame(t, r)
 		second := readHistoryFrame(t, r)
 		checkpoint := readHistoryFrame(t, r)
-		if first.name != "" || second.name != "" || first.id == second.id || checkpoint.name != "checkpoint" || !strings.HasSuffix(checkpoint.id, ".3.end") {
+		if first.event != "" || second.event != "" || first.id == second.id || checkpoint.event != "checkpoint" || !strings.HasSuffix(checkpoint.id, ".3.end") {
 			t.Fatalf("bad raw handoff: %+v %+v %+v", first, second, checkpoint)
 		}
 		// A header cursor must override a stale initial URL cursor and resume inside
@@ -733,17 +706,17 @@ func TestHistoryStream(t *testing.T) {
 		appendHistory(t, p, `{"t":"caic_meta","version":3,"harness":"claude","prompt":"history"}`)
 		for {
 			f := readHistoryFrame(t, r)
-			if f.name == "checkpoint" && strings.HasSuffix(f.id, ".4.end") {
+			if f.event == "checkpoint" && strings.HasSuffix(f.id, ".4.end") {
 				break
 			}
-			if f.name == "" {
+			if f.event == "" {
 				t.Fatalf("duplicate output: %+v", f)
 			}
 		}
 		now := time.Unix(20, 0)
 		tk.PushStats(tk.RuntimeInstanceID(), &runtime.Stats{Ts: now, DiskUsed: -1})
 		f := readHistoryFrame(t, r)
-		if f.name != "stats" || f.id != "" {
+		if f.event != "stats" || f.id != "" {
 			t.Fatalf("stats replaced raw cursor: %+v", f)
 		}
 		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
@@ -752,7 +725,7 @@ func TestHistoryStream(t *testing.T) {
 		if err := json.Unmarshal([]byte(f.data), &stats); err != nil {
 			t.Fatal(err)
 		}
-		if f.name != "stats" || f.id != "" || stats.Ts != 20000 || stats.DiskUsed != -1 || !stats.DiskUnavailable {
+		if f.event != "stats" || f.id != "" || stats.Ts != 20000 || stats.DiskUsed != -1 || !stats.DiskUnavailable {
 			t.Fatalf("disk revision lost: %+v", f)
 		}
 		body()
@@ -772,7 +745,7 @@ func TestHistoryStream(t *testing.T) {
 		var phases []v1.EventSyncActivityPhase
 		for len(phases) < 3 {
 			f := readHistoryFrame(t, r)
-			if f.name != "" {
+			if f.event != "" {
 				continue
 			}
 			var event v1.HistoryEvent
@@ -796,7 +769,7 @@ func TestHistoryStream(t *testing.T) {
 			s, tk, _ := historyHTTPFixture(t)
 			r, _ := historyStream(t, s, tk, cursor, "")
 			f := readHistoryFrame(t, r)
-			if f.name != "reset" || f.id != "" || !strings.Contains(f.data, "history/manifest") {
+			if f.event != "reset" || f.id != "" || !strings.Contains(f.data, "history/manifest") {
 				t.Fatalf("stale cursor: %+v", f)
 			}
 		}
@@ -823,7 +796,7 @@ func TestHistoryStream(t *testing.T) {
 		}
 		appendHistory(t, p, `{"broken":`)
 		f := readHistoryFrame(t, r)
-		if f.name != "error" {
+		if f.event != "error" {
 			t.Fatalf("failed live projection silently ended: %+v", f)
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -1107,10 +1080,10 @@ func TestHistoryAttachAppend(t *testing.T) {
 	var records []uint64
 	for {
 		frame := readHistoryFrame(t, r)
-		if frame.name == "checkpoint" && strings.HasSuffix(frame.id, ".4.end") {
+		if frame.event == "checkpoint" && strings.HasSuffix(frame.id, ".4.end") {
 			break
 		}
-		if frame.name == "" {
+		if frame.event == "" {
 			var event v1.HistoryEvent
 			if err := json.Unmarshal([]byte(frame.data), &event); err != nil {
 				t.Fatal(err)
@@ -1328,7 +1301,7 @@ func TestHistoryStreamAcquisitionReplacement(t *testing.T) {
 	reader, cancel := historyStream(t, s, tk, bootstrap.Cursor, "")
 	t.Cleanup(cancel)
 	frame := readHistoryFrame(t, reader)
-	if frame.name != "reset" {
+	if frame.event != "reset" {
 		t.Fatalf("source replaced during acquisition was accepted: %+v", frame)
 	}
 }
