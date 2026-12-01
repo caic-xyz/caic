@@ -55,33 +55,35 @@ export default function FileViewerHeader(props: {
         when={crumbs()}
         fallback={
           <span class={styles.path} title={props.path}>
-            {props.path}
+            <bdi dir="ltr">{props.path}</bdi>
           </span>
         }
       >
         {(parts) => (
           <nav class={styles.path} aria-label="Path" title={props.path}>
-            <For each={parts()}>
-              {(crumb, index) => (
-                <>
-                  <Show when={index() > 1}>
-                    <span aria-hidden="true">/</span>
-                  </Show>
-                  <Show
-                    when={index() < parts().length - 1}
-                    fallback={
-                      <span class={styles.crumbCurrent} aria-current="page">
+            <bdi dir="ltr">
+              <For each={parts()}>
+                {(crumb, index) => (
+                  <>
+                    <Show when={index() > 1}>
+                      <span aria-hidden="true">/</span>
+                    </Show>
+                    <Show
+                      when={index() < parts().length - 1}
+                      fallback={
+                        <span class={styles.crumbCurrent} aria-current="page">
+                          {crumb.name}
+                        </span>
+                      }
+                    >
+                      <A class={styles.crumb} href={taskViewURL(props.taskId, crumb.path)}>
                         {crumb.name}
-                      </span>
-                    }
-                  >
-                    <A class={styles.crumb} href={taskViewURL(props.taskId, crumb.path)}>
-                      {crumb.name}
-                    </A>
-                  </Show>
-                </>
-              )}
-            </For>
+                      </A>
+                    </Show>
+                  </>
+                )}
+              </For>
+            </bdi>
           </nav>
         )}
       </Show>

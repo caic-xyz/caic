@@ -8,7 +8,9 @@
   font-family: monospace;
   font-size: 0.8rem;
   color: var(--color-text-secondary);
+  text-align: left;
   white-space: nowrap;
+  direction: rtl;
 }
 
 .rawLink {

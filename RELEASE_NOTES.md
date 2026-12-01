@@ -29,6 +29,7 @@
 
 ## Fixes
 
+- Long paths in the file viewer shorten from the left, keeping the filename visible when space is limited.
 - CI reads all GitHub check pages before deciding whether a commit passed and refreshes older cache entries that may be partial. A temporary error fetching a cancelled job’s annotations defers the CI decision while caic retries.
 - Task CI badges refresh after an incomplete run is rerun on the same commit, including when caic polls GitHub without an App.
 - CI shows gray when GitHub Actions reports that a job could not acquire a runner and the other checks pass. Fix CI and automatic repair remain available for actual failures.
