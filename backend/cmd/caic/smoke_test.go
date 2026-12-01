@@ -1059,7 +1059,7 @@ func waitForTaskState(t *testing.T, s *smokeServer, taskID, want string) v1.Task
 		if time.Now().After(deadline) {
 			t.Fatalf("task %s: timed out waiting for state %q, current %q error %q", taskID, want, task.State, task.Error)
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond) //nolint:idiomcheck // polls a real md container through the HTTP API
 	}
 }
 
@@ -1089,7 +1089,7 @@ func waitForTaskRuntime(t *testing.T, s *smokeServer, taskID string) runtime.ID 
 		if time.Now().After(deadline) {
 			t.Fatalf("task %s: timed out waiting for a runtime instance, current %q error %q", taskID, task.State, task.Error)
 		}
-		time.Sleep(500 * time.Millisecond)
+		time.Sleep(500 * time.Millisecond) //nolint:idiomcheck // polls a real md container through the HTTP API
 	}
 }
 

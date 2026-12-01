@@ -44,7 +44,7 @@ custom-gcl:
 	@version=$$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2) || exit 1; \
 	want=$$({ sha256sum .custom-gcl.yml | cut -d" " -f1; echo "$$version"; go env GOVERSION; } | sha256sum | cut -d" " -f1); \
 	if [ -x custom-gcl ] && [ "$$want" = "$$(cat .custom-gcl.sha 2>/dev/null)" ]; then exit 0; fi; \
-	echo 'Building custom-gcl with the methodfilecheck plugin (one-off; runs when the config, golangci-lint version, or Go toolchain changes)...'; \
+	echo 'Building custom-gcl with the module plugins (one-off; runs when the config, golangci-lint version, or Go toolchain changes)...'; \
 	go tool golangci-lint custom --version "$$version" && echo "$$want" > .custom-gcl.sha
 
 # The existing CI build gates initial JavaScript/CSS size after compression.

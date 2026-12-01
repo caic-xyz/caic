@@ -1,7 +1,9 @@
-# golangci-lint custom binary build config: methodfilecheck module plugin.
+# golangci-lint custom binary build config: methodfilecheck, commentcheck and idiomcheck module plugins.
 version: "2"
 plugins:
   - module: github.com/maruel/methodfilecheck
     version: v0.1.1
   - module: github.com/maruel/commentcheck
+    version: v0.1.0
+  - module: github.com/maruel/idiomcheck
     version: v0.1.0

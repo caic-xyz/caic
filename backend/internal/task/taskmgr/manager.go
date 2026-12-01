@@ -787,23 +787,23 @@ func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Insta
 	if validationErr != nil {
 		errs = append(errs, validationErr)
 	}
-	claimed := make(map[runtime.ID]bool, len(instances))
+	claimed := make(map[runtime.ID]struct{}, len(instances))
 	for id := range rejected {
-		claimed[id] = true
+		claimed[id] = struct{}{}
 	}
 	jobs := make([]instanceImportJob, 0, len(instances)-len(claimed))
 
 	for checkout := range m.Checkouts.Checkouts() {
 		for i := range instances {
 			c := &instances[i]
-			if claimed[c.ID] {
+			if _, ok := claimed[c.ID]; ok {
 				continue
 			}
 			branch, matched := primaryBranchForImport(checkout, c)
 			if !matched {
 				continue
 			}
-			claimed[c.ID] = true
+			claimed[c.ID] = struct{}{}
 			taskIDVal, metadataResolved := resolvedTaskIDs[c.ID]
 			jobs = append(jobs, instanceImportJob{checkout: checkout, instance: c, branch: branch, taskID: taskIDVal, metadataResolved: metadataResolved})
 		}
@@ -812,7 +812,7 @@ func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Insta
 	// Import no-repo runtime instances.
 	for i := range instances {
 		c := &instances[i]
-		if claimed[c.ID] || !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
+		if _, ok := claimed[c.ID]; ok || !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
 			continue
 		}
 		taskIDVal, metadataResolved := resolvedTaskIDs[c.ID]
@@ -1360,33 +1360,33 @@ func (m *Manager) endInterruptedSyncs(entries []*Entry) {
 
 // resolveImportTaskIDs selects instances for configured checkouts, reads
 // their task IDs, and rejects candidates with unavailable or duplicate IDs.
-func (m *Manager) resolveImportTaskIDs(ctx context.Context, instances []runtime.Instance) (resolved map[runtime.ID]string, rejected map[runtime.ID]bool, retErr error) {
-	candidates := make(map[runtime.ID]bool, len(instances))
+func (m *Manager) resolveImportTaskIDs(ctx context.Context, instances []runtime.Instance) (resolved map[runtime.ID]string, rejected map[runtime.ID]struct{}, retErr error) {
+	candidates := make(map[runtime.ID]struct{}, len(instances))
 	for checkout := range m.Checkouts.Checkouts() {
 		for j := range instances {
 			if _, matched := primaryBranchForImport(checkout, &instances[j]); matched {
-				candidates[instances[j].ID] = true
+				candidates[instances[j].ID] = struct{}{}
 			}
 		}
 	}
 	for i := range instances {
 		if strings.HasPrefix(string(instances[i].ID.InstanceID()), "md-agent-") {
-			candidates[instances[i].ID] = true
+			candidates[instances[i].ID] = struct{}{}
 		}
 	}
 
 	resolved = make(map[runtime.ID]string, len(candidates))
-	rejected = make(map[runtime.ID]bool)
+	rejected = make(map[runtime.ID]struct{})
 	seen := make(map[string]runtime.ID, len(candidates))
 	var errs []error
 	for i := range instances {
 		instance := &instances[i]
-		if !candidates[instance.ID] {
+		if _, ok := candidates[instance.ID]; !ok {
 			continue
 		}
 		taskID, err := m.runtimeTaskID(ctx, instance.ID)
 		if err != nil {
-			rejected[instance.ID] = true
+			rejected[instance.ID] = struct{}{}
 			errs = append(errs, fmt.Errorf("metadata check for %s: %w", instance.ID, err))
 			continue
 		}
@@ -1395,8 +1395,8 @@ func (m *Manager) resolveImportTaskIDs(ctx context.Context, instances []runtime.
 			continue
 		}
 		if previous, ok := seen[taskID]; ok {
-			rejected[previous] = true
-			rejected[instance.ID] = true
+			rejected[previous] = struct{}{}
+			rejected[instance.ID] = struct{}{}
 			errs = append(errs, fmt.Errorf("duplicate runtime task ID %q on instances %s and %s", taskID, previous, instance.ID))
 			continue
 		}

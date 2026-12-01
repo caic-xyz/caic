@@ -345,10 +345,10 @@ func (r *cpuInfoRuntime) WatchStats(_ context.Context, names []string) (iter.Seq
 		if !yield(containers.StatsSample{Name: "task", Stats: &containers.Stats{CPUPerc: 800}}, nil) {
 			return
 		}
-		time.Sleep(2 * time.Second)
+		time.Sleep(2 * time.Second) //nolint:idiomcheck // runs only inside a synctest bubble
 		for i := range 3 {
 			if i > 0 {
-				time.Sleep(31 * time.Second)
+				time.Sleep(31 * time.Second) //nolint:idiomcheck // runs only inside a synctest bubble
 			}
 			synctest.Wait()
 			if !yield(containers.StatsSample{Name: "task", Stats: &containers.Stats{CPUPerc: 150}}, nil) {

@@ -401,7 +401,7 @@ func TestBackend(t *testing.T) {
 
 		// Race-instrumented SSH helpers also wait for the race runtime at exit.
 		stopCtx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		defer cancel()
+		t.Cleanup(cancel)
 		if err := sess.Stop(stopCtx); err != nil {
 			t.Errorf("Stop: %v", err)
 		}

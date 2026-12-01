@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-func TestStoreSessions(t *testing.T) {
+func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of sessions.go, not of the Store.Sessions accessor
 	t.Parallel()
 	t.Run("released file migrates to version 2", func(t *testing.T) {
 		t.Parallel()

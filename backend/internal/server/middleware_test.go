@@ -222,7 +222,7 @@ func TestCompressMiddleware(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer dec.Close()
+		t.Cleanup(dec.Close)
 		body, err := io.ReadAll(dec)
 		if err != nil {
 			t.Fatal(err)
@@ -308,7 +308,7 @@ func TestCompressMiddleware(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer dec.Close()
+		t.Cleanup(dec.Close)
 		body, err := io.ReadAll(dec)
 		if err != nil {
 			t.Fatal(err)

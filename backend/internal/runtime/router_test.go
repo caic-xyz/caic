@@ -651,7 +651,7 @@ type slowDiskUsageBackend struct {
 }
 
 func (f *slowDiskUsageBackend) DiskUsage(ctx context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
-	time.Sleep(5 * time.Second)
+	time.Sleep(5 * time.Second) //nolint:idiomcheck // runs only inside a synctest bubble
 	return f.routerFakeBackend.DiskUsage(ctx, ids)
 }
 

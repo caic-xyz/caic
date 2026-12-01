@@ -248,7 +248,7 @@ func TestCheckSafety(t *testing.T) {
 			runGit(t, clone, "add", ".")
 			runGit(t, clone, "commit", "-m", "fixture")
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-			defer cancel()
+			t.Cleanup(cancel)
 			issues, err := CheckSafety(ctx, logtest.Logger(t), &git.Checkout{Root: clone, Logger: logtest.Logger(t)}, "topic", "origin/main", nil)
 			if err == nil || !strings.Contains(err.Error(), "1 MiB") || len(issues) != 0 {
 				t.Fatalf("issues=%v, err=%v", issues, err)
@@ -304,7 +304,7 @@ func TestCheckSafety(t *testing.T) {
 			}
 			runGit(t, clone, "config", "diff.external", "sh "+script)
 			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-			defer cancel()
+			t.Cleanup(cancel)
 			start := time.Now()
 			_, err := CheckSafety(ctx, logtest.Logger(t), &git.Checkout{Root: clone, Logger: logtest.Logger(t)}, "topic", "origin/main", nil)
 			if !errors.Is(err, context.DeadlineExceeded) {

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -156,21 +157,34 @@ func TestImportShellEnvironment(t *testing.T) {
 	t.Run("timeout stops startup children", func(t *testing.T) {
 		dir := t.TempDir()
 		shell := filepath.Join(dir, "shell")
-		marker := filepath.Join(dir, "survived")
-		script := "#!/bin/sh\n/bin/sh -c '/bin/sleep 0.5; printf survived > \"$CAIC_TEST_MARKER\"' &\nwait\n"
+		fifo := filepath.Join(dir, "child")
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// Open the read end first so the shell's write open does not block.
+		child, err := os.OpenFile(fifo, os.O_RDONLY|syscall.O_NONBLOCK, 0) //nolint:gosec // FIFO in the test-owned temporary directory.
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = child.Close() })
+		// The startup child holds the only write end of the FIFO, so the read
+		// ends when the child dies, or reports that it outlived the probe.
+		script := "#!/bin/sh\nexec 4>\"$CAIC_TEST_FIFO\"\n/bin/sh -c '/bin/sleep 0.5; printf survived >&4' &\nexec 4>&-\nwait\n"
 		if err := os.WriteFile(shell, []byte(script), 0o700); err != nil { //nolint:gosec // executable shell fixture in test-owned directory.
 			t.Fatal(err)
 		}
 		t.Setenv("SHELL", shell)
-		t.Setenv("CAIC_TEST_MARKER", marker)
+		t.Setenv("CAIC_TEST_FIFO", fifo)
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 		t.Cleanup(cancel)
 		if err := importShellEnvironment(ctx); err == nil {
 			t.Fatal("accepted timed out probe")
 		}
-		time.Sleep(600 * time.Millisecond)
-		if _, err := os.Stat(marker); !os.IsNotExist(err) {
-			t.Fatalf("startup child survived cancellation: %v", err)
+		if err := child.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := io.ReadAll(child); err != nil || len(out) != 0 {
+			t.Fatalf("startup child survived cancellation: %q, %v", out, err)
 		}
 	})
 	t.Run("cancellation", func(t *testing.T) {

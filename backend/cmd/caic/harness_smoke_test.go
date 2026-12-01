@@ -175,7 +175,7 @@ func TestHarnessLifecycle(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("compaction reported no compact_boundary within 5m; task state %s", findTask(t, smoke, id).State)
 			}
-			time.Sleep(time.Second)
+			time.Sleep(time.Second) //nolint:idiomcheck // polls a live harness in a real container
 		}
 		waitForTaskState(t, smoke, id, "waiting")
 		compactedResults := smokeHistory(t, smoke, id).Results

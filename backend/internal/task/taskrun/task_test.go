@@ -1164,7 +1164,7 @@ func TestTask(t *testing.T) {
 			t.Fatalf("restored turns = %d, want 1", got)
 		}
 		wake, unsub := tk.SubscribeTimelineWakeups(t.Context())
-		defer unsub()
+		t.Cleanup(unsub)
 		addTaskMessage(tk, &agent.ResultMessage{Source: v4.MessageSource{AgentID: "child"}})
 		select {
 		case <-wake:
@@ -4598,7 +4598,7 @@ func TestSessionHandle(t *testing.T) {
 			unsub()
 		}
 		tk.mu.Lock()
-		defer tk.mu.Unlock()
+		defer tk.mu.Unlock() //nolint:idiomcheck // releases the lock taken above
 		if len(tk.statsWakeSubs) != 0 || len(tk.wakeSubs) != 0 {
 			t.Fatalf("subscribers left: stats=%d wake=%d", len(tk.statsWakeSubs), len(tk.wakeSubs))
 		}

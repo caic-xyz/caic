@@ -661,7 +661,6 @@ func TestWireFormatPromptResponse(t *testing.T) {
 		// streams text with no session/prompt, then a usage_update.
 		w := &wireFormat{config: testBackend().Config, session: agent.SessionMetadata{SessionID: "ses_1"}}
 		chunk := func(text string) []agent.Message {
-			t.Helper()
 			msgs, err := w.ParseOutput(mustJSON(t, map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
 				"sessionId": "ses_1", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": text}},
 			}}))

@@ -352,7 +352,7 @@ const (
 // backgrounded Bash command; only the spawning tool use tells them apart.
 type backgroundCommands struct {
 	timeline agent.BackgroundCommandTimeline
-	known    map[string]bool            // canonical task ID → the wire has proven this command
+	known    map[string]struct{}        // canonical task ID → the wire has proven this command
 	monitors map[delegationKey]struct{} // session/Monitor tool use → spawns a watch
 }
 
@@ -392,7 +392,7 @@ func (b *backgroundCommands) parseStarted(ev *claudecode.OutputSystemMsg, sessio
 		return nil
 	}
 	id := claudeShellIdentity(ev.TaskID)
-	b.known[id] = true
+	b.known[id] = struct{}{}
 	_, watch := b.monitors[delegationKey{sessionID: sessionID, toolUseID: ev.ToolUseID}]
 	s := agent.BackgroundCommand{ID: id, Label: ev.Description, Status: agent.BackgroundCommandStatusRunning, ToolUseID: ev.ToolUseID, Watch: watch, WakesAgent: true}
 	return b.timeline.Observe(&s)
@@ -406,15 +406,12 @@ func (b *backgroundCommands) parseUpdated(ev *claudecode.OutputSystemMsg) []agen
 		return nil
 	}
 	id := claudeShellIdentity(ev.TaskID)
-	if !b.known[id] {
+	if _, ok := b.known[id]; !ok {
 		return nil
 	}
 	s := agent.BackgroundCommand{ID: id}
 	if ev.Patch.Status != "" {
 		s.Status = claudeBackgroundCommandStatus(string(ev.Patch.Status))
-	}
-	if ev.Patch.IsBackgrounded {
-		b.known[id] = true
 	}
 	return b.timeline.Observe(&s)
 }
@@ -427,7 +424,7 @@ func (b *backgroundCommands) parseNotification(ev *claudecode.OutputSystemMsg) [
 		return nil
 	}
 	id := claudeShellIdentity(ev.TaskID)
-	if !b.known[id] {
+	if _, ok := b.known[id]; !ok {
 		return nil
 	}
 	s := agent.BackgroundCommand{ID: id, Status: claudeBackgroundCommandStatus(ev.Status), Result: ev.Summary, OutputRef: ev.OutputFile}

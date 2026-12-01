@@ -309,7 +309,7 @@ func TestStartupReadiness(t *testing.T) {
 	}
 	close(release)
 	createCtx, cancelCreate = context.WithTimeout(ctx, 5*time.Second)
-	defer cancelCreate()
+	t.Cleanup(cancelCreate)
 	_, err = a.taskMgr.Create(createCtx, taskmgr.CreateParams{})
 	var taskErr *taskmgr.Error
 	if !errors.As(err, &taskErr) || taskErr.Code != taskmgr.CodeUnknownHarness {

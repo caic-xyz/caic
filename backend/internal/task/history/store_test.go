@@ -1782,22 +1782,22 @@ func TestStore(t *testing.T) {
 			}
 			// The production cap keeps the five newest logs per repo,
 			// independently: each repo loses exactly its oldest log.
-			want := map[string]bool{}
+			want := map[string]struct{}{}
 			for _, repo := range []string{"a", "b"} {
 				for i := 1; i < 6; i++ {
-					want[repo+strconv.Itoa(i)] = true
+					want[repo+strconv.Itoa(i)] = struct{}{}
 				}
 			}
 			check := func(run string, gotTasks []*LoadedTask) {
-				got := map[string]bool{}
+				got := map[string]struct{}{}
 				for _, lt := range gotTasks {
-					got[lt.Prompt] = true
+					got[lt.Prompt] = struct{}{}
 				}
 				if len(got) != len(want) {
 					t.Fatalf("%s: len(tasks) = %d, want %d (five newest per repo)", run, len(got), len(want))
 				}
 				for p := range got {
-					if !want[p] {
+					if _, ok := want[p]; !ok {
 						t.Fatalf("%s: unexpected settled task %q (oldest per repo must be capped)", run, p)
 					}
 				}

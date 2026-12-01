@@ -539,39 +539,42 @@ func TestHandshakeContinuation(t *testing.T) {
 	}
 }
 
-func TestHandshakeResultSetConfigOptions(t *testing.T) {
+func TestHandshakeResult(t *testing.T) {
 	t.Parallel()
+	t.Run("SetConfigOptions", func(t *testing.T) {
+		t.Parallel()
 
-	res := &handshakeResult{effortID: "effort", currentModel: "fallback/model"}
-	err := res.setConfigOptions([]acp.SessionConfigOption{
-		{
+		res := &handshakeResult{effortID: "effort", currentModel: "fallback/model"}
+		err := res.setConfigOptions([]acp.SessionConfigOption{
+			{
+				ID:           acp.ConfigOptionModel,
+				Type:         acp.ConfigOptionTypeSelect,
+				CurrentValue: jsontext.Value(`"openai/gpt-5"`),
+				Options:      []acp.ConfigOptionValue{{Value: "openai/gpt-5"}, {Value: "anthropic/claude-sonnet-4"}},
+			},
+			{
+				ID:           acp.ConfigOptionID("effort"),
+				Type:         acp.ConfigOptionTypeSelect,
+				CurrentValue: jsontext.Value(`"high"`),
+				Options:      []acp.ConfigOptionValue{{Value: "minimal"}, {Value: "high"}},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.currentModel != "openai/gpt-5" || res.currentEffort != "high" {
+			t.Fatalf("reported settings = %q/%q, want openai/gpt-5/high", res.currentModel, res.currentEffort)
+		}
+		if got := res.configOption(acp.ConfigOptionID("effort")); got == nil || len(got.Options) != 2 || got.Options[0].Value != "minimal" || got.Options[1].Value != "high" {
+			t.Fatalf("effort option = %#v, want minimal and high", got)
+		}
+		if err := res.setConfigOptions([]acp.SessionConfigOption{{
 			ID:           acp.ConfigOptionModel,
-			Type:         acp.ConfigOptionTypeSelect,
-			CurrentValue: jsontext.Value(`"openai/gpt-5"`),
-			Options:      []acp.ConfigOptionValue{{Value: "openai/gpt-5"}, {Value: "anthropic/claude-sonnet-4"}},
-		},
-		{
-			ID:           acp.ConfigOptionID("effort"),
-			Type:         acp.ConfigOptionTypeSelect,
-			CurrentValue: jsontext.Value(`"high"`),
-			Options:      []acp.ConfigOptionValue{{Value: "minimal"}, {Value: "high"}},
-		},
+			CurrentValue: jsontext.Value(`true`),
+		}}); err == nil || !strings.Contains(err.Error(), "decode current model configuration") {
+			t.Fatalf("setConfigOptions error = %v, want model decoding error", err)
+		}
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.currentModel != "openai/gpt-5" || res.currentEffort != "high" {
-		t.Fatalf("reported settings = %q/%q, want openai/gpt-5/high", res.currentModel, res.currentEffort)
-	}
-	if got := res.configOption(acp.ConfigOptionID("effort")); got == nil || len(got.Options) != 2 || got.Options[0].Value != "minimal" || got.Options[1].Value != "high" {
-		t.Fatalf("effort option = %#v, want minimal and high", got)
-	}
-	if err := res.setConfigOptions([]acp.SessionConfigOption{{
-		ID:           acp.ConfigOptionModel,
-		CurrentValue: jsontext.Value(`true`),
-	}}); err == nil || !strings.Contains(err.Error(), "decode current model configuration") {
-		t.Fatalf("setConfigOptions error = %v, want model decoding error", err)
-	}
 }
 
 // protocolRecords keeps the actual startup decoder and its ordered observer in
@@ -620,18 +623,20 @@ func BenchmarkWireFormatUsageUpdate(b *testing.B) {
 	}
 }
 
-func BenchmarkHandshakeResultSetConfigOptions(b *testing.B) {
-	options := []acp.SessionConfigOption{
-		{ID: acp.ConfigOptionModel, CurrentValue: jsontext.Value(`"openai/gpt-5"`)},
-		{ID: acp.ConfigOptionID("effort"), CurrentValue: jsontext.Value(`"high"`)},
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		result := handshakeResult{effortID: "effort"}
-		if err := result.setConfigOptions(options); err != nil {
-			b.Fatal(err)
+func BenchmarkHandshakeResult(b *testing.B) {
+	b.Run("SetConfigOptions", func(b *testing.B) {
+		options := []acp.SessionConfigOption{
+			{ID: acp.ConfigOptionModel, CurrentValue: jsontext.Value(`"openai/gpt-5"`)},
+			{ID: acp.ConfigOptionID("effort"), CurrentValue: jsontext.Value(`"high"`)},
 		}
-	}
+		b.ReportAllocs()
+		for b.Loop() {
+			result := handshakeResult{effortID: "effort"}
+			if err := result.setConfigOptions(options); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 // BenchmarkParseStreamingDelta covers the frequent small text and thinking

@@ -2189,7 +2189,6 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 func TestVoiceRoutesByMode(t *testing.T) {
 	t.Parallel()
 	newRouter := func(t *testing.T) (*testRouter, *auth.User) {
-		t.Helper()
 		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)

@@ -485,25 +485,27 @@ func TestLog(t *testing.T) {
 	})
 }
 
-func BenchmarkLogRecord(b *testing.B) {
-	cases := []struct {
-		name string
-		attr []metrics.Attr
-	}{
-		{name: "no_attrs"},
-		{name: "one_attr", attr: []metrics.Attr{{Key: "container.runtime", Value: "podman"}}},
-	}
-	for _, tc := range cases {
-		b.Run(tc.name, func(b *testing.B) {
-			log, err := NewLog(testlog.New(b), b.TempDir(), metrics.Resource{ServiceName: "caic"})
-			if err != nil {
-				b.Fatalf("NewLog: %v", err)
-			}
-			b.Cleanup(func() { _ = log.Close() })
-			b.ReportAllocs()
-			for b.Loop() {
-				log.Record(b.Context(), "container.launch", metrics.OutcomeOK, metrics.Duration(1500*time.Millisecond), tc.attr...)
-			}
-		})
-	}
+func BenchmarkLog(b *testing.B) {
+	b.Run("Record", func(b *testing.B) {
+		cases := []struct {
+			name string
+			attr []metrics.Attr
+		}{
+			{name: "no_attrs"},
+			{name: "one_attr", attr: []metrics.Attr{{Key: "container.runtime", Value: "podman"}}},
+		}
+		for _, tc := range cases {
+			b.Run(tc.name, func(b *testing.B) {
+				log, err := NewLog(testlog.New(b), b.TempDir(), metrics.Resource{ServiceName: "caic"})
+				if err != nil {
+					b.Fatalf("NewLog: %v", err)
+				}
+				b.Cleanup(func() { _ = log.Close() })
+				b.ReportAllocs()
+				for b.Loop() {
+					log.Record(b.Context(), "container.launch", metrics.OutcomeOK, metrics.Duration(1500*time.Millisecond), tc.attr...)
+				}
+			})
+		}
+	})
 }

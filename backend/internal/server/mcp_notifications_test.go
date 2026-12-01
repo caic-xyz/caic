@@ -248,7 +248,7 @@ func TestNotificationFeed(t *testing.T) {
 		owner("recent")
 		owner("overflow")
 		feed.mu.Lock()
-		defer feed.mu.Unlock()
+		defer feed.mu.Unlock() //nolint:idiomcheck // releases the lock taken above
 		for name, size := range map[string]int{
 			"blocked": len(feed.blockedTaskIDs), "states": len(feed.states),
 			"generations": len(feed.generations), "events": len(feed.events),

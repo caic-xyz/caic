@@ -224,7 +224,7 @@ func newWireFormat() *wireFormat {
 			tools:   make(map[delegationKey]agent.NativeSubagent),
 			resumes: make(map[delegationKey]struct{}),
 		},
-		backgroundCommands: backgroundCommands{known: make(map[string]bool), monitors: make(map[delegationKey]struct{})},
+		backgroundCommands: backgroundCommands{known: make(map[string]struct{}), monitors: make(map[delegationKey]struct{})},
 		turnQueue:          turnQueue{queued: make(map[string]string), childTools: make(map[string]struct{})},
 		widgetTracker:      newWidgetTracker(),
 		pendingSkillUses:   make(map[agent.ToolKey]string),

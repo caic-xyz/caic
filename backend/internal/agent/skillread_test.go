@@ -323,17 +323,19 @@ func BenchmarkSkillsFromCommand(b *testing.B) {
 	}
 }
 
-func BenchmarkSkillReadTrackerConfirm(b *testing.B) {
-	var tracker agent.SkillReadTracker
-	read := &agent.SkillReadMessage{Skill: "review", Inferred: true, SourceToolUseID: "call-1"}
-	result := &agent.ToolResultMessage{ToolUseID: "call-1"}
-	b.ReportAllocs()
-	for range b.N {
-		tracker.Confirm(read)
-		if count, confirmed := tracker.Confirm(result); !count || len(confirmed) != 1 {
-			b.Fatal("lost confirmed read")
+func BenchmarkSkillReadTracker(b *testing.B) {
+	b.Run("Confirm", func(b *testing.B) {
+		var tracker agent.SkillReadTracker
+		read := &agent.SkillReadMessage{Skill: "review", Inferred: true, SourceToolUseID: "call-1"}
+		result := &agent.ToolResultMessage{ToolUseID: "call-1"}
+		b.ReportAllocs()
+		for range b.N {
+			tracker.Confirm(read)
+			if count, confirmed := tracker.Confirm(result); !count || len(confirmed) != 1 {
+				b.Fatal("lost confirmed read")
+			}
 		}
-	}
+	})
 }
 
 func TestSkillToolTracker(t *testing.T) {

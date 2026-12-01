@@ -315,29 +315,31 @@ func checkPublishedTaskLog(t *testing.T, m *Manager, create func() (ksid.ID, err
 	t.Fatal("published task missing")
 }
 
-func BenchmarkManagerCreate(b *testing.B) {
-	m := newTestManager(b, Config{ServerCtx: b.Context(), Backends: agent.Backends{"fake": &agenttest.FakeBackend{}}})
-	b.Cleanup(func() {
-		if err := m.Close(); err != nil {
-			b.Error(err)
+func BenchmarkManager(b *testing.B) {
+	b.Run("Create", func(b *testing.B) {
+		m := newTestManager(b, Config{ServerCtx: b.Context(), Backends: agent.Backends{"fake": &agenttest.FakeBackend{}}})
+		b.Cleanup(func() {
+			if err := m.Close(); err != nil {
+				b.Error(err)
+			}
+		})
+		registerCheckout(b, m.Checkouts, "my/repo", &repo.Checkout{Dir: b.TempDir()})
+		p := CreateParams{Prompt: agent.Prompt{Text: strings.Repeat("Implement the requested change. ", 8)}, Repos: []CreateRepo{{Name: "my/repo"}}, Harness: "fake"}
+		b.ReportAllocs()
+		for b.Loop() {
+			id, err := m.Create(b.Context(), p)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.StopTimer()
+			e, _ := m.GetEntry(id)
+			e.Lifecycle.wg.Wait()
+			m.mu.Lock()
+			delete(m.tasks, id)
+			m.mu.Unlock()
+			b.StartTimer()
 		}
 	})
-	registerCheckout(b, m.Checkouts, "my/repo", &repo.Checkout{Dir: b.TempDir()})
-	p := CreateParams{Prompt: agent.Prompt{Text: strings.Repeat("Implement the requested change. ", 8)}, Repos: []CreateRepo{{Name: "my/repo"}}, Harness: "fake"}
-	b.ReportAllocs()
-	for b.Loop() {
-		id, err := m.Create(b.Context(), p)
-		if err != nil {
-			b.Fatal(err)
-		}
-		b.StopTimer()
-		e, _ := m.GetEntry(id)
-		e.Lifecycle.wg.Wait()
-		m.mu.Lock()
-		delete(m.tasks, id)
-		m.mu.Unlock()
-		b.StartTimer()
-	}
 }
 
 // blockingPrePushBackend holds the first container pre-push hook until released.
@@ -2494,24 +2496,35 @@ func TestManager(t *testing.T) {
 		})
 		t.Run("valid_waits_for_terminal", func(t *testing.T) {
 			t.Parallel()
-			m := newTestManager(t, Config{ServerCtx: t.Context()})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
-			taskruntest.SetState(tk, task.StateRunning)
-			m.Insert(tk.ID, m.NewEntry(tk, nil))
-			var workers sync.WaitGroup
-			workers.Go(func() {
-				time.Sleep(50 * time.Millisecond)
+			synctest.Test(t, func(t *testing.T) {
+				m := newTestManager(t, Config{ServerCtx: t.Context()})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
+				taskruntest.SetState(tk, task.StateRunning)
+				m.Insert(tk.ID, m.NewEntry(tk, nil))
+				var state string
+				var err error
+				done := make(chan struct{})
+				var workers sync.WaitGroup
+				workers.Go(func() {
+					defer close(done)
+					state, _, err = m.WatchTaskCompletion(t.Context(), tk.ID)
+				})
+				synctest.Wait()
+				select {
+				case <-done:
+					t.Fatalf("WatchTaskCompletion returned %q, %v before the task ended", state, err)
+				default:
+				}
 				taskruntest.SetState(tk, task.StateStopped)
 				m.NotifyTaskChange()
+				workers.Wait()
+				if err != nil {
+					t.Fatalf("WatchTaskCompletion error: %v", err)
+				}
+				if state != "stopped" {
+					t.Errorf("state = %q, want %q", state, "stopped")
+				}
 			})
-			t.Cleanup(workers.Wait)
-			state, _, err := m.WatchTaskCompletion(t.Context(), tk.ID)
-			if err != nil {
-				t.Fatalf("WatchTaskCompletion error: %v", err)
-			}
-			if state != "stopped" {
-				t.Errorf("state = %q, want %q", state, "stopped")
-			}
 		})
 		t.Run("error_context_cancelled", func(t *testing.T) {
 			t.Parallel()
@@ -4453,33 +4466,32 @@ func TestManager(t *testing.T) {
 		})
 		t.Run("zero_delay_purges_immediately", func(t *testing.T) {
 			t.Parallel()
-			fake := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{
-				ServerCtx: t.Context(),
-				Runtimes:  newTestRuntime(t, fake, nil),
-			})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			taskruntest.SetState(tk, task.StateStopped)
-			entry := m.NewEntry(tk, nil)
-			m.Insert(tk.ID, entry)
+			synctest.Test(t, func(t *testing.T) {
+				fake := &runtimetest.FakeBackend{}
+				m := newTestManager(t, Config{
+					ServerCtx: t.Context(),
+					Runtimes:  newTestRuntime(t, fake, nil),
+				})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				taskruntest.SetState(tk, task.StateStopped)
+				entry := m.NewEntry(tk, nil)
+				m.Insert(tk.ID, entry)
 
-			t.Cleanup(func() {
-				if err := entry.Lifecycle.Close(); err != nil {
-					t.Errorf("Close: %v", err)
+				t.Cleanup(func() {
+					if err := entry.Lifecycle.Close(); err != nil {
+						t.Errorf("Close: %v", err)
+					}
+				})
+				recordTestTaskLog(t, m, entry)
+				if err := entry.Lifecycle.Purge(t.Context(), 0); err != nil {
+					t.Fatalf("Purge: %v", err)
 				}
-			})
-			recordTestTaskLog(t, m, entry)
-			if err := entry.Lifecycle.Purge(t.Context(), 0); err != nil {
-				t.Fatalf("Purge: %v", err)
-			}
-			deadline := time.Now().Add(time.Second)
-			for fake.Status("ctr-1") != runtimetest.StatusPurged {
-				if time.Now().After(deadline) {
+				synctest.Wait()
+				if fake.Status("ctr-1") != runtimetest.StatusPurged {
 					t.Fatal("runtime was not purged immediately")
 				}
-				time.Sleep(time.Millisecond)
-			}
+			})
 		})
 		t.Run("revive_cancels_crashed_task_recovery_window", func(t *testing.T) {
 			t.Parallel()
@@ -4695,104 +4707,96 @@ func TestManager(t *testing.T) {
 		})
 		t.Run("valid_after_finished_crash", func(t *testing.T) {
 			t.Parallel()
-			fake := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			taskruntest.SetState(tk, task.StateCrashed)
-			entry := m.NewEntry(tk, nil)
-			entry.Finish(&task.Result{State: task.StateCrashed, Err: errors.New("agent crashed")})
-			m.Insert(tk.ID, entry)
+			synctest.Test(t, func(t *testing.T) {
+				fake := &runtimetest.FakeBackend{}
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				taskruntest.SetState(tk, task.StateCrashed)
+				entry := m.NewEntry(tk, nil)
+				entry.Finish(&task.Result{State: task.StateCrashed, Err: errors.New("agent crashed")})
+				m.Insert(tk.ID, entry)
 
-			recordTestTaskLog(t, m, entry)
-			if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
-				t.Fatalf("Purge: %v", err)
-			}
-			purgeDeadline := time.Now().Add(time.Second)
-			for fake.Status("ctr-1") != runtimetest.StatusPurged {
-				if time.Now().After(purgeDeadline) {
+				recordTestTaskLog(t, m, entry)
+				if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
+					t.Fatalf("Purge: %v", err)
+				}
+				// Let the purge delay elapse.
+				time.Sleep(time.Millisecond)
+				synctest.Wait()
+				if fake.Status("ctr-1") != runtimetest.StatusPurged {
 					t.Fatalf("instance status = %v, want purged", fake.Status("ctr-1"))
 				}
-				time.Sleep(time.Millisecond)
-			}
-			deadline := time.Now().Add(time.Second)
-			for {
-				if result := entry.Result(); result != nil && result.State == task.StatePurged {
-					return
+				if result := entry.Result(); result == nil || result.State != task.StatePurged {
+					t.Fatalf("Result = %v, want StatePurged", result)
 				}
-				if time.Now().After(deadline) {
-					t.Fatalf("Result = %v, want StatePurged", entry.Result())
-				}
-				time.Sleep(time.Millisecond)
-			}
+			})
 		})
 		t.Run("valid_wins_race_with_stop", func(t *testing.T) {
 			t.Parallel()
-			fake := &blockingStopBackend{
-				FakeBackend: &runtimetest.FakeBackend{},
-				started:     make(chan struct{}),
-				returned:    make(chan struct{}),
-				release:     make(chan struct{}),
-			}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			taskruntest.SetState(tk, task.StateRunning)
-			entry := m.NewEntry(tk, nil)
-			m.Insert(tk.ID, entry)
-
-			recordTestTaskLog(t, m, entry)
-			// The purge must not reach the runtime before the stop it superseded
-			// publishes its result, or the entry and the log describe the stop.
-			var publishedDuringPurge *task.Result
-			fake.onPurge = func() { publishedDuringPurge = entry.Result() }
-			if err := entry.Lifecycle.Stop(t.Context()); err != nil {
-				t.Fatalf("Stop: %v", err)
-			}
-			select {
-			case <-fake.started:
-			case <-time.After(time.Second):
-				t.Fatal("StopTask did not reach backend Stop")
-			}
-
-			if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
-				t.Fatalf("Purge: %v", err)
-			}
-			intent, err := m.logStore.LoadForTaskIDs([]string{tk.ID.String()})
-			if err != nil || len(intent) != 1 || intent[0].State != task.StatePurging {
-				t.Fatalf("purge intent=%v err=%v", intent, err)
-			}
-			select {
-			case <-entry.Done():
-				t.Fatal("purge completed before graceful stop")
-			default:
-			}
-			stopDoneChanged := m.Changed()
-			close(fake.release)
-			select {
-			case <-fake.returned:
-			case <-time.After(time.Second):
-				t.Fatal("backend Stop did not return")
-			}
-			select {
-			case <-stopDoneChanged:
-			case <-time.After(time.Second):
-				t.Fatal("StopTask completion did not notify")
-			}
-
-			deadline := time.Now().Add(time.Second)
-			for {
-				if result := entry.Result(); result != nil && result.State == task.StatePurged {
-					break
+			synctest.Test(t, func(t *testing.T) {
+				fake := &blockingStopBackend{
+					FakeBackend: &runtimetest.FakeBackend{},
+					started:     make(chan struct{}),
+					returned:    make(chan struct{}),
+					release:     make(chan struct{}),
 				}
-				if time.Now().After(deadline) {
-					t.Fatalf("state = %v, result = %v, want StatePurged after StopTask finishes", tk.GetState(), entry.Result())
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				entry := m.NewEntry(tk, nil)
+				m.Insert(tk.ID, entry)
+
+				recordTestTaskLog(t, m, entry)
+				// The purge must not reach the runtime before the stop it superseded
+				// publishes its result, or the entry and the log describe the stop.
+				var publishedDuringPurge *task.Result
+				fake.onPurge = func() { publishedDuringPurge = entry.Result() }
+				if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+					t.Fatalf("Stop: %v", err)
 				}
+				select {
+				case <-fake.started:
+				case <-time.After(time.Second):
+					t.Fatal("StopTask did not reach backend Stop")
+				}
+
+				if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
+					t.Fatalf("Purge: %v", err)
+				}
+				intent, err := m.logStore.LoadForTaskIDs([]string{tk.ID.String()})
+				if err != nil || len(intent) != 1 || intent[0].State != task.StatePurging {
+					t.Fatalf("purge intent=%v err=%v", intent, err)
+				}
+				select {
+				case <-entry.Done():
+					t.Fatal("purge completed before graceful stop")
+				default:
+				}
+				stopDoneChanged := m.Changed()
+				close(fake.release)
+				select {
+				case <-fake.returned:
+				case <-time.After(time.Second):
+					t.Fatal("backend Stop did not return")
+				}
+				select {
+				case <-stopDoneChanged:
+				case <-time.After(time.Second):
+					t.Fatal("StopTask completion did not notify")
+				}
+
+				// Let the purge delay elapse.
 				time.Sleep(time.Millisecond)
-			}
-			if publishedDuringPurge == nil || publishedDuringPurge.State != task.StateStopped {
-				t.Fatalf("purge reached the runtime with published result %v, want the stopped result first", publishedDuringPurge)
-			}
+				synctest.Wait()
+				if result := entry.Result(); result == nil || result.State != task.StatePurged {
+					t.Fatalf("state = %v, result = %v, want StatePurged after StopTask finishes", tk.GetState(), result)
+				}
+				if publishedDuringPurge == nil || publishedDuringPurge.State != task.StateStopped {
+					t.Fatalf("purge reached the runtime with published result %v, want the stopped result first", publishedDuringPurge)
+				}
+			})
 		})
 	})
 	t.Run("Stop", func(t *testing.T) {
@@ -4859,32 +4863,31 @@ func TestManager(t *testing.T) {
 		})
 		t.Run("valid_stops_container_backend", func(t *testing.T) {
 			t.Parallel()
-			// Backend is the interface seam, so a fake stands in for Docker.
-			fake := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			taskruntest.SetState(tk, task.StateRunning)
-			entry := m.NewEntry(tk, nil)
-			m.Insert(tk.ID, entry)
+			synctest.Test(t, func(t *testing.T) {
+				// Backend is the interface seam, so a fake stands in for Docker.
+				fake := &runtimetest.FakeBackend{}
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				entry := m.NewEntry(tk, nil)
+				m.Insert(tk.ID, entry)
 
-			recordTestTaskLog(t, m, entry)
-			if err := entry.Lifecycle.Stop(t.Context()); err != nil {
-				t.Fatalf("Stop: %v", err)
-			}
+				recordTestTaskLog(t, m, entry)
+				if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+					t.Fatalf("Stop: %v", err)
+				}
 
-			// Stop runs StopTask on a background goroutine; wait for the task to
-			// settle rather than sleeping a fixed duration.
-			deadline := time.Now().Add(2 * time.Second)
-			for tk.GetState() != task.StateStopped {
-				if time.Now().After(deadline) {
+				// Stop runs StopTask on a background goroutine; wait for the task to
+				// settle rather than sleeping a fixed duration.
+				synctest.Wait()
+				if tk.GetState() != task.StateStopped {
 					t.Fatalf("state = %v, want StateStopped", tk.GetState())
 				}
-				time.Sleep(time.Millisecond)
-			}
-			if got := fake.Status("ctr-1"); got != runtimetest.StatusStopped {
-				t.Errorf("instance ctr-1 status = %v, want stopped", got)
-			}
+				if got := fake.Status("ctr-1"); got != runtimetest.StatusStopped {
+					t.Errorf("instance ctr-1 status = %v, want stopped", got)
+				}
+			})
 		})
 	})
 	t.Run("Revive", func(t *testing.T) {
@@ -4900,7 +4903,7 @@ func TestManager(t *testing.T) {
 			// Stop has published the task state but still owns trailer/result
 			// publication. Revive must not reset this entry incarnation yet.
 			entry.Lifecycle.operationMu.Lock()
-			defer entry.Lifecycle.operationMu.Unlock()
+			defer entry.Lifecycle.operationMu.Unlock() //nolint:idiomcheck // releases the lock taken above
 			if err := entry.Lifecycle.Revive(t.Context()); err == nil {
 				t.Fatal("Revive accepted an unfinished stop")
 			}
@@ -6661,7 +6664,7 @@ func TestManager(t *testing.T) {
 		t.Run("valid_dead_relay_exit_error_crashes_adopted_task", func(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-			defer cancel()
+			t.Cleanup(cancel)
 			taskID := ksid.NewID()
 			fake := &runtimetest.FakeInfo{Meta: map[string]string{
 				"dead-relay\x00caic.id":      taskID.String(),
@@ -7301,44 +7304,40 @@ func TestManager(t *testing.T) {
 		t.Parallel()
 		t.Run("buffers_before_import", func(t *testing.T) {
 			t.Parallel()
-			events := make(chan runtime.Event, 1)
-			fake := &runtimetest.FakeInfo{Events: events}
-			rb := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, rb, &observedRuntimeInfo{FakeInfo: fake, backend: rb})})
-			t.Cleanup(func() {
-				if err := m.Close(); err != nil {
-					t.Error(err)
+			synctest.Test(t, func(t *testing.T) {
+				events := make(chan runtime.Event, 1)
+				fake := &runtimetest.FakeInfo{Events: events}
+				rb := &runtimetest.FakeBackend{}
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, rb, &observedRuntimeInfo{FakeInfo: fake, backend: rb})})
+				t.Cleanup(func() {
+					if err := m.Close(); err != nil {
+						t.Error(err)
+					}
+				})
+				if err := m.Start(&fakeTaskMCPScoper{}); err != nil {
+					t.Fatal(err)
 				}
-			})
-			if err := m.Start(&fakeTaskMCPScoper{}); err != nil {
-				t.Fatal(err)
-			}
 
-			events <- runtime.Event{InstanceID: "ctr-import", Kind: runtime.EventDie}
-			deadline := time.Now().Add(time.Second)
-			for {
+				events <- runtime.Event{InstanceID: "ctr-import", Kind: runtime.EventDie}
+				synctest.Wait()
 				m.eventMu.Lock()
 				buffered := len(m.pendingRuntimeEvents)
 				m.eventMu.Unlock()
-				if buffered == 1 {
-					break
+				if buffered != 1 {
+					t.Fatalf("buffered runtime events = %d, want 1", buffered)
 				}
-				if time.Now().After(deadline) {
-					t.Fatal("runtime event was not buffered")
-				}
-				time.Sleep(time.Millisecond)
-			}
 
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-import"), runtime.ConnectionTarget{SSHHost: "ctr-import"}, "", 0)
-			taskruntest.SetState(tk, task.StateRunning)
-			m.Insert(tk.ID, m.NewEntry(tk, nil))
-			if _, err := m.ImportInstances(t.Context(), []runtime.Instance{}, nil); err != nil {
-				t.Fatal(err)
-			}
-			if got := tk.GetState(); got != task.StateStopped {
-				t.Fatalf("state = %v, want StateStopped", got)
-			}
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-import"), runtime.ConnectionTarget{SSHHost: "ctr-import"}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				m.Insert(tk.ID, m.NewEntry(tk, nil))
+				if _, err := m.ImportInstances(t.Context(), []runtime.Instance{}, nil); err != nil {
+					t.Fatal(err)
+				}
+				if got := tk.GetState(); got != task.StateStopped {
+					t.Fatalf("state = %v, want StateStopped", got)
+				}
+			})
 		})
 		t.Run("unavailable_at_startup", func(t *testing.T) {
 			t.Parallel()
@@ -7356,31 +7355,30 @@ func TestManager(t *testing.T) {
 		})
 		t.Run("valid_dispatches_death", func(t *testing.T) {
 			t.Parallel()
-			events := make(chan runtime.Event, 1)
-			fake := &runtimetest.FakeInfo{Events: events}
-			rb := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, rb, &observedRuntimeInfo{FakeInfo: fake, backend: rb})})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-			tk.Repos = []repo.Mount{{Name: "repo/x", Branch: "caic-1"}}
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-dead"), runtime.ConnectionTarget{SSHHost: "ctr-dead"}, "", 0)
-			taskruntest.SetState(tk, task.StateRunning)
-			m.Insert(tk.ID, m.NewEntry(tk, nil))
+			synctest.Test(t, func(t *testing.T) {
+				events := make(chan runtime.Event, 1)
+				fake := &runtimetest.FakeInfo{Events: events}
+				rb := &runtimetest.FakeBackend{}
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, rb, &observedRuntimeInfo{FakeInfo: fake, backend: rb})})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+				tk.Repos = []repo.Mount{{Name: "repo/x", Branch: "caic-1"}}
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-dead"), runtime.ConnectionTarget{SSHHost: "ctr-dead"}, "", 0)
+				taskruntest.SetState(tk, task.StateRunning)
+				m.Insert(tk.ID, m.NewEntry(tk, nil))
 
-			ctx, cancel := context.WithCancel(t.Context())
-			var workers sync.WaitGroup
-			workers.Go(func() { m.watchRuntimeEvents(ctx, nil) })
-			t.Cleanup(func() { cancel(); workers.Wait() })
+				ctx, cancel := context.WithCancel(t.Context())
+				var workers sync.WaitGroup
+				workers.Go(func() { m.watchRuntimeEvents(ctx, nil) })
+				t.Cleanup(func() { cancel(); workers.Wait() })
 
-			events <- runtime.Event{InstanceID: "ctr-dead", Kind: runtime.EventDie}
+				events <- runtime.Event{InstanceID: "ctr-dead", Kind: runtime.EventDie}
 
-			// Wait for the state transition rather than sleeping a fixed duration.
-			deadline := time.Now().Add(2 * time.Second)
-			for tk.GetState() != task.StateStopped {
-				if time.Now().After(deadline) {
+				// Wait for the state transition rather than sleeping a fixed duration.
+				synctest.Wait()
+				if tk.GetState() != task.StateStopped {
 					t.Fatalf("state = %v, want StateStopped after instance death", tk.GetState())
 				}
-				time.Sleep(time.Millisecond)
-			}
+			})
 		})
 		t.Run("lifecycle_kinds", func(t *testing.T) {
 			t.Parallel()
@@ -8081,14 +8079,10 @@ func TestLoadersConcurrentWithNotify(t *testing.T) {
 	m := newTestManager(t, Config{ServerCtx: t.Context()})
 
 	var wg sync.WaitGroup
-	stop := make(chan struct{})
+	loaded := make(chan struct{})
 	wg.Go(func() {
-		for i := 0; ; i++ {
-			select {
-			case <-stop:
-				return
-			default:
-			}
+		defer close(loaded)
+		for i := range 200 {
 			lt := &taskhistory.LoadedTask{
 				TaskID: fmt.Sprintf("load-%d", i),
 				State:  task.StatePurged,
@@ -8108,7 +8102,7 @@ func TestLoadersConcurrentWithNotify(t *testing.T) {
 	wg.Go(func() {
 		for {
 			select {
-			case <-stop:
+			case <-loaded:
 				return
 			default:
 			}
@@ -8118,8 +8112,6 @@ func TestLoadersConcurrentWithNotify(t *testing.T) {
 			}
 		}
 	})
-	time.Sleep(200 * time.Millisecond)
-	close(stop)
 	wg.Wait()
 }
 
@@ -8359,7 +8351,7 @@ func TestManagerImportedRecovery(t *testing.T) {
 					want = task.StateRunning
 				}
 				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-				defer cancel()
+				t.Cleanup(cancel)
 				for entry.Task().GetState() != want {
 					select {
 					case <-ctx.Done():
@@ -8449,7 +8441,7 @@ func TestManagerImportedRecovery(t *testing.T) {
 			}
 			entry := env.entries[0]
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
+			t.Cleanup(cancel)
 			for entry.Task().GetState() != task.StateCrashed {
 				select {
 				case <-ctx.Done():

@@ -306,7 +306,6 @@ func TestCompactGitStatusReport(t *testing.T) {
 		runTestGit(t, dir, "commit", "-m", "pin submodules")
 		runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 		check := func(want ...string) {
-			t.Helper()
 			out, err := newIsolatedGitCommand(t, "bash", "-c", (&gitProbe{repo: dir, comparison: "origin/main"}).compactStatus()).Output()
 			if err != nil {
 				t.Fatal(err)

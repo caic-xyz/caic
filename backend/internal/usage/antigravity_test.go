@@ -34,7 +34,7 @@ func init() {
 	case "exit":
 		os.Exit(1)
 	case "wait":
-		time.Sleep(time.Minute)
+		time.Sleep(time.Minute) //nolint:idiomcheck // the fake agy process hangs until the fetcher kills it
 	case "large":
 		fmt.Print(strings.Repeat("x", 2<<20))
 	default:
@@ -167,7 +167,7 @@ func TestAntigravityFetcher(t *testing.T) {
 	t.Run("cancellation", func(t *testing.T) {
 		t.Setenv("CAIC_TEST_AGY_MODE", "wait")
 		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-		defer cancel()
+		t.Cleanup(cancel)
 		if _, err := NewAntigravityFetcher().fetch(ctx); err == nil {
 			t.Fatal("fetch ignored cancellation")
 		}

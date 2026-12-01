@@ -158,7 +158,7 @@ func TestClient(t *testing.T) {
 				}
 				_, _ = w.Write([]byte(logContent))
 			}))
-			defer blobSrv.Close()
+			t.Cleanup(blobSrv.Close)
 
 			// GitHub API server: returns 302 to the blob server.
 			apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -168,7 +168,7 @@ func TestClient(t *testing.T) {
 				}
 				http.Redirect(w, r, blobSrv.URL+"/log", http.StatusFound)
 			}))
-			defer apiSrv.Close()
+			t.Cleanup(apiSrv.Close)
 
 			client := NewClientForTest("token", apiSrv.URL)
 			log, err := client.GetJobLog(t.Context(), "owner", "repo", 42, false)

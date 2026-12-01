@@ -99,7 +99,7 @@ func TestService(t *testing.T) {
 					t.Fatal(err)
 				}
 				joined, cancel := context.WithTimeout(t.Context(), time.Second)
-				defer cancel()
+				t.Cleanup(cancel)
 				if err := manager.SuspendOwner(joined, user.ID); err != nil {
 					t.Fatalf("rejected admission retained owner work: %v", err)
 				}

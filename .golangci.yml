@@ -40,6 +40,7 @@ linters:
     - gomoddirectives
     - goprintffuncname
     - grouper
+    - idiomcheck
     - iface
     - importas
     - inamedparam
@@ -95,6 +96,10 @@ linters:
       commentcheck:
         type: module
         description: Exported declarations need doc comments starting with their name; doc comments must attach to their declaration.
+        settings: {}
+      idiomcheck:
+        type: module
+        description: Owner Go idioms; no t.Helper, sets as map[K]struct{}, t.Cleanup over defer, no real sleeps, one TestFoo per type.
         settings: {}
       methodfilecheck:
         type: module

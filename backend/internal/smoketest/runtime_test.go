@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -457,19 +458,24 @@ func TestRunPrePushScript(t *testing.T) {
 	})
 	t.Run("hold streams until released", func(t *testing.T) {
 		t.Parallel()
-		b := NewRuntimeBackend(0)
-		b.HookDir = t.TempDir()
-		write(t, b.HookDir, "hold")
-		var out syncBuffer
-		done := make(chan error, 1)
-		go func() { done <- b.RunPrePush(t.Context(), "", 0, "", dest, &out) }()
-		for !strings.Contains(out.String(), "step 2") {
-			time.Sleep(10 * time.Millisecond)
-		}
-		write(t, b.HookDir, "ok")
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			b := NewRuntimeBackend(0)
+			b.HookDir = t.TempDir()
+			write(t, b.HookDir, "hold")
+			var out syncBuffer
+			done := make(chan error, 1)
+			go func() { done <- b.RunPrePush(t.Context(), "", 0, "", dest, &out) }()
+			// One hold interval later, the hook has streamed its second step.
+			time.Sleep(250 * time.Millisecond)
+			synctest.Wait()
+			if got := out.String(); !strings.Contains(got, "step 2") {
+				t.Fatalf("output = %q, want a second hold step", got)
+			}
+			write(t, b.HookDir, "ok")
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+		})
 	})
 	t.Run("hold stops when the push is cancelled", func(t *testing.T) {
 		t.Parallel()
@@ -486,7 +492,7 @@ func TestRunPrePushScript(t *testing.T) {
 	})
 }
 
-// syncBuffer is a bytes.Buffer safe for a writer and a polling reader.
+// syncBuffer is a bytes.Buffer safe for a concurrent writer and reader.
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer

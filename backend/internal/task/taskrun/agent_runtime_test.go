@@ -2061,20 +2061,12 @@ else:
 						t.Errorf("Prompt.Text = %q, want %q (must not be mutated by RestartSession)", tk.InitialPrompt.Text, "old prompt")
 					}
 
-					// The context passed to AgentBackend.Start must still be valid after
-					// RestartSession returns (it must not be a request-scoped context).
+					// The session outlives RestartSession: the context passed to
+					// AgentBackend.Start is the caller's, which the task lifecycle
+					// detaches from request contexts.
 					select {
 					case <-backend.capturedCtx.Done():
-						t.Error("context passed to AgentBackend was canceled; must use a long-lived context")
-					default:
-					}
-
-					// Verify the session is functional: wait briefly and check the context
-					// is still alive (not canceled by a short-lived HTTP request context).
-					time.Sleep(50 * time.Millisecond)
-					select {
-					case <-backend.capturedCtx.Done():
-						t.Error("context was canceled shortly after RestartSession returned")
+						t.Error("context passed to AgentBackend was canceled when RestartSession returned")
 					default:
 					}
 
@@ -3618,30 +3610,32 @@ func (r *repeatedRelayReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func BenchmarkAgentRuntimeSetup(b *testing.B) {
-	clone := initTestRepo(b)
-	runtimeBackend := testContainer()
-	checkout := newTestCheckout(b, "main", clone, runtimeBackend)
-	r := newTestAgentRuntime(b, checkout, b.TempDir(), nil)
-	r.Log = testlog.New(b)
+func BenchmarkAgentRuntime(b *testing.B) {
+	b.Run("Setup", func(b *testing.B) {
+		clone := initTestRepo(b)
+		runtimeBackend := testContainer()
+		checkout := newTestCheckout(b, "main", clone, runtimeBackend)
+		r := newTestAgentRuntime(b, checkout, b.TempDir(), nil)
+		r.Log = testlog.New(b)
 
-	b.ResetTimer()
-	for range b.N {
-		b.StopTimer()
-		tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark"}, harness.Claude, "", "")
-		tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: clone}}
-		branch := checkout.ReserveBranchName()
-		tk.SetRepoBranch(0, branch)
-		b.StartTimer()
+		b.ResetTimer()
+		for range b.N {
+			b.StopTimer()
+			tk := mustNewTask(b, ksid.NewID(), agent.Prompt{Text: "benchmark"}, harness.Claude, "", "")
+			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: clone}}
+			branch := checkout.ReserveBranchName()
+			tk.SetRepoBranch(0, branch)
+			b.StartTimer()
 
-		if _, err := r.setup(b.Context(), tk, nil, "", nil); err != nil {
-			b.Fatal(err)
+			if _, err := r.setup(b.Context(), tk, nil, "", nil); err != nil {
+				b.Fatal(err)
+			}
+
+			b.StopTimer()
+			runGit(b, clone, "branch", "-D", branch)
+			b.StartTimer()
 		}
-
-		b.StopTimer()
-		runGit(b, clone, "branch", "-D", branch)
-		b.StartTimer()
-	}
+	})
 }
 
 func beginTestExecution(t testing.TB, r *AgentRuntime, tk *Task) *Run {

@@ -283,62 +283,61 @@ func TestSpaHandler(t *testing.T) {
 			t.Errorf("body = %q, want %q", w.Body.Bytes(), want)
 		}
 	})
-}
-
-func TestSpaHandlerBootstrapSnippet(t *testing.T) {
-	t.Parallel()
-	const prefix = "<script>window.__CAIC_BOOTSTRAP__="
-	const suffix = ";</script>"
-	parse := func(t *testing.T, b []byte) v1.AuthBootstrapResp {
-		str := string(b)
-		if !strings.HasPrefix(str, prefix) || !strings.HasSuffix(str, suffix) {
-			t.Fatalf("snippet = %q, missing script wrapper", str)
-		}
-		var data v1.AuthBootstrapResp
-		if err := json.Unmarshal(b[len(prefix):len(b)-len(suffix)], &data); err != nil {
-			t.Fatalf("unmarshal payload: %v", err)
-		}
-		return data
-	}
-
-	t.Run("anonymous", func(t *testing.T) {
+	t.Run("BootstrapSnippet", func(t *testing.T) {
 		t.Parallel()
-		// nil authProviders must still marshal to [] so the frontend never sees null.
-		h := &spaHandler{}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
-		data := parse(t, h.bootstrapSnippet(req))
-		if data.User != nil {
-			t.Errorf("user = %+v, want nil", data.User)
+		const prefix = "<script>window.__CAIC_BOOTSTRAP__="
+		const suffix = ";</script>"
+		parse := func(t *testing.T, b []byte) v1.AuthBootstrapResp {
+			str := string(b)
+			if !strings.HasPrefix(str, prefix) || !strings.HasSuffix(str, suffix) {
+				t.Fatalf("snippet = %q, missing script wrapper", str)
+			}
+			var data v1.AuthBootstrapResp
+			if err := json.Unmarshal(b[len(prefix):len(b)-len(suffix)], &data); err != nil {
+				t.Fatalf("unmarshal payload: %v", err)
+			}
+			return data
 		}
-		if data.AuthProviders == nil || len(data.AuthProviders) != 0 {
-			t.Errorf("authProviders = %v, want empty non-nil slice", data.AuthProviders)
-		}
-	})
 
-	t.Run("user", func(t *testing.T) {
-		t.Parallel()
-		h := &spaHandler{authProviders: []string{"github"}}
-		u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "alice", AvatarURL: "https://x/a.png"}
-		req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
-		data := parse(t, h.bootstrapSnippet(req))
-		if data.User == nil {
-			t.Fatalf("user = nil, want alice")
-		}
-		if data.User.Username != "alice" || data.User.Provider != "github" || data.User.ID != "u1" || data.User.Role != "member" {
-			t.Errorf("user = %+v, want alice/github/u1", data.User)
-		}
-	})
+		t.Run("anonymous", func(t *testing.T) {
+			t.Parallel()
+			// nil authProviders must still marshal to [] so the frontend never sees null.
+			h := &spaHandler{}
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", http.NoBody)
+			data := parse(t, h.bootstrapSnippet(req))
+			if data.User != nil {
+				t.Errorf("user = %+v, want nil", data.User)
+			}
+			if data.AuthProviders == nil || len(data.AuthProviders) != 0 {
+				t.Errorf("authProviders = %v, want empty non-nil slice", data.AuthProviders)
+			}
+		})
 
-	t.Run("escapes script terminator", func(t *testing.T) {
-		t.Parallel()
-		// A username containing </script> must not break out of the element.
-		h := &spaHandler{}
-		u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "</script><evil>"}
-		req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
-		snippet := h.bootstrapSnippet(req)
-		if n := bytes.Count(snippet, []byte("</script>")); n != 1 {
-			t.Errorf("</script> count = %d, want 1 (payload not escaped)", n)
-		}
+		t.Run("user", func(t *testing.T) {
+			t.Parallel()
+			h := &spaHandler{authProviders: []string{"github"}}
+			u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "alice", AvatarURL: "https://x/a.png"}
+			req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
+			data := parse(t, h.bootstrapSnippet(req))
+			if data.User == nil {
+				t.Fatalf("user = nil, want alice")
+			}
+			if data.User.Username != "alice" || data.User.Provider != "github" || data.User.ID != "u1" || data.User.Role != "member" {
+				t.Errorf("user = %+v, want alice/github/u1", data.User)
+			}
+		})
+
+		t.Run("escapes script terminator", func(t *testing.T) {
+			t.Parallel()
+			// A username containing </script> must not break out of the element.
+			h := &spaHandler{}
+			u := &auth.User{ID: "u1", Role: auth.RoleMember, Provider: auth.ProviderGitHub, Username: "</script><evil>"}
+			req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), u), http.MethodGet, "/", http.NoBody)
+			snippet := h.bootstrapSnippet(req)
+			if n := bytes.Count(snippet, []byte("</script>")); n != 1 {
+				t.Errorf("</script> count = %d, want 1 (payload not escaped)", n)
+			}
+		})
 	})
 }
 

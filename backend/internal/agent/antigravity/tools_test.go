@@ -52,7 +52,6 @@ func TestTools(t *testing.T) {
 		// Minimized from a task log: the parent spawns several children in one
 		// turn, each acknowledged at once, and its prompt response ends them.
 		spawn := func(p *tools, id string, status acp.ToolStatus) []agent.Message {
-			t.Helper()
 			msgs, err := p.Parse("", true, &acp.ToolCallUpdateUpdate{ToolCallID: id, Name: invokeSubagent, Status: status, RawInput: jsontext.Value(`{"Prompt":"joke","Role":"` + id + `","TypeName":"self"}`)}, nil)
 			if err != nil {
 				t.Fatal(err)

@@ -87,28 +87,12 @@ func TestImageRefresh(t *testing.T) {
 	<-podman.opts
 	docker.release <- nil
 	podman.release <- errors.New("podman build failed")
-	deadline := time.After(time.Second)
-	for {
-		dockerStatus, err := r.Status("alice", "docker")
-		if err != nil {
-			t.Fatal(err)
-		}
-		podmanStatus, err := r.Status("bob", "podman")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if dockerStatus.State == v1.ImageRefreshSucceeded && podmanStatus.State == v1.ImageRefreshFailed {
-			if podmanStatus.Error != "podman build failed" {
-				t.Errorf("podman error = %q", podmanStatus.Error)
-			}
-			break
-		}
-		select {
-		case <-deadline:
-			t.Fatal("image refreshes did not complete")
-		default:
-			time.Sleep(time.Millisecond)
-		}
+	r.workers.Wait()
+	if got, err := r.Status("alice", "docker"); err != nil || got.State != v1.ImageRefreshSucceeded {
+		t.Errorf("docker status = %+v, %v, want succeeded", got, err)
+	}
+	if got, err := r.Status("bob", "podman"); err != nil || got.State != v1.ImageRefreshFailed || got.Error != "podman build failed" {
+		t.Errorf("podman status = %+v, %v, want failed with the build error", got, err)
 	}
 	if _, err := r.Start(t.Context(), "alice", "missing"); err == nil {
 		t.Error("unknown runtime refresh succeeded")
@@ -180,18 +164,20 @@ func TestImageRefreshShutdown(t *testing.T) {
 	}
 }
 
-func BenchmarkImageRefreshStatus(b *testing.B) {
-	r := &ImageRefresh{
-		Clients: map[string]ImageWarmer{"docker": &imageWarmerFake{}},
-		statuses: map[imageRefreshKey]v1.ImageRefreshStatus{
-			{userID: "alice", runtime: "docker"}: {State: v1.ImageRefreshRunning},
-		},
-	}
-	b.ReportAllocs()
-	for b.Loop() {
-		status, err := r.Status("alice", "docker")
-		if err != nil || status.State != v1.ImageRefreshRunning {
-			b.Fatalf("Status = %+v, %v", status, err)
+func BenchmarkImageRefresh(b *testing.B) {
+	b.Run("Status", func(b *testing.B) {
+		r := &ImageRefresh{
+			Clients: map[string]ImageWarmer{"docker": &imageWarmerFake{}},
+			statuses: map[imageRefreshKey]v1.ImageRefreshStatus{
+				{userID: "alice", runtime: "docker"}: {State: v1.ImageRefreshRunning},
+			},
 		}
-	}
+		b.ReportAllocs()
+		for b.Loop() {
+			status, err := r.Status("alice", "docker")
+			if err != nil || status.State != v1.ImageRefreshRunning {
+				b.Fatalf("Status = %+v, %v", status, err)
+			}
+		}
+	})
 }

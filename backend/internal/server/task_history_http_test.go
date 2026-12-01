@@ -587,8 +587,6 @@ func TestTaskResourceSnapshot(t *testing.T) {
 		for _, retained := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/retained=%v", state, retained), func(t *testing.T) {
 				t.Parallel()
-				// IDs use a 2026 epoch; synctest starts its clock in 2000.
-				time.Sleep(time.Until(time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)))
 				s, tk, _ := historyHTTPFixture(t)
 				taskruntest.SetState(tk, state)
 				if retained {
@@ -764,8 +762,6 @@ func TestHistoryStream(t *testing.T) {
 	t.Run("stale and malformed cursors reset", func(t *testing.T) {
 		t.Parallel()
 		for _, cursor := range []string{"invalid", "1.expired.1.end", "1.expired.99999999999999999999.end"} {
-			// IDs use a 2026 epoch; synctest starts its clock in 2000.
-			time.Sleep(time.Until(time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)))
 			s, tk, _ := historyHTTPFixture(t)
 			r, _ := historyStream(t, s, tk, cursor, "")
 			f := readHistoryFrame(t, r)

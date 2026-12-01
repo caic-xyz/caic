@@ -1149,16 +1149,16 @@ func TestMCPHandlers(t *testing.T) {
 		}
 		// The one item the bounded read omits keeps its raw value off the
 		// stream.
-		delivered := make(map[string]bool, len(streamItems.Items))
+		delivered := make(map[string]struct{}, len(streamItems.Items))
 		for _, item := range streamItems.Items {
-			if delivered[item.ID] {
+			if _, ok := delivered[item.ID]; ok {
 				t.Fatalf("delivered item id %s appears twice", item.ID)
 			}
-			delivered[item.ID] = true
+			delivered[item.ID] = struct{}{}
 		}
 		var omitted []string
 		for _, id := range seeded {
-			if !delivered[id] {
+			if _, ok := delivered[id]; !ok {
 				omitted = append(omitted, id)
 			}
 			if len(omitted) == 1 {
