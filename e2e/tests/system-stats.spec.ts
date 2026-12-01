@@ -63,6 +63,7 @@ for (const width of [390, 1280]) {
       clients.add(response);
       response.on("close", () => clients.delete(response));
       response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
+      send(response, { kind: "heartbeat", heartbeat: { time: new Date("2026-01-01T00:00:00Z"), period: 15 } });
       send(response, { kind: "snapshot", snapshot: [], complete: true });
       if (streamConnections > 1) send(response, { kind: "health", health });
     });

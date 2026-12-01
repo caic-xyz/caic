@@ -58,7 +58,7 @@ import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPath, taskIdFromPath, taskPathForTask } from "./taskPath";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
-import { api } from "./api";
+import { api, streamSilenceLimitMs } from "./api";
 import { availableUntilMs } from "./tailscaleKey";
 import { ImageDraftOwner, type DraftImage } from "./images";
 import { harnessLabel } from "./harnessLabels";
@@ -1002,6 +1002,9 @@ function createAppStore() {
       setDetailTask(null);
       const currentStream = attempt.current;
       let watchdog: { timer: ReturnType<typeof setTimeout> } | null = null;
+      // The stream's first heartbeat announces it; until then, native
+      // EventSource errors own failure detection.
+      let silenceLimit: number | null = null;
       attempt.signal.addEventListener(
         "abort",
         () => {
@@ -1018,17 +1021,19 @@ function createAppStore() {
       );
       // Usage traffic cannot keep a stalled task connection alive.
       const armWatchdog = () => {
+        if (silenceLimit === null) return;
         if (watchdog !== null) clearTimeout(watchdog.timer);
         const pending = {
           timer: setTimeout(() => {
             if (watchdog === pending && currentStream()) attempt.retry();
-          }, 45_000),
+          }, silenceLimit),
         };
         watchdog = pending;
       };
       const handlers: Parameters<typeof api.globalTaskEvents>[0] = {
         onMessage: (event) => {
           if (!currentStream()) return;
+          if (event.kind === "heartbeat" && event.heartbeat) silenceLimit = streamSilenceLimitMs(event.heartbeat);
           armWatchdog();
           setConnected(true);
           if (event.kind === "health" && event.health) {
@@ -1141,7 +1146,6 @@ function createAppStore() {
         conversationID === null ? api.globalTaskEvents(handlers) : api.conversationTaskEvents(conversationID, handlers);
       source.addEventListener("open", () => {
         if (!currentStream()) return;
-        armWatchdog();
         setConnected(true);
         void refreshServerConfig(currentStream);
         attempt.opened();
@@ -1157,13 +1161,15 @@ function createAppStore() {
           })
           .catch(() => {});
       });
-      armWatchdog();
       return source;
     });
 
     const usageConnection = createConnection((attempt) => {
       const currentStream = attempt.current;
       let watchdog: { timer: ReturnType<typeof setTimeout> } | null = null;
+      // The stream's first heartbeat announces it; until then, native
+      // EventSource errors own failure detection.
+      let silenceLimit: number | null = null;
       attempt.signal.addEventListener(
         "abort",
         () => {
@@ -1173,17 +1179,20 @@ function createAppStore() {
         { once: true },
       );
       const alive = () => {
-        if (!currentStream()) return;
+        if (!currentStream() || silenceLimit === null) return;
         if (watchdog !== null) clearTimeout(watchdog.timer);
         const pending = {
           timer: setTimeout(() => {
             if (watchdog === pending && currentStream()) attempt.retry();
-          }, 45_000),
+          }, silenceLimit),
         };
         watchdog = pending;
       };
       const source = api.globalUsageEvents({
-        onHeartbeat: alive,
+        onHeartbeat: (heartbeat) => {
+          silenceLimit = streamSilenceLimitMs(heartbeat);
+          alive();
+        },
         onMessage: (event) => {
           if (currentStream()) {
             alive();
@@ -1198,10 +1207,8 @@ function createAppStore() {
       });
       source.addEventListener("open", () => {
         if (!currentStream()) return;
-        alive();
         attempt.opened();
       });
-      alive();
       return source;
     });
 

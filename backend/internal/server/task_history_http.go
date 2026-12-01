@@ -409,6 +409,11 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 	// replacement snapshot if any confirmed throttle period changed.
 	statsWake, statsUnsub := e.Task().SubscribeStatsWakeups(r.Context())
 	defer statsUnsub()
+	// Announce the liveness period before history; clients arm their stall
+	// watchdog from it.
+	if err := historyFrame(stream, "heartbeat", "", streamHeartbeat()); err != nil {
+		return
+	}
 	stats := e.Task().StatsSince(0)
 	if err := historyFrame(stream, "statsSnapshot", "", apiconv.StatsSnapshot(stats)); err != nil {
 		return
@@ -441,7 +446,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 	}
 	poll := time.NewTicker(time.Second)
 	defer poll.Stop()
-	heartbeat := time.NewTicker(15 * time.Second)
+	heartbeat := time.NewTicker(streamHeartbeatInterval)
 	defer heartbeat.Stop()
 	// Every return below follows request cancellation or a failed write, or
 	// writes a reset or error frame, so the client never sees a silent end.
@@ -466,7 +471,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 			}
 			continue
 		case <-heartbeat.C:
-			if err := historyFrame(stream, "checkpoint", cursor.String(), v1.HistoryCheckpoint{Cursor: cursor.String(), Through: cursor.record}); err != nil {
+			if err := historyFrame(stream, "heartbeat", "", streamHeartbeat()); err != nil {
 				return
 			}
 			continue

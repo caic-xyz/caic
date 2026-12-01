@@ -396,7 +396,7 @@ func TestTaskListServerHealth(t *testing.T) {
 			t.Cleanup(cancel)
 			w := &flushRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
 			var health []v1.ServerHealth
-			var heartbeats int
+			var heartbeats []v1.StreamHeartbeat
 			w.onWrite = func(raw []byte) {
 				for line := range strings.SplitSeq(string(raw), "\n") {
 					data, ok := strings.CutPrefix(line, "data: ")
@@ -411,16 +411,23 @@ func TestTaskListServerHealth(t *testing.T) {
 						health = append(health, *event.Health)
 					}
 					if event.Kind == "heartbeat" {
-						heartbeats++
-						if heartbeats == 3 {
+						heartbeats = append(heartbeats, *event.Heartbeat)
+						if len(heartbeats) == 3 {
 							cancel()
 						}
 					}
 				}
 			}
 			testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
-			if len(health) != 1 || !health[0].CPUHigh || !health[0].MemHigh || heartbeats != 3 {
-				t.Fatalf("health=%+v, heartbeats=%d", health, heartbeats)
+			if len(health) != 1 || !health[0].CPUHigh || !health[0].MemHigh || len(heartbeats) != 3 {
+				t.Fatalf("health=%+v, heartbeats=%+v", health, heartbeats)
+			}
+			// The first heartbeat arrives on connect; each later one follows the
+			// period its predecessor announced.
+			for i := 1; i < len(heartbeats); i++ {
+				if gap := heartbeats[i].Time.AsTime().Sub(heartbeats[i-1].Time.AsTime()); gap != heartbeats[i-1].Period.AsDuration() {
+					t.Fatalf("heartbeat %d gap = %v, want announced period %v", i, gap, heartbeats[i-1].Period.AsDuration())
+				}
 			}
 		})
 	})

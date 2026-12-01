@@ -12,7 +12,7 @@ import type {
 import { createApiClient } from "@sdk/api.gen";
 import { isChildEvent } from "./grouping";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
-import { api } from "./api";
+import { api, streamSilenceLimitMs } from "./api";
 import { readHistoryBatches } from "./historyStream";
 import { compareHistoryPosition, historyChunkFirst } from "./historyPosition";
 
@@ -34,6 +34,9 @@ interface HistoryAttempt {
   retryTimer: ReturnType<typeof setTimeout> | null;
   watchdog: ReturnType<typeof setTimeout> | null;
   aliveUntil: number;
+  // The stream's first heartbeat announces it; until then, native EventSource
+  // errors own failure detection.
+  silenceLimit: number | null;
   incomingStats: RetainedStats | null;
   observedThrough: number;
 }
@@ -265,9 +268,6 @@ export function createTaskHistory(id: string): TaskHistory {
     if (owner.watchdog !== null) clearTimeout(owner.watchdog);
     owner.watchdog = null;
   }
-  // The server repeats the current checkpoint every 15 seconds. Three missed
-  // frames replace a connection that silently stopped delivering data.
-  const silenceLimit = 45_000;
   function armWatchdog(owner: HistoryAttempt, delay: number) {
     owner.watchdog = setTimeout(() => {
       owner.watchdog = null;
@@ -278,11 +278,11 @@ export function createTaskHistory(id: string): TaskHistory {
     }, delay);
   }
   function alive(owner: HistoryAttempt) {
-    if (!current(owner)) return;
+    if (!current(owner) || owner.silenceLimit === null) return;
     // Bursts deliver thousands of frames per task; move the deadline instead
     // of replacing the timer for each one.
-    owner.aliveUntil = Date.now() + silenceLimit;
-    if (owner.watchdog === null) armWatchdog(owner, silenceLimit);
+    owner.aliveUntil = Date.now() + owner.silenceLimit;
+    if (owner.watchdog === null) armWatchdog(owner, owner.silenceLimit);
   }
   function retire() {
     const owner = attempt;
@@ -314,6 +314,7 @@ export function createTaskHistory(id: string): TaskHistory {
       retryTimer: null,
       watchdog: null,
       aliveUntil: 0,
+      silenceLimit: null,
       incomingStats: null,
       observedThrough: 0,
     };
@@ -330,6 +331,10 @@ export function createTaskHistory(id: string): TaskHistory {
       owner.lastLive = { recordID: value.bootstrap.through, index: Number.MAX_SAFE_INTEGER };
       owner.observedThrough = value.bootstrap.through;
       owner.source = api.historyEvents(id, value.bootstrap.cursor, {
+        onHeartbeat: (heartbeat) => {
+          owner.silenceLimit = streamSilenceLimitMs(heartbeat);
+          alive(owner);
+        },
         onMessage: (event) => {
           if (!current(owner) || (owner.lastLive && compareHistoryPosition(event, owner.lastLive) <= 0)) return;
           alive(owner);
@@ -391,9 +396,6 @@ export function createTaskHistory(id: string): TaskHistory {
           }
         },
       });
-      owner.source.onopen = () => {
-        if (current(owner)) alive(owner);
-      };
       owner.source.onerror = (event) => {
         if (current(owner) && !(event instanceof MessageEvent)) {
           // Keep the deadline while native reconnect waits for headers. A
@@ -402,7 +404,6 @@ export function createTaskHistory(id: string): TaskHistory {
           setError("Task history stream disconnected");
         }
       };
-      alive(owner);
       // A synchronous stream manifest can already have admitted a newer body.
       if (owner.bootstrap.kind === "discovering") void loadCurrent(owner, owner.manifest);
     } catch (err) {

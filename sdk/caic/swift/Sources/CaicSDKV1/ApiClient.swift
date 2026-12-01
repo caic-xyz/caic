@@ -642,7 +642,7 @@ public final class ApiClient {
     public func conversationTaskEvents(conversationID: String) -> AsyncThrowingStream<TaskListEvent, Error> {
         sseStream(path: "/api/caic/v1/tasks/events/voice?conversationID=\(conversationID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", decodeFailure: .discard)
     }
-    /// Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE.
+    /// Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period.
     public func globalUsageEvents(onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<UsageResp, Error> {
         namedSSEStream(path: "/api/caic/v1/usage/events", lastEventID: lastEventID, onEventID: onEventID) { type, data in
             switch type {
@@ -652,11 +652,12 @@ public final class ApiClient {
             }
         }
     }
-    /// Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error.
-    public func historyEvents(id: String, cursor: String, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
+    /// Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error.
+    public func historyEvents(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
         namedSSEStream(path: "/api/caic/v1/tasks/\(id)/history/events?cursor=\(cursor.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")", lastEventID: lastEventID, onEventID: onEventID) { type, data in
             switch type {
             case "message": return try self.decoder.decode(HistoryEvent.self, from: data)
+            case "heartbeat": let payload = try self.decoder.decode(StreamHeartbeat.self, from: data); onHeartbeat?(payload); return nil
             case "manifest": let payload = try self.decoder.decode(HistoryManifest.self, from: data); onManifest?(payload); return nil
             case "checkpoint": let payload = try self.decoder.decode(HistoryCheckpoint.self, from: data); onCheckpoint?(payload); return nil
             case "statsSnapshot": let payload = try self.decoder.decode(HistoryStats.self, from: data); onStatsSnapshot?(payload); return nil
@@ -682,9 +683,9 @@ public final class ApiClient {
         let resumeID = SSECursor(lastEventID)
         return reconnectingStream { self.globalUsageEvents(onHeartbeat: onHeartbeat, lastEventID: resumeID.get(), onEventID: { resumeID.set($0); onEventID?($0) }) }
     }
-    public func historyEventsReconnecting(id: String, cursor: String, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
+    public func historyEventsReconnecting(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Void)? = nil, onManifest: ((HistoryManifest) -> Void)? = nil, onCheckpoint: ((HistoryCheckpoint) -> Void)? = nil, onStatsSnapshot: ((HistoryStats) -> Void)? = nil, onStats: ((EventStats) -> Void)? = nil, onReset: ((HistoryReset) -> Void)? = nil, onHistoryError: ((TaskHistoryStreamError) -> Void)? = nil, lastEventID: String? = nil, onEventID: ((String) -> Void)? = nil) -> AsyncThrowingStream<HistoryEvent, Error> {
         // Each returned stream owns its cursor; create another stream for independent consumption.
         let resumeID = SSECursor(lastEventID)
-        return reconnectingStream { self.historyEvents(id: id, cursor: cursor, onManifest: onManifest, onCheckpoint: onCheckpoint, onStatsSnapshot: onStatsSnapshot, onStats: onStats, onReset: onReset, onHistoryError: onHistoryError, lastEventID: resumeID.get(), onEventID: { resumeID.set($0); onEventID?($0) }) }
+        return reconnectingStream { self.historyEvents(id: id, cursor: cursor, onHeartbeat: onHeartbeat, onManifest: onManifest, onCheckpoint: onCheckpoint, onStatsSnapshot: onStatsSnapshot, onStats: onStats, onReset: onReset, onHistoryError: onHistoryError, lastEventID: resumeID.get(), onEventID: { resumeID.set($0); onEventID?($0) }) }
     }
 }

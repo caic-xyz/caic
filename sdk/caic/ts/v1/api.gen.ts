@@ -179,6 +179,7 @@ export interface HistoryEventsHandlers {
   onMessage: (event: HistoryEvent) => void;
   // Decode and callback failures are reported here; the EventSource stays open.
   onError: (err: unknown) => void;
+  onHeartbeat?: (event: StreamHeartbeat) => void;
   onManifest?: (event: HistoryManifest) => void;
   onCheckpoint?: (event: HistoryCheckpoint) => void;
   onStatsSnapshot?: (event: HistoryStats) => void;
@@ -372,7 +373,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
       });
       return es;
     },
-    /** Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. */
+    /** Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. */
     globalUsageEvents: (handlers: GlobalUsageEventsHandlers): EventSource => {
       const es = new EventSource("/api/caic/v1/usage/events");
       es.addEventListener("message", (e) => {
@@ -410,12 +411,20 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     getHistoryCosts: (id: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryTurnEstimate[]> => request<HistoryTurnEstimate[]>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/costs?generation=${encodeURIComponent(generation)}&through=${encodeURIComponent(through)}`, undefined, undefined, signal),
     /** Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. */
     getHistoryTurn: (id: string, n: string, generation: string, signal?: AbortSignal): Promise<HistoryTurnTimeline> => request<HistoryTurnTimeline>("GET", `/api/caic/v1/tasks/${encodeURIComponent(id)}/history/turns/${encodeURIComponent(n)}?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal, decodeHistoryTurnTimeline),
-    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. */
+    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */
     historyEvents: (id: string, cursor: string, handlers: HistoryEventsHandlers): EventSource => {
       const es = new EventSource(`/api/caic/v1/tasks/${encodeURIComponent(id)}/history/events?cursor=${encodeURIComponent(cursor)}`);
       es.addEventListener("message", (e) => {
         try {
           handlers.onMessage(validateHistoryEvent(JSON.parse(e.data)));
+        } catch (err) {
+          handlers.onError(err);
+        }
+      });
+      es.addEventListener("heartbeat", (e) => {
+        if (!(e instanceof MessageEvent) || typeof e.data !== "string") return;
+        try {
+          handlers.onHeartbeat?.(validateStreamHeartbeat(JSON.parse(e.data)));
         } catch (err) {
           handlers.onError(err);
         }

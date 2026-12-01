@@ -227,7 +227,7 @@ func (f *gatedUsageFetcher) Get(ctx context.Context) *usage.ProviderQuota {
 func TestUsageHandlersHandleEvents(t *testing.T) {
 	t.Parallel()
 
-	t.Run("heartbeat during provider refresh", func(t *testing.T) {
+	t.Run("heartbeats on connect and during provider refresh", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			s := newTestRouter(t, nil)
@@ -250,7 +250,10 @@ func TestUsageHandlersHandleEvents(t *testing.T) {
 			before := writer.Body.String()
 			time.Sleep(45 * time.Second)
 			synctest.Wait()
-			want := "event: heartbeat\ndata: {\"time\":946684815}\n\n"
+			// The connect heartbeat precedes the blocked snapshot and announces
+			// the period the next one follows.
+			want := "event: heartbeat\ndata: {\"time\":946684800,\"period\":15}\n\n" +
+				"event: heartbeat\ndata: {\"time\":946684815,\"period\":15}\n\n"
 			if body != want {
 				t.Fatalf("frames = %q, want %q", body, want)
 			}

@@ -52,9 +52,13 @@ const (
 	// EventMessage fields once SDK consumers no longer switch on the kinds.
 )
 
-// StreamHeartbeat proves transport liveness independently of mutable observations.
+// StreamHeartbeat proves transport liveness independently of mutable
+// observations. Every API SSE stream sends one first on each connection, then
+// once per period. A client treats three silent periods as a stalled
+// connection.
 type StreamHeartbeat struct {
-	Time apitime.Time `json:"time"` // UTC server observation time for this heartbeat.
+	Time   apitime.Time     `json:"time"`   // UTC server observation time for this heartbeat.
+	Period apitime.Duration `json:"period"` // Interval between this stream's heartbeats.
 }
 
 // TaskHistoryStreamError reports that task history could not be replayed.

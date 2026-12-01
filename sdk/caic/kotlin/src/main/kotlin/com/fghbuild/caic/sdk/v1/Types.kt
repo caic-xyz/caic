@@ -2898,6 +2898,20 @@ data class ServerHealth(
 )
 
 /**
+ * StreamHeartbeat proves transport liveness independently of mutable
+ * observations. Every API SSE stream sends one first on each connection, then
+ * once per period. A client treats three silent periods as a stalled
+ * connection.
+ */
+@Serializable
+data class StreamHeartbeat(
+    /** UTC server observation time for this heartbeat. */
+    val time: Instant,
+    /** Interval between this stream's heartbeats. */
+    val period: Duration,
+)
+
+/**
  * TaskListEvent is a discriminated-union event for the task list SSE stream.
  * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
  * Focus on a snapshot holds the current task for a conversation-scoped stream.
@@ -2910,7 +2924,7 @@ data class ServerHealth(
  * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
  * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
  * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
- * kind=="heartbeat": Keeps the stream observable every 15 seconds even if sampling stalls.
+ * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
  * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
  */
 @Serializable
@@ -2926,6 +2940,7 @@ data class TaskListEvent(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val warning: Warning? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val status: TaskListRestorationStatus? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val health: ServerHealth? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val heartbeat: StreamHeartbeat? = null,
 )
 
 /** QuotaRateLimit is a single rate-limit window snapshot from any provider. */
@@ -3029,13 +3044,6 @@ data class LocalUsage(val windows: List<LocalWindow>)
 /** UsageResp is the response for GET /api/caic/v1/usage. */
 @Serializable
 data class UsageResp(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val providers: List<ProviderQuota>? = null, val local: LocalUsage)
-
-/** StreamHeartbeat proves transport liveness independently of mutable observations. */
-@Serializable
-data class StreamHeartbeat(
-    /** UTC server observation time for this heartbeat. */
-    val time: Instant,
-)
 
 /**
  * UsageDashboardCacheWrite counts cache writes for one applied lifetime.

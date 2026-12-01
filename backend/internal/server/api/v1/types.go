@@ -674,20 +674,21 @@ type ServiceActiveTask struct {
 // kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 // kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
 // kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-// kind=="heartbeat": Keeps the stream observable every 15 seconds even if sampling stalls.
+// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
 // kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 type TaskListEvent struct {
-	Focus    string                     `json:"focus,omitempty"`
-	Complete *bool                      `json:"complete,omitzero"`
-	Kind     string                     `json:"kind"`
-	Snapshot []Task                     `json:"snapshot,omitzero"`
-	Upsert   *Task                      `json:"upsert,omitzero"`
-	Patch    map[string]jsontext.Value  `json:"patch,omitempty"`
-	Delete   string                     `json:"delete,omitempty"`
-	Repos    []Repo                     `json:"repos,omitzero"`
-	Warning  *Warning                   `json:"warning,omitzero"`
-	Status   *TaskListRestorationStatus `json:"status,omitzero"`
-	Health   *ServerHealth              `json:"health,omitzero"`
+	Focus     string                     `json:"focus,omitempty"`
+	Complete  *bool                      `json:"complete,omitzero"`
+	Kind      string                     `json:"kind"`
+	Snapshot  []Task                     `json:"snapshot,omitzero"`
+	Upsert    *Task                      `json:"upsert,omitzero"`
+	Patch     map[string]jsontext.Value  `json:"patch,omitempty"`
+	Delete    string                     `json:"delete,omitempty"`
+	Repos     []Repo                     `json:"repos,omitzero"`
+	Warning   *Warning                   `json:"warning,omitzero"`
+	Status    *TaskListRestorationStatus `json:"status,omitzero"`
+	Health    *ServerHealth              `json:"health,omitzero"`
+	Heartbeat *StreamHeartbeat           `json:"heartbeat,omitzero"`
 }
 
 // ResourceLevel classifies host usage as a share of machine capacity.

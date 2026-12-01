@@ -61,7 +61,7 @@ func historyHTTPFixture(t testing.TB) (*testRouter, *taskrun.Task, string) {
 
 func TestTaskHistoryHTTP(t *testing.T) {
 	t.Parallel()
-	t.Run("idle checkpoints prove liveness without moving the cursor", func(t *testing.T) {
+	t.Run("idle heartbeats prove liveness without moving the cursor", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			// IDs use a 2026 epoch; synctest starts its clock in 2000.
@@ -78,17 +78,35 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			synctest.Wait()
 			cancel()
 			workers.Wait()
-			frames := strings.Split(strings.TrimSpace(writer.Body.String()), "\n\n")
-			frame := readHistoryFrameIncludingMetadata(t, bufio.NewReader(strings.NewReader(frames[len(frames)-1]+"\n\n")))
-			if count := strings.Count(writer.Body.String(), "event: checkpoint\n"); count != 2 {
-				t.Fatalf("checkpoint count = %d, want initial plus heartbeat", count)
+			r := bufio.NewReader(strings.NewReader(writer.Body.String()))
+			var heartbeats []v1.StreamHeartbeat
+			var names []string
+			for {
+				if _, err := r.Peek(1); err != nil {
+					break
+				}
+				f := readHistoryFrameIncludingHeartbeats(t, r)
+				names = append(names, f.name)
+				if f.name != "heartbeat" {
+					continue
+				}
+				if f.id != "" {
+					t.Fatalf("heartbeat carries cursor %q", f.id)
+				}
+				var hb v1.StreamHeartbeat
+				if err := json.Unmarshal([]byte(f.data), &hb); err != nil {
+					t.Fatal(err)
+				}
+				heartbeats = append(heartbeats, hb)
 			}
-			want, err := json.Marshal(v1.HistoryCheckpoint{Cursor: bootstrap.Cursor, Through: bootstrap.Through})
-			if err != nil {
-				t.Fatal(err)
+			// The connect heartbeat comes first; the idle one follows its
+			// announced period, and no checkpoint repeats the cursor.
+			want := []string{"heartbeat", "statsSnapshot", "checkpoint", "manifest", "heartbeat"}
+			if !slices.Equal(names, want) {
+				t.Fatalf("frames = %v, want %v", names, want)
 			}
-			if frame.name != "checkpoint" || frame.id != bootstrap.Cursor || frame.data != string(want) {
-				t.Fatalf("idle frame = %+v", frame)
+			if gap := heartbeats[1].Time.AsTime().Sub(heartbeats[0].Time.AsTime()); gap != heartbeats[0].Period.AsDuration() {
+				t.Fatalf("heartbeat gap = %v, want announced period %v", gap, heartbeats[0].Period.AsDuration())
 			}
 			if len(writer.deadlines) < 2 || !writer.deadlines[len(writer.deadlines)-1].IsZero() {
 				t.Fatalf("stream retained a write deadline: %v", writer.deadlines)
@@ -475,7 +493,18 @@ func readHistoryFrame(t testing.TB, r *bufio.Reader) historyTestFrame {
 	}
 }
 
+// readHistoryFrameIncludingMetadata reads the next frame, skipping liveness
+// heartbeats.
 func readHistoryFrameIncludingMetadata(t testing.TB, r *bufio.Reader) historyTestFrame {
+	for {
+		f := readHistoryFrameIncludingHeartbeats(t, r)
+		if f.name != "heartbeat" {
+			return f
+		}
+	}
+}
+
+func readHistoryFrameIncludingHeartbeats(t testing.TB, r *bufio.Reader) historyTestFrame {
 	var f historyTestFrame
 	for {
 		line, err := r.ReadString('\n')

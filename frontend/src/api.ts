@@ -1,7 +1,7 @@
-// Browser API clients attach CSRF protection, submit prompt files atomically, and bind logout to its session.
+// Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
 
 import { createApiClient, type FetchFn } from "@sdk/api.gen";
-import type { CreateTaskReq, ForkTaskReq, InputReq, Prompt, RestartReq } from "@sdk/types.gen";
+import type { CreateTaskReq, ForkTaskReq, InputReq, Prompt, RestartReq, StreamHeartbeat } from "@sdk/types.gen";
 
 export const csrfFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
@@ -52,6 +52,11 @@ export function createPromptClient(fetchFn: FetchFn) {
     forkTask: (id: string, req: ForkTaskReq, options?: PromptOptions) =>
       promptClient(fetchFn, options).forkTask(id, { ...req, prompt: promptImages(req.prompt, options) }),
   };
+}
+
+/** Three silent periods of an announced heartbeat mark a stalled stream. */
+export function streamSilenceLimitMs(heartbeat: StreamHeartbeat): number {
+  return heartbeat.period * 3_000;
 }
 
 export const api = {

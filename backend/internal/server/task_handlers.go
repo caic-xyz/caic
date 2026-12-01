@@ -111,7 +111,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 	// Seed CI status immediately on connect (once); subsequent updates come from
 	// webhooks (App) or the ciTicker (polling).
 	var healthChanged <-chan struct{}
-	heartbeatTicker := time.NewTicker(15 * time.Second)
+	heartbeatTicker := time.NewTicker(streamHeartbeatInterval)
 	defer heartbeatTicker.Stop()
 	emitHealth := func() error {
 		health, changed := h.systemStats.health()
@@ -174,6 +174,12 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		}
 
 		if first {
+			// Announce the liveness period before any other frame; clients arm
+			// their stall watchdog from it.
+			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
+				h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
+				return
+			}
 			// Establish the runtime/history restoration state before the snapshot so the
 			// client's connection indicator and empty-list handling are correct on
 			// the first paint. The snapshot is a different union variant and cannot
@@ -339,7 +345,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 					return
 				}
 			case <-heartbeatTicker.C:
-				if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "heartbeat"}); err != nil {
+				if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
 					h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
 					return
 				}

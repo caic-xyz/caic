@@ -2,9 +2,11 @@
 
 import { createServer, type ServerResponse } from "node:http";
 import type { Locator } from "@playwright/test";
-import type { ServerHealth, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { ServerHealth, StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
 import { expect, test } from "../helpers";
+
+const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
 function iconFill(icon: Locator) {
   return icon.evaluate((el) => getComputedStyle(el).fill);
@@ -40,11 +42,12 @@ for (const width of [320, 390, 1280]) {
       if (request.url === "/usage") {
         usageClients.add(response);
         response.on("close", () => usageClients.delete(response));
-        response.write('event: heartbeat\ndata: {"time":"2026-01-01T00:00:00Z"}\n\n');
+        response.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
         return;
       }
       clients.add(response);
       response.on("close", () => clients.delete(response));
+      send(response, { kind: "heartbeat", heartbeat });
       send(response, { kind: "snapshot", snapshot: [], complete: true });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -145,8 +148,8 @@ for (const width of [320, 390, 1280]) {
       await expect(link).toBeVisible();
       await page.clock.fastForward(30_000);
       await expect(link).toBeVisible();
-      for (const client of clients) send(client, { kind: "heartbeat" });
-      for (const client of usageClients) client.write('event: heartbeat\ndata: {"time":"2026-01-01T00:00:00Z"}\n\n');
+      for (const client of clients) send(client, { kind: "heartbeat", heartbeat });
+      for (const client of usageClients) client.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
       await expect(page.getByTestId("new-task-button")).toHaveAttribute("data-status", "connected");
       await page.clock.fastForward(30_000);
       await expect(link).toBeVisible();

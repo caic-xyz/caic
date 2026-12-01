@@ -1,7 +1,12 @@
 // Browser coverage for silent open SSE stalls and conversation continuity through failed recovery.
 import { once } from "node:events";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
+import type { StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import { wireJSON } from "../../frontend/tests/wire";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+
+// Matches the period the fake backend announces.
+const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
 test("silent streams recover without replacing the conversation being read", async ({
   page,
@@ -132,7 +137,8 @@ test("silent streams recover without replacing the conversation being read", asy
     // provider usage remain silent for their full watchdog interval.
     await page.clock.fastForward(30_000);
     for (const [response, path] of clients) {
-      if (path.endsWith("/tasks/events")) response.write('data: {"kind":"heartbeat"}\n\n');
+      if (path.endsWith("/tasks/events"))
+        response.write(`data: ${wireJSON({ kind: "heartbeat", heartbeat } satisfies TaskListEvent)}\n\n`);
     }
     await page.clock.runFor(100);
     await page.clock.fastForward(15_000);
@@ -178,8 +184,9 @@ test("silent streams recover without replacing the conversation being read", asy
     await expect.poll(() => nativeReconnects).toBe(1);
     await page.clock.fastForward(30_000);
     for (const [response, path] of clients) {
-      if (path.endsWith("/tasks/events")) response.write('data: {"kind":"heartbeat"}\n\n');
-      if (path.endsWith("/usage/events")) response.write('event: heartbeat\ndata: {"time":"2026-01-01T00:00:00Z"}\n\n');
+      if (path.endsWith("/tasks/events"))
+        response.write(`data: ${wireJSON({ kind: "heartbeat", heartbeat } satisfies TaskListEvent)}\n\n`);
+      if (path.endsWith("/usage/events")) response.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
     }
     await page.clock.runFor(100);
     await page.clock.fastForward(15_000);

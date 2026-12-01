@@ -3734,6 +3734,39 @@ public struct ServerHealth: Codable {
     }
 }
 
+/// StreamHeartbeat proves transport liveness independently of mutable
+/// observations. Every API SSE stream sends one first on each connection, then
+/// once per period. A client treats three silent periods as a stalled
+/// connection.
+public struct StreamHeartbeat: Codable {
+    /// UTC server observation time for this heartbeat.
+    public let time: Date
+    /// Interval between this stream's heartbeats.
+    public let period: TimeInterval
+
+    private enum CodingKeys: String, CodingKey {
+        case time
+        case period
+    }
+
+    public init(time: Date, period: TimeInterval) {
+        self.time = time
+        self.period = period
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.time = Date(apiSeconds: try c.decode(Double.self, forKey: .time))
+        self.period = try c.decode(TimeInterval.self, forKey: .period)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.time.apiSeconds, forKey: .time)
+        try c.encode(self.period, forKey: .period)
+    }
+}
+
 /// TaskListEvent is a discriminated-union event for the task list SSE stream.
 /// kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
 /// Focus on a snapshot holds the current task for a conversation-scoped stream.
@@ -3746,7 +3779,7 @@ public struct ServerHealth: Codable {
 /// kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 /// kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
 /// kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-/// kind=="heartbeat": Keeps the stream observable every 15 seconds even if sampling stalls.
+/// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
 /// kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 public struct TaskListEvent: Codable {
     public let focus: String?
@@ -3760,8 +3793,9 @@ public struct TaskListEvent: Codable {
     public let warning: Warning?
     public let status: TaskListRestorationStatus?
     public let health: ServerHealth?
+    public let heartbeat: StreamHeartbeat?
 
-    public init(focus: String? = nil, complete: Bool? = nil, kind: String, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil) {
+    public init(focus: String? = nil, complete: Bool? = nil, kind: String, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil, heartbeat: StreamHeartbeat? = nil) {
         self.focus = focus
         self.complete = complete
         self.kind = kind
@@ -3773,6 +3807,7 @@ public struct TaskListEvent: Codable {
         self.warning = warning
         self.status = status
         self.health = health
+        self.heartbeat = heartbeat
     }
 }
 
@@ -3986,30 +4021,6 @@ public struct UsageResp: Codable {
     public init(providers: [ProviderQuota]? = nil, local: LocalUsage) {
         self.providers = providers
         self.local = local
-    }
-}
-
-/// StreamHeartbeat proves transport liveness independently of mutable observations.
-public struct StreamHeartbeat: Codable {
-    /// UTC server observation time for this heartbeat.
-    public let time: Date
-
-    private enum CodingKeys: String, CodingKey {
-        case time
-    }
-
-    public init(time: Date) {
-        self.time = time
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
-        self.time = Date(apiSeconds: try c.decode(Double.self, forKey: .time))
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Self.CodingKeys.self)
-        try c.encode(self.time.apiSeconds, forKey: .time)
     }
 }
 

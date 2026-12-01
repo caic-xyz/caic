@@ -28,11 +28,12 @@ import (
 )
 
 // readNextTaskListEvent reads task-list changes, skipping independent machine
-// health updates so task-replay assertions remain independent of collection.
+// health updates and liveness heartbeats so task-replay assertions remain
+// independent of collection and timing.
 func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
 	for {
 		e := readTaskListEvent(t, r)
-		if e.Kind != "health" {
+		if e.Kind != "health" && e.Kind != "heartbeat" {
 			return e
 		}
 	}
@@ -119,14 +120,21 @@ func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *
 	return head
 }
 
-// TestTaskListEventsRestorationStatus verifies the settled pass state is emitted as
-// a status event on connect (before the snapshot), that the snapshot does not
-// carry status, and that a status event is emitted on the completion transition.
+// TestTaskListEventsRestorationStatus verifies that a connection opens with a
+// heartbeat announcing the liveness period, that the settled pass state follows
+// as a status event before the snapshot, that the snapshot does not carry
+// status, and that a status event is emitted on the completion transition.
 func TestTaskListEventsRestorationStatus(t *testing.T) {
 	t.Parallel()
 	check := func(t *testing.T, finish error, wantErr string) {
 		s := newTestRouter(t, nil)
 		r := connectTaskListStream(t, s, "")
+
+		// Clients arm their stall watchdog from the first frame's period.
+		hb := readTaskListEvent(t, r)
+		if hb.Kind != "heartbeat" || hb.Heartbeat == nil || hb.Heartbeat.Period.AsDuration() <= 0 {
+			t.Fatalf("first event = %+v, want heartbeat with a period", hb)
+		}
 
 		// The pass state is emitted as a status event before the snapshot so the
 		// client's indicator and empty-list handling are correct on first paint.

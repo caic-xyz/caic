@@ -72,6 +72,11 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
   };
   const events = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
+    const heartbeat: TaskListEvent = {
+      kind: "heartbeat",
+      heartbeat: { time: new Date("2026-01-01T00:00:00Z"), period: 15 },
+    };
+    response.write(`data: ${wireJSON(heartbeat)}\n\n`);
     response.write(`data: ${wireJSON(snapshot)}\n\n`);
   });
   try {

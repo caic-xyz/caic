@@ -10,7 +10,16 @@ import { validateTaskListEvent, validateUsageResp } from "@sdk/validate.gen";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 
-import type { Config, Repo, PreferencesResp, HarnessInfo, Task, Warning, TaskListEvent } from "@sdk/types.gen";
+import type {
+  Config,
+  Repo,
+  PreferencesResp,
+  HarnessInfo,
+  Task,
+  Warning,
+  TaskListEvent,
+  StreamHeartbeat,
+} from "@sdk/types.gen";
 
 // Structured HTTP errors preserve the transport status used by route recovery.
 function apiError(status: number): Error & { status: number } {
@@ -4506,18 +4515,22 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
   expect(screen.getByRole("tooltip")).toHaveTextContent("CPU: 0.0%");
 });
 
+// The servers announce a 15-second heartbeat period.
+const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
+
 it("retains warnings during silence and retries only when task-stream heartbeats stop", async () => {
   vi.useFakeTimers();
   const view = renderApp();
   await vi.waitFor(() => expect(taskEventSubscriptions).toBeGreaterThan(0));
+  const usageHandlers = vi.mocked(api.globalUsageEvents).mock.calls.at(-1)?.[0];
+  dispatchSSE({ kind: "heartbeat", heartbeat });
+  usageHandlers?.onHeartbeat?.(heartbeat);
   dispatchSSE({ kind: "health", health: highHealth });
   const link = screen.getByRole("link", { name: "CPU high, memory high — open System" });
   vi.advanceTimersByTime(30_000);
   expect(link).toBeInTheDocument();
-  dispatchSSE({ kind: "heartbeat" });
-  vi.mocked(api.globalUsageEvents)
-    .mock.calls.at(-1)?.[0]
-    .onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
+  dispatchSSE({ kind: "heartbeat", heartbeat });
+  usageHandlers?.onHeartbeat?.(heartbeat);
   vi.advanceTimersByTime(30_000);
   expect(link).toBeInTheDocument();
   dispatchUsageSSE({ providers: [], local: { windows: [] } });
@@ -4555,16 +4568,27 @@ it("replaces task and usage streams on a route change and rejects retired usage 
   }
 });
 
-it("replaces a silent usage stream without replacing a healthy task stream", async () => {
+it("replaces a silent usage stream after three announced periods without replacing a healthy task stream", async () => {
   vi.useFakeTimers();
   const view = renderApp();
   try {
     await vi.waitFor(() => expect(taskEventSubscriptions).toBeGreaterThan(0));
     const usage = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
     const tasks = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
+    // Before a stream announces its period, native EventSource errors own
+    // failure detection.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(usage.close).not.toHaveBeenCalled();
+    expect(tasks.close).not.toHaveBeenCalled();
+    dispatchSSE({ kind: "heartbeat", heartbeat });
+    vi.mocked(api.globalUsageEvents)
+      .mock.calls.at(-1)?.[0]
+      .onHeartbeat?.({ ...heartbeat, period: 20 });
     await vi.advanceTimersByTimeAsync(30_000);
-    dispatchSSE({ kind: "heartbeat" });
-    await vi.advanceTimersByTimeAsync(15_000);
+    dispatchSSE({ kind: "heartbeat", heartbeat });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(usage.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     expect(usage.close).toHaveBeenCalledOnce();
     expect(tasks.close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
@@ -4582,14 +4606,14 @@ it("keeps usage heartbeat traffic alive and retires its timer offline", async ()
     const usage = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
     const handlers = vi.mocked(api.globalUsageEvents).mock.calls.at(-1)?.[0];
     for (let i = 0; i < 4; i++) {
+      dispatchSSE({ kind: "heartbeat", heartbeat });
+      handlers?.onHeartbeat?.(heartbeat);
       await vi.advanceTimersByTimeAsync(15_000);
-      dispatchSSE({ kind: "heartbeat" });
-      handlers?.onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
     }
     expect(usage.close).not.toHaveBeenCalled();
     networkOnline(false);
     expect(usage.close).toHaveBeenCalledOnce();
-    handlers?.onHeartbeat?.({ time: new Date("2026-01-01T00:00:00Z") });
+    handlers?.onHeartbeat?.(heartbeat);
     await vi.advanceTimersByTimeAsync(90_000);
     expect(api.globalUsageEvents).toHaveBeenCalledTimes(1);
   } finally {
@@ -4659,10 +4683,10 @@ it("ignores a superseded task watchdog callback after a heartbeat", async () => 
   await waitForTaskEventsSubscription();
   vi.useFakeTimers();
   const timers = vi.spyOn(globalThis, "setTimeout");
-  dispatchSSE({ kind: "heartbeat" });
+  dispatchSSE({ kind: "heartbeat", heartbeat });
   const watchdog = timers.mock.calls.find(([, delay]) => delay === 45_000)?.[0];
   assert.equal(typeof watchdog, "function");
-  dispatchSSE({ kind: "heartbeat" });
+  dispatchSSE({ kind: "heartbeat", heartbeat });
   const stream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
   if (typeof watchdog === "function") watchdog();
   expect(stream.close).not.toHaveBeenCalled();

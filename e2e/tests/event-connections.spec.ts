@@ -1,8 +1,11 @@
 // Browser coverage for independent task/usage reconnects and retained drafts across real SSE transport replacement.
 
 import { createServer, type ServerResponse } from "node:http";
-import type { TaskListEvent, UsageResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { StreamHeartbeat, TaskListEvent, UsageResp } from "../../sdk/caic/ts/v1/types.gen";
+import { wireJSON } from "../../frontend/tests/wire";
 import { expect, test } from "../helpers";
+
+const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
 test("usage reconnects without replacing the task stream or its draft", async ({ page }) => {
   const errors: string[] = [];
@@ -21,9 +24,11 @@ test("usage reconnects without replacing the task stream or its draft", async ({
     response.on("close", () => clients.delete(response));
     if (usage) {
       usageConnections++;
+      response.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
       response.write(`data: ${JSON.stringify({ providers: [], local: { windows: [] } } satisfies UsageResp)}\n\n`);
     } else {
       taskConnections++;
+      response.write(`data: ${wireJSON({ kind: "heartbeat", heartbeat } satisfies TaskListEvent)}\n\n`);
       response.write(
         `data: ${JSON.stringify({ kind: "snapshot", snapshot: [], complete: true } satisfies TaskListEvent)}\n\n`,
       );

@@ -473,6 +473,16 @@ export function validateServerHealth(raw: ValidatorInput): ServerHealth {
   };
 }
 
+export function validateStreamHeartbeat(raw: ValidatorInput): StreamHeartbeat {
+  const obj = asObject(raw, "StreamHeartbeat");
+  if (!Object.prototype.hasOwnProperty.call(obj, "time")) throw new TypeError("missing required field: StreamHeartbeat.time");
+  if (!Object.prototype.hasOwnProperty.call(obj, "period")) throw new TypeError("missing required field: StreamHeartbeat.period");
+  return {
+    time: asTime(obj["time"], "StreamHeartbeat.time"),
+    period: asNumber(obj["period"], "StreamHeartbeat.period"),
+  };
+}
+
 export function validateTaskListEvent(raw: ValidatorInput): TaskListEvent {
   const obj = asObject(raw, "TaskListEvent");
   if (!Object.prototype.hasOwnProperty.call(obj, "kind")) throw new TypeError("missing required field: TaskListEvent.kind");
@@ -488,6 +498,7 @@ export function validateTaskListEvent(raw: ValidatorInput): TaskListEvent {
     ...(Object.prototype.hasOwnProperty.call(obj, "warning") ? { warning: validateWarning(obj["warning"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "status") ? { status: validateTaskListRestorationStatus(obj["status"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "health") ? { health: validateServerHealth(obj["health"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "heartbeat") ? { heartbeat: validateStreamHeartbeat(obj["heartbeat"]) } : {}),
   };
 }
 
@@ -582,14 +593,6 @@ export function validateUsageResp(raw: ValidatorInput): UsageResp {
   return {
     ...(Object.prototype.hasOwnProperty.call(obj, "providers") ? { providers: validateArray(obj["providers"], "UsageResp.providers", (v) => validateProviderQuota(v)) } : {}),
     local: validateLocalUsage(obj["local"]),
-  };
-}
-
-export function validateStreamHeartbeat(raw: ValidatorInput): StreamHeartbeat {
-  const obj = asObject(raw, "StreamHeartbeat");
-  if (!Object.prototype.hasOwnProperty.call(obj, "time")) throw new TypeError("missing required field: StreamHeartbeat.time");
-  return {
-    time: asTime(obj["time"], "StreamHeartbeat.time"),
   };
 }
 

@@ -1,4 +1,4 @@
-// Generic HTTP handler wrappers: bound and decode JSON bodies, validate typed inputs, and encode JSON responses or structured errors.
+// Generic HTTP handler wrappers: bound and decode JSON bodies, validate typed inputs, encode JSON responses or structured errors, and pace API SSE liveness heartbeats.
 
 package server
 
@@ -288,6 +288,16 @@ func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]jso
 		return nil, err
 	}
 	return map[string]jsontext.Value{"id": idJSON, "state": stateJSON, "stateUpdatedAt": atJSON}, nil
+}
+
+// streamHeartbeatInterval is the liveness period every API SSE stream
+// announces in its heartbeats.
+const streamHeartbeatInterval = 15 * time.Second
+
+// streamHeartbeat returns the liveness frame that every API SSE stream sends
+// first on connect and then once per streamHeartbeatInterval.
+func streamHeartbeat() *v1.StreamHeartbeat {
+	return &v1.StreamHeartbeat{Time: apitime.Now(), Period: apitime.FromDuration(streamHeartbeatInterval)}
 }
 
 // emitTaskListEvent marshals ev and writes it as an SSE message event.

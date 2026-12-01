@@ -8,7 +8,7 @@ import { vi } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
-import type { EventStats, HistoryEvent, HistoryManifest } from "@sdk/types.gen";
+import type { EventStats, HistoryEvent, HistoryManifest, StreamHeartbeat } from "@sdk/types.gen";
 import { api } from "./api";
 import { createTaskEventTimeline, type TaskHistory } from "./taskEventTimeline";
 const fetchMock = vi.spyOn(globalThis, "fetch");
@@ -23,6 +23,8 @@ const text = (recordID: number, value: string, index: number): HistoryEvent => (
   index,
   message: { kind: "text", ts: recordID, text: { text: value } },
 });
+// The server announces a 15-second period first on every connection.
+const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 function fixture(events: HistoryEvent[], value: HistoryManifest) {
   const connections: {
     handlers: HistoryEventsHandlers;
@@ -34,6 +36,7 @@ function fixture(events: HistoryEvent[], value: HistoryManifest) {
     const close = vi.fn();
     const source = { close, readyState: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
     connections.push({ handlers, close, source });
+    queueMicrotask(() => handlers.onHeartbeat?.(heartbeat));
     return source;
   });
   fetchMock.mockImplementation(async (input, init) => {
@@ -207,7 +210,7 @@ describe("section history owner", () => {
       }
     });
   }
-  it("replaces silent history streams and keeps healthy checkpoints alive", async () => {
+  it("replaces silent history streams and keeps healthy heartbeats alive", async () => {
     vi.useFakeTimers();
     const events = [text(1, "retained", 0)];
     const manifest = historyManifest(events, "");
@@ -217,7 +220,7 @@ describe("section history owner", () => {
       const first = defined(owner.connections[0]);
       for (let i = 0; i < 4; i++) {
         await vi.advanceTimersByTimeAsync(15_000);
-        first.handlers.onCheckpoint?.({ cursor: manifest.bootstrap.cursor, through: 1 });
+        first.handlers.onHeartbeat?.(heartbeat);
       }
       assert.equal(owner.connections.length, 1);
       await vi.advanceTimersByTimeAsync(45_000);
@@ -229,6 +232,31 @@ describe("section history owner", () => {
     }
     await vi.advanceTimersByTimeAsync(90_000);
     assert.equal(owner.connections.length, 2);
+  });
+
+  it("times silence from the announced period and leaves unannounced streams to native errors", async () => {
+    vi.useFakeTimers();
+    const events = [text(1, "retained", 0)];
+    const owner = fixture(events, historyManifest(events, ""));
+    streamMock.mockImplementation((_id, _cursor, handlers) => {
+      const close = vi.fn();
+      const source = { close, readyState: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
+      owner.connections.push({ handlers, close, source });
+      return source;
+    });
+    try {
+      await loaded(owner);
+      const first = defined(owner.connections[0]);
+      await vi.advanceTimersByTimeAsync(120_000);
+      assert.equal(first.close.mock.calls.length, 0);
+      first.handlers.onHeartbeat?.({ ...heartbeat, period: 20 });
+      await vi.advanceTimersByTimeAsync(59_999);
+      assert.equal(first.close.mock.calls.length, 0);
+      await vi.advanceTimersByTimeAsync(1);
+      assert.equal(first.close.mock.calls.length, 1);
+    } finally {
+      owner.dispose();
+    }
   });
 
   it("requests only current context pages, retaining summaries without archived payloads", async () => {

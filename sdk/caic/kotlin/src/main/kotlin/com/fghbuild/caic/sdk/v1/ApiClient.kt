@@ -232,7 +232,7 @@ class ApiClient(
     fun globalTaskEvents(): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v1/tasks/events")
     /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
     fun conversationTaskEvents(conversationID: String): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v1/tasks/events/voice?conversationID=${java.net.URLEncoder.encode(conversationID, "UTF-8")}")
-    /** Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. */
+    /** Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. */
     fun globalUsageEvents(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = namedSSEFlow("/api/caic/v1/usage/events", lastEventID, onEventID) { type, data ->
         when (type) {
             "message" -> json.decodeFromString<UsageResp>(data)
@@ -240,10 +240,11 @@ class ApiClient(
             else -> null
         }
     }
-    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. */
-    fun historyEvents(id: String, cursor: String, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = namedSSEFlow("/api/caic/v1/tasks/$id/history/events?cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}", lastEventID, onEventID) { type, data ->
+    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */
+    fun historyEvents(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = namedSSEFlow("/api/caic/v1/tasks/$id/history/events?cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}", lastEventID, onEventID) { type, data ->
         when (type) {
             "message" -> json.decodeFromString<HistoryEvent>(data)
+            "heartbeat" -> { val payload = json.decodeFromString<StreamHeartbeat>(data); onHeartbeat?.invoke(payload); null }
             "manifest" -> { val payload = json.decodeFromString<HistoryManifest>(data); onManifest?.invoke(payload); null }
             "checkpoint" -> { val payload = json.decodeFromString<HistoryCheckpoint>(data); onCheckpoint?.invoke(payload); null }
             "statsSnapshot" -> { val payload = json.decodeFromString<HistoryStats>(data); onStatsSnapshot?.invoke(payload); null }
@@ -408,17 +409,17 @@ class ApiClient(
     fun globalTaskEventsReconnecting(): Flow<TaskListEvent> = reconnectingFlow { globalTaskEvents() }
     /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
     fun conversationTaskEventsReconnecting(conversationID: String): Flow<TaskListEvent> = reconnectingFlow { conversationTaskEvents(conversationID) }
-    /** Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. */
+    /** Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. */
     fun globalUsageEventsReconnecting(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = flow {
         // This cold flow starts a fresh cursor for each collection.
         val resumeID = java.util.concurrent.atomic.AtomicReference<String?>(lastEventID)
         reconnectingFlow { globalUsageEvents(onHeartbeat = onHeartbeat, lastEventID = resumeID.get(), onEventID = { resumeID.set(it); onEventID?.invoke(it) }) }.collect { emit(it) }
     }
-    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. */
-    fun historyEventsReconnecting(id: String, cursor: String, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = flow {
+    /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */
+    fun historyEventsReconnecting(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = flow {
         // This cold flow starts a fresh cursor for each collection.
         val resumeID = java.util.concurrent.atomic.AtomicReference<String?>(lastEventID)
-        reconnectingFlow { historyEvents(id, cursor, onManifest = onManifest, onCheckpoint = onCheckpoint, onStatsSnapshot = onStatsSnapshot, onStats = onStats, onReset = onReset, onHistoryError = onHistoryError, lastEventID = resumeID.get(), onEventID = { resumeID.set(it); onEventID?.invoke(it) }) }.collect { emit(it) }
+        reconnectingFlow { historyEvents(id, cursor, onHeartbeat = onHeartbeat, onManifest = onManifest, onCheckpoint = onCheckpoint, onStatsSnapshot = onStatsSnapshot, onStats = onStats, onReset = onReset, onHistoryError = onHistoryError, lastEventID = resumeID.get(), onEventID = { resumeID.set(it); onEventID?.invoke(it) }) }.collect { emit(it) }
     }
 
     // Each collection owns its backoff. Receiving primary values resets it.

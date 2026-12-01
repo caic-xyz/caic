@@ -20,7 +20,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	"github.com/gomodedev/gomode/sse"
-	"github.com/maruel/apisdkgen/apitime"
 	"github.com/maruel/ksid"
 )
 
@@ -57,24 +56,32 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return stream.Flush()
 	}
-	// Provider refreshes can block; transport liveness must remain observable
-	// independently of them. Serialize complete frames with the snapshot writer.
+	heartbeat := func() bool {
+		data, err := json.Marshal(streamHeartbeat())
+		if err == nil {
+			err = write("heartbeat", data)
+		}
+		if err != nil {
+			h.log.WarnContext(ctx, "write usage heartbeat", "err", err)
+		}
+		return err == nil
+	}
+	// Announce the liveness period before the first snapshot, whose provider
+	// refreshes can block.
+	if !heartbeat() {
+		return
+	}
+	// Transport liveness must remain observable independently of provider
+	// refreshes. Serialize complete frames with the snapshot writer.
 	workers.Go(func() {
-		heartbeat := time.NewTicker(15 * time.Second)
-		defer heartbeat.Stop()
+		ticker := time.NewTicker(streamHeartbeatInterval)
+		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-heartbeat.C:
-				data, err := json.Marshal(v1.StreamHeartbeat{Time: apitime.FromTime(time.Now().UTC())})
-				if err != nil {
-					h.log.WarnContext(ctx, "encode usage heartbeat", "err", err)
-					cancel()
-					return
-				}
-				if err := write("heartbeat", data); err != nil {
-					h.log.WarnContext(ctx, "write usage heartbeat", "err", err)
+			case <-ticker.C:
+				if !heartbeat() {
 					cancel()
 					return
 				}

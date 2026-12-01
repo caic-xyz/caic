@@ -4,7 +4,7 @@
 
 RESTful JSON API served at `/api/caic/v1/`. SSE endpoints stream newline-delimited JSON events.
 
-The read-only MCP tool `get_system_stats` takes `{}` and returns `SystemStatsResp`, the same snapshot as `GET /api/caic/v1/server/system-stats` (SDK method `getSystemStats`). It requires the explicitly granted `caic:server.admin` OAuth scope and is unavailable to task-scoped agents. Browser sessions and auth-disabled local clients retain full permissions. The global task-list SSE emits compact `health` events with `ServerHealth` on connection and each five-second collection, only to clients with server-admin permission; no health data enters individual task streams or logs. `cpuPerc` sums logical-CPU utilization (100% per CPU); `cpuCount` is machine capacity. `cpuLevel` and `memLevel` classify the latest successful sample as `warning` from 80% of machine capacity and `high` from 90%, and are omitted before the first successful sample, `cpuLevel` also while `cpuCount` is zero; CPU and memory high flags are true at `warning` or `high`. Sampling errors or collection gaps retain the last observed levels, flags, and readings; `time` is omitted before the first success. Retained readings accompany errors but do not represent current utilization. The tasks SSE stream emits a heartbeat every 15 seconds independently of sampling; clients detect missing stream traffic separately from resource warnings. The subscribable MCP resource `caic://system/health` exposes the same `ServerHealth` data, requires `caic:server.admin`, and is unavailable to task-scoped agents; subscriptions notify on each sampling result, with independent 15-second keepalives. `samples` contains up to 60 five-second observations, oldest first; the array is empty until the first successful collection. Optional `error` reports a sampling warning while retained samples remain readable. Each `cpus` entry has a stable logical CPU ID and `usagePerc` from 0–100%. Its array length is the online CPU count; sum the percentages for total usage (100% per fully busy CPU), or divide that sum by 100 for CPU equivalents. Task `EventStats.cpuPerc` uses the same total-usage convention; `cpuCeiling` is the configured upper bound in fractional CPU units, derived from the owning runtime logical CPU count, explicit quota, and configured CPU set; null means unknown. Inherited cgroup limits and process affinity are unreported, so effective task capacity is unknown. `runtimeCPUs` is the owning runtime logical CPU count, including remote/VM runtimes; null means unknown. `cpuQuota` preserves the explicit fractional quota: zero means no explicit quota, null means unknown. `cpuError` reports runtime metadata observation failures while usage remains readable. CPU configuration refreshes every 30 seconds during active streams; task aggregate stats do not reveal per-CPU distribution. Memory excludes available/reclaimable pages. Memory, network counters, and filesystem capacities use bytes. Network sums all interfaces and can count traffic on multiple interfaces; disk covers the server working-directory filesystem.
+The read-only MCP tool `get_system_stats` takes `{}` and returns `SystemStatsResp`, the same snapshot as `GET /api/caic/v1/server/system-stats` (SDK method `getSystemStats`). It requires the explicitly granted `caic:server.admin` OAuth scope and is unavailable to task-scoped agents. Browser sessions and auth-disabled local clients retain full permissions. The global task-list SSE emits compact `health` events with `ServerHealth` on connection and each five-second collection, only to clients with server-admin permission; no health data enters individual task streams or logs. `cpuPerc` sums logical-CPU utilization (100% per CPU); `cpuCount` is machine capacity. `cpuLevel` and `memLevel` classify the latest successful sample as `warning` from 80% of machine capacity and `high` from 90%, and are omitted before the first successful sample, `cpuLevel` also while `cpuCount` is zero; CPU and memory high flags are true at `warning` or `high`. Sampling errors or collection gaps retain the last observed levels, flags, and readings; `time` is omitted before the first success. Retained readings accompany errors but do not represent current utilization. The tasks SSE stream announces its liveness period in a heartbeat on connect and repeats the heartbeat once per period, independently of sampling; clients detect missing stream traffic separately from resource warnings. The subscribable MCP resource `caic://system/health` exposes the same `ServerHealth` data, requires `caic:server.admin`, and is unavailable to task-scoped agents; subscriptions notify on each sampling result, with independent 15-second keepalives. `samples` contains up to 60 five-second observations, oldest first; the array is empty until the first successful collection. Optional `error` reports a sampling warning while retained samples remain readable. Each `cpus` entry has a stable logical CPU ID and `usagePerc` from 0–100%. Its array length is the online CPU count; sum the percentages for total usage (100% per fully busy CPU), or divide that sum by 100 for CPU equivalents. Task `EventStats.cpuPerc` uses the same total-usage convention; `cpuCeiling` is the configured upper bound in fractional CPU units, derived from the owning runtime logical CPU count, explicit quota, and configured CPU set; null means unknown. Inherited cgroup limits and process affinity are unreported, so effective task capacity is unknown. `runtimeCPUs` is the owning runtime logical CPU count, including remote/VM runtimes; null means unknown. `cpuQuota` preserves the explicit fractional quota: zero means no explicit quota, null means unknown. `cpuError` reports runtime metadata observation failures while usage remains readable. CPU configuration refreshes every 30 seconds during active streams; task aggregate stats do not reveal per-CPU distribution. Memory excludes available/reclaimable pages. Memory, network counters, and filesystem capacities use bytes. Network sums all interfaces and can count traffic on multiple interfaces; disk covers the server working-directory filesystem.
 
 Type notation: `JSONValue` means any valid JSON value.
 
@@ -90,7 +90,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v1/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[]` |
 | GET | `/api/caic/v1/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
-| GET | `/api/caic/v1/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; neither carries a raw ID. Checkpoints advance through outputless records and repeat every 15 seconds to prove liveness. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
+| GET | `/api/caic/v1/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`), `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
 
 ## Processes
 
@@ -103,7 +103,7 @@ Type notation: `JSONValue` means any valid JSON value.
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | `/api/caic/v1/usage/events` | Streams changed usage quota snapshots and a heartbeat every 15 seconds via SSE. |  | `UsageResp` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`) |
+| GET | `/api/caic/v1/usage/events` | Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. |  | `UsageResp` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`) |
 | GET | `/api/caic/v1/usage` | Returns current usage quota statistics. |  | `UsageResp` |
 | GET | `/api/caic/v1/usage/dashboard` | Returns daily cross-task usage rollups for the usage dashboard. |  | `UsageDashboardResp` |
 
@@ -1865,6 +1865,18 @@ separately; Time identifies the last successful measurement.
 | `memHigh` | `boolean` |  | yes |
 | `error` | `string` |  |  |
 
+### StreamHeartbeat
+
+StreamHeartbeat proves transport liveness independently of mutable
+observations. Every API SSE stream sends one first on each connection, then
+once per period. A client treats three silent periods as a stalled
+connection.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `time` | `time (seconds)` | UTC server observation time for this heartbeat. | yes |
+| `period` | `duration (seconds)` | Interval between this stream's heartbeats. | yes |
+
 ### TaskListEvent
 
 TaskListEvent is a discriminated-union event for the task list SSE stream.
@@ -1879,7 +1891,7 @@ kind=="delete":   Delete holds the string ID of the removed task.
 kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
 kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-kind=="heartbeat": Keeps the stream observable every 15 seconds even if sampling stalls.
+kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
 kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
 
 | Field | Type | Description | Required |
@@ -1895,6 +1907,7 @@ kind=="status":   Status holds runtime/history restoration state, emitted on con
 | `warning` | `Warning` |  |  |
 | `status` | `TaskListRestorationStatus` |  |  |
 | `health` | `ServerHealth` |  |  |
+| `heartbeat` | `StreamHeartbeat` |  |  |
 
 ### QuotaRateLimit
 
@@ -1979,14 +1992,6 @@ UsageResp is the response for GET /api/caic/v1/usage.
 |-------|------|-------------|----------|
 | `providers` | `ProviderQuota[]` |  |  |
 | `local` | `LocalUsage` |  | yes |
-
-### StreamHeartbeat
-
-StreamHeartbeat proves transport liveness independently of mutable observations.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `time` | `time (seconds)` | UTC server observation time for this heartbeat. | yes |
 
 ### UsageDashboardCacheWrite
 
