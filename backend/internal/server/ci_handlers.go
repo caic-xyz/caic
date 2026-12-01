@@ -97,8 +97,8 @@ func (h *ciHandlers) handleGetCILog(w http.ResponseWriter, r *http.Request) {
 
 	jobLog, logErr := f.GetJobLog(r.Context(), check.Owner, check.Repo, jobID, false)
 	if logErr != nil {
-		h.log.WarnContext(r.Context(), "fetch CI job log", "task", t.ID, "job", jobID, "err", logErr)
-		jobLog = "(log unavailable: " + logErr.Error() + ")"
+		httpLogger(r.Context()).WarnContext(r.Context(), "fetch CI job log", "task", t.ID, "job", jobID, "err", logErr)
+		jobLog = "(log unavailable)"
 	}
 
 	if r.URL.Query().Get("raw") == "true" {
@@ -164,7 +164,7 @@ func (h *ciHandlers) fixCI(ctx context.Context, req *v1.BotFixCIReq) (*v1.Task, 
 	}
 	dto, err := taskDTO(ctx, entry, h.taskMgr, h.checkouts, h.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }

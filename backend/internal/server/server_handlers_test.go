@@ -339,7 +339,7 @@ func TestServerHandlers(t *testing.T) {
 		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		if w.Code != http.StatusBadRequest || got.Error.Code != "BAD_REQUEST" || !strings.Contains(got.Error.Message, "native catalog unavailable") {
+		if w.Code != http.StatusBadRequest || got.Error.Code != "BAD_REQUEST" || got.Error.Message != "failed to refresh the dsh models" {
 			t.Fatalf("refresh failure: status=%d error=%+v", w.Code, got.Error)
 		}
 		stored, fresh := agent.OpenHarnessCache(cacheDir+"/harnesses.json").ModelInventory(harness.Dsh, "")

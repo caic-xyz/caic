@@ -130,7 +130,7 @@ func (h *oauthGrantHandlers) listOAuthGrants(ctx context.Context, _ *api.EmptyRe
 func (h *oauthGrantHandlers) revokeOAuthGrant(ctx context.Context, req *v1.RevokeOAuthGrantReq) (*v1.StatusResp, error) {
 	revoked, err := h.oauthServer.RevokeUserGrant(userIDFromCtx(ctx), req.GrantID)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "save OAuth grant revocation: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save the OAuth grant revocation", Cause: err}
 	}
 	if !revoked {
 		return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeOAuthGrantNotFound, Message: "OAuth grant not found"}

@@ -200,7 +200,7 @@ func TestTaskService(t *testing.T) {
 				session, _ := newGatedInputSession(t, tk, tc.wireFactory, nil)
 				_, err := testTaskHandlers(s).taskSvc.compactContext(t.Context(), entry, &v1.CompactReq{Instructions: "preserve the failing test"})
 				apiError, ok := errors.AsType[*api.Error](err)
-				if !ok || apiError.Status != http.StatusBadRequest || apiError.Message != "compact context: custom compaction instructions are not supported" {
+				if !ok || apiError.Status != http.StatusBadRequest || apiError.Message != "the harness does not support custom compaction instructions" {
 					t.Fatalf("compact error=%v, want unsupported-instructions bad request", err)
 				}
 				select {

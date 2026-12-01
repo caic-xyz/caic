@@ -10,7 +10,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -68,7 +67,10 @@ func readPromptRequest[In any, PtrIn interface {
 	if mediaType == "multipart/form-data" && err == nil {
 		images, err = readPromptMultipart(r, params["boundary"], in)
 		if err != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()})
+			if _, ok := errors.AsType[*api.Error](err); !ok {
+				err = promptError("failed to read request body", err)
+			}
+			writeError(r.Context(), w, err)
 			return in, nil, false
 		}
 	} else if !readAndDecodeBody(w, r, in) {
@@ -83,21 +85,22 @@ func readPromptRequest[In any, PtrIn interface {
 }
 
 // readPromptMultipart streams binary parts into the agent's base64 representation.
+// A rejected part is an *api.Error; a transport failure is not.
 func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv4.ImageData, retErr error) {
 	source := requestBodyReader{ctx: r.Context(), r: r.Body}
 	defer func() { retErr = errors.Join(retErr, source.err, r.Body.Close()) }()
 	reader := multipart.NewReader(&source, boundary)
 	part, err := reader.NextPart()
 	if err != nil {
-		return nil, fmt.Errorf("read prompt metadata: %w", err)
+		return nil, promptError("failed to read prompt metadata", err)
 	}
 	if part.FormName() != "request" || part.FileName() != "" {
-		return nil, errors.New("first multipart part must be request JSON")
+		return nil, promptError("first multipart part must be request JSON", nil)
 	}
 	decodeErr := json.UnmarshalDecode(jsontext.NewDecoder(part), input, json.RejectUnknownMembers(true))
 	_, drainErr := io.Copy(io.Discard, part)
 	if err := errors.Join(decodeErr, drainErr); err != nil {
-		return nil, fmt.Errorf("invalid prompt metadata: %w", err)
+		return nil, promptError("invalid prompt metadata", err)
 	}
 	var images []logv4.ImageData
 	for {
@@ -114,31 +117,36 @@ func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv4
 			return images, r.Context().Err()
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read prompt image: %w", err)
+			return nil, promptError("failed to read prompt image", err)
 		}
 		if part.FormName() != "image-"+strconv.Itoa(len(images)) {
-			return nil, errors.New("multipart images must be named image-N in order")
+			return nil, promptError("multipart images must be named image-N in order", nil)
 		}
 		mediaType := part.Header.Get("Content-Type")
 		if !slices.Contains(v1.ImageUploadConstraints().AllowedMediaTypes, mediaType) {
-			return nil, errors.New("unsupported image type")
+			return nil, promptError("unsupported image type", nil)
 		}
 		source := bufio.NewReader(part)
 		prefix, err := source.Peek(512)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("read image content: %w", err)
+			return nil, promptError("failed to read image content", err)
 		}
 		if len(prefix) == 0 || http.DetectContentType(prefix) != mediaType {
-			return nil, errors.New("image content does not match its media type")
+			return nil, promptError("image content does not match its media type", nil)
 		}
 		var encoded bytes.Buffer
 		encoder := base64.NewEncoder(base64.StdEncoding, &encoded)
 		_, err = io.Copy(encoder, source)
 		if err := errors.Join(err, encoder.Close()); err != nil {
-			return nil, fmt.Errorf("read image payload: %w", err)
+			return nil, promptError("failed to read image payload", err)
 		}
 		images = append(images, logv4.ImageData{MediaType: mediaType, Data: encoded.String()})
 	}
+}
+
+// promptError reports a rejected prompt request with the server-only cause.
+func promptError(msg string, cause error) *api.Error {
+	return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: msg, Cause: cause}
 }
 
 func promptToAgent(p v1.Prompt, images []logv4.ImageData) (agent.Prompt, error) {

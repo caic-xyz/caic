@@ -6040,16 +6040,20 @@ public struct TaskDirListing: Codable {
     }
 }
 
-/// ErrorDetails holds the code and message of an API error.
+/// ErrorDetails holds the code, message, and request ID of an API error.
 public struct ErrorDetails: Codable {
     /// Code is the machine-readable error identifier.
     public let code: ErrorCode
-    /// Message is the human-readable error message.
+    /// Message is the client-facing error message. It never holds the cause.
     public let message: String
+    /// RequestID is the ID of the failed request, which the server logs with
+    /// the cause.
+    public let request_id: String?
 
-    public init(code: ErrorCode, message: String) {
+    public init(code: ErrorCode, message: String, request_id: String? = nil) {
         self.code = code
         self.message = message
+        self.request_id = request_id
     }
 }
 

@@ -15,9 +15,9 @@ import (
 // Immutable.
 var SDKAPI = apispec.Config[api.ErrorCode]{
 	Routes: Routes,
-	SDKPackagePaths: map[string]struct{}{
-		reflect.TypeFor[StatusResp]().PkgPath():    {},
-		reflect.TypeFor[api.ErrorCode]().PkgPath(): {},
+	SDKPackagePaths: []string{
+		reflect.TypeFor[StatusResp]().PkgPath(),
+		reflect.TypeFor[api.ErrorCode]().PkgPath(),
 	},
 	ExtraSeeds: []reflect.Type{
 		reflect.TypeFor[AuthBootstrapResp](),
@@ -65,15 +65,7 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 	AcceptBreaks: apispec.AcceptedBreaks{
 		Tag: "v0.16.0",
 		Breaks: []string{
-			`route GET /api/caic/v1/server/harnesses listHarnesses: response changed from "HarnessInfo[] | null" to "HarnessInfo[]"`,
-			`route GET /api/caic/v1/server/repos listRepos: response changed from "Repo[] | null" to "Repo[]"`,
-			`route GET /api/caic/v1/tasks listTasks: response changed from "Task[] | null" to "Task[]"`,
-			`route GET /api/caic/v1/tasks/{id}/history/costs getHistoryCosts: response changed from "HistoryTurnEstimate[] | null" to "HistoryTurnEstimate[]"`,
-			`route GET /api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through} getHistoryActivity: response changed from "HistoryEvent[] | null" to "HistoryEvent[]"`,
-			`route GET /api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through} getHistorySetup: response changed from "HistoryEvent[] | null" to "HistoryEvent[]"`,
-			`route GET /api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex} getHistorySlice: response changed from "HistoryEvent[] | null" to "HistoryEvent[]"`,
 			`type AuthBootstrapResp: field "authProviders" no longer accepts null`,
-			`type PreferencesResp: field "efforts" type changed from "Record<string, Record<string, string> | null>" to "Record<string, Record<string, string>>"`,
 			`type ProcessInfo: field "cpuTime" type changed from "integer(int64)" to "number"`,
 			`type SetTailscaleTagsReq: field "tags" no longer accepts null`,
 			`type TaskDirEntry: field "modified" type changed from "any" to "number"`,

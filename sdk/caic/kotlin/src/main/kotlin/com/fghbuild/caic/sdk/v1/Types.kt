@@ -4154,13 +4154,18 @@ data class TaskDirListing(
     val truncated: Boolean,
 )
 
-/** ErrorDetails holds the code and message of an API error. */
+/** ErrorDetails holds the code, message, and request ID of an API error. */
 @Serializable
 data class ErrorDetails(
     /** Code is the machine-readable error identifier. */
     val code: ErrorCode,
-    /** Message is the human-readable error message. */
+    /** Message is the client-facing error message. It never holds the cause. */
     val message: String,
+    /**
+     * RequestID is the ID of the failed request, which the server logs with
+     * the cause.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val request_id: String? = null,
 )
 
 /** ErrorResponse is the JSON body of an API error response. */

@@ -3006,12 +3006,17 @@ export interface TaskDirListing {
   truncated: boolean;
 }
 
-/** ErrorDetails holds the code and message of an API error. */
+/** ErrorDetails holds the code, message, and request ID of an API error. */
 export interface ErrorDetails {
   /** Code is the machine-readable error identifier. */
   code: ErrorCode;
-  /** Message is the human-readable error message. */
+  /** Message is the client-facing error message. It never holds the cause. */
   message: string;
+  /**
+   * RequestID is the ID of the failed request, which the server logs with
+   * the cause.
+   */
+  request_id?: string;
 }
 
 /** ErrorResponse is the JSON body of an API error response. */

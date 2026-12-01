@@ -453,8 +453,7 @@ func (h *taskHandlers) handleVNCWebSocket(w http.ResponseWriter, r *http.Request
 	d.Timeout = 10 * time.Second
 	vncConn, err := d.DialContext(r.Context(), "tcp", vncAddr)
 	if err != nil {
-		log.ErrorContext(r.Context(), "dial VNC websocket", "addr", vncAddr, "err", err)
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "cannot reach instance VNC"})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "cannot reach instance VNC", Cause: err})
 		return
 	}
 	defer func() { _ = vncConn.Close() }()
@@ -605,7 +604,7 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 	if dimension != "" && len(img.Data) <= base64.StdEncoding.EncodedLen(v1.ImageUploadConstraints().MaxImageBytes) {
 		data, decodeErr := base64.StdEncoding.DecodeString(img.Data)
 		if decodeErr != nil {
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image", Cause: decodeErr})
 			return
 		}
 		if thumbnail, resized := downscaleImage(data, img.MediaType, size); resized {
@@ -616,7 +615,7 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 	var prefix [512]byte
 	n, err := io.ReadFull(reader, prefix[:])
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image"})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image", Cause: err})
 		return
 	}
 	w.Header().Set("Content-Type", img.MediaType)

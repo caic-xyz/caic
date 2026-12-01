@@ -1472,7 +1472,7 @@ func (m *Manager) publishEntry(ctx context.Context, entry *Entry, reserveOnly in
 	mounts := t.ReposSnapshot()
 	unlock, err := m.lockPreparation(mounts)
 	if err != nil {
-		return internalErr(err, "lock task repositories")
+		return internalErr(err, "failed to lock the task repositories")
 	}
 	defer unlock()
 	if err := ctx.Err(); err != nil {
@@ -1492,15 +1492,15 @@ func (m *Manager) publishEntry(ctx context.Context, entry *Entry, reserveOnly in
 			cleanupErr = errors.Join(cleanupErr, branch.Rollback(ctx, m.log))
 		}
 		if cleanupErr != nil {
-			err = errors.Join(err, internalErr(cleanupErr, "rollback task preparation"))
+			err = errors.Join(err, internalErr(cleanupErr, "failed to roll back the task preparation"))
 		}
 	}()
 	if allocationErr != nil {
-		return internalErr(allocationErr, "allocate branch")
+		return internalErr(allocationErr, "failed to allocate a task branch")
 	}
 	log, err = m.logStore.Initialize(t.LogFilename(), t.LogHeader())
 	if err != nil {
-		return internalErr(err, "initialize task log")
+		return internalErr(err, "failed to initialize the task log")
 	}
 	entry.LogPath.Set(log.Path)
 	m.mu.Lock()

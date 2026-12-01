@@ -23,6 +23,7 @@
 - caic's request bodies, harness output, and forge responses are matched case-sensitively and reject duplicate member names and invalid UTF-8.
 - On first start, caic migrates `users.json`, the sessions file, and `preferences.json` to their next version, and task logs and the metrics log write times as Unix seconds. Older caic releases cannot read the migrated files; keep a backup to roll back. Existing task logs stay readable.
 - In the TypeScript SDK, `EventToolUse.input`, `TaskToolInputResp.input`, and the values of `TaskListEvent.patch` and `ErrorResponse.details` are `unknown` instead of `any`; narrow them before use. In the Swift SDK, the `index` of `HistoryEvent`, `HistoryPosition`, `HistoryTurn`, and `HistoryTurnEstimate` is `Int` instead of `UInt32`. The wire format is unchanged.
+- An API error response no longer includes the underlying cause in `error.message`; it holds only the client-facing message, and an unexpected failure reads `internal server error`. Each response carries the `X-Request-ID` header, and each JSON API error response holds the same ID in `error.request_id`; plain-text errors, such as an unknown route, carry only the header. caic keeps a valid `X-Request-ID` that the client sends and generates one otherwise. The server log records the full error with that ID as `rid`. To report a failure, quote the request ID. The TypeScript, Kotlin, and Swift SDK error types expose it. Scripts that match the text of a cause in `error.message` must use `error.code` instead.
 - On first start, caic discards and rebuilds the harness model, forge, and task header caches. A restored task with a pull request can then receive its CI result once more, and caic can retry its automatic merge or repair.
 
 ## Fixes
@@ -57,6 +58,7 @@
 - In `docs.caic.xyz/caic/voice.md`, document the gateway-first upgrade for cross-origin browser voice. At release time, name the first published Go Mode gateway tag containing `8344f4c` in the guide and release body.
 - In `docs.caic.xyz/caic/voice.md`, document the v2 upgrade, the I-JSON requirement for voice messages, and the UTF-8 requirement for OAuth parameters.
 - In `docs.caic.xyz/caic/api.md` and `docs.caic.xyz/caic/mcp.md`, document that API and SSE times are Unix seconds with millisecond precision, durations are seconds, and MCP tool results and resources use RFC 3339 times.
+- In `docs.caic.xyz/caic/api.md`, document `error.request_id`, the `X-Request-ID` request and response header, and that the server log records the cause of an error under that ID.
 - In `docs.caic.xyz/caic/api.md`, explain that every SSE stream sends a heartbeat with its liveness `period` first on each connection and once per period after that. Tell clients to time silence from that period.
 - In `docs.caic.xyz/caic/configuration.md`, state that `purgeDelay` in `preferences.json` is in seconds.
 - In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.

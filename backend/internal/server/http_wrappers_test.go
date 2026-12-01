@@ -40,38 +40,59 @@ import (
 func TestWriteError(t *testing.T) {
 	t.Parallel()
 
+	cause := errors.New("dial tcp: connection refused")
 	tests := []struct {
 		name       string
 		err        error
 		wantStatus int
 		wantCode   api.ErrorCode
+		wantMsg    string
 	}{
-		{name: "bad request", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "invalid request"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeBadRequest},
-		{name: "unknown repository", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "unknown repo: mistyped"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeUnknownRepository},
-		{name: "unauthorized", err: &api.Error{Status: http.StatusUnauthorized, Code: api.CodeUnauthorized, Message: "authentication required"}, wantStatus: http.StatusUnauthorized, wantCode: api.CodeUnauthorized},
-		{name: "forbidden", err: &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "task" + " access denied"}, wantStatus: http.StatusForbidden, wantCode: api.CodeForbidden},
-		{name: "not found", err: &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "task" + " not found"}, wantStatus: http.StatusNotFound, wantCode: api.CodeNotFound},
-		{name: "conflict", err: &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task is not waiting"}, wantStatus: http.StatusConflict, wantCode: api.CodeConflict},
-		{name: "internal", err: &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "backend unavailable"}, wantStatus: http.StatusInternalServerError, wantCode: api.CodeInternalError},
+		{name: "bad request", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "invalid request"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeBadRequest, wantMsg: "invalid request"},
+		{name: "unknown repository", err: &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "unknown repo: mistyped"}, wantStatus: http.StatusBadRequest, wantCode: api.CodeUnknownRepository, wantMsg: "unknown repo: mistyped"},
+		{name: "unauthorized", err: &api.Error{Status: http.StatusUnauthorized, Code: api.CodeUnauthorized, Message: "authentication required"}, wantStatus: http.StatusUnauthorized, wantCode: api.CodeUnauthorized, wantMsg: "authentication required"},
+		{name: "forbidden", err: &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "task" + " access denied"}, wantStatus: http.StatusForbidden, wantCode: api.CodeForbidden, wantMsg: "task access denied"},
+		{name: "not found", err: &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "task" + " not found"}, wantStatus: http.StatusNotFound, wantCode: api.CodeNotFound, wantMsg: "task not found"},
+		{name: "conflict", err: &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task is not waiting"}, wantStatus: http.StatusConflict, wantCode: api.CodeConflict, wantMsg: "task is not waiting"},
+		{name: "internal", err: &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "backend unavailable"}, wantStatus: http.StatusInternalServerError, wantCode: api.CodeInternalError, wantMsg: "backend unavailable"},
+		{name: "wrapped with cause", err: fmt.Errorf("sync task: %w", &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "push rejected", Cause: cause}), wantStatus: http.StatusConflict, wantCode: api.CodeConflict, wantMsg: "push rejected"},
+		{name: "not an API error", err: fmt.Errorf("read plan: %w", cause), wantStatus: http.StatusInternalServerError, wantCode: api.CodeInternalError, wantMsg: "internal server error"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
 			w := httptest.NewRecorder()
+			w.Header().Set("X-Request-ID", "rid-1")
 			writeError(testHTTPContext(t), w, tt.err)
 			if w.Code != tt.wantStatus {
 				t.Errorf("status = %d, want %d", w.Code, tt.wantStatus)
 			}
-			var response api.ErrorResponse
-			if err := json.UnmarshalRead(w.Body, &response); err != nil {
+			var got api.ErrorResponse
+			if err := json.UnmarshalRead(w.Body, &got); err != nil {
 				t.Fatalf("decode error response: %v", err)
 			}
-			if response.Error.Code != tt.wantCode {
-				t.Errorf("code = %q, want %q", response.Error.Code, tt.wantCode)
+			want := api.ErrorResponse{Error: api.ErrorDetails{Code: tt.wantCode, Message: tt.wantMsg, RequestID: "rid-1"}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("response = %+v, want %+v", got, want)
 			}
 		})
 	}
+	t.Run("logs the full error", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		ctx := context.WithValue(t.Context(), httpLoggerKey{}, slog.New(slog.NewJSONHandler(&logs, nil)))
+		writeError(ctx, httptest.NewRecorder(), fmt.Errorf("read plan: %w", cause))
+		var rec struct {
+			Err string `json:"err"`
+		}
+		if err := json.Unmarshal(logs.Bytes(), &rec); err != nil {
+			t.Fatalf("decode log %q: %v", logs.String(), err)
+		}
+		if want := "read plan: dial tcp: connection refused"; rec.Err != want {
+			t.Errorf("logged err = %q, want %q", rec.Err, want)
+		}
+	})
 }
 
 func testHTTPContext(t *testing.T) context.Context {
@@ -320,13 +341,6 @@ func TestTaskEventStreamWriteDeadline(t *testing.T) {
 func TestToDTO(t *testing.T) {
 	t.Parallel()
 
-	t.Run("nil", func(t *testing.T) {
-		t.Parallel()
-		if got := toDTO(nil); got != nil {
-			t.Errorf("toDTO(nil) = %v, want nil", got)
-		}
-	})
-
 	t.Run("kinds", func(t *testing.T) {
 		t.Parallel()
 		cases := []struct {
@@ -382,36 +396,24 @@ func TestToDTO(t *testing.T) {
 		}
 	})
 
-	t.Run("internal_preserves_wrapped", func(t *testing.T) {
+	t.Run("wrapped_is_cause", func(t *testing.T) {
 		t.Parallel()
 		inner := errors.New("connection refused")
 		got := toDTO(&taskmgr.Error{Kind: taskmgr.KindInternal, Msg: "sync to default", Err: inner})
-		if got.Error() != "sync to default: connection refused" {
-			t.Errorf("Error() = %q, want it to include the wrapped error", got.Error())
-		}
-	})
-
-	t.Run("already_api", func(t *testing.T) {
-		t.Parallel()
-		orig := &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "invalid input"}
-		got := toDTO(orig)
-		if !errors.Is(got, orig) {
-			t.Errorf("toDTO should return the API error unchanged, got %v", got)
-		}
-	})
-
-	t.Run("fallback_plain_error", func(t *testing.T) {
-		t.Parallel()
-		got := toDTO(errors.New("random failure"))
 		apiErr, ok := errors.AsType[*api.Error](got)
 		if !ok {
 			t.Fatalf("toDTO returned %T, want *api.Error", got)
 		}
-		if apiErr.Status != http.StatusInternalServerError {
-			t.Errorf("Status = %d, want 500", apiErr.Status)
+		if apiErr.Message != "sync to default" || !errors.Is(apiErr.Cause, inner) {
+			t.Errorf("Message, Cause = %q, %v; want the taskmgr message and the wrapped error", apiErr.Message, apiErr.Cause)
 		}
-		if got.Error() != "random failure" {
-			t.Errorf("Error() = %q, want %q", got.Error(), "random failure")
+	})
+
+	t.Run("other_unchanged", func(t *testing.T) {
+		t.Parallel()
+		orig := errors.New("boom")
+		if got := toDTO(orig); !errors.Is(got, orig) {
+			t.Errorf("toDTO = %v, want the error unchanged", got)
 		}
 	})
 }

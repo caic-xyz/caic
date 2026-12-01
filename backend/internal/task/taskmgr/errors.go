@@ -109,8 +109,8 @@ const (
 type Error struct {
 	Kind ErrorKind
 	Code Code
-	Msg  string
-	Err  error // wrapped underlying error, if any
+	Msg  string // client-facing message
+	Err  error  // wrapped underlying error, if any; for server logs only
 }
 
 // notFoundf builds a KindNotFound error with a formatted message.
@@ -124,7 +124,7 @@ func conflict(msg string) *Error {
 }
 
 // conflictErr builds a KindConflict error wrapping err. The wrapped error
-// remains reachable via errors.Is/As; toDTO surfaces it in the response.
+// remains reachable via errors.Is/As; the HTTP layer logs it and sends msg.
 func conflictErr(err error, msg string) *Error {
 	return &Error{Kind: KindConflict, Msg: msg, Err: err}
 }

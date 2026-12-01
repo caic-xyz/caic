@@ -250,6 +250,8 @@ public struct ApiError: Error {
     public let details: [String: JSONValue]?
     /// The response's raw Retry-After header: delay seconds or an HTTP date.
     public let retryAfter: String?
+    /// The X-Request-ID that the server echoed or, without one, that the call sent; the server logs the cause under it.
+    public let requestId: String?
 }
 
 public final class ApiClient {
@@ -310,14 +312,15 @@ public final class ApiClient {
         let (data, response) = try await urlSession.data(for: req)
         let httpResponse = response as! HTTPURLResponse
         guard (200..<300).contains(httpResponse.statusCode) else {
+            let requestId = httpResponse.value(forHTTPHeaderField: "X-Request-ID") ?? req.value(forHTTPHeaderField: "X-Request-ID")
             if let errResp = try? decoder.decode(ErrorResponse.self, from: data) {
                 throw ApiError(statusCode: httpResponse.statusCode, code: errResp.error.code,
                                message: errResp.error.message, details: errResp.details,
-                               retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                               retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"), requestId: requestId)
             }
             throw ApiError(statusCode: httpResponse.statusCode, code: ErrorCode.other("UNKNOWN"),
                            message: String(data: data, encoding: .utf8) ?? "", details: nil,
-                           retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                           retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"), requestId: requestId)
         }
         return try decoder.decode(T.self, from: data)
     }
@@ -330,6 +333,7 @@ public final class ApiClient {
         let reader = SSEFrameReader(open: {
             var req = URLRequest(url: URL(string: self.baseURL + path)!)
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            req.setValue(Self.randomID(), forHTTPHeaderField: "X-Request-ID")
             if let lastEventID { req.setValue(lastEventID, forHTTPHeaderField: "Last-Event-ID") }
             if let token = self.tokenProvider?() { req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             let bytes: URLSession.AsyncBytes
@@ -354,6 +358,7 @@ public final class ApiClient {
         let reader = SSEFrameReader<T>(open: {
             var req = URLRequest(url: URL(string: self.baseURL + path)!)
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            req.setValue(Self.randomID(), forHTTPHeaderField: "X-Request-ID")
             if let token = self.tokenProvider?() {
                 req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
@@ -370,7 +375,8 @@ public final class ApiClient {
                 throw ApiError(
                     statusCode: httpResponse.statusCode, code: ErrorCode.other("HTTP_ERROR"),
                     message: "SSE connection failed with status \(httpResponse.statusCode)", details: nil,
-                    retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"))
+                    retryAfter: httpResponse.value(forHTTPHeaderField: "Retry-After"),
+                    requestId: httpResponse.value(forHTTPHeaderField: "X-Request-ID") ?? req.value(forHTTPHeaderField: "X-Request-ID"))
             }
             return bytes
         }, onEventID: nil, maxSSEEventBytes: nil, decode: { _, data in

@@ -3407,8 +3407,8 @@ func TestManager(t *testing.T) {
 			m.Insert(tk.ID, e)
 			err := e.Lifecycle.Compact(t.Context(), "shorten")
 			te, ok := errors.AsType[*Error](err)
-			if !ok || te.Kind != KindConflict {
-				t.Fatalf("err = %v, want KindConflict", err)
+			if !ok || te.Kind != KindConflict || te.Msg != "the task has no active agent session" || !errors.Is(err, taskrun.ErrNoActiveSession) {
+				t.Fatalf("err = %v, want a no-session conflict", err)
 			}
 		})
 	})

@@ -260,12 +260,12 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 			err = errors.New("agent connection target missing SSH host")
 		}
 		if err != nil {
-			return internalErr(err, "read plan from instance")
+			return internalErr(err, "failed to read the plan from the task container")
 		}
 	}
 	h, err := r.agentRuntime.RestartSession(r.ctx, t, prompt) //nolint:contextcheck // session setup must finish during shutdown
 	if err != nil {
-		return internalErr(err, "restart session")
+		return internalErr(err, "failed to restart the agent session")
 	}
 	r.watchSession(h) //nolint:contextcheck // watcher uses the Manager lifetime.
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
@@ -291,11 +291,11 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 		return conflict("task is not waiting or asking")
 	}
 	if r.agentRuntime.Checkout == nil {
-		return internalErr(errors.New("task checkout is unavailable"), "clear context")
+		return &Error{Kind: KindInternal, Msg: "the task checkout is unavailable"}
 	}
 	h, err := r.agentRuntime.ClearContextSession(context.WithoutCancel(ctx), t)
 	if err != nil {
-		return internalErr(err, "clear context")
+		return internalErr(err, "failed to start a fresh agent session")
 	}
 	r.watchSession(h) //nolint:contextcheck // Session watching belongs to the manager after accepted startup.
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
@@ -313,9 +313,12 @@ func (r *Lifecycle) Compact(ctx context.Context, instructions string) error {
 	defer r.operationMu.Unlock()
 	if err := r.entry.Task().SendCompact(ctx, instructions); err != nil {
 		if errors.Is(err, agent.ErrCompactInstructionsUnsupported) {
-			return &Error{Kind: KindBadRequest, Msg: "compact context", Err: err}
+			return &Error{Kind: KindBadRequest, Msg: "the harness does not support custom compaction instructions", Err: err}
 		}
-		return conflictErr(err, "compact context")
+		if errors.Is(err, taskrun.ErrNoActiveSession) {
+			return conflictErr(err, "the task has no active agent session")
+		}
+		return conflictErr(err, "the agent session did not accept the compaction request")
 	}
 	return nil
 }
@@ -343,7 +346,7 @@ func (r *Lifecycle) Start(ctx context.Context, resolvedGitHubToken string) error
 	t := r.entry.Task()
 	h, err := r.agentRuntime.Start(context.WithoutCancel(ctx), t, resolvedGitHubToken)
 	if err != nil {
-		result := &task.Result{State: task.StateFailed, Err: internalErr(err, "start task")}
+		result := &task.Result{State: task.StateFailed, Err: internalErr(err, "failed to start the task")}
 		if startupErr, ok := errors.AsType[*taskrun.StartupError](err); ok {
 			details := startupErr.Details()
 			result.StartupFailure = &details
@@ -500,7 +503,7 @@ func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 		}
 		h, err := forkEntry.Lifecycle.agentRuntime.ForkTask(ctx, source, t, forkOpts, p.ResolvedGitHubToken)
 		if err != nil {
-			forkEntry.Finish(&task.Result{State: task.StateFailed, Err: internalErr(err, "fork task")})
+			forkEntry.Finish(&task.Result{State: task.StateFailed, Err: internalErr(err, "failed to start the forked task")})
 			r.manager.NotifyTaskUpdate(t.ID)
 			return
 		}
@@ -579,7 +582,7 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	defer endPush()
 	gitTarget, destinations, err := checkout.ResolvePushDestinations(pushCtx, r.manager.log, t.GitTarget(), target == SyncTargetDefault)
 	if err != nil {
-		return nil, internalErr(err, "resolve push destination")
+		return nil, internalErr(err, "failed to resolve the push destination")
 	}
 	branch := ""
 	if len(destinations) > 0 {
@@ -622,7 +625,10 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 		return nil, conflict("sync cancelled")
 	}
 	if err != nil {
-		return nil, internalErr(err, "sync to "+string(target))
+		if target == SyncTargetDefault {
+			return nil, internalErr(err, "the push to the default branch failed")
+		}
+		return nil, internalErr(err, "the push to the task branch failed")
 	}
 	if status != "blocked" {
 		snapshot, err := checkout.DiffStat(ctx, r.manager.log, r.manager.Runtimes, gitTarget)
@@ -705,7 +711,7 @@ func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, 
 	// New identity rejects edits that started before this content was appended.
 	q := &PendingInput{ID: ksid.NewID(), Prompt: prompt}
 	if err := m.updatePendingInputsLocked(map[*Entry]*PendingInput{r.entry: q}); err != nil {
-		return false, internalErr(err, "save pending prompt")
+		return false, internalErr(err, "failed to save the pending prompt")
 	}
 	m.NotifyTaskUpdate(r.entry.Task().ID)
 	return true, nil
@@ -732,7 +738,7 @@ func (r *Lifecycle) CancelQueuedInput(ctx context.Context, id ksid.ID) error {
 		return conflict("pending prompt is being delivered")
 	}
 	if err := m.updatePendingInputsLocked(map[*Entry]*PendingInput{r.entry: nil}); err != nil {
-		return internalErr(err, "cancel pending prompt")
+		return internalErr(err, "failed to cancel the pending prompt")
 	}
 	m.NotifyTaskUpdate(r.entry.Task().ID)
 	return nil
@@ -755,14 +761,14 @@ func (r *Lifecycle) sendInputLocked(ctx context.Context, prompt agent.Prompt) er
 	}
 	if err := t.SendInput(ctx, prompt); err != nil {
 		if !errors.Is(err, taskrun.ErrNoActiveSession) {
-			return conflictErr(err, "send input")
+			return conflictErr(err, "the agent session did not accept the input")
 		}
 		var failedReconnect error
 		if reconnectErr := r.reconnectForInput(); reconnectErr == nil { //nolint:contextcheck // The replacement session belongs to the server lifetime.
 			if retryErr := t.SendInput(ctx, prompt); retryErr == nil {
 				return nil
 			} else if !errors.Is(retryErr, taskrun.ErrNoActiveSession) {
-				return conflictErr(retryErr, "send input")
+				return conflictErr(retryErr, "the agent session did not accept the input")
 			} else {
 				err = retryErr
 			}
@@ -856,7 +862,7 @@ func (r *Lifecycle) reviveLocked() {
 		}
 		if err != nil {
 			r.manager.log.WarnContext(ctx, "revive failed", "task", t.ID, "err", err)
-			r.entry.Finish(&task.Result{State: t.GetState(), Err: internalErr(err, "revive task")})
+			r.entry.Finish(&task.Result{State: t.GetState(), Err: internalErr(err, "failed to revive the task")})
 			r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 			return
 		}

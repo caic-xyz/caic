@@ -417,6 +417,67 @@ func TestNew(t *testing.T) {
 	})
 }
 
+func TestRouter(t *testing.T) {
+	t.Parallel()
+	t.Run("buildHandler", func(t *testing.T) {
+		t.Parallel()
+		t.Run("request_id", func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name, sent string
+			}{
+				{"client", "client-id_1"},
+				{"generated", "not a token"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					s := newTestRouter(t, nil)
+					var logs bytes.Buffer
+					s.log = slog.New(slog.NewJSONHandler(&logs, nil))
+					h, err := s.buildHandler()
+					if err != nil {
+						t.Fatalf("buildHandler: %v", err)
+					}
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/tasks/missing/clear-context", strings.NewReader("{}"))
+					req.Header.Set("X-Request-ID", tc.sent)
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, req)
+
+					rid := w.Header().Get("X-Request-ID")
+					if rid == "" || (tc.name == "client") != (rid == tc.sent) {
+						t.Fatalf("%s = %q, sent %q", "X-Request-ID", rid, tc.sent)
+					}
+					var got api.ErrorResponse
+					if err := json.UnmarshalRead(w.Body, &got); err != nil {
+						t.Fatalf("decode error response: %v", err)
+					}
+					want := api.ErrorResponse{Error: api.ErrorDetails{Code: api.CodeNotFound, Message: "task not found", RequestID: rid}}
+					if !reflect.DeepEqual(got, want) {
+						t.Errorf("response = %+v, want %+v", got, want)
+					}
+					// The handler error and the access log share the ID.
+					var msgs []string
+					for line := range bytes.Lines(logs.Bytes()) {
+						var rec struct {
+							Msg string `json:"msg"`
+							RID string `json:"rid"`
+						}
+						if err := json.Unmarshal(line, &rec); err != nil {
+							t.Fatalf("decode log %q: %v", line, err)
+						}
+						if rec.RID == rid {
+							msgs = append(msgs, rec.Msg)
+						}
+					}
+					if !slices.Equal(msgs, []string{"handler error", "http"}) {
+						t.Errorf("log messages with rid %q = %q, want handler error then http; logs:\n%s", rid, msgs, logs.String())
+					}
+				})
+			}
+		})
+	})
+}
+
 func TestHostIsLoopback(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

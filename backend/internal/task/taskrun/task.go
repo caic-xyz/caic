@@ -1500,7 +1500,7 @@ func (t *Task) SendCompact(ctx context.Context, instructions string) error {
 	state := t.stateLocked()
 	t.mu.Unlock()
 	if h == nil {
-		return fmt.Errorf("no active session (state=%s session=%s)", state, sessionStatus)
+		return fmt.Errorf("%w (state=%s session=%s)", ErrNoActiveSession, state, sessionStatus)
 	}
 	return h.Session.SendCompact(instructions)
 }

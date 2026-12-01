@@ -81,44 +81,36 @@ func handleWithTask[In any, PtrIn interface {
 }
 
 // toDTO maps a taskmgr.Error to the matching API error so the HTTP layer can
-// emit the correct status code. A nil error returns nil. An error that is
-// already an API error is returned unchanged. Any other error
-// falls back to a 500.
+// emit the correct status code. The message is the taskmgr message; its wrapped
+// error becomes the cause, which only the server log shows. Any other error
+// is returned unchanged; writeError reports one that is not an API error as a
+// 500.
 func toDTO(err error) error {
-	if err == nil {
-		return nil
-	}
-	if te, ok := errors.AsType[*taskmgr.Error](err); ok {
-		// Map every kind via te.Error() so a wrapped cause (e.g. the plan-read
-		// failure on restart, or the compact no-session error) is preserved in
-		// the message. Error() == Msg when there is no wrapped error.
-		switch te.Kind {
-		case taskmgr.KindNotFound:
-			return &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: te.Error()}
-		case taskmgr.KindConflict:
-			return &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: te.Error()}
-		case taskmgr.KindBadRequest:
-			switch te.Code {
-			case taskmgr.CodeUnknownHarness:
-				return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownHarness, Message: te.Error()}
-			case taskmgr.CodeUnknownRepository:
-				return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: te.Error()}
-			case taskmgr.CodeUnsupportedModel:
-				return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnsupportedModel, Message: te.Error()}
-			case taskmgr.CodeUnknownRuntime:
-				return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRuntime, Message: te.Error()}
-			}
-			return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: te.Error()}
-		case taskmgr.KindInternal:
-			return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: te.Error()}
-		default:
-			return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: te.Error()}
-		}
-	}
-	if _, ok := errors.AsType[*api.Error](err); ok {
+	te, ok := errors.AsType[*taskmgr.Error](err)
+	if !ok {
 		return err
 	}
-	return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+	e := &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: te.Msg, Cause: te.Err}
+	switch te.Kind {
+	case taskmgr.KindNotFound:
+		e.Status, e.Code = http.StatusNotFound, api.CodeNotFound
+	case taskmgr.KindConflict:
+		e.Status, e.Code = http.StatusConflict, api.CodeConflict
+	case taskmgr.KindBadRequest:
+		e.Status, e.Code = http.StatusBadRequest, api.CodeBadRequest
+		switch te.Code {
+		case taskmgr.CodeUnknownHarness:
+			e.Code = api.CodeUnknownHarness
+		case taskmgr.CodeUnknownRepository:
+			e.Code = api.CodeUnknownRepository
+		case taskmgr.CodeUnsupportedModel:
+			e.Code = api.CodeUnsupportedModel
+		case taskmgr.CodeUnknownRuntime:
+			e.Code = api.CodeUnknownRuntime
+		}
+	case taskmgr.KindInternal:
+	}
+	return e
 }
 
 // maxJSONRequestBytes bounds buffering for text prompts, settings, and metadata.
@@ -195,18 +187,19 @@ func populatePathParams(r *http.Request, input any) {
 }
 
 // writeError writes err as a structured JSON error response. The status, code,
-// and details come from the *api.Error in its chain, or are 500 and
-// CodeInternalError without one. The message is err.Error(), so the context of
-// a wrapping error reaches the client.
+// message and details come from the *api.Error in its chain; without one, it
+// is a 500 with a generic message. The body never holds the text of err: the
+// request logger records it with the request ID, which the body carries from
+// the response header that apidto.RequestIDHandler set.
 func writeError(ctx context.Context, w http.ResponseWriter, err error) {
-	e := &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
-	if apiErr, ok := errors.AsType[*api.Error](err); ok {
-		e.Status, e.Code, e.Details = apiErr.Status, apiErr.Code, apiErr.Details
+	e, ok := errors.AsType[*api.Error](err)
+	if !ok {
+		e = &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "internal server error"}
 	}
 	httpLogger(ctx).ErrorContext(ctx, "handler error", "err", err, "status_code", e.Status, "code", e.Code)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(e.Status)
-	if err := json.MarshalWrite(w, e.Response()); err != nil {
+	if err := json.MarshalWrite(w, e.Response(w.Header().Get("X-Request-ID"))); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode error response", "err", err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"mime/multipart"
 	"net/http/httptest"
 	"net/textproto"
+	"strings"
 	"testing"
 	"testing/iotest"
 
@@ -145,12 +146,15 @@ func TestPromptSubmission(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				in, images, ok := readPromptRequest[v1.InputReq](w, r)
-				if ok {
+				switch {
+				case ok:
 					if _, err := promptToAgent(in.Prompt, images); err == nil {
 						t.Fatal("invalid request accepted")
 					}
-				} else if w.Code != 400 {
+				case w.Code != 400:
 					t.Fatalf("status = %d: %s", w.Code, w.Body)
+				case strings.Contains(w.Body.String(), "transport failure"):
+					t.Fatalf("error body holds the cause: %s", w.Body)
 				}
 			})
 		}

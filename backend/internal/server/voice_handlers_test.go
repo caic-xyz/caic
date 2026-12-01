@@ -46,7 +46,7 @@ func externalVoiceGateway(tokenMode VoiceTokenMode) *VoiceGatewayConfig {
 
 func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) (*httptest.ResponseRecorder, voicev2.ServiceAuthorization) {
 	w := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
 	voiceTokenHandler(gateway, issuer)(w, req)
 	var service voicev2.ServiceAuthorization
 	if w.Code == http.StatusOK {
@@ -69,7 +69,7 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 		}
 		fresh, _ := s.authStore.ActiveUser(original.ID)
 		for _, user := range []auth.User{fresh, original} {
-			req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), &user), http.MethodGet, "/voice/token", http.NoBody)
+			req := httptest.NewRequestWithContext(auth.NewContext(testHTTPContext(t), &user), http.MethodGet, "/voice/token", http.NoBody)
 			response := httptest.NewRecorder()
 			voiceTokenHandler(externalVoiceGateway(VoiceTokenModeOAuth), s.oauthServer)(response, req)
 			if user.AccountEpoch == fresh.AccountEpoch {
@@ -85,7 +85,7 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 	t.Run("retains authenticated account generation", func(t *testing.T) {
 		t.Parallel()
 		issuer := &fakeVoiceTokenIssuer{token: "token"}
-		req := httptest.NewRequestWithContext(auth.NewContext(t.Context(), &auth.User{ID: "usr_renewed", AccountEpoch: 2}), http.MethodGet, "/voice/token", http.NoBody)
+		req := httptest.NewRequestWithContext(auth.NewContext(testHTTPContext(t), &auth.User{ID: "usr_renewed", AccountEpoch: 2}), http.MethodGet, "/voice/token", http.NoBody)
 		response := httptest.NewRecorder()
 		voiceTokenHandler(externalVoiceGateway(VoiceTokenModeOAuth), issuer)(response, req)
 		if response.Code != http.StatusOK || issuer.user.Authority != "2" {

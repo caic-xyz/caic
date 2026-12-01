@@ -417,7 +417,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 func (s *taskService) getTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.Task, error) {
 	dto, err := taskDTO(ctx, entry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }
@@ -435,7 +435,7 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 			var err error
 			forgeKind, err = apiconv.RepoForge(checkout.Repository.ForgeKind)
 			if err != nil {
-				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 			}
 		}
 		taskRepos = append(taskRepos, v1.TaskInfoRepo{
@@ -451,11 +451,11 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 
 	state, err := apiconv.TaskState(snap.State)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	harnessName, err := apiconv.Harness(t.Harness)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	containerOS, containerCPUArchitecture := taskInfoOSArch(t.ContainerPlatform)
 	info := &v1.TaskInfo{
@@ -503,7 +503,8 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 	if snap.RuntimeInstanceID != "" {
 		observed, err := s.taskMgr.Runtimes.Inspect(ctx, snap.RuntimeInstanceID)
 		if err != nil {
-			info.Warnings = append(info.Warnings, "runtime inspect unavailable: "+err.Error())
+			httpLogger(ctx).WarnContext(ctx, "inspect task runtime", "task", t.ID, "err", err)
+			info.Warnings = append(info.Warnings, "runtime inspect unavailable")
 		} else if observed != nil {
 			info.Observed = taskInfoObserved(observed)
 			info.Warnings = append(info.Warnings, taskInfoCompareWarnings(&info.Recorded, &info.Observed)...)
@@ -635,7 +636,7 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 	}
 	if req.Tailscale {
 		if _, err := s.tailscale.Until(ctx); err != nil {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+			return nil, tailscaleUnavailable(err)
 		}
 	}
 	var ownerID string
@@ -659,11 +660,11 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 	runtimeSettings := prefs.Settings.RuntimeSettings[string(runtimeName)]
 	cacheMounts, err := cacheMountsFromSettings(&prefs.Settings)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "resolve cache mappings: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to resolve the cache mappings", Cause: err}
 	}
 	mounts, err := mountsFromSettings(&prefs.Settings)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "resolve custom mounts: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to resolve the custom mounts", Cause: err}
 	}
 
 	harnessName, err := apiconv.AgentHarness(req.Harness)
@@ -735,14 +736,14 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 			}
 		}
 	}); err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "save preferences: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save preferences", Cause: err}
 	}
 
 	// Return the full task so clients can seed their store and render the detail
 	// view immediately, without waiting for the SSE upsert to deliver it.
 	dto, err := taskDTO(ctx, entry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }
@@ -784,7 +785,7 @@ func (s *taskService) createDelegatedTask(ctx context.Context, sourceID ksid.ID,
 	}
 	dto, err := taskDTO(ctx, entry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }
@@ -863,8 +864,8 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 		return nil, toDTO(err)
 	}
 	// No active session: probe the relay daemon's liveness over SSH and return
-	// diagnostic details in the 409 response. NoSessionError.Error() preserves
-	// the original task.SendInput message verbatim.
+	// diagnostic details in the 409 response. The cause, a NoSessionError,
+	// holds the task.SendInput and reconnect diagnostics for the server log.
 	t := entry.Task()
 	rs := relayNoInstance
 	instanceID := t.RuntimeInstanceID()
@@ -895,11 +896,12 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	return nil, &api.Error{
 		Status:  http.StatusConflict,
 		Code:    api.CodeConflict,
-		Message: err.Error(),
+		Message: "task has no active agent session",
 		Details: map[string]any{
 			"state": taskState.String(),
 			"relay": string(rs),
 		},
+		Cause: err,
 	}
 }
 
@@ -995,7 +997,7 @@ func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	}
 	if ts {
 		if _, err := s.tailscale.Until(ctx); err != nil {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+			return nil, tailscaleUnavailable(err)
 		}
 	}
 	usb := source.USB
@@ -1035,7 +1037,7 @@ func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	}
 	dto, err := taskDTO(ctx, forkEntry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }
@@ -1078,7 +1080,7 @@ func (s *taskService) forkDelegatedTask(ctx context.Context, delegatingTaskID ks
 	}
 	dto, err := taskDTO(ctx, entry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	return &dto, nil
 }
@@ -1091,11 +1093,11 @@ func (s *taskService) taskToolInput(ctx context.Context, entry *taskmgr.Entry, t
 	toolUse, err := s.taskMgr.ToolInput(ctx, entry, &taskmgr.ToolInputQuery{ToolUseID: toolUseID, Source: source})
 	switch {
 	case errors.Is(err, taskmgr.ErrToolUseAmbiguous):
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: taskmgr.ErrToolUseAmbiguous.Error(), Cause: err}
 	case errors.Is(err, taskmgr.ErrToolUseNotFound):
-		return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: taskmgr.ErrToolUseNotFound.Error(), Cause: err}
 	case err != nil:
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "task history unavailable: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "task history unavailable", Cause: err}
 	}
 	return &v1.TaskToolInputResp{ToolUseID: toolUse.ToolUseID, Input: toolUse.Input}, nil
 }
@@ -1156,11 +1158,11 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 	}
 	statuses, err := s.repositoryStatuses(ctx, checkout, entry, target)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	views, err := taskRepositoryViews(t.ReposSnapshot(), statuses)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	repositories := make([]v1.DiffIndexRepository, len(views))
 	for i, view := range views {
@@ -1237,7 +1239,7 @@ func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, re
 	}
 	diff, err := checkout.FileDiff(ctx, s.runtimes, t.GitTarget(), req.Repository, req.Submodule, req.Commit, req.Path, req.OriginalPath)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 	}
 	return &v1.FileDiffResp{Diff: diff}, nil
 }
@@ -1261,16 +1263,16 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 		var err error
 		diff, err = checkout.DiffContent(ctx, s.log, s.runtimes, target, filePath)
 		if err != nil {
-			return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+			return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the diff", Cause: err}
 		}
 	}
 	statuses, err := s.repositoryStatuses(ctx, checkout, entry, target)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	views, err := taskRepositoryViews(t.ReposSnapshot(), statuses)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	repositories := make([]v1.GitRepositoryStatus, len(views))
 	for i, view := range views {
@@ -1281,7 +1283,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 			for k, file := range commit.Stat {
 				fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, commit.SHA, file.Path, "")
 				if err != nil {
-					return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+					return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 				}
 				stat[k] = v1.DiffFileStat{
 					Path:         file.Path,
@@ -1305,7 +1307,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 		for j, file := range status.Uncommitted {
 			fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, "", file.Path, file.OriginalPath)
 			if err != nil {
-				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 			}
 			uncommitted[j] = v1.GitFileStatus{
 				Path:           file.Path,
@@ -1350,11 +1352,11 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 	}
 	statuses, err := s.repositoryStatuses(ctx, checkout, entry, target)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	views, err := taskRepositoryViews(t.ReposSnapshot(), statuses)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
 	out := make([]v1.GitRepositoryState, len(views))
 	for i, view := range views {
@@ -1552,8 +1554,18 @@ func taskFileError(err error) error {
 	case errors.Is(err, fs.ErrInvalid):
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "path is not a regular file"}
 	default:
-		return &api.Error{Status: http.StatusBadGateway, Code: api.CodeInternalError, Message: err.Error()}
+		return &api.Error{Status: http.StatusBadGateway, Code: api.CodeInternalError, Message: "failed to read the file from the task container", Cause: err}
 	}
+}
+
+// tailscaleUnavailable reports a task request for Tailscale that the access
+// token cannot serve. Only a missing token has a client-facing explanation.
+func tailscaleUnavailable(err error) *api.Error {
+	msg := "failed to check the Tailscale API access token"
+	if errors.Is(err, tailscale.ErrNoAPIKey) {
+		msg = tailscale.ErrNoAPIKey.Error()
+	}
+	return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: msg, Cause: err}
 }
 
 // inheritedTailscale resolves Tailscale for a delegated child. Task-scoped

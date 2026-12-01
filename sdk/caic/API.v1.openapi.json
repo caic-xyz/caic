@@ -4358,7 +4358,7 @@
       },
       "ErrorDetails": {
         "type": "object",
-        "description": "ErrorDetails holds the code and message of an API error.",
+        "description": "ErrorDetails holds the code, message, and request ID of an API error.",
         "properties": {
           "code": {
             "$ref": "#/components/schemas/ErrorCode",
@@ -4366,7 +4366,11 @@
           },
           "message": {
             "type": "string",
-            "description": "Message is the human-readable error message."
+            "description": "Message is the client-facing error message. It never holds the cause."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "RequestID is the ID of the failed request, which the server logs with\nthe cause."
           }
         },
         "required": [

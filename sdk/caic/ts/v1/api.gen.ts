@@ -195,6 +195,8 @@ export class APIError extends Error {
     public details?: Record<string, unknown>,
     /** The response's raw Retry-After header: delay seconds or an HTTP date. */
     public retryAfter: string | null = null,
+    /** The X-Request-ID that the server echoed or, without one, that the call sent; the server logs the cause under it. */
+    public requestId: string | null = null,
   ) {
     super(code);
   }
@@ -222,14 +224,15 @@ function makeRequester(fetchFn: FetchFn) {
     if (!res.ok) {
       // A body that is not the error model, such as a proxy's plain-text 429, keeps its status.
       const retryAfter = res.headers.get("Retry-After");
+      const requestId = res.headers.get("X-Request-ID") ?? new Headers(init.headers).get("X-Request-ID");
       const text = await res.text();
       let e: APIError;
       try {
         const err = JSON.parse(text) as ErrorResponse;
-        e = new APIError(res.status, err.error.code, err.details, retryAfter);
+        e = new APIError(res.status, err.error.code, err.details, retryAfter, requestId);
         e.message = err.error.message;
       } catch {
-        e = new APIError(res.status, "UNKNOWN", undefined, retryAfter);
+        e = new APIError(res.status, "UNKNOWN", undefined, retryAfter, requestId);
         e.message = text;
       }
       throw e;

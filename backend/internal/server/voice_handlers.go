@@ -5,7 +5,6 @@ package server
 import (
 	"encoding/json/v2"
 	"errors"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -39,7 +38,7 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 		}
 		token, err := issueVoiceToken(gateway, issuer, subject)
 		if err != nil {
-			slog.ErrorContext(r.Context(), "issue voice gateway token", "err", err)
+			httpLogger(r.Context()).ErrorContext(r.Context(), "issue voice gateway token", "err", err)
 			http.Error(w, "voice token unavailable", http.StatusInternalServerError)
 			return
 		}
@@ -50,7 +49,7 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 			BaseURL:    gateway.Issuer,
 			Token:      token,
 		}); err != nil {
-			slog.WarnContext(r.Context(), "write voice gateway token", "err", err)
+			httpLogger(r.Context()).WarnContext(r.Context(), "write voice gateway token", "err", err)
 		}
 	}
 }

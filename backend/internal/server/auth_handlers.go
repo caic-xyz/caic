@@ -98,8 +98,7 @@ func (h *authHandlers) handleStart(provider string) http.HandlerFunc {
 
 		state, err := oauthserver.GenerateState()
 		if err != nil {
-			h.log.WarnContext(r.Context(), "generate oauth state", "err", err)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "generate state"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to generate the OAuth state", Cause: err})
 			return
 		}
 		// Prefix state with redirect target so the callback knows where to go.
@@ -186,16 +185,14 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 		// HMAC-signed state.
 		token, err := oauthclient.ExchangeCode(r.Context(), cfg.OAuthClientConfig(r), code, "")
 		if err != nil {
-			h.log.WarnContext(r.Context(), "oauth exchange", "provider", provider, "err", err)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "token exchange failed"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to exchange the " + provider + " OAuth code", Cause: err})
 			return
 		}
 
 		// Fetch user identity from the provider's userinfo endpoint.
 		providerID, username, avatarURL, err := cfg.FetchUser(r.Context(), token.AccessToken)
 		if err != nil {
-			h.log.WarnContext(r.Context(), "oauth userinfo", "provider", provider, "err", err)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "userinfo failed"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to fetch the " + provider + " user profile", Cause: err})
 			return
 		}
 
@@ -217,16 +214,14 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 			TokenExpiry:  token.Expiry.AsTime(),
 		})
 		if err != nil {
-			h.log.WarnContext(r.Context(), "upsert user", "err", err)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "save user"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save the user", Cause: err})
 			return
 		}
 
 		// Issue JWT.
 		jwt, session, err := h.issueSession(r, &u, "provider")
 		if err != nil {
-			h.log.WarnContext(r.Context(), "issue token", "err", err)
-			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "issue token"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to issue a session token", Cause: err})
 			return
 		}
 
@@ -303,7 +298,7 @@ func (h *authHandlers) handleLogout(w http.ResponseWriter, r *http.Request) {
 	u, ok := auth.UserFromContext(r.Context())
 	if ok {
 		if err := h.store.RevokeSession(u.ID, auth.SessionIDFromContext(r.Context())); err != nil {
-			writeError(r.Context(), w, &api.Error{Status: 500, Code: api.CodeInternalError, Message: "revoke session"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to revoke the session", Cause: err})
 			return
 		}
 	}
@@ -508,7 +503,7 @@ func (h *authHandlers) handleRevokeSession(w http.ResponseWriter, r *http.Reques
 		if errors.Is(err, os.ErrNotExist) {
 			writeError(r.Context(), w, &api.Error{Status: 404, Code: api.CodeNotFound, Message: "session not found"})
 		} else {
-			writeError(r.Context(), w, &api.Error{Status: 500, Code: api.CodeInternalError, Message: "revoke session"})
+			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to revoke the session", Cause: err})
 		}
 		return
 	}

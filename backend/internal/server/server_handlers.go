@@ -145,7 +145,7 @@ func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v
 	current := h.version
 	latest, err := h.updater.Latest(ctx)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeUpdateCheckFailed, Message: "check latest version: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeUpdateCheckFailed, Message: "failed to check the latest version", Cause: err}
 	}
 	if !autoupdate.IsStable(autoupdate.Version()) || !autoupdate.IsNewer(latest, autoupdate.Version()) {
 		return &v1.UpdateResp{Status: "already_up_to_date"}, nil
@@ -280,7 +280,7 @@ func (h *serverHandlers) updatePreferences(ctx context.Context, req *v1.UpdatePr
 			}
 		}
 	}); err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "save preferences: " + err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save preferences", Cause: err}
 	}
 	// Return the updated preferences.
 	return h.getPreferences(ctx, nil)
@@ -465,7 +465,7 @@ func (h *serverHandlers) refreshHarness(ctx context.Context, req *v1.RefreshHarn
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "model refresh is unavailable"}
 	}
 	if err := h.harnessModels.Refresh(ctx, agentHarness); err != nil {
-		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("failed to refresh the %s models", agentHarness), Cause: err}
 	}
 	harnesses, err := h.listHarnesses(ctx, &api.EmptyReq{})
 	if err != nil {
@@ -656,15 +656,14 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v1.CloneRepoReq) (*
 	}
 	info, err := repo.Clone(ctx, h.log.With("repo", target.relPath), req.URL, target.dir, req.Depth)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to clone the repository", Cause: err}
 	}
 	info.RelPath = target.relPath
 	if err := h.checkouts.RegisterCheckout(info); err != nil {
 		if removeErr := os.RemoveAll(target.dir); removeErr != nil {
-			h.log.ErrorContext(ctx, "clean up clone after registration conflict", "repo", target.relPath, "err", errors.Join(err, removeErr))
-			return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "clean up failed clone: " + target.relPath}
+			return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to clean up the clone: " + target.relPath, Cause: errors.Join(err, removeErr)}
 		}
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeRepositoryPathConflict, Message: "repository path conflict: " + target.relPath}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeRepositoryPathConflict, Message: "repository path conflict: " + target.relPath, Cause: err}
 	}
 	h.log.InfoContext(ctx, "cloned repo", "url", req.URL, "path", target.relPath)
 	var remote string
@@ -675,7 +674,7 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v1.CloneRepoReq) (*
 	}
 	forgeKind, err := apiconv.RepoForge(kind)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to identify the repository forge", Cause: err}
 	}
 	return &v1.Repo{
 		Path:       info.RelPath,
@@ -709,7 +708,7 @@ func cloneTarget(root, url, path string, checkouts *repo.Registry) (cloneTargetP
 	if _, err := os.Stat(dir); err == nil {
 		return cloneTargetPath{}, &api.Error{Status: http.StatusConflict, Code: api.CodeRepositoryPathConflict, Message: "directory already exists: " + relPath}
 	} else if !os.IsNotExist(err) {
-		return cloneTargetPath{}, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "stat clone directory: " + err.Error()}
+		return cloneTargetPath{}, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to check the clone directory", Cause: err}
 	}
 	if _, ok := checkouts.Checkout(relPath); ok {
 		return cloneTargetPath{}, &api.Error{Status: http.StatusConflict, Code: api.CodeRepositoryPathConflict, Message: "repo already registered: " + relPath}
@@ -787,7 +786,7 @@ func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v1.SetTailsca
 	}
 	if err := h.tailscale.Save(ctx, strings.TrimSpace(req.APIKey)); err != nil {
 		if errors.Is(err, tailscale.ErrUnusableKey) {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: tailscale.ErrUnusableKey.Error(), Cause: err}
 		}
 		return nil, err
 	}
@@ -810,7 +809,7 @@ func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v1.SetTailsc
 	}
 	if err := h.tailscale.SaveTags(ctx, req.Tags); err != nil {
 		if errors.Is(err, tailscale.ErrInvalidTags) {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: tailscale.ErrInvalidTags.Error(), Cause: err}
 		}
 		return nil, err
 	}

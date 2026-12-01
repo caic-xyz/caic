@@ -4,6 +4,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 
@@ -73,6 +74,7 @@ func Middleware(store *Store, secret []byte, refresh TokenRefresher) func(http.H
 }
 
 // RequireUser returns a 401 JSON error if no authenticated user is in context.
+// The error carries the request ID of the X-Request-ID response header.
 // Used to protect all non-auth API routes when auth is enabled.
 func RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +82,8 @@ func RequireUser(next http.Handler) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":{"code":"UNAUTHORIZED","message":"authentication required"}}`))
+			e := apidto.Error[string]{Code: "UNAUTHORIZED", Message: "authentication required"}
+			_ = json.MarshalWrite(w, e.Response(w.Header().Get("X-Request-ID")))
 			return
 		}
 		next.ServeHTTP(w, r)

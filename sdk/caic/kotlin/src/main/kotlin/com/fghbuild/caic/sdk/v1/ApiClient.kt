@@ -36,6 +36,8 @@ class ApiException(
     val details: Map<String, kotlinx.serialization.json.JsonElement>? = null,
     // The response's raw Retry-After header: delay seconds or an HTTP date.
     val retryAfter: String? = null,
+    // The X-Request-ID that the server echoed or, without one, that the call sent; the server logs the cause under it.
+    val requestId: String? = null,
 ) : Exception(message)
 
 class ApiClient(
@@ -83,11 +85,12 @@ class ApiClient(
                         response.use { resp ->
                             val responseBody = resp.body?.string() ?: ""
                             if (!resp.isSuccessful) {
+                                val requestId = resp.header("X-Request-ID") ?: request.header("X-Request-ID")
                                 val failure = try {
                                     val err = json.decodeFromString<ErrorResponse>(responseBody)
-                                    ApiException(resp.code, err.error.code, err.error.message, err.details, resp.header("Retry-After"))
+                                    ApiException(resp.code, err.error.code, err.error.message, err.details, resp.header("Retry-After"), requestId)
                                 } catch (_: Exception) {
-                                    ApiException(resp.code, ErrorCode.Other("UNKNOWN"), responseBody, retryAfter = resp.header("Retry-After"))
+                                    ApiException(resp.code, ErrorCode.Other("UNKNOWN"), responseBody, retryAfter = resp.header("Retry-After"), requestId = requestId)
                                 }
                                 throw failure
                             }
@@ -264,6 +267,7 @@ class ApiClient(
         val request = Request.Builder()
             .url("$baseURL$path")
             .header("Accept", "text/event-stream")
+            .header("X-Request-ID", randomID())
             .apply {
                 if (body != null) header("Content-Type", "application/json")
                 headers.forEach { (name, value) -> header(name, value) }
@@ -304,6 +308,7 @@ class ApiClient(
         ErrorCode.Other("HTTP_ERROR"),
         "SSE connection failed: HTTP ${response.code}",
         retryAfter = response.header("Retry-After"),
+        requestId = response.header("X-Request-ID") ?: response.request.header("X-Request-ID"),
     )
 
     private inline fun <T> sseIO(read: () -> T): T = try {
@@ -371,6 +376,7 @@ class ApiClient(
     ): Flow<T> = callbackFlow {
         val request = Request.Builder().url("$baseURL$path")
             .header("Accept", "text/event-stream")
+            .header("X-Request-ID", randomID())
             .apply {
                 if (lastEventID != null) header("Last-Event-ID", lastEventID)
                 tokenProvider?.invoke()?.let { header("Authorization", "Bearer $it") }

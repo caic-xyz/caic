@@ -16,6 +16,7 @@ import (
 
 	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -593,10 +594,13 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		ctx := context.WithValue(req.Context(), httpLoggerKey{}, r.log)
+	// RequestIDHandler runs first so the access log, the handler logs and the
+	// error bodies all carry the same request ID.
+	return apidto.RequestIDHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		log := r.log.With("rid", req.Header.Get("X-Request-ID"))
+		ctx := context.WithValue(req.Context(), httpLoggerKey{}, log)
 		inner.ServeHTTP(w, req.WithContext(ctx))
-	}), nil
+	})), nil
 }
 
 // mountPrefix mounts a handler at prefix on mux, stripping base from the URL

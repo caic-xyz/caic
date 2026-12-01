@@ -37,7 +37,7 @@ func (h *runtimeProcessHandlers) HandleGetProcesses(w http.ResponseWriter, r *ht
 	}
 	procs, err := h.runtimes.Processes(r.Context(), instanceID)
 	if err != nil {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to list the task processes", Cause: err})
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -73,7 +73,7 @@ func (h *runtimeProcessHandlers) signalProcess(ctx context.Context, entry *taskm
 		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
 	}
 	if err := h.runtimes.Signal(ctx, instanceID, req.PID, req.Signal); err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to signal the process", Cause: err}
 	}
 	h.log.InfoContext(ctx, "signal sent", "task", t.ID, "instance", instanceID, "pid", req.PID, "signal", req.Signal)
 	return &v1.StatusResp{Status: "signalled"}, nil
