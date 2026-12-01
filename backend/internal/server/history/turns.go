@@ -15,7 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/usage"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // maxTurnSpans and maxTurnCalls bound a turn timeline response;
@@ -302,7 +302,7 @@ func (b *turnBuilder) within(ts int64) bool {
 	return ts > 0 && ts >= b.start && ts <= b.end
 }
 
-func (b *turnBuilder) offset(at apitime.Time) *int64 {
+func (b *turnBuilder) offset(at apidto.Time) *int64 {
 	if at.IsZero() {
 		return nil
 	}

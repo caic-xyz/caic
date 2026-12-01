@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gomodedev/gomode/oauth"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 type contextKey struct{}
@@ -48,7 +48,7 @@ func Middleware(store *Store, secret []byte, refresh TokenRefresher) func(http.H
 							bound, cancel := context.WithDeadline(bound, session.ExpiresAt)
 							defer cancel()
 							// Refresh expired tokens before they are used.
-							tok := oauth.Token{RefreshToken: user.RefreshToken, Expiry: apitime.FromTime(user.TokenExpiry)}
+							tok := oauth.Token{RefreshToken: user.RefreshToken, Expiry: apidto.FromTime(user.TokenExpiry)}
 							if refresh != nil && tok.Expired() && tok.RefreshToken != "" {
 								if updated := refresh(bound, &user); updated != nil {
 									user = *updated

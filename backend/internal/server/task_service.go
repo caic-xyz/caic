@@ -23,7 +23,7 @@ import (
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -465,8 +465,8 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 			ForkedFromTaskID:         t.ForkedFromTaskID,
 			ParentTaskID:             t.ParentTaskID,
 			CaicMCP:                  t.CaicMCP,
-			StartedAt:                apitime.FromTime(t.StartedAt),
-			StateUpdatedAt:           apitime.FromTime(snap.StateUpdatedAt),
+			StartedAt:                apidto.FromTime(t.StartedAt),
+			StateUpdatedAt:           apidto.FromTime(snap.StateUpdatedAt),
 			Harness:                  harnessName,
 			RequestedModel:           snap.RequestedModel,
 			RequestedEffort:          snap.RequestedEffort,

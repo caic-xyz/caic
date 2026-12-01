@@ -36,7 +36,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
 	"github.com/invopop/jsonschema"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -635,7 +635,7 @@ func TestMCPTools(t *testing.T) {
 			snapshot v1.SystemStatsResp
 		}{
 			{name: "warming_up", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{}}},
-			{name: "ready", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apitime.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}}},
+			{name: "ready", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apidto.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}}},
 			{name: "sampling_warning", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, Error: "memory unavailable"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -2454,7 +2454,7 @@ func TestMCPTools(t *testing.T) {
 			restoredID := ksid.NewID()
 			meta := mustJSON(t, logdata.MetaMessage{
 				MessageType: "caic_meta", Version: 4, Prompt: "inspect history", Harness: string(harness.Claude),
-				StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+				StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 			toolUse := nativeJSON(t, map[string]any{
 				"type": "assistant",
@@ -2507,7 +2507,7 @@ func TestMCPTools(t *testing.T) {
 			restoredID := ksid.NewID()
 			meta := mustJSON(t, logdata.MetaMessage{
 				MessageType: "caic_meta", Version: 4, Prompt: "recorded result", Harness: string(harness.Claude),
-				StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+				StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 			superseded := nativeJSON(t, map[string]any{
 				"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "superseded text"}}},
@@ -2603,7 +2603,7 @@ func TestMCPTools(t *testing.T) {
 				dir := t.TempDir()
 				id := ksid.NewID()
 				writeLogFile(t, dir, id.String()+".jsonl",
-					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apitime.FromTime(time.Now())}),
+					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
 					`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":17,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"test"}]}}}`,
 					`{"t":"agent","ts":2.000,"msg":{"jsonrpc":"2.0","id":17,"error":{"code":-32000,"message":"offline prompt rejected"}}}`,
 					`{"t":"result","state":"purged"}`)
@@ -2637,7 +2637,7 @@ func TestMCPTools(t *testing.T) {
 				dir := t.TempDir()
 				id := ksid.NewID()
 				writeLogFile(t, dir, id.String()+".jsonl",
-					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apitime.FromTime(time.Now())}),
+					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
 					`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":17,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"test"}]}}}`,
 					`{"t":"text","text":"untrustworthy prefix"}`,
 					`{"t":"agent","ts":1.500,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"tool-1","title":"Bash","kind":"execute","status":"pending","rawInput":{"command":"old command"}}}}}`,
@@ -2883,7 +2883,7 @@ func TestMCPToolOutputSchemas(t *testing.T) {
 		t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
 	}
 	tools := registry.mcpTools
-	tools.serverConfig.systemStats.samples = []v1.SystemSample{{Time: apitime.FromTime(start), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}
+	tools.serverConfig.systemStats.samples = []v1.SystemSample{{Time: apidto.FromTime(start), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}
 	ctx := auth.NewContext(t.Context(), &auth.User{ID: "default"})
 	args := map[string]string{
 		"tasks_list":         `{}`,
@@ -2948,7 +2948,7 @@ func compileToolSchema(t *testing.T, s *jsonschema.Schema) *schemavalidator.Sche
 }
 
 // TestMCPToolTypesAvoidAPIDTOs keeps every MCP tool argument and result type
-// apart from the HTTP API DTOs and from apitime.Time.
+// apart from the HTTP API DTOs and from apidto.Time.
 func TestMCPToolTypesAvoidAPIDTOs(t *testing.T) {
 	t.Parallel()
 	m := &mcpTools{accounts: &accountService{}}
@@ -2987,7 +2987,7 @@ func TestMCPToolTypesAvoidAPIDTOs(t *testing.T) {
 		t.Fatalf("registered tools = %v, handlers in this test = %v", names, want)
 	}
 	apiPkg := reflect.TypeFor[v1.Task]().PkgPath()
-	timeType := reflect.TypeFor[apitime.Time]()
+	timeType := reflect.TypeFor[apidto.Time]()
 	if path := forbiddenToolType(reflect.TypeFor[v1.Task](), apiPkg, timeType); path == "" {
 		t.Fatal("the walk misses an API DTO")
 	}
@@ -3038,12 +3038,12 @@ func TestMCPSchemaImporters(t *testing.T) {
 }
 
 // TestMCPSchemaImports keeps the MCP payload types apart from the HTTP API DTOs
-// and from apitime: mcpschema imports neither.
+// and from apidto: mcpschema imports neither.
 func TestMCPSchemaImports(t *testing.T) {
 	t.Parallel()
 	forbidden := []string{
 		strconv.Quote(reflect.TypeFor[v1.Task]().PkgPath()),
-		strconv.Quote(reflect.TypeFor[apitime.Time]().PkgPath()),
+		strconv.Quote(reflect.TypeFor[apidto.Time]().PkgPath()),
 	}
 	paths, err := filepath.Glob("mcpschema/*.go")
 	if err != nil || len(paths) == 0 {

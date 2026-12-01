@@ -22,6 +22,7 @@
 - Every API SSE stream (the task list, usage, and task history) sends a heartbeat as its first frame. The heartbeat's `period` field gives the interval in seconds until the next heartbeat. Task-list heartbeats carry the payload in `heartbeat`, and task history sends `heartbeat` events instead of repeating its last checkpoint. To detect a stalled connection, an SDK client times silence from the announced period instead of a fixed interval. The web UI reconnects after three silent periods. Upgrade the web UI, Go Mode, and SDK clients together with caic.
 - caic's request bodies, harness output, and forge responses are matched case-sensitively and reject duplicate member names and invalid UTF-8.
 - On first start, caic migrates `users.json`, the sessions file, and `preferences.json` to their next version, and task logs and the metrics log write times as Unix seconds. Older caic releases cannot read the migrated files; keep a backup to roll back. Existing task logs stay readable.
+- In the TypeScript SDK, `EventToolUse.input`, `TaskToolInputResp.input`, and the values of `TaskListEvent.patch` and `ErrorResponse.details` are `unknown` instead of `any`; narrow them before use. In the Swift SDK, the `index` of `HistoryEvent`, `HistoryPosition`, `HistoryTurn`, and `HistoryTurnEstimate` is `Int` instead of `UInt32`. The wire format is unchanged.
 - On first start, caic discards and rebuilds the harness model, forge, and task header caches. A restored task with a pull request can then receive its CI result once more, and caic can retry its automatic merge or repair.
 
 ## Fixes
@@ -43,6 +44,7 @@
 - Live task disk usage refreshes every five minutes while the task is active and every fifteen minutes while it is idle. When a task starts or stops, caic measures the affected container immediately.
 - Task disk usage uses Docker's or Podman's reported writable-layer size when caic cannot measure the layer directly on the host.
 - A `preferences.json` user entry without `settings` now loads with the default settings instead of failing validation.
+- In the Swift SDK, `ApiError.details` holds the `details` of an error response instead of `nil`.
 
 ## Documentation updates
 

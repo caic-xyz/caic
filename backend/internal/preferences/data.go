@@ -10,7 +10,7 @@ import (
 
 	v2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
 	"github.com/caic-xyz/md"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 func decodeUsersFile(raw []byte) (*usersFile, error) {
@@ -49,12 +49,12 @@ func decodePreferences(raw jsontext.Value) (*v2.Preferences, error) {
 	}
 	var opts []json.Options
 	if head.Version == 1 {
-		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, d *apitime.Duration) error {
+		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, d *apidto.Duration) error {
 			var ns int64
 			if err := json.UnmarshalDecode(dec, &ns); err != nil {
 				return err
 			}
-			*d = apitime.FromDuration(time.Duration(ns))
+			*d = apidto.FromDuration(time.Duration(ns))
 			return nil
 		})))
 	}
@@ -159,7 +159,7 @@ func preferencesToData(p *Preferences) v2.Preferences {
 	for name, r := range p.Settings.RuntimeSettings {
 		runtimes[name] = v2.RuntimeSettings{ContainerPlatform: v2.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
 	}
-	delay := apitime.FromDuration(p.Settings.PurgeDelay)
+	delay := apidto.FromDuration(p.Settings.PurgeDelay)
 	return v2.Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
 		Models: p.Models, Efforts: v2.EffortPreferences(p.Efforts),

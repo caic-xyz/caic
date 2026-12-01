@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/preferences"
@@ -155,10 +155,10 @@ type TailscaleKeyResp struct {
 	// Source is none or the token is malformed.
 	KeyID string `json:"keyID,omitempty"`
 	// ExpiresAt is zero when the token never expires or its expiry is unknown.
-	ExpiresAt apitime.Time `json:"expiresAt,omitzero"`
+	ExpiresAt apidto.Time `json:"expiresAt,omitzero"`
 	// AvailableUntil is when new tasks stop being able to enable Tailscale,
 	// ahead of ExpiresAt. Zero when Error is set or the token never expires.
-	AvailableUntil apitime.Time `json:"availableUntil,omitzero"`
+	AvailableUntil apidto.Time `json:"availableUntil,omitzero"`
 	// Error is why new tasks cannot enable Tailscale now; empty when they can.
 	Error string `json:"error,omitempty"`
 	// ConfigKeyID identifies the configured token that removing a saved token
@@ -247,7 +247,7 @@ type Config struct {
 	// TailscaleAvailableUntil is when new tasks stop being able to enable
 	// Tailscale, ahead of the API access token expiry. Zero when Tailscale is
 	// unavailable or the token never expires.
-	TailscaleAvailableUntil apitime.Time         `json:"tailscaleAvailableUntil,omitzero"`
+	TailscaleAvailableUntil apidto.Time          `json:"tailscaleAvailableUntil,omitzero"`
 	USBAvailable            bool                 `json:"usbAvailable"`
 	DisplayAvailable        bool                 `json:"displayAvailable"`
 	SudoAvailable           bool                 `json:"sudoAvailable"`
@@ -373,9 +373,9 @@ type ForgeCheck struct {
 	JobID       int64           `json:"jobID"`                // Check run / job ID.
 	Status      CheckStatus     `json:"status"`               // queued, in_progress, completed.
 	Conclusion  CheckConclusion `json:"conclusion"`           // Empty when not completed.
-	QueuedAt    apitime.Time    `json:"queuedAt,omitzero"`    // When the check was created/queued.
-	StartedAt   apitime.Time    `json:"startedAt,omitzero"`   // When execution began.
-	CompletedAt apitime.Time    `json:"completedAt,omitzero"` // When execution finished.
+	QueuedAt    apidto.Time     `json:"queuedAt,omitzero"`    // When the check was created/queued.
+	StartedAt   apidto.Time     `json:"startedAt,omitzero"`   // When execution began.
+	CompletedAt apidto.Time     `json:"completedAt,omitzero"` // When execution finished.
 }
 
 // Repo is the JSON representation of a discovered repo.
@@ -387,7 +387,7 @@ type Repo struct {
 	Forge      Forge        `json:"forge,omitempty"` // "github", "gitlab", or empty if unknown.
 	CI         CIStatus     `json:"ci,omitempty"`
 	CIChecks   []ForgeCheck `json:"ciChecks,omitempty"`
-	ChecksDate apitime.Time `json:"checksDate,omitzero"`
+	ChecksDate apidto.Time  `json:"checksDate,omitzero"`
 }
 
 // RepoSpec describes a repository to associate with a task at creation time.
@@ -464,7 +464,7 @@ type Task struct {
 	Title                              string               `json:"title"`
 	Repos                              []TaskRepo           `json:"repos,omitempty"`
 	State                              TaskState            `json:"state"`
-	StateUpdatedAt                     apitime.Time         `json:"stateUpdatedAt"` // When the task state last changed.
+	StateUpdatedAt                     apidto.Time          `json:"stateUpdatedAt"` // When the task state last changed.
 	DiffStat                           DiffStat             `json:"diffStat,omitzero"`
 	RepoStates                         []GitRepositoryState `json:"repoStates,omitempty"` // Pushed compact per-repo Git state from the latest diff probe.
 	CostUSD                            float64              `json:"costUSD"`
@@ -479,7 +479,7 @@ type Task struct {
 	ActiveInputTokens                  int                  `json:"activeInputTokens"`        // Last turn's non-cached input tokens (including cache creation).
 	ActiveCacheReadTokens              int                  `json:"activeCacheReadTokens"`    // Last turn's cache-read input tokens.
 	CacheTTLSeconds                    int                  `json:"cacheTTLSeconds,omitzero"` // Effective cache TTL from last API call (seconds); 0 = unknown.
-	CacheExpiresAt                     apitime.Time         `json:"cacheExpiresAt,omitzero"`  // When the prompt cache expires.
+	CacheExpiresAt                     apidto.Time          `json:"cacheExpiresAt,omitzero"`  // When the prompt cache expires.
 	StoppedDiskUsedBytes               int64                `json:"stoppedDiskUsedBytes"`     // Final writable-layer size retained by a stopped task, or -1 when unavailable.
 	ContextUsed                        *int                 `json:"contextUsed,omitzero"`     // Native context occupancy; absent when unknown; zero is a reported empty context.
 	ContextWindowLimit                 int                  `json:"contextWindowLimit"`       // Model context window limit (tokens).
@@ -507,8 +507,8 @@ type Task struct {
 	ReportedEffort  string          `json:"reportedEffort,omitempty"`
 	AgentVersion    string          `json:"agentVersion,omitempty"`
 	SessionID       string          `json:"sessionID,omitempty"`
-	StartedAt       apitime.Time    `json:"startedAt,omitzero"`     // When the task was created.
-	TurnStartedAt   apitime.Time    `json:"turnStartedAt,omitzero"` // When the current turn started; zero when not running.
+	StartedAt       apidto.Time     `json:"startedAt,omitzero"`     // When the task was created.
+	TurnStartedAt   apidto.Time     `json:"turnStartedAt,omitzero"` // When the current turn started; zero when not running.
 	InPlanMode      bool            `json:"inPlanMode,omitzero"`
 	CurrentPlan     *TaskPlan       `json:"currentPlan,omitzero"`
 	Runtime         RuntimeInstance `json:"runtime"`
@@ -554,7 +554,7 @@ type TaskBackgroundItem struct {
 	Label      string                   `json:"label"` // Preview of the harness label, or the item ID when unnamed.
 	AgentKind  string                   `json:"agentKind,omitempty"`
 	AgentScope EventNativeSubagentScope `json:"agentScope,omitempty"`
-	StartedAt  apitime.Time             `json:"startedAt,omitzero"` // Start of the agent's current run, when known.
+	StartedAt  apidto.Time              `json:"startedAt,omitzero"` // Start of the agent's current run, when known.
 }
 
 // TaskRateLimit is the current quota block resolved by the backend for one task.
@@ -562,7 +562,7 @@ type TaskRateLimit struct {
 	Blocked    bool          `json:"blocked"`
 	QuotaGroup QuotaProvider `json:"quotaGroup,omitempty"`
 	Window     string        `json:"window,omitempty"`
-	ResetsAt   apitime.Time  `json:"resetsAt,omitzero"`
+	ResetsAt   apidto.Time   `json:"resetsAt,omitzero"`
 }
 
 // TaskInfo is the detailed metadata response for a task.
@@ -579,8 +579,8 @@ type TaskInfoRecorded struct {
 	ForkedFromTaskID         ksid.ID              `json:"forkedFromTaskID,omitzero"`
 	ParentTaskID             ksid.ID              `json:"parentTaskID,omitzero"`
 	CaicMCP                  bool                 `json:"caicMCP,omitzero"`
-	StartedAt                apitime.Time         `json:"startedAt,omitzero"`
-	StateUpdatedAt           apitime.Time         `json:"stateUpdatedAt,omitzero"`
+	StartedAt                apidto.Time          `json:"startedAt,omitzero"`
+	StateUpdatedAt           apidto.Time          `json:"stateUpdatedAt,omitzero"`
 	Harness                  Harness              `json:"harness"`
 	RequestedModel           string               `json:"requestedModel,omitempty"`
 	RequestedEffort          string               `json:"requestedEffort,omitempty"`
@@ -709,7 +709,7 @@ const (
 // readings until a successful sample updates them. Error reports sampling failures
 // separately; Time identifies the last successful measurement.
 type ServerHealth struct {
-	Time     apitime.Time  `json:"time,omitzero"`
+	Time     apidto.Time   `json:"time,omitzero"`
 	CPUPerc  float64       `json:"cpuPerc"`
 	CPUCount int           `json:"cpuCount"`
 	MemUsed  uint64        `json:"memUsed"`
@@ -791,10 +791,10 @@ type OAuthGrantResp struct {
 	ClientName string           `json:"clientName"`
 	Scopes     []string         `json:"scopes"`
 	Resource   string           `json:"resource"`
-	CreatedAt  apitime.Time     `json:"createdAt"`
-	LastUsedAt apitime.Time     `json:"lastUsedAt,omitzero"`
-	ExpiresAt  apitime.Time     `json:"expiresAt"`
-	RevokedAt  apitime.Time     `json:"revokedAt,omitzero"`
+	CreatedAt  apidto.Time      `json:"createdAt"`
+	LastUsedAt apidto.Time      `json:"lastUsedAt,omitzero"`
+	ExpiresAt  apidto.Time      `json:"expiresAt"`
+	RevokedAt  apidto.Time      `json:"revokedAt,omitzero"`
 	Status     OAuthGrantStatus `json:"status"`
 }
 
@@ -1017,10 +1017,10 @@ type SyncResp struct {
 
 // QuotaRateLimit is a single rate-limit window snapshot from any provider.
 type QuotaRateLimit struct {
-	Label       string       `json:"label"`             // Display label; does not identify the bucket.
-	Window      string       `json:"window"`            // "5h", "7d", "primary", "secondary", "rpm", "tpd", …
-	Utilization float64      `json:"utilization"`       // 0.0–1.0
-	ResetsAt    apitime.Time `json:"resetsAt,omitzero"` // zero when unknown
+	Label       string      `json:"label"`             // Display label; does not identify the bucket.
+	Window      string      `json:"window"`            // "5h", "7d", "primary", "secondary", "rpm", "tpd", …
+	Utilization float64     `json:"utilization"`       // 0.0–1.0
+	ResetsAt    apidto.Time `json:"resetsAt,omitzero"` // zero when unknown
 }
 
 // UnassessedQuotaWindow identifies a reported bucket with unknown utilization.
@@ -1069,7 +1069,7 @@ type ProviderQuota struct {
 	// PricingTransitionAt is when PricingPhase next changes; zero for
 	// off-peak. Clients should interpolate between snapshots, which arrive
 	// at the usage cache TTL cadence.
-	PricingTransitionAt apitime.Time `json:"pricingTransitionAt,omitzero"`
+	PricingTransitionAt apidto.Time `json:"pricingTransitionAt,omitzero"`
 }
 
 // ProviderFetchStatus describes whether provider quota data is current enough
@@ -1460,7 +1460,7 @@ type TaskDirEntry struct {
 	// Size is the reported size in bytes; a directory reports its own metadata.
 	Size int64 `json:"size"`
 	// Modified is the modification time, absent when the runtime cannot report it.
-	Modified apitime.Time `json:"modified,omitzero"`
+	Modified apidto.Time `json:"modified,omitzero"`
 }
 
 // ProcessInfo describes a single process running inside the task runtime instance.
@@ -1490,9 +1490,9 @@ type ProcessInfo struct {
 	// RSSBytes is the resident set size in bytes.
 	RSSBytes uint64 `json:"rssBytes"`
 	// CPUTime is the cumulative user and system CPU time in nanoseconds.
-	CPUTime apitime.Duration `json:"cpuTime"`
+	CPUTime apidto.Duration `json:"cpuTime"`
 	// StartedAt is when the process started.
-	StartedAt apitime.Time `json:"startedAt"`
+	StartedAt apidto.Time `json:"startedAt"`
 	// Command is the full command line reported by the runtime.
 	Command string `json:"command"`
 }
@@ -1625,7 +1625,7 @@ type UserSettings struct {
 	RuntimeSettings map[string]RuntimeSettings `json:"runtimeSettings,omitempty"`
 	// PurgeDelay is the recovery window in nanoseconds before a stopped task is
 	// permanently deleted.
-	PurgeDelay apitime.Duration `json:"purgeDelay"`
+	PurgeDelay apidto.Duration `json:"purgeDelay"`
 	// RuntimeName is the preferred runtime backend for new tasks.
 	RuntimeName string `json:"runtimeName,omitempty"`
 	// WellKnownCaches maps cache name to enabled state. Absent or false means
@@ -1802,10 +1802,10 @@ type WellKnownCachesResp struct {
 
 // CacheSize describes the most recent size snapshot for a well-known cache.
 type CacheSize struct {
-	Name         string       `json:"name"`
-	SizeBytes    int64        `json:"sizeBytes"`
-	CalculatedAt apitime.Time `json:"calculatedAt,omitzero"`
-	Error        string       `json:"error,omitempty"`
+	Name         string      `json:"name"`
+	SizeBytes    int64       `json:"sizeBytes"`
+	CalculatedAt apidto.Time `json:"calculatedAt,omitzero"`
+	Error        string      `json:"error,omitempty"`
 }
 
 // CacheSizesResp is the response for GET /api/caic/v1/server/cache-sizes.
@@ -1863,7 +1863,7 @@ type MetricResource struct {
 // /api/caic/v1/server/metrics.
 type MetricsResp struct {
 	// Since is the earliest retained observation in the aggregate.
-	Since apitime.Time `json:"since,omitzero"`
+	Since apidto.Time `json:"since,omitzero"`
 	// Resource identifies the process that produced the observations.
 	Resource MetricResource `json:"resource"`
 	// Series holds per-operation aggregates, slowest p95 first.
@@ -1895,15 +1895,15 @@ type CPUUsage struct {
 // including virtual interfaces; traffic crossing several interfaces is counted on each.
 // Disk measures the filesystem containing the server working directory.
 type SystemSample struct {
-	Time      apitime.Time `json:"time"`
-	CPUs      []CPUUsage   `json:"cpus"`
-	MemUsed   uint64       `json:"memUsed"`
-	MemTotal  uint64       `json:"memTotal"`
-	MemPerc   float64      `json:"memPerc"`
-	NetRx     uint64       `json:"netRx"`
-	NetTx     uint64       `json:"netTx"`
-	DiskUsed  uint64       `json:"diskUsed"`
-	DiskTotal uint64       `json:"diskTotal"`
+	Time      apidto.Time `json:"time"`
+	CPUs      []CPUUsage  `json:"cpus"`
+	MemUsed   uint64      `json:"memUsed"`
+	MemTotal  uint64      `json:"memTotal"`
+	MemPerc   float64     `json:"memPerc"`
+	NetRx     uint64      `json:"netRx"`
+	NetTx     uint64      `json:"netTx"`
+	DiskUsed  uint64      `json:"diskUsed"`
+	DiskTotal uint64      `json:"diskTotal"`
 }
 
 // SystemStatsResp contains up to five minutes of host measurements. Sampling
@@ -1916,13 +1916,13 @@ type SystemStatsResp struct {
 
 // SessionResp describes an active host login without exposing its credential.
 type SessionResp struct {
-	ID        string       `json:"id"`
-	Current   bool         `json:"current"`
-	CreatedAt apitime.Time `json:"createdAt"`
-	ExpiresAt apitime.Time `json:"expiresAt"`
-	Source    string       `json:"source"`
-	IP        string       `json:"ip"`
-	UserAgent string       `json:"userAgent"`
+	ID        string      `json:"id"`
+	Current   bool        `json:"current"`
+	CreatedAt apidto.Time `json:"createdAt"`
+	ExpiresAt apidto.Time `json:"expiresAt"`
+	Source    string      `json:"source"`
+	IP        string      `json:"ip"`
+	UserAgent string      `json:"userAgent"`
 }
 
 // SessionsResp lists the signed-in user's sessions.

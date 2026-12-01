@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -451,7 +451,7 @@ func TestMCPResources(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				sample := v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
+				sample := v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
 				stats.record(&sample, nil)
 				count := 0
 				for update, err := range changes {
@@ -481,7 +481,7 @@ func TestMCPResources(t *testing.T) {
 						if h.CPULevel != "warning" || h.MemLevel != "warning" || h.Error != "sampler unavailable" {
 							t.Fatalf("failure=%+v", h)
 						}
-						sample.Time = apitime.FromTime(time.Now())
+						sample.Time = apidto.FromTime(time.Now())
 						sample.CPUs[0].UsagePerc, sample.MemPerc = 70, 70
 						stats.record(&sample, nil)
 					case 3:

@@ -29,7 +29,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/gomodedev/gomode/autoupdate"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -360,7 +360,7 @@ func TestServerHandlers(t *testing.T) {
 			t.Fatalf("default purge delay = %s, want %s", got.Settings.PurgeDelay.AsDuration(), 15*time.Second)
 		}
 
-		want := apitime.Milliseconds(91_000)
+		want := apidto.Milliseconds(91_000)
 		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{
 			Settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Claude: v1.ClaudeSettings{AutoCompactTokenLimit: 120000}, Codex: v1.CodexSettings{AutoCompactTokenLimit: 90000}, Pi: v1.PiSettings{ReserveTokens: new(0), KeepRecentTokens: new(2000)}, OpenCode: v1.OpenCodeSettings{BufferTokens: new(3000)}}, PurgeDelay: want, RuntimeSettings: map[string]v1.RuntimeSettings{"docker": {ContainerPlatform: "linux/amd64", MaxCPUs: 4}, "podman": {ContainerPlatform: "linux/arm64", MaxCPUs: 2}}},
 		})

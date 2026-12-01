@@ -16,7 +16,7 @@ import (
 	"time"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -428,7 +428,7 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(3_000, prompt()), at(4_000, use("a", "Bash", &root)))
-		want := &v1.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apitime.FromTime(time.UnixMilli(3_000).UTC())}
+		want := &v1.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apidto.FromTime(time.UnixMilli(3_000).UTC())}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("running = %+v, want %+v", r, want)
 		}
@@ -485,7 +485,7 @@ func testRunningTurn(t *testing.T) {
 		ask := func(id string) *agent.AskMessage { return &agent.AskMessage{ToolUseID: id} }
 		f := newLiveTimeline(t)
 		f.add(at(1_000, prompt()), at(2_000, ask("q")))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000), AskingSince: apitime.UnixMilli(2_000)}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskingSince: apidto.UnixMilli(2_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("asking: running = %+v, want %+v", r, want)
 		}
@@ -500,8 +500,8 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(6_000, done("q", &root)), at(6_500, ask("late")))
-		want = &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000), AskMS: 4_000}
-		want.AskingSince = apitime.UnixMilli(6_500)
+		want = &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskMS: 4_000}
+		want.AskingSince = apidto.UnixMilli(6_500)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("answered: running = %+v, want %+v", r, want)
 		}
@@ -532,13 +532,13 @@ func testRunningTurn(t *testing.T) {
 		f := newLiveTimeline(t)
 		spawned := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", ToolUseID: "bg", Status: agent.NativeSubagentStatusRunning, Background: true}}
 		f.add(at(1_000, prompt()), at(2_000, use("bg", "Agent", &root), spawned), at(2_500, done("bg", &root)), at(3_000, &agent.AskMessage{ToolUseID: "q"}))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000)}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("subagent working: running = %+v, want %+v", r, want)
 		}
 		finished := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", Status: agent.NativeSubagentStatusCompleted}}
 		f.add(at(7_000, finished))
-		want.AskingSince = apitime.UnixMilli(7_000)
+		want.AskingSince = apidto.UnixMilli(7_000)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("idle: running = %+v, want %+v", r, want)
 		}
@@ -578,7 +578,7 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after exit: err = %v, want ErrUnknownTurn", err)
 		}
 		f.add(at(5_000, prompt()))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apitime.UnixMilli(1_000)}
+		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("resumed: running = %+v, want %+v", r, want)
 		}

@@ -1,5 +1,5 @@
 // Package v1 defines SSE event types and API data transfer objects for the caic API.
-// Types are generated into TypeScript, Kotlin, and Swift via gen-api-sdk.
+// Types are generated into TypeScript, Kotlin, and Swift via apisdkgen.
 //
 // EventMessage is the backend-neutral SSE contract consumed by the frontend
 // via immutable history chunks and the live history stream.
@@ -11,7 +11,7 @@ package v1
 import (
 	"encoding/json/jsontext"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // EventKind identifies the type of SSE event.
@@ -57,8 +57,8 @@ const (
 // once per period. A client treats three silent periods as a stalled
 // connection.
 type StreamHeartbeat struct {
-	Time   apitime.Time     `json:"time"`   // UTC server observation time for this heartbeat.
-	Period apitime.Duration `json:"period"` // Interval between this stream's heartbeats.
+	Time   apidto.Time     `json:"time"`   // UTC server observation time for this heartbeat.
+	Period apidto.Duration `json:"period"` // Interval between this stream's heartbeats.
 }
 
 // TaskHistoryStreamError reports that task history could not be replayed.
@@ -548,11 +548,11 @@ type EventWidgetDelta struct {
 // EventRateLimit is emitted when the agent's rate limit status changes.
 type EventRateLimit struct {
 	Status          EventRateLimitStatus `json:"status"`
-	ResetsAt        apitime.Time         `json:"resetsAt,omitzero"`        // When the limit resets; zero if unknown.
+	ResetsAt        apidto.Time          `json:"resetsAt,omitzero"`        // When the limit resets; zero if unknown.
 	RateLimitType   string               `json:"rateLimitType"`            // "five_hour", "seven_day", etc.
 	Utilization     float64              `json:"utilization"`              // 0.0–1.0; -1 when unknown.
 	IsUsingOverage  bool                 `json:"isUsingOverage,omitzero"`  // True when extra/overage usage is active.
-	OverageResetsAt apitime.Time         `json:"overageResetsAt,omitzero"` // When overage resets; zero if not using overage.
+	OverageResetsAt apidto.Time          `json:"overageResetsAt,omitzero"` // When overage resets; zero if not using overage.
 }
 
 // EventRateLimitStatus describes whether a rate-limited request was accepted

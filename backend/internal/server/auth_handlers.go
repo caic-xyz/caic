@@ -21,7 +21,7 @@ import (
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
@@ -489,7 +489,7 @@ func (h *authHandlers) handleSessions(w http.ResponseWriter, r *http.Request) {
 	ownedSessions := h.store.Sessions(u.ID)
 	for i := range ownedSessions {
 		p := &ownedSessions[i]
-		sessions = append(sessions, v1.SessionResp{ID: p.ID, Current: p.ID == auth.SessionIDFromContext(r.Context()), CreatedAt: apitime.FromTime(p.CreatedAt), ExpiresAt: apitime.FromTime(p.ExpiresAt), Source: p.Source, IP: p.IP, UserAgent: p.UserAgent})
+		sessions = append(sessions, v1.SessionResp{ID: p.ID, Current: p.ID == auth.SessionIDFromContext(r.Context()), CreatedAt: apidto.FromTime(p.CreatedAt), ExpiresAt: apidto.FromTime(p.ExpiresAt), Source: p.Source, IP: p.IP, UserAgent: p.UserAgent})
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSONResponse(r.Context(), w, &v1.SessionsResp{Sessions: sessions}, nil)

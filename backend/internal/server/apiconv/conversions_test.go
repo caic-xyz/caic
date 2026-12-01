@@ -23,7 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/usage"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -37,7 +37,7 @@ func TestTaskBackgroundItems(t *testing.T) {
 			{Kind: taskrun.BackgroundKindAgent, Label: strings.Repeat("🌱", 40), AgentKind: "Explore", StartedAt: at},
 		})
 		want := []v1.TaskBackgroundItem{
-			{Kind: v1.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: apitime.FromTime(at)},
+			{Kind: v1.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: apidto.FromTime(at)},
 			{Kind: v1.TaskBackgroundItemKindCommand, Label: "cat <<EOF…"},
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -117,9 +117,9 @@ func TestForgeCheck(t *testing.T) {
 		JobID:       34,
 		Status:      v1.CheckStatusCompleted,
 		Conclusion:  v1.CheckConclusionSuccess,
-		QueuedAt:    apitime.FromTime(queuedAt),
-		StartedAt:   apitime.FromTime(queuedAt.Add(time.Minute)),
-		CompletedAt: apitime.FromTime(queuedAt.Add(3 * time.Minute)),
+		QueuedAt:    apidto.FromTime(queuedAt),
+		StartedAt:   apidto.FromTime(queuedAt.Add(time.Minute)),
+		CompletedAt: apidto.FromTime(queuedAt.Add(3 * time.Minute)),
 	}
 	got, err := ForgeCheck(check)
 	if err != nil {
@@ -716,8 +716,8 @@ func TestProcessInfos(t *testing.T) {
 		CPU:       1.5,
 		Mem:       2.5,
 		RSSBytes:  2_097_152,
-		CPUTime:   apitime.FromDuration(3 * time.Second),
-		StartedAt: apitime.FromTime(startedAt),
+		CPUTime:   apidto.FromDuration(3 * time.Second),
+		StartedAt: apidto.FromTime(startedAt),
 		Command:   "agent run",
 	}}
 	if !reflect.DeepEqual(got, want) {
@@ -758,7 +758,7 @@ func TestProviderQuota(t *testing.T) {
 		AuthKind:    v1.ProviderAuthKindOAuth,
 		FetchStatus: v1.ProviderFetchStatusFresh,
 		RateLimits: []v1.QuotaRateLimit{
-			{Label: "5h", Window: "5h", Utilization: 0.425, ResetsAt: apitime.FromTime(resetsAt)},
+			{Label: "5h", Window: "5h", Utilization: 0.425, ResetsAt: apidto.FromTime(resetsAt)},
 		},
 		Balance: v1.QuotaBalance{
 			Currency:     "USD",

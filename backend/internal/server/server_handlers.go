@@ -19,7 +19,7 @@ import (
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/frontend"
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -89,7 +89,7 @@ func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v1.Co
 	}
 	if until, err := h.tailscale.Until(ctx); err == nil {
 		cfg.TailscaleAvailable = true
-		cfg.TailscaleAvailableUntil = apitime.FromTime(until)
+		cfg.TailscaleAvailableUntil = apidto.FromTime(until)
 	}
 	if h.authStore != nil {
 		cfg.AuthProviders = h.authProviders()
@@ -231,7 +231,7 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 				OpenCode: v1.OpenCodeSettings{BufferTokens: prefs.Settings.Harnesses.OpenCode.BufferTokens, KeepRecentTokens: prefs.Settings.Harnesses.OpenCode.KeepRecentTokens},
 			},
 			RuntimeSettings: runtimeSettings,
-			PurgeDelay:      apitime.FromDuration(prefs.Settings.PurgeDelay),
+			PurgeDelay:      apidto.FromDuration(prefs.Settings.PurgeDelay),
 			RuntimeName:     prefs.Settings.RuntimeName,
 			WellKnownCaches: prefs.Settings.WellKnownCaches,
 			CacheMappings:   cacheMappings,
@@ -578,7 +578,7 @@ func (h *serverHandlers) getMetrics(_ context.Context, _ *api.EmptyReq) (*v1.Met
 		})
 	}
 	return &v1.MetricsResp{
-		Since: apitime.FromTime(h.metrics.Since),
+		Since: apidto.FromTime(h.metrics.Since),
 		Resource: v1.MetricResource{
 			ServiceName:    h.metrics.Resource.ServiceName,
 			ServiceVersion: h.metrics.Resource.ServiceVersion,
@@ -822,8 +822,8 @@ func (h *serverHandlers) tailscaleKey(ctx context.Context) *v1.TailscaleKeyResp 
 	resp := &v1.TailscaleKeyResp{
 		Source:         v1.TailscaleKeySource(st.Source),
 		KeyID:          st.KeyID,
-		ExpiresAt:      apitime.FromTime(st.Expiry),
-		AvailableUntil: apitime.FromTime(st.Until),
+		ExpiresAt:      apidto.FromTime(st.Expiry),
+		AvailableUntil: apidto.FromTime(st.Until),
 		ConfigKeyID:    st.ConfigKeyID,
 		Tags:           st.Tags,
 	}

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
@@ -38,7 +38,7 @@ func TestAuditStore(t *testing.T) {
 		if err := store.persistLocked(&e); err != nil {
 			t.Fatal(err)
 		}
-		minimal := auditv2.Event{Time: apitime.FromTime(time.Date(2026, 2, 5, 10, 0, 0, 0, time.UTC)), Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Scopes: []string{}}
+		minimal := auditv2.Event{Time: apidto.FromTime(time.Date(2026, 2, 5, 10, 0, 0, 0, time.UTC)), Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Scopes: []string{}}
 		if err := store.persistLocked(&minimal); err != nil {
 			t.Fatal(err)
 		}

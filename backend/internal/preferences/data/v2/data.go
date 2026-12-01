@@ -1,7 +1,7 @@
 // Package v2 defines version 2 of the persisted user preferences schema.
 package v2
 
-import "github.com/maruel/apisdkgen/apitime"
+import "github.com/maruel/apisdkgen/apidto"
 
 // Platform is the stored container CPU architecture.
 type Platform string
@@ -73,7 +73,7 @@ type Settings struct {
 	RuntimeSettings map[string]RuntimeSettings `json:"runtimeSettings,omitempty"`
 	// PurgeDelay is the recovery window before a stopped task is deleted, in
 	// seconds. Null uses the default.
-	PurgeDelay *apitime.Duration `json:"purgeDelay"`
+	PurgeDelay *apidto.Duration `json:"purgeDelay"`
 	// WellKnownCaches maps cache name to enabled state. Absent or false means
 	// disabled, true means enabled. Caches are opt-in.
 	WellKnownCaches map[string]bool `json:"wellKnownCaches,omitempty"`

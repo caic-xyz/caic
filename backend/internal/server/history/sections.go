@@ -14,7 +14,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 type sectionIndex struct {
@@ -122,7 +122,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 	}
 	if rootEvent(m) {
 		if (m.Init != nil || m.UserInput != nil) && m.Ts > 0 && (s.metadata.SetupEndedAt.IsZero() || m.Ts < s.metadata.SetupEndedAt.UnixMilli()) {
-			s.metadata.SetupEndedAt = apitime.FromTime(historyTime(m.Ts))
+			s.metadata.SetupEndedAt = apidto.FromTime(historyTime(m.Ts))
 		}
 		boundary := m.Kind == v1.EventKindSystem && m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared")
 		// An init without a session identity reports an unknown origin, such as a
@@ -237,7 +237,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 				duration = max(0, m.Ts-s.startAt.UnixMilli())
 				s.facts[len(s.facts)-1].duration = float64(duration) / 1000
 			}
-			s.turns = append(s.turns, v1.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apitime.FromTime(s.startAt), At: apitime.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.askMS, duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
+			s.turns = append(s.turns, v1.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.askMS, duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
 			s.turnStarts = append(s.turnStarts, s.startPos)
 			s.waiting = len(s.turns) - 1
 			s.clearPrompt()
@@ -453,9 +453,9 @@ func (s *sectionIndex) runningTurn() *v1.HistoryRunningTurn {
 	if s.startPos.RecordID == 0 || s.halted {
 		return nil
 	}
-	turn := &v1.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apitime.FromTime(s.startAt), AskMS: s.askMS}
+	turn := &v1.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: s.askMS}
 	if s.askIdle {
-		turn.AskingSince = apitime.FromTime(historyTime(s.askMark))
+		turn.AskingSince = apidto.FromTime(historyTime(s.askMark))
 	}
 	return turn
 }
@@ -668,7 +668,7 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 	if !ok {
 		s.activityOrigins[id] = eventPosition(e)
 		s.activityHomesDirty = true
-		a = v1.HistoryActivity{ID: id, Status: "unknown", First: eventPosition(e), AnchorAt: apitime.FromTime(historyTime(m.Ts)), Source: m.Source}
+		a = v1.HistoryActivity{ID: id, Status: "unknown", First: eventPosition(e), AnchorAt: apidto.FromTime(historyTime(m.Ts)), Source: m.Source}
 		if body {
 			a.Source = v1.EventMessageSource{}
 		}
@@ -678,7 +678,7 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 			if !a.StartedAt.IsZero() {
 				a.AnchorAt = a.StartedAt
 			} else {
-				a.AnchorAt = apitime.FromTime(historyTime(m.Ts))
+				a.AnchorAt = apidto.FromTime(historyTime(m.Ts))
 			}
 			s.transcripts[id] = struct{}{}
 		}
@@ -692,8 +692,8 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 			if n.RunID != a.RunID {
 				a.RunID = n.RunID
 				a.Status = "unknown"
-				a.StartedAt = apitime.Time{}
-				a.EndedAt = apitime.Time{}
+				a.StartedAt = apidto.Time{}
+				a.EndedAt = apidto.Time{}
 			}
 		}
 		if a.Source.IsZero() {
@@ -741,7 +741,7 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 	at := historyTime(m.Ts)
 	if !at.IsZero() {
 		if a.StartedAt.IsZero() && m.NativeSubagent != nil && m.NativeSubagent.Status == v1.EventNativeSubagentStatusRunning {
-			a.StartedAt = apitime.FromTime(at)
+			a.StartedAt = apidto.FromTime(at)
 			// Run timing restarts, but a card with a transcript stays anchored
 			// to its first spawn across routing rebuilds.
 			if _, seen := s.runningPositions[id]; !seen {
@@ -749,10 +749,10 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 			}
 		}
 		if a.EndedAt.IsZero() && m.NativeSubagent != nil && terminal(string(m.NativeSubagent.Status)) {
-			a.EndedAt = apitime.FromTime(at)
+			a.EndedAt = apidto.FromTime(at)
 		}
 		if _, hasTranscript := s.transcripts[id]; previous != a.Status && !hasTranscript {
-			a.AnchorAt = apitime.FromTime(at)
+			a.AnchorAt = apidto.FromTime(at)
 		}
 	}
 	if m.NativeSubagent != nil {
@@ -802,7 +802,7 @@ func (s *sectionIndex) retireActivity(id string, at time.Time) {
 	a.Status = string(v1.EventNativeSubagentStatusUnknown)
 	if !at.IsZero() {
 		if _, hasTranscript := s.transcripts[id]; !hasTranscript {
-			a.AnchorAt = apitime.FromTime(at)
+			a.AnchorAt = apidto.FromTime(at)
 		}
 		s.lifecycleAnchors[id] = at
 	}
@@ -843,10 +843,10 @@ func (s *sectionIndex) observeBackgroundCommand(m *v1.EventMessage) {
 	c.WakesAgent = c.WakesAgent || b.WakesAgent
 	if at := historyTime(m.Ts); !at.IsZero() {
 		if c.StartedAt.IsZero() && b.Status == "running" {
-			c.StartedAt = apitime.FromTime(at)
+			c.StartedAt = apidto.FromTime(at)
 		}
 		if c.EndedAt.IsZero() && terminal(b.Status) {
-			c.EndedAt = apitime.FromTime(at)
+			c.EndedAt = apidto.FromTime(at)
 		}
 	}
 }
@@ -880,12 +880,12 @@ func (s *sectionIndex) reanchorActivities() {
 				origin = observation.position
 			}
 			s.transcripts[id] = struct{}{}
-			a.AnchorAt = apitime.FromTime(observation.at)
+			a.AnchorAt = apidto.FromTime(observation.at)
 			if running, seen := s.runningPositions[id]; seen && positionBefore(running.position, observation.position) {
-				a.AnchorAt = apitime.FromTime(running.at)
+				a.AnchorAt = apidto.FromTime(running.at)
 			}
 		} else if anchor, seen := s.lifecycleAnchors[id]; seen {
-			a.AnchorAt = apitime.FromTime(anchor)
+			a.AnchorAt = apidto.FromTime(anchor)
 		}
 		a.SectionID = s.sectionAt(origin)
 		s.activities[id] = a

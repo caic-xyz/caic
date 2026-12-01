@@ -18,7 +18,7 @@ import (
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
 	v2 "github.com/caic-xyz/caic/backend/internal/auth/data/v2"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -590,8 +590,8 @@ func decodeUsersFile(data []byte) (*v2.UsersFile, error) {
 			out.Users[i] = v2.User{
 				ID: r.ID, Role: v2.Role(r.Role), Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
 				Username: r.Username, AvatarURL: r.AvatarURL,
-				AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apitime.FromTime(r.TokenExpiry),
-				CreatedAt: apitime.FromTime(r.CreatedAt), LastSeenAt: apitime.FromTime(r.LastSeenAt),
+				AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apidto.FromTime(r.TokenExpiry),
+				CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
 			}
 		}
 		return out, nil
@@ -614,8 +614,8 @@ func saveUsersFile(f *usersFile, path string) error {
 		users[i] = v2.User{
 			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
 			Username: r.Username, AvatarURL: r.AvatarURL,
-			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apitime.FromTime(r.TokenExpiry),
-			CreatedAt: apitime.FromTime(r.CreatedAt), LastSeenAt: apitime.FromTime(r.LastSeenAt),
+			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apidto.FromTime(r.TokenExpiry),
+			CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
 		}
 	}
 	data, err := json.Marshal(v2.UsersFile{Version: v2.Version, Users: users}, jsontext.WithIndent("  "))

@@ -40,7 +40,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -272,7 +272,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	defer func() { _ = os.RemoveAll(journalDir) }()
 	writer, journalPath, err := taskslog.NewStore(journalDir).Open("recording.jsonl", &v4.MetaMessage{
 		MessageType: "caic_meta", Version: agent.LogVersion,
-		Harness: string(b.Harness()), Prompt: sc.prompt, Repos: []v4.MetaRepo{}, StartedAt: apitime.FromTime(time.Now().UTC()),
+		Harness: string(b.Harness()), Prompt: sc.prompt, Repos: []v4.MetaRepo{}, StartedAt: apidto.FromTime(time.Now().UTC()),
 	})
 	if err != nil {
 		return err
@@ -842,7 +842,7 @@ func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string)
 		Prompt:      promptText,
 		Harness:     string(harnessName),
 		Repos:       []v4.MetaRepo{},
-		StartedAt:   apitime.FromTime(time.Now().UTC()),
+		StartedAt:   apidto.FromTime(time.Now().UTC()),
 	}
 	metaJSON, err := taskslog.EncodeHeader(&meta)
 	if err != nil {

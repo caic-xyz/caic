@@ -316,7 +316,7 @@ func (m *mcpTools) handleTasksShowOnGlasses(ctx context.Context, call *mcp.ToolR
 	return res
 }
 
-func (m *mcpTools) renderGlassesTaskPage(ctx context.Context, p *glassesTaskPage) (mcp.ContentBlock, *api.Error) {
+func (m *mcpTools) renderGlassesTaskPage(ctx context.Context, p *glassesTaskPage) (mcp.ContentBlock, *api.Error) { //nolint:gocritic // unnamedResult does not resolve the api.Error alias; the result types differ.
 	start := p.cursor.Start
 	tasks, err := taskSummaries(ctx, m.taskSvc, p.keys[start:min(len(p.keys), start+glassesTaskLimit)], start, p.cursor.Revision)
 	if err != nil {

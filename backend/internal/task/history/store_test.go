@@ -26,7 +26,7 @@ import (
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -184,7 +184,7 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			s := NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
 			id := ksid.NewID().String()
-			h := &agent.MetaMessage{Prompt: "prepared", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().UTC())}
+			h := &agent.MetaMessage{Prompt: "prepared", Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Now().UTC())}
 			p, err := s.Initialize(id+"-repo-caic-0.jsonl", h)
 			if err != nil {
 				t.Fatal(err)
@@ -1316,11 +1316,11 @@ func TestStore(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
 
-			meta1 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "first", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})
+			meta1 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "first", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))})
 			asst1 := claudeAssistant(t, map[string]any{"type": "text", "text": "hello"})
 			writeLogFile(t, dir, "a.jsonl", meta1, asst1)
 
-			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "second", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))})
+			meta2 := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "second", Repos: []v4.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: "claude", StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC))})
 			init2 := claudeInit(t, "sid-2")
 			asst2 := claudeAssistant(t, map[string]any{"type": "text", "text": "world"})
 			writeLogFile(t, dir, "b.jsonl", meta2, init2, asst2)
@@ -1767,7 +1767,7 @@ func TestStore(t *testing.T) {
 					// Distinct mtime per log (i=0 oldest, i=5 newest), all inside
 					// the production retention cutoff.
 					mtime := now.Add(time.Duration((i+1)*10+r) * time.Minute)
-					meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: prefix + strconv.Itoa(i), Repos: []v4.MetaRepo{{Name: repo, Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(mtime)})
+					meta := mustJSON(t, agent.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: prefix + strconv.Itoa(i), Repos: []v4.MetaRepo{{Name: repo, Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(mtime)})
 					path := filepath.Join(dir, name)
 					writeCompressedLogFile(t, dir, name, seqOf(meta, trailer))
 					if err := os.Chtimes(path, mtime, mtime); err != nil {

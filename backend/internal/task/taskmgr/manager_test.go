@@ -38,7 +38,7 @@ import (
 	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -3996,7 +3996,7 @@ func TestManager(t *testing.T) {
 				return string(b)
 			}
 			lines := []string{
-				marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: apitime.FromTime(time.Now().UTC())}),
+				marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: apidto.FromTime(time.Now().UTC())}),
 				`{"session_id":"ses-1","agent_version":"pi 1.2.3","t":"session"}`,
 				`{"t":"text","text":"` + strings.Repeat("x", 70<<10) + `"}`,
 				`{"state":"stopped","t":"result"}`,

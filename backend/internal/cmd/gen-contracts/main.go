@@ -4,7 +4,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -38,10 +37,12 @@ func main() {
 func mainImpl() error {
 	check := flag.Bool("check", false, "verify generated SDKs and storage schemas without writing them")
 	flag.Parse()
-	api := apisdkgen.NewAPI(
-		"../../../../../sdk/caic", "CaicSDK",
-		apisdkgen.NewVersion("v1", ".", v1.SDKAPI),
-	)
+	apis := []apisdkgen.API{
+		apisdkgen.NewAPI(
+			"../../../../../sdk/caic", "CaicSDK",
+			apisdkgen.NewVersion("v1", ".", v1.SDKAPI),
+		),
+	}
 	schemas := []apisdkgen.StorageSchema{
 		apisdkgen.NewStorageSchema("../../../agent/acp/data/v1/schema.json", acpv1.Storage),
 		apisdkgen.NewStorageSchema("../../../agent/antigravity/data/v1/schema.json", antigravityv1.Storage),
@@ -60,20 +61,7 @@ func mainImpl() error {
 		apisdkgen.NewStorageSchema("../../../../../metricsdb/data/v3/schema.json", metricsdbv3.Storage),
 	}
 	if *check {
-		errs := make([]error, len(schemas)+1)
-		errs[0] = api.Verify()
-		for i := range schemas {
-			errs[i+1] = schemas[i].Verify()
-		}
-		return errors.Join(errs...)
+		return apisdkgen.Verify(apis, schemas)
 	}
-	if err := api.Generate(); err != nil {
-		return err
-	}
-	for i := range schemas {
-		if err := schemas[i].Generate(); err != nil {
-			return err
-		}
-	}
-	return nil
+	return apisdkgen.Generate(apis, schemas)
 }

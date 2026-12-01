@@ -1,7 +1,7 @@
 // Package v16 defines the independent version 16 task-header cache schema.
 package v16
 
-import "github.com/maruel/apisdkgen/apitime"
+import "github.com/maruel/apisdkgen/apidto"
 
 // Entry stores one task snapshot and the log identity used for invalidation.
 type Entry struct {
@@ -21,8 +21,8 @@ type Task struct {
 	Title                          string           `json:"title"`
 	Repos                          []Repo           `json:"repos,omitzero"`
 	Harness                        string           `json:"harness"`
-	StartedAt                      apitime.Time     `json:"started_at"`
-	LastActivityAt                 apitime.Time     `json:"last_activity_at"`
+	StartedAt                      apidto.Time      `json:"started_at"`
+	LastActivityAt                 apidto.Time      `json:"last_activity_at"`
 	State                          string           `json:"state"`
 	ForgeIssue                     int              `json:"forge_issue"`
 	OwnerID                        string           `json:"owner_id"`
@@ -119,18 +119,18 @@ type StartupFailure struct {
 
 // Result stores the last recorded completion outcome.
 type Result struct {
-	State          string           `json:"state"`
-	DiffStat       []DiffFileStat   `json:"diff_stat,omitzero"`
-	DiskUsedBytes  *int64           `json:"disk_used_bytes,omitzero"`
-	CostUSD        float64          `json:"cost_usd"`
-	CostKnown      bool             `json:"cost_known"`
-	CostComplete   bool             `json:"cost_complete"`
-	Duration       apitime.Duration `json:"duration"`
-	NumTurns       int              `json:"num_turns"`
-	Usage          Usage            `json:"usage"`
-	AgentResult    string           `json:"agent_result"`
-	StartupFailure *StartupFailure  `json:"startup_failure,omitzero"`
-	Error          string           `json:"error,omitempty"`
+	State          string          `json:"state"`
+	DiffStat       []DiffFileStat  `json:"diff_stat,omitzero"`
+	DiskUsedBytes  *int64          `json:"disk_used_bytes,omitzero"`
+	CostUSD        float64         `json:"cost_usd"`
+	CostKnown      bool            `json:"cost_known"`
+	CostComplete   bool            `json:"cost_complete"`
+	Duration       apidto.Duration `json:"duration"`
+	NumTurns       int             `json:"num_turns"`
+	Usage          Usage           `json:"usage"`
+	AgentResult    string          `json:"agent_result"`
+	StartupFailure *StartupFailure `json:"startup_failure,omitzero"`
+	Error          string          `json:"error,omitempty"`
 }
 
 // CompactionBudget stores selected native headroom and retained-history overrides.

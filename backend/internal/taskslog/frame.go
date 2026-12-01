@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // Kind is the compact top-level "t" discriminator in v3 task-log records.
@@ -457,12 +457,12 @@ func decodeMeta(line []byte, out *v4.MetaMessage) error {
 	opts := []json.Options{json.RejectUnknownMembers(true)}
 	if head.Version == 3 {
 		// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
-		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apitime.Time) error {
+		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apidto.Time) error {
 			var v time.Time
 			if err := json.UnmarshalDecode(dec, &v); err != nil {
 				return err
 			}
-			*t = apitime.FromTime(v)
+			*t = apidto.FromTime(v)
 			return nil
 		})))
 	}

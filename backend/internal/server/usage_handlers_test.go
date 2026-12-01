@@ -31,7 +31,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -62,7 +62,7 @@ func TestLocalUsage(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "pi", Prompt: "coverage", StartedAt: apitime.FromTime(live.StartedAt)})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "pi", Prompt: "coverage", StartedAt: apidto.FromTime(live.StartedAt)})
 				if err != nil {
 					t.Fatal(err)
 				}

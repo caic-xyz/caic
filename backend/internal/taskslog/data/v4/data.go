@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // CacheWrite preserves a cache lifetime in seconds and its token count.
@@ -332,7 +332,7 @@ type MetaMessage struct {
 	RequestedCompactionBudget      CompactionBudget `json:"compaction_budget,omitzero"`
 	RequestedAutoCompactTokenLimit int              `json:"auto_compact_token_limit,omitzero"`
 	RequestedEffort                string           `json:"effort,omitempty"`
-	StartedAt                      apitime.Time     `json:"started_at"`
+	StartedAt                      apidto.Time      `json:"started_at"`
 	ForgeIssue                     int              `json:"forge_issue,omitzero"` // Originating issue/PR number for bot comment callbacks.
 	OwnerID                        string           `json:"owner_id,omitempty"`   // Human authorization principal; distinct from task lineage.
 	ForkedFromTaskID               string           `json:"forked_from_task_id,omitempty"`

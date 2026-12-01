@@ -1,7 +1,7 @@
 // Package v2 defines version 2 of the on-disk per-harness model inventory cache.
 package v2
 
-import "github.com/maruel/apisdkgen/apitime"
+import "github.com/maruel/apisdkgen/apidto"
 
 // Version is the cache format this package defines.
 const Version = 2
@@ -18,7 +18,7 @@ type File struct {
 // Entry contains the inventory and freshness metadata for one harness.
 type Entry struct {
 	Inventory ModelInventory `json:"inventory"`
-	Updated   apitime.Time   `json:"updated"`
+	Updated   apidto.Time    `json:"updated"`
 	EnvHash   string         `json:"env_hash,omitempty"` // SHA-256 of *_API_KEY env vars from config.toml
 }
 

@@ -16,7 +16,7 @@ import (
 	"strconv"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -87,7 +87,7 @@ func costFactFor(message agent.TimedMessage, position v1.HistoryPosition) *data.
 	}
 	fact.RecordID = position.RecordID
 	fact.Index = position.Index
-	fact.At = apitime.FromTime(message.ProducerTime)
+	fact.At = apidto.FromTime(message.ProducerTime)
 	fact.Source = data.Source(*message.Message.Provenance())
 	return fact
 }
@@ -214,7 +214,7 @@ func usageToData(u agent.Usage) data.Usage {
 	if len(u.CacheWrites) > 0 {
 		out.CacheWrites = make([]data.CacheWrite, len(u.CacheWrites))
 		for i, b := range u.CacheWrites {
-			out.CacheWrites[i] = data.CacheWrite{TTL: apitime.FromDuration(b.TTL), Tokens: b.Tokens}
+			out.CacheWrites[i] = data.CacheWrite{TTL: apidto.FromDuration(b.TTL), Tokens: b.Tokens}
 		}
 	}
 	return out

@@ -38,7 +38,7 @@ import (
 
 	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/gomodedev/gomode"
@@ -1585,7 +1585,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		// Write 3 terminal task logs.
 		for i, state := range []string{"purged", "failed", "purged"} {
 			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("task %d", i), Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-" + strings.Repeat("0", i+1)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
+				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("task %d", i), Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-" + strings.Repeat("0", i+1)}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: state, CostUSD: float64(i + 1)})
 			writeLogFile(t, logDir, fmt.Sprintf("%d.jsonl", i), meta, trailer)
@@ -1636,14 +1636,14 @@ func TestLoadPurgedTasks(t *testing.T) {
 
 		// task 0: recent (purged)
 		meta0 := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 4, Prompt: "recent task", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().Add(-1 * time.Hour)),
+			MessageType: "caic_meta", Version: 4, Prompt: "recent task", Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Now().Add(-1 * time.Hour)),
 		})
 		trailer0 := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 		writeLogFile(t, logDir, "recent.jsonl", meta0, trailer0)
 
 		// task 1: old (purged, > 14 days)
 		meta1 := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 4, Prompt: "old task", Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Now().Add(-20 * 24 * time.Hour)),
+			MessageType: "caic_meta", Version: 4, Prompt: "old task", Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Now().Add(-20 * 24 * time.Hour)),
 		})
 		trailer1 := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 		oldPath := filepath.Join(logDir, "old.jsonl")
@@ -1678,7 +1678,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		for i := range 7 {
 			meta := mustJSON(t, logdata.MetaMessage{
 				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("a-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "a", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
+				Repos: []logdata.MetaRepo{{Name: "a", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, i, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			writeLogFile(t, logDir, fmt.Sprintf("a-%d.jsonl", i), meta, trailer)
@@ -1686,7 +1686,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		for i := range 3 {
 			meta := mustJSON(t, logdata.MetaMessage{
 				MessageType: "caic_meta", Version: 4, Prompt: fmt.Sprintf("b-%d", i),
-				Repos: []logdata.MetaRepo{{Name: "b", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, i+10, 0, 0, 0, time.UTC)),
+				Repos: []logdata.MetaRepo{{Name: "b", Branch: fmt.Sprintf("caic-%d", i)}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, i+10, 0, 0, 0, time.UTC)),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			writeLogFile(t, logDir, fmt.Sprintf("b-%d.jsonl", i), meta, trailer)
@@ -1726,7 +1726,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 
 		meta := mustJSON(t, logdata.MetaMessage{
 			MessageType: "caic_meta", Version: 4, Prompt: "fix bug",
-			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		})
 		initMsg := mustJSON(t, logdata.MetaSessionMessage{MessageType: "session", ReportedModel: "claude-opus-4-6", AgentVersion: "2.0", SessionID: "s1"})
 		result := nativeJSON(t, agent.ResultMessage{
@@ -1781,7 +1781,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		metaA := mustJSON(t, logdata.MetaMessage{
 			MessageType: "caic_meta", Version: 4,
 			Prompt: "optimize genai provider", Repos: []logdata.MetaRepo{{Name: "genai", Branch: "caic-0"}},
-			Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			Title: "Skip Unnecessary MD Runtime Build",
 		})
 		trailerA := mustJSON(t, logdata.MetaResultMessage{
@@ -1793,7 +1793,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		metaB := mustJSON(t, logdata.MetaMessage{
 			MessageType: "caic_meta", Version: 4,
 			Prompt: "skip docker rebuilds", Repos: []logdata.MetaRepo{{Name: "md", Branch: "caic-0"}},
-			Harness: string(harness.Claude), StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)),
+			Harness: string(harness.Claude), StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 1, 0, 0, 0, time.UTC)),
 			Title: "Skip Docker Rebuilds",
 		})
 		trailerB := mustJSON(t, logdata.MetaResultMessage{
@@ -1870,7 +1870,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		meta := mustJSON(t, logdata.MetaMessage{
 			MessageType: "caic_meta", Version: 4, Prompt: "big pr task",
 			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude),
-			StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		})
 		prMsg := mustJSON(t, logdata.MetaPRMessage{
 			MessageType: "pr", ForgeOwner: "acme", ForgeRepo: "widget", ForgePR: 77,
@@ -1934,7 +1934,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 				Prompt:    fmt.Sprintf("task %d", i),
 				Repos:     []logdata.MetaRepo{{Name: repoName, Branch: fmt.Sprintf("caic-%d", i)}},
 				Harness:   string(harness.Claude),
-				StartedAt: apitime.FromTime(stoppedAt),
+				StartedAt: apidto.FromTime(stoppedAt),
 			})
 			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
 			name := fmt.Sprintf("%02d.jsonl", i)
@@ -1995,7 +1995,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 			return mustJSON(t, logdata.MetaMessage{
 				MessageType: "caic_meta", Version: 4, Prompt: prompt, Harness: string(harness.Claude),
 				Repos:     []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}},
-				StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+				StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 		}
 		resultMsg := nativeJSON(t, agent.ResultMessage{
@@ -2042,7 +2042,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		meta := mustJSON(t, logdata.MetaMessage{
 			MessageType: "caic_meta", Version: 4, Prompt: "feat task",
 			Repos: []logdata.MetaRepo{{Name: "r", Branch: "caic-0"}}, Harness: string(harness.Claude),
-			StartedAt: apitime.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+			StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			Tailscale: true, USB: true, Display: true,
 		})
 		trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})

@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"github.com/shirou/gopsutil/v4/cpu"
 
@@ -58,7 +58,7 @@ func TestGetSystemStats(t *testing.T) {
 	})
 	t.Run("retained_on_error", func(t *testing.T) {
 		t.Parallel()
-		h := &serverHandlers{systemStats: &systemStats{samples: []v1.SystemSample{{Time: apitime.FromTime(time.Now().UTC()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, err: "memory unavailable"}}
+		h := &serverHandlers{systemStats: &systemStats{samples: []v1.SystemSample{{Time: apidto.FromTime(time.Now().UTC()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, err: "memory unavailable"}}
 		resp, err := h.getSystemStats(t.Context(), &api.EmptyReq{})
 		if err != nil {
 			t.Fatal(err)
@@ -189,7 +189,7 @@ func TestSystemStats(t *testing.T) {
 				t.Fatalf("warmup = %+v", h)
 			}
 			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 60}}, MemUsed: 800, MemTotal: 1000, MemPerc: 80}
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
 			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v1.ResourceLevelWarning || h.MemLevel != v1.ResourceLevelWarning {
@@ -205,7 +205,7 @@ func TestSystemStats(t *testing.T) {
 			}
 			sample.CPUs[1].UsagePerc = 50
 			sample.MemPerc = 75
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
 			if h.CPUHigh || h.MemHigh || h.CPULevel != v1.ResourceLevelNormal || h.MemLevel != v1.ResourceLevelNormal {
@@ -223,7 +223,7 @@ func TestSystemStats(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
 			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95, MemUsed: 950, MemTotal: 1000}
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ := s.health()
 			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v1.ResourceLevelHigh || h.MemLevel != v1.ResourceLevelHigh {
@@ -240,7 +240,7 @@ func TestSystemStats(t *testing.T) {
 				t.Fatalf("retained warning after error = %+v", h)
 			}
 			sample.CPUs[0].UsagePerc, sample.MemPerc = 77, 77
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
 			if h.Error != "" || h.CPUHigh || h.MemHigh {
@@ -253,14 +253,14 @@ func TestSystemStats(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
 			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 0}}, MemPerc: 95}
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ := s.health()
 			if h.CPUHigh || !h.MemHigh {
 				t.Fatalf("whole machine pressure = %+v", h)
 			}
 			s.record(&v1.SystemSample{}, errors.New("reset"))
-			sample.Time = apitime.FromTime(time.Now())
+			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
 			if !h.MemHigh {
@@ -281,7 +281,7 @@ func TestSystemStats(t *testing.T) {
 			})
 		}
 		for range 100 {
-			s.record(&v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 50}}}, nil)
+			s.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 50}}}, nil)
 		}
 		wg.Wait()
 		if len(s.snapshot().Samples) != 60 {
@@ -297,7 +297,7 @@ func TestSystemStats(t *testing.T) {
 		}{
 			{79.9, false}, {80, true}, {79.9, false}, {80.1, true},
 		} {
-			sample := v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: tc.percent}}, MemPerc: tc.percent}
+			sample := v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: tc.percent}}, MemPerc: tc.percent}
 			s.record(&sample, nil)
 			h, _ := s.health()
 			if h.CPUHigh != tc.high || h.MemHigh != tc.high {
@@ -339,7 +339,7 @@ func TestTaskListServerHealth(t *testing.T) {
 					events = append(events, *event.Health)
 					switch len(events) {
 					case 1:
-						stats.record(&v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 75}}, MemUsed: 20, MemTotal: 100}, nil)
+						stats.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 75}}, MemUsed: 20, MemTotal: 100}, nil)
 					case 2:
 						stats.record(&v1.SystemSample{}, errors.New("memory unavailable"))
 					default:
@@ -390,7 +390,7 @@ func TestTaskListServerHealth(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := newTestRouter(t, nil)
 			stats := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
-			stats.record(&v1.SystemSample{Time: apitime.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95}, nil)
+			stats.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95}, nil)
 			testTaskHandlers(s).systemStats = stats
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
 			t.Cleanup(cancel)

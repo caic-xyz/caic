@@ -2,7 +2,7 @@
 
 package v1
 
-import "github.com/maruel/apisdkgen/apitime"
+import "github.com/maruel/apisdkgen/apidto"
 
 // HistoryPosition identifies one normalized output in a one-based physical raw
 // record. Index is zero-based across every output of that record. Metadata and
@@ -77,8 +77,8 @@ type HistoryStats struct {
 // CPUThrottlePeriod is an interval with a confirmed CPU quota reduction due
 // to host memory pressure. The end is omitted while the quota remains reduced.
 type CPUThrottlePeriod struct {
-	StartedAt apitime.Time `json:"startedAt"`
-	EndedAt   apitime.Time `json:"endedAt,omitzero"`
+	StartedAt apidto.Time `json:"startedAt"`
+	EndedAt   apidto.Time `json:"endedAt,omitzero"`
 }
 
 // HistoryManifest discovers context sections without downloading their bodies.
@@ -138,8 +138,8 @@ type HistoryTurn struct {
 
 	Number        int              `json:"number"`
 	SectionID     string           `json:"sectionID"`
-	StartedAt     apitime.Time     `json:"startedAt"`
-	At            apitime.Time     `json:"at"`
+	StartedAt     apidto.Time      `json:"startedAt"`
+	At            apidto.Time      `json:"at"`
 	Model         string           `json:"model"`
 	Effort        string           `json:"effort,omitempty"`
 	Usage         EventUsage       `json:"usage"`
@@ -164,11 +164,11 @@ type HistoryTurn struct {
 // HistoryTurn. AskingSince is when the current such wait started, absent when
 // no question is open or other work runs; AskMS excludes that wait.
 type HistoryRunningTurn struct {
-	Number      int          `json:"number"`
-	SectionID   string       `json:"sectionID"`
-	StartedAt   apitime.Time `json:"startedAt"`
-	AskMS       int64        `json:"askMs,omitzero"`
-	AskingSince apitime.Time `json:"askingSince,omitzero"`
+	Number      int         `json:"number"`
+	SectionID   string      `json:"sectionID"`
+	StartedAt   apidto.Time `json:"startedAt"`
+	AskMS       int64       `json:"askMs,omitzero"`
+	AskingSince apidto.Time `json:"askingSince,omitzero"`
 }
 
 // HistoryTurnSpanKind names the lane of a turn timeline span.
@@ -310,8 +310,8 @@ type HistoryTurnTool struct {
 // omits.
 type HistoryTurnTimeline struct {
 	Number       int                     `json:"number"`
-	StartedAt    apitime.Time            `json:"startedAt"`
-	EndedAt      apitime.Time            `json:"endedAt,omitzero"`
+	StartedAt    apidto.Time             `json:"startedAt"`
+	EndedAt      apidto.Time             `json:"endedAt,omitzero"`
 	DurationMS   int64                   `json:"durationMs"`
 	ModelMS      int64                   `json:"modelMs"`
 	Spans        []HistoryTurnSpan       `json:"spans"`
@@ -354,9 +354,9 @@ type HistoryActivity struct {
 	Kind             string          `json:"kind,omitempty"`
 	Status           string          `json:"status"`
 	Background       bool            `json:"background,omitzero"`
-	StartedAt        apitime.Time    `json:"startedAt,omitzero"`
-	EndedAt          apitime.Time    `json:"endedAt,omitzero"`
-	AnchorAt         apitime.Time    `json:"anchorAt"`
+	StartedAt        apidto.Time     `json:"startedAt,omitzero"`
+	EndedAt          apidto.Time     `json:"endedAt,omitzero"`
+	AnchorAt         apidto.Time     `json:"anchorAt"`
 	First            HistoryPosition `json:"first"`
 	BodyThrough      uint64          `json:"bodyThrough"`
 	OwnershipThrough uint64          `json:"ownershipThrough"`
@@ -371,8 +371,8 @@ type HistoryBackgroundCommand struct {
 	ToolUseID  string             `json:"toolUseID,omitempty"`
 	Label      string             `json:"label,omitempty"`
 	Status     string             `json:"status"`
-	StartedAt  apitime.Time       `json:"startedAt,omitzero"`
-	EndedAt    apitime.Time       `json:"endedAt,omitzero"`
+	StartedAt  apidto.Time        `json:"startedAt,omitzero"`
+	EndedAt    apidto.Time        `json:"endedAt,omitzero"`
 	ExitCode   *int               `json:"exitCode,omitzero"`
 	OutputRef  string             `json:"outputRef,omitempty"`
 	Watch      bool               `json:"watch,omitzero"`      // See EventBackgroundCommand.Watch.
@@ -396,7 +396,7 @@ type HistoryMetadata struct {
 	RoutingRevision    uint64                     `json:"routingRevision"`
 	Routing            []HistoryRoute             `json:"routing"`
 	HasInitialPrompt   bool                       `json:"hasInitialPrompt"`
-	SetupEndedAt       apitime.Time               `json:"setupEndedAt,omitzero"`
+	SetupEndedAt       apidto.Time                `json:"setupEndedAt,omitzero"`
 	Turns              []HistoryTurn              `json:"turns"`
 	RunningTurn        *HistoryRunningTurn        `json:"runningTurn,omitzero"`
 	Tools              []HistoryToolTiming        `json:"tools"`

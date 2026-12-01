@@ -1,7 +1,7 @@
 // Package v3 defines version 3 of the persisted daily metrics log.
 package v3
 
-import "github.com/maruel/apisdkgen/apitime"
+import "github.com/maruel/apisdkgen/apidto"
 
 // Outcome classifies a recorded result.
 type Outcome string
@@ -14,7 +14,7 @@ type Unit string
 
 // Record is one measurement as written to the log.
 type Record struct {
-	Time    apitime.Time      `json:"time"`
+	Time    apidto.Time       `json:"time"`
 	Name    string            `json:"name"`
 	Outcome Outcome           `json:"outcome"`
 	Kind    Kind              `json:"kind"`

@@ -16,7 +16,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	forgecachev2 "github.com/caic-xyz/caic/backend/internal/forge/forgecache/data/v2"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // Result is the cached outcome for a commit SHA.
@@ -144,9 +144,9 @@ func (c *Cache) save() error {
 	for k, r := range c.data {
 		results[k] = resultToData(r)
 	}
-	notified := make(map[string]apitime.Time, len(c.notified))
+	notified := make(map[string]apidto.Time, len(c.notified))
 	for k, t := range c.notified {
-		notified[k] = apitime.FromTime(t)
+		notified[k] = apidto.FromTime(t)
 	}
 	raw, err := json.Marshal(forgecachev2.File{Version: forgecachev2.Version, Results: results, Notified: notified}, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {
@@ -204,10 +204,10 @@ func resultToData(r Result) forgecachev2.Result {
 			Status:      forgecachev2.CheckRunStatus(c.Status),
 			Conclusion:  forgecachev2.CheckRunConclusion(c.Conclusion),
 			Labels:      c.Labels,
-			QueuedAt:    apitime.FromTime(c.QueuedAt),
-			StartedAt:   apitime.FromTime(c.StartedAt),
-			CompletedAt: apitime.FromTime(c.CompletedAt),
+			QueuedAt:    apidto.FromTime(c.QueuedAt),
+			StartedAt:   apidto.FromTime(c.StartedAt),
+			CompletedAt: apidto.FromTime(c.CompletedAt),
 		}
 	}
-	return forgecachev2.Result{Status: forgecachev2.CIStatus(r.Status), Checks: checks, CachedAt: apitime.FromTime(r.CachedAt)}
+	return forgecachev2.Result{Status: forgecachev2.CIStatus(r.Status), Checks: checks, CachedAt: apidto.FromTime(r.CachedAt)}
 }

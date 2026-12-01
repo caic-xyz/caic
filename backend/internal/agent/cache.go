@@ -19,7 +19,7 @@ import (
 
 	harnesscachev2 "github.com/caic-xyz/caic/backend/internal/agent/data/harnesscache/v2"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 const cacheMaxAge = 24 * time.Hour
@@ -129,7 +129,7 @@ func APIKeyHash(envVars []string) string {
 func (c *HarnessCache) flush() {
 	disk := harnesscachev2.File{Version: harnesscachev2.Version, Harnesses: make(map[string]harnesscachev2.Entry, len(c.data))}
 	for k, e := range c.data {
-		disk.Harnesses[string(k)] = harnesscachev2.Entry{Inventory: inventoryToData(e.Inventory), Updated: apitime.FromTime(e.Updated), EnvHash: e.EnvHash}
+		disk.Harnesses[string(k)] = harnesscachev2.Entry{Inventory: inventoryToData(e.Inventory), Updated: apidto.FromTime(e.Updated), EnvHash: e.EnvHash}
 	}
 	data, err := json.Marshal(disk, json.Deterministic(true), jsontext.WithIndent("  "))
 	if err != nil {

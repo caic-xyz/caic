@@ -17,7 +17,7 @@ unreferenced API alive.
 
 ## Time Fields
 
-API times are `apitime.Time` and durations are `apitime.Duration`. Both encode
+API times are `apidto.Time` and durations are `apidto.Duration`. Both encode
 as Unix seconds with millisecond precision. Do not use `time.Time`,
 `time.Duration`, or a bare number for them. MCP payloads live in `mcpschema`
 and use `time.Time`, which encodes as RFC 3339.

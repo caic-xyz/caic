@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
@@ -177,7 +177,7 @@ func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v1.SystemS
 	}
 	used := m.Total - m.Available
 	return v1.SystemSample{
-		Time: apitime.FromTime(time.Now().UTC()), CPUs: usages, MemUsed: used, MemTotal: m.Total,
+		Time: apidto.FromTime(time.Now().UTC()), CPUs: usages, MemUsed: used, MemTotal: m.Total,
 		MemPerc: 100 * float64(used) / float64(m.Total), NetRx: n[0].BytesRecv, NetTx: n[0].BytesSent,
 		DiskUsed: d.Used, DiskTotal: d.Total,
 	}, current, nil

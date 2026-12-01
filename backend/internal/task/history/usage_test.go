@@ -27,7 +27,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 	"github.com/caic-xyz/caic/internal/testlog"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -171,7 +171,7 @@ func TestStore(t *testing.T) {
 				`{"type":"agent_end","messages":[{"role":"assistant","usage":{"input":7}}]}`,
 			}
 			for range 2 {
-				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: string(harness.Pi), Prompt: "usage", StartedAt: apitime.FromTime(usageAt(5)), RequestedModel: "anthropic/claude-opus-4-6"})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: string(harness.Pi), Prompt: "usage", StartedAt: apidto.FromTime(usageAt(5)), RequestedModel: "anthropic/claude-opus-4-6"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -402,7 +402,7 @@ func writeUsageLog(t *testing.T, dir, id string, at, startedAt time.Time, extra 
 		Repos:          []v4.MetaRepo{{Name: "org/repo"}},
 		Harness:        string(harness.Claude),
 		RequestedModel: "claude-test",
-		StartedAt:      apitime.FromTime(startedAt),
+		StartedAt:      apidto.FromTime(startedAt),
 	}
 	header, err := taskslog.EncodeHeader(&meta)
 	if err != nil {

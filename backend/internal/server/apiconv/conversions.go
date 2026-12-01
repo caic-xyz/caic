@@ -8,7 +8,7 @@ import (
 	"time"
 
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -219,7 +219,7 @@ func ProviderQuota(q *usage.ProviderQuota, now time.Time) (v1.ProviderQuota, err
 			Label:       label,
 			Window:      q.RateLimits[i].Window,
 			Utilization: q.RateLimits[i].Utilization,
-			ResetsAt:    apitime.FromTime(q.RateLimits[i].ResetsAt),
+			ResetsAt:    apidto.FromTime(q.RateLimits[i].ResetsAt),
 		}
 	}
 	for i := range q.UnassessedWindows {
@@ -230,7 +230,7 @@ func ProviderQuota(q *usage.ProviderQuota, now time.Time) (v1.ProviderQuota, err
 	}
 	if phase, transition := usage.PricingPhaseFor(q.Provider, now); phase != "" {
 		out.PricingPhase = string(phase)
-		out.PricingTransitionAt = apitime.FromTime(transition)
+		out.PricingTransitionAt = apidto.FromTime(transition)
 	}
 	return out, nil
 }
@@ -266,9 +266,9 @@ func ForgeCheck(c *forge.Check) (v1.ForgeCheck, error) {
 		JobID:       c.JobID,
 		Status:      status,
 		Conclusion:  conclusion,
-		QueuedAt:    apitime.FromTime(c.QueuedAt),
-		StartedAt:   apitime.FromTime(c.StartedAt),
-		CompletedAt: apitime.FromTime(c.CompletedAt),
+		QueuedAt:    apidto.FromTime(c.QueuedAt),
+		StartedAt:   apidto.FromTime(c.StartedAt),
+		CompletedAt: apidto.FromTime(c.CompletedAt),
 	}, nil
 }
 
@@ -447,8 +447,8 @@ func ProcessInfos(procs []runtime.ProcessInfo) []v1.ProcessInfo {
 			CPU:       p.CPU,
 			Mem:       p.Mem,
 			RSSBytes:  p.RSSBytes,
-			CPUTime:   apitime.FromDuration(p.CPUTime),
-			StartedAt: apitime.FromTime(p.StartedAt),
+			CPUTime:   apidto.FromDuration(p.CPUTime),
+			StartedAt: apidto.FromTime(p.StartedAt),
 			Command:   p.Command,
 		}
 	}
@@ -461,7 +461,7 @@ func TaskDirEntries(entries []runtime.DirEntry) []v1.TaskDirEntry {
 	for i, e := range entries {
 		out[i] = v1.TaskDirEntry{Name: e.Name, IsDir: e.IsDir, Size: e.Size}
 		if e.Modified != nil {
-			out[i].Modified = apitime.FromTime(*e.Modified)
+			out[i].Modified = apidto.FromTime(*e.Modified)
 		}
 	}
 	return out
@@ -493,7 +493,7 @@ func StatsSnapshot(update taskrun.StatsUpdate) v1.HistoryStats {
 		out.Samples[i] = Stats(&update.Samples[i])
 	}
 	for _, period := range update.CPUThrottlePeriods {
-		out.CPUThrottlePeriods = append(out.CPUThrottlePeriods, v1.CPUThrottlePeriod{StartedAt: apitime.FromTime(period.StartedAt), EndedAt: apitime.FromTime(period.EndedAt)})
+		out.CPUThrottlePeriods = append(out.CPUThrottlePeriods, v1.CPUThrottlePeriod{StartedAt: apidto.FromTime(period.StartedAt), EndedAt: apidto.FromTime(period.EndedAt)})
 	}
 	return out
 }

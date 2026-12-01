@@ -10,7 +10,7 @@ import (
 	"time"
 
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
@@ -552,11 +552,11 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			Ts:   ts,
 			RateLimit: &v1.EventRateLimit{
 				Status:          v1.EventRateLimitStatus(m.Status),
-				ResetsAt:        apitime.FromTime(m.ResetsAt),
+				ResetsAt:        apidto.FromTime(m.ResetsAt),
 				RateLimitType:   m.RateLimitType,
 				Utilization:     m.Utilization,
 				IsUsingOverage:  m.IsUsingOverage,
-				OverageResetsAt: apitime.FromTime(m.OverageResetsAt),
+				OverageResetsAt: apidto.FromTime(m.OverageResetsAt),
 			},
 		}}
 	default:

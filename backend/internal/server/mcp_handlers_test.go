@@ -25,7 +25,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/gomodedev/gomode/mcp"
@@ -1426,7 +1426,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("systemStatsMatchesHTTP", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		s.serverHandlers.systemStats = &systemStats{samples: []v1.SystemSample{{Time: apitime.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}, err: "memory unavailable"}
+		s.serverHandlers.systemStats = &systemStats{samples: []v1.SystemSample{{Time: apidto.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}, err: "memory unavailable"}
 		w := httptest.NewRecorder()
 		s.serverHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/server/system-stats", http.NoBody))
 		if w.Code != http.StatusOK {

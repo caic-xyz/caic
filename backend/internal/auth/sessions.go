@@ -13,7 +13,7 @@ import (
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
 	v2 "github.com/caic-xyz/caic/backend/internal/auth/data/v2"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // SessionInfo describes the device that receives a normal host session.
@@ -89,7 +89,7 @@ func decodeSessionsFile(raw []byte) (*v2.SessionsFile, error) {
 		}
 		for i := range data.Sessions {
 			r := &data.Sessions[i]
-			out.Sessions[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apitime.FromTime(r.CreatedAt), ExpiresAt: apitime.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent}
+			out.Sessions[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apidto.FromTime(r.CreatedAt), ExpiresAt: apidto.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent}
 			for j, b := range r.TokenHash {
 				out.Sessions[i].TokenHash[j] = byte(b)
 			}
@@ -110,7 +110,7 @@ func saveSessions(path string, sessions []Session) error {
 	records := make([]v2.Session, len(sessions))
 	for i := range sessions {
 		r := &sessions[i]
-		records[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apitime.FromTime(r.CreatedAt), ExpiresAt: apitime.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
+		records[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apidto.FromTime(r.CreatedAt), ExpiresAt: apidto.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
 	}
 	data, err := json.Marshal(v2.SessionsFile{Version: v2.Version, Sessions: records})
 	if err == nil {

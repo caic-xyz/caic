@@ -26,7 +26,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/gomodedev/gomode/mcp"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -497,7 +497,7 @@ func TestMCPTask(t *testing.T) {
 	t.Parallel()
 	winter := time.Date(2099, 1, 19, 13, 30, 0, 123456789, time.UTC)
 	summer := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
-	w, s := apitime.FromTime(winter), apitime.FromTime(summer)
+	w, s := apidto.FromTime(winter), apidto.FromTime(summer)
 	task := v1.Task{
 		InitialPrompt: "2099-01-19T13:30:00Z", StateUpdatedAt: w, StartedAt: w,
 		TurnStartedAt: s, RateLimit: v1.TaskRateLimit{Blocked: true, ResetsAt: s},
@@ -575,7 +575,7 @@ func TestMCPTaskResourceTimezone(t *testing.T) {
 func TestMCPUsage(t *testing.T) {
 	t.Parallel()
 	stamp := time.Date(2099, 7, 19, 13, 30, 0, 0, time.UTC)
-	input := v1.UsageResp{Providers: []v1.ProviderQuota{{PricingTransitionAt: apitime.FromTime(stamp), RateLimits: []v1.QuotaRateLimit{{ResetsAt: apitime.FromTime(stamp)}, {}}}}}
+	input := v1.UsageResp{Providers: []v1.ProviderQuota{{PricingTransitionAt: apidto.FromTime(stamp), RateLimits: []v1.QuotaRateLimit{{ResetsAt: apidto.FromTime(stamp)}, {}}}}}
 	loc := mcpRequestLocation(&mcp.RequestMeta{UserLocation: mcp.OpenAIUserLocation{Timezone: "Asia/Kolkata"}})
 	got := mcpUsage(&input, loc)
 	if got.Providers[0].PricingTransitionAt.Format(time.RFC3339) != "2099-07-19T19:00:00+05:30" || got.Providers[0].RateLimits[0].ResetsAt.Format(time.RFC3339) != "2099-07-19T19:00:00+05:30" {
@@ -614,7 +614,7 @@ func BenchmarkBoundedTextToolResult(b *testing.B) {
 func TestSystemStatsMCP(t *testing.T) {
 	t.Parallel()
 	loc := mcpRequestLocation(&mcp.RequestMeta{UserLocation: mcp.OpenAIUserLocation{Timezone: "America/Toronto"}})
-	in := v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apitime.FromTime(time.Date(2099, 1, 19, 13, 30, 0, 0, time.UTC))}}}
+	in := v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apidto.FromTime(time.Date(2099, 1, 19, 13, 30, 0, 0, time.UTC))}}}
 	got := systemStatsMCP(in, loc)
 	if s := got.Samples[0].Time.Format(time.RFC3339); s != "2099-01-19T08:30:00-05:00" {
 		t.Fatalf("sample time = %s", s)

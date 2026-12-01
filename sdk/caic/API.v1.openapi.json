@@ -4358,12 +4358,15 @@
       },
       "ErrorDetails": {
         "type": "object",
+        "description": "ErrorDetails holds the code and message of an API error.",
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/ErrorCode"
+            "$ref": "#/components/schemas/ErrorCode",
+            "description": "Code is the machine-readable error identifier."
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "Message is the human-readable error message."
           }
         },
         "required": [
@@ -4373,12 +4376,18 @@
       },
       "ErrorResponse": {
         "type": "object",
+        "description": "ErrorResponse is the JSON body of an API error response.",
         "properties": {
           "details": {
-            "description": "Record<string, JSONValue>"
+            "type": "object",
+            "description": "Details holds optional context of the failure.",
+            "additionalProperties": {
+              "description": "JSONValue"
+            }
           },
           "error": {
-            "$ref": "#/components/schemas/ErrorDetails"
+            "$ref": "#/components/schemas/ErrorDetails",
+            "description": "Error identifies the failure."
           }
         },
         "required": [
@@ -6152,7 +6161,9 @@
         "description": "HistoryEvent is an immutable normalized output; the identity is scoped to the\nprojection version and timeline generation supplied by HistoryBootstrap.",
         "properties": {
           "index": {
-            "description": "number"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
           },
           "message": {
             "$ref": "#/components/schemas/EventMessage"
@@ -6268,7 +6279,9 @@
         "description": "HistoryPosition identifies one normalized output in a one-based physical raw\nrecord. Index is zero-based across every output of that record. Metadata and\nzero-output controls occupy record IDs too; IDs are not semantic event counts.",
         "properties": {
           "index": {
-            "description": "number"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
           },
           "recordID": {
             "type": "integer",
@@ -6491,7 +6504,9 @@
             "type": "string"
           },
           "index": {
-            "description": "number"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
           },
           "model": {
             "type": "string"
@@ -6640,7 +6655,9 @@
             "$ref": "#/components/schemas/EventCost"
           },
           "index": {
-            "description": "number"
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295
           },
           "model": {
             "type": "string"

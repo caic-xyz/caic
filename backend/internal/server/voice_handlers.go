@@ -16,7 +16,7 @@ import (
 	"github.com/gomodedev/gomode/voicegateway"
 	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 // voiceTokenIssuer mints a narrow OAuth access token for the external gateway.
@@ -72,7 +72,7 @@ func issueVoiceToken(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer, subje
 		Subject:           subject.ID,
 		Capabilities:      []string{voicegateway.DefaultVoiceScope},
 		Audience:          gomode.ScopedTokenAudience,
-		Expiry:            apitime.FromTime(time.Now().Add(5 * time.Minute)),
+		Expiry:            apidto.FromTime(time.Now().Add(5 * time.Minute)),
 	}
 	return gomode.IssueServiceScopedToken(claims, gateway.SigningKey)
 }

@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -1574,7 +1574,7 @@ func newAdoptionBenchmarkFixture(b *testing.B) *adoptionBenchmarkFixture {
 		Prompt:      "benchmark adoption",
 		Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
 		Harness:     string(harness.Claude),
-		StartedAt:   apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
+		StartedAt:   apidto.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	session := benchmarkJSONLine(b, agent.MetaSessionMessage{
 		MessageType:   "caic_session",
@@ -2005,7 +2005,7 @@ func writeSettledBenchLog(b *testing.B, dir, name, repoName string, size int) {
 	meta := benchmarkJSONLine(b, agent.MetaMessage{
 		MessageType: "caic_meta", Version: int(agent.LogVersion), Prompt: "settled bench",
 		Repos: []v4.MetaRepo{{Name: repoName, Branch: "caic-0"}}, Harness: string(harness.Claude),
-		StartedAt: apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
+		StartedAt: apidto.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	trailer := benchmarkJSONLine(b, agent.MetaResultMessage{MessageType: "caic_result", State: "purged"})
 	const prefix = `{"t":"agent","ts":1767225600.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"`

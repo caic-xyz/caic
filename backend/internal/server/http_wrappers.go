@@ -21,8 +21,7 @@ import (
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/gomodedev/gomode/sse"
-	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 type validatable interface {
@@ -195,32 +194,19 @@ func populatePathParams(r *http.Request, input any) {
 	}
 }
 
-// writeError writes a structured JSON error response. If err is an api.Error,
-// its HTTP status, error code, and details are used; otherwise 500 is used.
+// writeError writes err as a structured JSON error response. The status, code,
+// and details come from the *api.Error in its chain, or are 500 and
+// CodeInternalError without one. The message is err.Error(), so the context of
+// a wrapping error reaches the client.
 func writeError(ctx context.Context, w http.ResponseWriter, err error) {
-	statusCode := http.StatusInternalServerError
-	code := api.CodeInternalError
-	var details map[string]any
-
+	e := &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
 	if apiErr, ok := errors.AsType[*api.Error](err); ok {
-		statusCode = apiErr.Status
-		code = apiErr.Code
-		details = apiErr.Details
+		e.Status, e.Code, e.Details = apiErr.Status, apiErr.Code, apiErr.Details
 	}
-	if voiceErr, ok := errors.AsType[*voiceapi.Error](err); ok {
-		statusCode = voiceErr.Status
-		code = api.ErrorCode(voiceErr.Code)
-		details = voiceErr.Details
-	}
-
-	httpLogger(ctx).ErrorContext(ctx, "handler error", "err", err, "status_code", statusCode, "code", code)
+	httpLogger(ctx).ErrorContext(ctx, "handler error", "err", err, "status_code", e.Status, "code", e.Code)
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(statusCode)
-	resp := api.ErrorResponse{
-		Error:   api.ErrorDetails{Code: code, Message: err.Error()},
-		Details: details,
-	}
-	if err := json.MarshalWrite(w, resp); err != nil {
+	w.WriteHeader(e.Status)
+	if err := json.MarshalWrite(w, e.Response()); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode error response", "err", err)
 	}
 }
@@ -283,7 +269,7 @@ func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]jso
 	if err != nil {
 		return nil, err
 	}
-	atJSON, err := json.Marshal(apitime.FromTime(at))
+	atJSON, err := json.Marshal(apidto.FromTime(at))
 	if err != nil {
 		return nil, err
 	}
@@ -297,7 +283,7 @@ const streamHeartbeatInterval = 15 * time.Second
 // streamHeartbeat returns the liveness frame that every API SSE stream sends
 // first on connect and then once per streamHeartbeatInterval.
 func streamHeartbeat() *v1.StreamHeartbeat {
-	return &v1.StreamHeartbeat{Time: apitime.Now(), Period: apitime.FromDuration(streamHeartbeatInterval)}
+	return &v1.StreamHeartbeat{Time: apidto.Now(), Period: apidto.FromDuration(streamHeartbeatInterval)}
 }
 
 // emitTaskListEvent marshals ev and writes it as an SSE message event.

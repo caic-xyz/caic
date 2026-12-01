@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/tokens"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
@@ -29,8 +29,8 @@ func headerTaskToData(t *LoadedTask) *v16.Task {
 		Title:                          t.Title,
 		Repos:                          headerReposToData(t.Repos),
 		Harness:                        string(t.Harness),
-		StartedAt:                      apitime.FromTime(t.StartedAt),
-		LastActivityAt:                 apitime.FromTime(t.LastActivityAt),
+		StartedAt:                      apidto.FromTime(t.StartedAt),
+		LastActivityAt:                 apidto.FromTime(t.LastActivityAt),
 		State:                          string(t.State),
 		ForgeIssue:                     t.ForgeIssue,
 		OwnerID:                        t.OwnerID,
@@ -213,7 +213,7 @@ func headerResultToData(r *task.Result) *v16.Result {
 	if r.StartupFailure != nil {
 		failure = new(v16.StartupFailure(*r.StartupFailure))
 	}
-	return &v16.Result{State: string(r.State), DiffStat: headerDiffStatToData(r.DiffStat), DiskUsedBytes: r.DiskUsedBytes, CostUSD: r.CostUSD, CostKnown: r.CostKnown, CostComplete: r.CostComplete, Duration: apitime.FromDuration(r.Duration), NumTurns: r.NumTurns, Usage: headerUsageToData(r.Usage), AgentResult: r.AgentResult, StartupFailure: failure, Error: text}
+	return &v16.Result{State: string(r.State), DiffStat: headerDiffStatToData(r.DiffStat), DiskUsedBytes: r.DiskUsedBytes, CostUSD: r.CostUSD, CostKnown: r.CostKnown, CostComplete: r.CostComplete, Duration: apidto.FromDuration(r.Duration), NumTurns: r.NumTurns, Usage: headerUsageToData(r.Usage), AgentResult: r.AgentResult, StartupFailure: failure, Error: text}
 }
 
 func headerResultFromData(r *v16.Result) *task.Result {

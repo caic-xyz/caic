@@ -13,7 +13,7 @@ import (
 	"time"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
@@ -413,7 +413,7 @@ func testSourceCachePricing(t *testing.T) {
 			if got := m.Usage.CacheWriteBuckets(); !reflect.DeepEqual(got, want) {
 				t.Fatalf("journal cache durations=%+v, want %+v", got, want)
 			}
-			if fact.At != apitime.UnixMilli(2125) {
+			if fact.At != apidto.UnixMilli(2125) {
 				t.Fatalf("producer time=%v", fact.At)
 			}
 		}

@@ -3,7 +3,6 @@
 package v1
 
 import (
-	"encoding/json/jsontext"
 	"reflect"
 
 	"github.com/maruel/ksid"
@@ -17,11 +16,10 @@ import (
 var SDKAPI = apispec.Config[api.ErrorCode]{
 	Routes: Routes,
 	SDKPackagePaths: map[string]struct{}{
-		reflect.TypeFor[StatusResp]().PkgPath():        {},
-		reflect.TypeFor[api.ErrorResponse]().PkgPath(): {},
+		reflect.TypeFor[StatusResp]().PkgPath():    {},
+		reflect.TypeFor[api.ErrorCode]().PkgPath(): {},
 	},
 	ExtraSeeds: []reflect.Type{
-		reflect.TypeFor[api.ErrorResponse](),
 		reflect.TypeFor[AuthBootstrapResp](),
 		// The raw endpoint serves this listing outside the route table.
 		reflect.TypeFor[TaskDirListing](),
@@ -33,24 +31,6 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 		"EventMessage": "Backend-neutral event types",
 	},
 	SpecialTypes: []apispec.SpecialType{
-		// Raw history output indices use uint32; map that wire integer
-		// explicitly because the generator's builtin integers omit it.
-		{
-			Type:       reflect.TypeFor[uint32](),
-			TSType:     "number",
-			KTType:     "Long",
-			SwiftType:  "UInt32",
-			DocType:    "number",
-			TSValidate: "asNumber(%[1]s, %[2]q)",
-		},
-		{
-			Type:       reflect.TypeFor[jsontext.Value](),
-			TSType:     "any /* jsontext.Value */",
-			KTType:     "JsonElement",
-			SwiftType:  "JSONValue",
-			DocType:    "JSONValue",
-			TSValidate: "%[1]s",
-		},
 		{
 			Type:       reflect.TypeFor[ksid.ID](),
 			TSType:     "string",
@@ -58,13 +38,6 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 			SwiftType:  "String",
 			DocType:    "string",
 			TSValidate: "asString(%[1]s, %[2]q)",
-		},
-		{
-			Type:      reflect.TypeFor[map[string]any](),
-			TSType:    "{ [key: string]: any /* jsontext.Value */}",
-			KTType:    "Map<String, JsonElement>",
-			SwiftType: "[String: JSONValue]",
-			DocType:   "Record<string, JSONValue>",
 		},
 	},
 	// TaskListEvent has optional snapshot metadata as well as kind payloads.
@@ -100,54 +73,11 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 			`route GET /api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through} getHistorySetup: response changed from "HistoryEvent[] | null" to "HistoryEvent[]"`,
 			`route GET /api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex} getHistorySlice: response changed from "HistoryEvent[] | null" to "HistoryEvent[]"`,
 			`type AuthBootstrapResp: field "authProviders" no longer accepts null`,
-			`type CacheSize: field "calculatedAt" type changed from "any" to "number"`,
-			`type Config: field "tailscaleAvailableUntil" type changed from "any" to "number"`,
-			`type EventRateLimit: field "overageResetsAt" type changed from "any" to "number"`,
-			`type EventRateLimit: field "resetsAt" type changed from "any" to "number"`,
-			`type ForgeCheck: field "completedAt" type changed from "any" to "number"`,
-			`type ForgeCheck: field "queuedAt" type changed from "any" to "number"`,
-			`type ForgeCheck: field "startedAt" type changed from "any" to "number"`,
-			`type HistoryActivity: field "anchorAt" type changed from "any" to "number"`,
-			`type HistoryActivity: field "endedAt" type changed from "any" to "number"`,
-			`type HistoryActivity: field "startedAt" type changed from "any" to "number"`,
-			`type HistoryBackgroundCommand: field "endedAt" type changed from "any" to "number"`,
-			`type HistoryBackgroundCommand: field "startedAt" type changed from "any" to "number"`,
-			`type HistoryMetadata: field "setupEndedAt" type changed from "any" to "number"`,
-			`type HistoryRunningTurn: field "askingSince" type changed from "any" to "number"`,
-			`type HistoryRunningTurn: field "startedAt" type changed from "any" to "number"`,
-			`type HistoryTurn: field "at" type changed from "any" to "number"`,
-			`type HistoryTurn: field "startedAt" type changed from "any" to "number"`,
-			`type HistoryTurnTimeline: field "endedAt" type changed from "any" to "number"`,
-			`type HistoryTurnTimeline: field "startedAt" type changed from "any" to "number"`,
-			`type MetricsResp: field "since" type changed from "any" to "number"`,
-			`type OAuthGrantResp: field "createdAt" type changed from "any" to "number"`,
-			`type OAuthGrantResp: field "expiresAt" type changed from "any" to "number"`,
-			`type OAuthGrantResp: field "lastUsedAt" type changed from "any" to "number"`,
-			`type OAuthGrantResp: field "revokedAt" type changed from "any" to "number"`,
 			`type PreferencesResp: field "efforts" type changed from "Record<string, Record<string, string> | null>" to "Record<string, Record<string, string>>"`,
 			`type ProcessInfo: field "cpuTime" type changed from "integer(int64)" to "number"`,
-			`type ProcessInfo: field "startedAt" type changed from "any" to "number"`,
-			`type ProviderQuota: field "pricingTransitionAt" type changed from "any" to "number"`,
-			`type QuotaRateLimit: field "resetsAt" type changed from "any" to "number"`,
-			`type Repo: field "checksDate" type changed from "any" to "number"`,
-			`type ServerHealth: field "time" type changed from "any" to "number"`,
-			`type SessionResp: field "createdAt" type changed from "any" to "number"`,
-			`type SessionResp: field "expiresAt" type changed from "any" to "number"`,
 			`type SetTailscaleTagsReq: field "tags" no longer accepts null`,
-			`type StreamHeartbeat: field "time" type changed from "any" to "number"`,
-			`type SystemSample: field "time" type changed from "any" to "number"`,
-			`type TailscaleKeyResp: field "availableUntil" type changed from "any" to "number"`,
-			`type TailscaleKeyResp: field "expiresAt" type changed from "any" to "number"`,
-			`type Task: field "cacheExpiresAt" type changed from "any" to "number"`,
-			`type Task: field "startedAt" type changed from "any" to "number"`,
-			`type Task: field "stateUpdatedAt" type changed from "any" to "number"`,
-			`type Task: field "turnStartedAt" type changed from "any" to "number"`,
-			`type TaskBackgroundItem: field "startedAt" type changed from "any" to "number"`,
 			`type TaskDirEntry: field "modified" type changed from "any" to "number"`,
 			`type TaskDirListing: field "entries" no longer accepts null`,
-			`type TaskInfoRecorded: field "startedAt" type changed from "any" to "number"`,
-			`type TaskInfoRecorded: field "stateUpdatedAt" type changed from "any" to "number"`,
-			`type TaskRateLimit: field "resetsAt" type changed from "any" to "number"`,
 			`type UserSettings: field "purgeDelay" type changed from "integer(int64)" to "number"`,
 		},
 	},

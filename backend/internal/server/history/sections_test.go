@@ -28,7 +28,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 )
 
@@ -142,7 +142,7 @@ func TestSourceSections(t *testing.T) {
 			t.Fatalf("activities = %#v", meta.Activities)
 		}
 		a := meta.Activities[0]
-		if a.RunID != "002" || a.Status != "running" || !a.EndedAt.IsZero() || a.StartedAt != apitime.UnixMilli(3000) {
+		if a.RunID != "002" || a.Status != "running" || !a.EndedAt.IsZero() || a.StartedAt != apidto.UnixMilli(3000) {
 			t.Fatalf("activity = %#v, want the reopened run", a)
 		}
 	})
@@ -1357,7 +1357,7 @@ func TestSectionIndex(t *testing.T) {
 		if len(meta.Activities) != 0 {
 			t.Fatalf("activities = %#v", meta.Activities)
 		}
-		started, watchStarted, ended := apitime.UnixMilli(3000), apitime.UnixMilli(1000), apitime.UnixMilli(4000)
+		started, watchStarted, ended := apidto.UnixMilli(3000), apidto.UnixMilli(1000), apidto.UnixMilli(4000)
 		want := []v1.HistoryBackgroundCommand{
 			{ID: "watch", Source: source, ToolUseID: "watch-tool", Status: "running", StartedAt: watchStarted, Watch: true, WakesAgent: true},
 			{ID: "lint", Source: source, ToolUseID: "lint-tool", Label: "make lint", Status: "failed", StartedAt: started, EndedAt: ended, ExitCode: &exit, OutputRef: "/tmp/lint.output"},

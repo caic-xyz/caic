@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/caic-xyz/caic/metrics"
@@ -175,7 +175,7 @@ func TestLog(t *testing.T) {
 			t.Fatalf("decode first observation: %v", err)
 		}
 		want := v3.Record{
-			Time:    apitime.FromTime(day),
+			Time:    apidto.FromTime(day),
 			Name:    "container.launch",
 			Outcome: v3.Outcome(metrics.OutcomeOK),
 			Kind:    v3.Kind(metrics.KindHistogram),

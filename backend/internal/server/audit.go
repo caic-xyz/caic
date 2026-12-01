@@ -18,7 +18,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	"github.com/gomodedev/gomode/devicelogin"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 )
 
 type auditStore struct {
@@ -45,7 +45,7 @@ func (a *auditStore) record(ctx context.Context, e *auditv2.Event) {
 	if a == nil || e == nil {
 		return
 	}
-	e.Time = apitime.Now()
+	e.Time = apidto.Now()
 	if u, ok := auth.UserFromContext(ctx); ok {
 		e.UserID = u.ID
 	}
@@ -160,7 +160,7 @@ func (a *auditStore) recordDeviceLogin(_ context.Context, e *devicelogin.AuditEv
 		status = "failed"
 	default:
 	}
-	event := auditv2.Event{Time: apitime.Now(), UserID: userID, Operation: "device_login", Name: string(e.Kind), Decision: decision, Status: status, Args: auditValueSummary(struct {
+	event := auditv2.Event{Time: apidto.Now(), UserID: userID, Operation: "device_login", Name: string(e.Kind), Decision: decision, Status: status, Args: auditValueSummary(struct {
 		RequestID   string    `json:"requestID"`
 		SessionID   string    `json:"sessionID,omitempty"`
 		IP          string    `json:"ip"`

@@ -34,7 +34,7 @@ import (
 	"time"
 
 	"github.com/klauspost/compress/zstd"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/metrics"
 	v3 "github.com/caic-xyz/caic/metricsdb/data/v3"
@@ -99,7 +99,7 @@ func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 func (l *Log) Record(ctx context.Context, name string, outcome metrics.Outcome, m metrics.Measurement, attrs ...metrics.Attr) {
 	now := l.now()
 	line, err := json.Marshal(v3.Record{
-		Time:    apitime.FromTime(now),
+		Time:    apidto.FromTime(now),
 		Name:    name,
 		Outcome: v3.Outcome(outcome),
 		Kind:    v3.Kind(m.Kind),
@@ -274,12 +274,12 @@ func (l *Log) recordOptions(h v3.FileHeader) ([]json.Options, error) {
 	case 2:
 		// TODO(2026-12-07): delete v2 once this date has passed and two release tags contain v3.
 		// Version 2 wrote the record time as an RFC 3339 string.
-		return []json.Options{json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apitime.Time) error {
+		return []json.Options{json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apidto.Time) error {
 			var v time.Time
 			if err := json.UnmarshalDecode(dec, &v); err != nil {
 				return err
 			}
-			*t = apitime.FromTime(v)
+			*t = apidto.FromTime(v)
 			return nil
 		}))}, nil
 	default:

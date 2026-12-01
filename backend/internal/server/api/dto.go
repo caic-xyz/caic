@@ -1,4 +1,4 @@
-// Package api provides shared API infrastructure (errors, validation interface)
+// Package api provides shared API infrastructure (error codes, validation interface)
 // used across all API versions. Version-specific types live in sub-packages
 // (e.g. api/v1).
 package api

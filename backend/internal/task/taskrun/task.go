@@ -24,7 +24,7 @@ import (
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -382,7 +382,7 @@ func (t *Task) LogHeader() *agent.MetaMessage {
 		RequestedEffort:                t.RequestedEffort,
 		RequestedAutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit,
 		RequestedCompactionBudget:      v4.CompactionBudget(t.RequestedCompactionBudget),
-		StartedAt:                      apitime.FromTime(t.StartedAt),
+		StartedAt:                      apidto.FromTime(t.StartedAt),
 		ForgeIssue:                     t.ForgeIssue,
 		OwnerID:                        t.OwnerID,
 		ForkedFromTaskID:               t.ForkedFromTaskID.String(),

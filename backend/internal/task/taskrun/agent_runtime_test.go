@@ -27,7 +27,7 @@ import (
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/mcp/mcptest"
 	"github.com/klauspost/compress/zstd"
-	"github.com/maruel/apisdkgen/apitime"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
 
@@ -3781,7 +3781,7 @@ func writeProductionAdoptionFixture(b *testing.B, path string) {
 		Prompt:      "benchmark adoption",
 		Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
 		Harness:     string(harness.Claude),
-		StartedAt:   apitime.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
+		StartedAt:   apidto.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	if err != nil {
 		b.Fatal(err)
