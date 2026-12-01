@@ -277,8 +277,8 @@ func TestSmoke(t *testing.T) {
 				if string(record["t"]) == "" {
 					t.Fatalf("task log line %d has no task-log discriminator: %s", i+1, line)
 				}
-				if i == 0 && (string(record["t"]) != `"caic_meta"` || string(record["version"]) != "3") {
-					t.Fatalf("task log header = %s, want v3 caic_meta", line)
+				if i == 0 && (string(record["t"]) != `"caic_meta"` || string(record["version"]) != "4") {
+					t.Fatalf("task log header = %s, want v4 caic_meta", line)
 				}
 			}
 
