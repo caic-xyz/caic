@@ -23,6 +23,7 @@ import (
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
 	"github.com/caic-xyz/md"
+	"github.com/caic-xyz/md/containers"
 	"github.com/caic-xyz/md/git"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
@@ -729,10 +730,15 @@ func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config
 		return runtimeRouter, nil, nil
 	}
 
+	discovered, err := containers.Discover(ctx, log.With("cmp", "md"), containers.DiscoverOptions{})
+	if err != nil {
+		return nil, nil, fmt.Errorf("discover container runtimes: %w", err)
+	}
 	var mdRuntimes []mdRuntime
 	var runtimes []runtime.System
-	for _, name := range mdruntime.AvailableRuntimeNames() {
-		mdClient, err := mdruntime.New(ctx, log, cfg.GitHub.Token, name)
+	for _, rt := range discovered {
+		name := rt.Name()
+		mdClient, err := mdruntime.New(ctx, log, cfg.GitHub.Token, rt)
 		if err != nil {
 			return nil, nil, fmt.Errorf("init %s md runtime adapter: %w", name, err)
 		}
@@ -747,7 +753,7 @@ func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config
 		runtimes = append(runtimes, backend)
 	}
 	if len(runtimes) == 0 {
-		return nil, nil, errors.New("no container runtime available: install docker or podman")
+		return nil, nil, errors.New("no discovered container runtime is available")
 	}
 
 	runtimeRouter, err := runtime.NewRouter(runtimes, rec)

@@ -12,6 +12,7 @@
 
 ## Upgrading
 
+- Caic discovers runtimes through md. Docker requires Buildx and enabled BuildKit. Install the Docker Buildx plugin and unset `DOCKER_BUILDKIT` or set it to `1` before restarting caic. If Docker fails discovery, caic can use Podman when it is available.
 - On Linux amd64, caic v0.5.6 through v0.8.1 look for the retired `linux_x86_64` archive when updating. Rerun the [current installer](https://caic.xyz/install.sh) to upgrade directly, or manually install [v0.16.0](https://github.com/caic-xyz/caic/releases/tag/v0.16.0) before resuming automatic updates.
 - Update clients that still use `/api/voicegateway/v1` to voice gateway v2 before upgrading caic. The embedded gateway now serves v2 only.
 - The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
@@ -50,6 +51,7 @@
 
 ## Documentation updates
 
+- In `docs.caic.xyz/caic/installation.md`, document Buildx and enabled BuildKit as Docker requirements.
 - In `docs.caic.xyz/caic/installation.md`, add the one-time upgrade instructions for Linux amd64 installations running v0.5.6 through v0.8.1.
 - In `docs.caic.xyz/caic/voice.md`, explain that task navigation follows the browser tab or hosted Go Mode page for the active voice conversation.
 - In `docs.caic.xyz/caic/voice.md`, document task card paging. Explain yes/no for the next/previous page, swipes for paging on image cards and line scrolling on text cards, and that available gestures depend on the glasses and firmware. If the task list changes during paging, ask to see the tasks again.

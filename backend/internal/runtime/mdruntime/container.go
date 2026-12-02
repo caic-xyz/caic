@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os/exec"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/containers"
@@ -15,33 +14,14 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// AvailableRuntimeNames returns installed container runtime names in preference order.
-func AvailableRuntimeNames() []string {
-	var names []string
-	for _, name := range []string{"docker", "podman"} {
-		if _, err := exec.LookPath(name); err == nil {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
 // New creates an md.Client for the md runtime adapter.
-// runtimeName selects the container runtime ("docker" or "podman"); empty means auto-detect.
-func New(ctx context.Context, log *slog.Logger, githubToken, runtimeName string) (*md.Client, error) {
+// A nil runtime lets md discover the preferred runtime.
+func New(ctx context.Context, log *slog.Logger, githubToken string, rt containers.Runtime) (*md.Client, error) {
 	if log == nil {
 		return nil, errors.New("logger is required")
 	}
 	logger := log.With("cmp", "md")
-	var containerRuntime containers.Runtime
-	if runtimeName != "" {
-		var err error
-		containerRuntime, err = containers.New(runtimeName, logger, nil)
-		if err != nil {
-			return nil, err
-		}
-	}
-	c, err := md.New(logger, containerRuntime, &SlogWriter{Context: ctx, Logger: logger, Phase: "init"})
+	c, err := md.New(ctx, logger, rt, &SlogWriter{Context: ctx, Logger: logger, Phase: "init"})
 	if err != nil {
 		return nil, err
 	}
