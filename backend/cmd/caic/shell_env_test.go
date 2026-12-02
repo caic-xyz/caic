@@ -180,11 +180,28 @@ func TestImportShellEnvironment(t *testing.T) {
 		if err := importShellEnvironment(ctx); err == nil {
 			t.Fatal("accepted timed out probe")
 		}
-		if err := child.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		// Darwin keeps FIFOs out of the poller, so read deadlines are
+		// unsupported there: block in a goroutine and bound the wait instead.
+		// A timed out read stays blocked until the process exits.
+		if err := syscall.SetNonblock(int(child.Fd()), false); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := io.ReadAll(child); err != nil || len(out) != 0 {
-			t.Fatalf("startup child survived cancellation: %q, %v", out, err)
+		type result struct {
+			out []byte
+			err error
+		}
+		done := make(chan result, 1)
+		go func() {
+			out, err := io.ReadAll(child)
+			done <- result{out, err}
+		}()
+		select {
+		case r := <-done:
+			if r.err != nil || len(r.out) != 0 {
+				t.Fatalf("startup child survived cancellation: %q, %v", r.out, r.err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("startup child kept the FIFO open")
 		}
 	})
 	t.Run("cancellation", func(t *testing.T) {
