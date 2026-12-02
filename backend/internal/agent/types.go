@@ -729,6 +729,17 @@ func (s NativeSubagentStatus) Terminal() bool {
 	}
 }
 
+// normalized maps a status the harness should not report to
+// NativeSubagentStatusUnknown.
+func (s NativeSubagentStatus) normalized() NativeSubagentStatus {
+	switch s {
+	case NativeSubagentStatusRunning, NativeSubagentStatusPaused, NativeSubagentStatusCompleted, NativeSubagentStatusFailed, NativeSubagentStatusInterrupted:
+		return s
+	default:
+		return NativeSubagentStatusUnknown
+	}
+}
+
 const (
 	// NativeSubagentStatusUnknown means the harness proved a spawn but not its lifecycle state.
 	NativeSubagentStatusUnknown NativeSubagentStatus = "unknown"

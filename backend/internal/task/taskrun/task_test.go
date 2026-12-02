@@ -4598,7 +4598,7 @@ func TestSessionHandle(t *testing.T) {
 			unsub()
 		}
 		tk.mu.Lock()
-		defer tk.mu.Unlock() //nolint:idiomcheck // releases the lock taken above
+		defer tk.mu.Unlock()
 		if len(tk.statsWakeSubs) != 0 || len(tk.wakeSubs) != 0 {
 			t.Fatalf("subscribers left: stats=%d wake=%d", len(tk.statsWakeSubs), len(tk.wakeSubs))
 		}

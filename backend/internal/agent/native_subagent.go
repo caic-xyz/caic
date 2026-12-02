@@ -22,7 +22,7 @@ func (t *NativeSubagentTimeline) Apply(s *NativeSubagent) {
 	if observed.ID == "" {
 		return
 	}
-	observed.Status = normalizedNativeSubagentStatus(observed.Status)
+	observed.Status = observed.Status.normalized()
 	if t.byID == nil {
 		t.byID = make(map[string]NativeSubagent)
 	}
@@ -147,15 +147,6 @@ func (t *NativeSubagentTimeline) ActiveBackground() int {
 		}
 	}
 	return active
-}
-
-func normalizedNativeSubagentStatus(s NativeSubagentStatus) NativeSubagentStatus {
-	switch s {
-	case NativeSubagentStatusRunning, NativeSubagentStatusPaused, NativeSubagentStatusCompleted, NativeSubagentStatusFailed, NativeSubagentStatusInterrupted:
-		return s
-	default:
-		return NativeSubagentStatusUnknown
-	}
 }
 
 // Observe folds a parser observation and emits only changed lifecycle facts.

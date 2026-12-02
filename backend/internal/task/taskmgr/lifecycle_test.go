@@ -1,4 +1,4 @@
-// Tests accepted lifecycle intents, durable prompts, producer shutdown, waiting-input delivery latency, and sync cancellation.
+// Tests accepted lifecycle intents, durable prompts, producer shutdown, waiting-input delivery latency, sync records, and sync cancellation.
 
 package taskmgr
 
@@ -8,7 +8,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -27,6 +29,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
+	"github.com/maruel/genai"
+	"github.com/maruel/ksid"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
@@ -35,8 +40,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
-	"github.com/maruel/genai"
-	"github.com/maruel/ksid"
 )
 
 func TestLifecycle(t *testing.T) {
@@ -525,6 +528,112 @@ func TestLifecycle(t *testing.T) {
 			}
 		}
 	})
+	t.Run("Sync", func(t *testing.T) {
+		t.Parallel()
+		hooked := func(hook func(io.Writer) error) func(string, []runtime.FetchedBranch) testRuntimeBackend {
+			return func(_ string, fetched []runtime.FetchedBranch) testRuntimeBackend {
+				return &hookBackend{FakeBackend: &runtimetest.FakeBackend{FetchedBranches: fetched}, hook: hook}
+			}
+		}
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			t.Run("pushed_sync_records_start_output_end", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, hooked(func(out io.Writer) error {
+					_, err := io.WriteString(out, "lint ok\ntests ok\n")
+					return err
+				}))
+				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err != nil {
+					t.Fatal(err)
+				}
+				got := loggedSyncRecords(t, e)
+				if len(got) < 3 || got[0].Phase != v4.SyncPhaseStart || got[len(got)-1].Phase != v4.SyncPhaseEnd {
+					t.Fatalf("records = %+v", got)
+				}
+				if got[0].Target != "origin" || got[0].Branch != "caic-0" {
+					t.Errorf("start = %+v", got[0])
+				}
+				var out strings.Builder
+				for _, r := range got[1 : len(got)-1] {
+					if r.Phase != v4.SyncPhaseOutput || r.SyncID != got[0].SyncID {
+						t.Errorf("middle record = %+v", r)
+					}
+					out.WriteString(r.Output)
+				}
+				if out.String() != "lint ok\ntests ok\n" {
+					t.Errorf("output = %q", out.String())
+				}
+				if end := got[len(got)-1]; end.Status != v4.SyncStatusPushed || end.Error != "" || end.SyncID != got[0].SyncID {
+					t.Errorf("end = %+v", end)
+				}
+			})
+			t.Run("second_sync_gets_its_own_id", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, hooked(func(io.Writer) error { return nil }))
+				for range 2 {
+					if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err != nil {
+						t.Fatal(err)
+					}
+				}
+				got := loggedSyncRecords(t, e)
+				if len(got) != 4 || got[0].SyncID == got[2].SyncID || got[0].SyncID != got[1].SyncID || got[2].SyncID != got[3].SyncID {
+					t.Fatalf("records = %+v, want two start/end pairs with distinct ids", got)
+				}
+			})
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			t.Run("rejected_hook_still_writes_end_with_error", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, hooked(func(out io.Writer) error {
+					if _, err := io.WriteString(out, "lint failed\n"); err != nil {
+						return err
+					}
+					return errors.New("hook exited 1")
+				}))
+				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err == nil {
+					t.Fatal("Sync succeeded despite the rejected hook")
+				}
+				got := loggedSyncRecords(t, e)
+				if len(got) != 3 || got[0].Phase != v4.SyncPhaseStart || got[1].Output != "lint failed\n" {
+					t.Fatalf("records = %+v", got)
+				}
+				if end := got[2]; end.Phase != v4.SyncPhaseEnd || end.Status != v4.SyncStatusFailed || !strings.Contains(end.Error, "hook exited 1") {
+					t.Errorf("end = %+v", end)
+				}
+			})
+			t.Run("canceled_caller_still_records_the_end", func(t *testing.T) {
+				t.Parallel()
+				ctx, cancel := context.WithCancel(t.Context())
+				e := newSyncTestEntry(t, hooked(func(io.Writer) error {
+					cancel()
+					return context.Canceled
+				}))
+				if _, err := e.Lifecycle.Sync(ctx, SyncTargetOrigin, false); err == nil {
+					t.Fatal("Sync succeeded despite cancellation")
+				}
+				got := loggedSyncRecords(t, e)
+				if len(got) != 2 || got[1].Phase != v4.SyncPhaseEnd || got[1].Status != v4.SyncStatusFailed {
+					t.Fatalf("records = %+v, want start and a failed end", got)
+				}
+			})
+			t.Run("rejected_up_front_writes_nothing", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, hooked(func(io.Writer) error { return nil }))
+				taskruntest.SetState(e.Task(), task.StatePurging)
+				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err == nil {
+					t.Fatal("Sync of a purging task succeeded")
+				}
+				taskruntest.SetState(e.Task(), task.StateWaiting)
+				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true); err == nil {
+					t.Fatal("forced default sync succeeded")
+				}
+				if got := loggedSyncRecords(t, e); len(got) != 0 {
+					t.Fatalf("records = %+v, want none", got)
+				}
+			})
+		})
+	})
 	t.Run("CancelSync", func(t *testing.T) {
 		t.Parallel()
 		newBlocked := func(t *testing.T) (*Entry, *ctxSyncBackend) {
@@ -783,5 +892,84 @@ func BenchmarkLifecycleInputDelivery(b *testing.B) {
 				})
 			}
 		})
+	}
+}
+
+// hookBackend runs a scripted pre-push hook.
+type hookBackend struct {
+	*runtimetest.FakeBackend
+
+	hook func(out io.Writer) error
+}
+
+func (b *hookBackend) RunPrePush(_ context.Context, _ runtime.ID, _ int, _ string, _ runtime.PushRefs, out io.Writer) error {
+	return b.hook(out)
+}
+
+func newSyncTestEntry(t *testing.T, backend func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend) *Entry {
+	dir := t.TempDir()
+	initTaskRepo(t, dir, []string{"branch", "caic-0"})
+	checkout, err := repo.NewCheckout(t.Context(), testlog.New(t), dir, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "rev-parse", "caic-0")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetched := []runtime.FetchedBranch{{RepositoryPath: "/home/user/src/repo", BranchName: "caic-0", CommitHash: strings.TrimSpace(string(out))}}
+	m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, backend(dir, fetched), nil)})
+	registerCheckout(t, m.Checkouts, "repo", checkout)
+	tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
+	tk.Repos = []repo.Mount{{Name: "repo", GitRoot: dir, ContainerPath: "~/src/repo", Branch: "caic-0"}}
+	tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{}, "", 0)
+	taskruntest.SetState(tk, task.StateWaiting)
+	e := m.NewEntry(tk, nil)
+	m.Insert(tk.ID, e)
+	recordTestTaskLog(t, m, e)
+	return e
+}
+
+// ctxSyncBackend blocks a sync step until its context ends or release closes.
+type ctxSyncBackend struct {
+	*runtimetest.FakeBackend
+
+	started     chan struct{} // Closed when the blocking step starts.
+	release     chan struct{} // Closed to let the step succeed.
+	once        sync.Once
+	ctxErr      chan error // Receives the context error of a cancelled step.
+	rootOnly    bool       // Let submodule hooks finish before blocking on the root.
+	refreshOnly bool       // Let all hooks finish before blocking on refresh.
+}
+
+func (b *ctxSyncBackend) RunPrePush(ctx context.Context, _ runtime.ID, _ int, _ string, dest runtime.PushRefs, _ io.Writer) error {
+	if b.refreshOnly || (b.rootOnly && dest.Submodule != nil) {
+		return nil
+	}
+	return b.wait(ctx)
+}
+
+func (b *ctxSyncBackend) RefreshRefs(ctx context.Context, _ runtime.ID) error {
+	if b.refreshOnly {
+		return b.wait(ctx)
+	}
+	return nil
+}
+
+func (b *ctxSyncBackend) wait(ctx context.Context) error {
+	first := false
+	b.once.Do(func() { first = true })
+	if !first {
+		return nil
+	}
+	close(b.started)
+	select {
+	case <-ctx.Done():
+		b.ctxErr <- ctx.Err()
+		return ctx.Err()
+	case <-b.release:
+		return nil
 	}
 }

@@ -22,31 +22,54 @@ import (
 
 func TestRouter(t *testing.T) {
 	t.Parallel()
-	t.Run("stopping stats joins other runtime streams", func(t *testing.T) {
+	t.Run("WatchStats", func(t *testing.T) {
 		t.Parallel()
-		started := make(chan struct{})
-		stopped := make(chan struct{})
-		blocking := &routerStatsBackend{routerFakeBackend: newRouterFakeBackend("docker"), started: started, stopped: stopped}
-		emitting := &routerStatsBackend{routerFakeBackend: newRouterFakeBackend("podman"), started: started}
-		router, err := runtime.NewRouter([]runtime.System{blocking, emitting}, metrics.Nop{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		stream, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, err := range stream {
+		t.Run("stopping stats joins other runtime streams", func(t *testing.T) {
+			t.Parallel()
+			started := make(chan struct{})
+			stopped := make(chan struct{})
+			blocking := &routerStatsBackend{routerFakeBackend: newRouterFakeBackend("docker"), started: started, stopped: stopped}
+			emitting := &routerStatsBackend{routerFakeBackend: newRouterFakeBackend("podman"), started: started}
+			router, err := runtime.NewRouter([]runtime.System{blocking, emitting}, metrics.Nop{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			break
-		}
-		select {
-		case <-stopped:
-		default:
-			t.Fatal("stats stream returned before the other runtime stopped")
-		}
+			stream, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, err := range stream {
+				if err != nil {
+					t.Fatal(err)
+				}
+				break
+			}
+			select {
+			case <-stopped:
+			default:
+				t.Fatal("stats stream returned before the other runtime stopped")
+			}
+		})
+		t.Run("setup failure drains the streams already started", func(t *testing.T) {
+			t.Parallel()
+			var starts atomic.Int32
+			drained := make(chan struct{})
+			router, err := runtime.NewRouter([]runtime.System{
+				&setupFailStatsBackend{routerFakeBackend: newRouterFakeBackend("docker"), starts: &starts, drained: drained},
+				&setupFailStatsBackend{routerFakeBackend: newRouterFakeBackend("podman"), starts: &starts, drained: drained},
+			}, metrics.Nop{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming); err == nil {
+				t.Fatal("WatchStats succeeded, want setup failure")
+			}
+			select {
+			case <-drained:
+			default:
+				t.Fatal("prior stream was not drained")
+			}
+		})
 	})
 	t.Run("instance ID exposes runtime and local instance", func(t *testing.T) {
 		t.Parallel()
@@ -376,27 +399,6 @@ func TestRouter(t *testing.T) {
 			}
 		})
 	})
-}
-
-func TestRouterWatchStatsSetupFailure(t *testing.T) {
-	t.Parallel()
-	var starts atomic.Int32
-	drained := make(chan struct{})
-	router, err := runtime.NewRouter([]runtime.System{
-		&setupFailStatsBackend{routerFakeBackend: newRouterFakeBackend("docker"), starts: &starts, drained: drained},
-		&setupFailStatsBackend{routerFakeBackend: newRouterFakeBackend("podman"), starts: &starts, drained: drained},
-	}, metrics.Nop{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := router.WatchStats(t.Context(), []runtime.ID{"docker:one", "podman:two"}, runtime.StatsStreaming); err == nil {
-		t.Fatal("WatchStats succeeded, want setup failure")
-	}
-	select {
-	case <-drained:
-	default:
-		t.Fatal("prior stream was not drained")
-	}
 }
 
 // listFailingBackend models a runtime whose inventory cannot be read.

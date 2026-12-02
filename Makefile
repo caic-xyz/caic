@@ -1,7 +1,7 @@
 # Build, verify, test, and development workflow targets for the Go backend and TypeScript frontend.
 
 .DEFAULT_GOAL := help
-.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps playwright-browser screenshots-update test test-e2e test-frontend test-smoke upgrade verify
+.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-update test test-e2e test-frontend test-smoke upgrade verify
 
 FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx"
@@ -12,6 +12,7 @@ help:
 	@echo 'Available targets:'
 	@printf '  %-36s - %s\n' 'make fix' 'Apply every autofix and regenerate SDKs, storage schemas, indexes, and architecture docs'
 	@printf '  %-36s - %s\n' 'make verify' 'Fast static gate: lint, formatting, generated docs (pre-push gate)'
+	@printf '  %-36s - %s\n' 'make lint-variants' 'Lint the e2e and Windows Go variants that verify skips (CI runs it)'
 	@printf '  %-36s - %s\n' 'make test [COVERAGE=1]' 'Run unit tests (Go, frontend, Python); COVERAGE=1 adds frontend coverage'
 	@printf '  %-36s - %s\n' 'make test-frontend [FILES=...]' 'Run frontend unit tests, or only the named test files'
 	@printf '  %-36s - %s\n' 'make test-e2e [FILES=...] [ROUNDS=N]' 'Run Playwright end-to-end tests, or only the named specs, N times (slow)'
@@ -70,11 +71,22 @@ verify: custom-gcl frontend-deps git-hooks
 		'files=$$(git ls-files "*.sh" "scripts/hooks/*"); [ -z "$$files" ] || go tool shfmt -d $$files' \
 		'uv run --locked python scripts/lint_binaries.py && uv run --locked python scripts/update_agents_file_index.py --check && uv run --locked python scripts/update_backend_architecture.py --check'
 
+# verify and fix lint the default build, which selects the !e2e files. These
+# passes lint the other variants: the e2e build and the Windows (!linux and
+# _windows.go) files. They stay out of verify to keep it fast; CI runs them
+# after verify.
+lint-variants: custom-gcl
+	@./custom-gcl run --show-stats=false --build-tags e2e ./...
+	@GOOS=windows ./custom-gcl run --show-stats=false ./...
+
 # Order matters: stylelint fixes feed the generated CSS Module declarations,
 # which eslint type-checks TSX against, and the index and architecture refresh
 # runs last so it matches the fixed tree.
 fix: custom-gcl frontend-deps generate-sdks
 	@go mod tidy
+	@# The plugin fixes only within a file; the standalone fixer also moves code
+	@# across files. It runs the version .custom-gcl.yml pins.
+	@go run github.com/maruel/methodfilecheck/cmd/methodfilecheck@$$(awk '/maruel\/methodfilecheck$$/ {getline; print $$2}' .custom-gcl.yml) -fix ./...
 	@./custom-gcl run --show-stats=false ./... --fix
 	@go tool golangci-lint fmt
 	@pnpm exec stylelint --fix "frontend/src/**/*.css"

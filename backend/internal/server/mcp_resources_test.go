@@ -290,7 +290,7 @@ func TestMCPResources(t *testing.T) {
 			synctest.Wait()
 			svc := testTaskHandlers(s).taskSvc
 			svc.focusMu.Lock()
-			defer svc.focusMu.Unlock() //nolint:idiomcheck // releases the lock taken above
+			defer svc.focusMu.Unlock()
 			if len(svc.focusSubscribers) != 0 {
 				t.Fatalf("focus subscribers after cancellation=%d", len(svc.focusSubscribers))
 			}

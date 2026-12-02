@@ -3,8 +3,10 @@
 version: "2"
 run:
   tests: true
+  # Without e2e here, the default run lints the production !e2e files. make
+  # lint-variants lints the e2e and Windows variants: --build-tags adds to this
+  # list and cannot remove a tag from it.
   build-tags:
-    - e2e
     - real_task_logs
     - smoke
 linters:

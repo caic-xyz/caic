@@ -152,7 +152,7 @@ func TestTaskService(t *testing.T) {
 			svc.focusTask(withMCPClientSession(t.Context(), fmt.Sprintf("more-%d", i)), id)
 		}
 		svc.focusMu.Lock()
-		defer svc.focusMu.Unlock() //nolint:idiomcheck // releases the lock taken above
+		defer svc.focusMu.Unlock()
 		if len(svc.focusTasks) > maxRetainedTaskFocus {
 			t.Fatalf("retained focus sessions=%d, cap=%d", len(svc.focusTasks), maxRetainedTaskFocus)
 		}

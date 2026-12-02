@@ -81,7 +81,9 @@ A breaking change ships as version N+1 beside version N:
 ### Professionalism
 
 After changes, run `make fix`, `make verify`, and `make test`. `make fix` also
-regenerates the API SDKs, AGENTS indexes, and backend architecture docs.
+regenerates the API SDKs, AGENTS indexes, and backend architecture docs. After
+changing an `e2e`-tagged, non-Linux, or Windows-only Go file, also run
+`make lint-variants`; CI runs it after `make verify`.
 
 ### Git Hooks
 

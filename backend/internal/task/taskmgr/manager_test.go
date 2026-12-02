@@ -4903,7 +4903,7 @@ func TestManager(t *testing.T) {
 			// Stop has published the task state but still owns trailer/result
 			// publication. Revive must not reset this entry incarnation yet.
 			entry.Lifecycle.operationMu.Lock()
-			defer entry.Lifecycle.operationMu.Unlock() //nolint:idiomcheck // releases the lock taken above
+			defer entry.Lifecycle.operationMu.Unlock()
 			if err := entry.Lifecycle.Revive(t.Context()); err == nil {
 				t.Fatal("Revive accepted an unfinished stop")
 			}
