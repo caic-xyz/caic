@@ -242,6 +242,28 @@ test("generate documentation screenshots", async ({ page, api }) => {
   }
 
   await captureScreenshotPair(page, "desktop", "overview");
+  // The same overview as a Go Mode host: a separate page keeps the voice
+  // routes out of the remaining scenes.
+  const voicePage = await page.context().newPage();
+  try {
+    await (await prepareVisualPage(voicePage)).advertiseVoice();
+    await voicePage.setViewportSize({ width: 1280, height: 800 });
+    await voicePage.goto("/");
+    await expect
+      .poll(() =>
+        voicePage
+          .locator("[data-task-id]")
+          .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-task-id"))),
+      )
+      .toEqual(showcase.map((task) => task.id));
+    await expect(voicePage.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
+    await captureScreenshotPair(voicePage, "desktop", "overview-voice");
+    await voicePage.setViewportSize({ width: 390, height: 844 });
+    await expect(voicePage.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
+    await captureScreenshotPair(voicePage, "mobile", "overview-voice");
+  } finally {
+    await voicePage.close();
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "overview");
   await page.setViewportSize({ width: 1280, height: 800 });

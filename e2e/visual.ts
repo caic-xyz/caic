@@ -42,10 +42,14 @@ export interface VisualPage {
    *  fixed clock shows its running tool calls with live times. Call before the
    *  page first loads the task's history. */
   startHistoryAt(id: string, startMs: number): void;
+  /** Advertises the embedded voice gateway with one voice choice, so the next
+   *  load shows the idle browser voice bar. Call before that load. */
+  advertiseVoice(): Promise<void>;
 }
 
 export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   await page.clock.setFixedTime(visualEpoch);
+  let voice = false;
   // Histories are re-timed from the real task start, which is later than the
   // fixed clock: running work reads 0ms unless its scene moves the history.
   const historyStartByTask = new Map<string, number>();
@@ -71,6 +75,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     const client = createApiClient((url, init) => fetch(new URL(url, route.request().url()), init));
     const config = await client.getConfig();
     config.runtimes = [{ name: "md" }];
+    if (voice) config.voiceGateway = { mode: "embedded" };
     await route.fulfill({ json: toWire(config) });
   });
   await page.route("**/api/caic/v1/server/runtimes/*/image/refresh", (route) => {
@@ -334,6 +339,25 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   return {
     startHistoryAt(id, startMs) {
       historyStartByTask.set(id, startMs);
+    },
+    async advertiseVoice() {
+      voice = true;
+      // The fake server has no voice gateway: discovery names an embedded
+      // one, and its voice choices are fixed.
+      await page.route("**/.well-known/gomode.json", async (route) => {
+        const response = await route.fetch();
+        const manifest = await response.json();
+        manifest.webShell.voiceGateway = { url: "/" };
+        await route.fulfill({ response, json: manifest });
+      });
+      await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+        route.fulfill({
+          json: {
+            choices: [{ id: "realtime", label: "Realtime", transports: ["webrtc"] }],
+            defaults: [{ transport: "webrtc", id: "realtime" }],
+          },
+        }),
+      );
     },
   };
 }

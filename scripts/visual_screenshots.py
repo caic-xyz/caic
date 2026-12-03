@@ -28,6 +28,7 @@ IMAGE_SUFFIXES = frozenset({".avif", ".png", ".webp"})
 FRONTEND_SCENES = frozenset(
     {
         "desktop/overview",
+        "desktop/overview-voice",
         "desktop/prompt-detail-long",
         "desktop/prompt-detail-short",
         "desktop/prompt-long",
@@ -50,6 +51,7 @@ FRONTEND_SCENES = frozenset(
         "desktop/task-widget",
         "desktop/usage",
         "mobile/overview",
+        "mobile/overview-voice",
         "mobile/settings-general",
         "mobile/settings-mounts-mobile",
         "mobile/settings-server-error-mobile",
