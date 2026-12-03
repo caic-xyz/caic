@@ -48,16 +48,19 @@ type fakeMDContainer struct {
 	diffIdx int
 	node    md.TailscaleNode
 
-	launchOpts  *md.StartOpts
-	launchErr   error
-	connectRes  *md.StartResult
-	connectErr  error
-	stopErr     error
-	syncErr     error
-	forkResult  mdContainer
-	forkErr     error
-	agentMounts []md.Mount
-	agentErr    error
+	launchOpts    *md.StartOpts
+	launchErr     error
+	launchStderr  string
+	connectRes    *md.StartResult
+	connectErr    error
+	connectStderr string
+	stopErr       error
+	syncErr       error
+	forkResult    mdContainer
+	forkErr       error
+	forkStderr    string
+	agentMounts   []md.Mount
+	agentErr      error
 
 	calls        []string
 	agentPaths   []md.AgentPaths
@@ -86,14 +89,20 @@ func (f *fakeMDContainer) AgentMounts(paths ...md.AgentPaths) ([]md.Mount, error
 	return slices.Clone(f.agentMounts), nil
 }
 
-func (f *fakeMDContainer) Launch(_ context.Context, _, _ io.Writer, opts *md.StartOpts) error {
+func (f *fakeMDContainer) Launch(_ context.Context, _, stderr io.Writer, opts *md.StartOpts) error {
 	f.launchOpts = opts
 	f.calls = append(f.calls, "Launch")
+	if f.launchStderr != "" && stderr != nil {
+		_, _ = io.WriteString(stderr, f.launchStderr)
+	}
 	return f.launchErr
 }
 
-func (f *fakeMDContainer) Connect(_ context.Context, _, _ io.Writer, _ *md.StartOpts) (*md.StartResult, error) {
+func (f *fakeMDContainer) Connect(_ context.Context, _, stderr io.Writer, _ *md.StartOpts) (*md.StartResult, error) {
 	f.calls = append(f.calls, "Connect")
+	if f.connectStderr != "" && stderr != nil {
+		_, _ = io.WriteString(stderr, f.connectStderr)
+	}
 	if f.connectErr != nil {
 		return nil, f.connectErr
 	}
@@ -148,9 +157,12 @@ func (f *fakeMDContainer) Revive(_ context.Context, _, _ io.Writer, opts *md.Rev
 	return nil
 }
 
-func (f *fakeMDContainer) Fork(_ context.Context, _, _ io.Writer, opts *md.ForkOpts) (mdContainer, error) {
+func (f *fakeMDContainer) Fork(_ context.Context, _, stderr io.Writer, opts *md.ForkOpts) (mdContainer, error) {
 	f.calls = append(f.calls, "Fork")
 	f.forkOpts = opts
+	if f.forkStderr != "" && stderr != nil {
+		_, _ = io.WriteString(stderr, f.forkStderr)
+	}
 	if f.forkErr != nil {
 		return nil, f.forkErr
 	}
@@ -1360,6 +1372,26 @@ func TestBackend(t *testing.T) {
 			b := newTestBackend(t, &fakeMDClient{})
 			if _, err := b.Connect(t.Context(), "docker:missing", &runtime.StartOptions{Harness: harness.Claude}); err == nil {
 				t.Fatal("want error when no pending container")
+			}
+		})
+		t.Run("error includes stderr", func(t *testing.T) {
+			t.Parallel()
+			sentinel := errors.New("exit status 128")
+			ctr := &fakeMDContainer{
+				name:          "ctr-err",
+				connectErr:    sentinel,
+				connectStderr: "fatal: unsupported hash algorithm\n",
+			}
+			b := newTestBackend(t, &fakeMDClient{container: ctr})
+			if _, err := b.Launch(t.Context(), nil, &runtime.StartOptions{Harness: harness.Claude}); err != nil {
+				t.Fatalf("Launch: %v", err)
+			}
+			_, err := b.Connect(t.Context(), "docker:ctr-err", &runtime.StartOptions{Harness: harness.Claude})
+			if !errors.Is(err, sentinel) {
+				t.Fatalf("Connect err = %v, want wrapped %v", err, sentinel)
+			}
+			if got, want := err.Error(), "exit status 128: fatal: unsupported hash algorithm"; got != want {
+				t.Errorf("Connect err = %q, want %q", got, want)
 			}
 		})
 	})

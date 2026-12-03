@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/containers"
@@ -61,11 +62,14 @@ type SlogWriter struct {
 	// Phase labels the log entries (e.g. "launch", "warmup").
 	Phase string
 
+	mu  sync.Mutex
 	buf []byte
 }
 
 // Write logs complete non-empty lines from p and buffers incomplete tails.
 func (w *SlogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.buf = append(w.buf, p...)
 	for {
 		i := bytes.IndexByte(w.buf, '\n')

@@ -584,9 +584,10 @@ func (b *Backend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtim
 	if err != nil {
 		return "", err
 	}
-	stdout, stderr := b.logWriters(ctx, opts.LogWriter, "launch")
+	stdout, stderr, stderrTail := b.logWriters(ctx, opts.LogWriter, "launch")
 	b.log.DebugContext(ctx, "launching")
 	if err := c.Launch(ctx, stdout, stderr, mdOpts); err != nil {
+		err = wrapStderrError(err, stderrTail)
 		b.log.ErrorContext(ctx, "launch failed", "err", err)
 		return "", err
 	}
@@ -637,10 +638,11 @@ func (b *Backend) Connect(ctx context.Context, id runtime.ID, opts *runtime.Star
 	if err != nil {
 		return runtime.ConnectionInfo{}, err
 	}
-	stdout, stderr := b.logWriters(ctx, opts.LogWriter, "connect")
+	stdout, stderr, stderrTail := b.logWriters(ctx, opts.LogWriter, "connect")
 	b.log.DebugContext(ctx, "calling connect", "ctr", name)
 	sr, err := c.Connect(ctx, stdout, stderr, mdOpts)
 	if err != nil {
+		err = wrapStderrError(err, stderrTail)
 		b.log.ErrorContext(ctx, "connect failed", "ctr", name, "err", err)
 		return runtime.ConnectionInfo{}, err
 	}
@@ -1146,10 +1148,11 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 		MaxCPUs:      maxCPUsOrDefault(opts.MaxCPUs),
 		ExtraRunArgs: extraRunArgs,
 	}
-	stdout, stderr := b.logWriters(ctx, opts.LogWriter, "fork")
+	stdout, stderr, stderrTail := b.logWriters(ctx, opts.LogWriter, "fork")
 	b.log.DebugContext(ctx, "calling fork", "source", name)
 	forked, err := ct.Fork(ctx, stdout, stderr, forkOpts)
 	if err != nil {
+		err = wrapStderrError(err, stderrTail)
 		b.log.ErrorContext(ctx, "fork failed", "source", name, "err", err)
 		return "", runtime.ConnectionInfo{}, err
 	}
@@ -2051,9 +2054,21 @@ func metadataLabels(metadata runtime.Metadata) []string {
 	return labels
 }
 
-// logWriters returns stdout and stderr writers for md task operations.
-func (b *Backend) logWriters(ctx context.Context, w io.Writer, phase string) (stdout, stderr io.Writer) {
-	return w, &SlogWriter{Context: ctx, Logger: b.log, Phase: phase}
+// logWriters returns stdout, stderr, and a bounded stderr tail for md task
+// operations.
+func (b *Backend) logWriters(ctx context.Context, w io.Writer, phase string) (stdout, stderr io.Writer, stderrTail *commandTailWriter) {
+	tail := &commandTailWriter{}
+	return w, io.MultiWriter(&SlogWriter{Context: ctx, Logger: b.log, Phase: phase}, tail), tail
+}
+
+// wrapStderrError appends captured stderr diagnostics to err when present,
+// avoiding duplication when err already carries that text.
+func wrapStderrError(err error, tail *commandTailWriter) error {
+	msg := strings.TrimSpace(string(tail.bytes()))
+	if msg == "" || strings.Contains(err.Error(), msg) {
+		return err
+	}
+	return fmt.Errorf("%w: %s", err, msg)
 }
 
 // commandOutputError describes a failed container Git command. Git reports
@@ -2120,10 +2135,15 @@ func maxCPUsOrDefault(cpus int) int {
 }
 
 // commandTailWriter retains only the final 512 diagnostic bytes.
-type commandTailWriter struct{ data []byte }
+type commandTailWriter struct {
+	mu   sync.Mutex
+	data []byte
+}
 
 // Write retains the diagnostic tail while accepting the whole input.
 func (w *commandTailWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	n := len(p)
 	const limit = 512
 	if n >= limit {
@@ -2135,4 +2155,11 @@ func (w *commandTailWriter) Write(p []byte) (int, error) {
 	}
 	w.data = append(w.data, p...)
 	return n, nil
+}
+
+// bytes returns a copy of the retained diagnostic tail.
+func (w *commandTailWriter) bytes() []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.data)
 }
