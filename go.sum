@@ -222,8 +222,8 @@ github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e h1:ai0EfmVYE2b
 github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e/go.mod h1:Vrn4B5oR9qRwM+f54koyeH3yzphlecwERs0el27Fr/s=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e h1:gD6P7NEo7Eqtt0ssnqSJNNndxe69DOQ24A5h7+i3KpM=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e/go.mod h1:h+wZwLjUTJnm/P2rwlbJdRPZXOzaT36/FwnPnY2inzc=
-github.com/gomodedev/gomode v0.6.1-0.20261201211626-d5f08f12824a h1:p0aTRb3CvuFpu+b4z0TGxq0ZT12+ly/BAVG2z1aRFng=
-github.com/gomodedev/gomode v0.6.1-0.20261201211626-d5f08f12824a/go.mod h1:otEWgDow5ONIX0EXjnT6lz0XPjALvEg2kPKduPw5n/4=
+github.com/gomodedev/gomode v0.7.0 h1:bBOe7C1362o7Wfjdya8GRiz1NuesIzhVMEHTSQReXu4=
+github.com/gomodedev/gomode v0.7.0/go.mod h1:7b7jepaXgPXsyLMunABR+OXiibHuYSo3i4/67jgFG9E=
 github.com/google/go-cmp v0.5.2/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.4/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.6/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
@@ -319,8 +319,8 @@ github.com/maratori/testableexamples v1.0.1 h1:HfOQXs+XgfeRBJ+Wz0XfH+FHnoY9TVqL6
 github.com/maratori/testableexamples v1.0.1/go.mod h1:XE2F/nQs7B9N08JgyRmdGjYVGqxWwClLPCGSQhXQSrQ=
 github.com/maratori/testpackage v1.1.2 h1:ffDSh+AgqluCLMXhM19f/cpvQAKygKAJXFl9aUjmbqs=
 github.com/maratori/testpackage v1.1.2/go.mod h1:8F24GdVDFW5Ew43Et02jamrVMNXLUNaOynhDssITGfc=
-github.com/maruel/apisdkgen v0.4.1-0.20261201210226-483a2eccdb5a h1:UbRMqWgC1VPmFm6mVgObvw834hkoN6d/+TRrOAZQ2c4=
-github.com/maruel/apisdkgen v0.4.1-0.20261201210226-483a2eccdb5a/go.mod h1:mhKmtM+m0yCTlvEFD+yXsWuWC6GVpnU523njC7gGCf4=
+github.com/maruel/apisdkgen v0.5.0 h1:qEeRxOZHjwV8jMO008pJafZnn5/zaO1lvd8nUgrFZmU=
+github.com/maruel/apisdkgen v0.5.0/go.mod h1:mhKmtM+m0yCTlvEFD+yXsWuWC6GVpnU523njC7gGCf4=
 github.com/maruel/genai v0.11.6 h1:xKqjSbNrSLab/RfWRQpMxeIW/NUMWDczRFiUbnMG5Pg=
 github.com/maruel/genai v0.11.6/go.mod h1:s1k7dxL59wB8/LVPuqL4M5rfxUK6eVljdeJYWIjcgNg=
 github.com/maruel/genaipy v0.2.1 h1:CjnEqu4vt1+ZxThP37SBtYZ1R1xngo93sqSGEwSRXBs=

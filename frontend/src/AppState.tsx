@@ -932,13 +932,7 @@ function createAppStore() {
     // A hidden page learns of the task transitions it alerts on only from the
     // task stream, and notify() shows a browser notification only while the page
     // is hidden. Keep that stream connected while hidden when an alert can show.
-    // TODO: this copies gomode's canNotify (web/src/notifications.ts), which
-    // gomode does not export. Export it from gomode, roll gomode, and call it
-    // here so both agree on when an alert can show.
-    const alertsWhileHidden = () =>
-      hostMode.browserNotificationsEnabled() &&
-      "Notification" in window &&
-      window.Notification.permission === "granted";
+    const alertsWhileHidden = () => notifications.canNotify({ enabled: hostMode.browserNotificationsEnabled() });
 
     // Both streams own a transport followed by one cancellable probe/retry.
     // Stream-specific snapshots and liveness stay with their callers. A stream
