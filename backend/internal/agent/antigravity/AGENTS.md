@@ -112,14 +112,16 @@ the child ran; when the child reported, agy ran a parent step without a
 stayed in its turn: reports arriving in batches started further steps ("25 of
 33 subagents have reported back"), and the turn ended after the last report.
 
-ACP cannot tell these apart, so `tools.go` settles the cards when the
-spawning prompt's response arrives, as dsh does: `end_turn` completes them,
-`cancelled` interrupts them, and any other end retires them as unknown. The
-card takes the `Role` label, `TypeName` kind, and `Prompt`, and its ID derives
-from the tool call ID. It holds no result; the parent's text stays in the
-transcript. In the first ordering, the card completes before its child
-reports, and the parent's step is a woken turn; see below. That step reports no
-token usage, so caic does not price it. A failed `invoke_subagent`
+ACP cannot tell these apart, so `tools.go` marks each `invoke_subagent` card
+`Background: true` (so running delegations appear on the task summary card and
+background strip) and settles the cards when the spawning prompt's response or a
+woken turn's `TurnEndedMessage` arrives, as dsh does: `end_turn` (and a woken
+turn end) completes them, `cancelled` interrupts them, and any other end retires
+them as unknown. The card takes the `Role` label, `TypeName` kind, and `Prompt`,
+and its ID derives from the tool call ID. It holds no result; the parent's text
+stays in the transcript. In the first ordering, the card completes before its
+child reports, and the parent's step is a woken turn; see below. That step
+reports no token usage, so caic does not price it. A failed `invoke_subagent`
 call fails its card.
 
 `testdata/evidence/native-subagent-joke-v3.jsonl` minimizes that recording to

@@ -291,7 +291,7 @@ func TestRecordings(t *testing.T) {
 			t.Fatalf("cards = %+v, want running then completed", cards)
 		}
 		spawn := cards[0]
-		if spawn.Background || spawn.Label == "" || spawn.Prompt == "" || spawn.ID != "antigravity:tool:"+spawn.ToolUseID || cards[1].ID != spawn.ID {
+		if !spawn.Background || spawn.Label == "" || spawn.Prompt == "" || spawn.ID != "antigravity:tool:"+spawn.ToolUseID || cards[1].ID != spawn.ID {
 			t.Fatalf("cards = %+v", cards)
 		}
 		if !wokeUp {

@@ -38,6 +38,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	"github.com/caic-xyz/caic/backend/internal/agent/antigravity"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/codex"
@@ -3576,6 +3577,45 @@ func TestTask(t *testing.T) {
 				}
 				if got := states[len(states)-1]; got != task.StateWaiting {
 					t.Errorf("final state = %v, want waiting", got)
+				}
+			})
+			t.Run("AntigravitySubagent", func(t *testing.T) {
+				t.Parallel()
+				w := antigravity.New("", nil).NewWire()
+				var entries []agent.TimedMessage
+				at := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+				appendMsgs := func(msgs []agent.Message, err error) {
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, m := range msgs {
+						entries = append(entries, agent.TimedMessage{Message: m, ProducerTime: at})
+					}
+					at = at.Add(time.Second)
+				}
+				appendMsgs(w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"update repos"}]}}`)))
+				appendMsgs(w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c1","name":"invoke_subagent","status":"in_progress","kind":"other","title":"Run invoke_subagent","rawInput":{"Prompt":"update gomode","Role":"Repo Updater","TypeName":"self"}}}}`)))
+				appendMsgs(w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","name":"invoke_subagent","status":"completed"}}}`)))
+				appendMsgs(w.ParseOutput([]byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}`)))
+
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "update repos"}, "", "", "")
+				setState(tk, task.StateRunning)
+				sawRunning := false
+				for _, entry := range entries {
+					tk.addParsedMessage(entry)
+					snap := tk.Snapshot()
+					if snap.Background == (BackgroundCounts{Agents: 1}) {
+						sawRunning = true
+						if len(snap.BackgroundItems) != 1 || snap.BackgroundItems[0].Kind != BackgroundKindAgent || snap.BackgroundItems[0].Label != "Repo Updater" || snap.BackgroundItems[0].AgentKind != "self" {
+							t.Fatalf("background items = %+v, want Repo Updater (self)", snap.BackgroundItems)
+						}
+					}
+				}
+				if !sawRunning {
+					t.Fatal("running antigravity subagent never appeared in task background counts")
+				}
+				if snap := tk.Snapshot(); snap.State != task.StateWaiting || snap.Background != (BackgroundCounts{}) || len(snap.BackgroundItems) != 0 {
+					t.Fatalf("final snapshot = %v %+v %+v, want waiting with no background work", snap.State, snap.Background, snap.BackgroundItems)
 				}
 			})
 			t.Run("ForegroundAgent", func(t *testing.T) {

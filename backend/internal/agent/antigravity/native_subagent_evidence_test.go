@@ -37,8 +37,8 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 			if card.ID != "antigravity:tool:test-spawn-call" || card.Label != "Comedian" || card.Kind != "self" {
 				t.Fatalf("card = %#v, want the invoke_subagent identity, role, and type", card)
 			}
-			if card.Status != agent.NativeSubagentStatusCompleted || card.Background {
-				t.Fatalf("card = %#v, want a foreground card the end_turn response completed", card)
+			if card.Status != agent.NativeSubagentStatusCompleted || !card.Background {
+				t.Fatalf("card = %#v, want a background card the end_turn response completed", card)
 			}
 		})
 	}

@@ -49,6 +49,7 @@
 - Task disk usage uses Docker's or Podman's reported writable-layer size when caic cannot measure the layer directly on the host.
 - A `preferences.json` user entry without `settings` now loads with the default settings instead of failing validation.
 - In the Swift SDK, `ApiError.details` holds the `details` of an error response instead of `nil`.
+- Running Antigravity (`agy`) subagents now appear on the task summary card and in the task detail background strip.
 
 ## Documentation updates
 

@@ -274,7 +274,13 @@ func (t *tools) wake(sid string, messages []agent.Message) []agent.Message {
 			if t.woken && t.stepText {
 				t.woken, t.stepText = false, false
 				detached := t.detach(sid)
-				end := make([]agent.Message, 0, len(detached)+1)
+				end := make([]agent.Message, 0, len(t.running)+len(detached)+1)
+				for j := range t.running {
+					s := t.running[j]
+					s.Status = agent.NativeSubagentStatusCompleted
+					end = append(end, &agent.NativeSubagentMessage{Subagent: s})
+				}
+				t.running = t.running[:0]
 				ended := &agent.TurnEndedMessage{Source: v4.MessageSource{ThreadID: sid}}
 				for j := range detached {
 					end = append(end, detached[j].message())
@@ -323,13 +329,14 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 		// A malformed input still identifies the delegation by its call.
 		_ = json.Unmarshal(tool.RawInput, &in)
 		s = agent.NativeSubagent{
-			ToolUseID: tool.ToolCallID,
-			Scope:     agent.NativeSubagentScopeAgent,
-			ID:        "antigravity:tool:" + tool.ToolCallID,
-			Label:     in.Role,
-			Kind:      in.TypeName,
-			Prompt:    in.Prompt,
-			Status:    agent.NativeSubagentStatusRunning,
+			ToolUseID:  tool.ToolCallID,
+			Scope:      agent.NativeSubagentScopeAgent,
+			ID:         "antigravity:tool:" + tool.ToolCallID,
+			Label:      in.Role,
+			Kind:       in.TypeName,
+			Prompt:     in.Prompt,
+			Status:     agent.NativeSubagentStatusRunning,
+			Background: true,
 		}
 		if tool.Status != acp.StatusFailed {
 			t.running = append(t.running, s)

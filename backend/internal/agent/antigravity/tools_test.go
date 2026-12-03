@@ -70,8 +70,9 @@ func TestTools(t *testing.T) {
 				t.Parallel()
 				p := &tools{}
 				for _, id := range []string{"a", "b"} {
-					if msgs := spawn(p, id, acp.StatusInProgress); len(msgs) != 1 {
-						t.Fatalf("announcement = %#v, want one card", msgs)
+					msgs := spawn(p, id, acp.StatusInProgress)
+					if m, ok := msgs[0].(*agent.NativeSubagentMessage); len(msgs) != 1 || !ok || !m.Subagent.Background {
+						t.Fatalf("announcement = %#v, want one background card", msgs)
 					}
 					if msgs := spawn(p, id, acp.StatusCompleted); len(msgs) != 0 {
 						t.Fatalf("spawn acknowledgment = %#v, want nothing", msgs)
@@ -159,6 +160,10 @@ func TestTools(t *testing.T) {
 			{false, command("c3", "tool_call_update", "completed", "make verify", `Command exited with code 2.`), "turn_started tool_output_delta tool_result background_command(failed exit 2)"},
 			{false, chunk("Verification failed."), "text_delta"},
 			{false, usage, "text usage turn_ended"},
+			{false, update(`{"sessionUpdate":"tool_call","toolCallId":"s1","name":"invoke_subagent","status":"in_progress","kind":"other","title":"Run invoke_subagent","rawInput":{"Prompt":"fix it","Role":"Fixer","TypeName":"self"}}`), "turn_started native_subagent(running bg s1)"},
+			{false, update(`{"sessionUpdate":"tool_call_update","toolCallId":"s1","name":"invoke_subagent","status":"completed"}`), ""},
+			{false, chunk("Delegated fix."), "text_delta"},
+			{false, usage, "text usage native_subagent(completed bg s1) turn_ended"},
 		} {
 			parse := w.ParseOutput
 			if step.input {
@@ -191,6 +196,16 @@ func summarize(msgs []agent.Message) string {
 			}
 			if c.Command.ExitCode != nil {
 				detail += fmt.Sprintf(" exit %d", *c.Command.ExitCode)
+			}
+			name += "(" + detail + ")"
+		}
+		if s, ok := m.(*agent.NativeSubagentMessage); ok {
+			detail := string(s.Subagent.Status)
+			if s.Subagent.Background {
+				detail += " bg"
+			}
+			if s.Subagent.ToolUseID != "" {
+				detail += " " + s.Subagent.ToolUseID
 			}
 			name += "(" + detail + ")"
 		}
