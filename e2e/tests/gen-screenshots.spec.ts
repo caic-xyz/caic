@@ -12,8 +12,9 @@ import {
   waitForVisualReadiness,
 } from "../visual";
 import { visualEpoch, visualPositionTime } from "../visual-fixtures";
+import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "../visual-voice";
 import { formatTimingDuration } from "../../frontend/src/timing";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { ErrorResponse } from "../../sdk/caic/ts/v1/types.gen";
 import path from "path";
 
@@ -62,6 +63,113 @@ async function stabilizeWidget(locator: Locator) {
       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
     });
   });
+}
+
+function listedTasks(result: unknown) {
+  const tasks = (result as { tasks?: unknown }).tasks;
+  if (!Array.isArray(tasks)) throw new Error(`tasks_list returned ${JSON.stringify(result)}`);
+  return tasks.map((task: unknown) => {
+    const { taskNumber, taskID, title, state } = task as Record<string, unknown>;
+    if (
+      typeof taskNumber !== "number" ||
+      typeof taskID !== "string" ||
+      typeof title !== "string" ||
+      typeof state !== "string"
+    )
+      throw new Error(`tasks_list returned task ${JSON.stringify(task)}`);
+    return { taskNumber, taskID, title, state };
+  });
+}
+
+function textResult(name: string, result: unknown): string {
+  const text = (result as { result?: unknown }).result;
+  if (typeof text !== "string") throw new Error(`${name} returned ${JSON.stringify(result)}`);
+  return text;
+}
+
+// The user asks a running task's status, then starts a task. Recognition hears
+// both requests; the scripted model calls the session's real caic tools and
+// words each reply from their results.
+async function playVoiceSession(page: Page) {
+  const sessionPage = await page.context().newPage();
+  try {
+    await (
+      await prepareVisualPage(sessionPage)
+    ).advertiseVoice({
+      choices: [
+        {
+          id: "gemma",
+          label: "Gemma",
+          composable: true,
+          transports: ["text"],
+          speechModes: [{ input: "client", output: "client" }],
+        },
+      ],
+      defaults: [{ transport: "text", id: "gemma" }],
+    });
+    await fakeBrowserSpeech(sessionPage, [
+      "How is the rate limiting task going?",
+      "Start a task in caic to add Redis-backed session storage.",
+    ]);
+    const voiceTasks = sessionPage.getByTestId("mobile-voice-tasks");
+    const status: VoiceTurn = async (_question, tool) => {
+      const task = listedTasks(await tool("tasks_list", {})).find((entry) => /rate limiting/i.test(entry.title));
+      if (!task) throw new Error("tasks_list has no rate limiting task");
+      const message = textResult(
+        "agent_last_message",
+        await tool("agent_last_message", { task_number: task.taskNumber }),
+      );
+      const update = /^Last message from task #(\d+): (.+)$/.exec(message);
+      if (update?.[1] !== String(task.taskNumber) || !update[2]) throw new Error(`Unexpected last message: ${message}`);
+      return `Task ${task.taskNumber} is still ${task.state}: ${update[2].charAt(0).toLowerCase()}${update[2].slice(1)}`;
+    };
+    const create: VoiceTurn = async (_question, tool) => {
+      const { repositories } = (await tool("repos_list", {})) as { repositories?: { path: string }[] };
+      const repo = repositories?.find((entry) => entry.path.split("/").at(-1) === "caic");
+      if (!repo) throw new Error(`repos_list has no caic repository: ${JSON.stringify(repositories)}`);
+      const created = (await tool("task_create", {
+        prompt: "Add Redis-backed session storage",
+        repos: [repo.path],
+      })) as { result?: string; taskNumber?: number; taskID?: string };
+      const title = /^Created task #(\d+): (.+)$/.exec(created.result ?? "");
+      if (!created.taskID || title?.[1] !== String(created.taskNumber))
+        throw new Error(`task_create returned ${JSON.stringify(created)}`);
+      // The model's next step follows the task's arrival in the page, which
+      // resolves focus_task's task number.
+      await expect(voiceTasks.locator(`[data-task-id="${created.taskID}"]`)).toBeVisible();
+      const focus = await tool("focus_task", { task_number: created.taskNumber });
+      expect(focus).toEqual({ task_id: created.taskID });
+      return `Started task ${created.taskNumber}: ${title[2]}.`;
+    };
+    const gateway = await scriptTextGateway(sessionPage, [status, create]);
+    await sessionPage.setViewportSize({ width: 390, height: 844 });
+    await sessionPage.goto("/");
+    const overlay = sessionPage.getByTestId("voice-overlay");
+    await overlay.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
+    const tools = (await gateway.setup).tools.map((tool) => tool.name);
+    for (const name of ["tasks_list", "agent_last_message", "repos_list", "task_create", "focus_task"])
+      expect(tools).toContain(name);
+    const turns = await gateway.played;
+    // The tools' task numbers are the ones the voice task list shows.
+    const listed = turns[0]?.calls[0];
+    ok(listed);
+    for (const task of listedTasks(listed.result).filter((entry) => entry.state !== "stopped")) {
+      await expect(voiceTasks.locator(`[data-task-id="${task.taskID}"]`)).toContainText(`#${task.taskNumber}`);
+    }
+    const created = voiceTasks.locator("[aria-current='true']");
+    await expect(created).toHaveAttribute("data-state", "running");
+    await expect(created).toContainText("Add Redis-backed session storage");
+    const transcript = overlay.getByRole("region", { name: "Transcript", exact: true });
+    for (const turn of turns) {
+      await expect(transcript).toContainText(`You: ${turn.question}`);
+      await expect(transcript).toContainText(`Assistant: ${turn.answer}`);
+    }
+    // Speech output has ended and recognition listens for the next request.
+    await expect(overlay.getByRole("status", { name: "Voice activity", exact: true })).toContainText("Listening…");
+    await captureScreenshotPair(sessionPage, "mobile", "voice-session");
+  } finally {
+    await sessionPage.close();
+  }
 }
 
 test.describe.configure({ mode: "serial" });
@@ -246,7 +354,12 @@ test("generate documentation screenshots", async ({ page, api }) => {
   // routes out of the remaining scenes.
   const voicePage = await page.context().newPage();
   try {
-    await (await prepareVisualPage(voicePage)).advertiseVoice();
+    await (
+      await prepareVisualPage(voicePage)
+    ).advertiseVoice({
+      choices: [{ id: "realtime", label: "Realtime", transports: ["webrtc"] }],
+      defaults: [{ transport: "webrtc", id: "realtime" }],
+    });
     await voicePage.setViewportSize({ width: 1280, height: 800 });
     await voicePage.goto("/");
     await expect
@@ -798,5 +911,19 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await captureScreenshotPair(page, "desktop", "task-turn");
   await page.setViewportSize({ width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-turn");
+
+  // Screenshot 13: A live voice session drives the showcase tasks. It runs last
+  // because it creates a task and its task-scoped tools move every page's
+  // focus. Stopping the later scenes' tasks leaves the showcase in the list.
+  await Promise.all(
+    [vncResp.id, ...scrollTaskIds, nativeId, backgroundId, turnId].map(async (id) => {
+      await api.stopTask(id);
+      await waitForTaskState(api, id, "stopped", 30_000);
+    }),
+  );
+  // Release the page's event streams: HTTP/1.1 allows six connections per
+  // host, and the voice page's streams and tool calls need them.
+  await page.goto("about:blank");
+  await playVoiceSession(page);
   await convertPngsToWebp(screenshotRoot);
 });

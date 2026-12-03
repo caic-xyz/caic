@@ -553,6 +553,17 @@ def emit_capture_running() -> None:
             break
 
 
+def emit_capture_started() -> None:
+    """Emit the first step of new work and hold it until shutdown."""
+    emit({"type": "thinking", "text": "Finding where sessions are stored before adding a Redis backend."})
+    emit({"type": "text", "text": "Reading the session store interface before adding a Redis implementation."})
+    emit_tool_use("toolu_session_read", "Read", {"file_path": "backend/internal/server/session.go"})
+    # Reading the normal input channel is the cancellation boundary.
+    for line in sys.stdin:
+        if "\x00" in line:
+            break
+
+
 def emit_plan_turn(turns: int) -> None:
     """Emit Write(.claude/plans/plan.md) + ExitPlanMode + result."""
     emit_tool_use(
@@ -1486,6 +1497,9 @@ def main() -> None:
         lower = line.lower()
         if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "implement rate limiting for api endpoints":
             emit_capture_running()
+            break
+        if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "add redis-backed session storage":
+            emit_capture_started()
             break
         if os.environ.get("CAIC_E2E_VISUALS") == "1" and lower == "limit request rates and run the race tests":
             emit_turn_timeline_turn(turns)

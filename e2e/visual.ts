@@ -23,6 +23,7 @@ import {
   visualRecordStrideMs,
   visualTurnLengthMs,
 } from "./visual-fixtures";
+import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
 import { historyArray } from "../frontend/tests/history";
 import { toWire, type Wire } from "../frontend/tests/wire";
 
@@ -42,9 +43,9 @@ export interface VisualPage {
    *  fixed clock shows its running tool calls with live times. Call before the
    *  page first loads the task's history. */
   startHistoryAt(id: string, startMs: number): void;
-  /** Advertises the embedded voice gateway with one voice choice, so the next
-   *  load shows the idle browser voice bar. Call before that load. */
-  advertiseVoice(): Promise<void>;
+  /** Advertises the embedded voice gateway with these voice choices, so the
+   *  next load shows the idle browser voice bar. Call before that load. */
+  advertiseVoice(choices: VoiceChoicesResp): Promise<void>;
 }
 
 export async function prepareVisualPage(page: Page): Promise<VisualPage> {
@@ -340,24 +341,17 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     startHistoryAt(id, startMs) {
       historyStartByTask.set(id, startMs);
     },
-    async advertiseVoice() {
+    async advertiseVoice(choices) {
       voice = true;
       // The fake server has no voice gateway: discovery names an embedded
-      // one, and its voice choices are fixed.
+      // one, and the scene fixes its voice choices.
       await page.route("**/.well-known/gomode.json", async (route) => {
         const response = await route.fetch();
         const manifest = await response.json();
         manifest.webShell.voiceGateway = { url: "/" };
         await route.fulfill({ response, json: manifest });
       });
-      await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
-        route.fulfill({
-          json: {
-            choices: [{ id: "realtime", label: "Realtime", transports: ["webrtc"] }],
-            defaults: [{ transport: "webrtc", id: "realtime" }],
-          },
-        }),
-      );
+      await page.route("**/api/voicegateway/v2/voice/choices", (route) => route.fulfill({ json: choices }));
     },
   };
 }

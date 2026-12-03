@@ -65,6 +65,7 @@ FRONTEND_SCENES = frozenset(
         "mobile/task-stats",
         "mobile/task-turn",
         "mobile/usage",
+        "mobile/voice-session",
     },
 )
 FRONTEND_SCENE_FILES = frozenset(
