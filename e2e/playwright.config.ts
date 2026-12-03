@@ -135,6 +135,9 @@ export default defineConfig({
             "--disable-gpu",
             "--disable-gpu-rasterization",
             "--num-raster-threads=1",
+            // Re-rastering only the invalidated part of a tile blends antialiased
+            // edges, such as rounded borders, differently from a full raster.
+            "--disable-partial-raster",
             "--disable-skia-runtime-opts",
             "--disable-lcd-text",
             "--disable-font-subpixel-positioning",

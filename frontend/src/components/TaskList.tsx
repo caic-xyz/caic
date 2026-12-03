@@ -49,28 +49,19 @@ export interface TaskListProps {
 
 const naturalCompare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
-/** Sort tasks according to sidebar grouping: active by ID desc, stopped/purged by last state change desc. */
-export function sortTasks(tasks: Task[]): Task[] {
-  const stopped = tasks.filter((t) => t.state === "stopped" || t.state === "crashed" || t.state === "stopping");
-  const purged = tasks.filter((t) => t.state === "purged" || t.state === "failed" || t.state === "purging");
-  const active = tasks.filter((t) => !stopped.includes(t) && !purged.includes(t));
+// Sort by length first (longer = larger numeric value), then lexicographically.
+// Plain lexicographic comparison fails across different lengths: "B" > "1A" in
+// ASCII even though the numeric value of "B" (11) < "1A" (42).
+const idDesc = (a: Task, b: Task) => {
+  const lc = b.id.length - a.id.length;
+  if (lc !== 0) return lc;
+  return b.id > a.id ? 1 : b.id < a.id ? -1 : 0;
+};
 
-  // Sort by length first (longer = larger numeric value), then lexicographically.
-  // Plain lexicographic comparison fails across different lengths: "B" > "1A" in
-  // ASCII even though the numeric value of "B" (11) < "1A" (42).
-  const idDesc = (a: Task, b: Task) => {
-    const lc = b.id.length - a.id.length;
-    if (lc !== 0) return lc;
-    return b.id > a.id ? 1 : b.id < a.id ? -1 : 0;
-  };
-  const stateUpdatedDesc = (a: Task, b: Task) =>
-    b.stateUpdatedAt > a.stateUpdatedAt ? 1 : b.stateUpdatedAt < a.stateUpdatedAt ? -1 : 0;
-  active.sort(idDesc);
-  stopped.sort(stateUpdatedDesc);
-  purged.sort(stateUpdatedDesc);
-
-  return [...active, ...stopped, ...purged];
-}
+// State times have one-second resolution, so tasks stopped together tie; the
+// ID keeps their order stable across refreshes.
+const stateUpdatedDesc = (a: Task, b: Task) =>
+  b.stateUpdatedAt > a.stateUpdatedAt ? 1 : b.stateUpdatedAt < a.stateUpdatedAt ? -1 : idDesc(a, b);
 
 interface RepoGroup {
   repo: string;
@@ -149,13 +140,6 @@ export default function TaskList(props: TaskListProps) {
       }
     }
 
-    const idDesc = (a: Task, b: Task) => {
-      const lc = b.id.length - a.id.length;
-      if (lc !== 0) return lc;
-      return b.id > a.id ? 1 : b.id < a.id ? -1 : 0;
-    };
-    const stateUpdatedDesc = (a: Task, b: Task) =>
-      b.stateUpdatedAt > a.stateUpdatedAt ? 1 : b.stateUpdatedAt < a.stateUpdatedAt ? -1 : 0;
     const sortedGroups = Object.values(groups).sort(
       (a, b) => Number(b.active.length > 0) - Number(a.active.length > 0) || naturalCompare(a.repo, b.repo),
     );
@@ -470,7 +454,11 @@ export default function TaskList(props: TaskListProps) {
                 <For each={group().active.map((task) => task.id)}>{renderTask}</For>
 
                 <Show when={group().stopped.length > 0}>
-                  <button class={styles.subGroupHeader} onClick={() => toggleExpanded(stoppedKey)}>
+                  <button
+                    class={styles.subGroupHeader}
+                    aria-expanded={expanded().has(stoppedKey) || selectedInStopped()}
+                    onClick={() => toggleExpanded(stoppedKey)}
+                  >
                     {expanded().has(stoppedKey) || selectedInStopped() ? (
                       <ArrowDropDown width={18} height={18} />
                     ) : (

@@ -259,6 +259,21 @@ describe("TaskList", () => {
     expect(container.querySelector("[data-task-id='5']")).toBeTruthy();
   });
 
+  it("lists stopped tasks newest state change first and breaks same-second ties by ID", () => {
+    const at = (time: string) => new Date(`2026-09-03T00:00:${time}Z`);
+    const repos = [{ name: "work", branch: "work" }];
+    const tasks: Task[] = [
+      { ...task("8"), state: "stopped", stateUpdatedAt: at("01"), repos },
+      { ...task("9"), state: "stopped", stateUpdatedAt: at("01"), repos },
+      { ...task("A"), state: "stopped", stateUpdatedAt: at("00"), repos },
+      { ...task("7"), state: "stopped", stateUpdatedAt: at("02"), repos },
+    ];
+    const { container, getByRole } = renderList(() => <TaskList {...taskListProps(tasks)} selectedId={null} />);
+    expect(getByRole("button", { name: "Stopped (4)" })).toHaveAttribute("aria-expanded", "true");
+    const order = [...container.querySelectorAll("[data-task-id]")].map((card) => card.getAttribute("data-task-id"));
+    expect(order).toEqual(["7", "9", "8", "A"]);
+  });
+
   it("distinguishes a reported zero from unknown cost across task updates", () => {
     const [tasks, setTasks] = createSignal([{ ...task("1"), costKnown: true, costComplete: true }, task("2")]);
     const { container } = renderList(() => <TaskList {...taskListProps([])} tasks={tasks} selectedId={null} />);

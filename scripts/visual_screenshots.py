@@ -175,6 +175,21 @@ def luma_difference(actual: bytes, expected: bytes) -> LumaDifference:
     return LumaDifference(maximum=maximum, pixel_count=len(actual), total=total)
 
 
+def image_difference(actual: Path, expected: Path) -> str | None:
+    """Describe how two images differ beyond render noise, or return None when they match."""
+    if actual.read_bytes() == expected.read_bytes():
+        return None
+    if video_layout(actual) != video_layout(expected):
+        return "video layout differs"
+    difference = luma_difference(decoded_luma(actual), decoded_luma(expected))
+    if difference.acceptable:
+        return None
+    return (
+        f"luminance differs (maximum {difference.maximum}/{MAX_LUMA_DELTA}, "
+        f"total {difference.total}/{difference.allowed_total})"
+    )
+
+
 def compare_images(actual_dir: Path, expected_dir: Path, label: str) -> list[str]:
     """Return file-set, layout, and bounded decoded-luma differences."""
     actual = image_files(actual_dir)
@@ -185,24 +200,24 @@ def compare_images(actual_dir: Path, expected_dir: Path, label: str) -> list[str
     for name in sorted(expected.keys() - actual.keys()):
         differences.append(f"{label}: missing image {name}")
     for name in sorted(actual.keys() & expected.keys()):
-        if actual[name].read_bytes() == expected[name].read_bytes():
-            continue
-        actual_layout = video_layout(actual[name])
-        expected_layout = video_layout(expected[name])
-        if actual_layout != expected_layout:
-            differences.append(f"{label}: video layout differs for {name}")
-            continue
-        difference = luma_difference(
-            decoded_luma(actual[name]),
-            decoded_luma(expected[name]),
-        )
-        if not difference.acceptable:
-            differences.append(
-                f"{label}: luminance differs for {name} "
-                f"(maximum {difference.maximum}/{MAX_LUMA_DELTA}, "
-                f"total {difference.total}/{difference.allowed_total})",
-            )
+        difference = image_difference(actual[name], expected[name])
+        if difference is not None:
+            differences.append(f"{label}: {difference} for {name}")
     return differences
+
+
+def keep_published_equivalents(rendered_dir: Path, published_dir: Path) -> None:
+    """Replace each render that matches its published image within render noise by that image.
+
+    Antialiased edges vary by a level or two between renders. The repeatability
+    check tolerates that; without this step every update would still rewrite
+    unchanged scenes.
+    """
+    rendered = image_files(rendered_dir)
+    published = image_files(published_dir)
+    for name in sorted(rendered.keys() & published.keys()):
+        if image_difference(rendered[name], published[name]) is None:
+            shutil.copyfile(published[name], rendered[name])
 
 
 def require_available_loopback_ports(ports: tuple[int, ...]) -> None:
@@ -358,6 +373,7 @@ def main() -> int:
             print(f"Failed render artifacts: {artifacts}", file=sys.stderr)
             return 1
 
+        keep_published_equivalents(first, SCREENSHOT_DIR)
         publish_screenshots(first)
         print("Updated frontend screenshots.")
     print(f"Frontend screenshots update: {time.monotonic() - started:.2f}s")

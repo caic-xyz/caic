@@ -821,9 +821,6 @@ test("generate documentation screenshots", async ({ page, api }) => {
   for (const layout of ["desktop", "mobile"] as const) {
     await page.setViewportSize(layout === "desktop" ? { width: 1280, height: 800 } : { width: 390, height: 844 });
     const resources = page.getByTestId("resource-charts");
-    // The exact-sample table makes the section taller than the pane, so align
-    // its top instead of centering it: the charts must stay in view.
-    await resources.evaluate((el) => el.scrollIntoView({ block: "start" }));
     for (const label of [
       "CPU utilization over time",
       "Memory utilization over time",
@@ -835,6 +832,28 @@ test("generate documentation screenshots", async ({ page, api }) => {
       await expect(chart).toBeVisible();
       await expect.poll(() => chart.locator('[aria-label="dot"] circle').count()).toBeGreaterThanOrEqual(23);
     }
+    // The exact-sample table makes the section taller than the pane, so align
+    // its top instead of centering it: the charts must stay in view. Charts
+    // above it still grow while their lazy modules render, pushing a single
+    // scroll a varying distance, so re-align until the section holds still.
+    await expect
+      .poll(() =>
+        resources.evaluate(async (section) => {
+          const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          const settledFrames = 10;
+          let previous = Number.NaN;
+          let stable = 0;
+          for (let attempt = 0; attempt < 120 && stable < settledFrames; attempt++) {
+            section.scrollIntoView({ block: "start" });
+            await frame();
+            const top = section.getBoundingClientRect().top;
+            stable = top === previous ? stable + 1 : 0;
+            previous = top;
+          }
+          return stable >= settledFrames;
+        }),
+      )
+      .toBe(true);
     // Only the first chart must be framed, so a later section growing taller
     // changes what the shot shows instead of failing the generator.
     await expect
@@ -915,12 +934,13 @@ test("generate documentation screenshots", async ({ page, api }) => {
   // Screenshot 13: A live voice session drives the showcase tasks. It runs last
   // because it creates a task and its task-scoped tools move every page's
   // focus. Stopping the later scenes' tasks leaves the showcase in the list.
-  await Promise.all(
-    [vncResp.id, ...scrollTaskIds, nativeId, backgroundId, turnId].map(async (id) => {
-      await api.stopTask(id);
-      await waitForTaskState(api, id, "stopped", 30_000);
-    }),
-  );
+  // The Stopped group orders by state time, in seconds, then by ID. Stopping
+  // one at a time in creation order agrees with that ID order whether or not
+  // two stops share a second, so later captures of the list repeat.
+  for (const id of [vncResp.id, ...scrollTaskIds, nativeId, backgroundId, turnId]) {
+    await api.stopTask(id);
+    await waitForTaskState(api, id, "stopped", 30_000);
+  }
   // Release the page's event streams: HTTP/1.1 allows six connections per
   // host, and the voice page's streams and tool calls need them.
   await page.goto("about:blank");
