@@ -93,7 +93,13 @@ for (const width of [390, 1280]) {
   });
 }
 
+// The dense import slows sharply under CPU and memory contention: about 6 s
+// alone, 15 to 21 s with four at once in an 11-CPU container, and past the
+// shared 30 s import budget once in a full suite on a host with exhausted swap.
+const DENSE_STEP_IMPORT_TIMEOUT = 90_000;
+
 test("dense faceted STEP assembly imports and releases its worker", async ({ page, context, api, uniquePrompt }) => {
+  test.setTimeout(150_000);
   const errors: string[] = [];
   const wasm: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -112,7 +118,9 @@ test("dense faceted STEP assembly imports and releases its worker", async ({ pag
   const started = page.waitForEvent("worker", (worker) => worker.url().includes("stepWorker"));
   await page.getByRole("link", { name: "Assembly", exact: true }).click();
   await started;
-  await expect(page.getByText("193,600 triangles", { exact: true })).toBeVisible({ timeout: STEP_IMPORT_TIMEOUT });
+  await expect(page.getByText("193,600 triangles", { exact: true })).toBeVisible({
+    timeout: DENSE_STEP_IMPORT_TIMEOUT,
+  });
   await expect.poll(() => page.workers().filter((worker) => worker.url().includes("stepWorker"))).toHaveLength(0);
   await expect(page.getByLabel(/^3D model/)).toBeVisible();
 
