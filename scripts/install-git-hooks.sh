@@ -1,5 +1,5 @@
 #!/bin/bash
-# Configures this checkout to run the repository's versioned Git hooks.
+# Configures this checkout to run the repository's versioned Git hooks and aliases.
 
 set -euo pipefail
 
@@ -13,3 +13,4 @@ if ! git -C "$repo_root" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 git -C "$repo_root" config --local core.hooksPath scripts/hooks
+git -C "$repo_root" config --local alias.rbr '!./scripts/rebase-regen.sh'

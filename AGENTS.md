@@ -87,7 +87,10 @@ changing an `e2e`-tagged, non-Linux, or Windows-only Go file, also run
 
 ### Git Hooks
 
-Mandatory: Run `make git-hooks` to install git hooks before making any change.
+Mandatory: Run `make git-hooks` to install git hooks and aliases before making
+any change. Use `git rbr <upstream>` (or `git rbr --continue` after resolving
+source conflicts) to rebase while automatically regenerating conflicting
+`backend/frontend/dist`, `sdk/caic`, and `*.module.css.d.ts` files.
 
 ### Performance
 
