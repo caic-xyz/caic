@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 CLEANUP_TASK = re.compile(r"^(?:(?:Aggregate)?Error: )?Task cleanup failed for ([A-Z0-9]+) \(last state ", re.MULTILINE)
@@ -18,7 +19,12 @@ LOG_TASK = re.compile(r"\btask=([A-Z0-9]+)\b")
 ERROR_LINES = 6
 TASK_LOG_LIMIT = 20
 TASK_LIMIT = 8
+API_PATH_LIMIT = 20
+RECENT_CALLS = 5
 TRACE_SUFFIXES = (".trace", ".network")
+DYNAMIC_RESOURCE_TYPES = frozenset({"", "eventsource", "fetch", "xhr"})
+STATIC_PREFIXES = ("/assets/", "/logos/")
+STATIC_SUFFIXES = (".avif", ".css", ".html", ".ico", ".jpg", ".js", ".png", ".svg", ".wasm", ".webp", ".woff", ".woff2")
 
 
 @dataclass
@@ -34,6 +40,15 @@ class Request:
     def noteworthy(self) -> bool:
         """Report documents, failures, and error statuses only; assets are noise."""
         return self.resource_type == "document" or self.status <= 0 or self.status >= 400 or bool(self.failure)
+
+    def dynamic_path(self) -> str:
+        """Return the URL path for non-asset API or stream requests, else empty."""
+        if self.resource_type not in DYNAMIC_RESOURCE_TYPES:
+            return ""
+        path = urlsplit(self.url).path
+        if not path or path.startswith(STATIC_PREFIXES) or path.endswith(STATIC_SUFFIXES):
+            return ""
+        return path
 
 
 @dataclass
@@ -186,6 +201,26 @@ def describe_request(request: Request) -> str:
     return f"{request.method} {request.url} -> {status}{detail}"
 
 
+def format_request_summary(page: Page) -> list[str]:
+    """Summarize dynamic request counts and recent timestamps per method and path."""
+    groups: dict[tuple[str, str], list[Request]] = {}
+    for req in page.requests:
+        path = req.dynamic_path()
+        if path:
+            groups.setdefault((req.method, path), []).append(req)
+    lines: list[str] = []
+    for (method, path), calls in list(groups.items())[:API_PATH_LIMIT]:
+        ordered = sorted(calls, key=lambda r: r.time)
+        recent = ordered[-RECENT_CALLS:]
+        parts = [f"{_offset(r.time, page.start).strip()} {r.status if r.status > 0 else 'no-resp'}" for r in recent]
+        prefix = "… " if len(ordered) > len(recent) else ""
+        lines.append(f"    {method} {path} x{len(ordered)} ({prefix}{', '.join(parts)})")
+    omitted = len(groups) - API_PATH_LIMIT
+    if omitted > 0:
+        lines.append(f"    {omitted} more paths omitted")
+    return lines
+
+
 def report(path: Path, log_limit: int) -> set[str]:
     """Print the summary of one trace archive and return failed cleanup task ids."""
     error, pages, failed_tasks = group_traces(trace_files(path))
@@ -223,6 +258,11 @@ def report(path: Path, log_limit: int) -> set[str]:
         )
         for time, kind, text in sorted(entries):
             print(f"  {_offset(time, page.start)}  {kind:7s}  {text}")
+        request_summary = format_request_summary(page)
+        if request_summary:
+            print("  requests:")
+            for line in request_summary:
+                print(line)
         shown = page.logs[-log_limit:] if log_limit else []
         if shown:
             print("  logs:")
