@@ -74,7 +74,8 @@ for (const width of [390, 1280]) {
 
     await page.goBack();
     await expect(system).toHaveAttribute("aria-current", "page");
-    await expect.poll(() => requests.system).toBe(2);
+    // Live host-health SSE events can trigger extra refreshes while System is mounted.
+    await expect.poll(() => requests.system).toBeGreaterThanOrEqual(2);
     await page.goForward();
     await expect(metrics).toHaveAttribute("aria-current", "page");
     await page.reload();
