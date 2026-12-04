@@ -8,6 +8,7 @@ import WrapTextIcon from "@material-symbols/svg-400/outlined/wrap_text.svg?solid
 
 import type { DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository } from "@sdk/types.gen";
 
+import { deferFocus } from "../deferFocus";
 import { formatBytes } from "../formatting";
 import { taskDiffCache } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
@@ -365,9 +366,9 @@ function FileDiffRow(props: FileDiffRowProps) {
       setLoadError(null);
       if (restoreToggleFocus) {
         if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
-        focusFrame = requestAnimationFrame(() => {
+        focusFrame = deferFocus(() => {
           focusFrame = undefined;
-          if (!disposed && props.expanded && toggleButton?.isConnected) toggleButton.focus();
+          return !disposed && untrack(() => props.expanded) ? toggleButton : null;
         });
       }
     } catch (err: unknown) {

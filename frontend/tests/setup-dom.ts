@@ -164,7 +164,9 @@ if (dialogCtor && !dialogCtor.showModal) {
 // `screen` binds document.body at module-evaluation time) and the testing-library cleanup hook.
 const { registerDomMatchers } = await import("@tests/expect");
 await registerDomMatchers();
-const { cleanup } = await import("@solidjs/testing-library");
+const { cleanup, configure } = await import("@solidjs/testing-library");
+// Guard waitFor / findBy* against >1 s CPU preemption pauses on contended CI runners.
+configure({ asyncUtilTimeout: 4000 });
 afterEach(cleanup);
 
 // CSS modules, SVG components (?solid via vite-solid-svg), ?url assets, and ?raw text

@@ -103,7 +103,7 @@ export default function SearchableSelect(props: Props) {
     setActive(initialOption === "last" ? Math.max(0, visibleOptions().length - 1) : selectedOptionIndex());
     setOpen(true);
     props.onOpen?.();
-    requestAnimationFrame(() => inputRef?.focus());
+    inputRef?.focus();
   }
 
   function closeMenu(restoreFocus = true) {

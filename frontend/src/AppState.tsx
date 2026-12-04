@@ -58,6 +58,7 @@ import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPath, taskIdFromPath, taskPathForTask } from "./taskPath";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
+import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
 import { availableUntilMs } from "./tailscaleKey";
 import { ImageDraftOwner, type DraftImage } from "./images";
@@ -552,18 +553,13 @@ function createAppStore() {
   }
 
   function focusTaskCard(id: string) {
-    requestAnimationFrame(() => {
-      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
-        (el) => el.dataset.taskId === id,
-      );
-      card?.focus();
-    });
+    deferFocus(() =>
+      Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find((el) => el.dataset.taskId === id),
+    );
   }
 
   function focusPrompt() {
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>("[data-testid='prompt-input']")?.focus();
-    });
+    deferFocus(() => document.querySelector<HTMLElement>("[data-testid='prompt-input']"));
   }
 
   function navigateToAliveFocusTarget(target: AliveFocusTarget) {

@@ -85,9 +85,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
           model={s.selectedModel()}
           effort={s.selectedEffort()}
           onHarness={s.setSelectedHarness}
-          onHarnessCommit={() =>
-            requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid='prompt-input']")?.focus())
-          }
+          onHarnessCommit={() => document.querySelector<HTMLElement>("[data-testid='prompt-input']")?.focus()}
           onModel={s.setSelectedModel}
           onEffort={s.setSelectedEffort}
         />

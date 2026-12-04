@@ -18,6 +18,7 @@ import {
   useContext,
 } from "solid-js";
 import { ConversationViewportContext } from "../ConversationViewportContext";
+import { deferFocus } from "../deferFocus";
 import { A, useLocation } from "@solidjs/router";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
@@ -457,12 +458,7 @@ export default function TaskDetail(props: Props) {
   function setPromptRef(element: HTMLElement) {
     promptRef = element;
     if (!props.autoFocusPrompt || window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
-    const focused = document.activeElement;
-    requestAnimationFrame(() => {
-      const current = document.activeElement;
-      if (current !== focused && current !== null && current !== document.body) return;
-      if (element.isConnected && taskViewMode(location.pathname, location.search) === "closed") element.focus();
-    });
+    deferFocus(() => (taskViewMode(location.pathname, location.search) === "closed" ? element : null));
   }
 
   function handlePromptNavigation(event: KeyboardEvent) {
@@ -488,9 +484,7 @@ export default function TaskDetail(props: Props) {
       event.preventDefault();
       event.stopPropagation();
       props.onClose();
-      requestAnimationFrame(() => {
-        document.querySelector<HTMLElement>("[data-testid='prompt-input']")?.focus();
-      });
+      deferFocus(() => document.querySelector<HTMLElement>("[data-testid='prompt-input']"));
       return;
     }
     if (event.key !== "Tab" || !event.shiftKey) return;

@@ -5,6 +5,7 @@ import { useLocation } from "@solidjs/router";
 import { isTaskViewEscape, taskDetailFullscreen, taskViewMode } from "../taskView";
 
 import { useAppState } from "../AppState";
+import { deferFocus } from "../deferFocus";
 import { taskPathForTask } from "../taskPath";
 import ModalDialog from "./ModalDialog";
 import styles from "./KeyboardShortcuts.module.css";
@@ -70,11 +71,15 @@ export default function KeyboardShortcuts(props: Props) {
   }
 
   function focusNewTaskControl(selector: string) {
-    s.navigate("/");
-    requestAnimationFrame(() => {
+    if (location.pathname === "/") {
       const el = document.querySelector<HTMLElement>(selector);
-      el?.focus();
-    });
+      if (el) {
+        el.focus();
+        return;
+      }
+    }
+    s.navigate("/");
+    deferFocus(() => document.querySelector<HTMLElement>(selector));
   }
 
   function focusCurrentPrompt() {
@@ -92,7 +97,7 @@ export default function KeyboardShortcuts(props: Props) {
 
     const task = s.selectedTask();
     s.navigate(task ? taskPathForTask(task) : `/task/@${taskId}`);
-    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid='task-detail-prompt']")?.focus());
+    deferFocus(() => document.querySelector<HTMLElement>("[data-testid='task-detail-prompt']"));
   }
 
   function openTaskFromCard(card: HTMLElement, focusPrompt: boolean) {
@@ -100,15 +105,11 @@ export default function KeyboardShortcuts(props: Props) {
     if (!task) return;
     s.navigate(taskPathForTask(task));
     if (!focusPrompt) card.focus();
-    requestAnimationFrame(() => {
-      if (focusPrompt) {
-        document.querySelector<HTMLElement>("[data-testid='task-detail-prompt']")?.focus();
-        return;
-      }
-      const currentCard = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
+    deferFocus(() => {
+      if (focusPrompt) return document.querySelector<HTMLElement>("[data-testid='task-detail-prompt']");
+      return Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
         (el) => el.dataset.taskId === task.id,
       );
-      currentCard?.focus();
     });
   }
 
