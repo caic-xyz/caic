@@ -74,6 +74,10 @@ type Settings struct {
 	// PurgeDelay is the recovery window before a stopped task is deleted, in
 	// seconds. Null uses the default.
 	PurgeDelay *apidto.Duration `json:"purgeDelay"`
+	// MirrorGitTags reads the former checkbox preference from older files.
+	MirrorGitTags *bool `json:"mirrorGitTags,omitempty"`
+	// GitTagGlobs selects host tags. An absent list selects all tags.
+	GitTagGlobs []string `json:"gitTagGlobs,omitzero"`
 	// WellKnownCaches maps cache name to enabled state. Absent or false means
 	// disabled, true means enabled. Caches are opt-in.
 	WellKnownCaches map[string]bool `json:"wellKnownCaches,omitempty"`

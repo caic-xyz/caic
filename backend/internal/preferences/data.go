@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"time"
 
 	v2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
@@ -106,6 +107,13 @@ func preferencesFromData(p *v2.Preferences) Preferences {
 	if p.Settings.PurgeDelay != nil {
 		delay = p.Settings.PurgeDelay.AsDuration()
 	}
+	tagGlobs := p.Settings.GitTagGlobs
+	if tagGlobs == nil {
+		tagGlobs = defaultSettings().GitTagGlobs
+		if p.Settings.MirrorGitTags != nil && !*p.Settings.MirrorGitTags {
+			tagGlobs = []string{}
+		}
+	}
 	return Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
 		Models: p.Models, Efforts: EffortPreferences(p.Efforts),
@@ -122,7 +130,7 @@ func preferencesFromData(p *v2.Preferences) Preferences {
 			WellKnownCaches: p.Settings.WellKnownCaches,
 			RuntimeName:     p.Settings.RuntimeName,
 			CacheMappings:   caches, CustomMounts: mounts,
-			RuntimeSettings: runtimes, PurgeDelay: delay,
+			RuntimeSettings: runtimes, PurgeDelay: delay, GitTagGlobs: tagGlobs,
 		},
 	}
 }
@@ -160,6 +168,12 @@ func preferencesToData(p *Preferences) v2.Preferences {
 		runtimes[name] = v2.RuntimeSettings{ContainerPlatform: v2.Platform(r.ContainerPlatform), MaxCPUs: r.MaxCPUs}
 	}
 	delay := apidto.FromDuration(p.Settings.PurgeDelay)
+	tagGlobs := p.Settings.GitTagGlobs
+	if slices.Equal(tagGlobs, defaultSettings().GitTagGlobs) {
+		tagGlobs = nil
+	} else if len(tagGlobs) == 0 {
+		tagGlobs = []string{}
+	}
 	return v2.Preferences{
 		Repositories: repos, Version: p.Version, Harness: p.Harness,
 		Models: p.Models, Efforts: v2.EffortPreferences(p.Efforts),
@@ -176,7 +190,7 @@ func preferencesToData(p *Preferences) v2.Preferences {
 			WellKnownCaches: p.Settings.WellKnownCaches,
 			RuntimeName:     p.Settings.RuntimeName,
 			CacheMappings:   caches, CustomMounts: mounts,
-			RuntimeSettings: runtimes, PurgeDelay: &delay,
+			RuntimeSettings: runtimes, PurgeDelay: &delay, GitTagGlobs: tagGlobs,
 		},
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,38 @@ import (
 
 func TestPreferencesPersistence(t *testing.T) {
 	t.Parallel()
+	t.Run("git_tag_globs", func(t *testing.T) {
+		t.Parallel()
+		const fixture = `{"users":{"legacy":{"version":2,"settings":{"mirrorGitTags":false}},"custom":{"version":2,"settings":{"gitTagGlobs":["v*","release/*"]}}}}`
+		p := filepath.Join(t.TempDir(), "preferences.json")
+		if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Update("custom", func(*Preferences) {}); err != nil {
+			t.Fatal(err)
+		}
+		again, err := Open(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := again.Get("legacy").Settings.GitTagGlobs; got == nil || len(got) != 0 {
+			t.Fatalf("legacy opt-out = %#v, want an empty list", got)
+		}
+		if got := again.Get("custom").Settings.GitTagGlobs; !slices.Equal(got, []string{"v*", "release/*"}) {
+			t.Fatalf("custom globs after reload = %q", got)
+		}
+		raw, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), `"mirrorGitTags"`) {
+			t.Fatal("legacy boolean was written instead of the glob list")
+		}
+	})
 	t.Run("settings_defaults", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {

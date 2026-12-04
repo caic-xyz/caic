@@ -78,6 +78,25 @@ test("server model reload shows progress, success, and recoverable failure", asy
   await expect(pi).toBeEnabled();
 });
 
+test("Git tag mirroring saves and survives reload", async ({ page, api }) => {
+  const original = await api.getPreferences();
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await page.goto("/settings");
+    const checkbox = page.getByRole("region", { name: "Container" }).getByRole("checkbox", { name: "Mirror Git tags" });
+    await expect(checkbox).toBeChecked();
+    await checkbox.uncheck();
+    await expect.poll(async () => (await api.getPreferences()).settings.mirrorGitTags).toBe(false);
+    await page.reload();
+    await expect(checkbox).toBeEnabled();
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+    await expect.poll(async () => (await api.getPreferences()).settings.mirrorGitTags).toBe(true);
+  } finally {
+    await api.updatePreferences({ settings: original.settings });
+  }
+});
+
 test("desktop settings tabs keep a consistent frame", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto("/settings");

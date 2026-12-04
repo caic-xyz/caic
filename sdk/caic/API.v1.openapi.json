@@ -9872,6 +9872,10 @@
             "$ref": "#/components/schemas/HarnessSettings",
             "description": "Harnesses holds the settings for each configured agent harness."
           },
+          "mirrorGitTags": {
+            "type": "boolean",
+            "description": "MirrorGitTags copies host Git tags into new task checkouts. Omit it on\nupdate to preserve the current preference."
+          },
           "purgeDelay": {
             "description": "PurgeDelay is the recovery window in nanoseconds before a stopped task is\npermanently deleted.",
             "allOf": [

@@ -232,6 +232,7 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 			},
 			RuntimeSettings: runtimeSettings,
 			PurgeDelay:      apidto.FromDuration(prefs.Settings.PurgeDelay),
+			MirrorGitTags:   new(len(prefs.Settings.GitTagGlobs) > 0),
 			RuntimeName:     prefs.Settings.RuntimeName,
 			WellKnownCaches: prefs.Settings.WellKnownCaches,
 			CacheMappings:   cacheMappings,
@@ -256,6 +257,13 @@ func (h *serverHandlers) updatePreferences(ctx context.Context, req *v1.UpdatePr
 		p.Settings.Harnesses = harnessSettingsFromAPI(req.Settings.Harnesses)
 		p.Settings.RuntimeSettings = runtimeSettingsFromAPI(req.Settings.RuntimeSettings)
 		p.Settings.PurgeDelay = req.Settings.PurgeDelay.AsDuration()
+		if req.Settings.MirrorGitTags != nil {
+			if !*req.Settings.MirrorGitTags {
+				p.Settings.GitTagGlobs = []string{}
+			} else if len(p.Settings.GitTagGlobs) == 0 {
+				p.Settings.GitTagGlobs = []string{preferences.DefaultGitTagGlob}
+			}
+		}
 		p.Settings.RuntimeName = req.Settings.RuntimeName
 		p.Settings.WellKnownCaches = req.Settings.WellKnownCaches
 		if req.Settings.CacheMappings != nil {

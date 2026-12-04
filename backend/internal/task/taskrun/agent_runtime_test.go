@@ -2160,7 +2160,7 @@ else:
 				var err error
 				switch operation {
 				case "start":
-					h, err = r.Start(ctx, tk, "")
+					h, err = r.Start(ctx, tk, "", nil)
 				case "start_session":
 					h, err = r.StartSession(ctx, tk, agent.Prompt{Text: "test"})
 				case "restart":
@@ -2241,7 +2241,7 @@ else:
 		r.RuntimeMetadata = runtime.Metadata{runtime.MetadataSmokeRun: "run-token", runtime.MetadataTaskID: "wrong"}
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 		tk.StartedAt = time.Now().UTC()
-		h, err := r.Start(t.Context(), tk, "")
+		h, err := r.Start(t.Context(), tk, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2346,7 +2346,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 			tk.StartedAt = time.Now().UTC()
 
-			if _, err := r.Start(t.Context(), tk, ""); !errors.Is(err, connectErr) {
+			if _, err := r.Start(t.Context(), tk, "", nil); !errors.Is(err, connectErr) {
 				t.Fatalf("Start error = %v, want %v", err, connectErr)
 			}
 			instanceID := runtime.NewID(runtimeBackend.Name(), "fake-container")
@@ -2375,7 +2375,7 @@ else:
 					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 					tk.StartedAt = time.Now().UTC()
 
-					if _, err := r.Start(t.Context(), tk, ""); !errors.Is(err, tc.err) {
+					if _, err := r.Start(t.Context(), tk, "", nil); !errors.Is(err, tc.err) {
 						t.Fatalf("Start error = %v, want %v", err, tc.err)
 					}
 					instanceID := runtime.NewID(runtimeBackend.Name(), "fake-container")
@@ -2397,7 +2397,7 @@ else:
 			tk.RequestedCompactionBudget = agent.CompactionBudget{ReserveTokens: new(0), KeepRecentTokens: new(2000)}
 			tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "session:not-a-guid"})
 			tk.StartedAt = time.Now().UTC()
-			h, err := r.Start(t.Context(), tk, "")
+			h, err := r.Start(t.Context(), tk, "", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2432,7 +2432,7 @@ else:
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			tk.StartedAt = time.Now().UTC()
 
-			if _, err := r.Start(t.Context(), tk, ""); err == nil {
+			if _, err := r.Start(t.Context(), tk, "", nil); err == nil {
 				t.Fatal("want launch error")
 			}
 			logs, err := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)).LoadSettled()
@@ -2471,7 +2471,7 @@ else:
 			tk.StartedAt = time.Now().UTC()
 			ch := newMessageCursor(t, tk)
 
-			if _, err := r.Start(t.Context(), tk, ""); err == nil {
+			if _, err := r.Start(t.Context(), tk, "", nil); err == nil {
 				t.Fatal("want launch error")
 			}
 			if got := tk.GetState(); got != task.StateFailed {
@@ -2500,7 +2500,7 @@ else:
 			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: clone}}
 
 			tk.SetRepoBranch(0, checkout.ReserveBranchName())
-			if _, err := r.setup(t.Context(), tk, nil, "", nil); err != nil {
+			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			if !runtimeBackend.checked {
@@ -2517,7 +2517,7 @@ else:
 			tk.Repos = []repo.Mount{{Name: "org/repo", GitRoot: dir}}
 
 			tk.SetRepoBranch(0, checkout.ReserveBranchName())
-			if _, err := r.setup(t.Context(), tk, nil, "", nil); err == nil {
+			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err == nil {
 				t.Fatal("setup succeeded for a directory that is not a git repository")
 			}
 			instanceID := runtime.NewID(runtimeBackend.Name(), "fake-container")
@@ -2548,7 +2548,7 @@ else:
 			tk.Repos = []repo.Mount{{Name: "org/repo", BaseBranch: "feature"}}
 
 			tk.SetRepoBranch(0, checkout.ReserveBranchName())
-			if _, err := r.setup(t.Context(), tk, nil, "", nil); err != nil {
+			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -2584,7 +2584,7 @@ else:
 			tk.Repos = []repo.Mount{{Name: "org/repo", BaseBranch: "local-only"}}
 
 			tk.SetRepoBranch(0, checkout.ReserveBranchName())
-			if _, err := r.setup(t.Context(), tk, nil, "", nil); err != nil {
+			if _, err := r.setup(t.Context(), tk, nil, "", nil, nil); err != nil {
 				t.Fatal(err)
 			}
 
@@ -3627,7 +3627,7 @@ func BenchmarkAgentRuntime(b *testing.B) {
 			tk.SetRepoBranch(0, branch)
 			b.StartTimer()
 
-			if _, err := r.setup(b.Context(), tk, nil, "", nil); err != nil {
+			if _, err := r.setup(b.Context(), tk, nil, "", nil, nil); err != nil {
 				b.Fatal(err)
 			}
 

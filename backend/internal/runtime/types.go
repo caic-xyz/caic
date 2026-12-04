@@ -335,6 +335,7 @@ type StartOptions struct {
 	USB               bool
 	Display           bool
 	Sudo              bool
+	GitTagGlobs       []string // copy host tags into repository checkouts
 	// MaxCPUs limits the number of CPU cores the runtime instance may use.
 	// Zero means use the runtime adapter default.
 	MaxCPUs int
@@ -383,6 +384,8 @@ type ForkOptions struct {
 	Mounts    []Mount   // Host directories bind-mounted into the fork.
 	MaxCPUs   int       // Max CPU cores; 0 means use the default.
 	LogWriter io.Writer // Provisioning log output.
+	// GitTagGlobs selects host tags to copy into newly added repositories.
+	GitTagGlobs []string
 }
 
 // System provides all runtime capabilities used by the application.

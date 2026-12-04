@@ -26,6 +26,8 @@ export default function SettingsPage() {
         updateRuntimeSettings={s.updateRuntimeSettings}
         purgeDelay={s.purgeDelay}
         setPurgeDelay={s.setPurgeDelay}
+        mirrorGitTags={s.mirrorGitTags}
+        setMirrorGitTags={s.setMirrorGitTags}
         runtimes={s.runtimes}
         harnesses={s.harnesses}
         selectedRuntimeName={s.selectedRuntimeName}

@@ -1848,6 +1848,11 @@ data class UserSettings(
      * permanently deleted.
      */
     val purgeDelay: Duration,
+    /**
+     * MirrorGitTags copies host Git tags into new task checkouts. Omit it on
+     * update to preserve the current preference.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val mirrorGitTags: Boolean? = null,
     /** RuntimeName is the preferred runtime backend for new tasks. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runtimeName: String? = null,
     /**

@@ -379,6 +379,31 @@ func TestServerHandlers(t *testing.T) {
 		if got.Settings.RuntimeSettings["docker"].MaxCPUs != 4 || got.Settings.RuntimeSettings["podman"].ContainerPlatform != "linux/arm64" {
 			t.Fatalf("runtime settings not preserved: %+v", got.Settings.RuntimeSettings)
 		}
+		if got.Settings.MirrorGitTags == nil || !*got.Settings.MirrorGitTags {
+			t.Fatal("Git tag mirroring should default on")
+		}
+		settings := got.Settings
+		if err := s.serverHandlers.prefs.Update("default", func(p *preferences.Preferences) {
+			p.Settings.GitTagGlobs = []string{"release/*"}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings}); err != nil {
+			t.Fatal(err)
+		}
+		if globs := s.serverHandlers.prefs.Get("default").Settings.GitTagGlobs; !slices.Equal(globs, []string{"release/*"}) {
+			t.Fatalf("saving a checked box changed the configured globs to %q", globs)
+		}
+		settings.MirrorGitTags = new(false)
+		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings})
+		if err != nil || got.Settings.MirrorGitTags == nil || *got.Settings.MirrorGitTags {
+			t.Fatalf("explicit opt-out: preferences = %+v, error = %v", got, err)
+		}
+		settings.MirrorGitTags = nil
+		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings})
+		if err != nil || got.Settings.MirrorGitTags == nil || *got.Settings.MirrorGitTags {
+			t.Fatalf("omitted setting should preserve opt-out: preferences = %+v, error = %v", got, err)
+		}
 	})
 }
 

@@ -754,6 +754,11 @@ export interface UserSettings {
    * permanently deleted.
    */
   purgeDelay: number /* seconds */;
+  /**
+   * MirrorGitTags copies host Git tags into new task checkouts. Omit it on
+   * update to preserve the current preference.
+   */
+  mirrorGitTags?: boolean;
   /** RuntimeName is the preferred runtime backend for new tasks. */
   runtimeName?: string;
   /**

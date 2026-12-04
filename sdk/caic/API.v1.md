@@ -801,6 +801,7 @@ UserSettings holds user-configurable behavioral settings.
 | `harnesses` | `HarnessSettings` | Harnesses holds the settings for each configured agent harness. |  |
 | `runtimeSettings` | `Record<string, RuntimeSettings>` | RuntimeSettings stores CPU architecture and limits by runtime name. |  |
 | `purgeDelay` | `duration (seconds)` | PurgeDelay is the recovery window in nanoseconds before a stopped task is permanently deleted. | yes |
+| `mirrorGitTags` | `boolean` | MirrorGitTags copies host Git tags into new task checkouts. Omit it on update to preserve the current preference. |  |
 | `runtimeName` | `string` | RuntimeName is the preferred runtime backend for new tasks. |  |
 | `wellKnownCaches` | `Record<string, boolean>` | WellKnownCaches maps cache name to enabled state. Absent or false means disabled, true means enabled. Caches are opt-in. |  |
 | `cacheMappings` | `CacheMappingResp[]` | CacheMappings are custom host-to-runtime directory mappings. |  |

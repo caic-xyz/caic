@@ -571,7 +571,11 @@ func (b *Backend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtim
 	}
 	b.log.DebugContext(ctx, "harness verified", "harness", opts.Harness)
 	b.log.DebugContext(ctx, "creating container", "repos_count", len(repos))
-	mdRepos := toMDRepos(repos)
+	tagRegexp, err := runtime.GitTagRegexp(opts.GitTagGlobs)
+	if err != nil {
+		return "", err
+	}
+	mdRepos := toMDRepos(repos, tagRegexp)
 	c, err := b.client.Container(mdRepos...)
 	if err != nil {
 		return "", err
@@ -1128,8 +1132,12 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 		return "", runtime.ConnectionInfo{}, err
 	}
 	forkRepos := make([]md.ForkRepo, len(opts.Repos))
+	tagRegexp, err := runtime.GitTagRegexp(opts.GitTagGlobs)
+	if err != nil {
+		return "", runtime.ConnectionInfo{}, err
+	}
 	for i, r := range opts.Repos {
-		forkRepos[i] = md.ForkRepo{GitRoot: r.GitRoot, SourceBranches: r.SourceBranches, ContainerPath: r.ContainerPath, DestPrimary: r.DestPrimary}
+		forkRepos[i] = md.ForkRepo{GitRoot: r.GitRoot, SourceBranches: r.SourceBranches, ContainerPath: r.ContainerPath, DestPrimary: r.DestPrimary, TagRegexp: tagRegexp}
 	}
 	forkOpts := &md.ForkOpts{
 		Repos:           forkRepos,
@@ -1962,7 +1970,7 @@ func mdMounts(c mdContainer, h harness.Name, mounts []runtime.Mount) ([]md.Mount
 	return append(agentMounts, toMDMounts(mounts)...), nil
 }
 
-func toMDRepos(repos []runtime.Repo) []md.Repo {
+func toMDRepos(repos []runtime.Repo, tagRegexp string) []md.Repo {
 	if len(repos) == 0 {
 		return nil
 	}
@@ -1978,6 +1986,7 @@ func toMDRepos(repos []runtime.Repo) []md.Repo {
 			ContainerPath: r.ContainerPath,
 			DefaultRemote: r.Remote,
 			DefaultBranch: r.BaseBranch,
+			TagRegexp:     tagRegexp,
 		}
 	}
 	return out

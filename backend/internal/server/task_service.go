@@ -692,6 +692,7 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 		BaseImage:             prefs.Settings.BaseImage,
 		ContainerPlatform:     runtimeSettings.ContainerPlatform.String(),
 		MaxCPUs:               runtimeSettings.MaxCPUs,
+		GitTagGlobs:           prefs.Settings.GitTagGlobs,
 		CacheMounts:           cacheMounts,
 		Mounts:                mounts,
 	})
@@ -1020,6 +1021,7 @@ func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v
 		Model:               req.Model,
 		Effort:              req.Effort,
 		ExtraRepos:          extraRepos,
+		GitTagGlobs:         s.prefs.Get(userIDFromCtx(ctx)).Settings.GitTagGlobs,
 		GitHubToken:         gh,
 		ResolvedGitHubToken: s.resolveGitHubContainerToken(ctx, gh),
 		Tailscale:           ts,

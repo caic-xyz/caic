@@ -675,7 +675,7 @@ func (m *Manager) Create(ctx context.Context, p CreateParams) (ksid.ID, error) {
 		defer release()
 		ghToken := p.ResolvedGitHubToken
 
-		if err := entry.Lifecycle.Start(admission, ghToken); err != nil {
+		if err := entry.Lifecycle.Start(admission, ghToken, p.GitTagGlobs); err != nil {
 			return
 		}
 	})

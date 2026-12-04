@@ -967,6 +967,31 @@ func TestBackend(t *testing.T) {
 	})
 
 	t.Run("Launch", func(t *testing.T) {
+		t.Run("tag mirroring", func(t *testing.T) {
+			t.Parallel()
+			for _, tc := range []struct {
+				name  string
+				globs []string
+				want  string
+			}{
+				{name: "enabled", globs: []string{"*"}, want: "^(?:.*)$"},
+				{name: "filtered", globs: []string{"release/*", "v?.0"}, want: `^(?:release/.*|v.\.0)$`},
+				{name: "disabled"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					client := &fakeMDClient{container: &fakeMDContainer{name: "task"}}
+					b := newTestBackend(t, client)
+					repos := []runtime.Repo{{GitRoot: "/repo", Branch: "task"}}
+					if _, err := b.Launch(t.Context(), repos, &runtime.StartOptions{Harness: harness.Claude, GitTagGlobs: tc.globs}); err != nil {
+						t.Fatal(err)
+					}
+					if len(client.containerRepos) != 1 || client.containerRepos[0].TagRegexp != tc.want {
+						t.Fatalf("md repository mappings = %+v, want one with tag regexp %q", client.containerRepos, tc.want)
+					}
+				})
+			}
+		})
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			ctr := &fakeMDContainer{name: "ctr-x", vncPort: 5901}
@@ -1541,7 +1566,11 @@ func TestBackend(t *testing.T) {
 		t.Parallel()
 		src := &fakeMDContainer{forkResult: &fakeMDContainer{name: "fork-1", vncPort: 5902, repo: []md.Repo{{Branches: []string{"caic-2"}}}}}
 		b := newTestBackend(t, &fakeMDClient{getResult: src})
-		name, conn, err := b.Fork(t.Context(), "docker:src", &runtime.ForkOptions{Harness: harness.Claude})
+		name, conn, err := b.Fork(t.Context(), "docker:src", &runtime.ForkOptions{
+			Harness:     harness.Claude,
+			Repos:       []runtime.ForkRepo{{GitRoot: "/extra", DestPrimary: "caic-2"}},
+			GitTagGlobs: []string{"release/*"},
+		})
 		if err != nil {
 			t.Fatalf("Fork: %v", err)
 		}
@@ -1556,6 +1585,9 @@ func TestBackend(t *testing.T) {
 		}
 		if src.forkOpts == nil {
 			t.Fatal("Fork options not recorded")
+		}
+		if len(src.forkOpts.Repos) != 1 || src.forkOpts.Repos[0].TagRegexp != "^(?:release/.*)$" {
+			t.Fatalf("md fork mappings = %+v, want one matching release tags", src.forkOpts.Repos)
 		}
 		if src.forkOpts.Sudo {
 			t.Error("Fork Sudo = true, want explicit disabled value")

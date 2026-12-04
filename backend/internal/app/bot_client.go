@@ -112,6 +112,7 @@ func (c *botClient) CreateTask(ctx context.Context, req task.CreateRequest) (ksi
 		Harness:               selectedHarness,
 		AutoCompactTokenLimit: prefs.Settings.Harnesses.AutoCompactTokenLimit(selectedHarness),
 		CompactionBudget:      prefs.Settings.Harnesses.CompactionBudget(selectedHarness),
+		GitTagGlobs:           prefs.Settings.GitTagGlobs,
 		GitHubToken:           true,
 		ResolvedGitHubToken:   ghToken,
 		ForgeIssue:            req.ForgeIssue,

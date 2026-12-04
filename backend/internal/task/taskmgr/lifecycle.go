@@ -331,7 +331,7 @@ func (r *Lifecycle) SendInput(ctx context.Context, prompt agent.Prompt) error {
 }
 
 // Start starts the runtime and agent session for a newly registered task.
-func (r *Lifecycle) Start(ctx context.Context, resolvedGitHubToken string) error {
+func (r *Lifecycle) Start(ctx context.Context, resolvedGitHubToken string, gitTagGlobs []string) error {
 	r.operationMu.Lock()
 	defer r.operationMu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -344,7 +344,7 @@ func (r *Lifecycle) Start(ctx context.Context, resolvedGitHubToken string) error
 		return err
 	}
 	t := r.entry.Task()
-	h, err := r.agentRuntime.Start(context.WithoutCancel(ctx), t, resolvedGitHubToken)
+	h, err := r.agentRuntime.Start(context.WithoutCancel(ctx), t, resolvedGitHubToken, gitTagGlobs)
 	if err != nil {
 		result := &task.Result{State: task.StateFailed, Err: internalErr(err, "failed to start the task")}
 		if startupErr, ok := errors.AsType[*taskrun.StartupError](err); ok {
@@ -497,7 +497,18 @@ func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 			metadata = runtime.Metadata{}
 		}
 		maps.Copy(metadata, taskrun.MakeMetadata(t))
-		forkOpts := &runtime.ForkOptions{RuntimeName: source.RuntimeName, Display: p.Display, Tailscale: p.Tailscale, USB: p.USB, Sudo: p.Sudo, Metadata: metadata, Harness: forkHarness, Mounts: slices.Clone(source.Mounts), MaxCPUs: source.MaxCPUs}
+		forkOpts := &runtime.ForkOptions{
+			RuntimeName: source.RuntimeName,
+			Display:     p.Display,
+			Tailscale:   p.Tailscale,
+			USB:         p.USB,
+			Sudo:        p.Sudo,
+			Metadata:    metadata,
+			Harness:     forkHarness,
+			Mounts:      slices.Clone(source.Mounts),
+			MaxCPUs:     source.MaxCPUs,
+			GitTagGlobs: p.GitTagGlobs,
+		}
 		if p.ResolvedGitHubToken != "" {
 			forkOpts.ExtraEnv = []string{"GITHUB_TOKEN=" + p.ResolvedGitHubToken}
 		}

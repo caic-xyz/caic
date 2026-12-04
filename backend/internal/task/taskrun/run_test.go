@@ -347,7 +347,7 @@ func TestRun(t *testing.T) {
 			}
 			workers.Wait()
 		})
-		workers.Go(func() { _, err := r.Start(t.Context(), tk, ""); started <- err })
+		workers.Go(func() { _, err := r.Start(t.Context(), tk, "", nil); started <- err })
 		<-backend.started
 		if tk.HasSession() || tk.run.Load() == nil {
 			t.Fatal("setup has no recording owner before transport attachment")

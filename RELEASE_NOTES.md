@@ -2,6 +2,7 @@
 
 ## Features
 
+- New task checkouts include host Git tags by default, so pre-push checks can find previous releases. Each user can turn off **Mirror Git tags** under **Settings → General → Container** or filter tags with `gitTagGlobs` in their preferences file.
 - Monitoring System refreshes automatically as new host measurements arrive.
 - Host resource measurements refresh every five seconds while a task is working and every thirty seconds when all tasks are idle. Active containers continue streaming resource measurements. Idle containers refresh every thirty seconds, and tasks with background work retain the active cadence while waiting or asking for input.
 - When you ask to see your tasks on connected glasses, supported yes and no gestures move between pages of tasks. Image cards also support paging by swipe. On text cards, swipes scroll within the page. Paging requires a Go Mode client with glasses input support.
@@ -53,6 +54,7 @@
 
 ## Documentation updates
 
+- In `docs.caic.xyz/caic/configuration.md`, document **Mirror Git tags** and the optional `settings.gitTagGlobs` list in each user's `preferences.json` entry. An omitted list selects all tags, `[]` disables mirroring, and patterns such as `["v*", "release/*"]` select matching whole tag names. The checkbox preserves an enabled list when saving other settings. Turning it off clears the list, and turning it back on selects all tags. Forks inherit the source checkout’s tags for existing mappings.
 - In `docs.caic.xyz/caic/installation.md`, document Buildx and enabled BuildKit as Docker requirements.
 - In `docs.caic.xyz/caic/installation.md`, add the one-time upgrade instructions for Linux amd64 installations running v0.5.6 through v0.8.1.
 - In `docs.caic.xyz/caic/voice.md`, explain that task navigation follows the browser tab or hosted Go Mode page for the active voice conversation.

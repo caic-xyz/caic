@@ -1167,7 +1167,7 @@ func TestManager(t *testing.T) {
 		if err := store.SetDisabled(owner.ID, false); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.Lifecycle.Start(admission, ""); !errors.Is(err, context.Canceled) {
+		if err := e.Lifecycle.Start(admission, "", nil); !errors.Is(err, context.Canceled) {
 			t.Fatalf("old startup admission survived re-enable: %v", err)
 		}
 		if tk.GetState() != task.StateStopped || tk.RuntimeInstanceID() != "" {

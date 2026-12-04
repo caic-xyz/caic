@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 )
@@ -529,6 +530,9 @@ func TestUsers(t *testing.T) {
 		}
 		if s2.Get("bob").Settings.Harnesses != (HarnessSettings{}) {
 			t.Fatal("thresholds leaked to another account")
+		}
+		if len(got.Settings.GitTagGlobs) != 0 || !slices.Equal(s2.Get("bob").Settings.GitTagGlobs, []string{"*"}) {
+			t.Fatal("Git tag mirroring opt-out did not persist independently of another account's default")
 		}
 		if got.Harness != want.Harness {
 			t.Errorf("harness = %q, want %q", got.Harness, want.Harness)

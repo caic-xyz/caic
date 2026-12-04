@@ -427,6 +427,19 @@
             ]
           }
         },
+        "gitTagGlobs": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "GitTagGlobs selects host tags. An absent list selects all tags.",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
         "harnesses": {
           "description": "Harnesses holds the settings for each configured agent harness.",
           "anyOf": [
@@ -437,6 +450,13 @@
               "type": "null"
             }
           ]
+        },
+        "mirrorGitTags": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "MirrorGitTags reads the former checkbox preference from older files."
         },
         "purgeDelay": {
           "description": "PurgeDelay is the recovery window before a stopped task is deleted, in\nseconds. Null uses the default.",

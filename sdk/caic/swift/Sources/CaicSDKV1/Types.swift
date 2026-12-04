@@ -1344,6 +1344,9 @@ public struct UserSettings: Codable {
     /// PurgeDelay is the recovery window in nanoseconds before a stopped task is
     /// permanently deleted.
     public let purgeDelay: TimeInterval
+    /// MirrorGitTags copies host Git tags into new task checkouts. Omit it on
+    /// update to preserve the current preference.
+    public let mirrorGitTags: Bool?
     /// RuntimeName is the preferred runtime backend for new tasks.
     public let runtimeName: String?
     /// WellKnownCaches maps cache name to enabled state. Absent or false means
@@ -1354,13 +1357,14 @@ public struct UserSettings: Codable {
     /// CustomMounts are custom non-cache host-to-runtime directory mappings.
     public let customMounts: [MountMappingResp]?
 
-    public init(autoFixOnCIFailure: Bool, autoFixOnPROpen: Bool, baseImage: String? = nil, harnesses: HarnessSettings? = nil, runtimeSettings: [String: RuntimeSettings]? = nil, purgeDelay: TimeInterval, runtimeName: String? = nil, wellKnownCaches: [String: Bool]? = nil, cacheMappings: [CacheMappingResp]? = nil, customMounts: [MountMappingResp]? = nil) {
+    public init(autoFixOnCIFailure: Bool, autoFixOnPROpen: Bool, baseImage: String? = nil, harnesses: HarnessSettings? = nil, runtimeSettings: [String: RuntimeSettings]? = nil, purgeDelay: TimeInterval, mirrorGitTags: Bool? = nil, runtimeName: String? = nil, wellKnownCaches: [String: Bool]? = nil, cacheMappings: [CacheMappingResp]? = nil, customMounts: [MountMappingResp]? = nil) {
         self.autoFixOnCIFailure = autoFixOnCIFailure
         self.autoFixOnPROpen = autoFixOnPROpen
         self.baseImage = baseImage
         self.harnesses = harnesses
         self.runtimeSettings = runtimeSettings
         self.purgeDelay = purgeDelay
+        self.mirrorGitTags = mirrorGitTags
         self.runtimeName = runtimeName
         self.wellKnownCaches = wellKnownCaches
         self.cacheMappings = cacheMappings

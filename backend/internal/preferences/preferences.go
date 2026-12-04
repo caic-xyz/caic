@@ -17,11 +17,14 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 
 	"github.com/caic-xyz/md"
 )
 
 const (
+	// DefaultGitTagGlob selects every host tag.
+	DefaultGitTagGlob = "*"
 	// MinPurgeDelay is the shortest supported task purge recovery window.
 	MinPurgeDelay time.Duration = 10 * time.Second
 	// MaxPurgeDelay is the longest supported task purge recovery window.
@@ -165,6 +168,7 @@ func (p *Preferences) clone() Preferences {
 	c.Settings.CustomMounts = slices.Clone(p.Settings.CustomMounts)
 	c.Settings.WellKnownCaches = maps.Clone(p.Settings.WellKnownCaches)
 	c.Settings.RuntimeSettings = maps.Clone(p.Settings.RuntimeSettings)
+	c.Settings.GitTagGlobs = slices.Clone(p.Settings.GitTagGlobs)
 	return c
 }
 
@@ -199,6 +203,8 @@ type Settings struct {
 	RuntimeSettings map[string]RuntimeSettings
 	// PurgeDelay is the recovery window before a stopped task is deleted.
 	PurgeDelay time.Duration
+	// GitTagGlobs selects host tags to copy when mapping a task repository.
+	GitTagGlobs []string
 	// WellKnownCaches maps cache name to enabled state. Absent or false means
 	// disabled, true means enabled. Caches are opt-in.
 	WellKnownCaches map[string]bool
@@ -211,11 +217,14 @@ type Settings struct {
 }
 
 func defaultSettings() Settings {
-	return Settings{PurgeDelay: 15 * time.Second}
+	return Settings{PurgeDelay: 15 * time.Second, GitTagGlobs: []string{DefaultGitTagGlob}}
 }
 
 // Validate checks that the settings are well-formed.
 func (s *Settings) Validate() error {
+	if _, err := runtime.GitTagRegexp(s.GitTagGlobs); err != nil {
+		return err
+	}
 	if err := s.Harnesses.Validate(); err != nil {
 		return err
 	}

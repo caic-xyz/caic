@@ -1626,6 +1626,9 @@ type UserSettings struct {
 	// PurgeDelay is the recovery window in nanoseconds before a stopped task is
 	// permanently deleted.
 	PurgeDelay apidto.Duration `json:"purgeDelay"`
+	// MirrorGitTags copies host Git tags into new task checkouts. Omit it on
+	// update to preserve the current preference.
+	MirrorGitTags *bool `json:"mirrorGitTags,omitempty"`
 	// RuntimeName is the preferred runtime backend for new tasks.
 	RuntimeName string `json:"runtimeName,omitempty"`
 	// WellKnownCaches maps cache name to enabled state. Absent or false means

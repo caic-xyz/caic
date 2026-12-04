@@ -34,6 +34,7 @@ type CreateParams struct {
 	BaseImage             string               // resolved base image
 	ContainerPlatform     string               // resolved container platform; empty means use host default
 	MaxCPUs               int                  // max CPU cores; 0 means use the default
+	GitTagGlobs           []string             // copy host tags into the new checkout
 	CacheMounts           []runtime.CacheMount // resolved build cache mounts
 	Mounts                []runtime.Mount      // resolved runtime bind mounts
 	CaicMCP               bool                 // grant this task its task-scoped CAIC MCP capability
@@ -76,6 +77,8 @@ type ForkParams struct {
 	USB          bool // resolved override
 	Display      bool // resolved override
 	Sudo         bool // resolved override
+	// GitTagGlobs selects host tags to copy into newly added repositories.
+	GitTagGlobs []string
 
 	// ResolvedGitHubToken is the actual token string, resolved by the caller in
 	// the request ctx; passed to checkout.ForkTask. The caller resolves it

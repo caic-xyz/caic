@@ -218,6 +218,7 @@ function createAppStore() {
   };
   const [harnessSettings, setHarnessSettings] = createSignal<Required<HarnessSettings>>(emptyHarnessSettings);
   const [purgeDelay, setPurgeDelay] = createSignal(0);
+  const [mirrorGitTags, setMirrorGitTags] = createSignal<boolean | null>(null);
   const [wellKnownCaches, setWellKnownCaches] = createSignal<Record<string, boolean | undefined>>({});
   const [wellKnownCachesList, setWellKnownCachesList] = createSignal<NonNullable<WellKnownCachesResp["wellKnown"]>>([]);
   const [wellKnownCacheSizes, setWellKnownCacheSizes] = createSignal<Record<string, CacheSize | undefined>>({});
@@ -270,6 +271,7 @@ function createAppStore() {
       runtimeSettings: runtimeSettings(),
       harnesses: harnessSettings(),
       purgeDelay: purgeDelay(),
+      mirrorGitTags: mirrorGitTags() ?? undefined,
       runtimeName: selectedRuntimeName(),
       wellKnownCaches: wellKnownCaches() as Record<string, boolean>,
       cacheMappings: cacheMappings(),
@@ -395,6 +397,7 @@ function createAppStore() {
     setRuntimeSettings(settings.runtimeSettings ?? {});
     setHarnessSettings({ ...emptyHarnessSettings, ...settings.harnesses });
     setPurgeDelay(settings.purgeDelay);
+    setMirrorGitTags(settings.mirrorGitTags ?? true);
     setSelectedRuntimeName(settings.runtimeName ?? selectedRuntimeName());
     setWellKnownCaches(settings.wellKnownCaches ?? {});
     setCacheMappings(settings.cacheMappings ?? []);
@@ -2017,6 +2020,8 @@ function createAppStore() {
     updateRuntimeSettings,
     purgeDelay,
     setPurgeDelay,
+    mirrorGitTags,
+    setMirrorGitTags,
     wellKnownCaches,
     setWellKnownCaches,
     wellKnownCachesList,

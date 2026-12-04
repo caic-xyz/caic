@@ -67,6 +67,8 @@ interface SettingsFormProps {
   updateRuntimeSettings: (name: string, settings: Partial<RuntimeSettings>) => void;
   purgeDelay: Accessor<number>;
   setPurgeDelay: Setter<number>;
+  mirrorGitTags: Accessor<boolean | null>;
+  setMirrorGitTags: Setter<boolean | null>;
   runtimes: Accessor<RuntimeInfo[]>;
   harnesses: Accessor<HarnessInfo[]>;
   selectedRuntimeName: Accessor<string>;
@@ -361,6 +363,19 @@ export default function SettingsForm(props: SettingsFormProps) {
             <h3 id="settings-container" class={styles.settingsSectionTitle}>
               Container
             </h3>
+            <label class={styles.automationOption}>
+              <input
+                type="checkbox"
+                checked={props.mirrorGitTags() ?? false}
+                disabled={props.mirrorGitTags() === null}
+                onChange={(e) => {
+                  const mirrorGitTags = e.currentTarget.checked;
+                  props.setMirrorGitTags(mirrorGitTags);
+                  void props.saveSettings({ mirrorGitTags });
+                }}
+              />
+              Mirror Git tags
+            </label>
             <label class={styles.settingsLabel}>
               Docker image
               <input

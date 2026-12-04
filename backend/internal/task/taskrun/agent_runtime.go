@@ -206,7 +206,7 @@ func (r *AgentRuntime) ClearContextSession(ctx context.Context, t *Task) (*Sessi
 // The session is left open for follow-up messages via SendInput.
 //
 //nolint:contextcheck // Run owns setup and transport cancellation independently of its caller.
-func (r *AgentRuntime) Start(ctx context.Context, t *Task, resolvedGitHubToken string) (*SessionHandle, error) {
+func (r *AgentRuntime) Start(ctx context.Context, t *Task, resolvedGitHubToken string, gitTagGlobs []string) (*SessionHandle, error) {
 	ctx, span := trace.NewTask(ctx, "task.start:"+t.ID.String())
 	defer span.End()
 
@@ -236,7 +236,7 @@ func (r *AgentRuntime) Start(ctx context.Context, t *Task, resolvedGitHubToken s
 		metadata = runtime.Metadata{}
 	}
 	maps.Copy(metadata, MakeMetadata(t))
-	sr, err := r.setup(ctx, t, metadata, resolvedGitHubToken, records)
+	sr, err := r.setup(ctx, t, metadata, resolvedGitHubToken, gitTagGlobs, records)
 	region.End()
 	if err != nil {
 		return nil, r.finishStartupFailure(ctx, t, run, &StartupError{Harness: t.Harness, Phase: "runtime setup", Err: err})
@@ -944,7 +944,7 @@ func (r *AgentRuntime) compressLog(log agent.LogSink, t *Task, res *task.Result)
 // setup creates the reserved task branch before launching the runtime, then
 // connects to the instance. The ordering ensures runtimes never receive a
 // mapped branch that does not exist yet.
-func (r *AgentRuntime) setup(ctx context.Context, t *Task, metadata runtime.Metadata, resolvedGitHubToken string, records *agent.Records) (setupResult, error) {
+func (r *AgentRuntime) setup(ctx context.Context, t *Task, metadata runtime.Metadata, resolvedGitHubToken string, gitTagGlobs []string, records *agent.Records) (setupResult, error) {
 	t.Transition(task.StateProvisioning)
 	detached := ctx
 	var primaryBranch string
@@ -974,6 +974,7 @@ func (r *AgentRuntime) setup(ctx context.Context, t *Task, metadata runtime.Meta
 		Caches:            t.CacheMounts,
 		Mounts:            t.Mounts,
 		MaxCPUs:           t.MaxCPUs,
+		GitTagGlobs:       gitTagGlobs,
 		GitHubToken:       resolvedGitHubToken,
 		LogWriter:         provisioningLog,
 	}
