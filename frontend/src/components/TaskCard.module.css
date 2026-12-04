@@ -329,6 +329,11 @@ a.featureIconBadge:focus-visible {
   white-space: nowrap;
 }
 
+/* A repository without work at risk recedes behind the ones that hold some. */
+.repoStateLabel.reference {
+  color: var(--color-text-tertiary);
+}
+
 .repoStateSummary {
   display: flex;
   align-items: center;

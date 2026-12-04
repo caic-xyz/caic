@@ -466,7 +466,8 @@ type Task struct {
 	State                              TaskState            `json:"state"`
 	StateUpdatedAt                     apidto.Time          `json:"stateUpdatedAt"` // When the task state last changed.
 	DiffStat                           DiffStat             `json:"diffStat,omitzero"`
-	RepoStates                         []GitRepositoryState `json:"repoStates,omitempty"` // Pushed compact per-repo Git state from the latest diff probe.
+	RepoStates                         []GitRepositoryState `json:"repoStates,omitempty"`    // Pushed compact per-repo Git state from the latest diff probe.
+	UnmappedRepos                      []UnmappedRepository `json:"unmappedRepos,omitempty"` // Repositories in the runtime outside repos, from the latest scan.
 	CostUSD                            float64              `json:"costUSD"`
 	CostKnown                          bool                 `json:"costKnown"`    // True when any cost is known; costUSD may be a subtotal.
 	CostComplete                       bool                 `json:"costComplete"` // True when costUSD covers all observed billed usage.
@@ -1306,6 +1307,21 @@ type GitRepositoryState struct {
 	Conflicts         int                 `json:"conflicts"`
 	Operation         GitOperation        `json:"operation,omitempty"`
 	SubmoduleStats    []SubmoduleDiffStat `json:"submoduleStats,omitempty"`
+}
+
+// UnmappedRepository is a Git repository in the task runtime's source root
+// that no task repository maps, such as one the agent cloned itself. caic does
+// not synchronize it to the host. Its container path identifies it.
+type UnmappedRepository struct {
+	ContainerPath string `json:"containerPath"`
+	Error         string `json:"error,omitempty"` // Git could not inspect the repository; the counts are zero.
+	URL           string `json:"url,omitempty"`
+	Branch        string `json:"branch,omitempty"` // Empty when HEAD is detached.
+	Changed       int    `json:"changed"`          // Tracked paths with staged or unstaged changes.
+	Untracked     int    `json:"untracked"`
+	Unpushed      int    `json:"unpushed"` // Local commits that no remote-tracking ref contains.
+	Stashes       int    `json:"stashes"`
+	AtRisk        bool   `json:"atRisk"` // Purging the task loses work in this repository.
 }
 
 // SubmoduleDiffStat summarizes file changes under one changed direct submodule.

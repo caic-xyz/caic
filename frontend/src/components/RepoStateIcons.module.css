@@ -61,6 +61,60 @@
   color: var(--color-success);
 }
 
+.unmappedBadge,
+.unmappedMarker {
+  flex: none;
+  gap: 0.03rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.unmappedBadge {
+  margin-inline-end: 0.25rem;
+}
+
+.unmappedMarker {
+  margin-inline-start: 0.3rem;
+}
+
+/* An unmapped repository without work at risk recedes; .dirty marks one with work. */
+.muted {
+  color: var(--color-text-tertiary);
+}
+
+.unmappedCount {
+  display: inline-flex;
+  gap: 0.03rem;
+  align-items: center;
+}
+
+.unmappedList {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0;
+  margin: -0.2rem 0 0.5rem;
+  font-size: 0.8rem;
+  list-style: none;
+}
+
+.unmappedListRow {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.unmappedListPath {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unmappedListWork {
+  flex: none;
+}
+
 .conflict {
   color: var(--color-danger);
 }

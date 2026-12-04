@@ -357,6 +357,57 @@ describe("TaskCard", () => {
     expect(screen.getByText("−3")).toBeInTheDocument();
   });
 
+  it("adds a row per unmapped repository, warning only for work at risk", async () => {
+    const [state, setState] = createSignal<TaskCardProps["state"]>("waiting");
+    renderCard(() => (
+      <TaskCard
+        {...props({
+          state: state(),
+          unmappedRepos: [
+            {
+              containerPath: "/home/user/src/parser",
+              url: "https://example.com/parser.git",
+              branch: "fix",
+              changed: 2,
+              untracked: 1,
+              unpushed: 3,
+              stashes: 1,
+              atRisk: true,
+            },
+            {
+              containerPath: "/home/user/src/reference",
+              branch: "main",
+              changed: 0,
+              untracked: 0,
+              unpushed: 0,
+              stashes: 0,
+              atRisk: false,
+            },
+          ],
+        })}
+      />
+    ));
+
+    expect(screen.getByTestId("task-card-repo-state")).toHaveTextContent("repo · task-branch");
+    const [work, reference] = screen.getAllByTestId("task-card-unmapped-repo");
+    ok(work);
+    ok(reference);
+    expect(work).toHaveTextContent("parser · fix");
+    expect(work).toHaveAttribute("data-at-risk");
+    expect(within(work).getByRole("img")).toHaveAccessibleName(
+      "2 changed files, 1 untracked file, 3 unpushed commits, 1 stash",
+    );
+    const badge = within(work).getByRole("button", { name: "Not synchronized to the host" });
+    await userEvent.hover(badge);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("/home/user/src/parser");
+    expect(reference).toHaveTextContent("reference · main");
+    expect(reference).not.toHaveAttribute("data-at-risk");
+    expect(within(reference).queryByRole("img")).not.toBeInTheDocument();
+
+    setState("purged");
+    expect(screen.queryAllByTestId("task-card-unmapped-repo")).toHaveLength(0);
+  });
+
   it("matches partial compact states to their repository names", () => {
     renderCard(() => (
       <TaskCard
@@ -853,6 +904,26 @@ describe("TaskCard", () => {
 
     expect(confirm).toHaveBeenCalledWith("Purge runtime instance?\n\nTask\nbranch: task-branch");
     expect(onPurge).not.toHaveBeenCalled();
+  });
+
+  it("names unmapped work at risk when confirming a double-click purge", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const unmappedRepos = [
+      {
+        containerPath: "/home/user/src/parser",
+        changed: 0,
+        untracked: 0,
+        ahead: 0,
+        unpushed: 2,
+        stashes: 0,
+        atRisk: true,
+      },
+    ];
+    const { getByTestId } = renderCard(() => (
+      <TaskCard {...props({ state: "waiting", onStop: vi.fn(), onPurge: vi.fn(), unmappedRepos })} />
+    ));
+    fireEvent.dblClick(getByTestId("stop-task"));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("/home/user/src/parser: 2 unpushed commits"));
   });
 
   it("shows the stop icon normally and the purge icon for the Shift modifier", () => {

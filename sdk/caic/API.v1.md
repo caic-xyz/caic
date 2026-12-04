@@ -1225,6 +1225,24 @@ GitRepositoryState summarizes the compact Git state of one task repository.
 | `operation` | `GitOperation` |  |  |
 | `submoduleStats` | `SubmoduleDiffStat[]` |  |  |
 
+### UnmappedRepository
+
+UnmappedRepository is a Git repository in the task runtime's source root
+that no task repository maps, such as one the agent cloned itself. caic does
+not synchronize it to the host. Its container path identifies it.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `containerPath` | `string` |  | yes |
+| `error` | `string` | Git could not inspect the repository; the counts are zero. |  |
+| `url` | `string` |  |  |
+| `branch` | `string` | Empty when HEAD is detached. |  |
+| `changed` | `int` | Tracked paths with staged or unstaged changes. | yes |
+| `untracked` | `int` |  | yes |
+| `unpushed` | `int` | Local commits that no remote-tracking ref contains. | yes |
+| `stashes` | `int` |  | yes |
+| `atRisk` | `boolean` | Purging the task loses work in this repository. | yes |
+
 ### TaskStartupFailure
 
 TaskStartupFailure identifies the failed startup phase and original agent diagnostic.
@@ -1333,6 +1351,7 @@ Task is the JSON representation sent to the frontend.
 | `stateUpdatedAt` | `time (seconds)` | When the task state last changed. | yes |
 | `diffStat` | `DiffStat` |  |  |
 | `repoStates` | `GitRepositoryState[]` | Pushed compact per-repo Git state from the latest diff probe. |  |
+| `unmappedRepos` | `UnmappedRepository[]` | Repositories in the runtime outside repos, from the latest scan. |  |
 | `costUSD` | `float64` |  | yes |
 | `costKnown` | `boolean` | True when any cost is known; costUSD may be a subtotal. | yes |
 | `costComplete` | `boolean` | True when costUSD covers all observed billed usage. | yes |

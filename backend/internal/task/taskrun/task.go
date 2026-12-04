@@ -183,6 +183,7 @@ type Task struct {
 	liveDiffStat   v4.DiffStat  // Updated by DiffStatMessage from relay.
 	lastGitRead    repo.GitRead // Rejects deferred snapshots older than the applied Git state.
 	liveRepoStates []v4.RepoState
+	unmappedRepos  []v4.UnmappedRepo // Latest recorded scan for repositories outside Repos; nil before any.
 
 	stoppedBranches []repo.UnmodifiedBranch // Clean branch tips verified immediately before the current stop.
 	// Compact per-repo git state, updated by the backend's post-tool probe.
@@ -732,6 +733,7 @@ type Snapshot struct {
 	LastAPIUsage       agent.Usage
 	CacheExpiresAt     time.Time
 	DiffStat           v4.DiffStat
+	UnmappedRepos      []v4.UnmappedRepo
 	RepoStates         []v4.RepoState // Compact per-repo git state from the latest diff probe.
 	DiskUsed           int64
 	DiskKnown          bool
@@ -1558,6 +1560,19 @@ func (t *Task) DiscardRollup() {
 	sink.Discard(meta)
 }
 
+// unmappedReposChange returns the record that replaces the task's latest
+// unmapped-repository scan with repos, or nil when the result is the same.
+// No scan yet and a scan that found none are the same result.
+func (t *Task) unmappedReposChange(repos []v4.UnmappedRepo) *agent.UnmappedReposMessage {
+	t.mu.Lock()
+	same := slices.Equal(t.unmappedRepos, repos)
+	t.mu.Unlock()
+	if same {
+		return nil
+	}
+	return agent.NewUnmappedReposMessage(repos)
+}
+
 // recordingAdmissionErrorLocked rejects new host work after local shutdown.
 // Accepted finalization records use the owning Run directly and remain drainable.
 func (t *Task) recordingAdmissionErrorLocked() error {
@@ -1700,6 +1715,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		CacheExpiresAt:     t.cacheExpiresAt,
 		DiffStat:           t.liveDiffStat,
 		RepoStates:         t.liveRepoStates,
+		UnmappedRepos:      t.unmappedRepos,
 		DiskUsed:           t.diskUsed,
 		DiskKnown:          t.diskMeasurement >= diskMeasurementKnown,
 		ResourceUsage:      sample,
@@ -2224,6 +2240,10 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		t.setLiveRepoStatesLocked(ds.Repos)
 		// Diff data refreshes without a state change, but the task-list stream
 		// must still push the new card summary.
+		summaryChanged = true
+	}
+	if um, ok := m.(*agent.UnmappedReposMessage); ok {
+		t.unmappedRepos = um.Repos
 		summaryChanged = true
 	}
 	if sm, ok := m.(*agent.SystemMessage); ok && !child && sm.Subtype == "context_cleared" {

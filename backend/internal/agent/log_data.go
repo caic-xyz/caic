@@ -80,6 +80,10 @@ func MarshalLogMessage(m Message) ([]byte, error) {
 		r := v4.TurnCommitSnapshotMessage(*m)
 		r.MessageType = string(token)
 		record = r
+	case *UnmappedReposMessage:
+		r := v4.UnmappedReposMessage(*m)
+		r.MessageType = string(token)
+		record = r
 	case *PendingUserActionMessage:
 		r := v4.PendingUserActionMessage(*m)
 		r.MessageType = string(token)

@@ -299,6 +299,33 @@ type DiffStatMessage struct {
 	Ts    float64     `json:"ts,omitzero"` // Unix epoch seconds (ms precision) when the relay emitted this record.
 }
 
+// UnmappedReposMessage records a scan of the runtime's source root for Git
+// repositories that no task repository maps. Each record replaces the previous
+// result; an empty Repos list records a scan that found none.
+type UnmappedReposMessage struct {
+	MessageProvenance
+
+	MessageType string         `json:"t"`
+	Repos       []UnmappedRepo `json:"repos"`
+	Ts          float64        `json:"ts,omitzero"` // Producer time in Unix seconds.
+}
+
+// UnmappedRepo is the persisted state of one unmapped repository. Its
+// container path identifies it.
+type UnmappedRepo struct {
+	ContainerPath string `json:"container_path"`
+	Error         string `json:"error,omitempty"` // Git could not inspect the repository; the counts are zero.
+	URL           string `json:"url,omitempty"`
+	Branch        string `json:"branch,omitempty"` // Empty when HEAD is detached.
+	Changed       int    `json:"changed,omitzero"`
+	Untracked     int    `json:"untracked,omitzero"`
+	Unpushed      int    `json:"unpushed,omitzero"`
+	Stashes       int    `json:"stashes,omitzero"`
+	// AtRisk records the runtime's verdict that removing the instance loses
+	// work in this repository.
+	AtRisk bool `json:"at_risk,omitzero"`
+}
+
 // ExitMessage is the persisted ExitMessage representation.
 type ExitMessage struct {
 	MessageProvenance

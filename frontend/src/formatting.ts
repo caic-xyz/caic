@@ -2,6 +2,11 @@
 
 import type { EventChangeStat, TaskState } from "@sdk/types.gen";
 
+// countLabel pairs a count with its noun, pluralized with "s".
+export function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 /** Returns the currency symbol for a currency code. Unknown codes return "??". */
 export function currencySign(currency: string): string {
   if (currency === "CNY") return "¥";

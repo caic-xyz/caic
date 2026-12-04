@@ -670,7 +670,7 @@ describe("TaskDetail", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Purge task" }));
 
-    expect(onPurge).toHaveBeenCalledWith("abc");
+    expect(onPurge).toHaveBeenCalledWith("abc", false);
   });
 
   it("keeps conversation anchor keys unique across sessions, turns, and groups", async () => {

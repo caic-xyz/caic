@@ -1835,6 +1835,69 @@ describe("App keyboard shortcuts", () => {
     expect(api.purgeTask).not.toHaveBeenCalled();
   });
 
+  it("asks before purging unmapped work at risk despite a recovery delay", async () => {
+    const user = userEvent.setup();
+    const task = makeTask({
+      state: "running",
+      unmappedRepos: [
+        {
+          containerPath: "/home/user/src/parser",
+          changed: 0,
+          untracked: 0,
+          unpushed: 2,
+          stashes: 0,
+          atRisk: true,
+        },
+      ],
+    });
+    vi.mocked(api.getTask).mockResolvedValue(task);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderApp("/task/@task1+do-something");
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [task] });
+
+    const prompt = await screen.findByTestId("task-detail-prompt");
+    await waitFor(() => expect(api.getPreferences).toHaveBeenCalledOnce());
+    await waitFor(() => expect(prompt).toHaveFocus());
+    await user.keyboard("{Shift>}{Delete}{/Shift}");
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("/home/user/src/parser: 2 unpushed commits"));
+    expect(api.purgeTask).not.toHaveBeenCalled();
+  });
+
+  it("purges after the card's double-click confirmation without asking again", async () => {
+    const task = makeTask({
+      state: "waiting",
+      unmappedRepos: [
+        {
+          containerPath: "/home/user/src/parser",
+          changed: 1,
+          untracked: 0,
+          unpushed: 0,
+          stashes: 0,
+          atRisk: true,
+        },
+      ],
+    });
+    vi.mocked(api.getTask).mockResolvedValue(task);
+    vi.mocked(api.purgeTask).mockResolvedValue({ status: "ok" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [task] });
+    const card = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>("[data-task-id='task1']");
+      if (!found) throw new Error("task card was not rendered");
+      return found;
+    });
+
+    fireEvent.dblClick(within(card).getByTestId("stop-task"));
+
+    await waitFor(() => expect(api.purgeTask).toHaveBeenCalledWith(task.id));
+    expect(confirm).toHaveBeenCalledOnce();
+  });
+
   it("navigates the avatar menu with arrow keys", async () => {
     const user = userEvent.setup();
     renderApp();

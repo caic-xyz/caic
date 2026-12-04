@@ -31,6 +31,7 @@ declare const classes: {
   readonly "quotaDismiss": string;
   readonly "quotaRecovery": string;
   readonly "quotaRecoveryRow": string;
+  readonly "reference": string;
   readonly "repoState": string;
   readonly "repoStateLabel": string;
   readonly "repoStateSummary": string;

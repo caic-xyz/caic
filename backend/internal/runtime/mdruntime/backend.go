@@ -85,6 +85,7 @@ type mdContainer interface {
 	Connect(ctx context.Context, stdout, stderr io.Writer, opts *md.StartOpts) (*md.StartResult, error)
 	Diff(ctx context.Context, stdout, stderr io.Writer, repoIdx int, opts *md.DiffOpts) error
 	SyncDefaultBranch(ctx context.Context, repoIdx int) error
+	UnmappedRepos(ctx context.Context) ([]md.UnmappedRepo, error)
 	Stop(ctx context.Context) error
 	Purge(ctx context.Context, stdout, stderr io.Writer) error
 	Revive(ctx context.Context, stdout, stderr io.Writer, opts *md.ReviveOpts) error
@@ -495,6 +496,10 @@ func (a mdContainerAdapter) SyncDefaultBranch(ctx context.Context, repoIdx int) 
 	return a.c.SyncDefaultBranch(ctx, repoIdx)
 }
 
+func (a mdContainerAdapter) UnmappedRepos(ctx context.Context) ([]md.UnmappedRepo, error) {
+	return a.c.UnmappedRepos(ctx)
+}
+
 func (a mdContainerAdapter) Stop(ctx context.Context) error { return a.c.Stop(ctx) }
 
 func (a mdContainerAdapter) Purge(ctx context.Context, stdout, stderr io.Writer) error {
@@ -792,6 +797,39 @@ func (b *Backend) RepositoryStatus(ctx context.Context, id runtime.ID, repoIdx i
 // in a single container probe, without the per-commit log walk.
 func (b *Backend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	return b.repositoryStatusFromProbe(ctx, id, repoIdx, (*gitProbe).compactStatus, parseCompactGitStatus)
+}
+
+// UnmappedRepos implements runtime.Repository with md's single-probe scan of
+// the container's source root.
+func (b *Backend) UnmappedRepos(ctx context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
+	localID, err := b.localID(id)
+	if err != nil {
+		return nil, err
+	}
+	ct, err := b.container(ctx, string(localID))
+	if err != nil {
+		return nil, err
+	}
+	found, err := ct.UnmappedRepos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]runtime.UnmappedRepo, len(found))
+	for i := range found {
+		u := &found[i]
+		out[i] = runtime.UnmappedRepo{
+			ContainerPath: u.ContainerPath,
+			Error:         u.Error,
+			URL:           u.URL,
+			Branch:        u.Branch,
+			Changed:       u.Changed,
+			Untracked:     u.Untracked,
+			Unpushed:      u.Unpushed,
+			Stashes:       u.Stashes,
+			AtRisk:        u.AtRisk(),
+		}
+	}
+	return out, nil
 }
 
 // TurnSnapshot fetches each repository once, then reads its branch and turn

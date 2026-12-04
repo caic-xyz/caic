@@ -1700,6 +1700,119 @@
         }
       }
     },
+    "UnmappedRepo": {
+      "type": "object",
+      "description": "UnmappedRepo is the persisted state of one unmapped repository. Its\ncontainer path identifies it.",
+      "properties": {
+        "at_risk": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "AtRisk records the runtime's verdict that removing the instance loses\nwork in this repository."
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Empty when HEAD is detached."
+        },
+        "changed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "container_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Git could not inspect the repository; the counts are zero."
+        },
+        "stashes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "unpushed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "untracked": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "UnmappedReposMessage": {
+      "type": "object",
+      "description": "UnmappedReposMessage records a scan of the runtime's source root for Git\nrepositories that no task repository maps. Each record replaces the previous\nresult; an empty Repos list records a scan that found none.",
+      "properties": {
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/UnmappedRepo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Producer time in Unix seconds."
+        }
+      }
+    },
     "UserInputMessage": {
       "type": "object",
       "description": "UserInputMessage is the persisted UserInputMessage representation.",

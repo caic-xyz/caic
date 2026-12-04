@@ -85,10 +85,12 @@ type FakeBackend struct {
 	// FetchedBranches is returned by Fetch.
 	FetchedBranches []runtime.FetchedBranch
 
-	mu      sync.Mutex
-	status  map[runtime.ID]InstanceStatus
-	signals map[runtime.ID]SignalDelivery
-	fetches []runtime.FetchOpts
+	mu          sync.Mutex
+	status      map[runtime.ID]InstanceStatus
+	signals     map[runtime.ID]SignalDelivery
+	fetches     []runtime.FetchOpts
+	unmapped    []runtime.UnmappedRepo
+	unmappedErr error
 }
 
 // Name returns the runtime backend name.
@@ -167,6 +169,21 @@ func (f *FakeBackend) RepositoryStatus(context.Context, runtime.ID, int) (runtim
 // CompactRepositoryStatus implements runtime.Repository.
 func (f *FakeBackend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	return f.RepositoryStatus(ctx, id, repoIdx)
+}
+
+// UnmappedRepos implements runtime.Repository with the SetUnmappedRepos result.
+func (f *FakeBackend) UnmappedRepos(context.Context, runtime.ID) ([]runtime.UnmappedRepo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.unmapped), f.unmappedErr
+}
+
+// SetUnmappedRepos sets what later UnmappedRepos calls report for every instance.
+func (f *FakeBackend) SetUnmappedRepos(repos []runtime.UnmappedRepo, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unmapped = slices.Clone(repos)
+	f.unmappedErr = err
 }
 
 // Fetch implements runtime.Repository.

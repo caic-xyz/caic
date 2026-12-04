@@ -449,6 +449,13 @@ func (r *AgentRuntime) StopTask(ctx context.Context, t *Task) (*task.Result, err
 			tlog.WarnContext(ctx, "record repository summary before stop failed", "err", err)
 		}
 	}
+
+	// Scan while the instance still runs, after the session ended, so a stopped
+	// task, and the purge recovery window, show the latest unmapped work.
+	if err := r.RecordUnmappedRepos(ctx, t); err != nil {
+		tlog.WarnContext(ctx, "stop: record unmapped repositories failed", "err", err)
+	}
+
 	tlog.InfoContext(ctx, "stop: stopping instance")
 	if name != "" {
 		cStart := time.Now()
@@ -718,6 +725,30 @@ func (r *AgentRuntime) RecordRepositorySummary(ctx context.Context, t *Task, rea
 	return intent.changed, err
 }
 
+// unmappedScanTimeout bounds one unmapped-repository scan, so a stalled
+// runtime delays a turn end or a purge by at most this long.
+const unmappedScanTimeout = 30 * time.Second
+
+// RecordUnmappedRepos scans t's running instance for unmapped repositories
+// and records the result when it differs from the task's latest one. A failed
+// scan is logged and keeps the previous result.
+func (r *AgentRuntime) RecordUnmappedRepos(ctx context.Context, t *Task) error {
+	repos, ok := r.scanUnmappedRepos(ctx, t)
+	if !ok {
+		return nil
+	}
+	t.recordingMu.Lock()
+	defer t.recordingMu.Unlock()
+	if err := t.recordingAdmissionErrorLocked(); err != nil {
+		return err
+	}
+	intent := &unmappedReposIntent{task: t, repos: repos}
+	if run := t.run.Load(); run != nil {
+		return run.records.CommitIntent(ctx, intent)
+	}
+	return r.recordSettled(ctx, t, nil, intent)
+}
+
 // RecordLifecycleIntent persists an accepted state intent before publishing its
 // runtime transition. Rejected intents publish neither records nor transitions.
 func (r *AgentRuntime) RecordLifecycleIntent(ctx context.Context, t *Task, persistedState, runtimeState task.State, allowedStates ...task.State) (task.State, bool, error) {
@@ -838,6 +869,40 @@ func (r *AgentRuntime) checkUnmodifiedBranches(ctx context.Context, t *Task, log
 	return snapshot.UnmodifiedBranches(), nil
 }
 
+// scanUnmappedRepos reads the unmapped repositories of t's instance. It
+// reports false without an instance or when the scan fails.
+func (r *AgentRuntime) scanUnmappedRepos(ctx context.Context, t *Task) ([]v4.UnmappedRepo, bool) {
+	id := t.RuntimeInstanceID()
+	if id == "" || r.Runtimes == nil {
+		return nil, false
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, unmappedScanTimeout)
+	defer cancel()
+	found, err := r.Runtimes.UnmappedRepos(scanCtx, id)
+	if err != nil {
+		if ctx.Err() == nil {
+			r.Log.WarnContext(ctx, "scan unmapped repositories failed", "task", t.ID, "instance", id, "err", err)
+		}
+		return nil, false
+	}
+	repos := make([]v4.UnmappedRepo, len(found))
+	for i := range found {
+		u := &found[i]
+		repos[i] = v4.UnmappedRepo{
+			ContainerPath: u.ContainerPath,
+			Error:         u.Error,
+			URL:           u.URL,
+			Branch:        u.Branch,
+			Changed:       u.Changed,
+			Untracked:     u.Untracked,
+			Unpushed:      u.Unpushed,
+			Stashes:       u.Stashes,
+			AtRisk:        u.AtRisk,
+		}
+	}
+	return repos, true
+}
+
 func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	ctx := run.ctx
 	id := t.RuntimeInstanceID()
@@ -870,6 +935,11 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 		if _, err := r.RecordRepositorySummary(ctx, t, &snapshot); err != nil {
 			return nil, err
 		}
+	}
+	// EnsureSession may replace the run, ending its context; the scan belongs
+	// to the revive request instead.
+	if err := r.RecordUnmappedRepos(run.parent, t); err != nil {
+		r.Log.WarnContext(run.parent, "record unmapped repositories failed", "task", t.ID, "err", err)
 	}
 	return h, nil
 }

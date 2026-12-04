@@ -540,6 +540,26 @@ type DiffPatch struct {
 	Prefix string
 }
 
+// UnmappedRepo is a Git repository directly in the instance's source root
+// that no task repository maps, such as one an agent cloned itself. Its
+// container path identifies it; it has no repository index.
+type UnmappedRepo struct {
+	ContainerPath string
+	// Error is set when Git cannot inspect the repository; the counts are then zero.
+	Error string
+	// URL is the repository's remote URL; empty without a remote.
+	URL string
+	// Branch is the checked-out branch; empty when HEAD is detached.
+	Branch    string
+	Changed   int // Tracked paths with staged or unstaged changes.
+	Untracked int // Untracked, non-ignored paths.
+	Unpushed  int // Local commits that no remote-tracking ref contains.
+	Stashes   int // Stash entries.
+	// AtRisk reports that removing the instance loses work in this repository,
+	// as the runtime classifies it.
+	AtRisk bool
+}
+
 // Repository provides repository operations inside runtime instances.
 type Repository interface {
 	TurnSnapshot(ctx context.Context, id ID, previous []FetchedBranch) ([]TurnRepository, error)
@@ -565,6 +585,10 @@ type Repository interface {
 	// counts, operation, and branch-diff numstat of one repository without the
 	// per-commit log, cheap enough for periodic activity-driven probes.
 	CompactRepositoryStatus(ctx context.Context, id ID, repoIdx int) (RepositoryStatus, error)
+	// UnmappedRepos lists the unmapped repositories of a running instance in
+	// one probe, in a stable order. A runtime whose instances cannot hold
+	// unmapped repositories reports none.
+	UnmappedRepos(ctx context.Context, id ID) ([]UnmappedRepo, error)
 }
 
 // Monitor reads resource usage and lifecycle events.

@@ -42,6 +42,8 @@ func (t Kind) controlKind() (logControlKind, bool) {
 		return logControlResult, true
 	case KindTurnCommitSnapshot:
 		return logControlTurnCommitSnapshot, true
+	case KindUnmappedRepos:
+		return logControlUnmappedRepos, true
 	case KindPendingUserAction:
 		return logControlPendingUserAction, true
 	case KindProvisioningLog:
@@ -129,6 +131,7 @@ const (
 	KindPR                  Kind = "pr"
 	KindResult              Kind = "result"
 	KindTurnCommitSnapshot  Kind = "turn_commit_snapshot"
+	KindUnmappedRepos       Kind = "unmapped_repos"
 	KindPendingUserAction   Kind = "pending_user_action"
 	KindProvisioningLog     Kind = "log"
 	KindSyncActivity        Kind = "sync_activity"
@@ -216,6 +219,8 @@ func DecodeFrame(line []byte) (Frame, error) {
 		ts = m.Ts
 	case *v4.TurnCommitSnapshotMessage:
 		ts = m.Ts
+	case *v4.UnmappedReposMessage:
+		ts = m.Ts
 	case *v4.SyncActivityMessage:
 		ts = m.Ts
 	}
@@ -256,6 +261,7 @@ var v3ControlFields = map[logControlKind][]string{
 	logControlPR:                  {"forge_owner", "forge_pr", "forge_repo"},
 	logControlResult:              {"agent_result", "cache_creation_input_tokens", "cache_read_input_tokens", "cache_writes", "cost_complete", "cost_known", "cost_usd", "diff_stat", "disk_used_bytes", "duration", "error", "input_tokens", "num_turns", "output_tokens", "reasoning_output_tokens", "startup_failure", "state", "title"},
 	logControlTurnCommitSnapshot:  {"baseline", "change_stat", "repository_commits", "ts"},
+	logControlUnmappedRepos:       {"repos", "ts"},
 	logControlPendingUserAction:   {"action"},
 	logControlProvisioningLog:     {"line"},
 	logControlSyncActivity:        {"branch", "duration_ms", "error", "output", "phase", "status", "sync_id", "target", "truncated", "ts"},
@@ -383,6 +389,7 @@ const (
 	logControlPR
 	logControlResult
 	logControlTurnCommitSnapshot
+	logControlUnmappedRepos
 	logControlPendingUserAction
 	logControlProvisioningLog
 	logControlSyncActivity
@@ -418,6 +425,8 @@ func newControl(kind logControlKind) any {
 		out = new(v4.MetaResultMessage)
 	case logControlTurnCommitSnapshot:
 		out = new(v4.TurnCommitSnapshotMessage)
+	case logControlUnmappedRepos:
+		out = new(v4.UnmappedReposMessage)
 	case logControlPendingUserAction:
 		out = new(v4.PendingUserActionMessage)
 	case logControlProvisioningLog:
@@ -520,6 +529,15 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 	case *v4.TurnCommitSnapshotMessage:
 		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {
 			return nil, errors.New("invalid commit snapshot producer timestamp")
+		}
+	case *v4.UnmappedReposMessage:
+		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {
+			return nil, errors.New("invalid unmapped repository scan producer timestamp")
+		}
+		for i := range m.Repos {
+			if m.Repos[i].ContainerPath == "" {
+				return nil, errors.New("unmapped repository without a container path")
+			}
 		}
 	case *v4.UserInputMessage:
 		if m.Ts < 0 || m.Ts > float64(math.MaxInt64)/1000 {

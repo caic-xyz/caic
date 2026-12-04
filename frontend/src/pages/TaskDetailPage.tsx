@@ -51,6 +51,7 @@ export default function TaskDetailPage() {
               stoppedDiskUsedBytes={t()?.stoppedDiskUsedBytes ?? -1}
               diffStat={t()?.diffStat}
               repoStates={t()?.repoStates}
+              unmappedRepos={t()?.unmappedRepos}
               vncPort={t()?.runtime.vncPort ?? 0}
               sudoPassword={t()?.runtime.sudoPassword}
               supportsImages={

@@ -2286,6 +2286,29 @@ data class GitRepositoryState(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val submoduleStats: List<SubmoduleDiffStat>? = null,
 )
 
+/**
+ * UnmappedRepository is a Git repository in the task runtime's source root
+ * that no task repository maps, such as one the agent cloned itself. caic does
+ * not synchronize it to the host. Its container path identifies it.
+ */
+@Serializable
+data class UnmappedRepository(
+    val containerPath: String,
+    /** Git could not inspect the repository; the counts are zero. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val url: String? = null,
+    /** Empty when HEAD is detached. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val branch: String? = null,
+    /** Tracked paths with staged or unstaged changes. */
+    val changed: Int,
+    val untracked: Int,
+    /** Local commits that no remote-tracking ref contains. */
+    val unpushed: Int,
+    val stashes: Int,
+    /** Purging the task loses work in this repository. */
+    val atRisk: Boolean,
+)
+
 /** TaskStartupFailure identifies the failed startup phase and original agent diagnostic. */
 @Serializable
 data class TaskStartupFailure(
@@ -2400,6 +2423,8 @@ data class Task(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diffStat: DiffStat? = null,
     /** Pushed compact per-repo Git state from the latest diff probe. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val repoStates: List<GitRepositoryState>? = null,
+    /** Repositories in the runtime outside repos, from the latest scan. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val unmappedRepos: List<UnmappedRepository>? = null,
     @SerialName("costUSD") val costUSD: Double,
     /** True when any cost is known; costUSD may be a subtotal. */
     val costKnown: Boolean,

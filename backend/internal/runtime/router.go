@@ -38,6 +38,7 @@ const (
 	metricRepoPrePush           = "repo.pre_push"
 	metricRepoStatus            = "repo.status"
 	metricRepoCompactStatus     = "repo.compact_status"
+	metricRepoUnmapped          = "repo.unmapped"
 	metricRepoDiffSize          = "repo.diff_size"
 	metricContainerDiskSize     = "container.disk_size"
 	metricContainerInstances    = "container.instances"
@@ -193,6 +194,17 @@ func (r *Router) CompactRepositoryStatus(ctx context.Context, id ID, repoIdx int
 		return RepositoryStatus{}, err
 	}
 	return rt.CompactRepositoryStatus(ctx, id, repoIdx)
+}
+
+// UnmappedRepos lists the instance's unmapped repositories from the owning backend.
+func (r *Router) UnmappedRepos(ctx context.Context, id ID) (repos []UnmappedRepo, err error) {
+	start := time.Now()
+	defer func() { r.observe(ctx, metricRepoUnmapped, start, err, r.runtimeAttrs(id.RuntimeName())...) }()
+	rt, err := r.runtimeForInstance(id)
+	if err != nil {
+		return nil, err
+	}
+	return rt.UnmappedRepos(ctx, id)
 }
 
 // Fetch fetches task repository changes from the owning backend and returns

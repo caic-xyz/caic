@@ -78,17 +78,40 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 			}
 			r.prepared = &snapshot
 		case *agent.ResultMessage:
-			if msg.Source.IsChild() || runtime.Runtimes == nil || runtime.Checkout == nil {
+			if msg.Source.IsChild() {
 				continue
 			}
-			previous := t.latestCommitSnapshot()
-			var baseline []v4.RepositoryCommit
-			if previous != nil {
-				baseline = previous.RepositoryCommits
+			// The unmapped-repository scan and the turn snapshot each wait on
+			// the instance; overlap them so the turn end waits for the slower.
+			var unmappedRepos []v4.UnmappedRepo
+			var unmappedOK bool
+			var scanning sync.WaitGroup
+			scanning.Go(func() {
+				unmappedRepos, unmappedOK = runtime.scanUnmappedRepos(r.ctx, t)
+			})
+			var snapshot repo.GitSnapshot
+			var commits []v4.RepositoryCommit
+			var change *v4.ChangeStat
+			hasSnapshot := runtime.Runtimes != nil && runtime.Checkout != nil
+			if hasSnapshot {
+				previous := t.latestCommitSnapshot()
+				var baseline []v4.RepositoryCommit
+				if previous != nil {
+					baseline = previous.RepositoryCommits
+				}
+				snapshot, commits, change, _ = runtime.Checkout.TurnSnapshot(r.ctx, runtime.Log, runtime.Runtimes, target, baseline) //nolint:contextcheck // Git preparation must stop with its execution, while Records survives to preserve final evidence.
 			}
-			snapshot, commits, change, _ := runtime.Checkout.TurnSnapshot(r.ctx, runtime.Log, runtime.Runtimes, target, baseline) //nolint:contextcheck // Git preparation must stop with its execution, while Records survives to preserve final evidence.
+			scanning.Wait()
 			if err := r.ctx.Err(); err != nil {
 				return nil, err
+			}
+			if unmappedOK {
+				if um := t.unmappedReposChange(unmappedRepos); um != nil {
+					derived = append(derived, um)
+				}
+			}
+			if !hasSnapshot {
+				continue
 			}
 			r.prepared = &snapshot
 			if len(commits) > 0 {
@@ -220,6 +243,22 @@ func (i *repositoryIntent) ApplyRecords(context.Context) error {
 	return nil
 }
 
+// unmappedReposIntent records a completed unmapped-repository scan unless it
+// repeats the task's latest result.
+type unmappedReposIntent struct {
+	task  *Task
+	repos []v4.UnmappedRepo
+}
+
+func (i *unmappedReposIntent) PrepareRecords(context.Context) ([]agent.Message, error) {
+	if change := i.task.unmappedReposChange(i.repos); change != nil {
+		return []agent.Message{change}, nil
+	}
+	return nil, nil
+}
+
+func (*unmappedReposIntent) ApplyRecords(context.Context) error { return nil }
+
 type lifecycleIntent struct {
 	runtime   *AgentRuntime
 	task      *Task
@@ -254,6 +293,7 @@ func (i *lifecycleIntent) ApplyRecords(context.Context) error {
 
 var _ agent.RecordHandler = (*Run)(nil)
 var _ agent.RecordIntent = (*repositoryIntent)(nil)
+var _ agent.RecordIntent = (*unmappedReposIntent)(nil)
 var _ agent.RecordIntent = (*lifecycleIntent)(nil)
 
 // titleIntent orders derived runtime-only title metadata. Its durability remains

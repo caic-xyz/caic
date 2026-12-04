@@ -7,8 +7,8 @@ import { test, expect, createTaskAPI, waitForTaskState, type APIClient, type Pag
 // The fake runtime reads its pre-push hook mode from a file named after the
 // pushed branch: "hold" streams output until the file changes, "fail" fails.
 function setHook(branch: string, mode: "hold" | "ok" | "fail") {
-  const dir = process.env.CAIC_E2E_HOOK_DIR;
-  ok(dir, "CAIC_E2E_HOOK_DIR is not configured");
+  const dir = process.env.CAIC_E2E_FIXTURE_DIR;
+  ok(dir, "CAIC_E2E_FIXTURE_DIR is not configured");
   writeFileSync(path.join(dir, branch.replaceAll("/", "-")), mode);
 }
 

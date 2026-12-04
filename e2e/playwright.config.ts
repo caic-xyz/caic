@@ -63,15 +63,16 @@ if (
 }
 const authServerURL = `http://${serverHost}:${authServerPort}`;
 process.env.CAIC_E2E_AUTH_URL = authServerURL;
-// The fake runtime scripts each push's pre-push hook from a file in this
-// directory; the server and the tests read the same path (see push-timeline.spec.ts).
+// The fake runtime scripts per-task behavior, such as pre-push hooks and
+// unmapped repositories, from files in this directory; the server and the
+// tests read the same path (see push-timeline.spec.ts and unmapped-repos.spec.ts).
 // The first evaluation creates it empty; later ones and workers inherit it.
-if (process.env.CAIC_E2E_HOOK_DIR === undefined) {
+if (process.env.CAIC_E2E_FIXTURE_DIR === undefined) {
   // Outside test-results, which Playwright empties after loading this config.
-  const hookDir = path.join(os.tmpdir(), `caic-e2e-push-hooks-${serverPort}`);
-  rmSync(hookDir, { recursive: true, force: true });
-  mkdirSync(hookDir, { recursive: true });
-  process.env.CAIC_E2E_HOOK_DIR = hookDir;
+  const fixtureDir = path.join(os.tmpdir(), `caic-e2e-fixtures-${serverPort}`);
+  rmSync(fixtureDir, { recursive: true, force: true });
+  mkdirSync(fixtureDir, { recursive: true });
+  process.env.CAIC_E2E_FIXTURE_DIR = fixtureDir;
 }
 const prebuiltBinary = process.env.CAIC_E2E_BINARY;
 if (prebuiltBinary && !/^\/[a-zA-Z0-9_./-]+$/.test(prebuiltBinary)) {

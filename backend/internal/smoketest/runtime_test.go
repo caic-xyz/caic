@@ -440,7 +440,7 @@ func TestRunPrePushScript(t *testing.T) {
 	t.Run("without a script it passes", func(t *testing.T) {
 		t.Parallel()
 		b := NewRuntimeBackend(0)
-		b.HookDir = t.TempDir()
+		b.FixtureDir = t.TempDir()
 		var out bytes.Buffer
 		if err := b.RunPrePush(t.Context(), "", 0, "", dest, &out); err != nil || !strings.Contains(out.String(), "caic-7") {
 			t.Fatalf("err = %v, output = %q", err, out.String())
@@ -449,8 +449,8 @@ func TestRunPrePushScript(t *testing.T) {
 	t.Run("fail reports the lint failure", func(t *testing.T) {
 		t.Parallel()
 		b := NewRuntimeBackend(0)
-		b.HookDir = t.TempDir()
-		write(t, b.HookDir, "fail")
+		b.FixtureDir = t.TempDir()
+		write(t, b.FixtureDir, "fail")
 		var out bytes.Buffer
 		if err := b.RunPrePush(t.Context(), "", 0, "", dest, &out); err == nil || !strings.Contains(out.String(), "lint failed") {
 			t.Fatalf("err = %v, output = %q", err, out.String())
@@ -460,8 +460,8 @@ func TestRunPrePushScript(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			b := NewRuntimeBackend(0)
-			b.HookDir = t.TempDir()
-			write(t, b.HookDir, "hold")
+			b.FixtureDir = t.TempDir()
+			write(t, b.FixtureDir, "hold")
 			var out syncBuffer
 			done := make(chan error, 1)
 			go func() { done <- b.RunPrePush(t.Context(), "", 0, "", dest, &out) }()
@@ -471,7 +471,7 @@ func TestRunPrePushScript(t *testing.T) {
 			if got := out.String(); !strings.Contains(got, "step 2") {
 				t.Fatalf("output = %q, want a second hold step", got)
 			}
-			write(t, b.HookDir, "ok")
+			write(t, b.FixtureDir, "ok")
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
@@ -480,8 +480,8 @@ func TestRunPrePushScript(t *testing.T) {
 	t.Run("hold stops when the push is cancelled", func(t *testing.T) {
 		t.Parallel()
 		b := NewRuntimeBackend(0)
-		b.HookDir = t.TempDir()
-		write(t, b.HookDir, "hold")
+		b.FixtureDir = t.TempDir()
+		write(t, b.FixtureDir, "hold")
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- b.RunPrePush(ctx, "", 0, "", dest, io.Discard) }()

@@ -338,6 +338,29 @@ func RepoStates(states []logv4.RepoState, repos []v1.TaskRepo) []v1.GitRepositor
 	return out
 }
 
+// UnmappedRepos converts the latest recorded unmapped-repository scan.
+func UnmappedRepos(repos []logv4.UnmappedRepo) []v1.UnmappedRepository {
+	if len(repos) == 0 {
+		return nil
+	}
+	out := make([]v1.UnmappedRepository, len(repos))
+	for i := range repos {
+		u := &repos[i]
+		out[i] = v1.UnmappedRepository{
+			ContainerPath: u.ContainerPath,
+			Error:         u.Error,
+			URL:           u.URL,
+			Branch:        u.Branch,
+			Changed:       u.Changed,
+			Untracked:     u.Untracked,
+			Unpushed:      u.Unpushed,
+			Stashes:       u.Stashes,
+			AtRisk:        u.AtRisk,
+		}
+	}
+	return out
+}
+
 // QuotaProvider converts a canonical agent quota provider to its API value.
 func QuotaProvider(p agent.QuotaProvider) (v1.QuotaProvider, error) {
 	switch p {

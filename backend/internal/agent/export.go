@@ -226,7 +226,7 @@ func renderMsg(b *strings.Builder, msg Message) {
 	case *ResultMessage, *UsageMessage, *TextDeltaMessage, *ThinkingDeltaMessage,
 		*ToolOutputDeltaMessage, *WidgetDeltaMessage, *WidgetMessage,
 		*RateLimitMessage, *RawMessage, *PendingUserActionMessage,
-		*LogMessage, *SyncActivityMessage, *DiffStatMessage, *ExitMessage,
+		*LogMessage, *SyncActivityMessage, *DiffStatMessage, *UnmappedReposMessage, *ExitMessage,
 		*AskMessage, *TodoMessage:
 		// Skip: already captured in metadata, streaming deltas, or not
 		// useful for the exported discussion.

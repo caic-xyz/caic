@@ -1178,6 +1178,28 @@ export interface GitRepositoryState {
   submoduleStats?: SubmoduleDiffStat[];
 }
 
+/**
+ * UnmappedRepository is a Git repository in the task runtime's source root
+ * that no task repository maps, such as one the agent cloned itself. caic does
+ * not synchronize it to the host. Its container path identifies it.
+ */
+export interface UnmappedRepository {
+  containerPath: string;
+  /** Git could not inspect the repository; the counts are zero. */
+  error?: string;
+  url?: string;
+  /** Empty when HEAD is detached. */
+  branch?: string;
+  /** Tracked paths with staged or unstaged changes. */
+  changed: number /* int */;
+  untracked: number /* int */;
+  /** Local commits that no remote-tracking ref contains. */
+  unpushed: number /* int */;
+  stashes: number /* int */;
+  /** Purging the task loses work in this repository. */
+  atRisk: boolean;
+}
+
 /** TaskStartupFailure identifies the failed startup phase and original agent diagnostic. */
 export interface TaskStartupFailure {
   harness: Harness;
@@ -1284,6 +1306,8 @@ export interface Task {
   diffStat?: DiffStat;
   /** Pushed compact per-repo Git state from the latest diff probe. */
   repoStates?: GitRepositoryState[];
+  /** Repositories in the runtime outside repos, from the latest scan. */
+  unmappedRepos?: UnmappedRepository[];
   costUSD: number /* float64 */;
   /** True when any cost is known; costUSD may be a subtotal. */
   costKnown: boolean;

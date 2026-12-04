@@ -771,6 +771,142 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			}
 		})
 	})
+	t.Run("RecordUnmappedRepos", func(t *testing.T) {
+		t.Parallel()
+		clone := runtime.UnmappedRepo{ContainerPath: "/home/user/src/parser", URL: "https://example.com/parser.git", Branch: "fix", Changed: 1, Unpushed: 2, AtRisk: true}
+		reference := runtime.UnmappedRepo{ContainerPath: "/home/user/src/reference", Branch: "main"}
+		wantClone := v4.UnmappedRepo{ContainerPath: "/home/user/src/parser", URL: "https://example.com/parser.git", Branch: "fix", Changed: 1, Unpushed: 2, AtRisk: true}
+		wantReference := v4.UnmappedRepo{ContainerPath: "/home/user/src/reference", Branch: "main"}
+		// scans counts the recorded scans in the task log.
+		scans := func(t *testing.T, r *AgentRuntime) int {
+			n := 0
+			for _, line := range logLines(t, r.LogPath.Get()) {
+				frame, err := taskslog.DecodeFrame([]byte(line))
+				if err != nil {
+					t.Fatalf("DecodeFrame(%q): %v", line, err)
+				}
+				if frame.Kind == taskslog.KindUnmappedRepos {
+					n++
+				}
+			}
+			return n
+		}
+		// replay restores a task from the log, as a restarted server does.
+		replay := func(t *testing.T, r *AgentRuntime) []v4.UnmappedRepo {
+			lt, err := r.LogStore.LoadSource(r.LogPath.Get())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := lt.LoadMessages(); err != nil {
+				t.Fatal(err)
+			}
+			restored := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "restored"}, harness.Claude, "", "")
+			restored.SeedTimelineParts(nil, lt.Timeline, nil)
+			return restored.Snapshot().UnmappedRepos
+		}
+		t.Run("turn_end", func(t *testing.T) {
+			t.Parallel()
+			stub := testContainer()
+			r := newTestAgentRuntimeWithRuntime(t, stub, nil, "")
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			setState(tk, task.StateRunning)
+			run := beginTestExecution(t, r, tk)
+			endTurn := func(t *testing.T) {
+				if err := taskNative(t.Context(), run.records, `{"type":"result","result":"done","num_turns":1}`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			endTurn(t)
+			if got := tk.Snapshot().UnmappedRepos; got != nil || scans(t, r) != 0 {
+				t.Fatalf("a scan that found nothing recorded %+v", got)
+			}
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{clone, reference}, nil)
+			endTurn(t)
+			want := []v4.UnmappedRepo{wantClone, wantReference}
+			if got := tk.Snapshot().UnmappedRepos; !slices.Equal(got, want) {
+				t.Fatalf("UnmappedRepos = %+v, want %+v", got, want)
+			}
+			endTurn(t)
+			if n := scans(t, r); n != 1 {
+				t.Fatalf("recorded scans = %d, want 1: an unchanged result is not recorded", n)
+			}
+			stub.SetUnmappedRepos(nil, errors.New("ssh: connection refused"))
+			endTurn(t)
+			if got := tk.Snapshot().UnmappedRepos; !slices.Equal(got, want) {
+				t.Fatalf("a failed scan replaced the result with %+v", got)
+			}
+			if got := tk.GetState(); got != task.StateWaiting {
+				t.Fatalf("state after a failed scan = %s, want waiting", got)
+			}
+			if got := replay(t, r); !slices.Equal(got, want) {
+				t.Fatalf("replayed UnmappedRepos = %+v, want %+v", got, want)
+			}
+			stub.SetUnmappedRepos(nil, nil)
+			endTurn(t)
+			if got := tk.Snapshot().UnmappedRepos; len(got) != 0 {
+				t.Fatalf("UnmappedRepos after removal = %+v, want none", got)
+			}
+			if got := replay(t, r); len(got) != 0 {
+				t.Fatalf("replayed UnmappedRepos after removal = %+v, want none", got)
+			}
+		})
+		t.Run("revive", func(t *testing.T) {
+			t.Parallel()
+			stub := testContainer()
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{clone}, nil)
+			r := newTestAgentRuntimeWithRuntime(t, stub, map[harness.Name]agent.Backend{harness.Claude: &instantExitBackend{}}, t.TempDir())
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.UserInputMessage{Text: "test"}, &agent.ResultMessage{}}), nil)
+			setState(tk, task.StateStopped)
+			previousLog, err := r.openLog(tk)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := previousLog.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.RecordReviveIntent(t.Context(), tk); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.ReviveTask(t.Context(), tk); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Shutdown(context.WithoutCancel(t.Context()), tk); err != nil {
+				t.Fatal(err)
+			}
+			want := []v4.UnmappedRepo{wantClone}
+			if got := tk.Snapshot().UnmappedRepos; !slices.Equal(got, want) {
+				t.Fatalf("UnmappedRepos after revive = %+v, want %+v", got, want)
+			}
+			if got := replay(t, r); !slices.Equal(got, want) {
+				t.Fatalf("replayed UnmappedRepos = %+v, want %+v", got, want)
+			}
+		})
+		t.Run("settled_task", func(t *testing.T) {
+			t.Parallel()
+			stub := testContainer()
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{reference}, nil)
+			r := newTestAgentRuntimeWithRuntime(t, stub, nil, "")
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			setState(tk, task.StateWaiting)
+			previousLog, err := r.openLog(tk)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := previousLog.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.RecordUnmappedRepos(t.Context(), tk); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := tk.Snapshot().UnmappedRepos, []v4.UnmappedRepo{wantReference}; !slices.Equal(got, want) {
+				t.Fatalf("UnmappedRepos = %+v, want %+v", got, want)
+			}
+		})
+	})
 	t.Run("Shutdown", func(t *testing.T) {
 		t.Parallel()
 		t.Run("error", func(t *testing.T) {

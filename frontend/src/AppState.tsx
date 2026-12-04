@@ -62,6 +62,7 @@ import { api, streamSilenceLimitMs } from "./api";
 import { availableUntilMs } from "./tailscaleKey";
 import { ImageDraftOwner, type DraftImage } from "./images";
 import { harnessLabel } from "./harnessLabels";
+import { purgeConfirmation } from "./unmappedRepos";
 
 const emptyHarnessSettings: Required<HarnessSettings> = {
   antigravity: {},
@@ -82,8 +83,8 @@ const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provis
 
 type AliveFocusTarget = { kind: "task"; task: Task } | { kind: "prompt" };
 
-function confirmImmediatePurge(task: Task): boolean {
-  return window.confirm(`Purge runtime instance?\n\n${task.title}\nbranch: ${task.repos?.[0]?.branch ?? ""}`);
+function confirmPurge(task: Task): boolean {
+  return window.confirm(purgeConfirmation(task.title, task.repos?.[0]?.branch ?? "", task.unmappedRepos ?? []));
 }
 
 type PendingTaskUpdate = { kind: "patch"; patch: Record<string, unknown> } | { kind: "replace" } | { kind: "delete" };
@@ -1290,11 +1291,14 @@ function createAppStore() {
     }
   }
 
-  async function handlePurge(id: string) {
+  // handlePurge purges a task, confirming first unless the caller already did.
+  async function handlePurge(id: string, confirmed: boolean) {
     if (actionId()) return;
-    if (purgeDelay() === 0) {
-      const task = taskById(id);
-      if (!task || !confirmImmediatePurge(task)) return;
+    // The recovery window makes a delayed purge reversible, but work in
+    // repositories caic does not synchronize still deserves a prompt.
+    const task = taskById(id);
+    if (!confirmed && (purgeDelay() === 0 || task?.unmappedRepos?.some((repo) => repo.atRisk))) {
+      if (!task || !confirmPurge(task)) return;
     }
     const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
     setActionId(id);

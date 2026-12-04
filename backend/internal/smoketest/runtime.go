@@ -62,11 +62,14 @@ type RuntimeBackend struct {
 	// documentation screenshots render the same server twice and compare the
 	// results, so they leave it off to keep the statistics glyph stable.
 	StreamStats bool
-	// HookDir, when non-empty, scripts RunPrePush from a file named after the
-	// destination branch: "fail" fails the hook and "hold" streams output until
-	// the file changes or the push is cancelled. Any other content, or no file,
-	// passes. The e2e tests write the file to drive a push through its states.
-	HookDir string
+	// FixtureDir, when non-empty, holds files that the e2e tests write to
+	// script per-task behavior, each named after a branch with "/" replaced
+	// by "-". RunPrePush reads the file named after the destination branch:
+	// "fail" fails the hook and "hold" streams output until the file changes
+	// or the push is cancelled; any other content, or no file, passes.
+	// UnmappedRepos reports UnmappedFixture once "<primary branch>.unmapped"
+	// exists, which simulates an agent cloning repositories.
+	FixtureDir string
 
 	vncPort int // non-zero when a fake VNC server is running.
 
@@ -292,14 +295,14 @@ func (b *RuntimeBackend) Fetch(ctx context.Context, id runtime.ID, _ runtime.Fet
 func (*RuntimeBackend) RefreshRefs(context.Context, runtime.ID) error { return nil }
 
 // RunPrePush implements runtime.Repository. Fake repositories have no hooks
-// unless HookDir scripts one.
+// unless FixtureDir scripts one.
 func (b *RuntimeBackend) RunPrePush(ctx context.Context, _ runtime.ID, _ int, _ string, dest runtime.PushRefs, out io.Writer) error {
-	if b.HookDir == "" {
+	if b.FixtureDir == "" {
 		return nil
 	}
-	path := filepath.Join(b.HookDir, strings.ReplaceAll(dest.Branch, "/", "-"))
+	path := filepath.Join(b.FixtureDir, strings.ReplaceAll(dest.Branch, "/", "-"))
 	mode := func() string {
-		raw, _ := os.ReadFile(path) //nolint:gosec // The path is the e2e hook directory joined with a branch name.
+		raw, _ := os.ReadFile(path) //nolint:gosec // The path is the e2e fixture directory joined with a branch name.
 		return strings.TrimSpace(string(raw))
 	}
 	if _, err := fmt.Fprintf(out, "pre-push: checking %s\n", dest.Branch); err != nil {
@@ -321,6 +324,32 @@ func (b *RuntimeBackend) RunPrePush(ctx context.Context, _ runtime.ID, _ int, _ 
 		return errors.New("pre-push lint failed")
 	}
 	return nil
+}
+
+// UnmappedFixture is what UnmappedRepos reports once FixtureDir enables it: a
+// clone holding work that a purge would lose, and a clean reference clone.
+var UnmappedFixture = []runtime.UnmappedRepo{
+	{ContainerPath: "/home/user/src/parser", URL: "https://github.com/example/parser.git", Branch: "fix-escapes", Changed: 2, Untracked: 1, Unpushed: 3, Stashes: 1, AtRisk: true},
+	{ContainerPath: "/home/user/src/reference", URL: "https://github.com/example/reference.git", Branch: "main"},
+}
+
+// UnmappedRepos implements runtime.Repository. Instances report none unless
+// FixtureDir enables UnmappedFixture for their primary branch.
+func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
+	b.mu.Lock()
+	repos := b.repos[id]
+	b.mu.Unlock()
+	if b.FixtureDir == "" || len(repos) == 0 {
+		return nil, nil
+	}
+	path := filepath.Join(b.FixtureDir, strings.ReplaceAll(repos[0].Branch, "/", "-")+".unmapped")
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return slices.Clone(UnmappedFixture), nil
 }
 
 // Stop implements runtime.Lifecycle.

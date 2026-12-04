@@ -1,6 +1,6 @@
-// RepoStateIcons renders compact Git markers, including optional submodule warnings and stale summaries.
+// RepoStateIcons renders compact Git markers, including optional submodule warnings, stale summaries, and unmapped repositories.
 
-import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import { A } from "@solidjs/router";
 
 import EditIcon from "@material-symbols/svg-400/outlined/edit_note.svg?solid";
@@ -9,9 +9,13 @@ import BehindIcon from "@material-symbols/svg-400/outlined/arrow_downward.svg?so
 import ConflictIcon from "@material-symbols/svg-400/outlined/warning.svg?solid";
 import OperationIcon from "@material-symbols/svg-400/outlined/sync.svg?solid";
 import SubmoduleIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
+import StashIcon from "@material-symbols/svg-400/outlined/inventory_2.svg?solid";
+import UnmappedIcon from "@material-symbols/svg-400/outlined/link_off.svg?solid";
 
-import type { DiffFileStat, GitRepositoryState } from "@sdk/types.gen";
+import type { DiffFileStat, GitRepositoryState, UnmappedRepository } from "@sdk/types.gen";
 import Tooltip from "./Tooltip";
+import { countLabel } from "../formatting";
+import { unmappedMeaning, unmappedRepoWork } from "../unmappedRepos";
 
 import styles from "./RepoStateIcons.module.css";
 
@@ -20,10 +24,6 @@ interface Props {
   href?: string;
   elideDiffStats?: boolean;
   onNavigateIntent?: () => void;
-}
-
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function repoStateLabels(state: GitRepositoryState | undefined): string[] {
@@ -118,6 +118,86 @@ function CountMarker(props: { count: number | undefined; icon: typeof ConflictIc
         </span>
       )}
     </>
+  );
+}
+
+// UnmappedRepoBadge marks a repository row that caic does not synchronize; its
+// tooltip names the full container path.
+export function UnmappedRepoBadge(props: { repo: UnmappedRepository }) {
+  return (
+    <Tooltip
+      class={`${styles.unmappedBadge} ${props.repo.atRisk ? styles.dirty : styles.muted}`}
+      label={unmappedMeaning}
+      stopActivationPropagation
+      text={[props.repo.containerPath, unmappedMeaning, props.repo.url, props.repo.error].filter(Boolean).join("\n")}
+    >
+      <UnmappedIcon class={styles.icon} aria-hidden="true" />
+    </Tooltip>
+  );
+}
+
+// UnmappedRepoIcons shows the work an unmapped repository holds that a purge would lose.
+export function UnmappedRepoIcons(props: { repo: UnmappedRepository }) {
+  const label = () => unmappedRepoWork(props.repo);
+  return (
+    <Show when={label()}>
+      <span class={styles.icons} role="img" aria-label={label()}>
+        {props.repo.error && (
+          <span class={styles.stale}>
+            <ConflictIcon class={styles.icon} aria-hidden="true" />
+          </span>
+        )}
+        <CountMarker count={props.repo.changed + props.repo.untracked} icon={EditIcon} class={styles.dirty} />
+        <CountMarker count={props.repo.unpushed} icon={AheadIcon} class={styles.dirty} />
+        <CountMarker count={props.repo.stashes} icon={StashIcon} class={styles.dirty} />
+      </span>
+    </Show>
+  );
+}
+
+// UnmappedReposMarker summarizes a task's unmapped repositories in one compact
+// marker; its tooltip lists each one with its work at risk.
+export function UnmappedReposMarker(props: { repos: readonly UnmappedRepository[] }) {
+  const atRisk = () => props.repos.filter((repo) => repo.atRisk).length;
+  const label = () =>
+    `${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"} ${unmappedMeaning.toLowerCase()}` +
+    (atRisk() > 0 ? `, ${atRisk()} with unsaved work` : "");
+  return (
+    <Tooltip
+      class={`${styles.unmappedMarker} ${atRisk() > 0 ? styles.dirty : styles.muted}`}
+      label={label()}
+      stopActivationPropagation
+      text={[
+        unmappedMeaning,
+        ...props.repos.map((repo) => `${repo.containerPath} · ${unmappedRepoWork(repo) || "no unsaved work"}`),
+      ].join("\n")}
+    >
+      <span class={styles.unmappedCount} data-testid="task-unmapped-repos">
+        <UnmappedIcon class={styles.icon} aria-hidden="true" />
+        {props.repos.length}
+      </span>
+    </Tooltip>
+  );
+}
+
+// UnmappedAtRiskList names each unmapped repository holding work a purge would
+// lose, with that work, without requiring hover.
+export function UnmappedAtRiskList(props: { repos: readonly UnmappedRepository[] }) {
+  const atRisk = () => props.repos.filter((repo) => repo.atRisk);
+  return (
+    <Show when={atRisk().length > 0}>
+      <ul class={styles.unmappedList} aria-label={unmappedMeaning} data-testid="task-unmapped-at-risk">
+        <For each={atRisk()}>
+          {(repo) => (
+            <li class={styles.unmappedListRow}>
+              <UnmappedIcon class={`${styles.icon} ${styles.dirty}`} aria-hidden="true" />
+              <span class={styles.unmappedListPath}>{repo.containerPath}</span>
+              <span class={`${styles.dirty} ${styles.unmappedListWork}`}>{unmappedRepoWork(repo)}</span>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
   );
 }
 

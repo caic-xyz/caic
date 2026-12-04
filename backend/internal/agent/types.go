@@ -33,6 +33,7 @@ const (
 	messageTypePR                    = "caic_pr"
 	messageTypeResult                = "caic_result"
 	messageTypeTurnCommitSnapshot    = "caic_turn_commit_snapshot"
+	messageTypeUnmappedRepos         = "caic_unmapped_repos"
 	messageTypePendingUserAction     = "caic_pending_user_action"
 	messageTypeProvisioningLogRecord = "caic_log"
 	messageTypeMCPRequest            = "caic_mcp_request"
@@ -622,6 +623,18 @@ func NewTurnCommitSnapshotMessage(commits []v4.RepositoryCommit, baseline bool, 
 
 // Type implements Message.
 func (m *TurnCommitSnapshotMessage) Type() string { return messageTypeTurnCommitSnapshot }
+
+// UnmappedReposMessage records the host's latest scan of the task runtime for
+// Git repositories that no task repository maps. Each one replaces the last.
+type UnmappedReposMessage v4.UnmappedReposMessage
+
+// NewUnmappedReposMessage creates a scan result stamped at creation.
+func NewUnmappedReposMessage(repos []v4.UnmappedRepo) *UnmappedReposMessage {
+	return &UnmappedReposMessage{MessageType: messageTypeUnmappedRepos, Repos: append([]v4.UnmappedRepo{}, repos...), Ts: producerTimestamp()}
+}
+
+// Type implements Message.
+func (m *UnmappedReposMessage) Type() string { return messageTypeUnmappedRepos }
 
 // ResultMessage is the terminal message for a query.
 type ResultMessage struct {
@@ -1422,6 +1435,8 @@ func v3ControlToken(m Message) (taskslog.Kind, error) {
 		return taskslog.KindResult, nil
 	case messageTypeTurnCommitSnapshot:
 		return taskslog.KindTurnCommitSnapshot, nil
+	case messageTypeUnmappedRepos:
+		return taskslog.KindUnmappedRepos, nil
 	case messageTypePendingUserAction:
 		return taskslog.KindPendingUserAction, nil
 	case messageTypeProvisioningLog:

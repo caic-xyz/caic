@@ -1,4 +1,4 @@
-// Compact sidebar task card with container resource levels, background-work counts and tooltip, and per-repository Git markers.
+// Compact sidebar task card with container resource levels, background-work counts and tooltip, and per-repository Git markers, including clones the agent made outside mapped repositories.
 
 import { For, Index, Show, createEffect, createMemo, createSignal, onMount, onCleanup } from "solid-js";
 import type { Accessor, JSX } from "solid-js";
@@ -25,12 +25,18 @@ import type {
   TaskBackgroundItem,
   TaskState,
   SyncTarget,
+  UnmappedRepository,
 } from "@sdk/types.gen";
 import { SyncTargetDefault } from "@sdk/types.gen";
 
 import BackgroundKindIcon from "./BackgroundKindIcon";
 import CIDot from "./CIDot";
-import RepoStateIcons, { diffStatState, SubmoduleWarning } from "./RepoStateIcons";
+import RepoStateIcons, {
+  diffStatState,
+  SubmoduleWarning,
+  UnmappedRepoBadge,
+  UnmappedRepoIcons,
+} from "./RepoStateIcons";
 import TaskActionsMenu from "./TaskActionsMenu";
 import TaskResourceIndicator from "./TaskResourceIndicator";
 import Tooltip from "./Tooltip";
@@ -44,6 +50,7 @@ import { formatQuotaCountdown } from "../quota";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import { taskPerformancePath } from "../taskPath";
+import { purgeConfirmation, unmappedRepoName } from "../unmappedRepos";
 
 export interface TaskCardProps {
   id: string;
@@ -74,6 +81,8 @@ export interface TaskCardProps {
   turnStartedAt?: Date;
   diffStat?: DiffStat;
   repoStates?: GitRepositoryState[];
+  /** Repositories in the runtime that no task repository maps, from the latest scan. */
+  unmappedRepos?: UnmappedRepository[];
   error?: string;
   /** Latest turn failure while the task waits for input; error takes precedence. */
   turnError?: string;
@@ -96,7 +105,8 @@ export interface TaskCardProps {
   now: Accessor<number>;
   onClick: () => void;
   onStop?: () => void;
-  onPurge?: () => void;
+  // onPurge purges the task; confirmed reports that the card already asked.
+  onPurge?: (confirmed: boolean) => void;
   onRevive?: () => void;
   purgeModifierActive: boolean;
   actionLoading?: boolean;
@@ -129,8 +139,8 @@ function confirmStopTask(title: string, branch: string): boolean {
   return window.confirm(`Stop runtime instance?\n\n${title}\nbranch: ${branch}`);
 }
 
-function confirmDirectPurge(title: string, branch: string): boolean {
-  return window.confirm(`Purge runtime instance?\n\n${title}\nbranch: ${branch}`);
+function confirmDirectPurge(title: string, branch: string, unmapped: readonly UnmappedRepository[]): boolean {
+  return window.confirm(purgeConfirmation(title, branch, unmapped));
 }
 
 export default function TaskCard(props: TaskCardProps) {
@@ -182,7 +192,9 @@ export default function TaskCard(props: TaskCardProps) {
         state,
       };
     });
-  const hasMultipleRepos = () => (props.repos?.length ?? 0) > 1;
+  // A purged runtime took its unmapped repositories with it.
+  const unmappedRepos = () => (hasRepositoryRuntime() ? (props.unmappedRepos ?? []) : []);
+  const hasMultipleRepos = () => (props.repos?.length ?? 0) + unmappedRepos().length > 1;
   const repoStateText = (repo: { name: string; branch: string }) =>
     hasMultipleRepos() ? [repo.name, repo.branch].filter(Boolean).join(" · ") : repo.branch || repo.name;
 
@@ -370,7 +382,7 @@ export default function TaskCard(props: TaskCardProps) {
                   disabled={props.actionLoading}
                   onClick={(e) => {
                     e.stopPropagation();
-                    props.onPurge?.();
+                    props.onPurge?.(false);
                   }}
                   title="Purge"
                   data-testid="purge-task"
@@ -396,7 +408,7 @@ export default function TaskCard(props: TaskCardProps) {
                     e.stopPropagation();
                     if (e.detail > 1) return;
                     if (e.shiftKey && props.onPurge) {
-                      props.onPurge();
+                      props.onPurge(false);
                     } else if (props.state === "running") {
                       if (confirmStopTask(props.title, props.repos?.[0]?.branch ?? "")) props.onStop?.();
                     } else {
@@ -405,8 +417,11 @@ export default function TaskCard(props: TaskCardProps) {
                   }}
                   onDblClick={(e) => {
                     e.stopPropagation();
-                    if (props.onPurge && confirmDirectPurge(props.title, props.repos?.[0]?.branch ?? "")) {
-                      props.onPurge();
+                    if (
+                      props.onPurge &&
+                      confirmDirectPurge(props.title, props.repos?.[0]?.branch ?? "", props.unmappedRepos ?? [])
+                    ) {
+                      props.onPurge(true);
                     }
                   }}
                   aria-label={props.purgeModifierActive ? "Purge" : "Stop"}
@@ -632,7 +647,7 @@ export default function TaskCard(props: TaskCardProps) {
           </div>
         </Show>
 
-        <Show when={repoStateRows().length > 0}>
+        <Show when={repoStateRows().length > 0 || unmappedRepos().length > 0}>
           <div class={styles.metaRow}>
             <span class={styles.repoStates} data-testid="task-card-repo-states">
               {/* Index keeps each row's elements, and so focus and tooltips, across task snapshots. */}
@@ -643,6 +658,23 @@ export default function TaskCard(props: TaskCardProps) {
                     <span class={styles.repoStateSummary}>
                       <SubmoduleWarning state={repo().state} />
                       <RepoStateIcons state={repo().state} />
+                    </span>
+                  </span>
+                )}
+              </Index>
+              <Index each={unmappedRepos()}>
+                {(repo) => (
+                  <span
+                    class={styles.repoState}
+                    data-testid="task-card-unmapped-repo"
+                    data-at-risk={repo().atRisk ? "" : undefined}
+                  >
+                    <UnmappedRepoBadge repo={repo()} />
+                    <span class={styles.repoStateLabel} classList={{ [styles.reference]: !repo().atRisk }}>
+                      {[unmappedRepoName(repo()), repo().branch].filter(Boolean).join(" · ")}
+                    </span>
+                    <span class={styles.repoStateSummary}>
+                      <UnmappedRepoIcons repo={repo()} />
                     </span>
                   </span>
                 )}
@@ -731,7 +763,7 @@ export default function TaskCard(props: TaskCardProps) {
               }}
               onPurge={() => {
                 setContextMenuPosition(undefined);
-                props.onPurge?.();
+                props.onPurge?.(false);
               }}
               onCompact={doCompact}
               onFork={() => {

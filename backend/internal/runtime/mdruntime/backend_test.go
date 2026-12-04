@@ -61,6 +61,8 @@ type fakeMDContainer struct {
 	forkStderr    string
 	agentMounts   []md.Mount
 	agentErr      error
+	unmapped      []md.UnmappedRepo
+	unmappedErr   error
 
 	calls        []string
 	agentPaths   []md.AgentPaths
@@ -139,6 +141,10 @@ func (f *fakeMDContainer) SyncDefaultBranch(_ context.Context, repoIdx int) erro
 		return f.syncErr
 	}
 	return nil
+}
+
+func (f *fakeMDContainer) UnmappedRepos(context.Context) ([]md.UnmappedRepo, error) {
+	return slices.Clone(f.unmapped), f.unmappedErr
 }
 
 func (f *fakeMDContainer) Stop(_ context.Context) error {
@@ -1417,6 +1423,39 @@ func TestBackend(t *testing.T) {
 			}
 			if got, want := err.Error(), "exit status 128: fatal: unsupported hash algorithm"; got != want {
 				t.Errorf("Connect err = %q, want %q", got, want)
+			}
+		})
+	})
+
+	t.Run("UnmappedRepos", func(t *testing.T) {
+		t.Parallel()
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			ctr := &fakeMDContainer{name: "ctr-1", unmapped: []md.UnmappedRepo{
+				{ContainerPath: "/home/user/src/ref", URL: "https://example.com/ref.git", Branch: "main"},
+				{ContainerPath: "/home/user/src/work", Branch: "fix", Changed: 1, Untracked: 2, Unpushed: 3, Stashes: 4},
+				{ContainerPath: "/home/user/src/broken", Error: "fatal: bad object HEAD"},
+			}}
+			b := newTestBackend(t, &fakeMDClient{getResult: ctr})
+			got, err := b.UnmappedRepos(t.Context(), "docker:ctr-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []runtime.UnmappedRepo{
+				{ContainerPath: "/home/user/src/ref", URL: "https://example.com/ref.git", Branch: "main"},
+				{ContainerPath: "/home/user/src/work", Branch: "fix", Changed: 1, Untracked: 2, Unpushed: 3, Stashes: 4, AtRisk: true},
+				{ContainerPath: "/home/user/src/broken", Error: "fatal: bad object HEAD", AtRisk: true},
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("UnmappedRepos()\n got %+v\nwant %+v", got, want)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			errScan := errors.New("ssh: connection refused")
+			b := newTestBackend(t, &fakeMDClient{getResult: &fakeMDContainer{name: "ctr-1", unmappedErr: errScan}})
+			if _, err := b.UnmappedRepos(t.Context(), "docker:ctr-1"); !errors.Is(err, errScan) {
+				t.Fatalf("UnmappedRepos() error = %v, want %v", err, errScan)
 			}
 		})
 	})

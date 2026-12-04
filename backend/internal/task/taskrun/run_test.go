@@ -42,6 +42,35 @@ func (r *turnBarrierRuntime) TurnSnapshot(ctx context.Context, id runtime.ID, pr
 	}
 }
 
+// overlapRuntime blocks the turn snapshot and the unmapped-repository scan
+// until both have started.
+type overlapRuntime struct {
+	*runtimetest.FakeBackend
+
+	scanning     chan struct{}
+	snapshotting chan struct{}
+}
+
+func (r *overlapRuntime) TurnSnapshot(ctx context.Context, id runtime.ID, previous []runtime.FetchedBranch) ([]runtime.TurnRepository, error) {
+	close(r.snapshotting)
+	select {
+	case <-r.scanning:
+		return r.FakeBackend.TurnSnapshot(ctx, id, previous)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (r *overlapRuntime) UnmappedRepos(ctx context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
+	close(r.scanning)
+	select {
+	case <-r.snapshotting:
+		return r.FakeBackend.UnmappedRepos(ctx, id)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 type setupBarrierRuntime struct {
 	*runtimetest.FakeBackend
 
@@ -279,6 +308,28 @@ func TestRun(t *testing.T) {
 				}
 				if !slices.Equal(replay, want) {
 					t.Fatalf("replay = %v, want %v", replay, want)
+				}
+			})
+		})
+		t.Run("unmapped_scan_overlaps_turn_snapshot", func(t *testing.T) {
+			t.Parallel()
+			id := ksid.NewID()
+			synctest.Test(t, func(t *testing.T) {
+				// Each call waits for the other to start: running them one after
+				// the other deadlocks the bubble.
+				backend := &overlapRuntime{FakeBackend: testContainer(), scanning: make(chan struct{}), snapshotting: make(chan struct{})}
+				backend.SetUnmappedRepos([]runtime.UnmappedRepo{{ContainerPath: "/home/user/src/parser", Unpushed: 1, AtRisk: true}}, nil)
+				r := newTestAgentRuntime(t, newTestCheckout(t, "", "/repo", backend), "", nil)
+				tk := mustNewTask(t, id, agent.Prompt{Text: "test"}, harness.Claude, "", "")
+				tk.Repos = []repo.Mount{{Branch: "caic-0", ContainerPath: "/repo"}}
+				tk.SetRuntimeConnectionInfo("test-runtime:ctr", runtime.ConnectionTarget{}, "", 0)
+				setState(tk, task.StateRunning)
+				run := beginTestExecution(t, r, tk)
+				if err := taskNative(t.Context(), run.records, `{"type":"result","result":"done","num_turns":1}`); err != nil {
+					t.Fatal(err)
+				}
+				if got := tk.Snapshot().UnmappedRepos; len(got) != 1 || got[0].ContainerPath != "/home/user/src/parser" {
+					t.Fatalf("UnmappedRepos = %+v, want the parser clone", got)
 				}
 			})
 		})

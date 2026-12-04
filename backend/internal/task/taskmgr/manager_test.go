@@ -512,6 +512,19 @@ func (b *blockingPurgeBackend) Purge(ctx context.Context, id runtime.ID) error {
 	}
 }
 
+// stoppedScanBackend fails unmapped-repository scans of stopped instances, as
+// md does without a running container.
+type stoppedScanBackend struct {
+	*runtimetest.FakeBackend
+}
+
+func (b *stoppedScanBackend) UnmappedRepos(ctx context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
+	if b.Status(id) == runtimetest.StatusStopped {
+		return nil, errors.New("container is not running")
+	}
+	return b.FakeBackend.UnmappedRepos(ctx, id)
+}
+
 // blockingReviveBackend blocks in Revive until release is closed, then fails
 // without advancing the instance state.
 type blockingReviveBackend struct {
@@ -4730,6 +4743,82 @@ func TestManager(t *testing.T) {
 				if result := entry.Result(); result == nil || result.State != task.StatePurged {
 					t.Fatalf("Result = %v, want StatePurged", result)
 				}
+			})
+		})
+		t.Run("scans_unmapped_repos_before_stop", func(t *testing.T) {
+			t.Parallel()
+			atRisk := runtime.UnmappedRepo{ContainerPath: "/home/user/src/parser", Branch: "fix", Unpushed: 2, AtRisk: true}
+			// newWaiting returns a waiting task whose running instance holds
+			// the scan result repos, err.
+			newWaiting := func(t *testing.T, repos []runtime.UnmappedRepo, err error) (*stoppedScanBackend, *taskrun.Task, *Entry) {
+				fake := &stoppedScanBackend{FakeBackend: &runtimetest.FakeBackend{}}
+				fake.SetUnmappedRepos(repos, err)
+				m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, fake, nil)})
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+				taskruntest.SetState(tk, task.StateWaiting)
+				entry := m.NewEntry(tk, nil)
+				m.Insert(tk.ID, entry)
+				t.Cleanup(func() {
+					if err := entry.Lifecycle.Close(); err != nil {
+						t.Errorf("Close: %v", err)
+					}
+				})
+				recordTestTaskLog(t, m, entry)
+				return fake, tk, entry
+			}
+			t.Run("valid_stop", func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					fake, tk, entry := newWaiting(t, []runtime.UnmappedRepo{atRisk}, nil)
+					if err := entry.Lifecycle.Stop(t.Context()); err != nil {
+						t.Fatalf("Stop: %v", err)
+					}
+					synctest.Wait()
+					if got := fake.Status("ctr-1"); got != runtimetest.StatusStopped {
+						t.Fatalf("instance status = %v, want stopped", got)
+					}
+					got := tk.Snapshot().UnmappedRepos
+					if len(got) != 1 || got[0].ContainerPath != atRisk.ContainerPath || !got[0].AtRisk {
+						t.Fatalf("UnmappedRepos after stop = %+v, want the at-risk clone", got)
+					}
+				})
+			})
+			t.Run("valid_purge", func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					fake, tk, entry := newWaiting(t, []runtime.UnmappedRepo{atRisk}, nil)
+					if err := entry.Lifecycle.Purge(t.Context(), time.Hour); err != nil {
+						t.Fatalf("Purge: %v", err)
+					}
+					// The purge waits out its recovery window on the stopped instance.
+					synctest.Wait()
+					if got := fake.Status("ctr-1"); got != runtimetest.StatusStopped {
+						t.Fatalf("instance status = %v, want stopped", got)
+					}
+					got := tk.Snapshot().UnmappedRepos
+					if len(got) != 1 || got[0].ContainerPath != atRisk.ContainerPath || !got[0].AtRisk {
+						t.Fatalf("UnmappedRepos during the recovery window = %+v, want the at-risk clone", got)
+					}
+				})
+			})
+			t.Run("error", func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					fake, tk, entry := newWaiting(t, nil, errors.New("ssh: connection refused"))
+					if err := entry.Lifecycle.Purge(t.Context(), time.Millisecond); err != nil {
+						t.Fatalf("Purge: %v", err)
+					}
+					// Let the purge delay elapse.
+					time.Sleep(time.Millisecond)
+					synctest.Wait()
+					if got := fake.Status("ctr-1"); got != runtimetest.StatusPurged {
+						t.Fatalf("instance status = %v, want purged", got)
+					}
+					if got := tk.Snapshot().UnmappedRepos; len(got) != 0 {
+						t.Fatalf("a failed scan recorded %+v", got)
+					}
+				})
 			})
 		})
 		t.Run("valid_wins_race_with_stop", func(t *testing.T) {

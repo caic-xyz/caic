@@ -133,7 +133,7 @@ export default function KeyboardShortcuts(props: Props) {
   function purgeSelectedTask() {
     const task = s.selectedTask();
     if (!task || new Set(["failed", "purged", "purging", "stopping"]).has(task.state)) return;
-    void s.handlePurge(task.id);
+    void s.handlePurge(task.id, false);
   }
 
   onMount(() => {

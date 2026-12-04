@@ -2227,6 +2227,38 @@ public struct GitRepositoryState: Codable {
     }
 }
 
+/// UnmappedRepository is a Git repository in the task runtime's source root
+/// that no task repository maps, such as one the agent cloned itself. caic does
+/// not synchronize it to the host. Its container path identifies it.
+public struct UnmappedRepository: Codable {
+    public let containerPath: String
+    /// Git could not inspect the repository; the counts are zero.
+    public let error: String?
+    public let url: String?
+    /// Empty when HEAD is detached.
+    public let branch: String?
+    /// Tracked paths with staged or unstaged changes.
+    public let changed: Int
+    public let untracked: Int
+    /// Local commits that no remote-tracking ref contains.
+    public let unpushed: Int
+    public let stashes: Int
+    /// Purging the task loses work in this repository.
+    public let atRisk: Bool
+
+    public init(containerPath: String, error: String? = nil, url: String? = nil, branch: String? = nil, changed: Int, untracked: Int, unpushed: Int, stashes: Int, atRisk: Bool) {
+        self.containerPath = containerPath
+        self.error = error
+        self.url = url
+        self.branch = branch
+        self.changed = changed
+        self.untracked = untracked
+        self.unpushed = unpushed
+        self.stashes = stashes
+        self.atRisk = atRisk
+    }
+}
+
 /// TaskStartupFailure identifies the failed startup phase and original agent diagnostic.
 public struct TaskStartupFailure: Codable {
     public let harness: Harness
@@ -2499,6 +2531,8 @@ public struct Task: Codable {
     public let diffStat: DiffStat?
     /// Pushed compact per-repo Git state from the latest diff probe.
     public let repoStates: [GitRepositoryState]?
+    /// Repositories in the runtime outside repos, from the latest scan.
+    public let unmappedRepos: [UnmappedRepository]?
     public let costUSD: Double
     /// True when any cost is known; costUSD may be a subtotal.
     public let costKnown: Bool
@@ -2582,6 +2616,7 @@ public struct Task: Codable {
         case stateUpdatedAt
         case diffStat
         case repoStates
+        case unmappedRepos
         case costUSD
         case costKnown
         case costComplete
@@ -2634,7 +2669,7 @@ public struct Task: Codable {
         case gitHubToken
     }
 
-    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
+    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, unmappedRepos: [UnmappedRepository]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
         self.pendingInput = pendingInput
         self.id = id
         self.initialPrompt = initialPrompt
@@ -2644,6 +2679,7 @@ public struct Task: Codable {
         self.stateUpdatedAt = stateUpdatedAt
         self.diffStat = diffStat
         self.repoStates = repoStates
+        self.unmappedRepos = unmappedRepos
         self.costUSD = costUSD
         self.costKnown = costKnown
         self.costComplete = costComplete
@@ -2707,6 +2743,7 @@ public struct Task: Codable {
         self.stateUpdatedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .stateUpdatedAt))
         self.diffStat = try c.decodeIfPresent(DiffStat.self, forKey: .diffStat)
         self.repoStates = try c.decodeIfPresent([GitRepositoryState].self, forKey: .repoStates)
+        self.unmappedRepos = try c.decodeIfPresent([UnmappedRepository].self, forKey: .unmappedRepos)
         self.costUSD = try c.decode(Double.self, forKey: .costUSD)
         self.costKnown = try c.decode(Bool.self, forKey: .costKnown)
         self.costComplete = try c.decode(Bool.self, forKey: .costComplete)
@@ -2770,6 +2807,7 @@ public struct Task: Codable {
         try c.encode(self.stateUpdatedAt.apiSeconds, forKey: .stateUpdatedAt)
         try c.encodeIfPresent(self.diffStat, forKey: .diffStat)
         try c.encodeIfPresent(self.repoStates, forKey: .repoStates)
+        try c.encodeIfPresent(self.unmappedRepos, forKey: .unmappedRepos)
         try c.encode(self.costUSD, forKey: .costUSD)
         try c.encode(self.costKnown, forKey: .costKnown)
         try c.encode(self.costComplete, forKey: .costComplete)

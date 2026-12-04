@@ -8598,6 +8598,13 @@
                 "description": "Seconds since the Unix epoch, with millisecond precision."
               }
             ]
+          },
+          "unmappedRepos": {
+            "type": "array",
+            "description": "Repositories in the runtime outside repos, from the latest scan.",
+            "items": {
+              "$ref": "#/components/schemas/UnmappedRepository"
+            }
           }
         },
         "required": [
@@ -9288,6 +9295,56 @@
         },
         "required": [
           "group"
+        ]
+      },
+      "UnmappedRepository": {
+        "type": "object",
+        "description": "UnmappedRepository is a Git repository in the task runtime's source root\nthat no task repository maps, such as one the agent cloned itself. caic does\nnot synchronize it to the host. Its container path identifies it.",
+        "properties": {
+          "atRisk": {
+            "type": "boolean",
+            "description": "Purging the task loses work in this repository."
+          },
+          "branch": {
+            "type": "string",
+            "description": "Empty when HEAD is detached."
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tracked paths with staged or unstaged changes."
+          },
+          "containerPath": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Git could not inspect the repository; the counts are zero."
+          },
+          "stashes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unpushed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Local commits that no remote-tracking ref contains."
+          },
+          "untracked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "containerPath",
+          "changed",
+          "untracked",
+          "unpushed",
+          "stashes",
+          "atRisk"
         ]
       },
       "UpdatePreferencesReq": {

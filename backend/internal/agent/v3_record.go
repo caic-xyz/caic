@@ -101,6 +101,10 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 		msg := TurnCommitSnapshotMessage(*m)
 		msg.MessageType = messageTypeTurnCommitSnapshot
 		msgs = []Message{&msg}
+	case *v4.UnmappedReposMessage:
+		msg := UnmappedReposMessage(*m)
+		msg.MessageType = messageTypeUnmappedRepos
+		msgs = []Message{&msg}
 	case *v4.PendingUserActionMessage:
 		msg := PendingUserActionMessage(*m)
 		msg.MessageType = PendingUserActionMessageType

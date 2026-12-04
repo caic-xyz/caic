@@ -449,6 +449,38 @@ func TestTask(t *testing.T) {
 			t.Fatalf("contextUsed = %s", fields["contextUsed"])
 		}
 	})
+	t.Run("UnmappedRepos", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})
+		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
+			agent.NewUnmappedReposMessage([]logv4.UnmappedRepo{
+				{ContainerPath: "/home/user/src/parser", URL: "https://example.com/parser.git", Branch: "fix", Changed: 1, Stashes: 2, AtRisk: true},
+				{ContainerPath: "/home/user/src/broken", Error: "fatal: bad object HEAD", AtRisk: true},
+			}),
+		}), nil)
+		got, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(got.UnmappedRepos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `[{"containerPath":"/home/user/src/parser","url":"https://example.com/parser.git","branch":"fix","changed":1,"untracked":0,"unpushed":0,"stashes":2,"atRisk":true},` +
+			`{"containerPath":"/home/user/src/broken","error":"fatal: bad object HEAD","changed":0,"untracked":0,"unpushed":0,"stashes":0,"atRisk":true}]`
+		if string(encoded) != want {
+			t.Fatalf("unmappedRepos =\n%s\nwant\n%s", encoded, want)
+		}
+		purged := tk.Snapshot()
+		purged.State = task.StatePurged
+		got, err = Task(&TaskInput{Task: tk, Snapshot: purged})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UnmappedRepos != nil {
+			t.Fatalf("purged task unmappedRepos = %+v, want none", got.UnmappedRepos)
+		}
+	})
 	t.Run("CostKnown", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})

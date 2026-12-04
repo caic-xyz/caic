@@ -125,6 +125,33 @@ func TestDecodeFrame(t *testing.T) {
 			}
 		})
 	})
+	t.Run("unmapped repositories", func(t *testing.T) {
+		t.Parallel()
+		t.Run("valid", func(t *testing.T) {
+			t.Parallel()
+			frame, err := DecodeFrame([]byte(`{"t":"unmapped_repos","repos":[{"container_path":"/home/user/src/x","branch":"fix","unpushed":2,"at_risk":true}],"ts":12.345}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok := frame.Control.(*v4.UnmappedReposMessage)
+			want := []v4.UnmappedRepo{{ContainerPath: "/home/user/src/x", Branch: "fix", Unpushed: 2, AtRisk: true}}
+			if !ok || frame.Kind != KindUnmappedRepos || !slices.Equal(got.Repos, want) {
+				t.Fatalf("frame = %+v, want repos %+v", frame, want)
+			}
+		})
+		t.Run("error", func(t *testing.T) {
+			t.Parallel()
+			for _, raw := range []string{
+				`{"t":"unmapped_repos","repos":[{"branch":"fix"}]}`,
+				`{"t":"unmapped_repos","repos":[],"ts":-1}`,
+				`{"t":"unmapped_repos","repos":[],"repo_index":0}`,
+			} {
+				if _, err := DecodeFrame([]byte(raw)); err == nil {
+					t.Errorf("DecodeFrame(%s) accepted an invalid scan", raw)
+				}
+			}
+		})
+	})
 	t.Run("elided placeholder", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
@@ -262,6 +289,7 @@ func TestDecodeFrameProducerTime(t *testing.T) {
 		KindDiffStat:            `{"t":"diff_stat","ts":12.345}`,
 		KindExit:                `{"t":"exit","exit_code":1,"ts":12.345}`,
 		KindTurnCommitSnapshot:  `{"t":"turn_commit_snapshot","ts":12.345}`,
+		KindUnmappedRepos:       `{"t":"unmapped_repos","repos":[],"ts":12.345}`,
 		KindSyncActivity:        `{"t":"sync_activity","sync_id":"s","phase":"start","ts":12.345}`,
 		KindContextCleared:      `{"t":"context_cleared","subtype":"context_cleared","ts":12.345}`,
 		KindInputDeliveryFailed: `{"t":"input_delivery_failed","subtype":"input_delivery_failed","ts":12.345}`,

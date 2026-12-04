@@ -59,6 +59,7 @@ import type {
   TaskRateLimit,
   PendingInput,
   GitRepositoryState,
+  UnmappedRepository,
 } from "@sdk/types.gen";
 import { formatMoney } from "../formatting";
 import { RootConversationProjection } from "../rootConversation";
@@ -135,7 +136,12 @@ import { contextEndCause } from "../contextEnd";
 import WidgetCard from "./WidgetCard";
 import Dropdown from "./Dropdown";
 import TaskActionsMenu from "./TaskActionsMenu";
-import RepoStateIcons, { diffStatState, repoStateLabel } from "./RepoStateIcons";
+import RepoStateIcons, {
+  diffStatState,
+  repoStateLabel,
+  UnmappedAtRiskList,
+  UnmappedReposMarker,
+} from "./RepoStateIcons";
 import { prefetchTaskDiff } from "../diffCache";
 import styles from "./TaskDetail.module.css";
 
@@ -190,6 +196,8 @@ interface Props {
   stoppedDiskUsedBytes: number;
   diffStat?: DiffFileStat[];
   repoStates?: GitRepositoryState[];
+  /** Repositories in the runtime that no task repository maps, from the latest scan. */
+  unmappedRepos?: UnmappedRepository[];
   vncPort?: number;
   sudoPassword?: string;
   supportsImages?: boolean;
@@ -197,7 +205,7 @@ interface Props {
   rateLimit?: TaskRateLimit;
   now: number;
   onStop: (id: string) => void;
-  onPurge: (id: string) => void;
+  onPurge: (id: string, confirmed: boolean) => void;
   onRevive: (id: string) => void;
   onFork?: (id: string) => void;
   onQuotaRecovery?: (id: string) => void;
@@ -1480,6 +1488,12 @@ export default function TaskDetail(props: Props) {
                     </Show>
                   </span>
                 </Show>
+                {/* A purged runtime took its unmapped repositories with it. */}
+                <Show
+                  when={props.taskState !== "purged" && props.unmappedRepos?.length ? props.unmappedRepos : undefined}
+                >
+                  {(repos) => <UnmappedReposMarker repos={repos()} />}
+                </Show>
               </span>
               <Show
                 when={
@@ -1564,7 +1578,7 @@ export default function TaskDetail(props: Props) {
               </Show>
             </div>
             <Show when={props.taskState === "stopping"}>
-              <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId)}>
+              <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId, false)}>
                 <DeleteIcon width={20} height={20} aria-hidden="true" />
               </ActionButton>
             </Show>
@@ -1593,6 +1607,9 @@ export default function TaskDetail(props: Props) {
                 )}
               </For>
             </nav>
+          </Show>
+          <Show when={props.taskState !== "purged" && props.unmappedRepos}>
+            {(repos) => <UnmappedAtRiskList repos={repos()} />}
           </Show>
           <SkillStrip taskId={props.taskId} skills={currentSection()?.skills ?? []} label="Loaded skills" />
           <Show when={props.rateLimit?.blocked && !isQuotaDismissed()}>
@@ -2029,7 +2046,7 @@ export default function TaskDetail(props: Props) {
                         }}
                         onPurge={() => {
                           setActionsMenuOpen(false);
-                          props.onPurge(props.taskId);
+                          props.onPurge(props.taskId, false);
                         }}
                         onCompact={() => {
                           setActionsMenuOpen(false);

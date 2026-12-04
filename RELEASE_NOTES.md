@@ -10,6 +10,7 @@
 - Under sustained host memory pressure or after 30 seconds without a valid host memory reading, caic caps eligible tasks at two CPUs. It restores the original quotas after 15 seconds of healthy readings. Task badges and the performance history show when throttling took effect.
 - Purging a task cleans up its host branch when the observed tip is clean, merged, unchanged, and unused by host worktrees.
 - Monitoring System and task Performance charts now share consistent card styling, left-anchored byte Y axes for Memory and Disk, and left-aligned Network TX/s. Both views drop the bottom resource sample table (and System drops the per-CPU meter grid), Usage daily charts no longer repeat Y-axis tick labels at small values, and header/task-card resource tooltips use the same format.
+- Task cards and task detail list Git repositories that an agent cloned directly in `~/src` outside the task's repositories. caic does not synchronize these clones to the host. A row with changed or untracked files, unpushed commits, stashes, or an unreadable state marks work at risk. Purge asks for confirmation and names these repositories, even when the purge recovery delay is enabled.
 
 ## Upgrading
 
@@ -69,3 +70,4 @@
 - In `docs.caic.xyz/caic/api.md`, explain that every SSE stream sends a heartbeat with its liveness `period` first on each connection and once per period after that. Tell clients to time silence from that period.
 - In `docs.caic.xyz/caic/configuration.md`, state that `purgeDelay` in `preferences.json` is in seconds.
 - In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.
+- In `docs.caic.xyz/caic/tasks.md`, describe unmapped repositories: caic scans the top level of `~/src` in the container at each turn end, after revival, and before stopping; the task card shows each clone with a link-off badge, and Purge names clones with work at risk. Explain that caic does not synchronize them to the host.

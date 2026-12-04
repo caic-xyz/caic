@@ -164,6 +164,10 @@ func Task(in *TaskInput) (v1.Task, error) {
 	out.Background = v1.TaskBackground{Commands: snap.Background.Commands, Watches: snap.Background.Watches, Agents: snap.Background.Agents}
 	out.BackgroundItems = taskBackgroundItems(snap.BackgroundItems)
 	out.RepoStates = RepoStates(snap.RepoStates, in.Repos)
+	// A purged runtime took its unmapped repositories with it.
+	if snap.State != task.StatePurged {
+		out.UnmappedRepos = UnmappedRepos(snap.UnmappedRepos)
+	}
 	out.ForgeOwner = snap.ForgeOwner
 	out.ForgeRepo = snap.ForgeRepo
 	out.ForgePR = snap.ForgePR

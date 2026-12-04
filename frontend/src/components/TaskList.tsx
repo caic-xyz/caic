@@ -30,7 +30,7 @@ export interface TaskListProps {
   now: Accessor<number>;
   onSelect: (id: string) => void;
   onStop: (id: string) => void;
-  onPurge: (id: string) => void;
+  onPurge: (id: string, confirmed: boolean) => void;
   onRevive: (id: string) => void;
   onFork: (id: string) => void;
   onQuotaRecovery: (id: string) => void;
@@ -329,6 +329,7 @@ export default function TaskList(props: TaskListProps) {
         turnStartedAt={t().turnStartedAt}
         diffStat={t().diffStat}
         repoStates={t().repoStates}
+        unmappedRepos={t().unmappedRepos}
         error={t().error}
         turnError={t().turnError}
         inPlanMode={t().inPlanMode}
@@ -354,7 +355,7 @@ export default function TaskList(props: TaskListProps) {
         now={props.now}
         onClick={() => props.onSelect(t().id)}
         onStop={() => props.onStop(t().id)}
-        onPurge={() => props.onPurge(t().id)}
+        onPurge={(confirmed) => props.onPurge(t().id, confirmed)}
         onRevive={() => props.onRevive(t().id)}
         purgeModifierActive={purgeModifierActive()}
         onFork={() => props.onFork(t().id)}
