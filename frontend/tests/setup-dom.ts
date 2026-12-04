@@ -56,8 +56,6 @@ for (const key of [
   "KeyboardEvent",
   "MouseEvent",
   "getComputedStyle",
-  "requestAnimationFrame",
-  "cancelAnimationFrame",
   "localStorage",
   "sessionStorage",
   "CSSStyleSheet",
@@ -91,6 +89,34 @@ for (const timer of [
     });
   }
 }
+
+// Stateless rAF shim over globalThis.setTimeout so node:test fake-timer resets
+// cannot leave jsdom's internal interval counter wedged for later tests.
+let nextFrameId = 0;
+const pendingFrames = new Map<number, ReturnType<typeof setTimeout>>();
+globalTarget["requestAnimationFrame"] = (callback: FrameRequestCallback): number => {
+  const id = ++nextFrameId;
+  const handle = globalThis.setTimeout(() => {
+    pendingFrames.delete(id);
+    callback(performance.now());
+  }, 16);
+  pendingFrames.set(id, handle);
+  return id;
+};
+globalTarget["cancelAnimationFrame"] = (id: number): void => {
+  const handle = pendingFrames.get(id);
+  if (handle === undefined) return;
+  pendingFrames.delete(id);
+  globalThis.clearTimeout(handle);
+};
+Object.defineProperty(dom.window, "requestAnimationFrame", {
+  configurable: true,
+  value: (callback: FrameRequestCallback) => globalThis.requestAnimationFrame(callback),
+});
+Object.defineProperty(dom.window, "cancelAnimationFrame", {
+  configurable: true,
+  value: (id: number) => globalThis.cancelAnimationFrame(id),
+});
 
 // jsdom does not implement window.matchMedia; stub it so components that call
 // it (e.g. for touch-device detection) don't throw in tests.

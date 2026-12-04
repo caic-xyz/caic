@@ -1181,12 +1181,18 @@ def main() -> int:
             print(f"{test.__name__}...", end=" ", flush=True)
         try:
             test()
-        except Exception:
+        except Exception as exc:
             if args.verbose:
                 print("FAIL")
             failed.append(test.__name__)
             print(f"FAILED: {test.__name__}", file=sys.stderr)
-            traceback.print_exc()
+            tb = traceback.TracebackException.from_exception(exc, capture_locals=True)
+            for frame in tb.stack:
+                if frame.locals:
+                    frame.locals = {
+                        k: (v if len(v) <= 200 else f"{v[:200]}… ({len(v)} chars)") for k, v in frame.locals.items()
+                    }
+            print("".join(tb.format()), end="", file=sys.stderr)
     if failed:
         print(f"\n{len(failed)} of {len(tests)} tests FAILED: {', '.join(failed)}", file=sys.stderr)
         return 1

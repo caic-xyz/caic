@@ -61,4 +61,16 @@ describe("deferFocus", () => {
     frames.flush();
     expect(other).toHaveFocus();
   });
+
+  it("still runs real animation frames after a fake-timer test leaves one pending", async () => {
+    vi.useFakeTimers();
+    requestAnimationFrame(() => {});
+    vi.useRealTimers();
+
+    const target = document.createElement("button");
+    document.body.append(target);
+    deferFocus(() => target);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(target).toHaveFocus();
+  });
 });

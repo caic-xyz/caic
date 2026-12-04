@@ -776,17 +776,14 @@ class _Daemon:
                     if isinstance(control, dict) and control.get("t") == "mcp_response":
                         self.respond_caic_mcp(control)
                         continue
-                    record = None
-                    if self.log_stdin:
-                        record = _encode_agent_record(line, _observe_unix_ns())
                     self.proc_ready.wait()
                     if self.proc is None or self.proc.stdin is None:
                         logging.info("client #%d dropping input because subprocess failed to start", cid)
                         return
                     # Persist stdin before writing to the subprocess so any
                     # response it produces is always logged after the input.
-                    if record is not None:
-                        self.publish_records(record, to_client=False)
+                    if self.log_stdin:
+                        self.publish_records(_encode_agent_record(line, _observe_unix_ns()), to_client=False)
                     self.proc.stdin.write(payload)
                     self.proc.stdin.flush()
         except (OSError, BrokenPipeError, ValueError) as e:
