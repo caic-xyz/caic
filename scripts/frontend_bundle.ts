@@ -110,7 +110,7 @@ function build(root: string): void {
 }
 
 if (import.meta.main) {
-  const usage = "Usage: node scripts/frontend_bundle.ts [--check]";
+  const usage = "Usage: pnpm exec node scripts/frontend_bundle.ts [--check]";
   const args = process.argv.slice(2);
   if (args[0] === "-h" || args[0] === "--help") {
     console.log(usage);
