@@ -783,10 +783,12 @@ class _Daemon:
                     if self.proc is None or self.proc.stdin is None:
                         logging.info("client #%d dropping input because subprocess failed to start", cid)
                         return
-                    self.proc.stdin.write(payload)
-                    self.proc.stdin.flush()
+                    # Persist stdin before writing to the subprocess so any
+                    # response it produces is always logged after the input.
                     if record is not None:
                         self.publish_records(record, to_client=False)
+                    self.proc.stdin.write(payload)
+                    self.proc.stdin.flush()
         except (OSError, BrokenPipeError, ValueError) as e:
             logging.info("client #%d reader error: %s", cid, e)
         finally:

@@ -780,6 +780,14 @@ def test_stdout_chunk_carry_blank_and_eof_flush() -> None:
 def test_logged_stdin_is_file_only_and_partial_eof_is_dropped() -> None:
     relay = _load_relay()
     daemon, proc, output, client = _new_daemon(relay, log_stdin=True)
+    logged_before_write: list[bytes] = []
+    orig_write = proc.stdin.write
+
+    def recording_write(data: bytes) -> int:
+        logged_before_write.append(bytes(output.data))
+        return orig_write(data)
+
+    proc.stdin.write = recording_write  # type: ignore[method-assign]
     clock = SequenceClock()
     relay._observe_unix_ns = clock
     incoming = RecordingSocket((b' {"one":', b"1} \ntrue\npartial", b""))
@@ -789,6 +797,9 @@ def test_logged_stdin_is_file_only_and_partial_eof_is_dropped() -> None:
     assert bytes(proc.stdin.data) == b' {"one":1} \ntrue\n'
     records = _decode_records(bytes(output.data))
     assert [record["msg"] for record in records] == [{"one": 1}, True]
+    assert len(logged_before_write) == 2
+    assert [record["msg"] for record in _decode_records(logged_before_write[0])] == [{"one": 1}]
+    assert [record["msg"] for record in _decode_records(logged_before_write[1])] == [{"one": 1}, True]
     assert incoming.sent == b""
     assert client.sent == b""
     assert clock.calls == 2
@@ -887,14 +898,14 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
             try:
                 with open(output_path, "rb") as output_file:
                     lines = output_file.readlines()
-                if len(lines) >= 3:
+                if len(lines) >= 3 and lines[2].endswith(b"\n"):
                     break
             except FileNotFoundError:
                 pass
             time.sleep(0.05)
         assert len(lines) == 3, lines
         assert lines[0] == generation
-        assert live == lines[2]
+        assert live == lines[2], (live, lines)
         assert lines[0] != live
         assert json.loads(lines[1])["msg"] == {"source": "stdin"}
         assert json.loads(lines[2])["msg"] == {"source": "stdout"}
