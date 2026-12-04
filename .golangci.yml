@@ -3,6 +3,7 @@
 version: "2"
 run:
   tests: true
+  allow-parallel-runners: true
   # Without e2e here, the default run lints the production !e2e files. make
   # lint-variants lints the e2e and Windows variants: --build-tags adds to this
   # list and cannot remove a tag from it.

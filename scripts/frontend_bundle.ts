@@ -110,10 +110,16 @@ function build(root: string): void {
 }
 
 if (import.meta.main) {
-  const usage = "Usage: pnpm build";
+  const usage = "Usage: node scripts/frontend_bundle.ts [--check]";
   const args = process.argv.slice(2);
   if (args[0] === "-h" || args[0] === "--help") {
     console.log(usage);
+  } else if (args.length === 1 && args[0] === "--check") {
+    const reason = staleBundle(path.resolve(import.meta.dirname, ".."));
+    if (reason !== null) {
+      console.error(reason);
+      process.exitCode = 1;
+    }
   } else if (args.length !== 0) {
     console.error(usage);
     process.exitCode = 2;
