@@ -58,6 +58,7 @@ const (
 // Docker or SSH.
 type mdClient interface {
 	Runtime() string
+	ControlPath() string
 	Info(ctx context.Context) (containers.Info, error)
 	Container(repos ...md.Repo) (mdContainer, error)
 	Get(ctx context.Context, name string) (mdContainer, error)
@@ -110,6 +111,9 @@ type mdClientAdapter struct {
 
 // Runtime returns the underlying container runtime name ("docker" or "podman").
 func (a mdClientAdapter) Runtime() string { return a.c.Runtime.Name() }
+
+// ControlPath returns the instance-scoped SSH ControlPath configured on the md client.
+func (a mdClientAdapter) ControlPath() string { return a.c.ControlPath }
 
 // Info reports resource capacity from the owning runtime server.
 func (a mdClientAdapter) Info(ctx context.Context) (containers.Info, error) {
@@ -519,7 +523,10 @@ func (a mdContainerAdapter) Fork(ctx context.Context, stdout, stderr io.Writer, 
 }
 
 func (a mdContainerAdapter) SSHCommand(opts []string, cmd string) []string {
-	return a.c.SSHCommand(append(runtime.SSHControlArgs(), opts...), cmd)
+	return runtime.SSHScriptArgs(runtime.ConnectionTarget{
+		SSHHost:        a.c.Name,
+		SSHControlPath: a.c.ControlPath,
+	}, cmd, opts...)
 }
 
 // Backend adapts *[md.Client] to [runtime.System].
@@ -657,7 +664,7 @@ func (b *Backend) Connect(ctx context.Context, id runtime.ID, opts *runtime.Star
 	}
 	b.log.DebugContext(ctx, "connect succeeded", "ctr", name, "fqdn", sr.TailscaleFQDN)
 	return runtime.ConnectionInfo{
-		AgentTarget:   runtime.ConnectionTarget{SSHHost: name},
+		AgentTarget:   runtime.ConnectionTarget{SSHHost: name, SSHControlPath: b.client.ControlPath()},
 		TailscaleFQDN: sr.TailscaleFQDN,
 	}, nil
 }
@@ -950,9 +957,7 @@ func (b *Backend) RunPrePush(ctx context.Context, id runtime.ID, repoIdx int, co
 	// -tt forces a remote pty: dropping the SSH session on cancel then hangs up
 	// the remote shell and the hook. Without a pty sshd only closes the pipes,
 	// and a silent hook keeps running with its checkout in place.
-	sshArgs := ct.SSHCommand([]string{"-tt"}, cmd)
-	b.log.DebugContext(ctx, "ssh", "cmd", sshArgs)
-	c := exec.CommandContext(ctx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and command are derived from the md container.
+	c := b.sshCommand(ctx, ct, cmd, "-tt")
 	// prePushCommand merges the hook's stderr into stdout, so Stdout carries the
 	// whole report. exec copies it from one goroutine, so Write is never
 	// concurrent. Shell startup diagnostics on Stderr are dropped.
@@ -1207,7 +1212,7 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 	b.log.DebugContext(ctx, "fork succeeded", "source", name, "fork", forkName)
 	b.rememberContainer(forkName, forked)
 	return runtime.NewID(b.Name(), runtime.InstanceID(forkName)), runtime.ConnectionInfo{
-		AgentTarget:   runtime.ConnectionTarget{SSHHost: forkName},
+		AgentTarget:   runtime.ConnectionTarget{SSHHost: forkName, SSHControlPath: b.client.ControlPath()},
 		TailscaleFQDN: forked.TailscaleNode(ctx).FQDN,
 	}, nil
 }
@@ -1433,10 +1438,9 @@ func (b *Backend) ReadFile(ctx context.Context, id runtime.ID, path string, offs
 			command += " count=" + strconv.FormatInt(length, 10)
 		}
 		command += " status=none"
-		sshArgs := ct.SSHCommand(nil, command)
 		readCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		cmd := exec.CommandContext(readCtx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and quoted path belong to the task container.
+		cmd := b.sshCommand(readCtx, ct, command)
 		var stderr commandTailWriter
 		cmd.Stderr = &stderr
 		stdout, err := cmd.StdoutPipe()
@@ -1525,8 +1529,7 @@ func (b *Backend) FileSize(ctx context.Context, id runtime.ID, path string) (int
 		return 0, err
 	}
 	command := "p=" + shellQuote(path) + `; [ -e "$p" ] || exit 44; [ -d "$p" ] && exit 46; [ -f "$p" ] || exit 45; exec stat -Lc %s -- "$p"`
-	sshArgs := ct.SSHCommand(nil, command)
-	cmd := exec.CommandContext(ctx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and quoted path belong to the task container.
+	cmd := b.sshCommand(ctx, ct, command)
 	var stdout, stderr commandTailWriter
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -1570,10 +1573,9 @@ func (b *Backend) ReadDir(ctx context.Context, id runtime.ID, path string) ([]ru
 	}
 	// %Y follows symlinks, so a link to a directory lists as a directory.
 	command := "p=" + shellQuote(path) + `; [ -e "$p" ] || exit 44; [ -d "$p" ] || exit 45; exec find "$p" -mindepth 1 -maxdepth 1 -printf '%f\t%Y\t%s\t%T@\0'`
-	sshArgs := ct.SSHCommand(nil, command)
 	readCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := exec.CommandContext(readCtx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and quoted path belong to the task container.
+	cmd := b.sshCommand(readCtx, ct, command)
 	var stderr commandTailWriter
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -1680,10 +1682,14 @@ type commandResult struct {
 	Stderr []byte
 }
 
-func (b *Backend) commandOutput(ctx context.Context, ct mdContainer, command string) (commandResult, error) {
-	sshArgs := ct.SSHCommand(nil, command)
+func (b *Backend) sshCommand(ctx context.Context, ct mdContainer, command string, extraOpts ...string) *exec.Cmd {
+	sshArgs := ct.SSHCommand(extraOpts, command)
 	b.log.DebugContext(ctx, "ssh", "cmd", sshArgs)
-	cmd := exec.CommandContext(ctx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and command are derived from the md container.
+	return exec.CommandContext(ctx, sshArgs[0], sshArgs[1:]...) //nolint:gosec // SSH target and command are derived from the md container.
+}
+
+func (b *Backend) commandOutput(ctx context.Context, ct mdContainer, command string) (commandResult, error) {
+	cmd := b.sshCommand(ctx, ct, command)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

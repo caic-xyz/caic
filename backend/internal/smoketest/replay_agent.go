@@ -273,10 +273,10 @@ func deployReplayRecording(ctx context.Context, target runtime.ConnectionTarget,
 		recording.Write(bytes.TrimSpace(payload))
 		recording.WriteByte('\n')
 	}
-	if err := agent.WriteFile(ctx, target.SSHHost, replayAgentPath, []byte(replayAgentScript), 0o644); err != nil {
+	if err := agent.WriteFile(ctx, target, replayAgentPath, []byte(replayAgentScript), 0o644); err != nil {
 		return err
 	}
-	return agent.WriteFile(ctx, target.SSHHost, replayPayloadPath, recording.Bytes(), 0o644)
+	return agent.WriteFile(ctx, target, replayPayloadPath, recording.Bytes(), 0o644)
 }
 
 // replaySessionID returns a unique session identity for one replay task.

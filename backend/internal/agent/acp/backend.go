@@ -88,7 +88,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options, launch Launch)
 			// A failed handshake has no Session owner to stop that daemon.
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
-			alive, statusErr := agent.IsRelayRunning(cleanup, opts.Target.SSHHost)
+			alive, statusErr := agent.IsRelayRunning(cleanup, opts.Target)
 			err = errors.Join(err, statusErr)
 			if alive {
 				err = errors.Join(err, agent.StopRelay(cleanup, opts.Target))

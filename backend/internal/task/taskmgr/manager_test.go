@@ -771,7 +771,7 @@ sys.exit(subprocess.run(command, shell=True).returncode)
 				m.relay = fakeRelayReader{
 					statusFn: func(context.Context, runtime.ConnectionTarget) (bool, string, error) { return false, "dead", nil },
 					readTailFn: func(ctx context.Context, _ runtime.ConnectionTarget, maxBytes int64) (agent.RelaySnapshot, int64, error) {
-						return agent.ReadRelayTail(ctx, "benchmark", maxBytes)
+						return agent.ReadRelayTail(ctx, runtime.ConnectionTarget{SSHHost: "benchmark"}, maxBytes)
 					},
 					readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 				}

@@ -562,13 +562,14 @@ func (r *Router) List(ctx context.Context) (out []Instance, err error) {
 			errs = append(errs, fmt.Errorf("list %s: %w", rt.Name(), err))
 			continue
 		}
-		for _, instance := range instances {
-			instance.ID = qualifyID(rt.Name(), instance.ID)
-			if err := validateRuntimeID(rt.Name(), instance.ID); err != nil {
+		for i := range instances {
+			inst := &instances[i]
+			inst.ID = qualifyID(rt.Name(), inst.ID)
+			if err := validateRuntimeID(rt.Name(), inst.ID); err != nil {
 				errs = append(errs, fmt.Errorf("list %s: %w", rt.Name(), err))
 				continue
 			}
-			out = append(out, instance)
+			out = append(out, *inst)
 		}
 		successes++
 	}

@@ -85,7 +85,7 @@ type Backend struct{ *agentacp.Backend }
 func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	args := b.AgentArgs(agent.HarnessArgs{})
 	if patch, ok := launchPatch(opts.Model, opts.CompactionBudget); ok {
-		if err := agent.WriteFile(ctx, opts.Target.SSHHost, acpPatchPath, patch, 0o600); err != nil {
+		if err := agent.WriteFile(ctx, opts.Target, acpPatchPath, patch, 0o600); err != nil {
 			return nil, fmt.Errorf("write dsh ACP patch: %w", err)
 		}
 		args = append(args, "--patch", acpPatchPath)
@@ -337,7 +337,7 @@ func fetchDSHModels(ctx context.Context, target runtime.ConnectionTarget, extraE
 	// Dsh reads cwd/.env before ACP starts. The login directory contains md's
 	// environment file, whose launch controls (including DSH_HOME) dsh rejects
 	// in project files. Match the inventory session's stable root workspace.
-	cmd := agent.SSHScript(ctx, target.SSHHost, "cd / && "+agent.ShellJoin(args))
+	cmd := runtime.SSHScript(ctx, target, "cd / && "+agent.ShellJoin(args))
 	cmd.WaitDelay = time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

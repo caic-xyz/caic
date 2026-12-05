@@ -189,7 +189,7 @@ func (*Backend) RecordHandshake(ctx context.Context, stdin io.Writer, stdout io.
 
 func (b *Backend) start(ctx context.Context, opts *agent.Options) (session *agent.Session, err error) {
 	if !opts.CompactionBudget.IsZero() {
-		if err := agent.DeployEmbeddedDir(ctx, opts.Target.SSHHost, compactionLauncher, agent.RelayDir); err != nil {
+		if err := agent.DeployEmbeddedDir(ctx, opts.Target, compactionLauncher, agent.RelayDir); err != nil {
 			return nil, err
 		}
 	}
@@ -255,7 +255,7 @@ func updatePi(ctx context.Context, target runtime.ConnectionTarget) (string, err
 	}
 	updateCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := agent.SSHCommand(updateCtx, target.SSHHost, "pi", "update", "--all")
+	cmd := agent.SSHCommand(updateCtx, target, "pi", "update", "--all")
 	out, err := cmd.CombinedOutput()
 	output := strings.TrimSpace(string(out))
 	if err == nil {
@@ -793,7 +793,7 @@ func fetchModels(ctx context.Context, target runtime.ConnectionTarget, extraEnv 
 		args = append(args, extraEnv...)
 	}
 	args = append(args, "pi", "--mode", "rpc", "--approve", "--no-session")
-	cmd := agent.SSHCommand(ctx, target.SSHHost, args...)
+	cmd := agent.SSHCommand(ctx, target, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

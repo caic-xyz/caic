@@ -62,21 +62,21 @@ func (agentRelayReader) Status(ctx context.Context, target runtime.ConnectionTar
 	if target.SSHHost == "" {
 		return false, "", errors.New("agent connection target missing SSH host")
 	}
-	return agent.RelayStatus(ctx, target.SSHHost)
+	return agent.RelayStatus(ctx, target)
 }
 
 func (agentRelayReader) ReadTail(ctx context.Context, target runtime.ConnectionTarget, maxBytes int64) (timeline agent.RelaySnapshot, size int64, err error) {
 	if target.SSHHost == "" {
 		return agent.RelaySnapshot{}, 0, errors.New("agent connection target missing SSH host")
 	}
-	return agent.ReadRelayTail(ctx, target.SSHHost, maxBytes)
+	return agent.ReadRelayTail(ctx, target, maxBytes)
 }
 
 func (agentRelayReader) ReadLog(ctx context.Context, target runtime.ConnectionTarget, maxBytes int) string {
 	if target.SSHHost == "" {
 		return ""
 	}
-	return agent.ReadRelayLog(ctx, target.SSHHost, maxBytes)
+	return agent.ReadRelayLog(ctx, target, maxBytes)
 }
 
 // Config holds the dependencies Manager needs at construction.

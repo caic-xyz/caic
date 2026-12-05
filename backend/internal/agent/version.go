@@ -27,7 +27,7 @@ func RecordVersion(ctx context.Context, opts *Options, executable string) error 
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, versionProbeTimeout)
 	defer cancel()
-	out, err := SSHCommand(probeCtx, host, executable, "--version").Output()
+	out, err := SSHCommand(probeCtx, opts.Target, executable, "--version").Output()
 	if err == nil {
 		var version string
 		if version, err = parseVersion(string(out)); err == nil {

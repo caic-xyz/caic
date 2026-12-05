@@ -8,11 +8,14 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -445,6 +448,74 @@ func TestApp(t *testing.T) {
 		}
 		if !spy.closed {
 			t.Error("provider was not closed after startup failure")
+		}
+	})
+
+	t.Run("NewSweepsStaleSSHControlSockets", func(t *testing.T) { //nolint:paralleltest // Siblings mutate the provider registry.
+		if goruntime.GOOS == "windows" {
+			t.Skip("SSH ControlMaster sockets are not used on Windows")
+		}
+		probe := runtime.NewSSHControl(t.Context(), testlog.New(t))
+		probePath := probe.ControlPath()
+		if err := probe.Close(); err != nil {
+			t.Fatalf("probe.Close() = %v", err)
+		}
+		if probePath == "" {
+			t.Fatal("NewSSHControl() returned empty ControlPath")
+		}
+		baseDir := filepath.Dir(filepath.Dir(probePath))
+		cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", ":")
+		if err := cmd.Run(); err != nil {
+			t.Fatal(err)
+		}
+		deadPID := cmd.Process.Pid
+		tag := ksid.NewID().String()
+		deadDir := filepath.Join(baseDir, fmt.Sprintf("p%d-%s", deadPID, tag))
+		liveDir := filepath.Join(baseDir, fmt.Sprintf("p%d-%s", os.Getpid(), tag))
+		for _, d := range []string{deadDir, liveDir} {
+			if err := os.Mkdir(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(d, "sock"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(d) })
+		}
+		cfg := closeSpyConfig(t, "")
+		cfg.LLM.Disable = true
+		a, err := New(t.Context(), testlog.New(t), t.TempDir(), cfg)
+		if err != nil {
+			t.Fatalf("New() = %v", err)
+		}
+		var appSSHDir string
+		for _, c := range a.resourceClosers {
+			if sc, ok := c.(*runtime.SSHControl); ok {
+				appSSHDir = filepath.Dir(sc.ControlPath())
+				break
+			}
+		}
+		if appSSHDir == "" {
+			t.Fatal("app did not register *runtime.SSHControl in resourceClosers")
+		}
+		if _, err := os.Stat(appSSHDir); err != nil {
+			t.Errorf("app SSH control dir stat = %v", err)
+		}
+		if _, err := os.Stat(deadDir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("dead-PID dir stat = %v, want ErrNotExist", err)
+		}
+		if _, err := os.Stat(liveDir); err != nil {
+			t.Errorf("live-PID dir stat = %v", err)
+		}
+		if err := errors.Join(a.taskMgr.Close(), a.metricsLog.Close()); err != nil {
+			t.Error(err)
+		}
+		for _, c := range a.resourceClosers {
+			if err := c.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+		if _, err := os.Stat(appSSHDir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("app SSH control dir after close stat = %v, want ErrNotExist", err)
 		}
 	})
 

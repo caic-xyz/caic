@@ -252,13 +252,8 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 		return conflict("task is not waiting or asking")
 	}
 	if prompt.Text == "" {
-		target := t.RuntimeConnectionTarget()
 		var err error
-		if target.SSHHost != "" {
-			prompt.Text, err = agent.ReadPlan(work, target.SSHHost, t.GetPlanFile())
-		} else {
-			err = errors.New("agent connection target missing SSH host")
-		}
+		prompt.Text, err = agent.ReadPlan(work, t.RuntimeConnectionTarget(), t.GetPlanFile())
 		if err != nil {
 			return internalErr(err, "failed to read the plan from the task container")
 		}

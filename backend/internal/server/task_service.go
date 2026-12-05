@@ -867,7 +867,7 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	instanceID := t.RuntimeInstanceID()
 	if instanceID != "" {
 		probeCtx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
-		alive, relayErr := agent.IsRelayRunning(probeCtx, t.RuntimeConnectionTarget().SSHHost) //nolint:contextcheck // diagnostic probe; must outlive request
+		alive, relayErr := agent.IsRelayRunning(probeCtx, t.RuntimeConnectionTarget()) //nolint:contextcheck // diagnostic probe; must outlive request
 		cancel()
 		switch {
 		case relayErr != nil:

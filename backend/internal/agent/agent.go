@@ -709,7 +709,7 @@ func AttachRelaySession(ctx context.Context, opts *Options, wrap func(Conn) (Con
 	if opts.Logger == nil {
 		return nil, errors.New("opts.Logger is required")
 	}
-	cmd := sshSessionCommand(ctx, sshHost, ShellJoin([]string{"python3", RelayScriptPath, "attach", "--offset", strconv.FormatInt(opts.RelayOffset, 10)}))
+	cmd := runtime.SSHSession(ctx, opts.Target, ShellJoin([]string{"python3", RelayScriptPath, "attach", "--offset", strconv.FormatInt(opts.RelayOffset, 10)}))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stdin pipe: %w", err)
@@ -909,7 +909,7 @@ func DeployRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 	if target.SSHHost == "" {
 		return errors.New("agent connection target missing SSH host")
 	}
-	if err := WriteFile(ctx, target.SSHHost, RelayScriptPath, relay.ScriptV2, 0o644); err != nil {
+	if err := WriteFile(ctx, target, RelayScriptPath, relay.ScriptV2, 0o644); err != nil {
 		return fmt.Errorf("deploy relay: %w", err)
 	}
 	return nil
@@ -920,7 +920,7 @@ const WidgetPluginDir = RelayDir + "/widget-plugin"
 
 // DeployEmbeddedDir writes all files from an embed.FS to a target directory
 // in the container via a single SSH + tar invocation. Idempotent.
-func DeployEmbeddedDir(ctx context.Context, container string, fsys fs.FS, targetDir string) error {
+func DeployEmbeddedDir(ctx context.Context, target runtime.ConnectionTarget, fsys fs.FS, targetDir string) error {
 	var files []deployFile
 	if err := fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -932,7 +932,7 @@ func DeployEmbeddedDir(ctx context.Context, container string, fsys fs.FS, target
 	}); err != nil {
 		return fmt.Errorf("read %s: %w", targetDir, err)
 	}
-	return deployFiles(ctx, container, targetDir, files)
+	return deployFiles(ctx, target, targetDir, files)
 }
 
 // deployFile is one regular file written by deployFiles.
@@ -944,7 +944,7 @@ type deployFile struct {
 
 // deployFiles writes files beneath targetDir in the container via a single
 // SSH + tar invocation, replacing existing files with the same names.
-func deployFiles(ctx context.Context, container, targetDir string, files []deployFile) error {
+func deployFiles(ctx context.Context, target runtime.ConnectionTarget, targetDir string, files []deployFile) error {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
 	for _, f := range files {
@@ -958,7 +958,7 @@ func deployFiles(ctx context.Context, container, targetDir string, files []deplo
 	if err := tw.Close(); err != nil {
 		return fmt.Errorf("close tar: %w", err)
 	}
-	cmd := SSHScript(ctx, container, "mkdir -p "+ShellQuote(targetDir)+" && tar xf - -C "+ShellQuote(targetDir))
+	cmd := runtime.SSHScript(ctx, target, "mkdir -p "+ShellQuote(targetDir)+" && tar xf - -C "+ShellQuote(targetDir))
 	cmd.Stdin = &buf
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("deploy %s: %w: %s", targetDir, err, out)
@@ -973,7 +973,7 @@ func StopRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 	if target.SSHHost == "" {
 		return errors.New("agent connection target missing SSH host")
 	}
-	cmd := SSHCommand(ctx, target.SSHHost, "python3", RelayScriptPath, "attach")
+	cmd := SSHCommand(ctx, target, "python3", RelayScriptPath, "attach")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("relay shutdown stdin pipe: %w", err)
@@ -990,12 +990,12 @@ func StopRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 // CleanRelayState removes the relay state directory in the container so that
 // a subsequent StartRelay begins with a clean output.jsonl. Used by fork to
 // prevent the source task's message history from leaking into the forked task.
-func CleanRelayState(ctx context.Context, container string) error {
-	return SSHCommand(ctx, container, "rm", "-rf", RelayDir).Run()
+func CleanRelayState(ctx context.Context, target runtime.ConnectionTarget) error {
+	return SSHCommand(ctx, target, "rm", "-rf", RelayDir).Run()
 }
 
 // RelayStatus checks relay socket + PID liveness and returns diagnostic detail.
-func RelayStatus(ctx context.Context, container string) (alive bool, detail string, err error) {
+func RelayStatus(ctx context.Context, target runtime.ConnectionTarget) (alive bool, detail string, err error) {
 	pidPath := RelayDir + "/pid"
 	check := fmt.Sprintf(
 		`sock=0; [ -S %[1]s ] && sock=1; `+
@@ -1004,7 +1004,7 @@ func RelayStatus(ctx context.Context, container string) (alive bool, detail stri
 			`echo "sock=$sock pid=$pid kill=$killok"; `+
 			`[ "$sock" -eq 1 ] && [ "$killok" -eq 1 ]`,
 		RelaySockPath, pidPath)
-	cmd := SSHCommand(ctx, container, "sh", "-c", check)
+	cmd := SSHCommand(ctx, target, "sh", "-c", check)
 	out, err := cmd.CombinedOutput()
 	detail = strings.TrimSpace(string(out))
 	if err != nil {
@@ -1017,16 +1017,16 @@ func RelayStatus(ctx context.Context, container string) (alive bool, detail stri
 }
 
 // IsRelayRunning checks whether the relay socket exists in the container.
-func IsRelayRunning(ctx context.Context, container string) (bool, error) {
-	alive, _, err := RelayStatus(ctx, container)
+func IsRelayRunning(ctx context.Context, target runtime.ConnectionTarget) (bool, error) {
+	alive, _, err := RelayStatus(ctx, target)
 	return alive, err
 }
 
 // ReadRelayLog reads the last maxBytes of the relay daemon's log file from the
 // container. Returns empty string on any error (missing file, SSH failure).
-func ReadRelayLog(ctx context.Context, container string, maxBytes int) string {
+func ReadRelayLog(ctx context.Context, target runtime.ConnectionTarget, maxBytes int) string {
 	// Use tail -c to cap the output; the log can be large after long sessions.
-	cmd := SSHCommand(ctx, container, "tail", "-c", strconv.Itoa(maxBytes), RelayLogPath)
+	cmd := SSHCommand(ctx, target, "tail", "-c", strconv.Itoa(maxBytes), RelayLogPath)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -1037,15 +1037,15 @@ func ReadRelayLog(ctx context.Context, container string, maxBytes int) string {
 // ReadPlan reads a plan file from the container by invoking relay.py read-plan
 // over SSH. If planFile is non-empty, that specific file is read; otherwise the
 // most recently modified .md file in ~/.claude/plans/ is used.
-func ReadPlan(ctx context.Context, container, planFile string) (string, error) {
-	if container == "" {
+func ReadPlan(ctx context.Context, target runtime.ConnectionTarget, planFile string) (string, error) {
+	if target.SSHHost == "" {
 		return "", errors.New("read plan: container is required")
 	}
 	args := []string{"python3", RelayScriptPath, "read-plan"}
 	if planFile != "" {
 		args = append(args, planFile)
 	}
-	cmd := SSHCommand(ctx, container, args...)
+	cmd := SSHCommand(ctx, target, args...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("read plan: %w", err)
@@ -1122,7 +1122,7 @@ func PrepareRelay(ctx context.Context, opts *Options, relayArgs, agentArgs []str
 	argv = append(argv, agentArgs...)
 	opts.Logger.DebugContext(ctx, "relay", "msg", "launch", "target", sshHost, "args", agentArgs)
 	// The fixed environment assignment stays shell syntax.
-	cmd := sshSessionCommand(ctx, sshHost, "PYTHONDONTWRITEBYTECODE=1 "+ShellJoin(argv))
+	cmd := runtime.SSHSession(ctx, opts.Target, "PYTHONDONTWRITEBYTECODE=1 "+ShellJoin(argv))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stdin pipe: %w", err)
@@ -1146,8 +1146,8 @@ var relayEnv = []string{"EDITOR=true", "GIT_EDITOR=true"}
 
 // RelayOutputSize returns the byte size of the relay output.jsonl in the
 // container. This is fast (single stat call) and avoids transferring the file.
-func RelayOutputSize(ctx context.Context, container string) (int64, error) {
-	cmd := SSHCommand(ctx, container, "stat", "-c", "%s", RelayOutputPath)
+func RelayOutputSize(ctx context.Context, target runtime.ConnectionTarget) (int64, error) {
+	cmd := SSHCommand(ctx, target, "stat", "-c", "%s", RelayOutputPath)
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, fmt.Errorf("stat relay output: %w", err)
@@ -1164,20 +1164,20 @@ func RelayOutputSize(ctx context.Context, container string) (int64, error) {
 // RelayOffset). Memory and transfer are bounded by maxBytes; validated v3
 // records are retained so adoption can persist output produced while offline.
 // Provider interpretation follows physical reconciliation with local history.
-func ReadRelayTail(ctx context.Context, container string, maxBytes int64) (timeline RelaySnapshot, size int64, err error) {
-	generation, err := relayOutputGeneration(ctx, container)
+func ReadRelayTail(ctx context.Context, target runtime.ConnectionTarget, maxBytes int64) (timeline RelaySnapshot, size int64, err error) {
+	generation, err := relayOutputGeneration(ctx, target)
 	if err != nil {
 		return RelaySnapshot{}, 0, err
 	}
-	size, err = RelayOutputSize(ctx, container)
+	size, err = RelayOutputSize(ctx, target)
 	if err != nil {
 		return RelaySnapshot{}, 0, err
 	}
-	timeline, offset, err := readRelaySnapshot(ctx, container, maxBytes, size, generation)
+	timeline, offset, err := readRelaySnapshot(ctx, target, maxBytes, size, generation)
 	if err != nil {
 		return timeline, offset, err
 	}
-	currentGeneration, err := relayOutputGeneration(ctx, container)
+	currentGeneration, err := relayOutputGeneration(ctx, target)
 	if err != nil {
 		return timeline, offset, err
 	}
@@ -1192,9 +1192,9 @@ func ReadRelayTail(ctx context.Context, container string, maxBytes int64) (timel
 // plus the physical offset the read stopped at. generation is the relay output
 // generation observed before the read; the caller owns that round trip so it can
 // also verify the generation did not change.
-func readRelaySnapshot(ctx context.Context, container string, maxBytes, size int64, generation string) (timeline RelaySnapshot, offset int64, err error) {
-	cmd, start := relaySnapshotCommand(ctx, container, maxBytes, size)
-	skipFirst, err := relayTailNeedsLeadingSkip(ctx, container, start)
+func readRelaySnapshot(ctx context.Context, target runtime.ConnectionTarget, maxBytes, size int64, generation string) (timeline RelaySnapshot, offset int64, err error) {
+	cmd, start := relaySnapshotCommand(ctx, target, maxBytes, size)
+	skipFirst, err := relayTailNeedsLeadingSkip(ctx, target, start)
 	if err != nil {
 		return RelaySnapshot{}, start, err
 	}
@@ -1205,7 +1205,7 @@ func readRelaySnapshot(ctx context.Context, container string, maxBytes, size int
 	if err := cmd.Start(); err != nil {
 		return RelaySnapshot{}, start, fmt.Errorf("start relay read: %w", err)
 	}
-	timeline, offset, readErr := readRelayTailRecords(pipe, start, skipFirst, container, generation)
+	timeline, offset, readErr := readRelayTailRecords(pipe, start, skipFirst, target.SSHHost, generation)
 	if readErr != nil {
 		_ = cmd.Wait()
 		return timeline, offset, readErr
@@ -1216,8 +1216,8 @@ func readRelaySnapshot(ctx context.Context, container string, maxBytes, size int
 	return timeline, offset, nil
 }
 
-func relayOutputGeneration(ctx context.Context, container string) (string, error) {
-	out, err := relayGenerationCommand(ctx, container).Output()
+func relayOutputGeneration(ctx context.Context, target runtime.ConnectionTarget) (string, error) {
+	out, err := relayGenerationCommand(ctx, target).Output()
 	if err != nil {
 		return "", fmt.Errorf("read relay generation: %w", err)
 	}
@@ -1235,8 +1235,8 @@ func relayOutputGeneration(ctx context.Context, container string) (string, error
 	return frame.Control.(*v4.RelayGenerationMessage).Generation, nil //nolint:forcetypeassert // DecodeFrame builds this type for KindRelayGeneration.
 }
 
-func relayGenerationCommand(ctx context.Context, container string) *exec.Cmd {
-	return SSHCommand(ctx, container, "head", "-c", "4096", RelayOutputPath)
+func relayGenerationCommand(ctx context.Context, target runtime.ConnectionTarget) *exec.Cmd {
+	return SSHCommand(ctx, target, "head", "-c", "4096", RelayOutputPath)
 }
 
 // readRelayTailRecords parses one stat-bounded relay snapshot and returns the
@@ -1290,12 +1290,12 @@ func tailNeedsLeadingSkip(start int64, previous byte) bool {
 }
 
 // relayTailNeedsLeadingSkip reports whether a tail begins mid-record.
-func relayTailNeedsLeadingSkip(ctx context.Context, container string, start int64) (bool, error) {
+func relayTailNeedsLeadingSkip(ctx context.Context, target runtime.ConnectionTarget, start int64) (bool, error) {
 	if start == 0 {
 		return false, nil
 	}
 	command := fmt.Sprintf("dd if=%s bs=1 skip=%d count=1 status=none", RelayOutputPath, start-1)
-	out, err := SSHScript(ctx, container, command).Output()
+	out, err := runtime.SSHScript(ctx, target, command).Output()
 	if err != nil {
 		return false, fmt.Errorf("read relay tail boundary: %w", err)
 	}
@@ -1307,14 +1307,14 @@ func relayTailNeedsLeadingSkip(ctx context.Context, container string, start int6
 
 // relaySnapshotCommand bounds a relay read to the size observed by stat. The
 // returned start is the physical output-file offset of the transferred bytes.
-func relaySnapshotCommand(ctx context.Context, container string, tailBytes, size int64) (cmd *exec.Cmd, start int64) {
+func relaySnapshotCommand(ctx context.Context, target runtime.ConnectionTarget, tailBytes, size int64) (cmd *exec.Cmd, start int64) {
 	if tailBytes > 0 && size > tailBytes {
 		start := size - tailBytes
 		command := fmt.Sprintf("head -c %d %s | tail -c %d", size, RelayOutputPath, tailBytes)
-		return SSHScript(ctx, container, command), start
+		return runtime.SSHScript(ctx, target, command), start
 	}
 	command := fmt.Sprintf("head -c %d %s", size, RelayOutputPath)
-	return SSHScript(ctx, container, command), 0
+	return runtime.SSHScript(ctx, target, command), 0
 }
 
 // readNDJSONRecord reads one LF-terminated physical record without inventing a

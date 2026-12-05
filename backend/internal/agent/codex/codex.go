@@ -164,7 +164,7 @@ func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraE
 	}
 	args = append(args, codexAppServerArgs(0)...)
 
-	cmd := agent.SSHCommand(ctx, target.SSHHost, args...)
+	cmd := agent.SSHCommand(ctx, target, args...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stdin pipe: %w", err)
@@ -1150,7 +1150,7 @@ func readJSONRPCResponse(ctx context.Context, r recordReader, expectedID int64) 
 // 	if target.SSHHost == "" {
 // 		return errors.New("agent connection target missing SSH host")
 // 	}
-// 	if err := agent.WriteFile(ctx, target.SSHHost, widgetMCPServerPath, agent.WidgetMCPServerScript, 0o644); err != nil {
+// 	if err := agent.WriteFile(ctx, target, widgetMCPServerPath, agent.WidgetMCPServerScript, 0o644); err != nil {
 // 		return fmt.Errorf("deploy widget MCP: %w", err)
 // 	}
 // 	return nil

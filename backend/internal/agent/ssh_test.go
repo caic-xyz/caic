@@ -4,10 +4,11 @@ package agent
 
 import (
 	"os/exec"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
 func TestShellJoin(t *testing.T) {
@@ -34,27 +35,26 @@ func TestShellJoin(t *testing.T) {
 
 func TestSSHCommand(t *testing.T) {
 	t.Parallel()
-	cmd := SSHCommand(t.Context(), "task", "pi", "update", "--all")
-	if got := cmd.Args[len(cmd.Args)-2:]; !slices.Equal(got, []string{"task", "pi update --all"}) {
-		t.Fatalf("args = %q", cmd.Args)
+	target := runtime.ConnectionTarget{
+		SSHHost:        "task",
+		SSHControlPath: "/tmp/caic-1000/p123-1/%C",
 	}
-	if !slices.Contains(cmd.Args, "ServerAliveInterval=5") {
-		t.Fatalf("one-shot command lacks keepalive: %q", cmd.Args)
+	cmd := SSHCommand(t.Context(), target, "pi", "update", "--all")
+	want := []string{
+		"ssh",
+		"-o", "ControlMaster=auto",
+		"-o", "ControlPath=" + target.SSHControlPath,
+		"-o", "ControlPersist=5s",
+		"-o", "ConnectTimeout=10",
+		"-o", "ServerAliveInterval=5",
+		"-o", "ServerAliveCountMax=2",
+		"task", "pi update --all",
 	}
-	if session := sshSessionCommand(t.Context(), "task", "attach"); slices.Contains(session.Args, "ServerAliveInterval=5") || !slices.Contains(session.Args, "ConnectTimeout=10") {
-		t.Fatalf("session args = %q", session.Args)
+	if !slices.Equal(cmd.Args, want) {
+		t.Fatalf("args = %q, want %q", cmd.Args, want)
 	}
-	if goruntime.GOOS != "windows" {
-		hasControlPath := func(args []string) bool {
-			return slices.ContainsFunc(args, func(a string) bool {
-				return strings.HasPrefix(a, "ControlPath=") && strings.Contains(a, "/caic-")
-			})
-		}
-		if !hasControlPath(cmd.Args) {
-			t.Fatalf("one-shot command lacks isolated ControlPath: %q", cmd.Args)
-		}
-		if session := sshSessionCommand(t.Context(), "task", "attach"); !hasControlPath(session.Args) {
-			t.Fatalf("session command lacks isolated ControlPath: %q", session.Args)
-		}
+	plain := SSHCommand(t.Context(), runtime.ConnectionTarget{SSHHost: "task"}, "true")
+	if slices.ContainsFunc(plain.Args, func(a string) bool { return strings.HasPrefix(a, "ControlPath=") }) {
+		t.Fatalf("empty SSHControlPath unexpectedly added ControlPath: %q", plain.Args)
 	}
 }

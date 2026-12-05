@@ -75,7 +75,7 @@ func TestDSHLiveRelay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 8*time.Minute)
 	t.Cleanup(cancel)
 	target := runtime.ConnectionTarget{SSHHost: host}
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("disposable target readiness: alive=%v, err=%v", alive, err)
 	}
 	if err := exec.CommandContext(ctx, "ssh", host, "test -w /home/user/.dsh && dsh --version").Run(); err != nil { //nolint:gosec // The operator selects this disposable SSH target.
@@ -124,14 +124,14 @@ func TestDSHLiveRelay(t *testing.T) {
 				t.Errorf("stop live session: %v", err)
 			}
 		}
-		if alive, err := agent.IsRelayRunning(cleanup, host); err != nil {
+		if alive, err := agent.IsRelayRunning(cleanup, target); err != nil {
 			t.Errorf("relay cleanup check: %v", err)
 		} else if alive {
 			if err := agent.StopRelay(cleanup, target); err != nil {
 				t.Errorf("stop detached relay: %v", err)
 			}
 		}
-		if err := agent.CleanRelayState(cleanup, host); err != nil {
+		if err := agent.CleanRelayState(cleanup, target); err != nil {
 			t.Errorf("remove relay state: %v", err)
 		}
 		if err := exec.CommandContext(cleanup, "ssh", host, "rm -rf -- "+dir).Run(); err != nil { //nolint:gosec // The operator owns the target and dir is a validated test workspace.
@@ -233,7 +233,7 @@ func TestDSHLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = nil
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || !alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || !alive {
 		t.Fatalf("running relay after disconnect: alive=%v err=%v", alive, err)
 	}
 	opts.InitialPrompt = agent.Prompt{}
@@ -251,10 +251,10 @@ func TestDSHLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = nil
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("relay survived normal stop: alive=%v err=%v", alive, err)
 	}
-	if err := agent.CleanRelayState(ctx, host); err != nil {
+	if err := agent.CleanRelayState(ctx, target); err != nil {
 		t.Fatal(err)
 	}
 	for len(ch) > 0 {
@@ -299,7 +299,7 @@ func TestDSHLiveRelay(t *testing.T) {
 	dshLiveCounts(t, handler.Events(), first.SessionID)
 	dshLiveCounts(t, replay, first.SessionID)
 	t.Log("normal stop, persisted session resume, requested settings, and live/restored event uniqueness verified")
-	if err := agent.CleanRelayState(ctx, host); err != nil {
+	if err := agent.CleanRelayState(ctx, target); err != nil {
 		t.Fatal(err)
 	}
 	opts.InitialPrompt.Text = "Run exactly sleep 30 in bash. Do not use other tools."
@@ -312,11 +312,11 @@ func TestDSHLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = nil
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("running native command survived cancellation: alive=%v err=%v", alive, err)
 	}
 	t.Log("cancellation of an active native command terminated its relay and streams")
-	if err := agent.CleanRelayState(ctx, host); err != nil {
+	if err := agent.CleanRelayState(ctx, target); err != nil {
 		t.Fatal(err)
 	}
 	opts.ResumeSessionID = ""
@@ -325,7 +325,7 @@ func TestDSHLiveRelay(t *testing.T) {
 	if failed, err := b.Start(ctx, &opts); err == nil || failed != nil {
 		t.Fatal("invalid model unexpectedly started a session")
 	}
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("failed startup leaked a native relay: alive=%v err=%v", alive, err)
 	}
 	t.Log("invalid native model failed closed and terminated its startup process")

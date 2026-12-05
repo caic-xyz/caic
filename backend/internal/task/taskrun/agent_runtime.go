@@ -673,11 +673,7 @@ func (r *AgentRuntime) ForkTask(ctx context.Context, source, fork *Task, forkOpt
 
 	// 2. Clean relay state from the source instance's snapshot so the
 	// forked task starts with an empty output.jsonl.
-	forkSSHHost := forkConn.AgentTarget.SSHHost
-	if forkSSHHost == "" {
-		forkSSHHost = string(forkName)
-	}
-	if err := agent.CleanRelayState(ctx, forkSSHHost); err != nil {
+	if err := agent.CleanRelayState(ctx, forkConn.AgentTarget); err != nil {
 		tlog.Warn("clean relay state failed (non-fatal)", "err", err)
 	}
 
@@ -1173,7 +1169,7 @@ func (r *AgentRuntime) logRelayDiag(ctx context.Context, tlog *slog.Logger, targ
 		tlog.Warn("relay target unavailable")
 		return
 	}
-	tail := agent.ReadRelayLog(ctx, target.SSHHost, 4096)
+	tail := agent.ReadRelayLog(ctx, target, 4096)
 	if tail == "" {
 		tlog.Warn("relay.log empty or unreadable")
 		return

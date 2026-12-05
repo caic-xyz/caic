@@ -71,7 +71,7 @@ func fetchModels(ctx context.Context, target runtime.ConnectionTarget, extraEnv 
 		args = append(args, extraEnv...)
 	}
 	args = append(args, "opencode", "models", "--refresh", "--verbose")
-	out, err := agent.SSHCommand(ctx, target.SSHHost, args...).Output()
+	out, err := agent.SSHCommand(ctx, target, args...).Output()
 	if err != nil {
 		return nil, fmt.Errorf("opencode models: %w", err)
 	}

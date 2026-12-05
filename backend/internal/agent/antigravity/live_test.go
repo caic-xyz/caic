@@ -45,7 +45,7 @@ func TestLiveRelay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 8*time.Minute)
 	t.Cleanup(cancel)
 	target := runtime.ConnectionTarget{SSHHost: host}
-	alive, err := agent.IsRelayRunning(ctx, host)
+	alive, err := agent.IsRelayRunning(ctx, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,14 +96,14 @@ func TestLiveRelay(t *testing.T) {
 				t.Errorf("stop session: %v", err)
 			}
 		}
-		if alive, err := agent.IsRelayRunning(cleanup, host); err != nil {
+		if alive, err := agent.IsRelayRunning(cleanup, target); err != nil {
 			t.Errorf("check relay for cleanup: %v", err)
 		} else if alive {
 			if err := agent.StopRelay(cleanup, target); err != nil {
 				t.Errorf("stop detached relay: %v", err)
 			}
 		}
-		if err := agent.CleanRelayState(cleanup, host); err != nil {
+		if err := agent.CleanRelayState(cleanup, target); err != nil {
 			t.Errorf("remove relay state: %v", err)
 		}
 		if err := liveSSH(cleanup, host, "rm -rf -- "+dir).Run(); err != nil {
@@ -133,7 +133,7 @@ func TestLiveRelay(t *testing.T) {
 		t.Fatalf("second turn: tools=%d, result=%+v", tools, second)
 	}
 	t.Log("second turn: same process and conversation")
-	offset, err := agent.RelayOutputSize(ctx, host)
+	offset, err := agent.RelayOutputSize(ctx, target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = nil
-	alive, err = agent.IsRelayRunning(ctx, host)
+	alive, err = agent.IsRelayRunning(ctx, target)
 	if err != nil || !alive {
 		t.Fatalf("relay after disconnect: alive=%v, err=%v", alive, err)
 	}
@@ -164,10 +164,10 @@ func TestLiveRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	session = nil
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("relay after stop: alive=%v, err=%v", alive, err)
 	}
-	if err := agent.CleanRelayState(ctx, host); err != nil {
+	if err := agent.CleanRelayState(ctx, target); err != nil {
 		t.Fatal(err)
 	}
 	// Stop joined every transport producer; discard its final cancellation
@@ -195,9 +195,10 @@ func TestLiveRelay(t *testing.T) {
 //nolint:paralleltest // The relay owns /tmp/caic-relay on the shared CAIC_AGY_SSH container.
 func TestLiveTaskMCP(t *testing.T) {
 	host := liveHost(t)
+	target := runtime.ConnectionTarget{SSHHost: host}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 8*time.Minute)
 	t.Cleanup(cancel)
-	if alive, err := agent.IsRelayRunning(ctx, host); err != nil || alive {
+	if alive, err := agent.IsRelayRunning(ctx, target); err != nil || alive {
 		t.Fatalf("disposable target readiness: alive=%v, err=%v", alive, err)
 	}
 	out, err := liveSSH(ctx, host, "mktemp -d /tmp/caic-agy-mcp-live.XXXXXX").Output()
@@ -221,14 +222,14 @@ func TestLiveTaskMCP(t *testing.T) {
 				t.Errorf("stop task MCP session: %v", err)
 			}
 		}
-		if alive, err := agent.IsRelayRunning(cleanup, host); err != nil {
+		if alive, err := agent.IsRelayRunning(cleanup, target); err != nil {
 			t.Errorf("task MCP relay cleanup check: %v", err)
 		} else if alive {
-			if err := agent.StopRelay(cleanup, runtime.ConnectionTarget{SSHHost: host}); err != nil {
+			if err := agent.StopRelay(cleanup, target); err != nil {
 				t.Errorf("stop task MCP relay: %v", err)
 			}
 		}
-		if err := agent.CleanRelayState(cleanup, host); err != nil {
+		if err := agent.CleanRelayState(cleanup, target); err != nil {
 			t.Errorf("remove task MCP relay state: %v", err)
 		}
 		if err := liveSSH(cleanup, host, "rm -rf -- "+dir).Run(); err != nil {
@@ -275,7 +276,7 @@ func TestLiveTaskMCP(t *testing.T) {
 			first, _ := liveResult(t, ctx, session, ch, "")
 			registry.verify(t, first, 1)
 			t.Log("initial task-scoped MCP call verified")
-			offset, err := agent.RelayOutputSize(ctx, host)
+			offset, err := agent.RelayOutputSize(ctx, target)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -306,7 +307,7 @@ func TestLiveTaskMCP(t *testing.T) {
 			session = nil
 			liveMCPRemoved(t, ctx, host)
 			t.Log("shutdown removed MCP config and access")
-			if err := agent.CleanRelayState(ctx, host); err != nil {
+			if err := agent.CleanRelayState(ctx, target); err != nil {
 				t.Fatal(err)
 			}
 			for len(ch) > 0 {
@@ -331,7 +332,7 @@ func TestLiveTaskMCP(t *testing.T) {
 			}
 			session = nil
 			liveMCPRemoved(t, ctx, host)
-			if err := agent.CleanRelayState(ctx, host); err != nil {
+			if err := agent.CleanRelayState(ctx, target); err != nil {
 				t.Fatal(err)
 			}
 		})

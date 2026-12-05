@@ -99,7 +99,7 @@ func (*Backend) FetchModelInventory(ctx context.Context, target runtime.Connecti
 		args = append(args, env...)
 	}
 	args = append(args, "agy", "acp")
-	cmd := agent.SSHCommand(ctx, target.SSHHost, args...)
+	cmd := agent.SSHCommand(ctx, target, args...)
 	cmd.WaitDelay = time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

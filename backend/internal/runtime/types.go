@@ -4,12 +4,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"iter"
-	"os"
-	"path/filepath"
-	goruntime "runtime"
 	"strings"
 	"time"
 
@@ -94,31 +90,8 @@ type InstanceID string
 // runtime-owned execution and transfer contract instead of leaking adapter
 // details into task orchestration.
 type ConnectionTarget struct {
-	SSHHost string
-}
-
-// sshControlDirLimit leaves room for the caic-<pid>-%C filename (up to 53
-// bytes with OpenSSH's 40-byte %C digest) plus OpenSSH's 17-byte atomic temp
-// suffix inside macOS's 104-byte Unix domain socket path limit.
-const sshControlDirLimit = 24
-
-// SSHControlArgs returns OpenSSH multiplexing options scoped to this caic
-// process so server restarts do not drop unrelated user SSH sessions. Returns
-// nil on Windows, where OpenSSH does not support ControlMaster sockets.
-func SSHControlArgs() []string {
-	if goruntime.GOOS == "windows" {
-		return nil
-	}
-	dir := os.TempDir()
-	if len(dir) > sshControlDirLimit {
-		dir = "/tmp"
-	}
-	sock := filepath.ToSlash(filepath.Join(dir, fmt.Sprintf("caic-%d-%%C", os.Getpid())))
-	return []string{
-		"-o", "ControlMaster=auto",
-		"-o", "ControlPath=" + sock,
-		"-o", "ControlPersist=5s",
-	}
+	SSHHost        string
+	SSHControlPath string
 }
 
 // Repo describes a git repository available to a runtime instance.

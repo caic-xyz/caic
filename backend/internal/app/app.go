@@ -97,6 +97,17 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	if err := cleanupLegacyReplayArtifacts(logStore.Journal.LogDir); err != nil {
 		return nil, fmt.Errorf("remove legacy replay artifacts: %w", err)
 	}
+	var resourceClosers []io.Closer
+	keepResources := false
+	defer func() {
+		if !keepResources {
+			for _, c := range resourceClosers {
+				retErr = errors.Join(retErr, c.Close())
+			}
+		}
+	}()
+	sshControl := runtime.NewSSHControl(ctx, appLog)
+	resourceClosers = append(resourceClosers, sshControl)
 	usageRollup, err := usagedb.New(ctx, usagedb.Config{
 		Log: log.With("cmp", "usagedb"),
 		Dir: filepath.Join(cfg.Dirs.CacheDir, "usagedb"),
@@ -133,7 +144,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	if err != nil {
 		return nil, fmt.Errorf("compose metrics recorders: %w", err)
 	}
-	runtimes, mdRuntimes, err := initRuntimeSystem(ctx, appLog, cfg, metricsRec)
+	runtimes, mdRuntimes, err := initRuntimeSystem(ctx, appLog, cfg, metricsRec, sshControl.ControlPath())
 	if err != nil {
 		return nil, err
 	}
@@ -275,15 +286,6 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		forgeManager.SetGitHubApp(app)
 	}
 
-	var resourceClosers []io.Closer
-	keepResources := false
-	defer func() {
-		if !keepResources {
-			for _, c := range resourceClosers {
-				retErr = errors.Join(retErr, c.Close())
-			}
-		}
-	}()
 	provider := initProvider(ctx, appLog, cfg)
 	if provider != nil {
 		resourceClosers = append(resourceClosers, provider)
@@ -719,7 +721,7 @@ func cleanupLegacyReplayArtifacts(logDir string) error {
 	return nil
 }
 
-func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config, rec metrics.Recorder) (*runtime.Router, []mdRuntime, error) {
+func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config, rec metrics.Recorder, sshControlPath string) (*runtime.Router, []mdRuntime, error) {
 	if cfg.Runtime.System != nil {
 		runtimeRouter, err := runtime.NewRouter([]runtime.System{cfg.Runtime.System}, rec)
 		if err != nil {
@@ -736,7 +738,7 @@ func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config
 	var runtimes []runtime.System
 	for _, rt := range discovered {
 		name := rt.Name()
-		mdClient, err := mdruntime.New(ctx, log, cfg.GitHub.Token, rt)
+		mdClient, err := mdruntime.New(ctx, log, cfg.GitHub.Token, sshControlPath, rt)
 		if err != nil {
 			return nil, nil, fmt.Errorf("init %s md runtime adapter: %w", name, err)
 		}

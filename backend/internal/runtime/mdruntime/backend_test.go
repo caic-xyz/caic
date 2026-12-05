@@ -178,6 +178,7 @@ func (f *fakeMDContainer) Fork(_ context.Context, _, stderr io.Writer, opts *md.
 // fakeMDClient is a fake mdClient handing out preconfigured containers.
 type fakeMDClient struct {
 	runtime      string
+	controlPath  string
 	container    mdContainer // returned by Container()
 	containerErr error
 	info         *containers.Info
@@ -202,6 +203,8 @@ func (f *fakeMDClient) Runtime() string {
 	}
 	return f.runtime
 }
+
+func (f *fakeMDClient) ControlPath() string { return f.controlPath }
 
 func (f *fakeMDClient) Info(context.Context) (containers.Info, error) {
 	f.infoCalls++
@@ -1604,7 +1607,7 @@ func TestBackend(t *testing.T) {
 	t.Run("Fork", func(t *testing.T) {
 		t.Parallel()
 		src := &fakeMDContainer{forkResult: &fakeMDContainer{name: "fork-1", vncPort: 5902, repo: []md.Repo{{Branches: []string{"caic-2"}}}}}
-		b := newTestBackend(t, &fakeMDClient{getResult: src})
+		b := newTestBackend(t, &fakeMDClient{getResult: src, controlPath: "/tmp/caic-test/p1-1/%C"})
 		name, conn, err := b.Fork(t.Context(), "docker:src", &runtime.ForkOptions{
 			Harness:     harness.Claude,
 			Repos:       []runtime.ForkRepo{{GitRoot: "/extra", DestPrimary: "caic-2"}},
@@ -1616,8 +1619,9 @@ func TestBackend(t *testing.T) {
 		if name != "docker:fork-1" {
 			t.Errorf("fork name = %q, want docker:fork-1", name)
 		}
-		if conn.AgentTarget.SSHHost != "fork-1" {
-			t.Errorf("fork agent target = %q, want fork-1", conn.AgentTarget.SSHHost)
+		wantTarget := runtime.ConnectionTarget{SSHHost: "fork-1", SSHControlPath: "/tmp/caic-test/p1-1/%C"}
+		if conn.AgentTarget != wantTarget {
+			t.Errorf("fork agent target = %+v, want %+v", conn.AgentTarget, wantTarget)
 		}
 		if b.vncPorts["fork-1"] != 5902 {
 			t.Errorf("fork vncPort = %d, want 5902", b.vncPorts["fork-1"])
@@ -2162,8 +2166,9 @@ func TestRunPrePush(t *testing.T) {
 		if err := b.RunPrePush(t.Context(), "docker:ctr", 0, commit, dest(commit), nil); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(ct.opts, []string{"-tt"}) {
-			t.Fatalf("ssh options = %q, want -tt", ct.opts)
+		wantOpts := []string{"-tt"}
+		if !slices.Equal(ct.opts, wantOpts) {
+			t.Fatalf("ssh options = %q, want %q", ct.opts, wantOpts)
 		}
 	})
 

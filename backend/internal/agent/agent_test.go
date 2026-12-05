@@ -1862,7 +1862,7 @@ func TestReadRelayTailRecords(t *testing.T) {
 
 func TestRelayGenerationCommand(t *testing.T) {
 	t.Parallel()
-	cmd := relayGenerationCommand(t.Context(), "container")
+	cmd := relayGenerationCommand(t.Context(), runtime.ConnectionTarget{SSHHost: "container"})
 	want := []string{"container", "head -c 4096 " + RelayOutputPath}
 	if got := cmd.Args[len(cmd.Args)-2:]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("relay generation command args = %#v, want suffix %#v", cmd.Args, want)

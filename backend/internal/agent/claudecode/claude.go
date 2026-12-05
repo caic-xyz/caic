@@ -53,11 +53,10 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	if err != nil {
 		return nil, fmt.Errorf("widget plugin fs: %w", err)
 	}
-	sshHost := opts.Target.SSHHost
-	if sshHost == "" {
+	if opts.Target.SSHHost == "" {
 		return nil, errors.New("agent connection target missing SSH host")
 	}
-	if err := agent.DeployEmbeddedDir(ctx, sshHost, pluginFS, agent.WidgetPluginDir); err != nil {
+	if err := agent.DeployEmbeddedDir(ctx, opts.Target, pluginFS, agent.WidgetPluginDir); err != nil {
 		return nil, err
 	}
 	// When Claude Code has an OAuth session, strip ANTHROPIC_API_KEY from the

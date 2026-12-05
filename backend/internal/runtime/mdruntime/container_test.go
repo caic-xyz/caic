@@ -4,14 +4,13 @@ package mdruntime
 
 import (
 	"path/filepath"
-	goruntime "runtime"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/containers"
 
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/internal/testlog"
 )
 
@@ -22,7 +21,8 @@ func TestNew(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", filepath.Join(tmpDir, ".local", "share"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(tmpDir, ".local", "state"))
 	rt := &adapterRuntime{}
-	c, err := New(t.Context(), testlog.New(t), "", rt)
+	const wantControlPath = "/tmp/caic-test/p1-1/%C"
+	c, err := New(t.Context(), testlog.New(t), "", wantControlPath, rt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,25 +35,79 @@ func TestNew(t *testing.T) {
 	if c.ControlMaster {
 		t.Error("New enabled shared SSH ControlMaster in user config")
 	}
+	if c.ControlPath != wantControlPath {
+		t.Errorf("c.ControlPath = %q, want %q", c.ControlPath, wantControlPath)
+	}
+}
+
+func TestInstancesFromMD(t *testing.T) {
+	t.Parallel()
+	const controlPath = "/tmp/caic-test/p1-1/%C"
+	got := InstancesFromMD(t.Context(), []*md.Container{
+		{Client: &md.Client{ControlPath: controlPath}, Name: "md-task"},
+	})
+	if len(got) != 1 {
+		t.Fatalf("len(InstancesFromMD) = %d, want 1", len(got))
+	}
+	wantTarget := runtime.ConnectionTarget{SSHHost: "md-task", SSHControlPath: controlPath}
+	if got[0].AgentTarget != wantTarget {
+		t.Errorf("AgentTarget = %+v, want %+v", got[0].AgentTarget, wantTarget)
+	}
 }
 
 func TestMDContainerAdapter(t *testing.T) {
 	t.Parallel()
 	t.Run("SSHCommand", func(t *testing.T) {
 		t.Parallel()
-		args := mdContainerAdapter{&md.Container{Name: "md-task"}}.SSHCommand([]string{"-tt"}, "true")
-		if got := args[len(args)-2:]; !slices.Equal(got, []string{"md-task", "true"}) {
-			t.Fatalf("args = %q", args)
+		const controlPath = "/tmp/caic-test/p1-1/%C"
+		ct := &md.Container{
+			Client: &md.Client{ControlPath: controlPath},
+			Name:   "md-task",
 		}
-		if !slices.Contains(args, "-tt") {
-			t.Fatalf("args = %q, missing caller flag -tt", args)
+		adapter := mdContainerAdapter{ct}
+
+		gotOneShot := adapter.SSHCommand(nil, "true")
+		wantOneShot := []string{
+			"ssh",
+			"-o", "ControlMaster=auto",
+			"-o", "ControlPath=" + controlPath,
+			"-o", "ControlPersist=5s",
+			"-o", "ConnectTimeout=10",
+			"-o", "ServerAliveInterval=5",
+			"-o", "ServerAliveCountMax=2",
+			"md-task", "true",
 		}
-		if goruntime.GOOS != "windows" {
-			if !slices.ContainsFunc(args, func(a string) bool {
-				return strings.HasPrefix(a, "ControlPath=") && strings.Contains(a, "/caic-")
-			}) {
-				t.Fatalf("args = %q, missing isolated ControlPath", args)
-			}
+		if !slices.Equal(gotOneShot, wantOneShot) {
+			t.Fatalf("one-shot args = %q, want %q", gotOneShot, wantOneShot)
+		}
+
+		gotTTY := adapter.SSHCommand([]string{"-tt"}, "true")
+		wantTTY := []string{
+			"ssh",
+			"-o", "ControlMaster=auto",
+			"-o", "ControlPath=" + controlPath,
+			"-o", "ControlPersist=5s",
+			"-o", "ConnectTimeout=10",
+			"-o", "ServerAliveInterval=5",
+			"-o", "ServerAliveCountMax=2",
+			"-tt",
+			"md-task", "true",
+		}
+		if !slices.Equal(gotTTY, wantTTY) {
+			t.Fatalf("pre-push tty args = %q, want %q", gotTTY, wantTTY)
+		}
+
+		plainCT := &md.Container{Client: &md.Client{}, Name: "md-task"}
+		gotPlain := mdContainerAdapter{plainCT}.SSHCommand(nil, "true")
+		wantPlain := []string{
+			"ssh",
+			"-o", "ConnectTimeout=10",
+			"-o", "ServerAliveInterval=5",
+			"-o", "ServerAliveCountMax=2",
+			"md-task", "true",
+		}
+		if !slices.Equal(gotPlain, wantPlain) {
+			t.Fatalf("plain args = %q, want %q", gotPlain, wantPlain)
 		}
 	})
 }
