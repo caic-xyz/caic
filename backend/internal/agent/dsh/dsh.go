@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/maruel/genai/acp"
+	genaidsh "github.com/maruel/genai/providers/dsh"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
@@ -22,15 +23,19 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-const dshEffortID acp.ConfigOptionID = "reasoning_effort"
+const (
+	dshEffortID  acp.ConfigOptionID = "reasoning_effort"
+	acpPatchPath                    = agent.RelayDir + "/dsh-acp.patch.yml"
+)
 
 // New creates a DeepSeek Harness backend sharing the standard ACP transport.
 // Native dsh sessions use session/resume and opaque JSON model-route values.
-// dsh 0.2.2-rc.1 advertises no ACP image prompts, so prompt images go by path
-// as resource_link blocks. Its read_image tool opens them only on routes that
-// declare image input; the default deepseek-v4-flash route reports
-// "does not declare image input". Manual ACP compaction is not yet verified for
-// caic task sessions, so this backend does not advertise it.
+// When opts.Model is set, Start deploys an ACP profile patch so dsh's
+// initialize evaluates promptCapabilities.image against that route (for
+// example, deepseek-official/deepseek-flash advertises inline image input);
+// routes without image input reject image prompts. Manual ACP compaction is
+// not yet verified for caic task sessions, so this backend does not advertise
+// it.
 // Native automatic compaction already runs through the ACP profile's
 // compaction-basic plugin (verified with dsh 0.2.2-rc.1 --dump-config).
 // Its threshold is floor(min(context*thresholdRatio, context-output-headroomTokens));
@@ -45,7 +50,7 @@ const dshEffortID acp.ConfigOptionID = "reasoning_effort"
 // upstream reports prompt usage or usage_update.cost.
 func New(cacheDir string, envVars []string) *Backend {
 	b := &Backend{Backend: agentacp.New(harness.Dsh, &agentacp.Config{
-		ResumeMethod: acp.MethodSessionResume, ImagesByPath: true,
+		ResumeMethod: acp.MethodSessionResume, Images: true,
 		EffortID: dshEffortID, Models: modelCodec{}, NewTools: newTools, Permissions: agentacp.PermissionApprover{},
 		// dsh's ACP agentInfo.version is a fixed "0.0.1", not its release.
 		VersionExecutable: "dsh",
@@ -77,9 +82,33 @@ func decodeDSHModel(value string) (string, error) {
 // Backend implements DeepSeek Harness independently of other ACP harnesses.
 type Backend struct{ *agentacp.Backend }
 
-// Start supplies DeepSeek's native command to shared ACP startup.
+// Start supplies DeepSeek's native command to shared ACP startup. When opts.Model
+// is set, it deploys an ACP profile patch so dsh's initialize evaluates
+// promptCapabilities.image against that route instead of the shipped default.
 func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
-	return b.Backend.Start(ctx, opts, agentacp.Launch{Args: b.AgentArgs(agent.HarnessArgs{})})
+	args := b.AgentArgs(agent.HarnessArgs{})
+	if patch, ok := acpModelPatch(opts.Model); ok {
+		if err := agent.WriteFile(ctx, opts.Target.SSHHost, acpPatchPath, patch, 0o600); err != nil {
+			return nil, fmt.Errorf("write dsh ACP patch: %w", err)
+		}
+		args = append(args, "--patch", acpPatchPath)
+	}
+	return b.Backend.Start(ctx, opts, agentacp.Launch{Args: args})
+}
+
+func acpModelPatch(modelID string) ([]byte, bool) {
+	provider, model, ok := strings.Cut(modelID, "/")
+	if !ok || provider == "" || model == "" {
+		return nil, false
+	}
+	raw, err := json.Marshal([]genaidsh.Patch{{
+		ID:     genaidsh.PatchIDACP,
+		Config: &genaidsh.ACPConfig{Provider: provider, Model: model},
+	}})
+	if err != nil {
+		return nil, false
+	}
+	return raw, true
 }
 
 // AgentArgs implements agent.Backend.

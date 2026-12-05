@@ -5,8 +5,10 @@
 and the `reasoning_effort` configuration option. Shared transport and metadata parsing live in `../acp/`. Native tool
 projection belongs to this package; evidence from another harness must never
 establish DeepSeek delegation. Compaction remains disabled until verified.
-Prompt images go by path through shared ACP `ImagesByPath`; dsh `read_image`
-rejects them on routes without image input, including `deepseek-v4-flash`.
+Prompt images use native ACP inline `image` blocks when `initialize` advertises
+`promptCapabilities.image: true` (for example, `deepseek-official/deepseek-flash`
+when `Start` patches the `acp` plugin's initial route); routes without image
+input reject image prompts.
 
 `testdata/dsh-handshake.ndjson` retains the initialization and configuration
 responses from genai's `providers/dsh/testdata/GenSync_session_turn1.ndjson`.

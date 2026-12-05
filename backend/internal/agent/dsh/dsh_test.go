@@ -19,10 +19,12 @@ import (
 	"testing"
 
 	"github.com/maruel/genai/acp"
+	genaidsh "github.com/maruel/genai/providers/dsh"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // The retained handshake comes from genai providers/dsh's native
@@ -752,4 +754,90 @@ func TestBashSkillRead(t *testing.T) {
 	if err != nil || len(repeated) != 1 {
 		t.Fatalf("repeated skill update=%#v, err=%v", repeated, err)
 	}
+}
+
+func TestACPModelPatch(t *testing.T) {
+	t.Parallel()
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		raw, ok := acpModelPatch("deepseek-official/deepseek-flash")
+		if !ok {
+			t.Fatal("acpModelPatch returned false")
+		}
+		var patches []struct {
+			ID     genaidsh.PatchID   `json:"id"`
+			Config genaidsh.ACPConfig `json:"config"`
+		}
+		if err := json.Unmarshal(raw, &patches); err != nil {
+			t.Fatal(err)
+		}
+		if len(patches) != 1 || patches[0].ID != genaidsh.PatchIDACP ||
+			patches[0].Config.Provider != "deepseek-official" || patches[0].Config.Model != "deepseek-flash" {
+			t.Fatalf("patches = %+v", patches)
+		}
+	})
+	t.Run("invalid", func(t *testing.T) {
+		t.Parallel()
+		for _, id := range []string{"", "deepseek-flash", "/deepseek-flash", "deepseek-official/"} {
+			if raw, ok := acpModelPatch(id); ok || len(raw) != 0 {
+				t.Errorf("acpModelPatch(%q) = %s, %v; want false", id, raw, ok)
+			}
+		}
+	})
+}
+
+func TestPromptImages(t *testing.T) {
+	t.Parallel()
+	handshake := func(t *testing.T, supports bool) agent.WireFormat {
+		b := New("", nil)
+		wire := b.NewWire()
+		records, err := agent.NewRecords(t.Context(), wire, &agenttest.LogSink{}, &agenttest.RecordHandler{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := records.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		fixture := dshHandshakeFixture(t)
+		if supports {
+			fixture = strings.Replace(fixture, `"image":false`, `"image":true`, 1)
+		}
+		var stdin bytes.Buffer
+		if _, err := b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.ACPRecords(fixture))), &agent.Options{
+			Dir: "/workspace", Model: "deepseek-official/deepseek-v4-flash", Effort: "high", Records: records,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return wire
+	}
+	prompt := agent.Prompt{
+		Text:   "describe",
+		Images: []v4.ImageData{{MediaType: "image/png", Data: "aW1hZ2U="}},
+	}
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		raw, err := handshake(t, true).EncodePrompt(prompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var req acp.JSONRPCRequest
+		if err := json.Unmarshal(raw, &req); err != nil {
+			t.Fatal(err)
+		}
+		var params acp.SessionPromptParams
+		if err := json.Unmarshal(req.Params, &params); err != nil {
+			t.Fatal(err)
+		}
+		if len(params.Prompt) != 2 || params.Prompt[1].Type != acp.ContentImage {
+			t.Fatalf("prompt blocks = %+v, want second block type %q", params.Prompt, acp.ContentImage)
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		if raw, err := handshake(t, false).EncodePrompt(prompt); err == nil || raw != nil {
+			t.Fatalf("unsupported image prompt = %s, %v; want error", raw, err)
+		}
+	})
 }

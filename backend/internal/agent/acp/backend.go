@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"path"
 	"slices"
 	"strings"
 	"time"
@@ -26,7 +25,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	acpv1 "github.com/caic-xyz/caic/backend/internal/agent/acp/data/v1"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
 // Backend supplies shared ACP startup and parsing to harness-owned backends.
@@ -43,7 +41,7 @@ func New(h harness.Name, config *Config) *Backend {
 }
 
 // SupportsImages implements agent.Backend.
-func (b *Backend) SupportsImages() bool { return b.Config.Images || b.Config.ImagesByPath }
+func (b *Backend) SupportsImages() bool { return b.Config.Images }
 
 // SupportsCompact implements agent.Backend.
 func (b *Backend) SupportsCompact() bool { return b.Config.CompactPrompt != "" }
@@ -108,7 +106,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options, launch Launch)
 	}
 
 	log := opts.Logger.With("target", opts.Target.SSHHost)
-	c := wrapConn(ctx, agent.NewConn(ctx, log, rp.Stdin, opts.Records, opts.MCP), b.Config, opts.Target)
+	c := wrapConn(agent.NewConn(ctx, log, rp.Stdin, opts.Records, opts.MCP), b.Config)
 	bootstrap = false
 	s := agent.NewSession(ctx, rp.Cmd, c, agent.ContinuedReader{Reader: continuation, Closer: rp.Stdout}, log)
 	if opts.InitialPrompt.Text != "" || len(opts.InitialPrompt.Images) > 0 {
@@ -124,16 +122,12 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options, launch Launch)
 // AttachRelay connects after the owning record processor has replayed history.
 func (b *Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	return agent.AttachRelaySession(ctx, opts, func(c agent.Conn) (agent.Conn, error) {
-		return wrapConn(ctx, c, b.Config, opts.Target), nil
+		return wrapConn(c, b.Config), nil
 	})
 }
 
-// wrapConn adds image uploads and permission replies. The permission
-// interceptor stays outermost so the session finds it.
-func wrapConn(ctx context.Context, c agent.Conn, config *Config, target runtime.ConnectionTarget) agent.Conn {
-	if config.ImagesByPath {
-		c = agent.NewAttachmentConn(ctx, c, target)
-	}
+// wrapConn adds permission replies when configured.
+func wrapConn(c agent.Conn, config *Config) agent.Conn {
 	if config.Permissions != nil {
 		c = &permissionConn{Conn: c, MessageInterceptor: config.Permissions}
 	}
@@ -384,8 +378,7 @@ func (w *wireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 		w.mu.Unlock()
 		return nil, errors.New("ACP: no session ID (handshake not completed)")
 	}
-	native := w.config.Images && w.supportsImage
-	if len(p.Images) > 0 && !native && !w.config.ImagesByPath {
+	if len(p.Images) > 0 && (!w.config.Images || !w.supportsImage) {
 		w.mu.Unlock()
 		return nil, errors.New("ACP harness does not support image prompts")
 	}
@@ -395,15 +388,7 @@ func (w *wireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	content := make([]acp.PromptContent, 0, 1+len(p.Images))
 	content = append(content, acp.PromptContent{Type: acp.ContentText, Text: p.Text})
 	for _, img := range p.Images {
-		if native {
-			content = append(content, acp.PromptContent{Type: acp.ContentImage, Data: img.Data, MimeType: img.MediaType})
-			continue
-		}
-		link, err := imageLink(img)
-		if err != nil {
-			return nil, err
-		}
-		content = append(content, link)
+		content = append(content, acp.PromptContent{Type: acp.ContentImage, Data: img.Data, MimeType: img.MediaType})
 	}
 	params, err := marshalParams(acp.SessionPromptParams{SessionID: sessionID, Prompt: content})
 	if err != nil {
@@ -418,22 +403,10 @@ func (w *wireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	return MarshalInput(req)
 }
 
-// imageLink references img by its agent.AttachmentPath. Its _meta keeps the
-// image so the recorded prompt restores it.
-func imageLink(img v4.ImageData) (acp.PromptContent, error) {
-	p, err := agent.AttachmentPath(img)
-	if err != nil {
-		return acp.PromptContent{}, err
-	}
-	meta, err := json.Marshal(acpv1.PromptImageMeta{Caic: acpv1.PromptImage{ImageData: img.Data}})
-	if err != nil {
-		return acp.PromptContent{}, err
-	}
-	return acp.PromptContent{Type: acp.ContentResourceLink, URI: "file://" + p, Name: path.Base(p), MimeType: img.MediaType, Meta: meta}, nil
-}
-
-// linkedImage restores the image recorded by imageLink. Other resource links
-// carry no caic image.
+// linkedImage restores a prompt image recorded by older caic releases as a
+// resource_link with _meta.caic.imageData.
+// TODO(2026-12-11): delete linkedImage and acp/data/v1 once this date has passed
+// and two release tags stop writing resource_link image blocks.
 func linkedImage(content *acp.PromptContent) (v4.ImageData, bool) {
 	if len(content.Meta) == 0 {
 		return v4.ImageData{}, false
