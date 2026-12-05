@@ -123,33 +123,40 @@ func TestBackend(t *testing.T) {
 			}
 		})
 		t.Run("missing sign-in", func(t *testing.T) {
-			// agy 1.5.14 in an md container without a sign-in writes only this
-			// stderr and exits 1.
+			// Without a Google sign-in token, agy acp fails authenticate with
+			// JSON-RPC error -32603.
 			dir := t.TempDir()
-			script := "#!/bin/sh\nprintf '\\r\\033[KError: Please sign in to view available models. Launch the CLI without arguments to sign in.\\n' >&2\nexit 1\n"
+			script := "#!/bin/sh\n" +
+				"read _\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":1}}'\n" +
+				"read _\nprintf '%s\\n' '{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32603,\"message\":\"Run agy acp --login\"}}'\n"
 			if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o700); err != nil { //nolint:gosec // Fake SSH executable in a private test directory.
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir)
 			_, err := b.FetchModelInventory(t.Context(), runtime.ConnectionTarget{SSHHost: "agy"}, nil)
-			want := "agy models: exit status 1: Error: Please sign in to view available models. Launch the CLI without arguments to sign in."
-			if err == nil || err.Error() != want {
-				t.Fatalf("error = %v, want %q", err, want)
+			want := "agy authenticate failed (JSON-RPC code -32603): Run agy acp --login"
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %v, want substring %q", err, want)
 			}
 		})
 	})
 }
 
-func TestParseModels(t *testing.T) {
+func TestDiscoverModels(t *testing.T) {
 	t.Parallel()
-	result := "\n" + `{"event":"result","result":{"status":"SUCCESS"}}`
+	initAndAuth := `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"result":{}}` + "\n"
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
-		out := `{"event":"command_result","command":{"name":"models","data":{"models":[{"id":"gemini-3.8-flash-low","label":"Flash"}]}}}` + result
-		inv, err := parseModels([]byte(out))
+		var stdin bytes.Buffer
+		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"gemini-3.8-flash-low","name":"Flash"}]}}}` + "\n"
+		inv, err := discoverModels(&stdin, strings.NewReader(out))
 		want := []agent.Model{{ID: "gemini-3.8-flash", EffortOptions: []string{"low"}}}
 		if err != nil || !reflect.DeepEqual(inv.Models, want) {
 			t.Fatalf("models = %+v, %v; want %+v", inv, err, want)
+		}
+		if !strings.Contains(stdin.String(), `"method":"authenticate"`) || !strings.Contains(stdin.String(), `"methodId":"oauth-personal"`) {
+			t.Fatalf("requests = %s, want oauth-personal authenticate", stdin.String())
 		}
 	})
 	t.Run("order", func(t *testing.T) {
@@ -162,10 +169,11 @@ func TestParseModels(t *testing.T) {
 		}
 		models := make([]string, 0, len(ids))
 		for _, id := range ids {
-			models = append(models, `{"id":"`+id+`"}`)
+			models = append(models, `{"modelId":"`+id+`"}`)
 		}
-		out := `{"event":"command_result","command":{"name":"models","data":{"models":[` + strings.Join(models, ",") + `]}}}` + result
-		inv, err := parseModels([]byte(out))
+		var stdin bytes.Buffer
+		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[` + strings.Join(models, ",") + `]}}}` + "\n"
+		inv, err := discoverModels(&stdin, strings.NewReader(out))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,14 +193,14 @@ func TestParseModels(t *testing.T) {
 		t.Parallel()
 		for _, out := range []string{
 			`{`,
-			`{"event":"result","result":{"status":"ERROR","error":"login required"}}`,
-			`{"event":"result","result":{"status":"SUCCESS"}}`,
-			`{"event":"command_result","command":{"name":"models","data":{"models":[]}}}`,
-			`{"event":"command_result","command":{"name":"other"}}`,
-			`{"event":"command_result","command":{"name":"models","data":{"models":[{}]}}}` + result,
-			`{"event":"command_result","command":{"name":"models","data":{"models":"invalid"}}}`,
+			`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"init failed"}}` + "\n",
+			`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}` + "\n" + `{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"login required"}}` + "\n",
+			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s"}}` + "\n",
+			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{}]}}}` + "\n",
+			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":null}` + "\n",
 		} {
-			if _, err := parseModels([]byte(out)); err == nil {
+			var stdin bytes.Buffer
+			if _, err := discoverModels(&stdin, strings.NewReader(out)); err == nil {
 				t.Fatalf("accepted %s", out)
 			}
 		}

@@ -31,9 +31,10 @@ opens them with `server/discover`.
 
 An md container receives the Google sign-in only as
 `~/.gemini/antigravity-cli/antigravity-oauth-token`, which md shares with the
-host. Without that file, `agy models` exits 1 and writes "Please sign in" to
-stderr only, and `authenticate` with `oauth-personal` fails with JSON-RPC error
--32603. A `GEMINI_API_KEY` in the container does not replace the sign-in.
+host. Without that file, `authenticate` with `oauth-personal` fails with
+JSON-RPC error -32603. A `GEMINI_API_KEY` in the container does not replace the
+sign-in. Model discovery runs over `agy acp` (`initialize` → `authenticate` →
+`session/new`) and reads `session.Models.AvailableModels`.
 
 agy 1.5.14 stores the token in the OS keyring unless a detector selects the
 file: an SSH variable (`SSH_TTY`, `SSH_CLIENT`, `SSH_CONNECTION`), a container

@@ -3,20 +3,19 @@ package antigravity
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"os/exec"
-	"regexp"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/maruel/genai/acp"
-	"github.com/maruel/genai/providers/antigravity"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
@@ -92,47 +91,136 @@ func (b *Backend) NewMetadataParser() agent.MessageParser {
 	return &router{acp: b.Backend.NewMetadataParser(), streamJSON: &metadataParser{accounting: newAccounting()}}
 }
 
-// FetchModelInventory discovers models on the agent's SSH target.
-func (*Backend) FetchModelInventory(ctx context.Context, target runtime.ConnectionTarget, env []string) (agent.ModelInventory, error) {
+// FetchModelInventory discovers models on the agent's SSH target over ACP.
+func (*Backend) FetchModelInventory(ctx context.Context, target runtime.ConnectionTarget, env []string) (inventory agent.ModelInventory, err error) {
 	if target.SSHHost == "" {
-		return agent.ModelInventory{}, errors.New("agent connection target missing SSH host")
+		return inventory, errors.New("agent connection target missing SSH host")
 	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	var args []string
 	if len(env) != 0 {
 		args = append(args, "env")
 		args = append(args, env...)
 	}
-	args = append(args, "agy", "--output-format", "stream-json", "models")
-	out, err := agent.SSHCommand(ctx, target.SSHHost, args...).Output()
+	args = append(args, "agy", "acp")
+	cmd := agent.SSHCommand(ctx, target.SSHHost, args...)
+	cmd.WaitDelay = time.Second
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		// agy 1.5.14 reports a missing sign-in on stderr only, with no
-		// stream-json event.
-		if e, ok := errors.AsType[*exec.ExitError](err); ok {
-			if msg := lastStderrLine(e.Stderr); msg != "" {
-				return agent.ModelInventory{}, fmt.Errorf("agy models: %w: %s", err, msg)
-			}
-		}
-		return agent.ModelInventory{}, fmt.Errorf("agy models: %w", err)
+		return inventory, err
 	}
-	return parseModels(out)
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return inventory, errors.Join(err, stdin.Close())
+	}
+	if err := cmd.Start(); err != nil {
+		return inventory, errors.Join(err, stdin.Close(), stdout.Close())
+	}
+	defer func() {
+		closeErr := stdin.Close()
+		if err != nil {
+			cancel()
+		}
+		err = errors.Join(err, closeErr, cmd.Wait())
+	}()
+	inventory, err = discoverModels(stdin, stdout)
+	return inventory, err
 }
 
-// terminalControl matches the ANSI control sequences agy writes to redraw
-// its status line, such as "\x1b[K".
-var terminalControl = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+// discoveryRPC is a bounded, content-free ACP exchange used only for inventory.
+type discoveryRPC struct {
+	stdin io.Writer
+	sc    *bufio.Scanner
+	id    int64
+}
 
-// lastStderrLine returns the last visible stderr line. Text before a carriage
-// return is overwritten on a terminal, so it is dropped.
-func lastStderrLine(stderr []byte) string {
-	last := ""
-	for line := range strings.Lines(string(stderr)) {
-		line = strings.TrimRight(line, "\r\n")
-		line = line[strings.LastIndexByte(line, '\r')+1:]
-		if line = strings.TrimSpace(terminalControl.ReplaceAllString(line, "")); line != "" {
-			last = line
+func (r *discoveryRPC) call(method acp.Method, params any) (jsontext.Value, error) {
+	r.id++
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	data, err := agentacp.MarshalInput(acp.JSONRPCRequest{JSONRPC: "2.0", ID: r.id, Method: method, Params: raw})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := r.stdin.Write(data); err != nil {
+		return nil, fmt.Errorf("write agy %s: %w", method, err)
+	}
+	for r.sc.Scan() {
+		var msg acp.JSONRPCMessage
+		if err := json.Unmarshal(r.sc.Bytes(), &msg); err != nil {
+			return nil, fmt.Errorf("decode agy %s response: %w", method, err)
+		}
+		if msg.IsAgentRequest() {
+			return nil, fmt.Errorf("unexpected agy inventory request %q", msg.Method)
+		}
+		if !msg.IsResponse() {
+			continue
+		}
+		var id int64
+		if err := json.Unmarshal(msg.ID, &id); err != nil {
+			return nil, fmt.Errorf("decode agy response ID: %w", err)
+		}
+		if id != r.id {
+			continue
+		}
+		if msg.Error != nil {
+			if msg.Error.Message != "" {
+				return nil, fmt.Errorf("agy %s failed (JSON-RPC code %d): %s", method, msg.Error.Code, msg.Error.Message)
+			}
+			return nil, fmt.Errorf("agy %s failed (JSON-RPC code %d)", method, msg.Error.Code)
+		}
+		if len(msg.Result) == 0 || string(msg.Result) == "null" {
+			return nil, fmt.Errorf("agy %s response missing result", method)
+		}
+		return msg.Result, nil
+	}
+	return nil, fmt.Errorf("read agy %s: %w", method, errors.Join(io.ErrUnexpectedEOF, r.sc.Err()))
+}
+
+func discoverModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory, error) {
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(make([]byte, 4096), 16<<20)
+	rpc := discoveryRPC{stdin: stdin, sc: sc}
+	if _, err := rpc.call(acp.MethodInitialize, acp.InitializeParams{
+		ProtocolVersion: 1,
+		ClientInfo:      acp.ClientInfo{Name: "caic", Version: "1.0.0"},
+	}); err != nil {
+		return agent.ModelInventory{}, err
+	}
+	if _, err := rpc.call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: "oauth-personal"}); err != nil {
+		return agent.ModelInventory{}, err
+	}
+	result, err := rpc.call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
+	if err != nil {
+		return agent.ModelInventory{}, err
+	}
+	var session acp.SessionNewResult
+	if err := json.Unmarshal(result, &session); err != nil {
+		return agent.ModelInventory{}, fmt.Errorf("decode agy inventory session: %w", err)
+	}
+	var ids []string
+	for i := range session.Models.AvailableModels {
+		id := session.Models.AvailableModels[i].ModelID
+		if id == "" {
+			return agent.ModelInventory{}, errors.New("agy: model has no ID")
+		}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		for i := range session.ConfigOptions {
+			option := &session.ConfigOptions[i]
+			if option.ID == acp.ConfigOptionModel {
+				ids = append(ids, agentacp.ConfigValues(option.Options)...)
+			}
 		}
 	}
-	return last
+	if len(ids) == 0 {
+		return agent.ModelInventory{}, errors.New("agy ACP returned no models")
+	}
+	return agent.ModelInventory{Models: sortModels(ids)}, nil
 }
 
 var (
@@ -310,46 +398,4 @@ func sortModels(ids []string) []agent.Model {
 		out[i] = agent.Model{ID: p.id, EffortOptions: opts}
 	}
 	return out
-}
-
-func parseModels(out []byte) (agent.ModelInventory, error) {
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	sc.Buffer(make([]byte, 4096), 4<<20)
-	var ids []string
-	for sc.Scan() {
-		var ev antigravity.StreamEvent
-		if err := json.Unmarshal(sc.Bytes(), &ev); err != nil {
-			return agent.ModelInventory{}, fmt.Errorf("agy models event: %w", err)
-		}
-		switch ev.Event {
-		case antigravity.EventCommandResult:
-			if ev.Command.Name != "models" {
-				return agent.ModelInventory{}, fmt.Errorf("agy: unexpected command %q", ev.Command.Name)
-			}
-			var data antigravity.ModelsData
-			if err := json.Unmarshal(ev.Command.Data, &data); err != nil {
-				return agent.ModelInventory{}, fmt.Errorf("agy models data: %w", err)
-			}
-			for _, m := range data.Models {
-				if m.ID == "" {
-					return agent.ModelInventory{}, errors.New("agy: model has no ID")
-				}
-				ids = append(ids, m.ID)
-			}
-		case antigravity.EventResult:
-			if err := ev.Result.AsError(); err != nil {
-				return agent.ModelInventory{}, err
-			}
-			if len(ids) == 0 {
-				return agent.ModelInventory{}, errors.New("agy returned no models")
-			}
-			return agent.ModelInventory{Models: sortModels(ids)}, nil
-		default:
-			return agent.ModelInventory{}, fmt.Errorf("agy: unexpected models event %q", ev.Event)
-		}
-	}
-	if err := sc.Err(); err != nil {
-		return agent.ModelInventory{}, fmt.Errorf("read agy models: %w", err)
-	}
-	return agent.ModelInventory{}, errors.New("agy exited without a models result")
 }
