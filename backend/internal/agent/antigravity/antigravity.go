@@ -2,10 +2,8 @@
 package antigravity
 
 import (
-	"bufio"
 	"cmp"
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -125,72 +123,18 @@ func (*Backend) FetchModelInventory(ctx context.Context, target runtime.Connecti
 	return inventory, err
 }
 
-// discoveryRPC is a bounded, content-free ACP exchange used only for inventory.
-type discoveryRPC struct {
-	stdin io.Writer
-	sc    *bufio.Scanner
-	id    int64
-}
-
-func (r *discoveryRPC) call(method acp.Method, params any) (jsontext.Value, error) {
-	r.id++
-	raw, err := json.Marshal(params)
-	if err != nil {
-		return nil, err
-	}
-	data, err := agentacp.MarshalInput(acp.JSONRPCRequest{JSONRPC: "2.0", ID: r.id, Method: method, Params: raw})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := r.stdin.Write(data); err != nil {
-		return nil, fmt.Errorf("write agy %s: %w", method, err)
-	}
-	for r.sc.Scan() {
-		var msg acp.JSONRPCMessage
-		if err := json.Unmarshal(r.sc.Bytes(), &msg); err != nil {
-			return nil, fmt.Errorf("decode agy %s response: %w", method, err)
-		}
-		if msg.IsAgentRequest() {
-			return nil, fmt.Errorf("unexpected agy inventory request %q", msg.Method)
-		}
-		if !msg.IsResponse() {
-			continue
-		}
-		var id int64
-		if err := json.Unmarshal(msg.ID, &id); err != nil {
-			return nil, fmt.Errorf("decode agy response ID: %w", err)
-		}
-		if id != r.id {
-			continue
-		}
-		if msg.Error != nil {
-			if msg.Error.Message != "" {
-				return nil, fmt.Errorf("agy %s failed (JSON-RPC code %d): %s", method, msg.Error.Code, msg.Error.Message)
-			}
-			return nil, fmt.Errorf("agy %s failed (JSON-RPC code %d)", method, msg.Error.Code)
-		}
-		if len(msg.Result) == 0 || string(msg.Result) == "null" {
-			return nil, fmt.Errorf("agy %s response missing result", method)
-		}
-		return msg.Result, nil
-	}
-	return nil, fmt.Errorf("read agy %s: %w", method, errors.Join(io.ErrUnexpectedEOF, r.sc.Err()))
-}
-
 func discoverModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory, error) {
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 4096), 16<<20)
-	rpc := discoveryRPC{stdin: stdin, sc: sc}
-	if _, err := rpc.call(acp.MethodInitialize, acp.InitializeParams{
+	rpc := agentacp.NewDiscoveryRPC("agy", stdin, stdout)
+	if _, err := rpc.Call(acp.MethodInitialize, acp.InitializeParams{
 		ProtocolVersion: 1,
 		ClientInfo:      acp.ClientInfo{Name: "caic", Version: "1.0.0"},
 	}); err != nil {
 		return agent.ModelInventory{}, err
 	}
-	if _, err := rpc.call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: antigravity.AuthMethodOAuthPersonal}); err != nil {
+	if _, err := rpc.Call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: antigravity.AuthMethodOAuthPersonal}); err != nil {
 		return agent.ModelInventory{}, err
 	}
-	result, err := rpc.call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
+	result, err := rpc.Call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
 	if err != nil {
 		return agent.ModelInventory{}, err
 	}

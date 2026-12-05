@@ -3,9 +3,7 @@
 package dsh
 
 import (
-	"bufio"
 	"context"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -363,61 +361,9 @@ func fetchDSHModels(ctx context.Context, target runtime.ConnectionTarget, extraE
 	return inventory, err
 }
 
-// discoveryRPC is a bounded, content-free ACP exchange used only for inventory.
-// Task sessions use the ordered recording handshake instead.
-type discoveryRPC struct {
-	stdin io.Writer
-	sc    *bufio.Scanner
-	id    int64
-}
-
-func (r *discoveryRPC) call(method acp.Method, params any) (jsontext.Value, error) {
-	r.id++
-	raw, err := json.Marshal(params)
-	if err != nil {
-		return nil, err
-	}
-	data, err := agentacp.MarshalInput(acp.JSONRPCRequest{JSONRPC: "2.0", ID: r.id, Method: method, Params: raw})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := r.stdin.Write(data); err != nil {
-		return nil, fmt.Errorf("write dsh %s: %w", method, err)
-	}
-	for r.sc.Scan() {
-		var msg acp.JSONRPCMessage
-		if err := json.Unmarshal(r.sc.Bytes(), &msg); err != nil {
-			return nil, fmt.Errorf("decode dsh %s response: %w", method, err)
-		}
-		if msg.IsAgentRequest() {
-			return nil, fmt.Errorf("unexpected dsh inventory request %q", msg.Method)
-		}
-		if !msg.IsResponse() {
-			continue
-		}
-		var id int64
-		if err := json.Unmarshal(msg.ID, &id); err != nil {
-			return nil, fmt.Errorf("decode dsh response ID: %w", err)
-		}
-		if id != r.id {
-			continue
-		}
-		if msg.Error != nil {
-			return nil, fmt.Errorf("dsh %s failed (JSON-RPC code %d)", method, msg.Error.Code)
-		}
-		if len(msg.Result) == 0 || string(msg.Result) == "null" {
-			return nil, fmt.Errorf("dsh %s response missing result", method)
-		}
-		return msg.Result, nil
-	}
-	return nil, fmt.Errorf("read dsh %s: %w", method, errors.Join(io.ErrUnexpectedEOF, r.sc.Err()))
-}
-
 func discoverDSHModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory, error) {
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 4096), 16<<20)
-	rpc := discoveryRPC{stdin: stdin, sc: sc}
-	if _, err := rpc.call(acp.MethodInitialize, acp.InitializeParams{
+	rpc := agentacp.NewDiscoveryRPC("dsh", stdin, stdout)
+	if _, err := rpc.Call(acp.MethodInitialize, acp.InitializeParams{
 		ProtocolVersion: 1,
 		ClientInfo:      acp.ClientInfo{Name: "caic", Version: "1.0.0"},
 	}); err != nil {
@@ -425,7 +371,7 @@ func discoverDSHModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory,
 	}
 	// Discovery does not execute prompts or tools; the container's root is a
 	// stable absolute workspace that does not depend on an individual task.
-	result, err := rpc.call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
+	result, err := rpc.Call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
 	if err != nil {
 		return agent.ModelInventory{}, err
 	}
@@ -453,7 +399,7 @@ func discoverDSHModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory,
 			return agent.ModelInventory{}, err
 		}
 		// Effort choices are model-specific and can change with model selection.
-		result, err := rpc.call(acp.MethodSessionSetConfigOption, acp.SetSessionConfigOptionParams{
+		result, err := rpc.Call(acp.MethodSessionSetConfigOption, acp.SetSessionConfigOptionParams{
 			SessionID: session.SessionID, ConfigID: acp.ConfigOptionModel, Value: route,
 		})
 		if err != nil {
