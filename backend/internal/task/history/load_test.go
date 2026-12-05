@@ -1589,7 +1589,7 @@ func newAdoptionBenchmarkFixture(b *testing.B) *adoptionBenchmarkFixture {
 		n, err = writeBenchmarkRecord(bw, session)
 		written += n
 	}
-	const paddingReserve = int64(1 << 20)
+	const paddingReserve int64 = 1 << 20
 	for i := 0; err == nil; i++ {
 		record := records[i%len(records)]
 		if written+int64(len(record)+1) > target-paddingReserve {

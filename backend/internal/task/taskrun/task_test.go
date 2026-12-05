@@ -890,7 +890,7 @@ func TestTask(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 		message := &agent.TextMessage{Text: "timed"}
-		const timestamp = int64(1_788_122_692_466)
+		const timestamp int64 = 1_788_122_692_466
 		tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: message, ProducerTime: time.UnixMilli(timestamp)}}, nil)
 
 		if got := tk.timeline; len(got) != 1 || got[0].Message != message || got[0].ProducerTime.UnixMilli() != timestamp {
