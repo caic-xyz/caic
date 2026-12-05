@@ -1,4 +1,4 @@
-// Package gitlab implements forge.Forge for gitlab.com using the GitLab REST API.
+// Package gitlab implements [forge.Forge] for gitlab.com using the GitLab REST API.
 // Uses net/http directly; no extra dependencies.
 package gitlab
 
@@ -19,7 +19,7 @@ import (
 )
 
 // Client is a minimal GitLab API client authenticated with a personal access token.
-// It implements forge.Forge.
+// It implements [forge.Forge].
 type Client struct {
 	HTTPClient *http.Client
 }

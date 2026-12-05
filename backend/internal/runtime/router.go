@@ -61,7 +61,7 @@ type Router struct {
 }
 
 // NewRouter creates a runtime router. A recorder is required; pass
-// metrics.Nop{} to discard observations.
+// [metrics.Nop]{} to discard observations.
 //
 // A router reports unavailable backends to its caller rather than logging them,
 // so it holds no logger of its own.

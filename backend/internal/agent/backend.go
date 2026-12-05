@@ -59,7 +59,7 @@ type Backend interface {
 	// derived from a. Empty fields in a are treated as "use default".
 	AgentArgs(a HarnessArgs) []string
 
-	// NewWire creates a fresh WireFormat for this backend. Each call returns
+	// NewWire creates a fresh [WireFormat] for this backend. Each call returns
 	// independent state; suitable for use outside the normal relay transport.
 	NewWire() WireFormat
 
@@ -182,7 +182,7 @@ type HarnessArgs struct {
 // like OpenCode). dir is the working directory the recorded harness must run
 // in, and version selects the physical relay record format the caller recorded,
 // so the handshake unwraps the same records the session will read. The returned
-// io.Reader replaces the original stdout for subsequent reads (it may be a
+// [io.Reader] replaces the original stdout for subsequent reads (it may be a
 // buffered reader that consumed bytes beyond the handshake response).
 type RecordHandshaker interface {
 	RecordHandshake(ctx context.Context, stdin io.Writer, stdout io.ReadCloser, opts *Options) (io.Reader, error)

@@ -25,7 +25,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 )
 
-// Backend implements agent.Backend for Claude Code. It is registered once per
+// Backend implements [agent.Backend] for Claude Code. It is registered once per
 // process (see backends.Default) and shared across every concurrent Claude
 // Code task, so it must hold no per-session mutable state. Start, AttachRelay,
 // and NewWire each construct a fresh wireFormat instead.
@@ -104,7 +104,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	return s, nil
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	args := []string{
 		"claude", "-p",
@@ -142,7 +142,7 @@ func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	return args
 }
 
-// AttachRelay implements agent.Backend.
+// AttachRelay implements [agent.Backend].
 func (*Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	var replies [][]byte
 	s, err := agent.AttachRelaySession(ctx, opts, func(c agent.Conn) (agent.Conn, error) {
@@ -166,7 +166,7 @@ func (*Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Se
 	return s, nil
 }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (*Backend) NewWire() agent.WireFormat {
 	return newWireFormat()
 }

@@ -1,4 +1,4 @@
-// Package github implements forge.Forge for github.com using the GitHub REST API.
+// Package github implements [forge.Forge] for github.com using the GitHub REST API.
 // Uses net/http directly; no extra dependencies.
 package github
 
@@ -24,7 +24,7 @@ import (
 )
 
 // Client is a minimal GitHub API client authenticated with a personal access token.
-// It implements forge.Forge.
+// It implements [forge.Forge].
 type Client struct {
 	HTTPClient *http.Client
 	// baseURL overrides the GitHub API base URL. Empty means https://api.github.com.

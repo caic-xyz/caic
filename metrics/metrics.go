@@ -262,7 +262,7 @@ type Store struct {
 	// can move earlier while retained observations are restored during startup.
 	Since time.Time
 	// Resource identifies the process that produced the observations. It is
-	// set by NewStore and must not change afterwards.
+	// set by [NewStore] and must not change afterwards.
 	Resource Resource
 
 	mu     sync.Mutex

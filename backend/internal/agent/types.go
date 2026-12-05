@@ -666,7 +666,7 @@ type ResultMessage struct {
 	DiffStat      v4.DiffStat `json:"diff_stat,omitzero"` // Set by caic after running container diff.
 	// TurnContinues reports that the root turn goes on past this result: the
 	// harness starts another turn right after it for input it received during
-	// the turn, or reports the turn's end later with a TurnEndedMessage. The
+	// the turn, or reports the turn's end later with a [TurnEndedMessage]. The
 	// adapter derives it from native records.
 	TurnContinues bool `json:"-"`
 	// PendingToolUseIDs identifies root tool calls that survive this response.
@@ -913,7 +913,7 @@ type TurnEndedMessage struct {
 	v4.MessageProvenance
 
 	// PendingToolUseIDs identifies root tool calls that survive the turn, as
-	// in ResultMessage.
+	// in [ResultMessage].
 	PendingToolUseIDs []string
 }
 

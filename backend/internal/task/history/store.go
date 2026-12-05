@@ -227,7 +227,7 @@ func (s *Store) CompressTerminal(path string, log agent.LogSink, summary *Loaded
 // the logs owned by live registry entries so the pass yields to the per-task
 // terminal path; the journal's compression mutex makes concurrent
 // settlement of the same path safe regardless. Exclude keys are
-// filepath.Clean-ed absolute log paths.
+// [filepath.Clean]-ed absolute log paths.
 func (s *Store) SettleTerminal(exclude map[string]struct{}) error {
 	paths, err := logPaths(s.log, s.Journal.LogDir, nil, false, time.Time{})
 	if err != nil {

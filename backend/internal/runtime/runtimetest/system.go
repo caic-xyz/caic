@@ -4,7 +4,7 @@ package runtimetest
 
 import "github.com/caic-xyz/caic/backend/internal/runtime"
 
-// FakeSystem is an in-memory runtime.System test double.
+// FakeSystem is an in-memory [runtime.System] test double.
 type FakeSystem struct {
 	FakeBackend
 	FakeInfo

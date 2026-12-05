@@ -1113,7 +1113,7 @@ type PushOptions struct {
 	Force         bool
 
 	// HookOutput receives each destination's pre-push hook output as it is
-	// produced. It may be nil. See runtime.Repository.RunPrePush.
+	// produced. It may be nil. See [runtime.Repository].RunPrePush.
 	HookOutput io.Writer
 }
 

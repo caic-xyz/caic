@@ -13,7 +13,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 )
 
-// Wire is a configurable agent.WireFormat test double.
+// Wire is a configurable [agent.WireFormat] test double.
 //
 // Its zero value ignores prompts and parses no messages. Input handles recorded
 // client commands; Output handles native output.
@@ -22,7 +22,7 @@ type Wire struct {
 	Input  func([]byte) ([]agent.Message, error)
 }
 
-// ParseInput implements agent.WireFormat.
+// ParseInput implements [agent.WireFormat].
 func (w *Wire) ParseInput(line []byte) ([]agent.Message, error) {
 	if w.Input == nil {
 		return nil, nil
@@ -30,7 +30,7 @@ func (w *Wire) ParseInput(line []byte) ([]agent.Message, error) {
 	return w.Input(line)
 }
 
-// EncodePrompt implements agent.WireFormat with complete JSON input.
+// EncodePrompt implements [agent.WireFormat] with complete JSON input.
 func (*Wire) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	data, err := json.Marshal(p)
 	if err != nil {
@@ -39,7 +39,7 @@ func (*Wire) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	return append(data, '\n'), nil
 }
 
-// ParseOutput implements agent.WireFormat.
+// ParseOutput implements [agent.WireFormat].
 func (w *Wire) ParseOutput(line []byte) ([]agent.Message, error) {
 	if w.Output == nil {
 		return nil, nil
@@ -47,7 +47,7 @@ func (w *Wire) ParseOutput(line []byte) ([]agent.Message, error) {
 	return w.Output(line)
 }
 
-// FakeBackend is a configurable agent.Backend for tests. The zero value is
+// FakeBackend is a configurable [agent.Backend] for tests. The zero value is
 // usable: Start and AttachRelay return an error so a stray launch fails loudly,
 // and the metadata methods report benign defaults. Set the exported fields to
 // configure metadata; to drive a real session, embed it and override Start or
@@ -66,7 +66,7 @@ type FakeBackend struct {
 	MetadataFactory func() agent.MessageParser
 }
 
-// Harness implements agent.Backend, reporting HarnessName or "fake" if unset.
+// Harness implements [agent.Backend], reporting HarnessName or "fake" if unset.
 func (f *FakeBackend) Harness() harness.Name {
 	if f.HarnessName == "" {
 		return "fake"
@@ -74,37 +74,37 @@ func (f *FakeBackend) Harness() harness.Name {
 	return f.HarnessName
 }
 
-// QuotaProvider implements agent.Backend.
+// QuotaProvider implements [agent.Backend].
 func (f *FakeBackend) QuotaProvider() agent.QuotaProvider { return f.QuotaProviderID }
 
-// Start implements agent.Backend.
+// Start implements [agent.Backend].
 func (f *FakeBackend) Start(context.Context, *agent.Options) (*agent.Session, error) {
 	return nil, errors.New("agenttest: Start not implemented")
 }
 
-// AttachRelay implements agent.Backend.
+// AttachRelay implements [agent.Backend].
 func (f *FakeBackend) AttachRelay(context.Context, *agent.Options) (*agent.Session, error) {
 	return nil, errors.New("agenttest: AttachRelay not implemented")
 }
 
-// SupportsImages implements agent.Backend.
+// SupportsImages implements [agent.Backend].
 func (f *FakeBackend) SupportsImages() bool { return f.Images }
 
-// SupportsCompact implements agent.Backend.
+// SupportsCompact implements [agent.Backend].
 func (f *FakeBackend) SupportsCompact() bool { return f.Compact }
 
-// ModelInventory implements agent.Backend.
+// ModelInventory implements [agent.Backend].
 func (f *FakeBackend) ModelInventory() agent.ModelInventory { return f.Inventory }
 
-// SetModelInventory implements agent.Backend.
+// SetModelInventory implements [agent.Backend].
 func (f *FakeBackend) SetModelInventory(inventory agent.ModelInventory) {
 	f.Inventory = inventory
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (f *FakeBackend) AgentArgs(agent.HarnessArgs) []string { return nil }
 
-// NewWire implements agent.Backend, delegating to WireFactory when set and
+// NewWire implements [agent.Backend], delegating to WireFactory when set and
 // otherwise returning a no-op wire.
 func (f *FakeBackend) NewWire() agent.WireFormat {
 	if f.WireFactory != nil {
@@ -113,7 +113,7 @@ func (f *FakeBackend) NewWire() agent.WireFormat {
 	return &Wire{}
 }
 
-// NewMetadataParser implements agent.Backend with independent metadata state.
+// NewMetadataParser implements [agent.Backend] with independent metadata state.
 func (f *FakeBackend) NewMetadataParser() agent.MessageParser {
 	if f.MetadataFactory != nil {
 		return f.MetadataFactory()

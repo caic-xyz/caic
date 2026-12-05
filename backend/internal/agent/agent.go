@@ -91,8 +91,8 @@ type Options struct {
 	// protocol state such as keepalive, auto-allow, or environment control
 	// messages.
 	PendingUserActions []v4.PendingUserAction
-	// CurrentTurnProtocolMessages holds the RawMessage and
-	// PendingUserActionMessage values of every owner and the input-delivery
+	// CurrentTurnProtocolMessages holds the [RawMessage] and
+	// [PendingUserActionMessage] values of every owner and the input-delivery
 	// controls from the restored current turn, oldest first. AttachRelay answers
 	// protocol requests among them whose replies were never delivered.
 	CurrentTurnProtocolMessages []Message
@@ -1053,7 +1053,7 @@ func ReadPlan(ctx context.Context, container, planFile string) (string, error) {
 	return string(out), nil
 }
 
-// SlogWriter is an io.Writer that logs each line via slog.Warn. It is used
+// SlogWriter is an [io.Writer] that logs each line via [slog.Warn]. It is used
 // as cmd.Stderr for SSH relay subprocesses across all backends.
 type SlogWriter struct {
 	Context   context.Context

@@ -65,7 +65,7 @@ type Entry struct {
 	cleanupOnce   sync.Once
 }
 
-// Task returns the underlying task. The returned *taskrun.Task is itself
+// Task returns the underlying task. The returned *[taskrun.Task] is itself
 // concurrency-safe via its own internal locking.
 func (e *Entry) Task() *taskrun.Task { return e.task }
 

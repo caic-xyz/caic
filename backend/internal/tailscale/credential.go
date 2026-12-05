@@ -58,7 +58,7 @@ type KeyStore interface {
 // Status describes the active token without revealing it.
 type Status struct {
 	Source Source
-	KeyID  string    // empty when Source is SourceNone or the token is malformed
+	KeyID  string    // empty when Source is [SourceNone] or the token is malformed
 	Expiry time.Time // zero when the token never expires or its expiry is unknown
 	// Until is when new tasks stop being able to enable Tailscale; zero when
 	// Err is set or the token never expires.
@@ -67,7 +67,7 @@ type Status struct {
 	// ConfigKeyID identifies the configured token that removing a saved token
 	// falls back to; empty when none is configured.
 	ConfigKeyID string
-	// Tags are the tags of new tasks' nodes, DefaultTag unless an
+	// Tags are the tags of new tasks' nodes, [DefaultTag] unless an
 	// administrator saved others.
 	Tags []string
 }

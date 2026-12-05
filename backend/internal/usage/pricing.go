@@ -228,7 +228,7 @@ const (
 	// PricingPhasePeak means peak prices apply.
 	PricingPhasePeak PricingPhase = "peak"
 	// PricingPhasePeakSoon means peak prices start within
-	// PricingPhaseSoonWindow.
+	// [PricingPhaseSoonWindow].
 	PricingPhasePeakSoon PricingPhase = "peak-soon"
 	// PricingPhaseOffPeak means off-peak prices apply.
 	PricingPhaseOffPeak PricingPhase = "off-peak"

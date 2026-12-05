@@ -45,7 +45,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	})
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*Backend) AgentArgs(_ agent.HarnessArgs) []string {
 	return []string{"opencode", "acp"}
 }

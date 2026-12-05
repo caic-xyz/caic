@@ -40,10 +40,10 @@ func New(h harness.Name, config *Config) *Backend {
 	return &Backend{HarnessID: h, Config: config}
 }
 
-// SupportsImages implements agent.Backend.
+// SupportsImages implements [agent.Backend].
 func (b *Backend) SupportsImages() bool { return b.Config.Images }
 
-// SupportsCompact implements agent.Backend.
+// SupportsCompact implements [agent.Backend].
 func (b *Backend) SupportsCompact() bool { return b.Config.CompactPrompt != "" }
 
 // RecordHandshake performs ACP setup using the recording's continuous decoder.
@@ -52,7 +52,7 @@ func (b *Backend) RecordHandshake(ctx context.Context, stdin io.Writer, stdout i
 	return continuation, err
 }
 
-// SetModelInventory implements agent.Backend, normalizing model names before
+// SetModelInventory implements [agent.Backend], normalizing model names before
 // storing them via the embedded Base (which owns the concurrency-safe storage).
 func (b *Backend) SetModelInventory(inventory agent.ModelInventory) {
 	b.Base.SetModelInventory(agent.ModelInventory{Models: NormalizeModels(inventory.Models)})
@@ -134,7 +134,7 @@ func wrapConn(c agent.Conn, config *Config) agent.Conn {
 	return c
 }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (b *Backend) NewWire() agent.WireFormat {
 	// Schema drift is checked offline by check-agent-logs.
 	w := &wireFormat{config: b.Config}
@@ -144,7 +144,7 @@ func (b *Backend) NewWire() agent.WireFormat {
 	return w
 }
 
-// NewMetadataParser implements agent.Backend with an independent metadata projection.
+// NewMetadataParser implements [agent.Backend] with an independent metadata projection.
 func (b *Backend) NewMetadataParser() agent.MessageParser {
 	return &metadataState{config: b.Config}
 }

@@ -52,7 +52,7 @@ const (
 )
 
 // Log appends observations to per-day JSONL files. It implements
-// metrics.Recorder and is safe for concurrent use.
+// [metrics.Recorder] and is safe for concurrent use.
 type Log struct {
 	dir      string
 	resource v3.Resource
@@ -95,7 +95,7 @@ func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 	return l, nil
 }
 
-// Record appends one measurement. It implements metrics.Recorder.
+// Record appends one measurement. It implements [metrics.Recorder].
 func (l *Log) Record(ctx context.Context, name string, outcome metrics.Outcome, m metrics.Measurement, attrs ...metrics.Attr) {
 	now := l.now()
 	line, err := json.Marshal(v3.Record{

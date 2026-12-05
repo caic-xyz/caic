@@ -35,7 +35,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// Backend implements agent.Backend for the Pi coding agent.
+// Backend implements [agent.Backend] for the Pi coding agent.
 type Backend struct {
 	agent.Base
 }
@@ -52,7 +52,7 @@ func New(cacheDir string, envVars []string) *Backend {
 	return b
 }
 
-// SetModelInventory implements agent.Backend, sorting models before storing
+// SetModelInventory implements [agent.Backend], sorting models before storing
 // them via the embedded Base (which owns the concurrency-safe storage).
 func (b *Backend) SetModelInventory(inventory agent.ModelInventory) {
 	byID := make(map[string]agent.Model, len(inventory.Models))
@@ -98,7 +98,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	return b.start(ctx, opts)
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	args := []string{"pi", "--mode", "rpc", "--approve"}
 	if !a.CompactionBudget.IsZero() {
@@ -120,18 +120,18 @@ func (b *Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.
 	return agent.AttachRelaySession(ctx, opts, nil)
 }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (*Backend) NewWire() agent.WireFormat {
 	// Schema drift is checked offline by check-agent-logs.
 	return &piWireFormat{nativeSubagents: nativeSubagents{calls: make(map[string]agent.NativeSubagent)}}
 }
 
-// NewMetadataParser implements agent.Backend with an independent metadata projection.
+// NewMetadataParser implements [agent.Backend] with an independent metadata projection.
 func (*Backend) NewMetadataParser() agent.MessageParser {
 	return &piMetadata{}
 }
 
-// FetchModelInventory implements agent.ModelFetcher.
+// FetchModelInventory implements [agent.ModelFetcher].
 func (*Backend) FetchModelInventory(ctx context.Context, target runtime.ConnectionTarget, extraEnv []string) (agent.ModelInventory, error) {
 	models, err := fetchModels(ctx, target, extraEnv)
 	if err != nil {

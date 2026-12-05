@@ -11,11 +11,11 @@ import (
 )
 
 // Time is a Unix millisecond timestamp that encodes as a plain int64.
-// Zero means unknown; guard zero time.Time values before calling NewTime.
+// Zero means unknown; guard zero [time.Time] values before calling NewTime.
 type Time int64
 
 // NewTime returns t as a Time. Callers should avoid passing the zero
-// time.Time, which predates the epoch and encodes as a large negative
+// [time.Time], which predates the epoch and encodes as a large negative
 // number; guard with IsZero and leave the Time at zero instead.
 func NewTime(t time.Time) Time { return Time(t.UnixMilli()) }
 

@@ -98,12 +98,12 @@ func (b *SmokeBackend) Start(ctx context.Context, opts *agent.Options) (*agent.S
 	return agent.StartRelay(ctx, opts, b.AgentArgs(agent.HarnessArgs{}))
 }
 
-// AttachRelay implements agent.Backend.
+// AttachRelay implements [agent.Backend].
 func (b *SmokeBackend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	return agent.AttachRelaySession(ctx, opts, nil)
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*SmokeBackend) AgentArgs(agent.HarnessArgs) []string {
 	return []string{"python3", "-u", smokeAgentPath}
 }
@@ -111,7 +111,7 @@ func (*SmokeBackend) AgentArgs(agent.HarnessArgs) []string {
 // NewMetadataParser creates an independent fixture metadata projection.
 func (*SmokeBackend) NewMetadataParser() agent.MessageParser { return &fixtureMetadataParser{} }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (*SmokeBackend) NewWire() agent.WireFormat {
 	return &SmokeBackend{}
 }

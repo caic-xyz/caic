@@ -106,7 +106,7 @@ type Task struct {
 	ParentTaskID                   ksid.ID              // Delegating task ID for a child task; zero for root tasks and ordinary forks.
 	CaicMCP                        bool                 // Enables task-scoped CAIC MCP delegation.
 	Pricer                         usage.ModelPricer    // Quota-provider per-model pricing for cost reporting; set by the task manager before the task runs. Nil keeps harness-reported totals only.
-	Rollup                         task.RollupSink      // Cross-task usage rollup sink; NewTask defaults to DiscardRollup, the task manager replaces it with the wired store.
+	Rollup                         task.RollupSink      // Cross-task usage rollup sink; [NewTask] defaults to [task.DiscardRollup], the task manager replaces it with the wired store.
 	Provider                       genai.Provider
 
 	timelineID string

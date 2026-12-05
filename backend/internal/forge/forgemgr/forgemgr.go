@@ -114,7 +114,7 @@ func (m *Manager) GitHubAppThrottle() http.RoundTripper {
 	return m.githubAppThrottle
 }
 
-// ForgeForInfo returns the appropriate forge.Forge for the repo's remote, using
+// ForgeForInfo returns the appropriate [forge.Forge] for the repo's remote, using
 // the configured tokens. Falls back to a GitHub App installation token when no
 // user OAuth token or PAT is available. Returns nil if no token is available.
 func (m *Manager) ForgeForInfo(ctx context.Context, info *repo.Repository) forge.Forge {
@@ -193,7 +193,7 @@ func (m *Manager) InstallationID(owner string) int64 {
 	return id
 }
 
-// CommenterFor returns a forge.Commenter for posting comments via the GitHub App
+// CommenterFor returns a [forge.Commenter] for posting comments via the GitHub App
 // (when installationID is non-zero) or the configured PAT, or nil if neither
 // is available.
 func (m *Manager) CommenterFor(installationID int64) forge.Commenter {

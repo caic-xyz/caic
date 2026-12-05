@@ -294,7 +294,7 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 
 // PollCIForActiveRepos checks the default branch CI status for all repos that
 // have active (non-terminal) tasks. ctx must carry the user's auth token (via
-// context.WithoutCancel so it is not cancelled when the SSE request ends).
+// [context.WithoutCancel] so it is not cancelled when the SSE request ends).
 // The outer timeout scales with repo count. A standard check needs up to two
 // API calls, with additional annotation lookups for cancelled Actions jobs.
 func (svc *Service) PollCIForActiveRepos(ctx context.Context) {

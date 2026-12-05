@@ -11,8 +11,8 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// FakeInfo is an in-memory runtime.Monitor, runtime.Inventory, and
-// runtime.PrivilegeInfo. Configure returned data through the exported fields;
+// FakeInfo is an in-memory [runtime.Monitor], [runtime.Inventory], and
+// [runtime.PrivilegeInfo]. Configure returned data through the exported fields;
 // the zero value is usable. Fields are read-only after the fake is wired into a
 // consumer, so no locking is needed.
 type FakeInfo struct {
@@ -37,12 +37,12 @@ type FakeInfo struct {
 	SudoErr    error
 }
 
-// WatchStats implements runtime.Monitor.
+// WatchStats implements [runtime.Monitor].
 func (f *FakeInfo) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return watchStats(ctx, ids, mode, f.WatchStarted, f.Stats)
 }
 
-// DiskUsage implements runtime.Monitor.
+// DiskUsage implements [runtime.Monitor].
 func (f *FakeInfo) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
 	if f.DiskUsageStarted != nil {
 		f.DiskUsageStarted <- slices.Clone(ids)
@@ -50,7 +50,7 @@ func (f *FakeInfo) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.I
 	return maps.Clone(f.DiskSizes), f.DiskErr
 }
 
-// WatchEvents implements runtime.Monitor.
+// WatchEvents implements [runtime.Monitor].
 func (f *FakeInfo) WatchEvents(ctx context.Context, _ runtime.EventFilter) (iter.Seq2[runtime.Event, error], error) {
 	if f.WatchErr != nil {
 		return nil, f.WatchErr
@@ -58,25 +58,25 @@ func (f *FakeInfo) WatchEvents(ctx context.Context, _ runtime.EventFilter) (iter
 	return fakeEvents(ctx, f.Events), nil
 }
 
-// List implements runtime.Inventory.
+// List implements [runtime.Inventory].
 func (f *FakeInfo) List(context.Context) ([]runtime.Instance, error) { return nil, nil }
 
-// Metadata implements runtime.Inventory.
+// Metadata implements [runtime.Inventory].
 func (f *FakeInfo) Metadata(_ context.Context, id runtime.ID, key runtime.MetadataKey) (string, error) {
 	return metadataValue(f.Meta, id, key), nil
 }
 
-// Inspect implements runtime.Inventory.
+// Inspect implements [runtime.Inventory].
 func (f *FakeInfo) Inspect(context.Context, runtime.ID) (*runtime.InstanceInspect, error) {
 	return &runtime.InstanceInspect{}, nil
 }
 
-// SudoPassword implements runtime.PrivilegeInfo.
+// SudoPassword implements [runtime.PrivilegeInfo].
 func (f *FakeInfo) SudoPassword(context.Context, runtime.ID) (string, error) {
 	return f.SudoResult, f.SudoErr
 }
 
-// FakeMonitor is an in-memory runtime.Monitor test double.
+// FakeMonitor is an in-memory [runtime.Monitor] test double.
 type FakeMonitor struct {
 	// DiskSizes is returned by DiskUsage.
 	DiskSizes map[runtime.ID]int64
@@ -92,12 +92,12 @@ type FakeMonitor struct {
 	WatchStarted chan []runtime.ID
 }
 
-// WatchStats implements runtime.Monitor.
+// WatchStats implements [runtime.Monitor].
 func (f *FakeMonitor) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return watchStats(ctx, ids, mode, f.WatchStarted, f.Stats)
 }
 
-// DiskUsage implements runtime.Monitor.
+// DiskUsage implements [runtime.Monitor].
 func (f *FakeMonitor) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
 	if f.DiskUsageStarted != nil {
 		f.DiskUsageStarted <- slices.Clone(ids)
@@ -105,7 +105,7 @@ func (f *FakeMonitor) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtim
 	return maps.Clone(f.DiskSizes), nil
 }
 
-// WatchEvents implements runtime.Monitor.
+// WatchEvents implements [runtime.Monitor].
 func (f *FakeMonitor) WatchEvents(ctx context.Context, _ runtime.EventFilter) (iter.Seq2[runtime.Event, error], error) {
 	if f.WatchErr != nil {
 		return nil, f.WatchErr
@@ -113,7 +113,7 @@ func (f *FakeMonitor) WatchEvents(ctx context.Context, _ runtime.EventFilter) (i
 	return fakeEvents(ctx, f.Events), nil
 }
 
-// FakeInventory is an in-memory runtime.Inventory test double.
+// FakeInventory is an in-memory [runtime.Inventory] test double.
 type FakeInventory struct {
 	// Instances is returned by List.
 	Instances []runtime.Instance
@@ -121,29 +121,29 @@ type FakeInventory struct {
 	Meta map[string]string
 }
 
-// List implements runtime.Inventory.
+// List implements [runtime.Inventory].
 func (f *FakeInventory) List(context.Context) ([]runtime.Instance, error) {
 	return slices.Clone(f.Instances), nil
 }
 
-// Metadata implements runtime.Inventory.
+// Metadata implements [runtime.Inventory].
 func (f *FakeInventory) Metadata(_ context.Context, id runtime.ID, key runtime.MetadataKey) (string, error) {
 	return metadataValue(f.Meta, id, key), nil
 }
 
-// Inspect implements runtime.Inventory.
+// Inspect implements [runtime.Inventory].
 func (*FakeInventory) Inspect(context.Context, runtime.ID) (*runtime.InstanceInspect, error) {
 	return &runtime.InstanceInspect{}, nil
 }
 
-// FakePrivilegeInfo is an in-memory runtime.PrivilegeInfo test double.
+// FakePrivilegeInfo is an in-memory [runtime.PrivilegeInfo] test double.
 type FakePrivilegeInfo struct {
 	// SudoResult and SudoErr are returned by SudoPassword.
 	SudoResult string
 	SudoErr    error
 }
 
-// SudoPassword implements runtime.PrivilegeInfo.
+// SudoPassword implements [runtime.PrivilegeInfo].
 func (f *FakePrivilegeInfo) SudoPassword(context.Context, runtime.ID) (string, error) {
 	return f.SudoResult, f.SudoErr
 }

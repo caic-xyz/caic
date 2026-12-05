@@ -133,7 +133,7 @@ func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, bool) {
 	return raw, true
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*Backend) AgentArgs(_ agent.HarnessArgs) []string {
 	return []string{"dsh", "--profile", "acp"}
 }

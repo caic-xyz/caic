@@ -51,7 +51,7 @@ type modelEntry struct {
 // Output is sorted alphabetically.
 //
 // The input slice is copied first so the caller's backing array is not
-// modified by slices.DeleteFunc's clear() call.
+// modified by [slices.DeleteFunc]'s clear() call.
 func SortModels(models []string) []string {
 	// Clone to avoid corrupting the caller's slice via DeleteFunc's clear().
 	models = slices.Clone(models)

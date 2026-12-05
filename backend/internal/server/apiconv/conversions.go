@@ -21,7 +21,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
-// Harness converts harness.Name to v1.Harness.
+// Harness converts [harness.Name] to [v1.Harness].
 func Harness(h harness.Name) (v1.Harness, error) {
 	switch h {
 	case harness.Antigravity:
@@ -41,7 +41,7 @@ func Harness(h harness.Name) (v1.Harness, error) {
 	}
 }
 
-// ParseHarness converts a harness name string to v1.Harness.
+// ParseHarness converts a harness name string to [v1.Harness].
 func ParseHarness(s string) (v1.Harness, error) {
 	switch s {
 	case string(harness.Antigravity):
@@ -61,7 +61,7 @@ func ParseHarness(s string) (v1.Harness, error) {
 	}
 }
 
-// AgentHarness converts v1.Harness to harness.Name.
+// AgentHarness converts [v1.Harness] to [harness.Name].
 func AgentHarness(h v1.Harness) (harness.Name, error) {
 	switch h {
 	case v1.HarnessAntigravity:
@@ -81,7 +81,7 @@ func AgentHarness(h v1.Harness) (harness.Name, error) {
 	}
 }
 
-// TaskState converts task.State to v1.TaskState.
+// TaskState converts [task.State] to [v1.TaskState].
 func TaskState(s task.State) (v1.TaskState, error) {
 	switch s {
 	case task.StatePending:
@@ -117,7 +117,7 @@ func TaskState(s task.State) (v1.TaskState, error) {
 	}
 }
 
-// ForgePRState converts forge.PRState to v1.ForgePRState.
+// ForgePRState converts [forge.PRState] to [v1.ForgePRState].
 func ForgePRState(s forge.PRState) (v1.ForgePRState, error) {
 	switch s {
 	case "":
@@ -133,7 +133,7 @@ func ForgePRState(s forge.PRState) (v1.ForgePRState, error) {
 	}
 }
 
-// CIStatus converts forge.CIStatus to v1.CIStatus.
+// CIStatus converts [forge.CIStatus] to [v1.CIStatus].
 func CIStatus(s forge.CIStatus) (v1.CIStatus, error) {
 	switch s {
 	case forge.CIStatusNone:
@@ -151,7 +151,7 @@ func CIStatus(s forge.CIStatus) (v1.CIStatus, error) {
 	}
 }
 
-// RepoForge converts forge.Kind to v1.Forge.
+// RepoForge converts [forge.Kind] to [v1.Forge].
 func RepoForge(k forge.Kind) (v1.Forge, error) {
 	switch k {
 	case "":

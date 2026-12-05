@@ -116,7 +116,7 @@ func (f *FakeBackend) LastSignal(id runtime.ID) (SignalDelivery, bool) {
 	return d, ok
 }
 
-// Launch implements runtime.Lifecycle.
+// Launch implements [runtime.Lifecycle].
 func (f *FakeBackend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtime.StartOptions) (runtime.ID, error) {
 	if f.LaunchErr != nil {
 		return "", f.LaunchErr
@@ -126,12 +126,12 @@ func (f *FakeBackend) Launch(ctx context.Context, repos []runtime.Repo, opts *ru
 	return id, nil
 }
 
-// Connect implements runtime.Lifecycle.
+// Connect implements [runtime.Lifecycle].
 func (f *FakeBackend) Connect(ctx context.Context, id runtime.ID, opts *runtime.StartOptions) (runtime.ConnectionInfo, error) {
 	return runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: string(id.InstanceID())}}, nil
 }
 
-// Diff implements runtime.Repository.
+// Diff implements [runtime.Repository].
 func (f *FakeBackend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
 	return f.DiffOutput, nil
 }
@@ -156,22 +156,22 @@ func (f *FakeBackend) TurnSnapshot(ctx context.Context, id runtime.ID, previous 
 	return out, f.TurnSnapshotErr
 }
 
-// FileDiff implements runtime.Repository.
+// FileDiff implements [runtime.Repository].
 func (f *FakeBackend) FileDiff(context.Context, runtime.ID, int, string, string, string, string) (string, error) {
 	return f.FileDiffOutput, nil
 }
 
-// RepositoryStatus implements runtime.Repository.
+// RepositoryStatus implements [runtime.Repository].
 func (f *FakeBackend) RepositoryStatus(context.Context, runtime.ID, int) (runtime.RepositoryStatus, error) {
 	return f.RepositoryStatusValue, nil
 }
 
-// CompactRepositoryStatus implements runtime.Repository.
+// CompactRepositoryStatus implements [runtime.Repository].
 func (f *FakeBackend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	return f.RepositoryStatus(ctx, id, repoIdx)
 }
 
-// UnmappedRepos implements runtime.Repository with the SetUnmappedRepos result.
+// UnmappedRepos implements [runtime.Repository] with the SetUnmappedRepos result.
 func (f *FakeBackend) UnmappedRepos(context.Context, runtime.ID) ([]runtime.UnmappedRepo, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -186,7 +186,7 @@ func (f *FakeBackend) SetUnmappedRepos(repos []runtime.UnmappedRepo, err error) 
 	f.unmappedErr = err
 }
 
-// Fetch implements runtime.Repository.
+// Fetch implements [runtime.Repository].
 func (f *FakeBackend) Fetch(ctx context.Context, id runtime.ID, opts runtime.FetchOpts) ([]runtime.FetchedBranch, error) {
 	f.mu.Lock()
 	f.fetches = append(f.fetches, opts)
@@ -194,10 +194,10 @@ func (f *FakeBackend) Fetch(ctx context.Context, id runtime.ID, opts runtime.Fet
 	return slices.Clone(f.FetchedBranches), f.FetchErr
 }
 
-// RefreshRefs implements runtime.Repository.
+// RefreshRefs implements [runtime.Repository].
 func (*FakeBackend) RefreshRefs(context.Context, runtime.ID) error { return nil }
 
-// RunPrePush implements runtime.Repository. The fake has no hook installed.
+// RunPrePush implements [runtime.Repository]. The fake has no hook installed.
 func (*FakeBackend) RunPrePush(context.Context, runtime.ID, int, string, runtime.PushRefs, io.Writer) error {
 	return nil
 }
@@ -209,40 +209,40 @@ func (f *FakeBackend) Fetches() []runtime.FetchOpts {
 	return slices.Clone(f.fetches)
 }
 
-// Stop implements runtime.Lifecycle.
+// Stop implements [runtime.Lifecycle].
 func (f *FakeBackend) Stop(ctx context.Context, id runtime.ID) error {
 	f.set(id, StatusStopped)
 	return nil
 }
 
-// Purge implements runtime.Lifecycle.
+// Purge implements [runtime.Lifecycle].
 func (f *FakeBackend) Purge(ctx context.Context, id runtime.ID) error {
 	f.set(id, StatusPurged)
 	return nil
 }
 
-// Revive implements runtime.Lifecycle.
+// Revive implements [runtime.Lifecycle].
 func (f *FakeBackend) Revive(ctx context.Context, id runtime.ID) error {
 	f.set(id, StatusRunning)
 	return nil
 }
 
-// Fork implements runtime.Lifecycle.
+// Fork implements [runtime.Lifecycle].
 func (f *FakeBackend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {
 	forkID := runtime.NewID(f.Name(), "fake-fork")
 	f.set(forkID, StatusRunning)
 	return forkID, runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: "fake-fork"}}, nil
 }
 
-// VNCPort implements runtime.Lifecycle.
+// VNCPort implements [runtime.Lifecycle].
 func (f *FakeBackend) VNCPort(ctx context.Context, id runtime.ID) int { return 0 }
 
-// Processes implements runtime.Lifecycle.
+// Processes implements [runtime.Lifecycle].
 func (f *FakeBackend) Processes(ctx context.Context, id runtime.ID) ([]runtime.ProcessInfo, error) {
 	return nil, nil
 }
 
-// Signal implements runtime.Lifecycle.
+// Signal implements [runtime.Lifecycle].
 func (f *FakeBackend) Signal(ctx context.Context, id runtime.ID, pid int, sig string) error {
 	f.mu.Lock()
 	if f.signals == nil {
@@ -253,7 +253,7 @@ func (f *FakeBackend) Signal(ctx context.Context, id runtime.ID, pid int, sig st
 	return nil
 }
 
-// ReadFile implements runtime.Files with borrowed chunks from the fixture.
+// ReadFile implements [runtime.Files] with borrowed chunks from the fixture.
 func (f *FakeBackend) ReadFile(_ context.Context, _ runtime.ID, path string, offset, length int64) iter.Seq2[[]byte, error] {
 	return func(yield func([]byte, error) bool) {
 		data, ok := f.Files[path]
@@ -291,7 +291,7 @@ func (f *FakeBackend) ReadFile(_ context.Context, _ runtime.ID, path string, off
 	}
 }
 
-// FileSize implements runtime.Files.
+// FileSize implements [runtime.Files].
 func (f *FakeBackend) FileSize(_ context.Context, _ runtime.ID, path string) (int64, error) {
 	data, ok := f.Files[path]
 	if !ok {
@@ -303,7 +303,7 @@ func (f *FakeBackend) FileSize(_ context.Context, _ runtime.ID, path string) (in
 	return int64(len(data)), nil
 }
 
-// ReadDir implements runtime.Files over the fixture paths. Every file below
+// ReadDir implements [runtime.Files] over the fixture paths. Every file below
 // path contributes its first segment, which is a directory when deeper paths
 // follow.
 func (f *FakeBackend) ReadDir(_ context.Context, _ runtime.ID, path string) ([]runtime.DirEntry, bool, error) {

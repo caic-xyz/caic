@@ -38,7 +38,7 @@ type widgetBlockKey struct {
 // cannot retain unbounded parser state.
 type WidgetTracker struct {
 	// activeWidgets maps content block index → toolUseID for blocks whose
-	// tool name is in agent.WidgetToolNames.
+	// tool name is in [agent.WidgetToolNames].
 	activeWidgets map[widgetBlockKey]string
 	// accum maps content block index → accumulated partial JSON string.
 	accum map[widgetBlockKey]string

@@ -29,7 +29,7 @@ import (
 // installation access tokens.
 type AppClient struct {
 	AppID         int64
-	Transport     http.RoundTripper // throttle transport passed to NewClient; must be set
+	Transport     http.RoundTripper // throttle transport passed to [NewClient]; must be set
 	privateKey    *rsa.PrivateKey
 	jwtHTTPClient *http.Client
 	mu            sync.Mutex
@@ -177,7 +177,7 @@ func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (i
 	return installResp.ID, nil
 }
 
-// ForgeClient returns a forge.Forge authenticated with an installation access token.
+// ForgeClient returns a [forge.Forge] authenticated with an installation access token.
 func (a *AppClient) ForgeClient(ctx context.Context, installationID int64) (forge.Forge, error) {
 	token, err := a.InstallationToken(ctx, installationID)
 	if err != nil {

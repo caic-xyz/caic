@@ -55,7 +55,7 @@ func InitHarnessCache(cacheDir string, visual bool) error {
 	return nil
 }
 
-// RuntimeBackend implements runtime.System with no-op operations and canned
+// RuntimeBackend implements [runtime.System] with no-op operations and canned
 // process data.
 type RuntimeBackend struct {
 	// StreamStats makes WatchStats stream a paced resource history. The
@@ -67,7 +67,7 @@ type RuntimeBackend struct {
 	// by "-". RunPrePush reads the file named after the destination branch:
 	// "fail" fails the hook and "hold" streams output until the file changes
 	// or the push is cancelled; any other content, or no file, passes.
-	// UnmappedRepos reports UnmappedFixture once "<primary branch>.unmapped"
+	// UnmappedRepos reports [UnmappedFixture] once "<primary branch>.unmapped"
 	// exists, which simulates an agent cloning repositories.
 	FixtureDir string
 
@@ -86,7 +86,7 @@ func NewRuntimeBackend(vncPort int) *RuntimeBackend {
 // Name returns the runtime backend name.
 func (*RuntimeBackend) Name() runtime.Name { return "test-runtime" }
 
-// Launch implements runtime.Lifecycle.
+// Launch implements [runtime.Lifecycle].
 func (b *RuntimeBackend) Launch(_ context.Context, repos []runtime.Repo, opts *runtime.StartOptions) (runtime.ID, error) {
 	if _, err := opts.LogWriter.Write([]byte("- Fake runtime setup complete\n")); err != nil {
 		return "", err
@@ -101,7 +101,7 @@ func (b *RuntimeBackend) Launch(_ context.Context, repos []runtime.Repo, opts *r
 	return id, nil
 }
 
-// Connect implements runtime.Lifecycle.
+// Connect implements [runtime.Lifecycle].
 func (*RuntimeBackend) Connect(_ context.Context, id runtime.ID, _ *runtime.StartOptions) (runtime.ConnectionInfo, error) {
 	return runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: string(id.InstanceID())}}, nil
 }
@@ -119,7 +119,7 @@ var fixtureFiles = [2][]runtime.GitFileStat{
 	},
 }
 
-// Diff implements runtime.Repository. It renders the fixture change set as one
+// Diff implements [runtime.Repository]. It renders the fixture change set as one
 // whole-branch patch, honoring the requested path filter and mapped prefix.
 func (*RuntimeBackend) Diff(_ context.Context, _ runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
 	if repoIdx < 0 || repoIdx >= len(fixtureFiles) {
@@ -156,7 +156,7 @@ func fixturePatch(prefix string, file runtime.GitFileStat) string {
 	return b.String()
 }
 
-// FileDiff implements runtime.Repository.
+// FileDiff implements [runtime.Repository].
 func (*RuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repoIdx int, _, commit, path, _ string) (string, error) {
 	switch {
 	case repoIdx == 0 && commit != "" && path == "cmd/caic/main.go":
@@ -215,7 +215,7 @@ func (*RuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repoIdx int, _,
 	}
 }
 
-// RepositoryStatus implements runtime.Repository.
+// RepositoryStatus implements [runtime.Repository].
 func (b *RuntimeBackend) RepositoryStatus(_ context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	b.mu.Lock()
 	repos := slices.Clone(b.repos[id])
@@ -254,7 +254,7 @@ func (b *RuntimeBackend) RepositoryStatus(_ context.Context, id runtime.ID, repo
 	return status, nil
 }
 
-// CompactRepositoryStatus implements runtime.Repository. The fake has no log
+// CompactRepositoryStatus implements [runtime.Repository]. The fake has no log
 // walk to skip, so it returns the same fixture as the full status.
 func (b *RuntimeBackend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	return b.RepositoryStatus(ctx, id, repoIdx)
@@ -291,10 +291,10 @@ func (b *RuntimeBackend) Fetch(ctx context.Context, id runtime.ID, _ runtime.Fet
 	return branches, nil
 }
 
-// RefreshRefs implements runtime.Repository. Fake repositories already use host refs.
+// RefreshRefs implements [runtime.Repository]. Fake repositories already use host refs.
 func (*RuntimeBackend) RefreshRefs(context.Context, runtime.ID) error { return nil }
 
-// RunPrePush implements runtime.Repository. Fake repositories have no hooks
+// RunPrePush implements [runtime.Repository]. Fake repositories have no hooks
 // unless FixtureDir scripts one.
 func (b *RuntimeBackend) RunPrePush(ctx context.Context, _ runtime.ID, _ int, _ string, dest runtime.PushRefs, out io.Writer) error {
 	if b.FixtureDir == "" {
@@ -333,7 +333,7 @@ var UnmappedFixture = []runtime.UnmappedRepo{
 	{ContainerPath: "/home/user/src/reference", URL: "https://github.com/example/reference.git", Branch: "main"},
 }
 
-// UnmappedRepos implements runtime.Repository. Instances report none unless
+// UnmappedRepos implements [runtime.Repository]. Instances report none unless
 // FixtureDir enables UnmappedFixture for their primary branch.
 func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
 	b.mu.Lock()
@@ -352,44 +352,44 @@ func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runt
 	return slices.Clone(UnmappedFixture), nil
 }
 
-// Stop implements runtime.Lifecycle.
+// Stop implements [runtime.Lifecycle].
 func (*RuntimeBackend) Stop(_ context.Context, _ runtime.ID) error { return nil }
 
-// Purge implements runtime.Lifecycle.
+// Purge implements [runtime.Lifecycle].
 func (*RuntimeBackend) Purge(_ context.Context, _ runtime.ID) error { return nil }
 
-// Revive implements runtime.Lifecycle.
+// Revive implements [runtime.Lifecycle].
 func (*RuntimeBackend) Revive(_ context.Context, _ runtime.ID) error { return nil }
 
-// Fork implements runtime.Lifecycle.
+// Fork implements [runtime.Lifecycle].
 func (b *RuntimeBackend) Fork(_ context.Context, _ runtime.ID, _ *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {
 	return runtime.NewID(b.Name(), "fake-fork"), runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: "fake-fork"}}, errors.New("fork not supported in fake runtime")
 }
 
-// VNCPort implements runtime.Lifecycle.
+// VNCPort implements [runtime.Lifecycle].
 func (b *RuntimeBackend) VNCPort(_ context.Context, _ runtime.ID) int { return b.vncPort }
 
-// Processes implements runtime.Lifecycle.
+// Processes implements [runtime.Lifecycle].
 func (*RuntimeBackend) Processes(_ context.Context, _ runtime.ID) ([]runtime.ProcessInfo, error) {
 	return fakeProcesses(), nil
 }
 
-// Signal implements runtime.Lifecycle.
+// Signal implements [runtime.Lifecycle].
 func (*RuntimeBackend) Signal(_ context.Context, _ runtime.ID, _ int, _ string) error {
 	return nil
 }
 
-// List implements runtime.Inventory.
+// List implements [runtime.Inventory].
 func (*RuntimeBackend) List(context.Context) ([]runtime.Instance, error) {
 	return nil, nil
 }
 
-// Metadata implements runtime.Inventory.
+// Metadata implements [runtime.Inventory].
 func (*RuntimeBackend) Metadata(context.Context, runtime.ID, runtime.MetadataKey) (string, error) {
 	return "", nil
 }
 
-// Inspect implements runtime.Inventory.
+// Inspect implements [runtime.Inventory].
 func (*RuntimeBackend) Inspect(_ context.Context, id runtime.ID) (*runtime.InstanceInspect, error) {
 	return &runtime.InstanceInspect{Runtime: "fake", ID: id, State: "running", OS: "linux", CPUArchitecture: stdruntime.GOARCH}, nil
 }
@@ -407,7 +407,7 @@ const (
 	statsCPUPeriod  = 97
 )
 
-// WatchStats implements runtime.Monitor.
+// WatchStats implements [runtime.Monitor].
 func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error) {
 	return func(yield func(runtime.StatsSample, error) bool) {
 		if b.StreamStats {
@@ -456,7 +456,7 @@ func (b *RuntimeBackend) WatchStats(ctx context.Context, ids []runtime.ID, mode 
 	}, nil
 }
 
-// DiskUsage implements runtime.Monitor.
+// DiskUsage implements [runtime.Monitor].
 func (*RuntimeBackend) DiskUsage(_ context.Context, ids []runtime.ID) (map[runtime.ID]int64, error) {
 	usage := make(map[runtime.ID]int64, len(ids))
 	for _, id := range ids {
@@ -465,12 +465,12 @@ func (*RuntimeBackend) DiskUsage(_ context.Context, ids []runtime.ID) (map[runti
 	return usage, nil
 }
 
-// WatchEvents implements runtime.Monitor.
+// WatchEvents implements [runtime.Monitor].
 func (*RuntimeBackend) WatchEvents(ctx context.Context, _ runtime.EventFilter) (iter.Seq2[runtime.Event, error], error) {
 	return func(func(runtime.Event, error) bool) { <-ctx.Done() }, nil
 }
 
-// SudoPassword implements runtime.PrivilegeInfo.
+// SudoPassword implements [runtime.PrivilegeInfo].
 func (*RuntimeBackend) SudoPassword(context.Context, runtime.ID) (string, error) {
 	return "", nil
 }

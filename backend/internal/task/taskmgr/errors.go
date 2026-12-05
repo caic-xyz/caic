@@ -59,7 +59,7 @@ func (e *NoSessionError) Error() string {
 	return e.Err.Error()
 }
 
-// Unwrap returns the underlying errors for errors.Is/errors.As traversal.
+// Unwrap returns the underlying errors for [errors.Is]/errors.As traversal.
 func (e *NoSessionError) Unwrap() []error {
 	if e.ReconnectErr == nil {
 		return []error{e.Err}
@@ -105,7 +105,7 @@ const (
 
 // Error is a typed error returned by Manager lifecycle methods. Kind classifies
 // the failure; the HTTP layer maps it to a status code. An optional wrapped
-// error is preserved for errors.Is/errors.As.
+// error is preserved for [errors.Is]/errors.As.
 type Error struct {
 	Kind ErrorKind
 	Code Code
@@ -150,7 +150,7 @@ func (e *Error) Error() string {
 	return e.Msg
 }
 
-// Unwrap returns the wrapped error so errors.Is/errors.As traverse the chain.
+// Unwrap returns the wrapped error so [errors.Is]/errors.As traverse the chain.
 func (e *Error) Unwrap() error {
 	return e.Err
 }

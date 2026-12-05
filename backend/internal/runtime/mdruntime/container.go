@@ -15,7 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// New creates an md.Client for the md runtime adapter.
+// New creates an [md.Client] for the md runtime adapter.
 // A nil runtime lets md discover the preferred runtime.
 func New(ctx context.Context, log *slog.Logger, githubToken string, rt containers.Runtime) (*md.Client, error) {
 	if log == nil {
@@ -53,8 +53,8 @@ func InstancesFromMD(ctx context.Context, mdContainers []*md.Container) []runtim
 	return out
 }
 
-// SlogWriter is an io.Writer that logs each complete line via slog.Repository.
-// Use it instead of io.Discard so md output is captured in structured logs.
+// SlogWriter is an [io.Writer] that logs each complete line via [slog.Logger].
+// Use it instead of [io.Discard] so md output is captured in structured logs.
 type SlogWriter struct {
 	Context context.Context
 	Logger  *slog.Logger

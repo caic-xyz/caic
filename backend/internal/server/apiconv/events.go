@@ -63,7 +63,7 @@ func NewToolTimingTracker(taskID string, h harness.Name, model string, pricer us
 	}
 }
 
-// ConvertMessage converts an agent.Message into zero or more EventMessages.
+// ConvertMessage converts an [agent.Message] into zero or more EventMessages.
 // The physical record ID and zero-based parsed message index address its images.
 func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, msg agent.Message, now time.Time) []v1.EventMessage {
 	hidden := tt.skillTools.Observe(msg)

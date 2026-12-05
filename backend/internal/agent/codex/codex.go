@@ -30,7 +30,7 @@ import (
 // widgetMCPServerPath is the container path for the widget MCP server script.
 // var widgetMCPServerPath = agent.WidgetPluginDir + "/mcp_server.py"
 
-// Backend implements agent.Backend for Codex CLI using the app-server
+// Backend implements [agent.Backend] for Codex CLI using the app-server
 // JSON-RPC 2.0 protocol.
 type Backend struct {
 	agent.Base
@@ -49,7 +49,7 @@ func New(cacheDir string, envVars []string) *Backend {
 	return b
 }
 
-// SetModelInventory implements agent.Backend, sorting models before storing
+// SetModelInventory implements [agent.Backend], sorting models before storing
 // them via the embedded Base (which owns the concurrency-safe storage).
 func (b *Backend) SetModelInventory(inventory agent.ModelInventory) {
 	byID := make(map[string]agent.Model, len(inventory.Models))
@@ -131,7 +131,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (session *agen
 	return s, nil
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	// TODO: re-enable widget MCP plugin once it's fixed for codex
 	// return []string{
@@ -144,7 +144,7 @@ func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	return codexAppServerArgs(a.AutoCompactTokenLimit)
 }
 
-// FetchModelInventory implements agent.ModelFetcher.
+// FetchModelInventory implements [agent.ModelFetcher].
 func (*Backend) FetchModelInventory(ctx context.Context, target runtime.ConnectionTarget, extraEnv []string) (agent.ModelInventory, error) {
 	models, err := fetchModelInfo(ctx, target, extraEnv)
 	if err != nil {
@@ -210,7 +210,7 @@ func (*Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Se
 	return agent.AttachRelaySession(ctx, opts, nil)
 }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (*Backend) NewWire() agent.WireFormat {
 	// Schema drift is checked offline by check-agent-logs.
 	return &wireFormat{nativeSubagents: nativeSubagents{spawns: make(map[string]agent.NativeSubagent)}}

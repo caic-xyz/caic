@@ -98,7 +98,7 @@ func ReleaseReplay(ctx context.Context, runtimeName string, instanceID runtime.I
 	return nil
 }
 
-// ReplayBackend implements agent.Backend by replaying one harness's retained
+// ReplayBackend implements [agent.Backend] by replaying one harness's retained
 // recordings through a real md container and the production relay. It has no
 // handshake: a recording starts with the native records a live session would
 // have already received, so only the wire's parser is exercised.
@@ -174,15 +174,15 @@ func (b *ReplayBackend) Start(ctx context.Context, opts *agent.Options) (*agent.
 	return session, nil
 }
 
-// AttachRelay implements agent.Backend.
+// AttachRelay implements [agent.Backend].
 func (b *ReplayBackend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	return agent.AttachRelaySession(ctx, opts, nil)
 }
 
-// AgentArgs implements agent.Backend.
+// AgentArgs implements [agent.Backend].
 func (*ReplayBackend) AgentArgs(agent.HarnessArgs) []string { return nil }
 
-// NewWire implements agent.Backend. Each call returns an independent wire, so a
+// NewWire implements [agent.Backend]. Each call returns an independent wire, so a
 // replayed task log never reuses the session's adapter state. It sends a
 // recording's native prompt request in place of the task's prompt.
 func (b *ReplayBackend) NewWire() agent.WireFormat {

@@ -20,7 +20,7 @@ import (
 //go:embed fake_agent.py
 var fakeScript []byte
 
-// FakeBackend implements agent.Backend using a Python subprocess that cycles
+// FakeBackend implements [agent.Backend] using a Python subprocess that cycles
 // through canned responses carried in canonical v3 task-log envelopes.
 type FakeBackend struct {
 	agent.Base
@@ -88,13 +88,13 @@ func (b *FakeBackend) Start(ctx context.Context, opts *agent.Options) (*agent.Se
 	return s, nil
 }
 
-// AgentArgs implements agent.Backend. Returns nil because the fake agent is
+// AgentArgs implements [agent.Backend]. Returns nil because the fake agent is
 // embedded and not launched via record-trace.
 func (*FakeBackend) AgentArgs(_ agent.HarnessArgs) []string {
 	return nil
 }
 
-// AttachRelay implements agent.Backend.
+// AttachRelay implements [agent.Backend].
 func (*FakeBackend) AttachRelay(context.Context, *agent.Options) (*agent.Session, error) {
 	return nil, errors.New("fake backend does not support relay")
 }
@@ -107,7 +107,7 @@ func (b *FakeBackend) NewMetadataParser() agent.MessageParser {
 	return &fixtureMetadataParser{}
 }
 
-// NewWire implements agent.Backend.
+// NewWire implements [agent.Backend].
 func (b *FakeBackend) NewWire() agent.WireFormat {
 	if b.Parser != nil {
 		return b.Parser.NewWire()

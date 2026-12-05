@@ -63,7 +63,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	return b.Backend.Start(ctx, opts, agentacp.Launch{Args: b.AgentArgs(agent.HarnessArgs{})})
 }
 
-// AgentArgs implements agent.Backend. caic tasks run unattended, so agy
+// AgentArgs implements [agent.Backend]. caic tasks run unattended, so agy
 // approves its own tool requests, as it did in stream-json mode.
 func (*Backend) AgentArgs(_ agent.HarnessArgs) []string {
 	return []string{"agy", "acp", "--dangerously-skip-permissions"}

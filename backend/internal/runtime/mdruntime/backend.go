@@ -522,7 +522,7 @@ func (a mdContainerAdapter) SSHCommand(opts []string, cmd string) []string {
 	return a.c.SSHCommand(append(runtime.SSHControlArgs(), opts...), cmd)
 }
 
-// Backend adapts *md.Client to runtime.System.
+// Backend adapts *[md.Client] to [runtime.System].
 type Backend struct {
 	Provider   genai.Provider      // nil if LLM not configured
 	HarnessEnv map[string][]string // per-harness KEY=VALUE env vars from config
@@ -562,7 +562,7 @@ func NewBackend(log *slog.Logger, client *md.Client) *Backend {
 // Name returns the runtime backend name.
 func (b *Backend) Name() runtime.Name { return runtime.Name(b.client.Runtime()) }
 
-// Launch implements runtime.Lifecycle.
+// Launch implements [runtime.Lifecycle].
 func (b *Backend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtime.StartOptions) (runtime.ID, error) {
 	defer trace.StartRegion(ctx, "container.launch").End()
 	if len(repos) > 0 {
@@ -623,7 +623,7 @@ func (b *Backend) Launch(ctx context.Context, repos []runtime.Repo, opts *runtim
 	return runtime.NewID(b.Name(), runtime.InstanceID(name)), nil
 }
 
-// Connect implements runtime.Lifecycle.
+// Connect implements [runtime.Lifecycle].
 func (b *Backend) Connect(ctx context.Context, id runtime.ID, opts *runtime.StartOptions) (runtime.ConnectionInfo, error) {
 	defer trace.StartRegion(ctx, "container.connect").End()
 	localID, err := b.localID(id)
@@ -662,7 +662,7 @@ func (b *Backend) Connect(ctx context.Context, id runtime.ID, opts *runtime.Star
 	}, nil
 }
 
-// Diff implements runtime.Repository.
+// Diff implements [runtime.Repository].
 func (b *Backend) Diff(ctx context.Context, id runtime.ID, repoIdx int, patch runtime.DiffPatch) (string, error) {
 	defer trace.StartRegion(ctx, "instance.diff").End()
 	localID, err := b.localID(id)
@@ -750,7 +750,7 @@ func childPatch(parent runtime.DiffPatch, modulePath string) (runtime.DiffPatch,
 	return runtime.DiffPatch{}, false
 }
 
-// FileDiff implements runtime.Repository.
+// FileDiff implements [runtime.Repository].
 func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, submodule, commit, path, originalPath string) (string, error) {
 	localID, err := b.localID(id)
 	if err != nil {
@@ -787,7 +787,7 @@ func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, subm
 	return string(res.Stdout), nil
 }
 
-// RepositoryStatus implements runtime.Repository.
+// RepositoryStatus implements [runtime.Repository].
 func (b *Backend) RepositoryStatus(ctx context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
 	return b.repositoryStatusFromProbe(ctx, id, repoIdx, (*gitProbe).fullStatus, parseGitStatus)
 }
@@ -799,7 +799,7 @@ func (b *Backend) CompactRepositoryStatus(ctx context.Context, id runtime.ID, re
 	return b.repositoryStatusFromProbe(ctx, id, repoIdx, (*gitProbe).compactStatus, parseCompactGitStatus)
 }
 
-// UnmappedRepos implements runtime.Repository with md's single-probe scan of
+// UnmappedRepos implements [runtime.Repository] with md's single-probe scan of
 // the container's source root.
 func (b *Backend) UnmappedRepos(ctx context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
 	localID, err := b.localID(id)
@@ -928,7 +928,7 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 	return out, errors.Join(errs...)
 }
 
-// RunPrePush implements runtime.Repository.
+// RunPrePush implements [runtime.Repository].
 func (b *Backend) RunPrePush(ctx context.Context, id runtime.ID, repoIdx int, commit string, dest runtime.PushRefs, out io.Writer) error {
 	defer trace.StartRegion(ctx, "instance.pre_push").End()
 	localID, err := b.localID(id)
@@ -965,7 +965,7 @@ func (b *Backend) RunPrePush(ctx context.Context, id runtime.ID, repoIdx int, co
 	return nil
 }
 
-// Fetch implements runtime.Repository.
+// Fetch implements [runtime.Repository].
 func (b *Backend) Fetch(ctx context.Context, id runtime.ID, opts runtime.FetchOpts) ([]runtime.FetchedBranch, error) {
 	defer trace.StartRegion(ctx, "instance.fetch").End()
 	localID, err := b.localID(id)
@@ -994,7 +994,7 @@ func (b *Backend) Fetch(ctx context.Context, id runtime.ID, opts runtime.FetchOp
 	return fetched, nil
 }
 
-// RefreshRefs implements runtime.Repository.
+// RefreshRefs implements [runtime.Repository].
 func (b *Backend) RefreshRefs(ctx context.Context, id runtime.ID) error {
 	localID, err := b.localID(id)
 	if err != nil {
@@ -1014,7 +1014,7 @@ func (b *Backend) RefreshRefs(ctx context.Context, id runtime.ID) error {
 	return errors.Join(errs...)
 }
 
-// Stop implements runtime.Lifecycle.
+// Stop implements [runtime.Lifecycle].
 func (b *Backend) Stop(ctx context.Context, id runtime.ID) error {
 	defer trace.StartRegion(ctx, "instance.stop").End()
 	localID, err := b.localID(id)
@@ -1034,7 +1034,7 @@ func (b *Backend) Stop(ctx context.Context, id runtime.ID) error {
 	return nil
 }
 
-// Purge implements runtime.Lifecycle.
+// Purge implements [runtime.Lifecycle].
 func (b *Backend) Purge(ctx context.Context, id runtime.ID) error {
 	defer trace.StartRegion(ctx, "instance.purge").End()
 	localID, err := b.localID(id)
@@ -1059,7 +1059,7 @@ func (b *Backend) Purge(ctx context.Context, id runtime.ID) error {
 	return nil
 }
 
-// Revive implements runtime.Lifecycle.
+// Revive implements [runtime.Lifecycle].
 func (b *Backend) Revive(ctx context.Context, id runtime.ID) error {
 	defer trace.StartRegion(ctx, "instance.revive").End()
 	localID, err := b.localID(id)
@@ -1137,7 +1137,7 @@ func (b *Backend) Revive(ctx context.Context, id runtime.ID) error {
 	return nil
 }
 
-// Fork implements runtime.Lifecycle.
+// Fork implements [runtime.Lifecycle].
 func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {
 	defer trace.StartRegion(ctx, "instance.fork").End()
 	localID, err := b.localID(id)
@@ -1212,7 +1212,7 @@ func (b *Backend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOpt
 	}, nil
 }
 
-// VNCPort implements runtime.Lifecycle.
+// VNCPort implements [runtime.Lifecycle].
 func (b *Backend) VNCPort(ctx context.Context, id runtime.ID) int {
 	localID, err := b.localID(id)
 	if err != nil {
@@ -1410,7 +1410,7 @@ func (b *Backend) WatchEvents(ctx context.Context, filter runtime.EventFilter) (
 	}, nil
 }
 
-// ReadFile implements runtime.Files with one reusable 64 KiB buffer. Relative
+// ReadFile implements [runtime.Files] with one reusable 64 KiB buffer. Relative
 // paths are resolved by the task service before reaching this boundary.
 func (b *Backend) ReadFile(ctx context.Context, id runtime.ID, path string, offset, length int64) iter.Seq2[[]byte, error] {
 	return func(yield func([]byte, error) bool) {
@@ -1511,7 +1511,7 @@ func (b *Backend) ReadFile(ctx context.Context, id runtime.ID, path string, offs
 	}
 }
 
-// FileSize implements runtime.Files. Metadata is probed only for range requests.
+// FileSize implements [runtime.Files]. Metadata is probed only for range requests.
 func (b *Backend) FileSize(ctx context.Context, id runtime.ID, path string) (int64, error) {
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
 		return 0, fs.ErrInvalid
@@ -1554,7 +1554,7 @@ func (b *Backend) FileSize(ctx context.Context, id runtime.ID, path string) (int
 // below the limit lists completely.
 const dirListingByteLimit = 8 << 20
 
-// ReadDir implements runtime.Files with one find report per call. The report is
+// ReadDir implements [runtime.Files] with one find report per call. The report is
 // read through a limit so a huge directory cannot exhaust server memory.
 func (b *Backend) ReadDir(ctx context.Context, id runtime.ID, path string) ([]runtime.DirEntry, bool, error) {
 	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {

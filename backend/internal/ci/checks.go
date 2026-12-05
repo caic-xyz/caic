@@ -15,7 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/forge/forgecache"
 )
 
-// EvaluateCheckRuns inspects runs for a SHA and returns a forgecache.Result plus
+// EvaluateCheckRuns inspects runs for a SHA and returns a [forgecache.Result] plus
 // whether all checks have completed (done=true). Only call with len(runs)>0.
 func EvaluateCheckRuns(owner, repo string, runs []forge.CheckRun) (forgecache.Result, bool) {
 	checks := make([]forge.Check, len(runs))

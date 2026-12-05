@@ -78,7 +78,7 @@ type Client interface {
 	WatchTaskCompletion(ctx context.Context, taskID ksid.ID) (state string, result string, err error)
 	// ListPendingBotTasks returns non-terminal tasks that have a ForgeIssue set.
 	ListPendingBotTasks() []PendingBotTask
-	// ResolveCommenter returns a forge.Commenter for the given forge owner, or nil.
+	// ResolveCommenter returns a [forge.Commenter] for the given forge owner, or nil.
 	ResolveCommenter(ctx context.Context, owner string) forge.Commenter
 }
 
