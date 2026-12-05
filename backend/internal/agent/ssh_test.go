@@ -4,7 +4,9 @@ package agent
 
 import (
 	"os/exec"
+	goruntime "runtime"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -41,5 +43,18 @@ func TestSSHCommand(t *testing.T) {
 	}
 	if session := sshSessionCommand(t.Context(), "task", "attach"); slices.Contains(session.Args, "ServerAliveInterval=5") || !slices.Contains(session.Args, "ConnectTimeout=10") {
 		t.Fatalf("session args = %q", session.Args)
+	}
+	if goruntime.GOOS != "windows" {
+		hasControlPath := func(args []string) bool {
+			return slices.ContainsFunc(args, func(a string) bool {
+				return strings.HasPrefix(a, "ControlPath=") && strings.Contains(a, "/caic-")
+			})
+		}
+		if !hasControlPath(cmd.Args) {
+			t.Fatalf("one-shot command lacks isolated ControlPath: %q", cmd.Args)
+		}
+		if session := sshSessionCommand(t.Context(), "task", "attach"); !hasControlPath(session.Args) {
+			t.Fatalf("session command lacks isolated ControlPath: %q", session.Args)
+		}
 	}
 }

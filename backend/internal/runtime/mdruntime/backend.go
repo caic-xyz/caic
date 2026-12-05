@@ -519,7 +519,7 @@ func (a mdContainerAdapter) Fork(ctx context.Context, stdout, stderr io.Writer, 
 }
 
 func (a mdContainerAdapter) SSHCommand(opts []string, cmd string) []string {
-	return a.c.SSHCommand(opts, cmd)
+	return a.c.SSHCommand(append(runtime.SSHControlArgs(), opts...), cmd)
 }
 
 // Backend adapts *md.Client to runtime.System.

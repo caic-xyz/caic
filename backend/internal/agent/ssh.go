@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
 // sshConnectArgs bound connection setup for every SSH command.
@@ -35,7 +37,9 @@ func sshSessionCommand(ctx context.Context, host, script string) *exec.Cmd {
 }
 
 func sshExec(ctx context.Context, options []string, host, script string) *exec.Cmd {
-	args := make([]string, 0, len(options)+2)
+	controlArgs := runtime.SSHControlArgs()
+	args := make([]string, 0, len(controlArgs)+len(options)+2)
+	args = append(args, controlArgs...)
 	args = append(args, options...)
 	args = append(args, host, script)
 	return exec.CommandContext(ctx, "ssh", args...) //nolint:gosec // Hosts are runtime-owned; callers quote script values.

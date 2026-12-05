@@ -52,6 +52,7 @@
 - A `preferences.json` user entry without `settings` now loads with the default settings instead of failing validation.
 - In the Swift SDK, `ApiError.details` holds the `details` of an error response instead of `nil`.
 - Running Antigravity (`agy`) subagents now appear on the task summary card and in the task detail background strip.
+- Restarting the caic server no longer disconnects unrelated SSH sessions to md containers. caic now uses process-scoped SSH `ControlMaster` sockets instead of enabling shared multiplexing in `~/.ssh/config.d/`.
 
 ## Documentation updates
 

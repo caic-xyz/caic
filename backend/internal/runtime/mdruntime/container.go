@@ -27,7 +27,6 @@ func New(ctx context.Context, log *slog.Logger, githubToken string, rt container
 		return nil, err
 	}
 	c.GithubToken = githubToken
-	c.ControlMaster = true
 	return c, nil
 }
 
