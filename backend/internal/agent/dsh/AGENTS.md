@@ -6,9 +6,10 @@ and the `reasoning_effort` configuration option. Shared transport and metadata p
 projection belongs to this package; evidence from another harness must never
 establish DeepSeek delegation. Compaction remains disabled until verified.
 Prompt images use native ACP inline `image` blocks when `initialize` advertises
-`promptCapabilities.image: true` (for example, `deepseek-official/deepseek-flash`
-when `Start` patches the `acp` plugin's initial route); routes without image
-input reject image prompts.
+`promptCapabilities.image: true` (`Start` patches the `acp` plugin's initial
+route to `opts.Model`, defaulting to `deepseek-official/deepseek-flash` when
+unset, and forwards `opts.CompactionBudget` to `compaction-basic`); routes
+without image input reject image prompts.
 
 `testdata/dsh-handshake.ndjson` retains the initialization and configuration
 responses from genai's `providers/dsh/testdata/GenSync_session_turn1.ndjson`.

@@ -24,24 +24,23 @@ import (
 )
 
 const (
-	dshEffortID  acp.ConfigOptionID = "reasoning_effort"
-	acpPatchPath                    = agent.RelayDir + "/dsh-acp.patch.yml"
+	dshEffortID                acp.ConfigOptionID = "reasoning_effort"
+	acpPatchPath                                  = agent.RelayDir + "/dsh-acp.patch.yml"
+	defaultACPProvider                            = "deepseek-official"
+	defaultACPModel                               = "deepseek-flash"
+	defaultCompactionMaxTokens                    = 65536
 )
 
 // New creates a DeepSeek Harness backend sharing the standard ACP transport.
 // Native dsh sessions use session/resume and opaque JSON model-route values.
-// When opts.Model is set, Start deploys an ACP profile patch so dsh's
-// initialize evaluates promptCapabilities.image against that route (for
-// example, deepseek-official/deepseek-flash advertises inline image input);
-// routes without image input reject image prompts. Manual ACP compaction is
-// not yet verified for caic task sessions, so this backend does not advertise
-// it.
-// Native automatic compaction already runs through the ACP profile's
-// compaction-basic plugin (verified with dsh 0.2.2-rc.1 --dump-config).
-// Its threshold is floor(min(context*thresholdRatio, context-output-headroomTokens));
-// retention uses retainTokens or retainRatio. It has no absolute used-token
-// threshold, so a caic override needs its own native settings design.
-// See https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/compaction/compaction-basic/README.md.
+// Start deploys an ACP profile patch so dsh's initialize evaluates
+// promptCapabilities.image against opts.Model (defaulting to
+// deepseek-official/deepseek-flash when unset, since dsh's shipped
+// deepseek-v4-flash default is absent from DEFAULT_MODELS and disables inline
+// images); routes without image input reject image prompts. Start also forwards
+// opts.CompactionBudget to dsh's compaction-basic plugin via the same patch.
+// Manual ACP compaction is not yet verified for caic task sessions, so this
+// backend does not advertise it.
 //
 // TODO: Enable compaction after proving a native ACP command and its context
 // boundary and accounting semantics.
@@ -82,12 +81,13 @@ func decodeDSHModel(value string) (string, error) {
 // Backend implements DeepSeek Harness independently of other ACP harnesses.
 type Backend struct{ *agentacp.Backend }
 
-// Start supplies DeepSeek's native command to shared ACP startup. When opts.Model
-// is set, it deploys an ACP profile patch so dsh's initialize evaluates
-// promptCapabilities.image against that route instead of the shipped default.
+// Start supplies DeepSeek's native command to shared ACP startup. It deploys
+// an ACP profile patch for the initial model route (defaulting to
+// deepseek-official/deepseek-flash when opts.Model is empty) and any requested
+// compaction budget.
 func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	args := b.AgentArgs(agent.HarnessArgs{})
-	if patch, ok := acpModelPatch(opts.Model); ok {
+	if patch, ok := launchPatch(opts.Model, opts.CompactionBudget); ok {
 		if err := agent.WriteFile(ctx, opts.Target.SSHHost, acpPatchPath, patch, 0o600); err != nil {
 			return nil, fmt.Errorf("write dsh ACP patch: %w", err)
 		}
@@ -96,15 +96,40 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	return b.Backend.Start(ctx, opts, agentacp.Launch{Args: args})
 }
 
-func acpModelPatch(modelID string) ([]byte, bool) {
-	provider, model, ok := strings.Cut(modelID, "/")
-	if !ok || provider == "" || model == "" {
+func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, bool) {
+	var patches []genaidsh.Patch
+	if modelID == "" {
+		patches = append(patches, genaidsh.Patch{
+			ID:     genaidsh.PatchIDACP,
+			Config: &genaidsh.ACPConfig{Provider: defaultACPProvider, Model: defaultACPModel},
+		})
+	} else if provider, model, ok := strings.Cut(modelID, "/"); ok && provider != "" && model != "" {
+		patches = append(patches, genaidsh.Patch{
+			ID:     genaidsh.PatchIDACP,
+			Config: &genaidsh.ACPConfig{Provider: provider, Model: model},
+		})
+	}
+	if !budget.IsZero() {
+		cfg := &genaidsh.CompactionBasicConfig{
+			HeadroomTokens: budget.ReserveTokens,
+		}
+		// dsh derives maxTokens from headroomTokens when omitted and requires
+		// maxTokens > 0; preserve its default cap when ReserveTokens is 0.
+		if budget.ReserveTokens != nil && *budget.ReserveTokens == 0 {
+			cfg.MaxTokens = defaultCompactionMaxTokens
+		}
+		if budget.KeepRecentTokens != nil && *budget.KeepRecentTokens > 0 {
+			cfg.RetainTokens = *budget.KeepRecentTokens
+		}
+		patches = append(patches, genaidsh.Patch{
+			ID:     genaidsh.PatchIDCompactionBasic,
+			Config: cfg,
+		})
+	}
+	if len(patches) == 0 {
 		return nil, false
 	}
-	raw, err := json.Marshal([]genaidsh.Patch{{
-		ID:     genaidsh.PatchIDACP,
-		Config: &genaidsh.ACPConfig{Provider: provider, Model: model},
-	}})
+	raw, err := json.Marshal(patches)
 	if err != nil {
 		return nil, false
 	}

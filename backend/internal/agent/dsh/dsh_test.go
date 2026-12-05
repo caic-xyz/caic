@@ -756,13 +756,13 @@ func TestBashSkillRead(t *testing.T) {
 	}
 }
 
-func TestACPModelPatch(t *testing.T) {
+func TestLaunchPatch(t *testing.T) {
 	t.Parallel()
-	t.Run("valid", func(t *testing.T) {
+	t.Run("default_model", func(t *testing.T) {
 		t.Parallel()
-		raw, ok := acpModelPatch("deepseek-official/deepseek-flash")
+		raw, ok := launchPatch("", agent.CompactionBudget{})
 		if !ok {
-			t.Fatal("acpModelPatch returned false")
+			t.Fatal("launchPatch returned false for default model")
 		}
 		var patches []struct {
 			ID     genaidsh.PatchID   `json:"id"`
@@ -772,15 +772,50 @@ func TestACPModelPatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(patches) != 1 || patches[0].ID != genaidsh.PatchIDACP ||
-			patches[0].Config.Provider != "deepseek-official" || patches[0].Config.Model != "deepseek-flash" {
+			patches[0].Config.Provider != defaultACPProvider || patches[0].Config.Model != defaultACPModel {
 			t.Fatalf("patches = %+v", patches)
 		}
 	})
-	t.Run("invalid", func(t *testing.T) {
+	t.Run("explicit_model_and_compaction", func(t *testing.T) {
 		t.Parallel()
-		for _, id := range []string{"", "deepseek-flash", "/deepseek-flash", "deepseek-official/"} {
-			if raw, ok := acpModelPatch(id); ok || len(raw) != 0 {
-				t.Errorf("acpModelPatch(%q) = %s, %v; want false", id, raw, ok)
+		raw, ok := launchPatch("deepseek-official/deepseek-v4-pro", agent.CompactionBudget{
+			ReserveTokens:    new(0),
+			KeepRecentTokens: new(8192),
+		})
+		if !ok {
+			t.Fatal("launchPatch returned false")
+		}
+		var patches []struct {
+			ID     genaidsh.PatchID `json:"id"`
+			Config jsontext.Value   `json:"config"`
+		}
+		if err := json.Unmarshal(raw, &patches); err != nil {
+			t.Fatal(err)
+		}
+		if len(patches) != 2 || patches[0].ID != genaidsh.PatchIDACP || patches[1].ID != genaidsh.PatchIDCompactionBasic {
+			t.Fatalf("patches = %+v", patches)
+		}
+		var acpCfg genaidsh.ACPConfig
+		if err := json.Unmarshal(patches[0].Config, &acpCfg); err != nil {
+			t.Fatal(err)
+		}
+		if acpCfg.Provider != "deepseek-official" || acpCfg.Model != "deepseek-v4-pro" {
+			t.Fatalf("acp config = %+v", acpCfg)
+		}
+		var compCfg genaidsh.CompactionBasicConfig
+		if err := json.Unmarshal(patches[1].Config, &compCfg); err != nil {
+			t.Fatal(err)
+		}
+		if compCfg.HeadroomTokens == nil || *compCfg.HeadroomTokens != 0 ||
+			compCfg.MaxTokens != defaultCompactionMaxTokens || compCfg.RetainTokens != 8192 {
+			t.Fatalf("compaction config = %+v", compCfg)
+		}
+	})
+	t.Run("invalid_model", func(t *testing.T) {
+		t.Parallel()
+		for _, id := range []string{"deepseek-flash", "/deepseek-flash", "deepseek-official/"} {
+			if raw, ok := launchPatch(id, agent.CompactionBudget{}); ok || len(raw) != 0 {
+				t.Errorf("launchPatch(%q) = %s, %v; want false", id, raw, ok)
 			}
 		}
 	})
