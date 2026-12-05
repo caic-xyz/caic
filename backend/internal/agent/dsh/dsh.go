@@ -24,11 +24,10 @@ import (
 )
 
 const (
-	dshEffortID                acp.ConfigOptionID = "reasoning_effort"
-	acpPatchPath                                  = agent.RelayDir + "/dsh-acp.patch.yml"
-	defaultACPProvider                            = "deepseek-official"
-	defaultACPModel                               = "deepseek-flash"
-	defaultCompactionMaxTokens                    = 65536
+	acpPatchPath               = agent.RelayDir + "/dsh-acp.patch.yml"
+	defaultACPProvider         = "deepseek-official"
+	defaultACPModel            = "deepseek-flash"
+	defaultCompactionMaxTokens = 65536
 )
 
 // New creates a DeepSeek Harness backend sharing the standard ACP transport.
@@ -50,7 +49,7 @@ const (
 func New(cacheDir string, envVars []string) *Backend {
 	b := &Backend{Backend: agentacp.New(harness.Dsh, &agentacp.Config{
 		ResumeMethod: acp.MethodSessionResume, Images: true,
-		EffortID: dshEffortID, Models: modelCodec{}, NewTools: newTools, Permissions: agentacp.PermissionApprover{},
+		EffortID: genaidsh.ConfigOptionEffort, Models: modelCodec{}, NewTools: newTools, Permissions: agentacp.PermissionApprover{},
 		// dsh's ACP agentInfo.version is a fixed "0.0.1", not its release.
 		VersionExecutable: "dsh",
 	})}
@@ -470,7 +469,7 @@ func discoverDSHModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory,
 		model := agent.Model{ID: id}
 		for i := range configured.ConfigOptions {
 			option := &configured.ConfigOptions[i]
-			if option.ID == dshEffortID {
+			if option.ID == genaidsh.ConfigOptionEffort {
 				model.EffortOptions = append(model.EffortOptions, agentacp.ConfigValues(option.Options)...)
 			}
 		}

@@ -15,7 +15,7 @@ type Config struct {
 	ResumeMethod acp.Method
 	// AuthMethod is the advertised authMethods ID sent in an authenticate
 	// request before session creation; empty sends none.
-	AuthMethod string
+	AuthMethod acp.AuthMethodID
 	// EffortID is the native reasoning-effort configuration option ID.
 	EffortID acp.ConfigOptionID
 	// Images permits image encoding when ACP also advertises image support.

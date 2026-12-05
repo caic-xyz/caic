@@ -87,7 +87,7 @@ func TestNew(t *testing.T) {
 				if err := json.Unmarshal(effort.Params, &selected); err != nil {
 					t.Fatal(err)
 				}
-				if selected.ConfigID != "reasoning_effort" || selected.Value != "high" {
+				if selected.ConfigID != genaidsh.ConfigOptionEffort || selected.Value != "high" {
 					t.Fatalf("effort command = %+v", selected)
 				}
 				var found bool
@@ -708,7 +708,7 @@ func TestDSHNativeModelCatalog(t *testing.T) {
 						if !slices.Equal(routes, want) {
 							t.Fatalf("native model choices = %v, want %v", routes, want)
 						}
-					case dshEffortID:
+					case genaidsh.ConfigOptionEffort:
 						if !slices.Equal(values, []string{"off", "low", "high", "max"}) {
 							t.Fatalf("native effort choices = %v", values)
 						}

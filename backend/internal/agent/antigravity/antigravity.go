@@ -16,16 +16,13 @@ import (
 	"time"
 
 	"github.com/maruel/genai/acp"
+	"github.com/maruel/genai/providers/antigravity"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
-
-// effortID is agy 1.5.9's ACP reasoning-effort configuration option. Its
-// values vary by model, like the effort suffixes of `agy models`.
-const effortID acp.ConfigOptionID = "thought_level"
 
 // Backend implements agy over shared ACP. Task MCP is registered through
 // session/new, so shared ~/.gemini settings stay untouched.
@@ -48,8 +45,8 @@ func New(cacheDir string, envVars []string) *Backend {
 		// the CLI's Google sign-in, which changes the model catalog and
 		// billing. The CLI and quota use the sign-in. A missing sign-in
 		// fails with agy's "Run agy acp --login" error.
-		AuthMethod: "oauth-personal",
-		EffortID:   effortID,
+		AuthMethod: antigravity.AuthMethodOAuthPersonal,
+		EffortID:   antigravity.ConfigOptionEffort,
 		Images:     true,
 		NewTools:   newTools,
 		// agy's advertised "compact" command summarizes the conversation
@@ -190,7 +187,7 @@ func discoverModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory, er
 	}); err != nil {
 		return agent.ModelInventory{}, err
 	}
-	if _, err := rpc.call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: "oauth-personal"}); err != nil {
+	if _, err := rpc.call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: antigravity.AuthMethodOAuthPersonal}); err != nil {
 		return agent.ModelInventory{}, err
 	}
 	result, err := rpc.call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})

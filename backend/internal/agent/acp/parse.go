@@ -233,7 +233,7 @@ func ToolError(u *acp.ToolCallUpdateUpdate) string {
 		return raw.Error
 	}
 	for i := range u.Content {
-		if u.Content[i].Type == "content" && u.Content[i].Content.Text != "" {
+		if u.Content[i].Type == acp.ToolCallContentBlock && u.Content[i].Content.Text != "" {
 			return u.Content[i].Content.Text
 		}
 	}
@@ -264,7 +264,7 @@ func ToolOutput(u *acp.ToolCallUpdateUpdate) string {
 		return raw.Output
 	}
 	for i := range u.Content {
-		if u.Content[i].Type == "content" && u.Content[i].Content.Text != "" {
+		if u.Content[i].Type == acp.ToolCallContentBlock && u.Content[i].Content.Text != "" {
 			return u.Content[i].Content.Text
 		}
 	}
