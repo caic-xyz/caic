@@ -1,9 +1,9 @@
 // Browser coverage for context skills, disclosures, compacted live-tail scrolling, and recursive Markdown navigation.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`loaded skills follow context sections at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await createTaskAPI(api, uniquePrompt("FAKE_SKILLS load"));
@@ -72,7 +72,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width, height: 700 });
+    await resizeViewport(page, { width, height: 700 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await createTaskAPI(api, uniquePrompt("FAKE_SKILLS load"));
@@ -122,12 +122,12 @@ for (const width of [390, 1280]) {
           .toBeLessThanOrEqual(0);
       }
       if (cycle === 0) {
-        await page.setViewportSize({ width: width === 390 ? 1280 : 390, height: 700 });
+        await resizeViewport(page, { width: width === 390 ? 1280 : 390, height: 700 });
         const resizedViewport = width === 390 ? area : page.getByTestId("app-viewport");
         await expect
           .poll(() => resizedViewport.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
           .toBeLessThan(2);
-        await page.setViewportSize({ width, height: 700 });
+        await resizeViewport(page, { width, height: 700 });
         await atBottom();
         await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS_CONTINUE" } });
         await expect(page.getByText("Parent summary remains separate.", { exact: false })).toBeVisible();

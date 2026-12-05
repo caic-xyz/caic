@@ -1,10 +1,10 @@
 // Tests native activity and background work rendering, keyboard disclosure, mobile containment, background counts, and restored SSE history.
 import { ok } from "node:assert/strict";
-import { test, expect, createTaskAPI, recentHistoryPage, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, recentHistoryPage, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`native activity survives reload at ${width}px`, async ({ page, uniquePrompt }, testInfo) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await page.goto("/");
     await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
     await page.getByTestId("prompt-input").fill(uniquePrompt("FAKE_NATIVE_SUBAGENTS"));
@@ -38,7 +38,7 @@ for (const width of [390, 1280]) {
 
 for (const width of [390, 1280]) {
   test(`background command and watch survive reload at ${width}px`, async ({ page, api, uniquePrompt }, testInfo) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     await page.goto("/");
     await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
     const prompt = uniquePrompt("FAKE_BACKGROUND_WATCH_ONLY");

@@ -1,6 +1,6 @@
 // End-to-end coverage for the cross-task usage dashboard and mobile containment.
 
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import { usageHistory } from "../visual-fixtures";
 import type { UsageDashboardCost } from "../../sdk/caic/ts/v1/types.gen";
 
@@ -13,7 +13,7 @@ test("usage dashboard shows rollup activity and stays contained on mobile", asyn
     expect((dashboard.days ?? []).length).toBeGreaterThan(0);
   }).toPass({ timeout: 10_000, intervals: [250] });
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await page.goto("/monitoring");
 
   await expect(page.getByRole("region", { name: "Usage", exact: true })).toBeVisible();
@@ -116,7 +116,7 @@ test("usage cost distinguishes native zero, estimates, and unknown coverage", as
   // A native zero is a plotted point; a missing cost is a gap.
   await expect(chart.locator('g[aria-label="dot"] circle')).toHaveCount(3);
   for (const width of [1280, 760, 390]) {
-    await page.setViewportSize({ width, height: 1000 });
+    await resizeViewport(page, { width, height: 1000 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     // Panels truncate long names instead of scrolling sideways.
     await expect

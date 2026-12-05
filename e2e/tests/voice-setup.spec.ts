@@ -1,6 +1,6 @@
 // Exercises production voice discovery and JS/CSS setup recovery through keyboard retry.
 
-import { expect, test, createTaskAPI, waitForTaskState, type Page } from "../helpers";
+import { expect, test, createTaskAPI, waitForTaskState, resizeViewport, type Page } from "../helpers";
 import type { Config } from "../../sdk/caic/ts/v1/types.gen";
 
 // Network failures must reach the production loader rather than a worker cache.
@@ -82,7 +82,7 @@ test("voice discovery recovers after repeated setup failure at narrow width", as
     ),
   );
   await Promise.all(tasks.map((task) => waitForTaskState(api, task, "waiting", 30_000)));
-  await page.setViewportSize({ width: 320, height: 640 });
+  await resizeViewport(page, { width: 320, height: 640 });
   await advertiseVoice(page);
   let requests = 0;
   const release = Promise.withResolvers<void>();

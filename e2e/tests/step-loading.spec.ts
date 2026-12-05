@@ -2,7 +2,7 @@
 import type { Page, Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { zipSync } from "three/addons/libs/fflate.module.js";
-import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT, resizeViewport } from "../helpers";
 
 const cube = readFileSync("node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp", "utf8");
 const archive = Buffer.from(zipSync({ "cube.stp": new TextEncoder().encode(cube) }));
@@ -20,7 +20,7 @@ function nextStepWorker(page: Page) {
 
 for (const width of [390, 1280]) {
   test(`STEP loading survives fullscreen transitions at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const gate = Promise.withResolvers<void>();
@@ -66,7 +66,7 @@ for (const width of [390, 1280]) {
   });
 
   test(`STEP closing and file switching at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     let loads = 0;
     const pending: Route[] = [];
     const errors: string[] = [];

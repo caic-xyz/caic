@@ -2,7 +2,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { EventStats } from "../../sdk/caic/ts/v1/types.gen";
 import { validateHistoryStats } from "../../sdk/caic/ts/v1/validate.gen";
-import { createTaskAPI, expect, test, waitForTaskState, type APIClient } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, type APIClient } from "../helpers";
 
 // toolKey mirrors the frontend's tool identity for a Claude call.
 function toolKey(id: string, agentID = ""): string {
@@ -109,7 +109,7 @@ for (const width of [1280, 390]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     // The harness queues turn 2 when the background command ends.
@@ -206,7 +206,7 @@ for (const width of [1280, 390]) {
   });
 
   test(`a simple turn's timeline stays legible at ${width}px`, async ({ page, api, uniquePrompt }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await settledTask(api, uniquePrompt("FAKE_DEMO simple timeline"), 1);
 
     await page.goto(`/task/@${id}/perf/turns/1`);
@@ -240,7 +240,7 @@ for (const width of [1280, 390]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await createTaskAPI(api, uniquePrompt("FAKE_LIVE_TURN"));
@@ -294,7 +294,7 @@ for (const width of [1280, 390]) {
 // draw at their time, and samples outside it are left out.
 for (const width of [1280, 390]) {
   test(`resource lanes align with the turn timeline at ${width}px`, async ({ page, api, uniquePrompt }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await settledTask(api, uniquePrompt("FAKE_TURN_TIMELINE"), 2);
     const manifest = await api.getHistoryManifest(id);
     const turn = manifest.metadata.turns?.[0];
@@ -391,7 +391,7 @@ for (const width of [1280, 390]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await settledTask(api, uniquePrompt("FAKE_TURN_TIMELINE"), 2);
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -524,7 +524,7 @@ test("a short span takes clicks on its drawn box over a hovered or linked neighb
   api,
   uniquePrompt,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await resizeViewport(page, { width: 1280, height: 844 });
   const id = await settledTask(api, uniquePrompt("FAKE_TURN_TIMELINE"), 2);
   const { timeline, first, next, gap, file } = await shortReads(page, id);
 
@@ -556,7 +556,7 @@ test.describe("touch", () => {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+    await resizeViewport(page, { width: 390, height: 844 });
     const id = await settledTask(api, uniquePrompt("FAKE_TURN_TIMELINE"), 2);
     const { first, next } = await shortReads(page, id);
     const conversation = page.getByTestId("conversation-pane");

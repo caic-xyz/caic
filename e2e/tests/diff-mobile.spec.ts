@@ -1,11 +1,11 @@
 // End-to-end tests for repository-diff missing commits, word wrap, file-path containment, and patch retry focus.
 import { ok } from "node:assert/strict";
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import type { ErrorResponse, FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v1/types.gen";
 
 for (const width of [390, 1280]) {
   test(`missing upstream commits can be inspected at ${width}px`, async ({ page, api }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
@@ -80,7 +80,7 @@ for (const width of [390, 1280]) {
 }
 
 test("long diff paths use middle elision on mobile", async ({ page, api }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   const id = await createTaskAPI(api, "Check mobile diff path elision");
   const path = "backend/internal/server/apiconv/oauth_handlers_test.go";
   const additionOnlyPath = "oauth/AGENTS.md";
@@ -165,7 +165,7 @@ test("long diff paths use middle elision on mobile", async ({ page, api }) => {
 test("long diff paths stay inside the row on a wide viewport", async ({ page, api }) => {
   // The diff pane stays narrow inside the workspace at this viewport, so the
   // path must elide against its own box, not against a media query.
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await resizeViewport(page, { width: 1280, height: 844 });
   const id = await createTaskAPI(api, "Check wide-viewport diff path containment");
   const path = "android/gomode/src/androidTest/java/com/fghbuild/gomode/ModelDownloadServiceTest.java";
   const filename = "ModelDownloadServiceTest.java";
@@ -312,7 +312,7 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
 
 for (const width of [390, 1280]) {
   test(`nested module patches keep their repository identity at ${width}px`, async ({ page, api }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {

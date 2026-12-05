@@ -1,6 +1,6 @@
 // Browser coverage for the context Performance view: transcript entry and end icons, compacted, cleared, and current contexts, stepping, and layout.
 import type { Page } from "@playwright/test";
-import { createTaskAPI, expect, test, waitForTaskState, type APIClient } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, type APIClient } from "../helpers";
 
 // threeContextTask ends its first context by compaction and its second by a
 // clear; the third is current.
@@ -40,7 +40,7 @@ for (const width of [1280, 390]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await threeContextTask(api, uniquePrompt("FAKE_CONTEXT_OCCUPANCY"));

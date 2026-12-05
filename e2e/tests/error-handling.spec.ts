@@ -1,10 +1,10 @@
 // Browser coverage for mobile warning details, not-found pages, and connection recovery.
-import { test, expect } from "../helpers";
+import { test, expect, resizeViewport } from "../helpers";
 import type { UserResp, Warning } from "../../sdk/caic/ts/v1/types.gen";
 import { validateTaskListEvent } from "../../sdk/caic/ts/v1/validate.gen";
 
 test("categorized CI alerts stay quiet on replay and expose details on mobile", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const warning: Warning = {
@@ -73,7 +73,7 @@ test("unknown tasks and paths show not found with a way back to tasks", async ({
   await expect(page.getByTestId("prompt-input")).toBeVisible();
 
   for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     for (const path of ["/tasdfdsa", "/task/nonexistent-id/perf"]) {
       await page.goto(path);
       await expect(notFound.getByRole("heading", { name: "Page not found" })).toBeVisible();

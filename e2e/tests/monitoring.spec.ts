@@ -2,11 +2,11 @@
 
 import { createServer } from "node:http";
 import type { SystemStatsResp } from "../../sdk/caic/ts/v1/types.gen";
-import { expect, test } from "../helpers";
+import { expect, resizeViewport, test } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`Monitoring sections at ${width}px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const requests = { usage: 0, system: 0, metrics: 0 };

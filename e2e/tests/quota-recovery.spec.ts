@@ -1,7 +1,7 @@
 // E2E tests for guided quota recovery on desktop and mobile task paths.
 
 import type { APIClient, Page } from "../helpers";
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 async function createQuotaBlockedTask(api: APIClient, prompt: string) {
   const id = await createTaskAPI(api, prompt);
@@ -36,7 +36,7 @@ async function finishRecovery(page: Page, api: APIClient, sourceID: string, prom
 }
 
 test("desktop quota recovery continues in a fork and preserves the source", async ({ page, api, uniquePrompt }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   const source = await createQuotaBlockedTask(api, uniquePrompt("FAKE_QUOTA_RECOVERY desktop source"));
   expect(source.rateLimit?.quotaGroup).toBe("claudecode");
   await page.goto(`/task/@${source.id}`);
@@ -75,7 +75,7 @@ test("desktop quota recovery continues in a fork and preserves the source", asyn
 });
 
 test("mobile quota recovery opens from task detail and navigates to the fork", async ({ page, api, uniquePrompt }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   const source = await createQuotaBlockedTask(api, uniquePrompt("FAKE_QUOTA_RECOVERY mobile source"));
   await page.goto(`/task/@${source.id}`);
 

@@ -2,11 +2,11 @@
 import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { zipSync } from "three/addons/libs/fflate.module.js";
-import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`compressed STEP models open at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const step = readFileSync("node_modules/occt-import-js/test/testfiles/simple-basic-cube/cube.stp");

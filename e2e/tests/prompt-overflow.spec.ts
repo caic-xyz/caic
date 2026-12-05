@@ -1,10 +1,10 @@
 // Browser regressions for long prompts staying within the task form and conversation viewport.
 
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`long recorded prompt stays in the conversation viewport at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     // The fake agent treats each nonempty input line as a turn. Keep this a
     // single long line so replay tests overflow without rendering 251 turns.
     const prompt = uniquePrompt("Long prompt") + " Describe the change and its expected behavior.".repeat(250);
@@ -53,7 +53,7 @@ for (const width of [390, 1280]) {
 }
 
 test("long new-task prompt keeps the task list below the editor", async ({ page }) => {
-  await page.setViewportSize({ width: 769, height: 800 });
+  await resizeViewport(page, { width: 769, height: 800 });
   await page.route("**/api/caic/v1/server/repos", async (route) => {
     const response = await route.fetch();
     const repos = (await response.json()) as { path: string }[];

@@ -1,5 +1,5 @@
 // Browser coverage for DeepSeek Harness selection, native capabilities, follow-up, and restored history.
-import { test, expect, waitForTaskState } from "../helpers";
+import { test, expect, waitForTaskState, resizeViewport } from "../helpers";
 
 test("dsh task selection and follow-up survive browser reload", async ({ page, api, uniquePrompt }) => {
   const harnesses = (await api.listHarnesses()) ?? [];
@@ -83,7 +83,7 @@ for (const width of [390, 1280]) {
       if (response.status() >= 400 && response.url().includes("/api/"))
         errors.push(`${response.status()} ${response.url()}`);
     });
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const task = await api.createTask({ initialPrompt: { text: uniquePrompt("FAKE_NATIVE_SKILL") }, harness: "dsh" });
     await waitForTaskState(api, task.id, "waiting");
     await page.goto(`/task/@${task.id}`);

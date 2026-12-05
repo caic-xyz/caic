@@ -1,10 +1,10 @@
 // Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   for (const source of ["file", "attachment"]) {
     test(`${source} images fit the pane and zoom at ${width}px`, async ({ page, api, uniquePrompt }) => {
-      await page.setViewportSize({ width, height: 900 });
+      await resizeViewport(page, { width, height: 900 });
       const errors: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
       const id = await createTaskAPI(api, uniquePrompt("image sizing"));
@@ -71,7 +71,7 @@ for (const width of [390, 1280]) {
           expect(fitted.height).toBe(imageHeight);
         }
         if (name === "portrait") {
-          await page.setViewportSize({ width, height: 700 });
+          await resizeViewport(page, { width, height: 700 });
           await expect.poll(() => image.evaluate((el) => el.clientHeight)).toBeLessThan(fitted.height - 100);
           await pane.getByRole("button", { name: "Full screen", exact: true }).click();
           const fullBounds = await pane.boundingBox();
@@ -79,7 +79,7 @@ for (const width of [390, 1280]) {
           if (!fullBounds || !fullImage) throw new Error("Missing full-screen bounds");
           expect(fullImage.y + fullImage.height).toBeLessThanOrEqual(fullBounds.y + fullBounds.height + 1);
           await page.goBack();
-          await page.setViewportSize({ width, height: 900 });
+          await resizeViewport(page, { width, height: 900 });
           await expect(image).toHaveJSProperty("clientHeight", Math.round(fitted.height));
         }
         await pane.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();

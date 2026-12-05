@@ -1,11 +1,11 @@
 // Browser coverage for unified container-file viewing, raw streams, CAD, PDFs, safe text, images, and missing files.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import { createPaintedBambu3mfFixture } from "../../frontend/tests/cad-fixture";
 import { createPdfFixture } from "../../frontend/tests/pdf-fixture";
 
 for (const width of [390, 1280]) {
   test(`container files use viewer and raw handlers at ${width}px`, async ({ page, api, request, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const longLine = `// ${"long_identifier_".repeat(32)}`;
     const sourceText = [
       "package notes",
@@ -190,11 +190,11 @@ for (const width of [390, 1280]) {
       }));
       // Resize through the band where fit-width pages gain/lose a scrollbar.
       for (const delta of [-5, 5]) {
-        await page.setViewportSize({ width, height: 900 + dimensions.pageHeight - dimensions.height + delta });
+        await resizeViewport(page, { width, height: 900 + dimensions.pageHeight - dimensions.height + delta });
         await expect(preview).toHaveAttribute("aria-busy", "false");
         await expect(preview.locator("canvas")).toHaveJSProperty("clientWidth", dimensions.pageWidth);
       }
-      await page.setViewportSize({ width, height: 900 });
+      await resizeViewport(page, { width, height: 900 });
       const nextPage = page.getByRole("button", { name: "Next page", exact: true });
       await nextPage.focus();
       await page.keyboard.press("Enter");
@@ -222,7 +222,7 @@ for (const width of [390, 1280]) {
       await expect(preview).toHaveAttribute("aria-busy", "false");
       await expect(preview.locator("canvas")).toHaveJSProperty("clientWidth", 800);
       if (width === 390) {
-        await page.setViewportSize({ width, height: 500 });
+        await resizeViewport(page, { width, height: 500 });
         await preview.hover();
         await page.mouse.wheel(0, 400);
         await expect
@@ -240,7 +240,7 @@ for (const width of [390, 1280]) {
           .toBeLessThanOrEqual(0);
         await page.mouse.wheel(0, -10000);
         await expect.poll(() => page.getByTestId("app-viewport").evaluate((el) => el.scrollTop)).toBe(0);
-        await page.setViewportSize({ width, height: 900 });
+        await resizeViewport(page, { width, height: 900 });
       }
       await page.goBack();
       await expect(page.getByRole("combobox", { name: "PDF zoom" })).toHaveValue("fit");

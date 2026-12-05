@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
 import type { StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
-import { createTaskAPI, expect, pauseClockNow, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, pauseClockNow, resizeViewport, test, waitForTaskState } from "../helpers";
 
 // Matches the period the fake backend announces.
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
@@ -15,7 +15,7 @@ test("silent streams recover without replacing the conversation being read", asy
 }, testInfo) => {
   const id = await createTaskAPI(api, uniquePrompt("FAKE_DEMO"));
   await waitForTaskState(api, id, "waiting");
-  await page.setViewportSize({ width: 1280, height: 400 });
+  await resizeViewport(page, { width: 1280, height: 400 });
   await pauseClockNow(page);
   const clients = new Map<ServerResponse, string>();
   const requests: string[] = [];

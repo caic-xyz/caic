@@ -1,5 +1,5 @@
 // Browser coverage for document audio/video autoplay, responsive native controls, failures, and cleanup.
-import { test, expect, closeView, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, closeView, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import { createWebmFixture } from "../../frontend/tests/media-fixture";
 
 // Five seconds of mono PCM silence, with a standard WAV header.
@@ -23,7 +23,7 @@ function wav(): Buffer {
 
 for (const width of [390, 1280]) {
   test(`document media autoplays and stops on navigation at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route("**/raw?*", async (route) => {

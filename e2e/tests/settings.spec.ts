@@ -80,7 +80,7 @@ test("server model reload shows progress, success, and recoverable failure", asy
 
 test("Git tag mirroring saves and survives reload", async ({ page, api }) => {
   const original = await api.getPreferences();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   try {
     await page.goto("/settings");
     const checkbox = page.getByRole("region", { name: "Container" }).getByRole("checkbox", { name: "Mirror Git tags" });

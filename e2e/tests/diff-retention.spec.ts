@@ -2,7 +2,7 @@
 // Heap measurements: CI=1 CAIC_E2E_BENCHMARKS=1 make test-e2e FILES=e2e/tests/diff-retention.spec.ts.
 // Run against each production build separately; reported CDP usedSize is measured heap, not the cache's conservative payload estimate.
 
-import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import type { FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v1/types.gen";
 
 function patch(seed: number, size: number): string {
@@ -94,7 +94,7 @@ for (const workload of [
 
 for (const width of [390, 1280]) {
   test(`collapsed oversized patches reload with keyboard focus at ${width}px`, async ({ page, api }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await createTaskAPI(api, "Inspect a large patch");
     await waitForTaskState(api, id, "waiting");
     const path = "large-patch.txt";

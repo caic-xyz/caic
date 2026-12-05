@@ -3,7 +3,7 @@
 // Run with: make screenshots-update
 // Output: e2e/screenshots/frontend/{desktop,mobile}/ with -light and -dark WebP variants.
 import { ok } from "node:assert/strict";
-import { test, expect, waitForTaskState, waitForCISettle, convertPngsToWebp } from "../helpers";
+import { test, expect, waitForTaskState, waitForCISettle, convertPngsToWebp, resizeViewport } from "../helpers";
 import {
   captureScreenshotPair,
   prepareVisualPage,
@@ -142,7 +142,7 @@ async function playVoiceSession(page: Page) {
       return `Started task ${created.taskNumber}: ${title[2]}.`;
     };
     const gateway = await scriptTextGateway(sessionPage, [status, create]);
-    await sessionPage.setViewportSize({ width: 390, height: 844 });
+    await resizeViewport(sessionPage, { width: 390, height: 844 });
     await sessionPage.goto("/");
     const overlay = sessionPage.getByTestId("voice-overlay");
     await overlay.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
@@ -182,7 +182,7 @@ test("generate settings screenshots", async ({ page, api }) => {
     autoUpdateEnabled: false,
   });
   await prepareVisualPage(page);
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await resizeViewport(page, { width: 1600, height: 900 });
   await page.goto("/settings");
   // Auto-compaction precedes the Container section, so frame the section the
   // scene sets up, with its refresh outcome.
@@ -193,7 +193,7 @@ test("generate settings screenshots", async ({ page, api }) => {
     ["desktop", 1600, 900],
     ["mobile", 390, 844],
   ] as const) {
-    await page.setViewportSize({ width, height });
+    await resizeViewport(page, { width, height });
     await expect(containerSection).toBeVisible();
     await containerSection.scrollIntoViewIfNeeded();
     await expect(refreshed).toBeInViewport({ ratio: 1 });
@@ -201,7 +201,7 @@ test("generate settings screenshots", async ({ page, api }) => {
     await captureScreenshotPair(page, layout, "settings-general");
   }
   // Screenshot 1: Settings — realistic home-relative mounts with layout checks.
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await resizeViewport(page, { width: 1600, height: 900 });
   await page.goto("/settings?section=storage");
   const mountRows = page.getByTestId("custom-mount-row");
   await expect(mountRows).toHaveCount(3);
@@ -226,7 +226,7 @@ test("generate settings screenshots", async ({ page, api }) => {
   }
   await page.getByRole("region", { name: "Custom mounts", exact: true }).scrollIntoViewIfNeeded();
   await captureScreenshotPair(page, "desktop", "settings-mounts");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await page.getByRole("region", { name: "Custom mounts", exact: true }).scrollIntoViewIfNeeded();
   await captureScreenshotPair(page, "mobile", "settings-mounts-mobile");
   await page.goto("/settings?section=server");
@@ -234,7 +234,7 @@ test("generate settings screenshots", async ({ page, api }) => {
   await expect(reloadModels.getByRole("button", { name: "codex", exact: true })).toBeVisible();
   await expect(reloadModels.getByRole("button", { name: "pi", exact: true })).toBeVisible();
   await captureScreenshotPair(page, "mobile", "settings-server-mobile");
-  await page.setViewportSize({ width: 1600, height: 900 });
+  await resizeViewport(page, { width: 1600, height: 900 });
   await captureScreenshotPair(page, "desktop", "settings-server");
   const failure = { error: { code: "INTERNAL_ERROR", message: "Model provider unavailable." } } satisfies ErrorResponse;
   await page.route("**/server/harnesses/pi/refresh", (route) => route.fulfill({ status: 503, json: failure }), {
@@ -243,7 +243,7 @@ test("generate settings screenshots", async ({ page, api }) => {
   await reloadModels.getByRole("button", { name: "pi", exact: true }).click();
   await expect(reloadModels.getByRole("alert", { name: "Model reload status" })).toHaveText(failure.error.message);
   await captureScreenshotPair(page, "desktop", "settings-server-error");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "settings-server-error-mobile");
   await convertPngsToWebp(screenshotDir("desktop"));
   await convertPngsToWebp(screenshotDir("mobile"));
@@ -253,7 +253,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   // AVIF encoding via ffmpeg is slow; the default 60s is too tight.
   test.setTimeout(120_000);
   const visual = await prepareVisualPage(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   await page.goto("/");
 
   // Wait for repos to load.
@@ -360,7 +360,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
       choices: [{ id: "realtime", label: "Realtime", transports: ["webrtc"] }],
       defaults: [{ transport: "webrtc", id: "realtime" }],
     });
-    await voicePage.setViewportSize({ width: 1280, height: 800 });
+    await resizeViewport(voicePage, { width: 1280, height: 800 });
     await voicePage.goto("/");
     await expect
       .poll(() =>
@@ -371,15 +371,15 @@ test("generate documentation screenshots", async ({ page, api }) => {
       .toEqual(showcase.map((task) => task.id));
     await expect(voicePage.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
     await captureScreenshotPair(voicePage, "desktop", "overview-voice");
-    await voicePage.setViewportSize({ width: 390, height: 844 });
+    await resizeViewport(voicePage, { width: 390, height: 844 });
     await expect(voicePage.getByRole("button", { name: "Connect voice assistant", exact: true })).toBeVisible();
     await captureScreenshotPair(voicePage, "mobile", "overview-voice");
   } finally {
     await voicePage.close();
   }
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "overview");
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
 
   // Screenshot 1: Interacting with an agent — task detail with tool uses.
   const bugFixCard = page.locator(`[data-task-id="${id1}"]`);
@@ -442,7 +442,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     .click();
   await page.getByTitle("Collapse sidebar").click();
   await expect(page.getByTitle("Expand sidebar")).toBeVisible();
-  await page.setViewportSize({ width: 800, height: 720 });
+  await resizeViewport(page, { width: 800, height: 720 });
   expect(page.viewportSize()).toEqual({ width: 800, height: 720 });
   await expect(page.getByText("Repository changes", { exact: true })).toBeVisible();
   expect(settledDetail.repos).toHaveLength(2);
@@ -477,9 +477,9 @@ test("generate documentation screenshots", async ({ page, api }) => {
     .toEqual({ documentFits: true, paneFits: true });
   await page.mouse.move(0, 0);
   await captureScreenshotPair(page, "desktop", "task-repository-changes");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-repository-changes");
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   // The responsive breakpoint reopens the sidebar when the viewport returns to
   // desktop width, so wait for that state instead of clicking a transient button.
   await expect(page.getByTitle("Collapse sidebar")).toBeVisible();
@@ -545,7 +545,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
       const widgetHTML = await frame.locator("html").evaluate((html) => html.outerHTML);
       const animationPage = await page.context().newPage();
       await prepareVisualPage(animationPage);
-      await animationPage.setViewportSize({ width: 640, height: 800 });
+      await resizeViewport(animationPage, { width: 640, height: 800 });
       await animationPage.setContent(`<!doctype html>${widgetHTML}`);
       const animationBody = animationPage.locator("body");
       const animationSlider = animationPage.locator("#slider");
@@ -669,7 +669,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const bugFixCard2 = page.locator(`[data-task-id="${id1}"]`);
   await expect(bugFixCard2).toBeVisible({ timeout: 10_000 });
   await bugFixCard2.click();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   // Verify the task-actions menu is reachable at mobile width.
   const actionsMenu = page.locator("[aria-label='Task actions']");
   await expect(actionsMenu).toBeVisible({ timeout: 3_000 });
@@ -677,7 +677,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
 
   // Screenshot 8: Dense task-detail header at the width where a larger phone
   // or narrow desktop pane needs compact repository state markers.
-  await page.setViewportSize({ width: 525, height: 320 });
+  await resizeViewport(page, { width: 525, height: 320 });
   await waitForVisualReadiness(page);
   const detailHeader = page.getByTestId("task-detail-header");
   const headerStats = detailHeader.getByTestId("repo-state-diff-stats");
@@ -708,7 +708,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     .toBe(true);
   await captureScreenshotPair(page, "mobile", "task-detail-header-compact");
   // Restore desktop viewport.
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
 
   // Screenshot 9: Scrolled task list — the desktop list fades at the bottom,
   // while mobile scrolls the app shell so the header leaves room for cards.
@@ -753,7 +753,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await expect.poll(async () => taskList.evaluate((el) => getComputedStyle(el, "::before").opacity)).toBe("1");
   await captureScreenshotPair(page, "desktop", "task-list-scrolled");
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await page.goto("/");
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
   // Mobile never nests scrolling inside the task list: the app viewport scrolls so
@@ -776,7 +776,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const nativeId = await createTask("Delegate the auth review to three parallel subagents");
   await waitForTaskState(api, nativeId, "waiting", 30_000);
   await waitForCISettle(api, [nativeId]);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   await page.goto("/");
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
   const nativeTaskCard = page.locator(`[data-task-id="${nativeId}"]`);
@@ -813,13 +813,13 @@ test("generate documentation screenshots", async ({ page, api }) => {
     )
     .toBe(true);
   await captureScreenshotPair(page, "desktop", "task-stats");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-stats");
 
   // Frame the resource section independently of the token/timing summary.
   // Lazy chart modules and responsive Plot redraws must settle before capture.
   for (const layout of ["desktop", "mobile"] as const) {
-    await page.setViewportSize(layout === "desktop" ? { width: 1280, height: 800 } : { width: 390, height: 844 });
+    await resizeViewport(page, layout === "desktop" ? { width: 1280, height: 800 } : { width: 390, height: 844 });
     const resources = page.getByTestId("resource-charts");
     for (const label of [
       "CPU utilization over time",
@@ -866,18 +866,18 @@ test("generate documentation screenshots", async ({ page, api }) => {
       .toBe(true);
     await captureScreenshotPair(page, layout, "task-resources");
   }
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   await page.goto("/monitoring");
   await expect(page.getByTestId("usage-charts")).toBeVisible();
   await captureScreenshotPair(page, "desktop", "usage");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "usage");
 
   // Screenshot 11: Background work keeps a task running after its result; the
   // card's model line counts it and the strip above the input names it. It and
   // the turn scene run last so their task cards stay out of every earlier
   // capture. Its running work shows 75s elapsed instead of the fixed clock's 0ms.
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   const backgroundId = await createTask("Run the checks as background commands and watch the results");
   visual.startHistoryAt(backgroundId, visualEpoch - 75_000);
   await expect
@@ -896,7 +896,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await page.getByText(/^1\/3 tools: /).click();
   await expect(page.getByTestId("background-command-chip").filter({ hasText: "watching" })).toBeVisible();
   await captureScreenshotPair(page, "desktop", "task-background");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-background");
 
   // Screenshot 12: A turn's Performance view lays model, tool, subagent, and
@@ -904,7 +904,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   // first turn at its record position, so starting the history after the fixed
   // clock places the whole turn among the fixture resource samples, which begin
   // there.
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   const turnId = await createTask("Limit request rates and run the race tests");
   visual.startHistoryAt(turnId, visualEpoch + 25_000);
   // The race tests end after the result and wake a second turn.
@@ -928,7 +928,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
     "success",
   );
   await captureScreenshotPair(page, "desktop", "task-turn");
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-turn");
 
   // Screenshot 13: A live voice session drives the showcase tasks. It runs last

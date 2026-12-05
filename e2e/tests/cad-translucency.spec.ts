@@ -4,7 +4,15 @@ import { ok } from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { strToU8, unzipSync, zipSync } from "three/addons/libs/fflate.module.js";
 import { create3mfFixture } from "../../frontend/tests/cad-fixture";
-import { test, expect, closeView, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT } from "../helpers";
+import {
+  test,
+  expect,
+  closeView,
+  createTaskAPI,
+  waitForTaskState,
+  STEP_IMPORT_TIMEOUT,
+  resizeViewport,
+} from "../helpers";
 
 function depthFixture(): Buffer {
   const files = unzipSync(create3mfFixture());
@@ -109,7 +117,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {

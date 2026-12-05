@@ -237,7 +237,7 @@ test("task Disk shows the first poll outcome without moving the chart slot", asy
       await expect(disk.getByRole("status")).toHaveText("Waiting for first measurement");
       await expect(chart).toHaveCount(0);
       for (const viewport of viewports) {
-        await page.setViewportSize(viewport);
+        await resizeViewport(page, viewport);
         pendingHeights.set(viewport.width, await slotHeight());
       }
     });
@@ -247,7 +247,7 @@ test("task Disk shows the first poll outcome without moving the chart slot", asy
       await expect(disk.getByRole("status")).toHaveText("Unavailable");
       await expect(chart).toHaveCount(0);
       for (const viewport of viewports) {
-        await page.setViewportSize(viewport);
+        await resizeViewport(page, viewport);
         await expect.poll(slotHeight).toBe(pendingHeights.get(viewport.width));
         await capture("unavailable", viewport.width);
       }
@@ -262,7 +262,7 @@ test("task Disk shows the first poll outcome without moving the chart slot", asy
       await expect(disk.locator("span").filter({ hasText: /^1\.0 MiB$/ })).toBeVisible();
       await expect(chart.locator('[aria-label="y-axis tick label"] text')).toHaveText(["0 B", "512 KiB", "1.0 MiB"]);
       for (const viewport of viewports) {
-        await page.setViewportSize(viewport);
+        await resizeViewport(page, viewport);
         await expect.poll(slotHeight).toBe(pendingHeights.get(viewport.width));
         await capture("measured", viewport.width);
       }

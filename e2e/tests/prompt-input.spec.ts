@@ -6,6 +6,7 @@ import {
   waitForCISettle,
   waitForTaskState,
   convertPngsToWebp,
+  resizeViewport,
   type APIClient,
 } from "../helpers";
 import { captureScreenshotPair, prepareVisualPage, screenshotRoot } from "../visual";
@@ -42,7 +43,7 @@ test.describe.configure({ mode: "serial" });
 test("prompt input layout screenshots", async ({ page, api }) => {
   test.setTimeout(60_000);
   await prepareVisualPage(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await resizeViewport(page, { width: 1280, height: 800 });
   await page.goto("/");
 
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();

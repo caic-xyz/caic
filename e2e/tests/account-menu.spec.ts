@@ -1,6 +1,6 @@
 // End-to-end tests for account-menu layout and navigation.
 
-import { expect, test } from "../helpers";
+import { expect, resizeViewport, test } from "../helpers";
 
 test("account-menu highlights stay within the dropdown", async ({ page }) => {
   await page.goto("/");
@@ -35,7 +35,7 @@ test("account-menu highlights stay within the dropdown", async ({ page }) => {
 });
 
 test("top header keeps its controls within a narrow viewport", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 });
+  await resizeViewport(page, { width: 320, height: 568 });
   await page.goto("/");
 
   const header = page.locator("header");
@@ -60,7 +60,7 @@ test("top header keeps its controls within a narrow viewport", async ({ page }) 
 
 test("quota pills use the space beside the connection word", async ({ page }) => {
   for (const width of [320, 390, 600, 1024]) {
-    await page.setViewportSize({ width, height: 720 });
+    await resizeViewport(page, { width, height: 720 });
     await page.goto("/");
 
     const title = page.getByRole("button", { name: "caic", exact: true });
@@ -98,7 +98,7 @@ test("quota pills use the space beside the connection word", async ({ page }) =>
 });
 
 test("desktop quota pills sit beside the header actions while the avatar stays at the edge", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 720 });
+  await resizeViewport(page, { width: 1200, height: 720 });
   await page.goto("/");
 
   const header = page.locator("header");
@@ -123,7 +123,7 @@ test("desktop quota pills sit beside the header actions while the avatar stays a
 });
 
 test("a dense desktop quota row keeps its last pill beside the header actions", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 720 });
+  await resizeViewport(page, { width: 1200, height: 720 });
   await page.goto("/");
 
   const pills = page.getByTestId("provider-usage");
@@ -163,7 +163,7 @@ test("a dense desktop quota row keeps its last pill beside the header actions", 
   expect(lastBox.y + lastBox.height).toBeGreaterThan(avatarBox.y);
   expect(lastBox.x + lastBox.width).toBeLessThan(avatarBox.x);
 
-  await page.setViewportSize({ width: 900, height: 720 });
+  await resizeViewport(page, { width: 900, height: 720 });
   const [headerBox, wrappedAvatarBox] = await Promise.all([
     page.locator("header").boundingBox(),
     page.getByRole("button", { name: "Menu" }).boundingBox(),
@@ -175,7 +175,7 @@ test("a dense desktop quota row keeps its last pill beside the header actions", 
 });
 
 test("mobile quota lines use the space below the avatar", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 720 });
+  await resizeViewport(page, { width: 390, height: 720 });
   await page.goto("/");
 
   const pills = page.getByTestId("provider-usage");
@@ -218,7 +218,7 @@ test("mobile quota lines use the space below the avatar", async ({ page }) => {
 });
 
 test("mobile quota pills keep their compact height", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 720 });
+  await resizeViewport(page, { width: 390, height: 720 });
   await page.goto("/");
 
   const firstPill = page.getByTestId("provider-usage").first();
@@ -237,7 +237,7 @@ test("mobile quota pills keep their compact height", async ({ page }) => {
 });
 
 test("mobile wordmark centers with the first quota pill", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 720 });
+  await resizeViewport(page, { width: 390, height: 720 });
   await page.goto("/");
 
   const pill = page.getByTestId("provider-usage").first();

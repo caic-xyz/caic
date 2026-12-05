@@ -1,7 +1,7 @@
 // Browser coverage for the turn Performance view: transcript entry, strip, stepping, keyboard, dense tasks, and layout.
 import type { Page } from "@playwright/test";
 import type { HistoryManifest, HistoryTurn } from "../../sdk/caic/ts/v1/types.gen";
-import { createTaskAPI, expect, test, waitForTaskState, type APIClient } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, type APIClient } from "../helpers";
 
 async function threeTurnTask(api: APIClient, prompt: string): Promise<string> {
   const id = await createTaskAPI(api, prompt);
@@ -45,7 +45,7 @@ for (const width of [1280, 390]) {
     api,
     uniquePrompt,
   }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await threeTurnTask(api, uniquePrompt("FAKE_DEMO turn view"));
@@ -98,7 +98,7 @@ for (const width of [1280, 390]) {
   });
 
   test(`dense tasks keep the turn strip usable at ${width}px`, async ({ page, api, uniquePrompt }, testInfo) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await createTaskAPI(api, uniquePrompt("FAKE_DEMO dense turn view"));
     await waitForTaskState(api, id, "waiting");
     // Repeat the one real turn so the strip shows a dense task. The live stream

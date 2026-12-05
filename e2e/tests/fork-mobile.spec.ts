@@ -1,8 +1,8 @@
 // E2E tests for mobile fork-task navigation and layout.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 test("forking from mobile opens only the forked task detail", async ({ page, api, uniquePrompt }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
 
   const sourcePrompt = uniquePrompt("e2e fork mobile source");
   const sourceId = await createTaskAPI(api, sourcePrompt);

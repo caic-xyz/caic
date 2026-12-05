@@ -2,7 +2,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v1/types.gen";
-import { installDeviceLoginAuthBridge } from "../helpers";
+import { installDeviceLoginAuthBridge, resizeViewport } from "../helpers";
 
 const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
 if (!origin) throw new Error("Missing configured device-login test origin");
@@ -179,7 +179,7 @@ test("session management revokes another device while retaining local loading an
       await expect(loading).toBeVisible();
       await expect(approval.getByText("Loading page…", { exact: true })).toHaveCount(0);
       initial.resolve();
-      await approval.setViewportSize({ width: 320, height: 960 });
+      await resizeViewport(approval, { width: 320, height: 960 });
       await expect
         .poll(() => approval.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         .toBe(true);
@@ -271,7 +271,7 @@ test("shared pairing views fit narrow screens, wide screens, and native 200% zoo
     const code = await page.getByLabel("Device code", { exact: true }).innerText();
     // The display's code and controls must stay readable without horizontal scrolling.
     for (const width of [320, 1280]) {
-      await page.setViewportSize({ width, height: 960 });
+      await resizeViewport(page, { width, height: 960 });
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         .toBe(true);
@@ -286,7 +286,7 @@ test("shared pairing views fit narrow screens, wide screens, and native 200% zoo
     await expect(page.getByRole("button", { name: "Approve sign-in" })).toBeVisible();
     for (const width of [1280, 640]) {
       // Native 200% zoom turns these into 640px and 320px CSS viewports.
-      await page.setViewportSize({ width, height: 960 });
+      await resizeViewport(page, { width, height: 960 });
       await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width / 2);
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))

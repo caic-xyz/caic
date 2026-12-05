@@ -287,11 +287,6 @@ export async function createTaskAPI(api: APIClient, prompt: string): Promise<str
   return resp.id;
 }
 
-// resizeViewport resizes the page and waits until the browser has delivered
-// the window's resize event. Chrome can deliver it after the next action, and
-// tooltips close on resize: a spec that focuses or hovers a tooltip trigger
-// right after setViewportSize then sees it close. Specs that check tooltips
-// resize through this helper.
 // pauseClockNow freezes the page clock at the current wall time. install()
 // stamps the page clock with Playwright's time and lets it run, so a bare
 // pauseAt(new Date()) lands in the page clock's past when its own round trip
@@ -303,6 +298,12 @@ export async function pauseClockNow(page: Page): Promise<void> {
   await page.clock.pauseAt(now);
 }
 
+// resizeViewport resizes the page and waits until the browser has delivered
+// the window's resize and media-query change events. setViewportSize resolves
+// before them, and Chrome can deliver them after the next action: layouts that
+// switch on a media-query listener still show the old size, and tooltips close
+// on resize. Every spec resizes through this helper; eslint.config.js rejects
+// direct setViewportSize calls.
 export async function resizeViewport(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

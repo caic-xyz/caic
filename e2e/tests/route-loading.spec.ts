@@ -1,6 +1,6 @@
 // Browser coverage for deferred optional pages, scoped loading, retained conversations, and failed-chunk recovery.
 
-import { closeView, createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { closeView, createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 
 // Chunk gates must exercise the production loader rather than a service-worker cache.
 test.use({ serviceWorkers: "block" });
@@ -11,7 +11,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const id = await createTaskAPI(api, uniquePrompt("FAKE_LIFECYCLE Keep the conversation while opening task info"));
     await waitForTaskState(api, id, "waiting");
     const scripts: string[] = [];
@@ -89,7 +89,7 @@ for (const resource of ["script", "stylesheet", "evaluation"] as const) {
     page,
   }, testInfo) => {
     const width = resource === "script" ? 390 : 1280;
-    await page.setViewportSize({ width, height: 844 });
+    await resizeViewport(page, { width, height: 844 });
     const release = Promise.withResolvers<void>();
     const asset =
       resource === "stylesheet" ? /\/assets\/SettingsPage-[^/]+\.css$/ : /\/assets\/SettingsPage-[^/]+\.js$/;

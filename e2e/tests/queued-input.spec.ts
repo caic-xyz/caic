@@ -1,5 +1,13 @@
 // Browser coverage for queued prompt appending, keyboard recall, attachment restoration, steering, and delivery.
-import { test, expect, closeView, createTaskAPI, waitForTaskState, recentHistoryPage } from "../helpers";
+import {
+  test,
+  expect,
+  closeView,
+  createTaskAPI,
+  waitForTaskState,
+  recentHistoryPage,
+  resizeViewport,
+} from "../helpers";
 import type { ErrorResponse } from "../../sdk/caic/ts/v1/types.gen";
 
 for (const mobile of [false, true]) {
@@ -9,7 +17,7 @@ for (const mobile of [false, true]) {
   }, testInfo) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
-    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    if (mobile) await resizeViewport(page, { width: 390, height: 844 });
     await page.goto("/");
     await page.getByTestId("prompt-input").fill("Investigate the failing authentication test");
     await expect(page.getByTestId("submit-task")).toBeEnabled();

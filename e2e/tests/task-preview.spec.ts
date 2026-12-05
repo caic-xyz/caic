@@ -1,5 +1,5 @@
 // Browser coverage for lazy archived transcripts, stable actor caching, and released decoded payloads.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import { writeFile } from "node:fs/promises";
 import type { CDPSession, Page } from "@playwright/test";
 
@@ -101,7 +101,7 @@ for (const { width, state } of [
   { width: 1280, state: "purged" },
 ]) {
   test(`${state} history is cached across task switches and reload at ${width}px`, async ({ api, page }, testInfo) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     const chunkRequests: string[] = [];
     page.on("request", (request) => {
@@ -239,7 +239,7 @@ for (const { width, state } of [
 
 for (const width of [390, 1280]) {
   test(`archived transcripts release memory and reuse HTTP cache at ${width}px`, async ({ api, page }, testInfo) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     const requests: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));

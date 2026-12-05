@@ -1,6 +1,6 @@
 // Browser coverage for CAD corner hover/tap actions, axis restoration, drag-through rotation, and camera tracking.
 import type { Page } from "@playwright/test";
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import { create3mfFixture } from "../../frontend/tests/cad-fixture";
 
 async function axesFrame(page: Page): Promise<Buffer> {
@@ -30,7 +30,7 @@ for (const width of [390, 1280]) {
   test.describe(`corner controls at ${width}px`, () => {
     test.use({ hasTouch: width === 390 });
     test(`CAD axes follow orientation and toggle at ${width}px`, async ({ page, api, uniquePrompt }) => {
-      await page.setViewportSize({ width, height: 900 });
+      await resizeViewport(page, { width, height: 900 });
       const errors: string[] = [];
       const requests: string[] = [];
       page.on("pageerror", (error) => errors.push(error.message));
@@ -125,7 +125,7 @@ for (const width of [390, 1280]) {
       await page.mouse.wheel(0, 100);
       expect((await axesFrame(page)).equals(rotated)).toBe(true);
 
-      await page.setViewportSize({ width: width + 40, height: 940 });
+      await resizeViewport(page, { width: width + 40, height: 940 });
       expect((await axesFrame(page)).equals(rotated)).toBe(true);
       const buttonBounds = await trigger.boundingBox();
       expect(buttonBounds && buttonBounds.x >= 0 && buttonBounds.x + buttonBounds.width <= width + 40).toBeTruthy();

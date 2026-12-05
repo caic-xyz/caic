@@ -2,7 +2,7 @@
 
 import type { ProcessInfo } from "../../sdk/caic/ts/v1/types.gen";
 import { toWire } from "../../frontend/tests/wire";
-import { createTaskAPI, expect, test } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test } from "../helpers";
 
 test("process tree keeps actions aligned and commands readable at desktop and mobile widths", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Inspect process layout");
@@ -32,7 +32,7 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
     startedAt,
   }));
   await page.route(`**/api/caic/v1/processes/${id}`, (route) => route.fulfill({ json: toWire({ processes }) }));
-  await page.setViewportSize({ width: 2400, height: 1000 });
+  await resizeViewport(page, { width: 2400, height: 1000 });
   await page.goto(`/task/@${id}/processes`);
   const rows = page.getByRole("row");
   await expect(rows).toHaveCount(7);
@@ -84,9 +84,9 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
   expect(new Set(positions).size).toBe(1);
   const command = rows.nth(3).getByRole("cell").last().locator("div");
   expect((await command.boundingBox())?.width).toBeGreaterThanOrEqual(700);
-  await page.setViewportSize({ width: 4000, height: 1000 });
+  await resizeViewport(page, { width: 4000, height: 1000 });
   expect((await command.boundingBox())?.width).toBeLessThanOrEqual(1400);
-  await page.setViewportSize({ width: 2400, height: 1000 });
+  await resizeViewport(page, { width: 2400, height: 1000 });
   await expect(rows.nth(1).getByRole("cell").nth(14)).toHaveText(
     startedAt.toLocaleTimeString("en-US", { timeZone: "UTC" }),
   );
@@ -98,11 +98,11 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
   await page.keyboard.press("Space");
   await expect(rows).toHaveCount(7);
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(rows.nth(3).getByRole("cell").first()).toBeVisible();
 
-  await page.setViewportSize({ width: 390, height: 300 });
+  await resizeViewport(page, { width: 390, height: 300 });
   await page.getByText("worker", { exact: true }).scrollIntoViewIfNeeded();
   const processHeader = page.getByRole("columnheader", { name: "PROCESS", exact: true });
   expect(

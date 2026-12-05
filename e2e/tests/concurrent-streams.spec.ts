@@ -3,7 +3,7 @@ import { ok } from "node:assert/strict";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
 import { once } from "node:events";
 
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`concurrent messages remain readable and stable at ${width}px`, async ({
@@ -13,7 +13,7 @@ for (const width of [390, 1280]) {
   }, testInfo) => {
     const appErrors: string[] = [];
     page.on("pageerror", (error) => appErrors.push(error.message));
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const id = await createTaskAPI(api, uniquePrompt("FAKE_CONCURRENT_STREAMS"));
     // Only this task's SSE crosses the proxy. Piping preserves backpressure;
     // destroying its response closes the real transport without replacing data.

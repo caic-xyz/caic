@@ -2,7 +2,7 @@
 import { ok } from "node:assert/strict";
 import type { Locator, Page } from "@playwright/test";
 import type { Config } from "../../sdk/caic/ts/v1/types.gen";
-import { test, expect, waitForTaskState, createTaskAPI } from "../helpers";
+import { test, expect, waitForTaskState, createTaskAPI, resizeViewport } from "../helpers";
 import { toWire } from "../../frontend/tests/wire";
 
 test("create task, verify streaming text and result, then purge", async ({ page, api, uniquePrompt }) => {
@@ -76,7 +76,7 @@ test("new-task effort stays compact and features follow the selectors", async ({
       ),
     }),
   );
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await resizeViewport(page, { width: 1280, height: 844 });
   await page.goto("/");
   await page.getByTestId("harness-select").selectOption("codex");
   await page.getByTestId("model-select").click();
@@ -89,7 +89,7 @@ test("new-task effort stays compact and features follow the selectors", async ({
   expect.soft(Math.abs(desktopDisclosure.y - desktopEffort.y)).toBeLessThan(1);
   expect.soft(desktopDisclosure.x - desktopEffort.x - desktopEffort.width).toBeLessThan(10);
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await expect(effort).toBeVisible();
   expect.soft((await effort.boundingBox())!.width).toBeLessThanOrEqual(desktopEffort.width + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -123,7 +123,7 @@ for (const capabilitiesAvailable of [false, true]) {
     api,
   }) => {
     await installFeatureConfig(page, await api.getConfig(), capabilitiesAvailable);
-    await page.setViewportSize({ width: 1280, height: 844 });
+    await resizeViewport(page, { width: 1280, height: 844 });
     await page.goto("/");
     await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
     const runtime = page.getByRole("combobox", { name: "Runtime" });
@@ -181,7 +181,7 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
   uniquePrompt,
 }) => {
   const runtimeName = await installFeatureConfig(page, await api.getConfig(), false);
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await resizeViewport(page, { width: 1280, height: 844 });
   await page.goto("/");
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
   const runtime = page.getByRole("combobox", { name: "Runtime" });
@@ -194,12 +194,12 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
     await expect
       .poll(async () => Math.abs((await disclosure.boundingBox())!.height - (await harness.boundingBox())!.height))
       .toBeLessThan(1);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await resizeViewport(page, { width: 390, height: 844 });
     await expect
       .poll(async () => Math.abs((await disclosure.boundingBox())!.height - (await harness.boundingBox())!.height))
       .toBeLessThan(1);
 
-    await page.setViewportSize({ width: 1280, height: 844 });
+    await resizeViewport(page, { width: 1280, height: 844 });
     await disclosure.click();
     await runtime.selectOption(runtimeName);
     await expect(input).toHaveAttribute("placeholder", "Session ID to resume");
@@ -207,7 +207,7 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
     await input.fill(`  ${sessionID}  `);
     expect((await input.boundingBox())!.width).toBeLessThan(450);
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    await resizeViewport(page, { width: 390, height: 844 });
     await expect(input).toHaveValue(`  ${sessionID}  `);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const bounds = await input.boundingBox();
@@ -248,7 +248,7 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
 });
 
 test("mobile stopped task card exposes Revive without selection", async ({ page, api }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   const id = await createTaskAPI(api, "Revive from the mobile task summary");
   await waitForTaskState(api, id, "waiting", 30_000);
   await api.stopTask(id);
@@ -263,9 +263,9 @@ test("mobile stopped task card exposes Revive without selection", async ({ page,
   await expect(revive).toBeVisible();
   await expect.poll(() => revive.evaluate((button) => getComputedStyle(button.parentElement!).opacity)).toBe("1");
   await expect(card.getByTestId("purge-task")).toHaveCount(0);
-  await page.setViewportSize({ width: 1280, height: 844 });
+  await resizeViewport(page, { width: 1280, height: 844 });
   await expect(revive).toBeHidden();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   await expect(revive).toBeVisible();
 
   await revive.click();
@@ -300,7 +300,7 @@ test("setup logs remain visible after task-detail replay", async ({ page, api })
 });
 
 test("task detail desktop layout wraps timed controls and avoids pane overflow", async ({ page, api }) => {
-  await page.setViewportSize({ width: 950, height: 800 });
+  await resizeViewport(page, { width: 950, height: 800 });
   const id = await createTaskAPI(api, "Fix a desktop overflow regression");
   await waitForTaskState(api, id, "waiting", 30_000);
 

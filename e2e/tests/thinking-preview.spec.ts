@@ -1,5 +1,5 @@
 // Browser coverage for combined Codex thinking previews, keyboard disclosure, and narrow-screen containment.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 import type { EventMessage, HistoryEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { fixtureHistoryResponse } from "../../frontend/tests/history";
 
@@ -7,7 +7,7 @@ for (const width of [390, 1280]) {
   test(`combined thinking stays readable at ${width}px`, async ({ api, page }, testInfo) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const id = await createTaskAPI(api, "Thinking preview fixture");
     await waitForTaskState(api, id, "waiting");
     const source = { threadID: "root", turnID: "turn", itemID: "first" };

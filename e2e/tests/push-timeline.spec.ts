@@ -2,7 +2,7 @@
 import { ok } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { test, expect, createTaskAPI, waitForTaskState, type APIClient, type Page } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, type APIClient, type Page } from "../helpers";
 
 // The fake runtime reads its pre-push hook mode from a file named after the
 // pushed branch: "hold" streams output until the file changes, "fail" fails.
@@ -83,7 +83,7 @@ test("cancelling a running push ends it as cancelled, not failed", async ({ page
 
 test("the push entry fits a narrow viewport and keeps reduced motion calm", async ({ page, api, uniquePrompt }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await resizeViewport(page, { width: 390, height: 844 });
   const { branch } = await openTask(page, api, uniquePrompt("FAKE_LIFECYCLE push narrow"), "hold");
   await startPush(page);
   const entry = page.getByTestId("sync-activity");

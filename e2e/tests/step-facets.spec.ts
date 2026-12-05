@@ -6,11 +6,11 @@ import {
   createFramedStep,
   createPolygonStep,
 } from "../../frontend/tests/step-fixture";
-import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`faceted STEP assemblies skip the CAD kernel at ${width}px`, async ({ page, context, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     // Desktop also exercises nested, reused parts with independently reversed
     // transformation items and representation references through the worker.
     const source =
@@ -56,7 +56,7 @@ for (const width of [390, 1280]) {
     api,
     uniquePrompt,
   }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const source = createPolygonStep(
       [
         [0, 0],

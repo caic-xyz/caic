@@ -3,7 +3,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { once } from "node:events";
 import { zipSync } from "three/addons/libs/fflate.module.js";
 import { createFacetedStep } from "../../frontend/tests/step-fixture";
-import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, STEP_IMPORT_TIMEOUT, resizeViewport } from "../helpers";
 
 const largePrefixSize = 10 * 1024 * 1024;
 
@@ -77,7 +77,7 @@ test.describe("streaming STEP", () => {
     }) => {
       const source = await archiveStream(corrupt);
       try {
-        await page.setViewportSize({ width, height: 900 });
+        await resizeViewport(page, { width, height: 900 });
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
         page.on("console", (message) => {

@@ -105,6 +105,20 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    files: ["e2e/**/*.ts"],
+    ignores: ["e2e/helpers.ts"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "setViewportSize",
+          message:
+            "Use resizeViewport from e2e/helpers.ts: setViewportSize resolves before the page handles its resize and media-query events.",
+        },
+      ],
+    },
+  },
+  {
     files: ["frontend/src/**/*.tsx"],
     // Solid's ref={element} assigns the variable during rendering.
     rules: { "no-unassigned-vars": "off" },

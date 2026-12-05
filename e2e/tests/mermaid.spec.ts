@@ -1,10 +1,10 @@
 // Browser coverage, optional stylesheet parity, and cold-load measurements for inline Mermaid diagrams.
 import { readFileSync } from "node:fs";
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`diagrams are safe, accessible, and contained at ${width}px`, async ({ page, api, uniquePrompt }) => {
-    await page.setViewportSize({ width, height: 900 });
+    await resizeViewport(page, { width, height: 900 });
     const errors: string[] = [];
     const remoteRequests: string[] = [];
     const assets: string[] = [];
