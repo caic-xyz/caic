@@ -1,4 +1,4 @@
-// URL path helpers for task routes: slug building and ID extraction.
+// URL path helpers for task routes: slug building, subview paths, and the task ID in a :taskId param.
 
 /** Max slug length in the URL (characters after the "+"). */
 const MAX_SLUG = 80;
@@ -30,11 +30,6 @@ export function taskPathForTask(task: TaskPathTask): string {
   return taskPath(task.id, task.repos?.[0]?.name ?? "", task.repos?.[0]?.branch ?? "", task.title);
 }
 
-/** Return the /task/{param} prefix of a task detail or subview pathname. */
-export function taskPathFromPathname(pathname: string): string {
-  return pathname.split("/").slice(0, 3).join("/");
-}
-
 /** Build the Performance overview path below a task path. */
 export function taskPerformancePath(task: string): string {
   return `${task}/perf`;
@@ -48,19 +43,6 @@ export function taskTurnPath(task: string, turn: number): string {
 /** Build the path of a task's context section in the Performance view. */
 export function taskContextPath(task: string, section: string): string {
   return `${task}/perf/contexts/${section}`;
-}
-
-/**
- * Extract the task ID from a task detail or subview pathname, or null. It reads
- * the task segment with the route's parser, so the selected task always matches
- * the task the workspace shows.
- */
-export function taskIdFromPath(pathname: string): string | null {
-  const prefix = "/task/";
-  if (!pathname.startsWith(prefix)) return null;
-  return taskIdFromParam(
-    pathname.slice(prefix.length).replace(/\/(diff|info|perf(?:\/(?:turns|contexts)\/[^/]+)?|processes|view|vnc)$/, ""),
-  );
 }
 
 /**

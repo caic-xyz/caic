@@ -13,8 +13,8 @@ import {
   lazy,
   onCleanup,
 } from "solid-js";
-import { A, useLocation } from "@solidjs/router";
-import { taskViewMode } from "../taskView";
+import { A } from "@solidjs/router";
+import { useTaskView } from "../taskView";
 import { Dynamic } from "solid-js/web";
 import FolderIcon from "@material-symbols/svg-400/outlined/folder.svg?solid";
 import FileIcon from "@material-symbols/svg-400/outlined/draft.svg?solid";
@@ -161,8 +161,8 @@ function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "vi
 }
 
 export default function FileContentViewer(props: Props) {
-  const location = useLocation();
-  const fullscreen = () => taskViewMode(location.pathname, location.search) === "fullscreen";
+  const view = useTaskView();
+  const fullscreen = () => view.mode() === "fullscreen";
   let abort: AbortController | undefined;
   const [imageError, setImageError] = createSignal(false);
   const [wrap, setWrap] = createSignal(false);

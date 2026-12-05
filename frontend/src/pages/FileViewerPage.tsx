@@ -1,9 +1,9 @@
 // FileViewerPage mounts one document renderer inside the persistent task workspace.
 
 import { Match, Show, Switch } from "solid-js";
-import { useLocation, useParams, useSearchParams } from "@solidjs/router";
+import { useParams, useSearchParams } from "@solidjs/router";
 
-import { taskViewMode } from "../taskView";
+import { useTaskView } from "../taskView";
 import AttachmentViewer from "../components/AttachmentViewer";
 import FileContentViewer from "../components/FileContentViewer";
 import CadViewer from "../components/CadViewer";
@@ -20,8 +20,8 @@ import {
 
 export default function FileViewerPage() {
   const s = useAppState();
-  const route = useLocation();
-  const scrollWithPage = () => taskViewMode(route.pathname, route.search) === "docked";
+  const view = useTaskView();
+  const scrollWithPage = () => view.mode() === "docked";
   const params = useParams();
   const [query] = useSearchParams();
   const id = () => taskIdFromParam(params.taskId);

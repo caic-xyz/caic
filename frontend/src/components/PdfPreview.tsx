@@ -1,12 +1,12 @@
 // Previews PDFs one page at a time with selectable text, URL-backed navigation, zoom, and cancelled rendering.
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import { useLocation, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import ActionButton from "./ActionButton";
 import { loadPdf } from "../pdf";
-import { taskViewMode } from "../taskView";
+import { useTaskView } from "../taskView";
 import { taskRawURL } from "../runtimePath";
 import styles from "./PdfPreview.module.css";
 
@@ -17,8 +17,8 @@ const maxCanvasPixels = 4_194_304;
 export default function PdfPreview(props: { taskId: string; path: string; scrollWithPage?: boolean }) {
   let viewport!: HTMLDivElement;
   let pageHost!: HTMLDivElement;
-  const location = useLocation();
-  const fullscreen = () => taskViewMode(location.pathname, location.search) === "fullscreen";
+  const view = useTaskView();
+  const fullscreen = () => view.mode() === "fullscreen";
   const [query, setQuery] = useSearchParams();
   const [pdf, setPdf] = createSignal<PDFDocumentProxy | null>(null);
   const [width, setWidth] = createSignal(0);

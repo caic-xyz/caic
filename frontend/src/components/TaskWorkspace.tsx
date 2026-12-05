@@ -1,16 +1,14 @@
 // Keeps the conversation live across task subviews, records its return presentation, and marks unknown tasks.
 import { type JSX, Show, Suspense, createSignal, createEffect, onCleanup } from "solid-js";
-import { useBeforeLeave, useLocation, useNavigate, useParams } from "@solidjs/router";
+import { useBeforeLeave, useLocation, useNavigate } from "@solidjs/router";
 import TaskDetailPage from "../pages/TaskDetailPage";
 import { TaskNotFound } from "../pages/NotFoundPage";
 import { useAppState } from "../AppState";
-import { taskIdFromParam, taskIdFromPath } from "../taskPath";
 import {
-  isTaskDetailPath,
-  taskDetailFullscreen,
-  taskViewMode,
+  forgetTaskViewOrigin,
   rememberTaskViewOrigin,
   restoreTaskViewOrigin,
+  useTaskView,
   type TaskViewMode,
   type TaskViewNavigationState,
 } from "../taskView";
@@ -20,42 +18,35 @@ import styles from "./TaskWorkspace.module.css";
 export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const location = useLocation<TaskViewNavigationState>();
   const navigate = useNavigate();
-  const params = useParams();
+  const view = useTaskView();
   const s = useAppState();
-  const mode = () => taskViewMode(location.pathname, location.search);
+  const mode = view.mode;
 
+  // Every navigation away from a full-screen conversation, or from a subview
+  // that returns to one, carries the task ID; the subview header honors it
+  // only on that task. History traversal already has its entry's state.
   useBeforeLeave((event) => {
-    // History traversal already has the destination entry's return state.
     if (event.defaultPrevented || typeof event.to !== "string") return;
+    const id = view.id();
     if (
-      !taskDetailFullscreen(location.pathname, location.search) &&
-      !(mode() !== "closed" && location.state?.returnToFullscreen === true)
-    )
-      return;
-    const target = new URL(event.to, window.location.origin);
-    if (
-      taskIdFromPath(target.pathname) !== taskIdFromParam(params.taskId) ||
-      taskViewMode(target.pathname, target.search) === "closed"
+      id === null ||
+      !(view.conversationFullscreen() || (mode() !== "closed" && location.state?.fullscreenTaskId === id))
     )
       return;
     const state = event.options?.state as TaskViewNavigationState | undefined;
-    if (state?.returnToFullscreen === true) return;
+    if (state?.fullscreenTaskId === id) return;
     event.preventDefault();
-    navigate(event.to, { ...event.options, resolve: false, state: { ...state, returnToFullscreen: true } });
+    navigate(event.to, { ...event.options, resolve: false, state: { ...state, fullscreenTaskId: id } });
   });
 
+  // Closing a subview returns focus to the last link activated in the
+  // conversation, which is the link that opened it.
   function bindConversation(pane: HTMLDivElement) {
     const remember = (event: MouseEvent) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a") : null;
-      if (!link || link.origin !== window.location.origin) return;
-      const url = new URL(link.href);
-      if (
-        taskIdFromPath(url.pathname) === taskIdFromPath(location.pathname) &&
-        taskViewMode(url.pathname, url.search) !== "closed"
-      ) {
-        rememberTaskViewOrigin(link);
-      }
+      if (!link || link.origin !== window.location.origin || link.target || link.hasAttribute("download")) return;
+      rememberTaskViewOrigin(link);
     };
     pane.addEventListener("click", remember, true);
     onCleanup(() => pane.removeEventListener("click", remember, true));
@@ -65,29 +56,25 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const update = () => setMobile(media.matches);
   media.addEventListener("change", update);
   onCleanup(() => media.removeEventListener("change", update));
+  let previousId = view.id();
   let previousMode: TaskViewMode = "closed";
-  let previousPath = location.pathname;
   createEffect(() => {
+    const id = view.id();
     const next = mode();
-    if (
-      next === "closed" &&
-      previousMode !== "closed" &&
-      isTaskDetailPath(location.pathname) &&
-      taskIdFromPath(location.pathname) === taskIdFromPath(previousPath)
-    ) {
+    if (id !== previousId) forgetTaskViewOrigin();
+    else if (previousMode !== "closed" && next === "closed" && view.subview() === null)
       requestAnimationFrame(restoreTaskViewOrigin);
-    }
+    previousId = id;
     previousMode = next;
-    previousPath = location.pathname;
   });
   const conversationHidden = () => mode() === "fullscreen" || (mobile() && mode() === "docked");
   return (
-    <Show when={taskIdFromParam(params.taskId)}>
+    <Show when={view.id()}>
       {(taskId) => (
         <Show when={!s.taskNotFound(taskId())} fallback={<TaskNotFound id={taskId()} />}>
           <TaskTimelineProvider taskId={taskId()}>
             <div
-              class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && location.pathname.endsWith("/view") ? styles.documentFullscreen : ""}`}
+              class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && view.subview() === "view" ? styles.documentFullscreen : ""}`}
 
               data-testid="task-workspace"
             >

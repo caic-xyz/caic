@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { wireJSON } from "@tests/wire";
-import { Route, Router } from "@solidjs/router";
+import { Router } from "@solidjs/router";
+import { taskRoutes } from "@tests/taskRoute";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 
@@ -22,10 +23,9 @@ function renderViewer(path: string, line: number | null = null) {
   window.history.replaceState(null, "", `/task/@abc/view?${query}`);
   return render(() => (
     <Router>
-      <Route
-        path="/*"
-        component={() => <FileContentViewer taskId="abc" taskPath="/task/@abc+test" path={path} line={line} />}
-      />
+      {taskRoutes(() => (
+        <FileContentViewer taskId="abc" taskPath="/task/@abc+test" path={path} line={line} />
+      ))}
     </Router>
   ));
 }

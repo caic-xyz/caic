@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import { taskIdFromParam, taskIdFromPath, taskPath, taskPathForTask } from "./taskPath";
+import { taskIdFromParam, taskPath, taskPathForTask } from "./taskPath";
 
 describe("taskPath", () => {
   it("builds a task URL with ID and slug", () => {
@@ -21,28 +21,16 @@ describe("taskPath", () => {
   });
 });
 
-describe("taskIdFromPath", () => {
-  it("extracts IDs from task subroutes", () => {
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/diff")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/processes")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/perf")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/perf/turns/12")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/perf/contexts/2")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/vnc")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123+repo-caic-1-fix-bug/info")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123/view")).toBe("abc123");
+describe("taskIdFromParam", () => {
+  it("reads the ID before the slug", () => {
+    expect(taskIdFromParam("@abc123+repo-caic-1-fix-bug")).toBe("abc123");
+    expect(taskIdFromParam("@abc123")).toBe("abc123");
   });
 
-  it("extracts IDs from slugless task subroutes", () => {
-    expect(taskIdFromPath("/task/@abc123/info")).toBe("abc123");
-    expect(taskIdFromPath("/task/@abc123/perf")).toBe("abc123");
-  });
-
-  it("rejects a task segment without its @, as the route does", () => {
-    expect(taskIdFromPath("/task/abc123/perf/turns/1")).toBeNull();
+  it("rejects a segment without its @ or ID", () => {
     expect(taskIdFromParam("abc123")).toBeNull();
-    expect(taskIdFromPath("/task/@")).toBeNull();
+    expect(taskIdFromParam("@")).toBeNull();
     expect(taskIdFromParam("@+slug")).toBeNull();
+    expect(taskIdFromParam(undefined)).toBeNull();
   });
 });

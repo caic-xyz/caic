@@ -56,7 +56,8 @@ import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
 import { idleTaskStates } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
-import { taskPath, taskIdFromPath, taskPathForTask } from "./taskPath";
+import { taskPath, taskPathForTask } from "./taskPath";
+import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
@@ -126,6 +127,7 @@ function updateTaskDiffCache(previous: Task | undefined, next: Task): void {
 function createAppStore() {
   const navigate = useNavigate();
   const location = useLocation();
+  const view = useTaskView();
   const auth = useAuth();
   const identity = auth.frontendPreparation();
   if (identity === null) throw new Error("Task state requires an established identity");
@@ -149,7 +151,7 @@ function createAppStore() {
   const voiceConversationID = createMemo(() =>
     hostMode.isGoModeHost() ? frontendPreparation().nativeVoiceSessionID() : browserVoiceConversationID(),
   );
-  const initialTaskId = taskIdFromPath(location.pathname);
+  const initialTaskId = untrack(view.id);
   let initialTaskFocusClaimed = false;
 
   const claimInitialTaskFocus = (taskId: string): boolean => {
@@ -459,7 +461,7 @@ function createAppStore() {
     }
   }
 
-  const selectedId = (): string | null => taskIdFromPath(location.pathname);
+  const selectedId = view.id;
   const selectedTask = (): Task | null => {
     const id = selectedId();
     return id !== null ? (taskById(id) ?? null) : null;
@@ -653,7 +655,7 @@ function createAppStore() {
   const quotaRecoveryTracker = new QuotaRecoveryTracker();
   const notifyQuotaRecoveries = (currentTasks: Task[]) => {
     for (const task of quotaRecoveryTracker.update(currentTasks)) {
-      if (taskIdFromPath(location.pathname) === task.id) continue;
+      if (selectedId() === task.id) continue;
       notifiedTaskIDs.add(task.id);
       notifications.notify(task.id, `${task.title} quota is available`, `caic-event-${task.id}`, {
         enabled: hostMode.browserNotificationsEnabled(),
@@ -664,7 +666,7 @@ function createAppStore() {
     const needsInput = idleTaskStates.has(task.state);
     const prevState = prevStates.get(task.id);
     const prevNeedsInput = prevState !== undefined && idleTaskStates.has(prevState);
-    if (needsInput && prevState === "running" && taskIdFromPath(location.pathname) !== task.id) {
+    if (needsInput && prevState === "running" && selectedId() !== task.id) {
       const outcome = task.state === "out_of_quota" ? "is out of quota" : "is ready";
       notifiedTaskIDs.add(task.id);
       notifications.notify(task.id, `${task.title} ${outcome}`, `caic-waiting-${task.id}`, {

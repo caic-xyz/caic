@@ -1211,11 +1211,38 @@ it("shares conversation and numeric statistics subscriptions across task switche
   expect(api.historyEvents).toHaveBeenCalledTimes(2);
 });
 
+describe("task route paths", () => {
+  // Each subview route names its subview in its route info; a full-screen
+  // subview hides the conversation, a full-screen conversation does not.
+  for (const [subview, hidden] of [
+    ["", "false"],
+    ["/diff", "true"],
+    ["/info", "true"],
+    ["/perf", "true"],
+    ["/perf/turns/1", "true"],
+    ["/perf/contexts/1", "true"],
+    ["/processes", "true"],
+    ["/view?path=notes.md&", "true"],
+    ["/vnc", "true"],
+  ] as const) {
+    it(`presents ${subview || "the conversation"} in full screen`, async () => {
+      initialTaskSnapshot = [makeTask({ id: "task1" })];
+      const [path, query] = subview.split("?");
+      renderApp(`/task/@task1+do-something${path}?${query ?? ""}fullscreen=1`);
+      expect(await screen.findByTestId("conversation-pane")).toHaveAttribute("aria-hidden", hidden);
+      expect(screen.queryByTestId("not-found")).not.toBeInTheDocument();
+    });
+  }
+});
+
 describe("Page not found", () => {
   for (const path of ["/tasdfdsa", "/task/abc123/perf", "/task/@abc123/bogus", "/settings/extra"]) {
     it(`shows ${path} as not found`, async () => {
       const { history } = renderApp(path);
       expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+      await waitForTaskEventsSubscription();
+      // No task is selected, so nothing looks one up.
+      expect(api.getTask).not.toHaveBeenCalled();
       expect(screen.getByTestId("not-found")).toHaveTextContent(`caic has no page at ${path}.`);
       expect(screen.getByTestId("app-shell")).toBeInTheDocument();
       expect(screen.queryByTestId("task-workspace")).not.toBeInTheDocument();

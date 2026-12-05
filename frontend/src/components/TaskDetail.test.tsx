@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
-import { Route, Router } from "@solidjs/router";
+import { Router } from "@solidjs/router";
+import { taskRoutes } from "@tests/taskRoute";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
@@ -147,16 +148,13 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
   window.history.replaceState(null, "", "/task/@abc+test-task");
   const view = render(() => (
     <Router>
-      <Route
-        path="/*"
-        component={() => (
-          <HostModeProvider>
-            <TaskTimelineProvider taskId={props.taskId ?? baseProps.taskId}>
-              <TaskDetail {...baseProps} {...props} />
-            </TaskTimelineProvider>
-          </HostModeProvider>
-        )}
-      />
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId={props.taskId ?? baseProps.taskId}>
+            <TaskDetail {...baseProps} {...props} />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
     </Router>
   ));
   await waitFor(() => expect(screen.queryByRole("status", { name: "Loading history" })).not.toBeInTheDocument());
@@ -266,17 +264,14 @@ it("updates only the task-owned root plan while preserving canonical history and
   window.history.replaceState(null, "", "/task/@abc+test-task");
   const view = render(() => (
     <Router>
-      <Route
-        path="/*"
-        component={() => (
-          <HostModeProvider>
-            <TaskTimelineProvider taskId="abc">
-              <Probe />
-              <TaskDetail {...baseProps} taskState="has_plan" currentPlan={plan()} />
-            </TaskTimelineProvider>
-          </HostModeProvider>
-        )}
-      />
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="abc">
+            <Probe />
+            <TaskDetail {...baseProps} taskState="has_plan" currentPlan={plan()} />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
     </Router>
   ));
   try {
@@ -1004,22 +999,19 @@ describe("TaskDetail", () => {
 
     render(() => (
       <Router>
-        <Route
-          path="/*"
-          component={() => (
-            <HostModeProvider>
-              <TaskTimelineProvider taskId="abc">
-                <TaskDetail
-                  {...baseProps}
-                  taskId="abc"
-                  cumulativeInputTokens={1000}
-                  cumulativeOutputTokens={500}
-                  costUSD={0.02}
-                />
-              </TaskTimelineProvider>
-            </HostModeProvider>
-          )}
-        />
+        {taskRoutes(() => (
+          <HostModeProvider>
+            <TaskTimelineProvider taskId="abc">
+              <TaskDetail
+                {...baseProps}
+                taskId="abc"
+                cumulativeInputTokens={1000}
+                cumulativeOutputTokens={500}
+                costUSD={0.02}
+              />
+            </TaskTimelineProvider>
+          </HostModeProvider>
+        ))}
       </Router>
     ));
 
@@ -2044,18 +2036,15 @@ describe("TaskDetail", () => {
     window.history.replaceState(null, "", "/task/@abc+test-task");
     render(() => (
       <Router>
-        <Route
-          path="/*"
-          component={() => (
-            <HostModeProvider>
-              <TaskTimelineProvider taskId="reveal">
-                <Probe />
-                {/* Expanded turns persist per task ID across tests. */}
-                <TaskDetail {...baseProps} taskId="reveal" />
-              </TaskTimelineProvider>
-            </HostModeProvider>
-          )}
-        />
+        {taskRoutes(() => (
+          <HostModeProvider>
+            <TaskTimelineProvider taskId="reveal">
+              <Probe />
+              {/* Expanded turns persist per task ID across tests. */}
+              <TaskDetail {...baseProps} taskId="reveal" />
+            </TaskTimelineProvider>
+          </HostModeProvider>
+        ))}
       </Router>
     ));
     await waitFor(() => expect(screen.queryByRole("status", { name: "Loading history" })).not.toBeInTheDocument());

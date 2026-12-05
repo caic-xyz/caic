@@ -19,7 +19,7 @@ import {
 } from "solid-js";
 import { ConversationViewportContext } from "../ConversationViewportContext";
 import { deferFocus } from "../deferFocus";
-import { A, useLocation } from "@solidjs/router";
+import { A } from "@solidjs/router";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
@@ -65,14 +65,8 @@ import type {
 import { formatMoney } from "../formatting";
 import { RootConversationProjection } from "../rootConversation";
 import type { DraftImage } from "../images";
-import {
-  isTaskDetailPath,
-  isTaskViewEscape,
-  rememberTaskViewOrigin,
-  taskDetailFullscreen,
-  taskViewMode,
-} from "../taskView";
-import { taskPathFromPathname, taskPerformancePath } from "../taskPath";
+import { isTaskViewEscape, useTaskView } from "../taskView";
+import { taskPerformancePath } from "../taskPath";
 import { SyncTargetDefault } from "@sdk/types.gen";
 
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
@@ -282,9 +276,9 @@ function ciActionsURL(remoteURL?: string, forge?: string): string | undefined {
 
 export default function TaskDetail(props: Props) {
   const hostMode = useHostMode();
-  const location = useLocation();
-  const taskPath = () => taskPathFromPathname(location.pathname);
-  const fullscreen = () => taskDetailFullscreen(location.pathname, location.search);
+  const view = useTaskView();
+  const taskPath = () => view.path() ?? "";
+  const fullscreen = view.conversationFullscreen;
   const toggleFullscreen = useTaskFullscreenToggle(fullscreen);
   const timeline = useTaskTimeline();
   const messages = timeline.messages;
@@ -449,7 +443,7 @@ export default function TaskDetail(props: Props) {
   function setPromptRef(element: HTMLElement) {
     promptRef = element;
     if (!props.autoFocusPrompt || window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
-    deferFocus(() => (taskViewMode(location.pathname, location.search) === "closed" ? element : null));
+    deferFocus(() => (view.mode() === "closed" ? element : null));
   }
 
   function handlePromptNavigation(event: KeyboardEvent) {
@@ -470,8 +464,7 @@ export default function TaskDetail(props: Props) {
       return;
     }
     if (event.key === "Escape") {
-      if (!isTaskViewEscape(event) || fullscreen() || taskViewMode(location.pathname, location.search) !== "closed")
-        return;
+      if (!isTaskViewEscape(event) || fullscreen() || view.mode() !== "closed") return;
       event.preventDefault();
       event.stopPropagation();
       props.onClose();
@@ -503,7 +496,7 @@ export default function TaskDetail(props: Props) {
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isTaskViewEscape(e) || taskViewMode(location.pathname, location.search) !== "closed") return;
+      if (!isTaskViewEscape(e) || view.mode() !== "closed") return;
       if (fullscreen()) {
         e.preventDefault();
         toggleFullscreen();
@@ -1568,7 +1561,7 @@ export default function TaskDetail(props: Props) {
             </Show>
             <TaskViewControls
               fullscreen={fullscreen()}
-              toggleFullscreen={isTaskDetailPath(location.pathname) ? toggleFullscreen : undefined}
+              toggleFullscreen={view.subview() === null ? toggleFullscreen : undefined}
               close={() => props.onClose()}
               closeLabel="Close task details"
               closeTitle="Close"
@@ -2372,7 +2365,6 @@ function GroupContent(props: {
                       class={styles.userInputImageLink}
                       href={inputImageViewURL(props.taskId, img.url)}
                       aria-label="Open attached image"
-                      onClick={(event) => rememberTaskViewOrigin(event.currentTarget)}
                     >
                       <img class={styles.userInputImage} src={img.previewURL} alt="attached" />
                     </A>
@@ -3496,7 +3488,6 @@ function QueuedImage(props: { taskId: string; url: string; src: string; index: n
       class={styles.queuedImageLink}
       href={inputImageViewURL(props.taskId, props.url)}
       aria-label={`Open queued attachment ${props.index + 1}`}
-      onClick={(event) => rememberTaskViewOrigin(event.currentTarget)}
     >
       <Show when={!failed()} fallback={<span>Attachment {props.index + 1}: preview unavailable</span>}>
         <img

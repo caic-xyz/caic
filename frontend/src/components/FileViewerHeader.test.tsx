@@ -2,7 +2,8 @@
 import { afterEach, describe, it } from "node:test";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
-import { Route, Router } from "@solidjs/router";
+import { Router } from "@solidjs/router";
+import { taskRoutes } from "@tests/taskRoute";
 import { createSignal, type JSX } from "solid-js";
 import { expect } from "@tests/expect";
 import FileViewerHeader from "./FileViewerHeader";
@@ -14,15 +15,12 @@ function fixture(extra: JSX.Element) {
   window.history.replaceState(null, "", "/task/@abc/view?path=notes.md");
   return render(() => (
     <Router>
-      <Route
-        path="/*"
-        component={() => (
-          <>
-            <FileViewerHeader taskId="abc" taskPath="/task/@abc" path="notes.md" />
-            {extra}
-          </>
-        )}
-      />
+      {taskRoutes(() => (
+        <>
+          <FileViewerHeader taskId="abc" taskPath="/task/@abc" path="notes.md" />
+          {extra}
+        </>
+      ))}
     </Router>
   ));
 }
@@ -34,10 +32,9 @@ describe("FileViewerHeader", () => {
     window.history.replaceState(null, "", "/task/@abc/view?path=%2Fhome%2Fuser%2Fdocs%2Fguide.md");
     render(() => (
       <Router>
-        <Route
-          path="/*"
-          component={() => <FileViewerHeader taskId="abc" taskPath="/task/@abc" path="/home/user/docs/guide.md" />}
-        />
+        {taskRoutes(() => (
+          <FileViewerHeader taskId="abc" taskPath="/task/@abc" path="/home/user/docs/guide.md" />
+        ))}
       </Router>
     ));
 

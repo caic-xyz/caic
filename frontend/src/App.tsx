@@ -35,7 +35,7 @@ import CloneRepoDialog from "./components/CloneRepoDialog";
 import MobileVoiceTasks from "./components/MobileVoiceTasks";
 import { getVoiceTaskNumber, voiceConnected } from "./voiceTaskState";
 import styles from "./App.module.css";
-import { taskFullscreen, taskViewMode } from "./taskView";
+import { useTaskView } from "./taskView";
 
 /** Fallback UI shown when an ErrorBoundary catches a render error. */
 function ErrorFallback(props: { error: unknown; reset: () => void }) {
@@ -142,8 +142,9 @@ function Shell(props: { children?: JSX.Element }) {
   const mobileQuery = window.matchMedia("(max-width: 768px)");
   const [mobile, setMobile] = createSignal(mobileQuery.matches);
   const mobileVoice = () => mobile() && voiceConnected() && location.pathname === "/";
-  const taskView = () => taskViewMode(location.pathname, location.search);
-  const fullscreen = () => taskFullscreen(location.pathname, location.search);
+  const view = useTaskView();
+  const taskView = view.mode;
+  const fullscreen = view.fullscreen;
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
   const scrollingConversation = createMemo(() => mobile() && s.selectedId() !== null && taskView() === "closed");
   const scrollingDocument = createMemo(

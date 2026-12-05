@@ -2,7 +2,7 @@
 
 import { For, onCleanup, onMount, Show } from "solid-js";
 import { useLocation } from "@solidjs/router";
-import { isTaskViewEscape, taskDetailFullscreen, taskViewMode } from "../taskView";
+import { isTaskViewEscape, useTaskView } from "../taskView";
 
 import { useAppState } from "../AppState";
 import { deferFocus } from "../deferFocus";
@@ -47,6 +47,7 @@ export function isEditing(target: EventTarget | null): boolean {
 
 export default function KeyboardShortcuts(props: Props) {
   const location = useLocation();
+  const view = useTaskView();
   const s = useAppState();
   let shortcutOpener: HTMLElement | null = null;
   let shortcutOpenerTaskId: string | undefined;
@@ -146,24 +147,14 @@ export default function KeyboardShortcuts(props: Props) {
       const taskPrompt = target?.closest("[data-testid='task-detail-prompt'], [data-testid='prompt-input']");
       const focusedCard = target?.matches("[data-task-id]") ? target : null;
       // Subview keys stay within the active pane instead of navigating the task list.
-      if (
-        taskViewMode(location.pathname, location.search) !== "closed" &&
-        !target?.closest("[data-testid='conversation-pane']") &&
-        !focusedCard
-      )
-        return;
+      if (view.mode() !== "closed" && !target?.closest("[data-testid='conversation-pane']") && !focusedCard) return;
       if (event.key === "/" && (!isEditing(target) || target?.matches("input[type='checkbox']"))) {
         event.preventDefault();
         focusCurrentPrompt();
         return;
       }
       if (event.key === "Escape") {
-        if (
-          !isTaskViewEscape(event) ||
-          taskViewMode(location.pathname, location.search) !== "closed" ||
-          taskDetailFullscreen(location.pathname, location.search)
-        )
-          return;
+        if (!isTaskViewEscape(event) || view.mode() !== "closed" || view.conversationFullscreen()) return;
         event.preventDefault();
         focusNewTaskControl("[data-testid='prompt-input']");
         return;

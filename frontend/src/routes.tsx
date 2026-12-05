@@ -11,6 +11,7 @@ import EmptyPage from "./pages/EmptyPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import TaskWorkspace from "./components/TaskWorkspace";
 import { taskIdFromParam } from "./taskPath";
+import type { TaskSubview, TaskSubviewInfo } from "./taskView";
 
 const DiffPage = lazy(() => loadCode(import("./pages/DiffPage")));
 const FileViewerPage = lazy(() => loadCode(import("./pages/FileViewerPage")));
@@ -25,6 +26,8 @@ const SessionsPage = lazy(() => loadCode(import("./pages/SessionsPage")));
 const SettingsPage = lazy(() => loadCode(import("./pages/SettingsPage")));
 const TaskInfoPage = lazy(() => loadCode(import("./pages/TaskInfoPage")));
 const VncPage = lazy(() => loadCode(import("./pages/VncPage")));
+
+const subview = (taskSubview: TaskSubview): TaskSubviewInfo => ({ taskSubview });
 
 /**
  * The application's route definitions. Returned as JSX (not a component) so it can be
@@ -45,16 +48,16 @@ export function appRoutes(): JSX.Element {
             matchFilters={{ taskId: (segment: string) => taskIdFromParam(segment) !== null }}
           >
             <Route path="/" component={() => null} />
-            <Route path="/view" component={FileViewerPage} />
-            <Route path="/diff" component={DiffPage} />
-            <Route path="/processes" component={ProcessesPage} />
-            <Route path="/perf" component={PerformancePage}>
+            <Route path="/view" info={subview("view")} component={FileViewerPage} />
+            <Route path="/diff" info={subview("diff")} component={DiffPage} />
+            <Route path="/processes" info={subview("processes")} component={ProcessesPage} />
+            <Route path="/perf" info={subview("perf")} component={PerformancePage}>
               <Route path="/" component={PerformanceOverview} />
               <Route path="/turns/:n" component={TurnPerformance} />
               <Route path="/contexts/:section" component={ContextPerformance} />
             </Route>
-            <Route path="/info" component={TaskInfoPage} />
-            <Route path="/vnc" component={VncPage} />
+            <Route path="/info" info={subview("info")} component={TaskInfoPage} />
+            <Route path="/vnc" info={subview("vnc")} component={VncPage} />
           </Route>
         </Route>
         <Route path="/sessions" component={SessionsPage} />

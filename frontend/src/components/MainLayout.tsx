@@ -1,8 +1,7 @@
 // Default layout: task creation with collapsible features and sidebar/detail panes with voice task numbers.
 
 import { type JSX, For, Show, createSignal, createEffect, onCleanup } from "solid-js";
-import { useLocation } from "@solidjs/router";
-import { taskFullscreen, taskViewMode } from "../taskView";
+import { useTaskView } from "../taskView";
 import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import SendIcon from "@material-symbols/svg-400/outlined/send.svg?solid";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -27,9 +26,9 @@ import styles from "./MainLayout.module.css";
 
 export default function MainLayout(props: { children?: JSX.Element }) {
   const s = useAppState();
-  const location = useLocation();
-  const mode = () => taskViewMode(location.pathname, location.search);
-  const fullscreen = () => taskFullscreen(location.pathname, location.search);
+  const view = useTaskView();
+  const mode = view.mode;
+  const fullscreen = view.fullscreen;
   const media = window.matchMedia("(max-width: 1279px)");
   const [compact, setCompact] = createSignal(media.matches);
   const [sidebarOverride, setSidebarOverride] = createSignal<boolean | null>(null);

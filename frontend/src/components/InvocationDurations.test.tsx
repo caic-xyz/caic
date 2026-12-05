@@ -2,7 +2,8 @@
 
 import { describe, it } from "node:test";
 import { render, screen } from "@solidjs/testing-library";
-import { Route, Router } from "@solidjs/router";
+import { Router } from "@solidjs/router";
+import { taskRoutes } from "@tests/taskRoute";
 import { expect } from "@tests/expect";
 
 import type { HistorySection, HistoryTurn } from "@sdk/types.gen";
@@ -36,7 +37,9 @@ describe("TurnDurationLink", () => {
     window.history.replaceState(null, "", "/task/@abc+slug/diff");
     render(() => (
       <Router>
-        <Route path="*" component={() => <TurnDurationLink turn={turn} />} />
+        {taskRoutes(() => (
+          <TurnDurationLink turn={turn} />
+        ))}
       </Router>
     ));
 
@@ -60,7 +63,9 @@ describe("ContextDurationLink", () => {
     };
     render(() => (
       <Router>
-        <Route path="*" component={() => <ContextDurationLink section={section} />} />
+        {taskRoutes(() => (
+          <ContextDurationLink section={section} />
+        ))}
       </Router>
     ));
 
