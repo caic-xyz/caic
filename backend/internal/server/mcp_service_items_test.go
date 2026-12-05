@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 
@@ -169,6 +170,32 @@ func TestBoundedServiceItems(t *testing.T) {
 			t.Fatalf("items = %d, omitted = %d, want 2 and 1", len(output.Items), output.OmittedCount)
 		}
 	})
+}
+
+func TestServiceItemsResourceFitsModelContext(t *testing.T) {
+	t.Parallel()
+	s := newTestRouter(t, nil)
+	for range mcpServiceItemMaxCount {
+		id := ksid.NewID()
+		insertTestTask(s, id, mustNewTask(t, id, agent.Prompt{Text: strings.Repeat("long task title ", 20)}, harness.Claude))
+	}
+
+	result, err := s.mcpHandlers.protocol.Registry.ReadResource(localOperatorContext(t.Context()), &mcp.ResourcesReadParams{URI: "caic://catalog"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := result.Contents[0].Text
+	// Go Mode drops a model context resource over 6000 UTF-16 code units whole.
+	if n := len(utf16.Encode([]rune(text))); n > 6000 {
+		t.Fatalf("catalog = %d UTF-16 code units, want at most 6000", n)
+	}
+	var output mcpschema.ServiceItemsOutput
+	if err := json.Unmarshal([]byte(text), &output); err != nil {
+		t.Fatalf("decode items: %v", err)
+	}
+	if len(output.Items) == 0 || output.OmittedCount == 0 || len(output.Items)+output.OmittedCount != mcpServiceItemMaxCount {
+		t.Fatalf("items = %d, omitted = %d, want a nonempty prefix of %d", len(output.Items), output.OmittedCount, mcpServiceItemMaxCount)
+	}
 }
 
 func TestServiceItemsResourceFocus(t *testing.T) {

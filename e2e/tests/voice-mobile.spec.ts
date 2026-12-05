@@ -100,7 +100,10 @@ test("browser voice setup reads focus from shared conversation context", async (
   // gomode sends each resource's text verbatim, separated by blank lines.
   const sections: string[] = message.context.text.split("\n\n");
   expect(sections).toContain(JSON.stringify({ currentTask: { id, uri: `caic://tasks/${id}` } }));
-  expect(message.context.text.length).toBeLessThanOrEqual(4000);
+  // Go Mode drops a model resource too large for its budget, so the task
+  // catalog arrives only when the server bounds it, however many tasks run.
+  const catalog = sections.map((section) => JSON.parse(section) as { items?: { id: string }[] });
+  expect(catalog.find((section) => section.items)?.items?.length).toBeGreaterThan(0);
   expect(conversation).not.toBe("");
   expect(errors).toEqual([]);
 });

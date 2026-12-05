@@ -1105,9 +1105,9 @@ func TestMCPHandlers(t *testing.T) {
 		}
 	})
 
-	// The delivered initial state applies the mcpServiceItemMaxCount
-	// bounding: the payload carries only the cap and the omitted count, and
-	// the raw value of the one omitted item must not reach the wire.
+	// The delivered initial state applies the catalog's bounding: the payload
+	// carries a prefix of the items and the omitted count, and the raw values
+	// of omitted items must not reach the wire.
 	t.Run("subscriptionsListenDeliversBoundedInitialState", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
@@ -1149,11 +1149,8 @@ func TestMCPHandlers(t *testing.T) {
 		if err := json.Unmarshal([]byte(initial.Contents[0].Text), &streamItems); err != nil {
 			t.Fatalf("decode delivered items: %v", err)
 		}
-		if len(streamItems.Items) != mcpServiceItemMaxCount {
-			t.Fatalf("delivered item count = %d, want %d", len(streamItems.Items), mcpServiceItemMaxCount)
-		}
-		if streamItems.OmittedCount != 1 {
-			t.Fatalf("delivered omitted count = %d, want 1", streamItems.OmittedCount)
+		if len(streamItems.Items) == 0 || streamItems.OmittedCount == 0 || len(streamItems.Items)+streamItems.OmittedCount != count {
+			t.Fatalf("delivered %d items and %d omitted, want a nonempty prefix of %d", len(streamItems.Items), streamItems.OmittedCount, count)
 		}
 		// The delivered payload must be the same authorized read output the
 		// client gets from resources/read right after subscribing.
@@ -1172,7 +1169,7 @@ func TestMCPHandlers(t *testing.T) {
 		if !reflect.DeepEqual(initial.Contents, read.Contents) {
 			t.Fatalf("initial state contents = %+v, want resources/read contents %+v", initial.Contents, read.Contents)
 		}
-		// The one item the bounded read omits keeps its raw value off the
+		// The items the bounded read omits keep their raw values off the
 		// stream.
 		delivered := make(map[string]struct{}, len(streamItems.Items))
 		for _, item := range streamItems.Items {
@@ -1186,15 +1183,14 @@ func TestMCPHandlers(t *testing.T) {
 			if _, ok := delivered[id]; !ok {
 				omitted = append(omitted, id)
 			}
-			if len(omitted) == 1 {
-				break
+		}
+		if len(omitted) != streamItems.OmittedCount {
+			t.Fatalf("omitted item ids = %v, want %d", omitted, streamItems.OmittedCount)
+		}
+		for _, id := range omitted {
+			if n := strings.Count(data, id); n != 0 {
+				t.Fatalf("stream contains %d occurrences of omitted item id %s, want 0", n, id)
 			}
-		}
-		if len(omitted) != 1 {
-			t.Fatalf("omitted item ids = %v, want exactly one", omitted)
-		}
-		if n := strings.Count(data, omitted[0]); n != 0 {
-			t.Fatalf("stream contains %d occurrences of omitted item id %s, want 0", n, omitted[0])
 		}
 	})
 

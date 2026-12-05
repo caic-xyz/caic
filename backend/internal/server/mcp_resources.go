@@ -119,7 +119,7 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpUsage(&usage, mcpRequestLocation(&params.Meta))))
 	case uri == "caic://catalog":
 		taskList := m.taskSvc.taskListSnapshot(ctx)
-		items, err := boundedServiceItems(taskList, mcpResourceJSONMaxBytes)
+		items, err := boundedServiceItems(taskList, mcpModelResourceMaxBytes)
 		if err != nil {
 			return mcp.ResourcesReadResult{}, err
 		}

@@ -773,6 +773,13 @@ func encodeMCPTaskCursor(revision string, id ksid.ID) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(data), nil
 }
 
+// mcpModelResourceMaxBytes bounds a resource marked as model context. Go Mode
+// drops a model resource text longer than its MODEL_RESOURCE_BUDGET of 6000
+// UTF-16 code units whole, so an oversized catalog would leave the voice model
+// without any task. UTF-8 never takes fewer bytes than UTF-16 code units, so
+// this byte bound keeps the text within that budget.
+const mcpModelResourceMaxBytes = 6000
+
 const (
 	// mcpListJSONMaxBytes bounds each compact structured list result. When a
 	// count-based page would exceed it, the result ends at the last item that
