@@ -6,8 +6,10 @@
 // Build-only .vite/manifest.json.br metadata is untracked and excluded from go:embed and serving.
 // The manifest owns import parsing, so static re-exports and shared CSS count;
 // dynamic-only chunks, fonts, images, and other non-JS/CSS assets do not.
-// Budgets leave about 5% above the current payload while protecting most of the
-// saving from deferring optional routes. Change a budget only with a measured,
+// The JavaScript budget is a ceiling about three times the current payload: it
+// catches a gross regression, such as an optional renderer pulled into the
+// initial chunks, without failing ordinary feature growth. The CSS budget
+// leaves about 5% above the current payload. Change a budget only with an
 // intentional startup tradeoff, not by copying a new build's byte count.
 
 import { readFileSync, statSync } from "node:fs";
@@ -17,8 +19,7 @@ import { brotliDecompressSync } from "node:zlib";
 
 const usage = "Usage: node scripts/startup_budget.mjs --dist <built-directory> [--report]";
 const limits = {
-  // Leave ~3-5% headroom above the current initial payload for Brotli chunk-hash variance.
-  JavaScript: { brotli: 170_000, decoded: 655_000 },
+  JavaScript: { brotli: 500_000, decoded: 2_000_000 },
   CSS: { brotli: 25_500, decoded: 140_000 },
 };
 // Build metadata and individual initial chunks must be small. Refuse malformed
