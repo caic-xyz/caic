@@ -467,6 +467,10 @@ function createAppStore() {
     tasks().find((t) => t.id === id) ??
     (selectedId() === id && detailTask()?.id === id ? (detailTask() ?? undefined) : undefined);
   const taskIntroduced = (id: string) => tasks().some((task) => task.id === id);
+  // The server reported this URL's task missing before any task list held it,
+  // so the workspace shows it as not found instead of leaving the URL.
+  const [missingTaskId, setMissingTaskId] = createSignal<string | null>(null);
+  const taskNotFound = (id: string) => missingTaskId() === id && taskById(id) === undefined;
   // Map harness session IDs to task routes, preferring non-purged tasks and
   // then the most recently started task. Equality keeps unrelated task updates
   // from re-parsing rendered Markdown blocks.
@@ -773,7 +777,11 @@ function createAppStore() {
     if ((err as { status?: number }).status !== 404 || !taskSnapshotComplete()) return false;
     if (!taskMembership.has(id)) removeTaskDrafts(id);
     if (detailTask()?.id === id) setDetailTask(null);
-    if (selectedId() === id) navigate("/", { replace: true });
+    if (selectedId() !== id) return true;
+    // A task that leaves while in view returns home; a URL naming an unknown
+    // task stays to say so.
+    if (taskMembership.has(id)) navigate("/", { replace: true });
+    else setMissingTaskId(id);
     return true;
   }
 
@@ -829,7 +837,8 @@ function createAppStore() {
   };
   createEffect(() => {
     const id = selectedId();
-    if (taskStreamReady() && taskSnapshotComplete() && id !== null && selectedTask() === null) void ensureTask(id);
+    if (taskStreamReady() && taskSnapshotComplete() && id !== null && selectedTask() === null && missingTaskId() !== id)
+      void ensureTask(id);
   });
 
   // Repos available to add (not already selected).
@@ -1885,6 +1894,7 @@ function createAppStore() {
     selectedTask,
     taskById,
     taskIntroduced,
+    taskNotFound,
     resolveConversationHref,
     dismissSelectedTaskOnNotFound,
     claimInitialTaskFocus,

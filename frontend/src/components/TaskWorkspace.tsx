@@ -1,7 +1,9 @@
-// Keeps the conversation live across task subviews and records its return presentation.
+// Keeps the conversation live across task subviews, records its return presentation, and marks unknown tasks.
 import { type JSX, Show, Suspense, createSignal, createEffect, onCleanup } from "solid-js";
 import { useBeforeLeave, useLocation, useNavigate, useParams } from "@solidjs/router";
 import TaskDetailPage from "../pages/TaskDetailPage";
+import { TaskNotFound } from "../pages/NotFoundPage";
+import { useAppState } from "../AppState";
 import { taskIdFromParam, taskIdFromPath } from "../taskPath";
 import {
   isTaskDetailPath,
@@ -19,6 +21,7 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const location = useLocation<TaskViewNavigationState>();
   const navigate = useNavigate();
   const params = useParams();
+  const s = useAppState();
   const mode = () => taskViewMode(location.pathname, location.search);
 
   useBeforeLeave((event) => {
@@ -81,32 +84,34 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
   return (
     <Show when={taskIdFromParam(params.taskId)}>
       {(taskId) => (
-        <TaskTimelineProvider taskId={taskId()}>
-          <div
-            class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && location.pathname.endsWith("/view") ? styles.documentFullscreen : ""}`}
-
-            data-testid="task-workspace"
-          >
+        <Show when={!s.taskNotFound(taskId())} fallback={<TaskNotFound id={taskId()} />}>
+          <TaskTimelineProvider taskId={taskId()}>
             <div
-              ref={bindConversation}
-              class={`${styles.conversation} ${conversationHidden() ? styles.hidden : ""}`}
+              class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && location.pathname.endsWith("/view") ? styles.documentFullscreen : ""}`}
 
-              inert={conversationHidden()}
-              aria-hidden={conversationHidden()}
-              data-testid="conversation-pane"
-              tabindex={-1}
+              data-testid="task-workspace"
             >
-              <TaskDetailPage />
-            </div>
-            <div
-              class={`${styles.subview} ${mode() === "closed" ? styles.hidden : ""}`}
+              <div
+                ref={bindConversation}
+                class={`${styles.conversation} ${conversationHidden() ? styles.hidden : ""}`}
 
-              data-testid="task-view-pane"
-            >
-              <Suspense fallback={<p role="status">Loading view…</p>}>{props.children}</Suspense>
+                inert={conversationHidden()}
+                aria-hidden={conversationHidden()}
+                data-testid="conversation-pane"
+                tabindex={-1}
+              >
+                <TaskDetailPage />
+              </div>
+              <div
+                class={`${styles.subview} ${mode() === "closed" ? styles.hidden : ""}`}
+
+                data-testid="task-view-pane"
+              >
+                <Suspense fallback={<p role="status">Loading view…</p>}>{props.children}</Suspense>
+              </div>
             </div>
-          </div>
-        </TaskTimelineProvider>
+          </TaskTimelineProvider>
+        </Show>
       )}
     </Show>
   );

@@ -1,4 +1,4 @@
-// Application routes keep task creation and conversations eager and load optional pages on navigation.
+// Application routes keep task creation and conversations eager, load optional pages on navigation, and send unknown paths to a not-found page.
 
 import { loadCode } from "./codeLoad";
 import { Route } from "@solidjs/router";
@@ -8,7 +8,9 @@ import App from "./App";
 import { DeviceLoginPage, DeviceApprovalPage } from "./pages/DeviceLoginPage";
 import MainLayout from "./components/MainLayout";
 import EmptyPage from "./pages/EmptyPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import TaskWorkspace from "./components/TaskWorkspace";
+import { taskIdFromParam } from "./taskPath";
 
 const DiffPage = lazy(() => loadCode(import("./pages/DiffPage")));
 const FileViewerPage = lazy(() => loadCode(import("./pages/FileViewerPage")));
@@ -37,7 +39,11 @@ export function appRoutes(): JSX.Element {
       <Route path="/" component={App}>
         <Route path="/" component={MainLayout}>
           <Route path="/" component={EmptyPage} />
-          <Route path="/task/:taskId" component={TaskWorkspace}>
+          <Route
+            path="/task/:taskId"
+            component={TaskWorkspace}
+            matchFilters={{ taskId: (segment: string) => taskIdFromParam(segment) !== null }}
+          >
             <Route path="/" component={() => null} />
             <Route path="/view" component={FileViewerPage} />
             <Route path="/diff" component={DiffPage} />
@@ -54,6 +60,7 @@ export function appRoutes(): JSX.Element {
         <Route path="/sessions" component={SessionsPage} />
         <Route path="/settings" component={SettingsPage} />
         <Route path="/monitoring" component={MonitoringPage} />
+        <Route path="*404" component={NotFoundPage} />
       </Route>
     </>
   );

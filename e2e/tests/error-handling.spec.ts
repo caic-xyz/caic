@@ -1,4 +1,4 @@
-// Browser coverage for mobile warning details, missing-task navigation, and connection recovery.
+// Browser coverage for mobile warning details, not-found pages, and connection recovery.
 import { test, expect } from "../helpers";
 import type { UserResp, Warning } from "../../sdk/caic/ts/v1/types.gen";
 import { validateTaskListEvent } from "../../sdk/caic/ts/v1/validate.gen";
@@ -57,15 +57,31 @@ test("categorized CI alerts stay quiet on replay and expose details on mobile", 
   expect(errors).toEqual([]);
 });
 
-test("navigating to a nonexistent task redirects home", async ({ page }) => {
+test("unknown tasks and paths show not found with a way back to tasks", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
+  const notFound = page.getByTestId("not-found");
 
   // After the initial complete list snapshot, selected-detail recovery
-  // resolves the REST resource; a confirmed 404 sends us home.
+  // resolves the REST resource; a confirmed 404 marks the task not found.
   await page.goto("/task/@nonexistent-id+bogus");
-  await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
+  await expect(notFound.getByRole("heading", { name: "Task not found" })).toBeVisible({ timeout: 10_000 });
+  await expect(notFound).toContainText("No task has ID nonexistent-id.");
+  await expect(page).toHaveURL(/\/task\/@nonexistent-id\+bogus$/);
+  await notFound.getByRole("link", { name: "Show tasks" }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("prompt-input")).toBeVisible();
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const path of ["/tasdfdsa", "/task/nonexistent-id/perf"]) {
+      await page.goto(path);
+      await expect(notFound.getByRole("heading", { name: "Page not found" })).toBeVisible();
+      await expect(notFound).toContainText(`caic has no page at ${path}.`);
+      await expect(page.getByTestId("new-task-button")).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  }
 });
 
 test("network failure shows reconnect banner", async ({ page }) => {

@@ -1125,7 +1125,7 @@ describe("App task-list SSE recovery", () => {
     expect(api.getTask).toHaveBeenCalledOnce();
   });
 
-  it("dismisses a deep link after a recovery 404 and snapshot absence", async () => {
+  it("shows a deep link to an unknown task as not found after a recovery 404 and snapshot absence", async () => {
     const recoveryFetch = deferred<Task>();
     vi.mocked(api.getTask).mockImplementationOnce(() => recoveryFetch.promise);
     const { history } = renderApp("/task/@recovered+gone");
@@ -1135,7 +1135,13 @@ describe("App task-list SSE recovery", () => {
     dispatchSSE({ kind: "snapshot", snapshot: [] });
     recoveryFetch.reject(apiError(404));
 
-    await waitFor(() => expect(history.get()).toBe("/"));
+    expect(await screen.findByRole("heading", { name: "Task not found" })).toBeInTheDocument();
+    expect(screen.getByTestId("not-found")).toHaveTextContent("No task has ID recovered.");
+    expect(history.get()).toBe("/task/@recovered+gone");
+    // Later list traffic does not fetch the known-missing task again.
+    dispatchSSE({ kind: "upsert", upsert: makeTask({ id: "other" }) });
+    await waitFor(() => expect(document.querySelector("[data-task-id='other']")).toBeInTheDocument());
+    expect(api.getTask).toHaveBeenCalledOnce();
   });
 
   it("fetches interleaved unknown task patches independently", async () => {
@@ -1203,6 +1209,21 @@ it("shares conversation and numeric statistics subscriptions across task switche
   await waitFor(() => expect(screen.getByTestId("resource-charts")).toHaveTextContent("88.0%"));
   expect(screen.queryByText("Transcript for first")).not.toBeInTheDocument();
   expect(api.historyEvents).toHaveBeenCalledTimes(2);
+});
+
+describe("Page not found", () => {
+  for (const path of ["/tasdfdsa", "/task/abc123/perf", "/task/@abc123/bogus", "/settings/extra"]) {
+    it(`shows ${path} as not found`, async () => {
+      const { history } = renderApp(path);
+      expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+      expect(screen.getByTestId("not-found")).toHaveTextContent(`caic has no page at ${path}.`);
+      expect(screen.getByTestId("app-shell")).toBeInTheDocument();
+      expect(screen.queryByTestId("task-workspace")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("link", { name: "Show tasks" }));
+      await waitFor(() => expect(history.get()).toBe("/"));
+      expect(screen.queryByTestId("not-found")).not.toBeInTheDocument();
+    });
+  }
 });
 
 describe("Performance turn view", () => {
@@ -2121,10 +2142,12 @@ describe("App repo chips: No repository", () => {
   ] as const;
   for (const [_name, route, rejectRefresh] of dismissPanes) {
     it(`dismisses the ${_name} pane when its task refresh returns 404`, async () => {
+      initialTaskSnapshot = [makeTask({ id: "task1" })];
       rejectRefresh();
       const { history } = renderApp(route);
 
       await waitFor(() => expect(history.get()).toBe("/"));
+      expect(screen.queryByTestId("not-found")).not.toBeInTheDocument();
     });
   }
 
@@ -2136,12 +2159,12 @@ describe("App repo chips: No repository", () => {
     expect(history.get()).toBe("/task/@task1+do-something/diff");
   });
 
-  it("dismisses a deep-linked task detail only when task lookup returns 404", async () => {
+  it("shows a deep-linked task as not found only when task lookup returns 404", async () => {
     vi.mocked(api.getTask).mockRejectedValue(apiError(404));
     const { history } = renderApp("/task/@missing+gone");
 
-    await waitFor(() => expect(api.getTask).toHaveBeenCalledWith("missing"));
-    await waitFor(() => expect(history.get()).toBe("/"));
+    expect(await screen.findByRole("heading", { name: "Task not found" })).toBeInTheDocument();
+    expect(history.get()).toBe("/task/@missing+gone");
   });
 
   it("keeps a deep-linked task detail when task lookup returns 403", async () => {
@@ -4424,7 +4447,7 @@ it("resolves a late creation response for an unseen deleted task through selecte
     dispatchSSE({ kind: "snapshot", snapshot: [], complete: true });
     created.resolve(makeTask({ id: "unseen-deleted-task" }));
     await waitFor(() => expect(api.getTask).toHaveBeenCalledWith("unseen-deleted-task"));
-    await waitFor(() => expect(view.history.get()).toBe("/"));
+    expect(await screen.findByRole("heading", { name: "Task not found" })).toBeInTheDocument();
     expect(document.querySelector("[data-task-id='unseen-deleted-task']")).not.toBeInTheDocument();
   } finally {
     view.unmount();

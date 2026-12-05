@@ -1,0 +1,23 @@
+/* Not-found notice for unknown pages and tasks: title, the unresolved path or ID, and the way back to tasks. */
+
+.notFound {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  align-items: flex-start;
+  max-width: 600px;
+  padding: 1.5rem;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.detail {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
