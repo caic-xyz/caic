@@ -12,12 +12,16 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maruel/genai/providers/antigravity"
+
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
+	"github.com/gomodedev/gomode/mcp/mcptest"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/gomodedev/gomode/mcp/mcptest"
 )
 
 //nolint:paralleltest // FetchModelInventory replaces ssh through PATH.
@@ -146,17 +150,26 @@ func TestDiscoverModels(t *testing.T) {
 	t.Parallel()
 	initAndAuth := `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}` + "\n" +
 		`{"jsonrpc":"2.0","id":2,"result":{}}` + "\n"
+	run := func(out string) (agent.ModelInventory, string, error) {
+		var stdin bytes.Buffer
+		rpc := agentacp.NewDiscoveryRPC("agy", &stdin, strings.NewReader(out))
+		session, err := rpc.Handshake(antigravity.AuthMethodOAuthPersonal)
+		if err != nil {
+			return agent.ModelInventory{}, stdin.String(), err
+		}
+		inv, err := discoverModels(&session)
+		return inv, stdin.String(), err
+	}
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
-		var stdin bytes.Buffer
 		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"gemini-3.8-flash-low","name":"Flash"}]}}}` + "\n"
-		inv, err := discoverModels(&stdin, strings.NewReader(out))
+		inv, reqs, err := run(out)
 		want := []agent.Model{{ID: "gemini-3.8-flash", EffortOptions: []string{"low"}}}
 		if err != nil || !reflect.DeepEqual(inv.Models, want) {
 			t.Fatalf("models = %+v, %v; want %+v", inv, err, want)
 		}
-		if !strings.Contains(stdin.String(), `"method":"authenticate"`) || !strings.Contains(stdin.String(), `"methodId":"oauth-personal"`) {
-			t.Fatalf("requests = %s, want oauth-personal authenticate", stdin.String())
+		if !strings.Contains(reqs, `"method":"authenticate"`) || !strings.Contains(reqs, `"methodId":"oauth-personal"`) {
+			t.Fatalf("requests = %s, want oauth-personal authenticate", reqs)
 		}
 	})
 	t.Run("order", func(t *testing.T) {
@@ -171,9 +184,8 @@ func TestDiscoverModels(t *testing.T) {
 		for _, id := range ids {
 			models = append(models, `{"modelId":"`+id+`"}`)
 		}
-		var stdin bytes.Buffer
 		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[` + strings.Join(models, ",") + `]}}}` + "\n"
-		inv, err := discoverModels(&stdin, strings.NewReader(out))
+		inv, _, err := run(out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -199,8 +211,7 @@ func TestDiscoverModels(t *testing.T) {
 			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{}]}}}` + "\n",
 			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":null}` + "\n",
 		} {
-			var stdin bytes.Buffer
-			if _, err := discoverModels(&stdin, strings.NewReader(out)); err == nil {
+			if _, _, err := run(out); err == nil {
 				t.Fatalf("accepted %s", out)
 			}
 		}

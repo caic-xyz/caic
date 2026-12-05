@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
+	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/maruel/genai/acp"
@@ -17,17 +19,84 @@ import (
 // DiscoveryRPC is a bounded, content-free ACP JSON-RPC exchange used only for
 // model inventory discovery. Task sessions use the ordered recording handshake.
 type DiscoveryRPC struct {
-	name  string
-	stdin io.Writer
-	sc    *bufio.Scanner
-	id    int64
+	name   string
+	stdin  io.Writer
+	closer io.Closer
+	cmd    *exec.Cmd
+	sc     *bufio.Scanner
+	id     int64
 }
 
-// NewDiscoveryRPC creates a DiscoveryRPC labeled with name for error context.
+// NewDiscoveryRPC creates a [DiscoveryRPC] labeled with name for error context.
 func NewDiscoveryRPC(name string, stdin io.Writer, stdout io.Reader) *DiscoveryRPC {
 	sc := bufio.NewScanner(stdout)
 	sc.Buffer(make([]byte, 4096), 16<<20)
 	return &DiscoveryRPC{name: name, stdin: stdin, sc: sc}
+}
+
+// StartDiscovery starts cmd, runs the ACP initialize, optional authenticate,
+// and session/new handshake, and returns the live [DiscoveryRPC] and session
+// result. Call [DiscoveryRPC.Close] once when done.
+func StartDiscovery(name string, cmd *exec.Cmd, authMethod acp.AuthMethodID) (*DiscoveryRPC, acp.SessionNewResult, error) {
+	cmd.WaitDelay = time.Second
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, acp.SessionNewResult{}, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, acp.SessionNewResult{}, errors.Join(err, stdin.Close())
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, acp.SessionNewResult{}, errors.Join(err, stdin.Close(), stdout.Close())
+	}
+	rpc := NewDiscoveryRPC(name, stdin, stdout)
+	rpc.closer = stdin
+	rpc.cmd = cmd
+	session, err := rpc.Handshake(authMethod)
+	if err != nil {
+		return nil, acp.SessionNewResult{}, errors.Join(err, rpc.Close())
+	}
+	return rpc, session, nil
+}
+
+// Close closes the subprocess stdin and waits for it to exit.
+func (r *DiscoveryRPC) Close() error {
+	var closeErr, waitErr error
+	if r.closer != nil {
+		closeErr = r.closer.Close()
+	}
+	if r.cmd != nil {
+		waitErr = r.cmd.Wait()
+	}
+	return errors.Join(closeErr, waitErr)
+}
+
+// Handshake runs ACP initialize, optional authenticate when authMethod is
+// non-empty, and session/new in "/" to obtain the advertised inventory.
+func (r *DiscoveryRPC) Handshake(authMethod acp.AuthMethodID) (acp.SessionNewResult, error) {
+	if _, err := r.Call(acp.MethodInitialize, acp.InitializeParams{
+		ProtocolVersion: 1,
+		ClientInfo:      acp.ClientInfo{Name: "caic", Version: "1.0.0"},
+	}); err != nil {
+		return acp.SessionNewResult{}, err
+	}
+	if authMethod != "" {
+		if _, err := r.Call(acp.MethodAuthenticate, acp.AuthenticateParams{MethodID: authMethod}); err != nil {
+			return acp.SessionNewResult{}, err
+		}
+	}
+	// Discovery does not execute prompts or tools; the container's root is a
+	// stable absolute workspace that does not depend on an individual task.
+	result, err := r.Call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
+	if err != nil {
+		return acp.SessionNewResult{}, err
+	}
+	var session acp.SessionNewResult
+	if err := json.Unmarshal(result, &session); err != nil {
+		return acp.SessionNewResult{}, fmt.Errorf("decode %s inventory session: %w", r.name, err)
+	}
+	return session, nil
 }
 
 // Call sends one JSON-RPC request and returns its non-null result.

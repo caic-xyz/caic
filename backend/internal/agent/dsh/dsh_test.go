@@ -199,7 +199,12 @@ func TestDiscoverDSHModels(t *testing.T) {
 	fixture[1] = `{"id":2,"result":{"sessionId":"s","configOptions":[{"id":"model","options":[{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}]}]}]}}`
 	fixture[2] = `{"id":3,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"high"},{"value":""}]}]}}`
 	fixture = append(fixture, `{"id":4,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"max"}]}]}}`)
-	inventory, err := discoverDSHModels(&stdin, strings.NewReader(strings.Join(fixture, "\n")))
+	rpc := agentacp.NewDiscoveryRPC("dsh", &stdin, strings.NewReader(strings.Join(fixture, "\n")))
+	session, err := rpc.Handshake("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := discoverDSHModels(rpc, &session)
 	if err != nil {
 		t.Fatal(err)
 	}

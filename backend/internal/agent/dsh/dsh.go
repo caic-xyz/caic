@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -338,47 +337,21 @@ func fetchDSHModels(ctx context.Context, target runtime.ConnectionTarget, extraE
 	// environment file, whose launch controls (including DSH_HOME) dsh rejects
 	// in project files. Match the inventory session's stable root workspace.
 	cmd := runtime.SSHScript(ctx, target, "cd / && "+agent.ShellJoin(args))
-	cmd.WaitDelay = time.Second
-	stdin, err := cmd.StdinPipe()
+	rpc, session, err := agentacp.StartDiscovery("dsh", cmd, "")
 	if err != nil {
 		return inventory, err
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return inventory, errors.Join(err, stdin.Close())
-	}
-	if err := cmd.Start(); err != nil {
-		return inventory, errors.Join(err, stdin.Close(), stdout.Close())
-	}
 	defer func() {
-		closeErr := stdin.Close()
 		if err != nil {
 			cancel()
 		}
-		err = errors.Join(err, closeErr, cmd.Wait())
+		err = errors.Join(err, rpc.Close())
 	}()
-	inventory, err = discoverDSHModels(stdin, stdout)
+	inventory, err = discoverDSHModels(rpc, &session)
 	return inventory, err
 }
 
-func discoverDSHModels(stdin io.Writer, stdout io.Reader) (agent.ModelInventory, error) {
-	rpc := agentacp.NewDiscoveryRPC("dsh", stdin, stdout)
-	if _, err := rpc.Call(acp.MethodInitialize, acp.InitializeParams{
-		ProtocolVersion: 1,
-		ClientInfo:      acp.ClientInfo{Name: "caic", Version: "1.0.0"},
-	}); err != nil {
-		return agent.ModelInventory{}, err
-	}
-	// Discovery does not execute prompts or tools; the container's root is a
-	// stable absolute workspace that does not depend on an individual task.
-	result, err := rpc.Call(acp.MethodSessionNew, acp.SessionNewParams{Cwd: "/", McpServers: []acp.MCPServer{}})
-	if err != nil {
-		return agent.ModelInventory{}, err
-	}
-	var session acp.SessionNewResult
-	if err := json.Unmarshal(result, &session); err != nil {
-		return agent.ModelInventory{}, fmt.Errorf("decode dsh inventory session: %w", err)
-	}
+func discoverDSHModels(rpc *agentacp.DiscoveryRPC, session *acp.SessionNewResult) (agent.ModelInventory, error) {
 	if session.SessionID == "" {
 		return agent.ModelInventory{}, errors.New("dsh inventory session missing ID")
 	}
