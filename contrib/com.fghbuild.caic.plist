@@ -6,7 +6,7 @@
 <!--          caic loads the user's shell environment unless core.shell_env is false. -->
 <!-- Enable:  launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.fghbuild.caic.plist -->
 <!-- Disable: launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.fghbuild.caic.plist -->
-<!-- Logs:    ~/Library/Logs/caic/. -->
+<!-- Logs:    tail -f ~/Library/Logs/caic/stderr.log -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
