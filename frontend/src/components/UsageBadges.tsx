@@ -148,7 +148,7 @@ function ProviderIcon(props: {
       {(url) => (
         <Tooltip text={tip()}>
           <span class={iconClass()} data-testid="provider-pricing-icon" data-pricing-phase={props.pricing?.phase}>
-            <img class={styles.providerLogo} src={url()} alt={props.label} />
+            <img class={styles.providerLogo} src={url()} alt={props.label} draggable={false} />
             <Show when={props.pricing}>
               {(pricing) => <span class={styles.visuallyHidden}>{pricingAnnouncement(pricing())}</span>}
             </Show>

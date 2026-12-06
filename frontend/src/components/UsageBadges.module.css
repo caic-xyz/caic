@@ -74,6 +74,8 @@ a.providerPill:hover {
   flex-shrink: 0;
   width: 12px;
   height: 12px;
+  pointer-events: none;
+  user-select: none;
 }
 
 .providerBadges {

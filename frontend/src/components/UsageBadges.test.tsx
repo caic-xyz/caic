@@ -265,6 +265,25 @@ describe("UsageBadges", () => {
       expect(document.body.textContent).toContain("Anthropic");
       wrapper?.dispatchEvent(new MouseEvent("mouseleave"));
     });
+
+    it("keeps the logo non-draggable inside the provider quota link", () => {
+      const u = makeUsage([
+        makeProvider({
+          provider: QuotaProviderAnthropic,
+          label: "Anthropic",
+          logoUrl: "/logos/anthropic.svg",
+          usageUrl: "https://claude.ai/settings/usage",
+          rateLimits: [makeRateLimit("5h", 0.45)],
+        }),
+      ]);
+      const [usage] = createSignal(u);
+      const { container } = render(() => <UsageBadges usage={usage} now={now} />);
+      const pill = container.querySelector('a[data-testid="provider-usage"]');
+      expect(pill?.getAttribute("href")).toBe("https://claude.ai/settings/usage");
+      const img = pill?.querySelector("img");
+      expect(img?.getAttribute("src")).toBe("/logos/anthropic.svg");
+      expect(img?.getAttribute("draggable")).toBe("false");
+    });
   });
 
   describe("pricing phase indicator", () => {
