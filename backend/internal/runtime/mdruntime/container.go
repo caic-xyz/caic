@@ -26,12 +26,6 @@ func New(ctx context.Context, log *slog.Logger, githubToken, controlPath string,
 	if err != nil {
 		return nil, err
 	}
-	// TODO: github.com/caic-xyz/md's internal sshControlArgs (client.go) does not
-	// set ServerAliveInterval/ServerAliveCountMax. Because OpenSSH runs keepalives
-	// only in the ControlMaster process, a caic one-shot command that reuses a
-	// master started by md within its 5s ControlPersist window inherits no
-	// keepalive. Follow up in md to align internal SSH keepalives or accept
-	// caller-supplied SSH options on md.Client.
 	c.ControlPath = controlPath
 	c.GithubToken = githubToken
 	return c, nil

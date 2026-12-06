@@ -53,7 +53,7 @@
 - In the Swift SDK, `ApiError.details` holds the `details` of an error response instead of `nil`.
 - Running Antigravity (`agy`) subagents now appear on the task summary card and in the task detail background strip.
 - Restarting the caic server no longer disconnects unrelated SSH sessions to md containers. caic and md now share instance-scoped SSH `ControlMaster` sockets in a `0700` per-user directory instead of enabling shared multiplexing in `~/.ssh/config.d/`, caic removes its own socket directory on shutdown, and it sweeps orphaned directories from dead processes on startup.
-- Container Git probes, file reads, process inspection, and pre-push hooks now share caic's unified SSH policy with a 10-second connect timeout and `ServerAlive` keepalives; long-lived relay sessions stay off the shared `ControlMaster` without keepalives.
+- Container Git probes, file reads, process inspection, pre-push hooks, and relay sessions now share caic's unified SSH policy with a 10-second connect timeout and `ServerAliveInterval=0`, avoiding spurious ControlMaster teardowns during host swap stalls even when `~/.ssh/config` enables keepalives globally.
 
 ## Documentation updates
 

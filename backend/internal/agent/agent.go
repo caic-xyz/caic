@@ -709,7 +709,7 @@ func AttachRelaySession(ctx context.Context, opts *Options, wrap func(Conn) (Con
 	if opts.Logger == nil {
 		return nil, errors.New("opts.Logger is required")
 	}
-	cmd := runtime.SSHSession(ctx, opts.Target, ShellJoin([]string{"python3", RelayScriptPath, "attach", "--offset", strconv.FormatInt(opts.RelayOffset, 10)}))
+	cmd := runtime.SSHScript(ctx, opts.Target, ShellJoin([]string{"python3", RelayScriptPath, "attach", "--offset", strconv.FormatInt(opts.RelayOffset, 10)}))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stdin pipe: %w", err)
@@ -1122,7 +1122,7 @@ func PrepareRelay(ctx context.Context, opts *Options, relayArgs, agentArgs []str
 	argv = append(argv, agentArgs...)
 	opts.Logger.DebugContext(ctx, "relay", "msg", "launch", "target", sshHost, "args", agentArgs)
 	// The fixed environment assignment stays shell syntax.
-	cmd := runtime.SSHSession(ctx, opts.Target, "PYTHONDONTWRITEBYTECODE=1 "+ShellJoin(argv))
+	cmd := runtime.SSHScript(ctx, opts.Target, "PYTHONDONTWRITEBYTECODE=1 "+ShellJoin(argv))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, fmt.Errorf("stdin pipe: %w", err)

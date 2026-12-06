@@ -100,8 +100,7 @@ func TestSSHScript(t *testing.T) {
 		"-o", "ControlPath=" + controlPath,
 		"-o", "ControlPersist=5s",
 		"-o", "ConnectTimeout=10",
-		"-o", "ServerAliveInterval=5",
-		"-o", "ServerAliveCountMax=2",
+		"-o", "ServerAliveInterval=0",
 		"task", "echo hi",
 	}
 	if !slices.Equal(cmd.Args, want) {
@@ -118,8 +117,7 @@ func TestSSHScript(t *testing.T) {
 		"-o", "ControlPath=" + controlPath,
 		"-o", "ControlPersist=5s",
 		"-o", "ConnectTimeout=10",
-		"-o", "ServerAliveInterval=5",
-		"-o", "ServerAliveCountMax=2",
+		"-o", "ServerAliveInterval=0",
 		"-tt",
 		"task", "echo hi",
 	}
@@ -131,37 +129,10 @@ func TestSSHScript(t *testing.T) {
 	wantPlain := []string{
 		"ssh",
 		"-o", "ConnectTimeout=10",
-		"-o", "ServerAliveInterval=5",
-		"-o", "ServerAliveCountMax=2",
+		"-o", "ServerAliveInterval=0",
 		"task", "true",
 	}
 	if !slices.Equal(plain.Args, wantPlain) {
 		t.Fatalf("SSHScript(empty control path) args = %q, want %q", plain.Args, wantPlain)
-	}
-}
-
-func TestSSHSession(t *testing.T) {
-	t.Parallel()
-	const controlPath = "/tmp/caic-1000/p123-1/%C"
-	want := []string{
-		"ssh",
-		"-o", "ControlPath=none",
-		"-o", "ConnectTimeout=10",
-		"task", "attach",
-	}
-	for _, tc := range []struct {
-		name   string
-		target ConnectionTarget
-	}{
-		{name: "with control path", target: ConnectionTarget{SSHHost: "task", SSHControlPath: controlPath}},
-		{name: "empty control path", target: ConnectionTarget{SSHHost: "task"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			cmd := SSHSession(t.Context(), tc.target, "attach")
-			if !slices.Equal(cmd.Args, want) {
-				t.Fatalf("SSHSession() args = %q, want %q", cmd.Args, want)
-			}
-		})
 	}
 }

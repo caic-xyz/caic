@@ -73,8 +73,7 @@ func TestMDContainerAdapter(t *testing.T) {
 			"-o", "ControlPath=" + controlPath,
 			"-o", "ControlPersist=5s",
 			"-o", "ConnectTimeout=10",
-			"-o", "ServerAliveInterval=5",
-			"-o", "ServerAliveCountMax=2",
+			"-o", "ServerAliveInterval=0",
 			"md-task", "true",
 		}
 		if !slices.Equal(gotOneShot, wantOneShot) {
@@ -88,8 +87,7 @@ func TestMDContainerAdapter(t *testing.T) {
 			"-o", "ControlPath=" + controlPath,
 			"-o", "ControlPersist=5s",
 			"-o", "ConnectTimeout=10",
-			"-o", "ServerAliveInterval=5",
-			"-o", "ServerAliveCountMax=2",
+			"-o", "ServerAliveInterval=0",
 			"-tt",
 			"md-task", "true",
 		}
@@ -102,8 +100,7 @@ func TestMDContainerAdapter(t *testing.T) {
 		wantPlain := []string{
 			"ssh",
 			"-o", "ConnectTimeout=10",
-			"-o", "ServerAliveInterval=5",
-			"-o", "ServerAliveCountMax=2",
+			"-o", "ServerAliveInterval=0",
 			"md-task", "true",
 		}
 		if !slices.Equal(gotPlain, wantPlain) {

@@ -46,8 +46,7 @@ func TestSSHCommand(t *testing.T) {
 		"-o", "ControlPath=" + target.SSHControlPath,
 		"-o", "ControlPersist=5s",
 		"-o", "ConnectTimeout=10",
-		"-o", "ServerAliveInterval=5",
-		"-o", "ServerAliveCountMax=2",
+		"-o", "ServerAliveInterval=0",
 		"task", "pi update --all",
 	}
 	if !slices.Equal(cmd.Args, want) {

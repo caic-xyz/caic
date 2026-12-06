@@ -1,37 +1,33 @@
-// Shared SSH ControlMaster, timeout, and keepalive policy for runtime and agent commands.
+// Shared SSH ControlMaster and connection timeout policy for runtime and agent commands.
 
 package runtime
 
 import (
 	"context"
 	"os/exec"
-	"slices"
 )
 
-// sshConnectOptions bound connection setup for every SSH command.
-var sshConnectOptions = []string{"-o", "ConnectTimeout=10"}
+// sshConnectOptions bound connection setup for every SSH command and disable
+// client-side SSH keepalives.
+//
+// ServerAliveInterval=0 explicitly overrides any Host * ServerAliveInterval in
+// ~/.ssh/config: container SSH targets are local loopback endpoints where the
+// kernel closes the socket immediately if sshd or the container exits, and
+// callers bound work via context cancellation or deadlines (for example, relay
+// deploy, relay sessions, and plan reads wait on caller cancellation).
+// Keepalives would tear down the shared ControlMaster and abort every
+// in-flight multiplexed command when a memory-oversubscribed host stalls in
+// swap.
+var sshConnectOptions = []string{
+	"-o", "ConnectTimeout=10",
+	"-o", "ServerAliveInterval=0",
+}
 
-// sshOneShotOptions also end a one-shot command whose connection stops
-// responding.
-var sshOneShotOptions = slices.Concat(sshConnectOptions, []string{
-	"-o", "ServerAliveInterval=5",
-	"-o", "ServerAliveCountMax=2",
-})
-
-// sshSessionOptions keep long-lived relay sessions off any ControlMaster
-// (including caic's one-shot master and ~/.ssh/config.d directives) because
-// OpenSSH runs ServerAlive* keepalives at the ControlMaster process.
-var sshSessionOptions = slices.Concat([]string{
-	"-o", "ControlPath=none",
-}, sshConnectOptions)
-
-// SSHScriptArgs builds the full argv (starting with "ssh") for a bounded
-// one-shot SSH command running script on target with isolated ControlMaster
-// multiplexing, connection timeout, keepalives, and any extra caller flags
-// (such as "-tt").
+// SSHScriptArgs builds the full argv (starting with "ssh") for an SSH command
+// running script on target with isolated ControlMaster multiplexing, a
+// connection timeout, and any extra caller flags (such as "-tt").
 func SSHScriptArgs(target ConnectionTarget, script string, extraOpts ...string) []string {
-	args := make([]string, 0, 1+6+len(sshOneShotOptions)+len(extraOpts)+2)
-	args = append(args, "ssh")
+	args := []string{"ssh"}
 	if target.SSHControlPath != "" {
 		args = append(args,
 			"-o", "ControlMaster=auto",
@@ -39,27 +35,15 @@ func SSHScriptArgs(target ConnectionTarget, script string, extraOpts ...string) 
 			"-o", "ControlPersist=5s",
 		)
 	}
-	args = append(args, sshOneShotOptions...)
+	args = append(args, sshConnectOptions...)
 	args = append(args, extraOpts...)
 	args = append(args, target.SSHHost, script)
 	return args
 }
 
-// SSHScript builds a bounded one-shot SSH command running script on target
-// with isolated ControlMaster multiplexing, connection timeout, and keepalives.
+// SSHScript builds an SSH command running script on target with isolated
+// ControlMaster multiplexing and a connection timeout.
 func SSHScript(ctx context.Context, target ConnectionTarget, script string) *exec.Cmd {
 	args := SSHScriptArgs(target, script)
 	return exec.CommandContext(ctx, args[0], args[1:]...) //nolint:gosec // Hosts are runtime-owned; callers quote script values.
-}
-
-// SSHSession builds a long-lived SSH session command running script on target
-// with a connection timeout and no ServerAlive keepalives. It sets
-// ControlPath=none so relay sessions never share caic's one-shot ControlMaster
-// (which runs ServerAlive* keepalives) or any user ssh_config ControlMaster,
-// letting remote relays outlive dropped attachments.
-func SSHSession(ctx context.Context, target ConnectionTarget, script string) *exec.Cmd {
-	args := make([]string, 0, len(sshSessionOptions)+2)
-	args = append(args, sshSessionOptions...)
-	args = append(args, target.SSHHost, script)
-	return exec.CommandContext(ctx, "ssh", args...) //nolint:gosec // Hosts are runtime-owned; callers quote script values.
 }
