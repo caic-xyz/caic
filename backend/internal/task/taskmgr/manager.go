@@ -9,7 +9,7 @@
 // that must outlive any single request use serverCtx instead — it tracks the
 // lifetime of the Manager itself.
 //
-// A task incarnation publishes one terminal result through Entry.Finish, and a
+// A task incarnation publishes one terminal result through [Entry.Finish], and a
 // purge is final for that incarnation: the runtime instance is gone, so a stop
 // that publishes afterwards cannot replace the purged snapshot. Lifecycle
 // operations that publish terminal results, meaning Stop, Revive, and the purge

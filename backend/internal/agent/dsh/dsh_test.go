@@ -193,18 +193,23 @@ func TestNew(t *testing.T) {
 func TestDiscoverDSHModels(t *testing.T) {
 	t.Parallel()
 	var stdin bytes.Buffer
-	fixture := strings.Split(strings.TrimSpace(dshHandshakeFixture(t)), "\n")
-	// Each model selection reports its own effort catalog; keep this test's
-	// synthetic replies small while retaining native grouped route values.
-	fixture[1] = `{"id":2,"result":{"sessionId":"s","configOptions":[{"id":"model","options":[{"group":"DeepSeek","options":[{"value":"[\"deepseek-official\",\"deepseek-v4-flash\"]"},{"value":"[\"deepseek-official\",\"deepseek-v4-pro\"]"}]}]}]}}`
-	fixture[2] = `{"id":3,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"high"},{"value":""}]}]}}`
-	fixture = append(fixture, `{"id":4,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"max"}]}]}}`)
-	rpc := agentacp.NewDiscoveryRPC("dsh", &stdin, strings.NewReader(strings.Join(fixture, "\n")))
-	session, err := rpc.Handshake("")
-	if err != nil {
-		t.Fatal(err)
+	// Each model selection reports its own effort catalog.
+	session := &acp.SessionNewResult{
+		SessionID: "s",
+		ConfigOptions: []acp.SessionConfigOption{{
+			ID: acp.ConfigOptionModel,
+			Options: []acp.ConfigOptionValue{{
+				Group: "DeepSeek",
+				Options: []acp.ConfigOptionValue{
+					{Value: `["deepseek-official","deepseek-v4-flash"]`},
+					{Value: `["deepseek-official","deepseek-v4-pro"]`},
+				},
+			}},
+		}},
 	}
-	inventory, err := discoverDSHModels(rpc, &session)
+	replies := `{"id":1,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"off"},{"value":"high"},{"value":""}]}]}}` + "\n" + `{"id":2,"result":{"configOptions":[{"id":"reasoning_effort","options":[{"value":"max"}]}]}}` + "\n"
+	rpc := agentacp.NewDiscoveryRPC("dsh", &stdin, strings.NewReader(replies))
+	inventory, err := discoverDSHModels(rpc, session)
 	if err != nil {
 		t.Fatal(err)
 	}

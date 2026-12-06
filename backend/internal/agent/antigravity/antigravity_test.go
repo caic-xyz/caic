@@ -12,14 +12,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/maruel/genai/providers/antigravity"
+	"github.com/maruel/genai/acp"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/gomodedev/gomode/mcp/mcptest"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
@@ -148,28 +147,16 @@ func TestBackend(t *testing.T) {
 
 func TestDiscoverModels(t *testing.T) {
 	t.Parallel()
-	initAndAuth := `{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}` + "\n" +
-		`{"jsonrpc":"2.0","id":2,"result":{}}` + "\n"
-	run := func(out string) (agent.ModelInventory, string, error) {
-		var stdin bytes.Buffer
-		rpc := agentacp.NewDiscoveryRPC("agy", &stdin, strings.NewReader(out))
-		session, err := rpc.Handshake(antigravity.AuthMethodOAuthPersonal)
-		if err != nil {
-			return agent.ModelInventory{}, stdin.String(), err
-		}
-		inv, err := discoverModels(&session)
-		return inv, stdin.String(), err
-	}
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
-		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"gemini-3.8-flash-low","name":"Flash"}]}}}` + "\n"
-		inv, reqs, err := run(out)
+		session := &acp.SessionNewResult{
+			SessionID: "s",
+			Models:    acp.ModelsInfo{AvailableModels: []acp.ModelInfo{{ModelID: "gemini-3.8-flash-low", Name: "Flash"}}},
+		}
+		inv, err := discoverModels(session)
 		want := []agent.Model{{ID: "gemini-3.8-flash", EffortOptions: []string{"low"}}}
 		if err != nil || !reflect.DeepEqual(inv.Models, want) {
 			t.Fatalf("models = %+v, %v; want %+v", inv, err, want)
-		}
-		if !strings.Contains(reqs, `"method":"authenticate"`) || !strings.Contains(reqs, `"methodId":"oauth-personal"`) {
-			t.Fatalf("requests = %s, want oauth-personal authenticate", reqs)
 		}
 	})
 	t.Run("order", func(t *testing.T) {
@@ -180,12 +167,14 @@ func TestDiscoverModels(t *testing.T) {
 			"gpt-oss-120b-medium", "gemini-3.7-flash-medium", "gemini-4-hydrogen-xhigh",
 			"gemini-4-hydrogen-medium", "gemini-pro-orchestrator-g1-pro",
 		}
-		models := make([]string, 0, len(ids))
+		models := make([]acp.ModelInfo, 0, len(ids))
 		for _, id := range ids {
-			models = append(models, `{"modelId":"`+id+`"}`)
+			models = append(models, acp.ModelInfo{ModelID: id})
 		}
-		out := initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[` + strings.Join(models, ",") + `]}}}` + "\n"
-		inv, _, err := run(out)
+		inv, err := discoverModels(&acp.SessionNewResult{
+			SessionID: "s",
+			Models:    acp.ModelsInfo{AvailableModels: models},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -203,16 +192,12 @@ func TestDiscoverModels(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
-		for _, out := range []string{
-			`{`,
-			`{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"init failed"}}` + "\n",
-			`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}` + "\n" + `{"jsonrpc":"2.0","id":2,"error":{"code":-32603,"message":"login required"}}` + "\n",
-			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s"}}` + "\n",
-			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":{"sessionId":"s","models":{"availableModels":[{}]}}}` + "\n",
-			initAndAuth + `{"jsonrpc":"2.0","id":3,"result":null}` + "\n",
+		for _, session := range []*acp.SessionNewResult{
+			{SessionID: "s"},
+			{SessionID: "s", Models: acp.ModelsInfo{AvailableModels: []acp.ModelInfo{{}}}},
 		} {
-			if _, _, err := run(out); err == nil {
-				t.Fatalf("accepted %s", out)
+			if _, err := discoverModels(session); err == nil {
+				t.Fatalf("accepted %+v", session)
 			}
 		}
 	})

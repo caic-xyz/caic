@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// RepoInfo is the forge identity of a managed repository, returned by Client.ResolveRepo.
+// RepoInfo is the forge identity of a managed repository, returned by [Client.ResolveRepo].
 type RepoInfo struct {
 	RelPath    string
 	ForgeKind  forge.Kind

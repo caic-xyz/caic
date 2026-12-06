@@ -26,7 +26,7 @@ const (
 	SourceNone   Source = "none"
 )
 
-// ErrUnusableKey reports a token that Credential.Save refuses: malformed,
+// ErrUnusableKey reports a token that [Credential.Save] refuses: malformed,
 // rejected, revoked, expiring within ExpiryHeadroom, or not verifiable now.
 var ErrUnusableKey = errors.New("unusable tailscale API access token")
 
@@ -35,7 +35,7 @@ var ErrUnusableKey = errors.New("unusable tailscale API access token")
 // agent containers from containers started with md directly.
 const DefaultTag = "tag:caic"
 
-// ErrInvalidTags reports node tags that Credential.SaveTags refuses.
+// ErrInvalidTags reports node tags that [Credential.SaveTags] refuses.
 var ErrInvalidTags = errors.New("invalid tailscale tags")
 
 // sentinelError matches sentinel and reads as its cause alone.
