@@ -4,12 +4,14 @@ package acp
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -23,6 +25,7 @@ type DiscoveryRPC struct {
 	stdin  io.Writer
 	closer io.Closer
 	cmd    *exec.Cmd
+	stderr *bytes.Buffer
 	sc     *bufio.Scanner
 	id     int64
 }
@@ -47,15 +50,23 @@ func StartDiscovery(name string, cmd *exec.Cmd, authMethod acp.AuthMethodID) (*D
 	if err != nil {
 		return nil, acp.SessionNewResult{}, errors.Join(err, stdin.Close())
 	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return nil, acp.SessionNewResult{}, errors.Join(err, stdin.Close(), stdout.Close())
 	}
 	rpc := NewDiscoveryRPC(name, stdin, stdout)
 	rpc.closer = stdin
 	rpc.cmd = cmd
+	rpc.stderr = &stderr
 	session, err := rpc.Handshake(authMethod)
 	if err != nil {
-		return nil, acp.SessionNewResult{}, errors.Join(err, rpc.Close())
+		closeErr := rpc.Close()
+		joined := errors.Join(err, closeErr)
+		if msg := strings.TrimSpace(stderr.String()); msg != "" && !strings.Contains(joined.Error(), msg) {
+			return nil, acp.SessionNewResult{}, fmt.Errorf("%w (stderr: %s)", joined, msg)
+		}
+		return nil, acp.SessionNewResult{}, joined
 	}
 	return rpc, session, nil
 }
@@ -68,6 +79,11 @@ func (r *DiscoveryRPC) Close() error {
 	}
 	if r.cmd != nil {
 		waitErr = r.cmd.Wait()
+		if waitErr != nil && r.stderr != nil {
+			if msg := strings.TrimSpace(r.stderr.String()); msg != "" {
+				waitErr = fmt.Errorf("%w (stderr: %s)", waitErr, msg)
+			}
+		}
 	}
 	return errors.Join(closeErr, waitErr)
 }

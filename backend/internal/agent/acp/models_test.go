@@ -100,9 +100,10 @@ func TestStartDiscovery(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
-		cmd := exec.CommandContext(t.Context(), "sh", "-c", `printf '%s\n' '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}'`)
-		if _, _, err := StartDiscovery("test", cmd, ""); err == nil {
-			t.Fatal("expected error from failed handshake")
+		cmd := exec.CommandContext(t.Context(), "sh", "-c", `echo "not logged in" >&2; printf '%s\n' '{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"boom"}}'`)
+		_, _, err := StartDiscovery("test", cmd, "")
+		if err == nil || !strings.Contains(err.Error(), "not logged in") {
+			t.Fatalf("err = %v, want stderr message", err)
 		}
 	})
 }
