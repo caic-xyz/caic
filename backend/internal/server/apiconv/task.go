@@ -221,8 +221,10 @@ func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 	out.ID, out.Title, out.State, out.Harness = t.ID, snap.Title, state, h
 	out.RequestedModel, out.ReportedModel = snap.RequestedModel, snap.ReportedModel
 	out.RateLimit = v1.TaskRateLimit{}
+	// Only the out_of_quota state blocks a task: a running task may continue
+	// past a rejected window.
 	r := &snap.RateLimit
-	if r.Status == "rejected" && !r.IsUsingOverage && r.ResetsAt.After(now) {
+	if snap.State == task.StateOutOfQuota && r.ResetsAt.After(now) {
 		quotaGroup, err := QuotaProvider(r.QuotaProvider)
 		if err != nil {
 			return fmt.Errorf("convert task quota provider: %w", err)

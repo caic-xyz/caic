@@ -1262,7 +1262,10 @@ export interface EventStats {
   diskUnavailable?: boolean;
 }
 
-/** TaskRateLimit is the current quota block resolved by the backend for one task. */
+/**
+ * TaskRateLimit is the quota block of one task; Blocked is set only while the
+ * task state is out_of_quota.
+ */
 export interface TaskRateLimit {
   blocked: boolean;
   quotaGroup?: QuotaProvider;

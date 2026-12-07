@@ -2418,7 +2418,8 @@ public struct EventStats: Codable {
     }
 }
 
-/// TaskRateLimit is the current quota block resolved by the backend for one task.
+/// TaskRateLimit is the quota block of one task; Blocked is set only while the
+/// task state is out_of_quota.
 public struct TaskRateLimit: Codable {
     public let blocked: Bool
     public let quotaGroup: QuotaProvider?

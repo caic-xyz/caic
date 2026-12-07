@@ -564,6 +564,26 @@ func TestTask(t *testing.T) {
 		}
 	})
 
+	t.Run("RunningTaskIsNotBlocked", func(t *testing.T) {
+		t.Parallel()
+		// Some providers let a turn continue past a rejected window.
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"})
+		tk.Restore(task.StateRunning, time.Now())
+		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.RateLimitMessage{
+			Status:      agent.RateLimitStatusRejected,
+			ResetsAt:    time.Now().Add(time.Hour),
+			QuotaWindow: "5h",
+		}}), nil)
+
+		got, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State != v1.TaskStateRunning || got.RateLimit.Blocked {
+			t.Errorf("state = %s, RateLimit = %#v, want running and unblocked", got.State, got.RateLimit)
+		}
+	})
+
 	t.Run("RetainsBlockAcrossQuotaWindows", func(t *testing.T) {
 		t.Parallel()
 		now := time.Now()
@@ -582,6 +602,7 @@ func TestTask(t *testing.T) {
 				QuotaWindow:   "7d",
 			},
 		}), nil)
+		tk.Restore(task.StateWaiting, time.Now())
 
 		gotTask, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
 		if err != nil {
@@ -600,6 +621,7 @@ func TestTask(t *testing.T) {
 			ResetsAt:    time.Now().Add(time.Hour),
 			QuotaWindow: "5h",
 		}}), nil)
+		tk.Restore(task.StateWaiting, time.Now())
 
 		got, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()})
 		if err != nil {
@@ -618,6 +640,7 @@ func TestTask(t *testing.T) {
 			QuotaProvider: agent.QuotaProvider("other"),
 			QuotaWindow:   "5h",
 		}}), nil)
+		tk.Restore(task.StateWaiting, time.Now())
 
 		if _, err := Task(&TaskInput{Task: tk, Snapshot: tk.Snapshot()}); err == nil {
 			t.Fatal("Task() error = nil, want unsupported quota provider error")

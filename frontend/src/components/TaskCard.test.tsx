@@ -609,6 +609,7 @@ describe("TaskCard", () => {
     renderCard(() => (
       <TaskCard
         {...props({
+          state: "out_of_quota",
           rateLimit: {
             blocked: true,
             window: "5h",
@@ -661,6 +662,7 @@ describe("TaskCard", () => {
       <TaskCard
         {...props({
           repos: undefined,
+          state: "out_of_quota",
           rateLimit: {
             blocked: true,
             window: "5h",

@@ -1304,7 +1304,8 @@ EventStats is a runtime resource usage snapshot emitted periodically.
 
 ### TaskRateLimit
 
-TaskRateLimit is the current quota block resolved by the backend for one task.
+TaskRateLimit is the quota block of one task; Blocked is set only while the
+task state is out_of_quota.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|

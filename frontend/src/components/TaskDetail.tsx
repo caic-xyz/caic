@@ -975,6 +975,7 @@ export default function TaskDetail(props: Props) {
                 onAskAnswer={sendAskAnswer}
                 currentPlan={null}
                 turnTiming={() => undefined}
+                now={() => props.now}
                 nativeByToolUseID={nativeByToolUseID}
                 nativeSettled={nativeSettled}
                 backgroundByToolUseID={backgroundByToolUseID}
@@ -1262,6 +1263,7 @@ export default function TaskDetail(props: Props) {
               currentPlan={null}
               onClearAndExecutePlan={clearAndExecutePlan}
               pendingAction={pendingAction}
+              now={() => props.now}
               turnTiming={(event) => {
                 const key = position(event);
                 return key ? numericTurns().get(key) : undefined;
@@ -1392,7 +1394,7 @@ export default function TaskDetail(props: Props) {
                                           <span class={styles.ciCheckName}>{c.name}</span>
                                           <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
                                           <Show when={c.startedAt || c.queuedAt}>
-                                            <span class={styles.ciCheckDuration}>{checkDuration(c, Date.now())}</span>
+                                            <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
                                           </Show>
                                         </div>
                                       }
@@ -1407,7 +1409,7 @@ export default function TaskDetail(props: Props) {
                                           <span class={styles.ciCheckName}>{c.name}</span>
                                           <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
                                           <Show when={c.startedAt || c.queuedAt}>
-                                            <span class={styles.ciCheckDuration}>{checkDuration(c, Date.now())}</span>
+                                            <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
                                           </Show>
                                         </a>
                                       )}
@@ -1831,6 +1833,7 @@ export default function TaskDetail(props: Props) {
                                 onClearAndExecutePlan={clearAndExecutePlan}
                                 pendingAction={pendingAction}
                                 turnTiming={(event) => turnForEvent(event)}
+                                now={() => props.now}
                                 nativeByToolUseID={nativeByToolUseID}
                                 nativeSettled={nativeSettled}
                                 backgroundByToolUseID={backgroundByToolUseID}
@@ -2337,6 +2340,7 @@ function GroupContent(props: {
   onClearAndExecutePlan?: () => void;
   pendingAction?: () => string | null;
   turnTiming: (event: EventMessage) => HistoryTurn | undefined;
+  now: () => number;
   nativeByToolUseID: () => ReadonlyMap<string, HistoryActivity[]>;
   nativeSettled: () => boolean;
   backgroundByToolUseID: () => ReadonlyMap<string, HistoryBackgroundCommand>;
@@ -2418,7 +2422,7 @@ function GroupContent(props: {
       </Match>
       <Match when={group().kind === "other"}>
         <For each={group().events}>
-          {(ev) => <MessageItem ev={ev} taskId={props.taskId} turnTiming={props.turnTiming(ev)} />}
+          {(ev) => <MessageItem ev={ev} taskId={props.taskId} turnTiming={props.turnTiming(ev)} now={props.now()} />}
         </For>
       </Match>
     </Switch>
@@ -2596,14 +2600,14 @@ function rateLimitLabel(rateLimitType: string | undefined): string {
   }
 }
 
-function RateLimitBanner(props: { ev: EventMessage }) {
+function RateLimitBanner(props: { ev: EventMessage; now: number }) {
   const rl = () => props.ev.rateLimit;
   const resetsLabel = () => {
     const resetMS = rl()?.resetsAt?.getTime() ?? 0;
     if (resetMS <= 0) return "";
     const dayMS = 24 * 60 * 60 * 1000;
     const d = new Date(resetMS);
-    const now = new Date();
+    const now = new Date(props.now);
     const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / dayMS;
     const days = localDay(d) - localDay(now);
     if (days === 1) {
@@ -2649,11 +2653,11 @@ function RateLimitBanner(props: { ev: EventMessage }) {
   );
 }
 
-function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: HistoryTurn }) {
+function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: HistoryTurn; now: number }) {
   return (
     <Switch>
       <Match when={props.ev.rateLimit}>
-        <RateLimitBanner ev={props.ev} />
+        <RateLimitBanner ev={props.ev} now={props.now} />
       </Match>
       <Match when={props.ev.system} keyed>
         {(sys) => <SystemEventItem system={sys} />}

@@ -2378,7 +2378,10 @@ data class EventStats(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diskUnavailable: Boolean? = null,
 )
 
-/** TaskRateLimit is the current quota block resolved by the backend for one task. */
+/**
+ * TaskRateLimit is the quota block of one task; Blocked is set only while the
+ * task state is out_of_quota.
+ */
 @Serializable
 data class TaskRateLimit(
     val blocked: Boolean,

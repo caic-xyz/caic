@@ -559,7 +559,8 @@ type TaskBackgroundItem struct {
 	StartedAt  apidto.Time              `json:"startedAt,omitzero"` // Start of the agent's current run, when known.
 }
 
-// TaskRateLimit is the current quota block resolved by the backend for one task.
+// TaskRateLimit is the quota block of one task; Blocked is set only while the
+// task state is out_of_quota.
 type TaskRateLimit struct {
 	Blocked    bool          `json:"blocked"`
 	QuotaGroup QuotaProvider `json:"quotaGroup,omitempty"`

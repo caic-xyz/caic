@@ -1493,7 +1493,7 @@ describe("TaskDetail", () => {
     const onQuotaRecovery = vi.fn();
     const onFork = vi.fn();
     await renderTaskDetail({
-      taskState: "waiting",
+      taskState: "out_of_quota",
       rateLimit: {
         blocked: true,
         window: "5h",
@@ -1515,6 +1515,7 @@ describe("TaskDetail", () => {
   it("shows quota status without an unavailable recovery action when there is no repository", async () => {
     await renderTaskDetail({
       repo: "",
+      taskState: "out_of_quota",
       rateLimit: {
         blocked: true,
         window: "5h",
@@ -2595,19 +2596,18 @@ describe("streamed conversation", () => {
         rateLimitType: "five_hour",
         utilization: 1,
         isUsingOverage: true,
-        resetsAt: new Date("2024-03-21T04:26:40Z"),
-        overageResetsAt: new Date("2024-04-01T00:00:00Z"),
+        resetsAt: new Date("2026-07-08T16:26:40Z"),
+        overageResetsAt: new Date("2026-08-01T00:00:00Z"),
       },
     });
     vi.advanceTimersByTime(100);
 
-    const resetTime = new Date("2024-03-21T04:26:40Z").toLocaleTimeString();
+    const resetTime = new Date("2026-07-08T16:26:40Z").toLocaleTimeString();
     expect(document.body.textContent).toContain(`5-hour quota reached; using extra usage · resets at ${resetTime}`);
     expect(document.body.textContent).not.toContain("monthly");
   });
 
   it("counts the local midnights crossed before a quota reset", async () => {
-    vi.setSystemTime(new Date("2026-07-08T12:00:00Z"));
     const created: FakeES[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
@@ -2632,7 +2632,6 @@ describe("streamed conversation", () => {
   });
 
   it("labels a reset on the next calendar day as tomorrow", async () => {
-    vi.setSystemTime(new Date("2026-07-08T12:00:00Z"));
     const created: FakeES[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
@@ -2658,7 +2657,6 @@ describe("streamed conversation", () => {
   });
 
   it("omits the percentage when a warning reports no utilization", async () => {
-    vi.setSystemTime(new Date("2026-07-08T12:00:00Z"));
     const created: FakeES[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);

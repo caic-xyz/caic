@@ -71,7 +71,7 @@ func parseFlags(args []string, out io.Writer) (config, error) {
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {
 		fs.SetOutput(out)
-		_, _ = fmt.Fprintln(out, "usage: inspect-task-log [flags] <task-id|path>\n\nA task ID selects the log <id>-*.jsonl[.zst] in -dir.\n\nFlags:")
+		_, _ = fmt.Fprintln(out, "usage: inspect-task-log [flags] <task-id|path>\n\nFlags go before the task ID or path. A task ID selects the log <id>-*.jsonl[.zst] in -dir.\n\nFlags:")
 		fs.PrintDefaults()
 	}
 	fs.Func("dir", "task-log directory (default ~/.cache/caic/tasks)", func(dir string) error {
