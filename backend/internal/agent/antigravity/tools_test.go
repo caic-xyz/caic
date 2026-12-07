@@ -164,6 +164,15 @@ func TestTools(t *testing.T) {
 			{false, update(`{"sessionUpdate":"tool_call_update","toolCallId":"s1","name":"invoke_subagent","status":"completed"}`), ""},
 			{false, chunk("Delegated fix."), "text_delta"},
 			{false, usage, "text usage native_subagent(completed bg s1) turn_ended"},
+			// Minimized from a task log: caic restarts agy while a command
+			// runs and before the prompt responds. The new process resumes
+			// the session and never reports the command, which ended with
+			// the previous process.
+			{true, `{"jsonrpc":"2.0","id":6,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"review it"}]}}`, "user_input jsonrpc_request"},
+			{false, command("c4", "tool_call", "in_progress", "review.py", ""), "tool_use"},
+			{true, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1}}`, "jsonrpc_request"},
+			{true, `{"jsonrpc":"2.0","id":2,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"rebase"}]}}`, "user_input jsonrpc_request"},
+			{false, `{"jsonrpc":"2.0","id":2,"result":{"stopReason":"end_turn"}}`, "result"},
 		} {
 			parse := w.ParseOutput
 			if step.input {

@@ -31,6 +31,7 @@
 
 ## Fixes
 
+- A task no longer shows a background command or subagent as running after caic restarts its ACP agent (Antigravity, DeepSeek Harness, OpenCode). The restarted agent never reports work that the previous agent process started.
 - The daily image prune removes untagged md images on Docker 29 again. Docker 29 stopped listing untagged images by default, so earlier specialized builds and fork snapshots piled up and could fill the disk. The prune now also removes earlier copies of the md base image that a newer pull left untagged. Run `md prune` once after upgrading to reclaim them.
 - caic no longer drops Docker and falls back to Podman when `docker buildx version` takes more than 5 seconds on a loaded host.
 - Long paths in the file viewer shorten from the left, keeping the filename visible when space is limited.

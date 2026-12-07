@@ -636,6 +636,12 @@ func (w *wireFormat) parseInput(line []byte) ([]agent.Message, error) {
 		w.mu.Lock()
 		w.nextID = max(w.nextID, id)
 		w.mu.Unlock()
+		if acp.Method(probe.Method) == acp.MethodInitialize && w.config.NewTools != nil {
+			// initialize starts an agent process. The commands and children
+			// of the previous one ended with it, even when the new process
+			// resumes the same session.
+			w.tools = w.config.NewTools()
+		}
 		if acp.Method(probe.Method) == acp.MethodSessionPrompt {
 			var prompt acp.SessionPromptParams
 			if err := json.Unmarshal(probe.Params, &prompt); err != nil {

@@ -12,7 +12,8 @@ the owning harness.
 
 Preserve directional request correlation, ordered journal recording, bounded
 replay, handshake cancellation, task-scoped MCP startup progress, and detached
-relay cleanup. Each wire owns fresh tool state; the metadata projection must
+relay cleanup. Each wire owns fresh tool state and replaces it at each
+`initialize` request, which starts an agent process; the metadata projection must
 report the same session/settings/usage without retaining transcript content.
 
 ## Event → agent.Message Mapping
