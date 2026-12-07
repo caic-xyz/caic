@@ -4686,6 +4686,37 @@ func TestState(t *testing.T) {
 			}
 		})
 	})
+	t.Run("OutOfQuota", func(t *testing.T) {
+		t.Parallel()
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+		tk.Restore(task.StateStarting, time.Time{})
+		tk.GoLive()
+		addTaskMessage(tk, &agent.UserInputMessage{Text: "go"})
+		resetAt := time.Now().Add(time.Hour).UTC()
+		addTaskMessage(tk, &agent.RateLimitMessage{Status: agent.RateLimitStatusRejected, ResetsAt: resetAt, QuotaProvider: agent.QuotaProviderCodex, QuotaWindow: "5h"})
+		if got := tk.GetState(); got != task.StateRunning {
+			t.Fatalf("state during the refused turn = %s, want running", got)
+		}
+		addTaskMessage(tk, &agent.ResultMessage{IsError: true})
+		if got := tk.GetState(); got != task.StateOutOfQuota {
+			t.Fatalf("state after the refused turn = %s, want out_of_quota", got)
+		}
+		if tk.ExpireQuotaBlock(resetAt.Add(-time.Second)) || tk.GetState() != task.StateOutOfQuota {
+			t.Fatalf("block expired early: %s", tk.GetState())
+		}
+		if !tk.ExpireQuotaBlock(resetAt) {
+			t.Fatal("block did not expire at its reset")
+		}
+		if s := tk.Snapshot(); s.State != task.StateWaiting || !s.StateUpdatedAt.Equal(resetAt) || !tk.QuotaBlockEnd().IsZero() {
+			t.Fatalf("after reset: state = %s at %s, block end %s; want waiting at %s", s.State, s.StateUpdatedAt, tk.QuotaBlockEnd(), resetAt)
+		}
+		// A persisted trailer that recorded the derived state restores waiting.
+		restored := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+		restored.Restore(task.StateOutOfQuota, time.Time{})
+		if got := restored.GetState(); got != task.StateWaiting {
+			t.Fatalf("restored state = %s, want waiting", got)
+		}
+	})
 	t.Run("RestartSession", func(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")

@@ -103,7 +103,7 @@ func taskNeedsAttention(task *v1.Task) bool {
 		return true
 	}
 	switch task.State {
-	case v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan, v1.TaskStateCrashed, v1.TaskStateFailed:
+	case v1.TaskStateWaiting, v1.TaskStateOutOfQuota, v1.TaskStateAsking, v1.TaskStateHasPlan, v1.TaskStateCrashed, v1.TaskStateFailed:
 		return true
 	default:
 		return false

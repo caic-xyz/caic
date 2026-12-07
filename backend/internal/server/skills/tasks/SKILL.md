@@ -28,6 +28,8 @@ Use your stable task ID to inspect your own workspace.
 Use `agent_last_message` to check what a
 waiting or asking agent needs. Send follow-up work with `task_send_message`,
 and answer an agent's question with `task_answer_question`.
+A task in state "out_of_quota" had its last turn refused for quota. It returns
+to "waiting" when the quota resets, and a queued message is delivered then.
 
 Create tasks with `task_create`. Confirm the prompt and any repositories before
 creating one; a task may have zero or more repositories. Omit harness, model,

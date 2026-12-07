@@ -9228,6 +9228,7 @@
           "starting",
           "running",
           "waiting",
+          "out_of_quota",
           "asking",
           "has_plan",
           "stopping",
@@ -9237,7 +9238,7 @@
           "failed",
           "purged"
         ],
-        "description": "TaskState is the lifecycle state of a task."
+        "description": "TaskState is the lifecycle state of a task.\n\n- `out_of_quota`: Waiting until rateLimit.resetsAt; then waiting."
       },
       "TaskToolInputResp": {
         "type": "object",

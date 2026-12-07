@@ -80,6 +80,8 @@ function jitteredDelay(base: number): number {
 }
 
 const inputNeededTaskStates = new Set<TaskState>(["waiting", "asking", "has_plan"]);
+// Idle states end a turn: the agent waits for the user or for its quota to reset.
+const idleTaskStates = new Set<string>([...inputNeededTaskStates, "out_of_quota"]);
 const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting"]);
 
 type AliveFocusTarget = { kind: "task"; task: Task } | { kind: "prompt" };
@@ -678,12 +680,13 @@ function createAppStore() {
     }
   });
   const checkAndNotify = (task: Task) => {
-    const needsInput = task.state === "waiting" || task.state === "asking" || task.state === "has_plan";
+    const needsInput = idleTaskStates.has(task.state);
     const prevState = prevStates.get(task.id);
-    const prevNeedsInput = prevState === "waiting" || prevState === "asking" || prevState === "has_plan";
+    const prevNeedsInput = prevState !== undefined && idleTaskStates.has(prevState);
     if (needsInput && prevState === "running" && taskIdFromPath(location.pathname) !== task.id) {
+      const outcome = task.state === "out_of_quota" ? "is out of quota" : "is ready";
       notifiedTaskIDs.add(task.id);
-      notifications.notify(task.id, `${task.title} is ready`, `caic-waiting-${task.id}`, {
+      notifications.notify(task.id, `${task.title} ${outcome}`, `caic-waiting-${task.id}`, {
         enabled: hostMode.browserNotificationsEnabled(),
       });
     } else if (!needsInput && prevNeedsInput) {

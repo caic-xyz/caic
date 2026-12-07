@@ -5,7 +5,7 @@ import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
 
 async function createQuotaBlockedTask(api: APIClient, prompt: string) {
   const id = await createTaskAPI(api, prompt);
-  await waitForTaskState(api, id, "waiting", 30_000);
+  await waitForTaskState(api, id, "out_of_quota", 30_000);
   let source = await api.getTask(id);
   await expect(async () => {
     source = await api.getTask(id);
@@ -42,7 +42,8 @@ test("desktop quota recovery continues in a fork and preserves the source", asyn
   await page.goto(`/task/@${source.id}`);
 
   const sourceCard = page.locator(`[data-task-id="${source.id}"]`);
-  await expect(sourceCard.getByTestId("quota-countdown")).toContainText("out of quota");
+  await expect(sourceCard.getByTestId("state-badge")).toHaveText("out of quota");
+  await expect(sourceCard.getByTestId("quota-countdown")).toContainText("resets in");
   await sourceCard.getByTestId("quota-recovery-card").click();
 
   const harnessSelect = page.getByRole("combobox", { name: "Fork Harness" });
@@ -68,7 +69,7 @@ test("desktop quota recovery continues in a fork and preserves the source", asyn
 
   const unchangedSource = await api.getTask(source.id);
   expect(unchangedSource.initialPrompt).toBe(source.initialPrompt);
-  expect(unchangedSource.state).toBe("waiting");
+  expect(unchangedSource.state).toBe("out_of_quota");
   expect(unchangedSource.rateLimit?.blocked).toBe(true);
   expect(unchangedSource.runtime.id).toBe(source.runtime.id);
 });

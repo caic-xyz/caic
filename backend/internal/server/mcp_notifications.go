@@ -130,6 +130,10 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 			return f.outputLocked(owner, tasks, activeTaskID)
 		}
 		taskIndexes[id] = i
+		if task.State == v1.TaskStateOutOfQuota {
+			blockedTaskIDs[id] = struct{}{}
+			continue
+		}
 		if task.State != v1.TaskStateWaiting {
 			continue
 		}
@@ -194,7 +198,9 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 		// State revision belongs to the same locked snapshot as the DTO. A
 		// repeated enum after an unseen round trip is a new occurrence; content
 		// activity and request timing cannot manufacture another one.
-		if old.seen != 0 && old.timelineID == replay.timelineID && (old.state != task.State || old.seq != seq) && taskNotificationTitle(task.State, i+1) != "" {
+		// The quota recovery alert below announces the end of a quota block.
+		quotaReset := old.state == v1.TaskStateOutOfQuota && task.State == v1.TaskStateWaiting
+		if old.seen != 0 && old.timelineID == replay.timelineID && (old.state != task.State || old.seq != seq) && !quotaReset && taskNotificationTitle(task.State, i+1) != "" {
 			// Retention above kept only same-state events; the new occurrence
 			// supersedes the one from before an unobserved round trip.
 			f.events[owner] = slices.DeleteFunc(f.events[owner], func(e serviceNotification) bool {
@@ -271,6 +277,8 @@ func taskNotificationTitle(state v1.TaskState, number int) string {
 	switch state {
 	case v1.TaskStateWaiting:
 		return fmt.Sprintf("Task #%d is waiting", number)
+	case v1.TaskStateOutOfQuota:
+		return fmt.Sprintf("Task #%d is out of quota", number)
 	case v1.TaskStateAsking:
 		return fmt.Sprintf("Task #%d has a question", number)
 	case v1.TaskStateCrashed:
@@ -315,9 +323,6 @@ func isBlocked(taskIDs map[string]struct{}, id string) bool {
 }
 
 func taskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Time) (blocked, known bool) {
-	if task.RateLimit.Blocked && task.RateLimit.ResetsAt.AsTime().After(now) {
-		return true, true
-	}
 	if task.Harness == v1.HarnessAntigravity {
 		return antigravityTaskQuotaBlocked(task, usage, now)
 	}

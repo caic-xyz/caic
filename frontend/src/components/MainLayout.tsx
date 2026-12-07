@@ -241,7 +241,6 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             onFork={s.handleFork}
             onQuotaRecovery={s.handleQuotaRecovery}
             isQuotaDismissed={s.isQuotaWarningDismissed}
-            onDismissQuotaWarning={s.dismissQuotaWarning}
             onError={s.showWarning}
             supportsCompact={(harness) =>
               s.harnesses().find((candidate) => candidate.name === harness)?.supportsCompact ?? false

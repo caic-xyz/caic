@@ -561,16 +561,22 @@ func TestNotificationFeed(t *testing.T) {
 
 	t.Run("QuotaRecoveryOccurrences", func(t *testing.T) {
 		t.Parallel()
-		task := v1.Task{ID: ksid.NewID(), Title: "Resume work", State: v1.TaskStateWaiting}
+		task := v1.Task{ID: ksid.NewID(), Title: "Resume work"}
 		synctest.Test(t, func(t *testing.T) {
 			feed := newNotificationFeed()
 			var previous string
-			for range 2 {
+			for i := range 2 {
+				task.State = v1.TaskStateOutOfQuota
 				task.RateLimit = v1.TaskRateLimit{Blocked: true, ResetsAt: apidto.FromTime(time.Now().Add(time.Hour))}
-				notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, v1.UsageResp{}, "")
-				task.RateLimit = v1.TaskRateLimit{}
+				blocked := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, v1.UsageResp{}, "")
+				// The first snapshot is the silent baseline; a later block alerts.
+				if i > 0 && (len(blocked) != 1 || blocked[0].Title != "Task #1 is out of quota") {
+					t.Fatalf("out-of-quota occurrence = %#v", blocked)
+				}
+				task.State, task.RateLimit = v1.TaskStateWaiting, v1.TaskRateLimit{}
 				got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, v1.UsageResp{}, "")
-				if len(got) != 1 || got[0].ID == previous {
+				// The reset announces only the recovery, not a second "is waiting" alert.
+				if len(got) != 1 || got[0].Title != "Quota available" || got[0].ID == previous {
 					t.Fatalf("quota recovery occurrence = %#v", got)
 				}
 				previous = got[0].ID

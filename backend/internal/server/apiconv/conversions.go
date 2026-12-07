@@ -96,6 +96,8 @@ func TaskState(s task.State) (v1.TaskState, error) {
 		return v1.TaskStateRunning, nil
 	case task.StateWaiting:
 		return v1.TaskStateWaiting, nil
+	case task.StateOutOfQuota:
+		return v1.TaskStateOutOfQuota, nil
 	case task.StateAsking:
 		return v1.TaskStateAsking, nil
 	case task.StateHasPlan:

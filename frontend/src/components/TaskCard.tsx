@@ -1,4 +1,4 @@
-// Compact sidebar task card with container resource levels, background-work counts and tooltip, and per-repository Git markers, including clones the agent made outside mapped repositories.
+// Compact sidebar task card with an out-of-quota state, container resource levels, background-work counts and tooltip, and per-repository Git markers, including clones the agent made outside mapped repositories.
 
 import { For, Index, Show, createEffect, createMemo, createSignal, onMount, onCleanup } from "solid-js";
 import type { Accessor, JSX } from "solid-js";
@@ -10,7 +10,7 @@ import DeleteIcon from "@material-symbols/svg-400/outlined/delete.svg?solid";
 import RestoreIcon from "@material-symbols/svg-400/outlined/restart_alt.svg?solid";
 import StopIcon from "@material-symbols/svg-400/outlined/stop_circle.svg?solid";
 import TimerIcon from "@material-symbols/svg-400/outlined/timer.svg?solid";
-import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+import ForkIcon from "@material-symbols/svg-400/outlined/fork_right.svg?solid";
 
 import type {
   DiffStat,
@@ -114,7 +114,6 @@ export interface TaskCardProps {
   onFork?: () => void;
   onQuotaRecovery?: () => void;
   quotaDismissed?: boolean;
-  onDismissQuotaWarning?: () => void;
   onError: (message: string) => void;
   /** Task number for voice mode display. Shown only when voice is connected. */
   voiceNumber?: number;
@@ -128,12 +127,13 @@ const actionMenuActiveStates = new Set([
   "provisioning",
   "starting",
   "waiting",
+  "out_of_quota",
   "asking",
   "has_plan",
   "purging",
 ]);
 
-const actionMenuWaitingStates = new Set(["waiting", "asking", "has_plan"]);
+const actionMenuWaitingStates = new Set(["waiting", "out_of_quota", "asking", "has_plan"]);
 
 function confirmStopTask(title: string, branch: string): boolean {
   return window.confirm(`Stop runtime instance?\n\n${title}\nbranch: ${branch}`);
@@ -146,6 +146,10 @@ function confirmDirectPurge(title: string, branch: string, unmapped: readonly Un
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
   const isRecoverable = () => props.state === "stopped" || props.state === "crashed";
+  const quotaBlocked = () => props.rateLimit?.blocked === true && !props.quotaDismissed;
+  // A dismissal asserts that the quota already reset, so the card waits for input.
+  const displayState = (): TaskState =>
+    props.state === "out_of_quota" && props.quotaDismissed ? "waiting" : props.state;
   const stale = () =>
     !terminalStates.has(props.state) && props.state !== "running" && isCacheStale(props.now(), props.cacheExpiresAt);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
@@ -532,9 +536,9 @@ export default function TaskCard(props: TaskCardProps) {
                 class={styles.badge}
                 classList={{ [styles.asking]: props.state === "asking" }}
                 data-testid="state-badge"
-                style={{ "--badge-bg": stale() ? staleStateColor(props.state) : stateColor(props.state) }}
+                style={{ "--badge-bg": stale() ? staleStateColor(displayState()) : stateColor(displayState()) }}
               >
-                {props.state}
+                {displayState() === "out_of_quota" ? "out of quota" : displayState()}
               </span>
               <Show when={props.runtime?.id && !isTerminal()}>
                 <TaskResourceIndicator
@@ -587,14 +591,14 @@ export default function TaskCard(props: TaskCardProps) {
                 {" · "}
                 {props.effort}
               </Show>
-              <Show when={props.rateLimit?.blocked && !props.quotaDismissed}>
+              <Show when={quotaBlocked()}>
                 <>
                   {" · "}
                   <Tooltip
                     text={`${props.rateLimit?.window} quota resets at ${props.rateLimit?.resetsAt?.toLocaleString() ?? ""}`}
                   >
                     <span class={styles.quotaCountdown} data-testid="quota-countdown">
-                      out of quota · resets in {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now())}
+                      resets in {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now())}
                     </span>
                   </Tooltip>
                 </>
@@ -644,6 +648,23 @@ export default function TaskCard(props: TaskCardProps) {
                 </Tooltip>
               </Show>
             </span>
+            <Show when={quotaBlocked() && props.repos?.[0]?.name ? props.onQuotaRecovery : undefined} keyed>
+              {(recover) => (
+                <button
+                  type="button"
+                  class={styles.quotaRecovery}
+                  data-testid="quota-recovery-card"
+                  aria-label="Continue in new agent"
+                  title="Continue in new agent"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    recover();
+                  }}
+                >
+                  <ForkIcon width={14} height={14} aria-hidden="true" />
+                </button>
+              )}
+            </Show>
           </div>
         </Show>
 
@@ -680,49 +701,6 @@ export default function TaskCard(props: TaskCardProps) {
                 )}
               </Index>
             </span>
-          </div>
-        </Show>
-
-        <Show
-          when={
-            props.rateLimit?.blocked &&
-            !props.quotaDismissed &&
-            ((props.repos?.[0]?.name ? props.onQuotaRecovery : undefined) || props.onDismissQuotaWarning)
-          }
-        >
-          <div class={styles.quotaRecoveryRow}>
-            <Show when={props.repos?.[0]?.name ? props.onQuotaRecovery : undefined} keyed>
-              {(recover) => (
-                <button
-                  type="button"
-                  class={styles.quotaRecovery}
-                  data-testid="quota-recovery-card"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    recover();
-                  }}
-                >
-                  Continue in new agent
-                </button>
-              )}
-            </Show>
-            <Show when={props.onDismissQuotaWarning} keyed>
-              {(dismiss) => (
-                <button
-                  type="button"
-                  class={styles.quotaDismiss}
-                  data-testid="quota-dismiss-card"
-                  aria-label="Dismiss quota warning"
-                  title="Dismiss quota warning"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    dismiss();
-                  }}
-                >
-                  <CloseIcon width={14} height={14} aria-hidden="true" />
-                </button>
-              )}
-            </Show>
           </div>
         </Show>
 

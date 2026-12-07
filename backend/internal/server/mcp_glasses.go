@@ -193,15 +193,15 @@ func glassesArea(shape gomode.DisplayShape, width, height int) image.Rectangle {
 }
 
 // glassesStateColor shows what a task needs at a glance: amber when it waits
-// for the user, green while it works, red when it failed, and grey when it
-// stopped.
+// for the user, green while it works, red when it failed or is out of quota,
+// and grey when it stopped.
 func glassesStateColor(state v1.TaskState) color.RGBA {
 	switch state {
 	case v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan:
 		return color.RGBA{R: 0xff, G: 0xb0, A: 0xff}
 	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning, v1.TaskStateStarting, v1.TaskStateRunning:
 		return color.RGBA{R: 0x33, G: 0xcc, B: 0x33, A: 0xff}
-	case v1.TaskStateFailed, v1.TaskStateCrashed:
+	case v1.TaskStateFailed, v1.TaskStateCrashed, v1.TaskStateOutOfQuota:
 		return color.RGBA{R: 0xe0, G: 0x3c, B: 0x31, A: 0xff}
 	default:
 		// Stopping, stopped, purging, and purged.

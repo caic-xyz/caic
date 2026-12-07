@@ -31,14 +31,16 @@ type CreateRequest struct {
 //
 // A task publishes its lifecycle phase, or while its agent session is starting
 // or live, the activity its message fold derives: running, waiting, asking, or
-// has_plan. Package taskrun owns the derivation.
+// has_plan. A waiting task whose harness refused a turn for quota publishes
+// out_of_quota until the refusal's reset time. Package taskrun owns the
+// derivation.
 type State string
 
 // Validate rejects unrecognized task states.
 func (s State) Validate() error {
 	switch s {
 	case StatePending, StateBranching, StateProvisioning, StateStarting, StateRunning,
-		StateWaiting, StateAsking, StateHasPlan,
+		StateWaiting, StateOutOfQuota, StateAsking, StateHasPlan,
 		StateStopping, StateStopped, StatePurging, StateCrashed, StateFailed, StatePurged:
 		return nil
 	default:
@@ -75,6 +77,7 @@ const (
 	StateStarting     State = "starting"
 	StateRunning      State = "running"
 	StateWaiting      State = "waiting"
+	StateOutOfQuota   State = "out_of_quota"
 	StateAsking       State = "asking"
 	StateHasPlan      State = "has_plan"
 	StateStopping     State = "stopping"

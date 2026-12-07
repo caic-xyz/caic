@@ -334,6 +334,7 @@ const (
 	TaskStateStarting     TaskState = "starting"
 	TaskStateRunning      TaskState = "running"
 	TaskStateWaiting      TaskState = "waiting"
+	TaskStateOutOfQuota   TaskState = "out_of_quota" // Waiting until rateLimit.resetsAt; then waiting.
 	TaskStateAsking       TaskState = "asking"
 	TaskStateHasPlan      TaskState = "has_plan"
 	TaskStateStopping     TaskState = "stopping"

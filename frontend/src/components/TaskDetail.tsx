@@ -859,6 +859,7 @@ export default function TaskDetail(props: Props) {
       s === "provisioning" ||
       s === "starting" ||
       s === "waiting" ||
+      s === "out_of_quota" ||
       s === "asking" ||
       s === "has_plan" ||
       s === "purging" ||
@@ -867,7 +868,11 @@ export default function TaskDetail(props: Props) {
   };
 
   const isWaiting = () =>
-    props.taskState === "waiting" || props.taskState === "asking" || props.taskState === "has_plan" || isPendingAsk();
+    props.taskState === "waiting" ||
+    props.taskState === "out_of_quota" ||
+    props.taskState === "asking" ||
+    props.taskState === "has_plan" ||
+    isPendingAsk();
   const isRecoverable = () => props.taskState === "stopped" || props.taskState === "crashed";
   const canSendInput = () => isActive() && props.taskState !== "purging" && !props.inputEditing;
   const queueBlocked = () =>

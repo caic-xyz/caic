@@ -95,7 +95,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 	state := t.GetState()
 	runtimeState := task.StateStopping
 	switch state {
-	case task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateStopping:
+	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateStopping:
 	case task.StateStopped:
 		runtimeState = task.StatePurging
 	case task.StateCrashed:
@@ -186,7 +186,7 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	// Accept durable user intent before publishing a runtime transition or
 	// stopping the relay, so interrupted shutdown remains intentional.
 	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StateStopping, task.StateStopping,
-		task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateFailed, task.StateCrashed)
+		task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateFailed, task.StateCrashed)
 	if err != nil {
 		r.operationMu.Unlock()
 		return fmt.Errorf("persist stop intent: %w", err)
@@ -248,7 +248,7 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 		return err
 	}
 	t := r.entry.Task()
-	if state := t.GetState(); state != task.StateWaiting && state != task.StateAsking && state != task.StateHasPlan {
+	if state := t.GetState(); state != task.StateWaiting && state != task.StateOutOfQuota && state != task.StateAsking && state != task.StateHasPlan {
 		return conflict("task is not waiting or asking")
 	}
 	if prompt.Text == "" {
@@ -284,7 +284,7 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 		return err
 	}
 	t := r.entry.Task()
-	if state := t.GetState(); state != task.StateWaiting && state != task.StateAsking && state != task.StateHasPlan {
+	if state := t.GetState(); state != task.StateWaiting && state != task.StateOutOfQuota && state != task.StateAsking && state != task.StateHasPlan {
 		return conflict("task is not waiting or asking")
 	}
 	if r.agentRuntime.Checkout == nil {
@@ -378,7 +378,7 @@ func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 	source := r.entry.Task()
 	state := source.GetState()
 	switch state {
-	case task.StateRunning, task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateStopped, task.StateCrashed:
+	case task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateStopped, task.StateCrashed:
 	default:
 		return 0, conflict("task must be active, stopped, or crashed to fork")
 	}
@@ -566,7 +566,7 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 		return nil, conflict("task has no instance yet")
 	case task.StateStopping, task.StateStopped, task.StatePurging, task.StateCrashed, task.StateFailed, task.StatePurged:
 		return nil, conflict("task is in a terminal state")
-	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateAsking, task.StateHasPlan:
+	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 		// Syncable states; continue below.
 	}
 	if target == SyncTargetDefault && force {
@@ -664,7 +664,8 @@ func (r *Lifecycle) CancelSync() error {
 }
 
 // QueueInput appends to a pending prompt, or sends immediately when waiting.
-// Otherwise it persists a new pending prompt.
+// Otherwise it persists a new pending prompt; an out-of-quota task receives it
+// once its quota resets.
 // It reports whether the prompt was queued rather than sent.
 func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, error) {
 	ctx, release, err := r.ownerContext(ctx)
@@ -687,7 +688,7 @@ func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, 
 	}
 	m := r.manager
 	switch t.GetState() {
-	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateAsking, task.StateHasPlan:
+	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 	default:
 		return false, conflict("task is not ready for queued input")
 	}
@@ -890,7 +891,7 @@ func (r *Lifecycle) reconnectForInput() error {
 		return nil
 	}
 	switch t.GetState() {
-	case task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateRunning:
+	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning:
 	default:
 		return conflict("task is not ready for input")
 	}
@@ -948,7 +949,7 @@ func (r *Lifecycle) reconnectImportedSession() {
 		r.entry.clearResult(previousResult)
 		tlog.Debug("auto-reconnect succeeded")
 		t.SetVNCPort(r.manager.Runtimes.VNCPort(r.ctx, t.RuntimeInstanceID()))
-		if checkout := r.agentRuntime.Checkout; checkout != nil && (t.GetState() == task.StateWaiting || t.GetState() == task.StateAsking || t.GetState() == task.StateHasPlan) {
+		if checkout := r.agentRuntime.Checkout; checkout != nil && (t.GetState() == task.StateWaiting || t.GetState() == task.StateOutOfQuota || t.GetState() == task.StateAsking || t.GetState() == task.StateHasPlan) {
 			snapshot, err := checkout.DiffStat(r.ctx, r.manager.log, r.manager.Runtimes, t.GitTarget())
 			if err != nil {
 				tlog.Warn("restore branch diff stat failed", "err", err)

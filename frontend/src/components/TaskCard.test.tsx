@@ -590,20 +590,28 @@ describe("TaskCard", () => {
     expect(screen.queryByText(/changed file/)).not.toBeInTheDocument();
   });
 
-  it("shows a quota reset countdown in the summary", () => {
-    const { getByTestId } = renderCard(() => (
+  it("shows out of quota with the reset countdown, and waiting once dismissed", () => {
+    const [dismissed, setDismissed] = createSignal(false);
+    renderCard(() => (
       <TaskCard
         {...props({
+          state: "out_of_quota",
           rateLimit: {
             blocked: true,
             window: "five_hour",
             resetsAt: new Date("2026-07-08T12:42:00Z"),
           },
         })}
+        quotaDismissed={dismissed()}
       />
     ));
 
-    expect(getByTestId("quota-countdown")).toHaveTextContent("out of quota · resets in 42m");
+    expect(screen.getByTestId("state-badge")).toHaveTextContent("out of quota");
+    expect(screen.getByTestId("quota-countdown")).toHaveTextContent(/^resets in 42m$/);
+
+    setDismissed(true);
+    expect(screen.getByTestId("state-badge")).toHaveTextContent("waiting");
+    expect(screen.queryByTestId("quota-countdown")).not.toBeInTheDocument();
   });
 
   it("opens quota recovery without selecting the task card", () => {
@@ -623,7 +631,7 @@ describe("TaskCard", () => {
       />
     ));
 
-    fireEvent.click(screen.getByTestId("quota-recovery-card"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue in new agent" }));
 
     expect(onQuotaRecovery).toHaveBeenCalledOnce();
     expect(onClick).not.toHaveBeenCalled();
@@ -677,30 +685,6 @@ describe("TaskCard", () => {
     expect(screen.queryByTestId("quota-recovery-card")).not.toBeInTheDocument();
   });
 
-  it("dismisses the quota warning from the task card", () => {
-    const onClick = vi.fn();
-    const onDismissQuotaWarning = vi.fn();
-    renderCard(() => (
-      <TaskCard
-        {...props({
-          onClick,
-          onDismissQuotaWarning,
-          rateLimit: {
-            blocked: true,
-            window: "5h",
-            resetsAt: new Date("2026-07-08T12:42:00Z"),
-          },
-        })}
-      />
-    ));
-
-    const dismissButton = screen.getByRole("button", { name: "Dismiss quota warning" });
-    expect(dismissButton).toHaveAttribute("title", "Dismiss quota warning");
-    fireEvent.click(dismissButton);
-    expect(onDismissQuotaWarning).toHaveBeenCalledOnce();
-    expect(onClick).not.toHaveBeenCalled();
-  });
-
   it("hides quota countdown and actions when quota is dismissed", () => {
     renderCard(() => (
       <TaskCard
@@ -717,7 +701,6 @@ describe("TaskCard", () => {
 
     expect(screen.queryByTestId("quota-countdown")).not.toBeInTheDocument();
     expect(screen.queryByTestId("quota-recovery-card")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("quota-dismiss-card")).not.toBeInTheDocument();
   });
 
   it("renders errors as a clamped summary", () => {

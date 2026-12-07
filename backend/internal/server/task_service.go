@@ -321,7 +321,7 @@ func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors ma
 func taskStateActive(state v1.TaskState) bool {
 	switch state {
 	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning,
-		v1.TaskStateStarting, v1.TaskStateRunning, v1.TaskStateWaiting,
+		v1.TaskStateStarting, v1.TaskStateRunning, v1.TaskStateWaiting, v1.TaskStateOutOfQuota,
 		v1.TaskStateAsking, v1.TaskStateHasPlan:
 		return true
 	case v1.TaskStateStopping, v1.TaskStateStopped, v1.TaskStatePurging,

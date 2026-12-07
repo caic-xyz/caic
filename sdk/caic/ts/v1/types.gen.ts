@@ -476,6 +476,7 @@ export type TaskState =
   | "starting"
   | "running"
   | "waiting"
+  | "out_of_quota"
   | "asking"
   | "has_plan"
   | "stopping"
@@ -493,6 +494,7 @@ export const TaskStateProvisioning = "provisioning";
 export const TaskStateStarting = "starting";
 export const TaskStateRunning = "running";
 export const TaskStateWaiting = "waiting";
+export const TaskStateOutOfQuota = "out_of_quota";
 export const TaskStateAsking = "asking";
 export const TaskStateHasPlan = "has_plan";
 export const TaskStateStopping = "stopping";

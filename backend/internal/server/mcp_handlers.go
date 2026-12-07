@@ -69,7 +69,7 @@ func (h *mcpHandlers) handleMCP(w http.ResponseWriter, r *http.Request) {
 func taskMCPStateActive(state task.State) bool {
 	switch state {
 	case task.StatePending, task.StateBranching, task.StateProvisioning,
-		task.StateStarting, task.StateRunning, task.StateWaiting,
+		task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota,
 		task.StateAsking, task.StateHasPlan:
 		return true
 	default:

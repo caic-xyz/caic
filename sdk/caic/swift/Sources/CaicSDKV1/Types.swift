@@ -802,6 +802,7 @@ public struct TaskState: Codable, Equatable, Hashable {
     public static let Starting = TaskState("starting")
     public static let Running = TaskState("running")
     public static let Waiting = TaskState("waiting")
+    public static let OutOfQuota = TaskState("out_of_quota")
     public static let Asking = TaskState("asking")
     public static let HasPlan = TaskState("has_plan")
     public static let Stopping = TaskState("stopping")

@@ -1460,6 +1460,10 @@ sealed interface TaskState {
         override val value = "waiting"
     }
     @Serializable
+    data object OutOfQuota : TaskState {
+        override val value = "out_of_quota"
+    }
+    @Serializable
     data object Asking : TaskState {
         override val value = "asking"
     }
@@ -1507,6 +1511,7 @@ object TaskStateSerializer : KSerializer<TaskState> {
             "starting" -> TaskState.Starting
             "running" -> TaskState.Running
             "waiting" -> TaskState.Waiting
+            "out_of_quota" -> TaskState.OutOfQuota
             "asking" -> TaskState.Asking
             "has_plan" -> TaskState.HasPlan
             "stopping" -> TaskState.Stopping

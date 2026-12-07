@@ -941,7 +941,7 @@ func (m *Manager) ListPendingBotTasks() []BotPendingTask {
 			continue
 		}
 		st := snap.State
-		if st == task.StateWaiting || st == task.StateStopped || st == task.StateCrashed || st == task.StateFailed || st == task.StatePurged {
+		if st == task.StateWaiting || st == task.StateOutOfQuota || st == task.StateStopped || st == task.StateCrashed || st == task.StateFailed || st == task.StatePurged {
 			continue
 		}
 		out = append(out, BotPendingTask{
@@ -963,7 +963,7 @@ func (m *Manager) WatchTaskCompletion(ctx context.Context, taskID ksid.ID) (stat
 	for {
 		st := entry.task.GetState()
 		switch st {
-		case task.StateWaiting, task.StateStopped, task.StateCrashed, task.StateFailed, task.StatePurged:
+		case task.StateWaiting, task.StateOutOfQuota, task.StateStopped, task.StateCrashed, task.StateFailed, task.StatePurged:
 			return st.String(), lastResultText(entry.task), nil
 		case task.StatePending, task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateAsking, task.StateHasPlan, task.StateStopping, task.StatePurging:
 			// Not yet done; keep waiting below.
@@ -2150,8 +2150,9 @@ func (m *Manager) retireRateLimitWatcher(t *taskrun.Task) {
 
 // watchRateLimitEventsLocked applies t's quota history and, unless t is
 // purged, forwards later quota changes to the shared change channel, letting
-// task and usage SSE subscribers refresh immediately. Callers hold
-// quotaWatchMu.
+// task and usage SSE subscribers refresh immediately. It also expires t's quota
+// block at its reset time, which returns an out-of-quota task to waiting
+// without a harness message. Callers hold quotaWatchMu.
 func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 	// Apply each message: the task snapshot retains only its latest rate
 	// limit, while the tracker needs every quota window. History is already in
@@ -2183,6 +2184,19 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 	next := apply(0, false)
 	m.quotaWatchers.Go(func() {
 		defer unsub()
+		reset := time.NewTimer(0)
+		defer reset.Stop()
+		var resetC <-chan time.Time
+		// armReset schedules the expiry of the current quota block, if any.
+		armReset := func() {
+			reset.Stop()
+			resetC = nil
+			if end := t.QuotaBlockEnd(); !end.IsZero() {
+				reset.Reset(time.Until(end))
+				resetC = reset.C
+			}
+		}
+		armReset()
 		for {
 			select {
 			case <-m.serverCtx.Done():
@@ -2193,6 +2207,12 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 				return
 			case <-wake:
 				next = apply(next, true)
+				armReset()
+			case now := <-resetC:
+				if t.ExpireQuotaBlock(now) {
+					m.NotifyTaskUpdate(t.ID)
+				}
+				armReset()
 			}
 		}
 	})

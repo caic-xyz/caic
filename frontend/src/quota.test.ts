@@ -18,36 +18,36 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 }
 
 describe("QuotaRecoveryTracker", () => {
-  it("notifies once when a waiting quota-blocked task becomes eligible again", () => {
+  it("notifies once when an out-of-quota task returns to waiting", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
-      state: "waiting",
+      state: "out_of_quota",
       rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
-    const available = { ...task, rateLimit: undefined };
+    const available: Task = { ...task, state: "waiting", rateLimit: undefined };
 
     expect(tracker.update([task])).toEqual([]);
     expect(tracker.update([available])).toEqual([available]);
     expect(tracker.update([available])).toEqual([]);
   });
 
-  it("records a task that becomes waiting while its quota is exhausted", () => {
+  it("records a task that runs out of quota after running", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
-      state: "waiting",
+      state: "out_of_quota",
       rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
-    const available = { ...task, rateLimit: undefined };
+    const available: Task = { ...task, state: "waiting", rateLimit: undefined };
 
     expect(tracker.update([{ ...task, state: "running" }])).toEqual([]);
     expect(tracker.update([task])).toEqual([]);
     expect(tracker.update([available])).toEqual([available]);
   });
 
-  it("does not notify when a task stops waiting before quota recovers", () => {
+  it("does not notify when an out-of-quota task leaves for another state", () => {
     const tracker = new QuotaRecoveryTracker();
     const task = makeTask({
-      state: "waiting",
+      state: "out_of_quota",
       rateLimit: { blocked: true, window: "5h", resetsAt: new Date("2026-07-08T12:42:00Z") },
     });
 

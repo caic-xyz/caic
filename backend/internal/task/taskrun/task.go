@@ -459,12 +459,40 @@ func (t *Task) GetState() task.State {
 	return t.stateLocked()
 }
 
+// QuotaBlockEnd returns when the active quota block resets; zero when the task
+// has none.
+func (t *Task) QuotaBlockEnd() time.Time {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.rateLimit.ResetsAt
+}
+
+// ExpireQuotaBlock drops a quota block whose reset time passed by now, which
+// returns an out-of-quota task to waiting as of the reset time. It reports
+// whether the active block changed.
+func (t *Task) ExpireQuotaBlock(now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	old := t.rateLimit
+	if old.ResetsAt.IsZero() || old.ResetsAt.After(now) {
+		return false
+	}
+	active := activeRateLimit(t.rateLimits, now)
+	t.setRateLimitLocked(&active, old.ResetsAt)
+	return true
+}
+
 // Restore sets the lifecycle phase of a task that is not published yet, as of
 // at.
 func (t *Task) Restore(s task.State, at time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	prev := t.stateLocked()
+	if s == task.StateOutOfQuota {
+		// A persisted trailer can record the derived state; the replayed rate
+		// limits derive it again while the block is still active.
+		s = task.StateWaiting
+	}
 	t.lifecycle, t.activity = s, ""
 	t.publishLocked(prev, at)
 }
@@ -1254,7 +1282,7 @@ func (t *Task) ResourceActivity() (runtime.ID, task.State, bool) {
 	defer t.mu.Unlock()
 	st := t.stateLocked()
 	switch st {
-	case task.StateWaiting, task.StateAsking, task.StateHasPlan:
+	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 		counts := t.backgroundCountsLocked()
 		return t.runtimeInstanceID, st, counts.Commands+counts.Watches+counts.Agents > 0
 	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning:
@@ -1935,10 +1963,21 @@ func (t *Task) setCPUThrottledLocked(throttled bool) bool {
 	return true
 }
 
-// stateLocked derives the published state: the lifecycle, or the activity the
-// fold derived for a starting or live session once it reports one. A live
-// session that has not reported a turn waits for input. Callers hold t.mu.
+// stateLocked derives the published state: activityStateLocked, except that a
+// waiting task under an active quota block is out of quota. Callers hold t.mu.
 func (t *Task) stateLocked() task.State {
+	s := t.activityStateLocked()
+	if s == task.StateWaiting && t.rateLimit.Status == agent.RateLimitStatusRejected {
+		return task.StateOutOfQuota
+	}
+	return s
+}
+
+// activityStateLocked derives the lifecycle, or the activity the fold derived
+// for a starting or live session once it reports one. A live session that has
+// not reported a turn waits for input. The fold decides turns from it, so a
+// quota block never changes how a turn settles. Callers hold t.mu.
+func (t *Task) activityStateLocked() task.State {
 	switch {
 	case t.activity != "":
 		return t.activity
@@ -2094,7 +2133,7 @@ func (t *Task) settledTurnStateLocked() task.State {
 // task still starting settles too: the agent can report a result before its
 // session goes live. The caller holds t.mu.
 func (t *Task) settleTurnLocked(at time.Time) {
-	cur := t.stateLocked()
+	cur := t.activityStateLocked()
 	if cur != task.StateRunning && cur != task.StateStarting && cur != task.StateWaiting && cur != task.StateAsking {
 		return
 	}
@@ -2198,7 +2237,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		return false
 	}
 	if rateLimit, ok := m.(*agent.RateLimitMessage); ok && !rateLimit.IsChildThreadGoal() {
-		t.recordRateLimitLocked(rateLimit)
+		t.recordRateLimitLocked(rateLimit, stateAt)
 	}
 	if !child {
 		if tu, ok := m.(*agent.ToolUseMessage); ok {
@@ -2227,7 +2266,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 			t.hostExitedLocked()
 		}
 		summaryChanged = summaryChanged || detailsChanged || t.backgroundCountsLocked() != before
-		if cur := t.stateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.turnEnded {
+		if cur := t.activityStateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.turnEnded {
 			if next := t.settledTurnStateLocked(); next != cur {
 				t.setActivityLocked(next, stateAt)
 			}
@@ -2321,7 +2360,7 @@ func (t *Task) observeTurnLocked(m agent.Message, at time.Time) {
 		if !slices.ContainsFunc(t.turnAsks, func(a turnAsk) bool { return a.key == key && m.ToolUseID != "" }) {
 			t.turnAsks = append(t.turnAsks, turnAsk{key: key})
 		}
-		if cur := t.stateLocked(); cur == task.StateStarting || cur == task.StateRunning || cur == task.StateWaiting || cur == task.StateHasPlan {
+		if cur := t.activityStateLocked(); cur == task.StateStarting || cur == task.StateRunning || cur == task.StateWaiting || cur == task.StateHasPlan {
 			t.setActivityLocked(task.StateAsking, at)
 		}
 	case *agent.ToolResultMessage:
@@ -2366,7 +2405,7 @@ func (t *Task) acceptInputLocked(at time.Time) {
 // current turn keeps asking until input answers it. The caller holds t.mu.
 func (t *Task) startTurnLocked(at time.Time) {
 	t.continueTurnLocked()
-	switch t.stateLocked() {
+	switch t.activityStateLocked() {
 	case task.StateStarting, task.StateWaiting, task.StateHasPlan:
 	case task.StateAsking:
 		if len(t.turnAsks) > 0 {
@@ -2403,15 +2442,26 @@ func rateLimitFromMessage(m *agent.RateLimitMessage) RateLimit {
 	return rateLimit
 }
 
-// recordRateLimitLocked records one provider-window update and refreshes the
-// active task block. The caller must hold t.mu.
-func (t *Task) recordRateLimitLocked(m *agent.RateLimitMessage) {
+// recordRateLimitLocked records one provider-window update as of at and
+// refreshes the active task block. The caller must hold t.mu.
+func (t *Task) recordRateLimitLocked(m *agent.RateLimitMessage, at time.Time) {
 	rateLimit := rateLimitFromMessage(m)
 	if t.rateLimits == nil {
 		t.rateLimits = make(map[quotaWindowKey]RateLimit)
 	}
 	t.rateLimits[rateLimitKey(&rateLimit)] = rateLimit
-	t.rateLimit = activeRateLimit(t.rateLimits, time.Now())
+	active := activeRateLimit(t.rateLimits, time.Now())
+	t.setRateLimitLocked(&active, at)
+}
+
+// setRateLimitLocked replaces the active quota block and publishes the state
+// it changes as of at. The caller must hold t.mu.
+func (t *Task) setRateLimitLocked(rateLimit *RateLimit, at time.Time) {
+	prev := t.stateLocked()
+	t.rateLimit = *rateLimit
+	if t.stateLocked() != prev {
+		t.publishLocked(prev, at)
+	}
 }
 
 func rateLimitKey(rateLimit *RateLimit) quotaWindowKey {

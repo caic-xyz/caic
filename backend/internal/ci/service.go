@@ -177,7 +177,7 @@ func (svc *Service) MonitorCI(ctx context.Context, entry TaskEntry, f forge.Forg
 		case <-timer.C:
 		}
 		switch t.GetState() {
-		case task.StateWaiting, task.StateAsking, task.StateHasPlan:
+		case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 		case task.StateRunning:
 			if !incomplete {
 				return
@@ -415,7 +415,7 @@ func (svc *Service) autoResync(ctx context.Context, entry TaskEntry, f forge.For
 
 	// Only proceed if the task is still waiting for input (agent finished cleanly).
 	st := t.GetState()
-	if st != task.StateWaiting && st != task.StateAsking {
+	if st != task.StateWaiting && st != task.StateOutOfQuota && st != task.StateAsking {
 		return
 	}
 

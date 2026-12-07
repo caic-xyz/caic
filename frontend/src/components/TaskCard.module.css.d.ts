@@ -28,9 +28,7 @@ declare const classes: {
   readonly "purgeIcon": string;
   readonly "purgeSpinner": string;
   readonly "quotaCountdown": string;
-  readonly "quotaDismiss": string;
   readonly "quotaRecovery": string;
-  readonly "quotaRecoveryRow": string;
   readonly "reference": string;
   readonly "repoState": string;
   readonly "repoStateLabel": string;

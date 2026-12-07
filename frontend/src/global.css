@@ -90,6 +90,7 @@
   --color-state-purged-bg: #e2e3e5;
   --color-state-stopped-bg: #c8daf0;
   --color-state-waiting-bg: var(--color-warning-bg);
+  --color-state-out-of-quota-bg: #f8d3e6;
 
   /* Low-emphasis chip and disabled-state surface. */
   --color-surface-variant: #dbe5f0;
@@ -297,6 +298,7 @@
     --color-state-stopping-bg: #503a26;
     --color-state-purged-bg: #383f46;
     --color-state-stopped-bg: #2c3a4e;
+    --color-state-out-of-quota-bg: #4d2540;
     --color-surface-variant: #29333e;
     --color-text-primary: #eef5fc;
     --color-text-placeholder: #a6b3c2;

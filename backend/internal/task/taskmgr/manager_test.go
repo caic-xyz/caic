@@ -1908,6 +1908,37 @@ func TestManager(t *testing.T) {
 		}
 	})
 
+	t.Run("QuotaBlockExpiresAtReset", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			m := newTestManager(t, Config{ServerCtx: t.Context()})
+			resetAt := time.Now().Add(time.Hour)
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
+			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.RateLimitMessage{
+				Status:        agent.RateLimitStatusRejected,
+				ResetsAt:      resetAt,
+				QuotaProvider: agent.QuotaProviderClaudeCode,
+				QuotaWindow:   "5h",
+				Utilization:   1,
+			}}), nil)
+			taskruntest.SetState(tk, task.StateWaiting)
+			m.Insert(tk.ID, m.NewEntry(tk, nil))
+			if got := tk.GetState(); got != task.StateOutOfQuota {
+				t.Fatalf("state = %s, want out_of_quota", got)
+			}
+			version, _, _, _ := m.TaskChanges(0)
+			time.Sleep(time.Until(resetAt))
+			synctest.Wait()
+			if got := tk.GetState(); got != task.StateWaiting {
+				t.Fatalf("state after the reset = %s, want waiting", got)
+			}
+			_, _, changes, _ := m.TaskChanges(version)
+			if !slices.ContainsFunc(changes, func(c TaskChange) bool { return c.TaskID == tk.ID && c.Summary && c.Notifications }) {
+				t.Fatalf("changes after the reset = %+v, want a summary and notification change for the task", changes)
+			}
+		})
+	})
+
 	t.Run("RateLimitWatchersSkipPurgedTasks", func(t *testing.T) {
 		t.Parallel()
 		m := newTestManager(t, Config{ServerCtx: t.Context()})

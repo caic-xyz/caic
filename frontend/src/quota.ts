@@ -2,21 +2,20 @@
 
 import type { Task, TaskRateLimit } from "@sdk/types.gen";
 
-/** Tracks quota-blocked waiting tasks and reports their one-time recovery transition. */
+/** Tracks out-of-quota tasks and reports their one-time recovery transition. */
 export class QuotaRecoveryTracker {
   private blockedTaskIDs = new Set<string>();
 
   /**
-   * Records the current quota state and returns waiting tasks whose quota just became available.
-   * Tasks that leave waiting are not reported: they are no longer blocked on quota.
+   * Records the current quota state and returns tasks that went from out of quota to waiting.
+   * Tasks that leave for another state are not reported: they are no longer blocked on quota.
    */
   update(tasks: Task[]): Task[] {
     const nextBlockedTaskIDs = new Set<string>();
     const recovered: Task[] = [];
 
     for (const task of tasks) {
-      const blocked = task.state === "waiting" && task.rateLimit?.blocked === true;
-      if (blocked) {
+      if (task.state === "out_of_quota") {
         nextBlockedTaskIDs.add(task.id);
       } else if (task.state === "waiting" && this.blockedTaskIDs.has(task.id)) {
         recovered.push(task);

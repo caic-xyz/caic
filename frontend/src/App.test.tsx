@@ -944,7 +944,7 @@ describe("App task-list SSE recovery", () => {
   it("uses fetched tasks for derived notification and quota recovery bookkeeping", async () => {
     const blockedTask = makeTask({
       id: "recovered",
-      state: "waiting",
+      state: "out_of_quota",
       rateLimit: { blocked: true },
     });
     vi.mocked(api.getTask).mockResolvedValue(blockedTask);
@@ -956,7 +956,7 @@ describe("App task-list SSE recovery", () => {
       patch: {
         id: "recovered",
         title: "untrusted partial title",
-        state: "waiting",
+        state: "out_of_quota",
       },
     });
 
@@ -1022,13 +1022,13 @@ describe("App task-list SSE recovery", () => {
       kind: "patch",
       patch: {
         id: "recovered",
-        state: "waiting",
+        state: "out_of_quota",
         rateLimit: { blocked: true },
       },
     });
     dispatchSSE({
       kind: "patch",
-      patch: { id: "recovered", rateLimit: { blocked: false } },
+      patch: { id: "recovered", state: "waiting", rateLimit: { blocked: false } },
     });
     recoveryFetch.resolve(recoveredTask);
 
@@ -1036,7 +1036,7 @@ describe("App task-list SSE recovery", () => {
     expect(api.getTask).toHaveBeenCalledOnce();
     expect(notifications.notify).toHaveBeenCalledWith(
       "recovered",
-      "authoritative task is ready",
+      "authoritative task is out of quota",
       "caic-waiting-recovered",
       {
         enabled: true,
@@ -2000,9 +2000,9 @@ describe("App Tailscale availability", () => {
 });
 
 describe("App repo chips: No repository", () => {
-  it("notifies when a waiting task's backend rate limit clears", async () => {
+  it("notifies when an out-of-quota task returns to waiting", async () => {
     const blockedTask = makeTask({
-      state: "waiting",
+      state: "out_of_quota",
       rateLimit: { blocked: true },
     });
     const recoveredTask = makeTask({
@@ -3658,7 +3658,7 @@ describe("App repo chips: No repository", () => {
         makeTask({
           pendingInput: null,
           id: "task1",
-          state: "waiting",
+          state: "out_of_quota",
           repos: [{ name: "repos/a", branch: "main" }],
           rateLimit: {
             blocked: true,

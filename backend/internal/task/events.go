@@ -67,11 +67,17 @@ type ExitStatus struct {
 	Error string
 	// TurnError is the latest root turn's failure, such as a provider request
 	// rejection that leaves the agent waiting for input. A successful result or
-	// the start of the next turn clears it. Callers must treat it as read-only.
+	// the start of the next turn clears it. A turn that a quota refusal ended
+	// has none: the task's out_of_quota state reports it until the reset, after
+	// which the refusal is stale. Callers must treat it as read-only.
 	TurnError string
 
 	clean        bool
 	inputPending bool
+	// quotaRefused records a rejected root rate limit since the turn started.
+	// Harnesses report it before the failed result, sometimes with refusal
+	// text in between, so only a new turn resets it.
+	quotaRefused bool
 }
 
 // Observe folds one message and reports whether it should be published.
@@ -104,12 +110,20 @@ func (s *ExitStatus) Observe(msg agent.Message) bool {
 				s.clean = false
 				s.Error = ""
 				s.TurnError = ""
+				s.quotaRefused = false
 			}
 			return true
 		}
 	case *agent.UserInputMessage:
 		if s.inputPending {
 			return true
+		}
+		s.quotaRefused = false
+	case *agent.TurnStartedMessage:
+		s.quotaRefused = false
+	case *agent.RateLimitMessage:
+		if m.Status == agent.RateLimitStatusRejected && !m.IsUsingOverage && !m.IsChildThreadGoal() {
+			s.quotaRefused = true
 		}
 	}
 	if s.inputPending {
@@ -120,6 +134,7 @@ func (s *ExitStatus) Observe(msg agent.Message) bool {
 		s.clean = false
 		s.Error = ""
 		s.TurnError = ""
+		s.quotaRefused = false
 	}
 	if ClearsExitError(msg) {
 		s.Error = ""
@@ -130,8 +145,11 @@ func (s *ExitStatus) Observe(msg agent.Message) bool {
 	if result, ok := msg.(*agent.ResultMessage); ok {
 		s.clean = !result.IsError
 		s.inputPending = false
-		if result.IsError {
+		if result.IsError && !s.quotaRefused {
 			s.TurnError = cmp.Or(result.Result, "turn failed without a diagnostic")
+		}
+		if !result.IsError {
+			s.quotaRefused = false
 		}
 	}
 	return true

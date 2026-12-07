@@ -22,7 +22,7 @@ func SimulateCI(ctx context.Context, t *taskrun.Task) {
 		case <-time.After(100 * time.Millisecond):
 		}
 		switch t.GetState() {
-		case task.StateWaiting, task.StateAsking, task.StateHasPlan:
+		case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 			goto ready
 		case task.StatePurged, task.StateFailed:
 			return

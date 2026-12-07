@@ -534,6 +534,7 @@ TaskState is the lifecycle state of a task.
 | `starting` |  |
 | `running` |  |
 | `waiting` |  |
+| `out_of_quota` | Waiting until rateLimit.resetsAt; then waiting. |
 | `asking` |  |
 | `has_plan` |  |
 | `stopping` |  |

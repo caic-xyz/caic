@@ -166,6 +166,8 @@ export function stateColor(state: TaskState): string {
       return "var(--color-state-stopped-bg)";
     case "waiting":
       return "var(--color-state-waiting-bg)";
+    case "out_of_quota":
+      return "var(--color-state-out-of-quota-bg)";
   }
 }
 

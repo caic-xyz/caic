@@ -40,7 +40,8 @@
   outline-offset: 2px;
 }
 
-.taskLink[data-state="waiting"] {
+.taskLink[data-state="waiting"],
+.taskLink[data-state="out_of_quota"] {
   color: var(--color-warning-text);
   background: var(--color-warning-bg);
   border-color: var(--color-warning-border);
