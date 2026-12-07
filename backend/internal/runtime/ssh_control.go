@@ -13,11 +13,10 @@ import (
 // ServerAliveInterval=0 explicitly overrides any Host * ServerAliveInterval in
 // ~/.ssh/config: container SSH targets are local loopback endpoints where the
 // kernel closes the socket immediately if sshd or the container exits, and
-// callers bound work via context cancellation or deadlines (for example, relay
-// deploy, relay sessions, and plan reads wait on caller cancellation).
-// Keepalives would tear down the shared ControlMaster and abort every
-// in-flight multiplexed command when a memory-oversubscribed host stalls in
-// swap.
+// callers bound work via context deadlines (for one-shot calls) or caller
+// cancellation (for long-lived relay sessions). Keepalives would tear down the
+// shared ControlMaster and abort every in-flight multiplexed command when a
+// memory-oversubscribed host stalls in swap.
 var sshConnectOptions = []string{
 	"-o", "ConnectTimeout=10",
 	"-o", "ServerAliveInterval=0",

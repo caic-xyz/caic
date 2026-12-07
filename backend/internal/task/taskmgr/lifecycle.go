@@ -252,8 +252,10 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 		return conflict("task is not waiting or asking")
 	}
 	if prompt.Text == "" {
+		readCtx, cancelRead := context.WithTimeout(work, 30*time.Second)
 		var err error
-		prompt.Text, err = agent.ReadPlan(work, t.RuntimeConnectionTarget(), t.GetPlanFile())
+		prompt.Text, err = agent.ReadPlan(readCtx, t.RuntimeConnectionTarget(), t.GetPlanFile())
+		cancelRead()
 		if err != nil {
 			return internalErr(err, "failed to read the plan from the task container")
 		}

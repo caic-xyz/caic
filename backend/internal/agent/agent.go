@@ -1104,7 +1104,10 @@ func PrepareRelay(ctx context.Context, opts *Options, relayArgs, agentArgs []str
 		return nil, errors.New("agent connection target missing SSH host")
 	}
 	tStart := time.Now()
-	if err := DeployRelay(ctx, opts.Target); err != nil {
+	deployCtx, cancelDeploy := context.WithTimeout(ctx, 30*time.Second)
+	err := DeployRelay(deployCtx, opts.Target)
+	cancelDeploy()
+	if err != nil {
 		return nil, err
 	}
 	opts.Logger.DebugContext(ctx, "startup", "phase", "deploy_relay", "target", sshHost, "dur", time.Since(tStart))
