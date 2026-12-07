@@ -32,6 +32,19 @@ with totals on `turn/completed`. Each `initialize` request starts a process and
 drops the usage of a turn that a restart cut: its calls were priced when
 reported, and the process's `InitMessage` resets the cost tracker's coverage.
 
+## Usage limit refusals
+
+Codex refuses a turn over the account's usage limit with a fatal `error`
+notification whose `codexErrorInfo` is `"usageLimitExceeded"`, then a failed
+`turn/completed`. The `account/rateLimits/updated` snapshot before it leaves
+`rateLimitReachedType` null, and the error carries the reset only as text, such
+as "try again at 2:13 PM". In 11 refusals across 7 local task logs, that time is
+the `resetsAt` of the most used window in the latest snapshot, which can be
+from an earlier turn and report 98%. `wireFormat.rejectQuota` therefore keeps
+the latest window of each type and rejects the most used ones before the error's
+result. `testdata/evidence/usage-limit-exceeded-v3.jsonl` is minimized from two
+of those logs.
+
 ## Settled stream trimming
 
 `item/completed` repeats an `agentMessage`'s full `text`, a `reasoning`

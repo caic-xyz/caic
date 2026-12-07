@@ -1074,6 +1074,50 @@ func TestParseMessage(t *testing.T) {
 }
 
 func TestWireFormat(t *testing.T) {
+	t.Run("UsageLimitExceeded", func(t *testing.T) {
+		t.Parallel()
+		// Minimized from two task logs. A refusal reports no
+		// rateLimitReachedType; its "try again at" time is the reset of the
+		// most used window, even when the last snapshot is from an earlier
+		// turn and reports 98%.
+		msgs := agenttest.ParseJSONL(t, "testdata/evidence/usage-limit-exceeded-v3.jsonl", New("", nil).NewWire())
+		type rejection struct {
+			turn, window string
+			resetsAt     int64
+		}
+		type outcome struct {
+			isError  bool
+			rejected []rejection
+		}
+		var got []outcome
+		var rejected []rejection
+		for _, m := range msgs {
+			switch m := m.(type) {
+			case *agent.RateLimitMessage:
+				if m.Status == agent.RateLimitStatusRejected {
+					if m.QuotaProvider != agent.QuotaProviderCodex || m.Utilization != 1 {
+						t.Errorf("rejection = %+v, want a full Codex window", m)
+					}
+					rejected = append(rejected, rejection{m.Source.TurnID, m.QuotaWindow, m.ResetsAt.Unix()})
+				}
+			case *agent.ResultMessage:
+				got = append(got, outcome{m.IsError, rejected})
+				rejected = nil
+			}
+		}
+		want := []outcome{
+			{false, nil},
+			{true, []rejection{{"turn-2", "7d", 1793621294}}},
+			{true, nil},
+			{true, []rejection{{"turn-3", "5h", 1796670781}}},
+			{true, nil},
+		}
+		if !slices.EqualFunc(got, want, func(a, b outcome) bool {
+			return a.isError == b.isError && slices.Equal(a.rejected, b.rejected)
+		}) {
+			t.Errorf("outcomes = %+v, want %+v", got, want)
+		}
+	})
 	t.Run("TurnBoundaries", func(t *testing.T) {
 		t.Parallel()
 		if got := agenttest.TurnBoundaries(agenttest.ParseJSONL(t, "testdata/tool-error.jsonl", New("", nil).NewWire())); got != "ISR" {

@@ -30,6 +30,9 @@ type decodedItem struct {
 	turnCompleted *codex.TurnCompletedNotification
 	source        taskslogv4.MessageSource // Origin of the observation, distinct from its subject.
 	threadStarted *codex.ThreadStartedNotification
+	// usageLimitExceeded marks a fatal error notification whose turn the
+	// account's usage limit refused.
+	usageLimitExceeded bool
 }
 
 // The card map is allocated with the wire, created once per session, instead of

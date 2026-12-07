@@ -12,6 +12,7 @@ import (
 	"hash"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -387,6 +388,9 @@ type wireFormat struct {
 	childThreads      map[string]struct{}     // Explicit child ownership, independent of lifecycle/card evidence.
 	threadTurnStarted map[string]bool         // usage before a thread's first turn is its saved baseline
 	streamedOutput    map[streamItem]struct{} // Commands whose output arrived as outputDelta.
+	// quotaWindows holds the latest account window with a reset time, by
+	// RateLimitType; see rejectQuota.
+	quotaWindows map[string]agent.RateLimitMessage
 }
 
 // SetRequestedEffort implements agent.RequestedEffort.
@@ -679,6 +683,7 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 	if msgs, err = w.commandOutput(codex.Method(probe.Method), &record, msgs); err != nil {
 		return nil, err
 	}
+	msgs = w.rejectQuota(&record, msgs)
 	if started := record.threadStarted; started != nil {
 		t := &started.Thread
 		w.mu.Lock()
@@ -805,6 +810,58 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 		out = append(out, msg)
 	}
 	return out, nil
+}
+
+// rejectQuota remembers the account windows that msgs report and, when record
+// is a usage-limit refusal, rejects the most used ones before its result.
+//
+// Codex reports a refused turn as an error notification whose codexErrorInfo
+// is usageLimitExceeded. The account/rateLimits/updated snapshot sent just
+// before it leaves rateLimitReachedType null, so without this the task shows a
+// failed turn and no quota block. Across 11 refusals in 7 local task logs, the
+// refusal's "try again at" time equals the resetsAt of the most used window,
+// including one refusal whose last snapshot reported that window at 98%.
+//
+// Only windows with a reset time are kept: a rejection without one cannot
+// schedule the end of the block. With no such window, the result still fails.
+func (w *wireFormat) rejectQuota(record *decodedItem, msgs []agent.Message) []agent.Message {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, m := range msgs {
+		if rl, ok := m.(*agent.RateLimitMessage); ok && !rl.ResetsAt.IsZero() {
+			if w.quotaWindows == nil {
+				w.quotaWindows = make(map[string]agent.RateLimitMessage)
+			}
+			w.quotaWindows[rl.RateLimitType] = *rl
+		}
+	}
+	if !record.usageLimitExceeded || len(w.quotaWindows) == 0 {
+		return msgs
+	}
+	i := slices.IndexFunc(msgs, func(m agent.Message) bool {
+		_, ok := m.(*agent.ResultMessage)
+		return ok
+	})
+	if i < 0 {
+		return msgs
+	}
+	most := -1.0
+	for typ := range w.quotaWindows {
+		most = max(most, w.quotaWindows[typ].Utilization)
+	}
+	source := *msgs[i].Provenance()
+	var rejected []agent.Message
+	for _, typ := range slices.Sorted(maps.Keys(w.quotaWindows)) {
+		rl := w.quotaWindows[typ]
+		if rl.Utilization != most {
+			continue
+		}
+		rl.Status = agent.RateLimitStatusRejected
+		rl.Utilization = 1
+		rl.Source = source
+		rejected = append(rejected, &rl)
+	}
+	return slices.Insert(msgs, i, rejected...)
 }
 
 func (w *wireFormat) rememberRequest(probe *agent.JSONRPCEnvelope) error {

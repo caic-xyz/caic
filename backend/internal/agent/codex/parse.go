@@ -18,6 +18,12 @@ import (
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
+// codexErrorInfoUsageLimitExceeded is the raw codexErrorInfo of an error
+// notification that refuses a turn because the account's usage limit is
+// reached. genai keeps codexErrorInfo as raw JSON because other variants, such
+// as responseStreamDisconnected, are objects.
+const codexErrorInfoUsageLimitExceeded = `"usageLimitExceeded"`
+
 // parseMessage decodes a single line from the codex app-server output into one
 // or more typed agent.Messages.
 //
@@ -175,7 +181,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 			Subtype:     "result",
 			IsError:     true,
 			Result:      p.Error.Message,
-		}}, decodedItem{}, nil
+		}}, decodedItem{usageLimitExceeded: string(p.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded}, nil
 
 	case codex.MethodAccountRateLimitsUpdated:
 		msgs, err := parseAccountRateLimitsUpdated(msg.Params)
