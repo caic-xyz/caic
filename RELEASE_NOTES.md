@@ -31,7 +31,8 @@
 
 ## Fixes
 
-- The daily image prune removes untagged md images on Docker 29 again. Docker 29 stopped listing untagged images by default, so earlier specialized builds and fork snapshots piled up and could fill the disk. Run `md prune` once after upgrading to reclaim them.
+- The daily image prune removes untagged md images on Docker 29 again. Docker 29 stopped listing untagged images by default, so earlier specialized builds and fork snapshots piled up and could fill the disk. The prune now also removes earlier copies of the md base image that a newer pull left untagged. Run `md prune` once after upgrading to reclaim them.
+- caic no longer drops Docker and falls back to Podman when `docker buildx version` takes more than 5 seconds on a loaded host.
 - Long paths in the file viewer shorten from the left, keeping the filename visible when space is limited.
 - CI reads all GitHub check pages before deciding whether a commit passed and refreshes older cache entries that may be partial. A temporary error fetching a cancelled job’s annotations defers the CI decision while caic retries.
 - Task CI badges refresh after an incomplete run is rerun on the same commit, including when caic polls GitHub without an App.
