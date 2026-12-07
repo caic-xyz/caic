@@ -165,7 +165,9 @@ compaction retry, or queued continuation remains. `ParseOutput` sets
 of a log purged during a retry; every log with an `agent_end` has an
 `agent_settled`. Ending the turn at `agent_end` or at an error `message_end`
 showed the task waiting during each retry delay. Recordings older than
-`agent_settled` end their turn at the host exit.
+`agent_settled` end their turn at the host exit. A restart ends the run too:
+`get_state`, which caic sends at each process start, clears the unsettled run,
+so the new process's first result can end the turn.
 
 A steered prompt that no run consumes stays in Pi's queue at `agent_end`, so
 `queue_update` does not predict a run: of 27 non-empty queues at `agent_end`,

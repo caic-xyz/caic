@@ -28,7 +28,9 @@ Wire types are provided by `github.com/maruel/genai/providers/codex` (imported a
 
 `wireFormat` wraps the stateless parser to accumulate per-turn token usage
 from `thread/tokenUsage/updated` notifications, emitting a final `ResultMessage`
-with totals on `turn/completed`.
+with totals on `turn/completed`. Each `initialize` request starts a process and
+drops the usage of a turn that a restart cut: its calls were priced when
+reported, and the process's `InitMessage` resets the cost tracker's coverage.
 
 ## Settled stream trimming
 

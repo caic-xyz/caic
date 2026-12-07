@@ -478,6 +478,17 @@ func (w *piWireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 		// Stdin compact command logged by relay; skip during replay.
 		return nil, nil
 
+	case pi.CmdGetState:
+		// RecordHandshake sends get_state at each process start; relay
+		// adoption sends none. The previous process's run and tool calls ended
+		// with it, so its retries and continuations can no longer settle. The
+		// subagent extension's detached runs stay: the new process republishes
+		// their status.
+		w.unsettled = false
+		w.toolOutputLen = nil
+		clear(w.nativeSubagents.calls)
+		return []agent.Message{&agent.RawMessage{MessageType: string(typ), Raw: append([]byte(nil), line...)}}, nil
+
 	default:
 		return []agent.Message{&agent.RawMessage{MessageType: string(typ), Raw: append([]byte(nil), line...)}}, nil
 	}

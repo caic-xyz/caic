@@ -1651,6 +1651,47 @@ func TestWireFormat(t *testing.T) {
 			t.Errorf("totalUsage.CacheCreationInputTokens = %d, want 12", total.CacheCreationInputTokens)
 		}
 	})
+	t.Run("RestartDropsUnsettledTurnUsage", func(t *testing.T) {
+		t.Parallel()
+		// caic restarts Codex during a turn; the resumed process completes the
+		// next turn. The cut turn's calls were priced when reported, and the
+		// new process's InitMessage resets the cost tracker's priced usage, so
+		// the next result must not carry them again.
+		w := &wireFormat{}
+		w.threadID = "t1"
+		for i, step := range []struct {
+			input bool
+			line  string
+		}{
+			{false, `{"method":"thread/tokenUsage/updated","params":{"threadId":"t1","turnId":"turn_1","tokenUsage":{"total":{"totalTokens":100,"inputTokens":80,"outputTokens":20},"last":{"totalTokens":100,"inputTokens":80,"outputTokens":20}}}}`},
+			{true, `{"id":1,"method":"initialize","params":{}}`},
+			{false, `{"method":"thread/tokenUsage/updated","params":{"threadId":"t1","turnId":"turn_2","tokenUsage":{"total":{"totalTokens":130,"inputTokens":105,"outputTokens":25},"last":{"totalTokens":30,"inputTokens":25,"outputTokens":5}}}}`},
+		} {
+			parse := w.ParseOutput
+			if step.input {
+				parse = w.ParseInput
+			}
+			if _, err := parse([]byte(step.line)); err != nil {
+				t.Fatalf("step %d: %v", i, err)
+			}
+		}
+		msgs, err := w.ParseOutput([]byte(`{"method":"turn/completed","params":{"threadId":"t1","turn":{"id":"turn_2","status":"completed"}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rm *agent.ResultMessage
+		for _, m := range msgs {
+			if r, ok := m.(*agent.ResultMessage); ok {
+				rm = r
+			}
+		}
+		if rm == nil {
+			t.Fatalf("msgs = %#v, want a result", msgs)
+		}
+		if rm.Usage.InputTokens != 25 || rm.Usage.OutputTokens != 5 {
+			t.Fatalf("result usage = %+v, want only the resumed turn's 25 input and 5 output tokens", rm.Usage)
+		}
+	})
 	t.Run("ModelRerouteUpdatesUsageAttribution", func(t *testing.T) {
 		t.Parallel()
 		w := &wireFormat{}

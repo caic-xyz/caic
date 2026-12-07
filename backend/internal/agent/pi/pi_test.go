@@ -821,6 +821,40 @@ func TestPiWireFormat(t *testing.T) {
 		}
 	})
 
+	t.Run("RestartEndsUnsettledRun", func(t *testing.T) {
+		t.Parallel()
+		// caic restarts Pi during a run, before agent_settled. The new process
+		// rejects the next prompt before any run starts, so its error result
+		// ends the turn: the old run can no longer retry or continue.
+		w := New("", nil).NewWire()
+		for i, step := range []struct {
+			input bool
+			line  string
+		}{
+			{true, `{"type":"prompt","message":"Fix it"}`},
+			{false, `{"type":"agent_start"}`},
+			{true, `{"type":"get_state"}`},
+			{true, `{"type":"prompt","message":"Try again"}`},
+		} {
+			parse := w.ParseOutput
+			if step.input {
+				parse = w.ParseInput
+			}
+			if _, err := parse([]byte(step.line)); err != nil {
+				t.Fatalf("step %d: %v", i, err)
+			}
+		}
+		msgs, err := w.ParseOutput([]byte(`{"type":"response","command":"prompt","success":false,"error":"No API key"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(msgs) != 1 {
+			t.Fatalf("msgs = %#v, want one result", msgs)
+		}
+		if rm, ok := msgs[0].(*agent.ResultMessage); !ok || !rm.IsError || rm.TurnContinues {
+			t.Fatalf("result = %#v, want an error result that ends the turn", msgs[0])
+		}
+	})
 	t.Run("MessageEndGenericErrorEmitsNoRateLimit", func(t *testing.T) {
 		t.Parallel()
 		w := &piWireFormat{}

@@ -809,6 +809,11 @@ func (w *wireFormat) rememberRequest(probe *agent.JSONRPCEnvelope) error {
 		w.requests = nil
 		w.inputTurns = nil
 		w.backgroundCommands.reset()
+		// The new process's InitMessage resets the cost tracker's priced
+		// usage, so a turn the restart cut must not reach the next result.
+		w.mu.Lock()
+		w.totalUsage = agent.Usage{}
+		w.mu.Unlock()
 	}
 	var numericID int64
 	if json.Unmarshal(probe.ID, &numericID) == nil {
