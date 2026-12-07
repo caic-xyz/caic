@@ -3,6 +3,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -13,6 +14,7 @@ import (
 	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -159,8 +161,7 @@ func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraE
 	}
 	var args []string
 	if len(extraEnv) > 0 {
-		args = append(args, "env")
-		args = append(args, extraEnv...)
+		args = append([]string{"env"}, extraEnv...)
 	}
 	args = append(args, codexAppServerArgs(0)...)
 
@@ -173,17 +174,12 @@ func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraE
 	if err != nil {
 		return nil, fmt.Errorf("stdout pipe: %w", err)
 	}
-	cmd.Stderr = &agent.SlogWriter{Context: ctx, Logger: slog.Default(), Prefix: "codex model-list", Container: target.SSHHost}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("start codex app-server: %w", err)
 	}
-	defer func() {
-		_ = stdin.Close()
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	}()
 	stopRead := agent.InterruptReadOnCancel(ctx, stdout)
-	defer stopRead()
 
 	nextID := atomic.Int64{}
 	records := &appServerReader{scanner: bufio.NewScanner(stdout)}
@@ -199,7 +195,14 @@ func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraE
 		}
 		return err
 	})
+	stopRead()
+	_ = stdin.Close()
+	_ = cmd.Process.Kill()
+	_ = cmd.Wait()
 	if err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("codex model/list: %w (stderr: %s)", err, msg)
+		}
 		return nil, fmt.Errorf("codex model/list: %w", err)
 	}
 	return models, nil

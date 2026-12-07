@@ -281,7 +281,7 @@ func (b *RuntimeBackend) Fetch(ctx context.Context, id runtime.ID, _ runtime.Fet
 	b.mu.Unlock()
 	branches := make([]runtime.FetchedBranch, 0, len(repos))
 	for _, rp := range repos {
-		g := &git.Checkout{Root: rp.GitRoot, Logger: slog.Default()}
+		g := &git.Checkout{Root: rp.GitRoot, Logger: slog.New(slog.DiscardHandler)}
 		tip, err := g.RevParse(ctx, "refs/heads/"+rp.Branch)
 		if err != nil {
 			return nil, fmt.Errorf("fake fetch %s: %w", rp.ContainerPath, err)
