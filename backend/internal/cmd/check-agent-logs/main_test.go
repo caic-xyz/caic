@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -20,91 +19,49 @@ import (
 
 func TestRun(t *testing.T) {
 	t.Parallel()
-	t.Run("deletes old obsolete logs", func(t *testing.T) {
+	t.Run("help", func(t *testing.T) {
 		t.Parallel()
-		dir := t.TempDir()
-		old := time.Now().Add(-7 * 24 * time.Hour)
-		paths := []string{
-			writeLog(t, filepath.Join(dir, "v1.jsonl"), []string{`{"type":"caic_meta","version":1}`, `not a valid body`}, false),
-			writeLog(t, filepath.Join(dir, "v2.jsonl.zst"), []string{`{"t":"caic_meta","version":2}`, `not a valid body`}, true),
-		}
-		for _, path := range paths {
-			if err := os.Chtimes(path, old, old); err != nil {
-				t.Fatal(err)
-			}
-		}
 		var out bytes.Buffer
-		if err := run([]string{"-dir", dir}, &out); err != nil {
+		if err := run([]string{"-h"}, &out); err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range paths {
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Errorf("obsolete log still exists: %s (stat error: %v)", path, err)
-			}
-		}
-		want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 0 v3 and v4 task logs; found 0 issues\n", paths[0], paths[1])
-		if out.String() != want {
-			t.Errorf("output = %q, want %q", out.String(), want)
+		if !strings.HasPrefix(out.String(), "usage: check-agent-logs") || !strings.Contains(out.String(), "-fold-out") {
+			t.Errorf("help = %q, want usage with flags", out.String())
 		}
 	})
-	t.Run("deletes selected obsolete logs", func(t *testing.T) {
+	t.Run("selection", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name      string
 			args      []string
 			selection string
-			checked   int
 		}{
-			{name: "default cutoff", checked: 1},
-			{name: "custom cutoff", args: []string{"-since=1h"}, checked: 1},
-			{name: "all", args: []string{"-all"}, checked: 1},
-			{name: "explicit file", args: []string{"-since=0"}, selection: "files"},
-			{name: "explicit directory", args: []string{"-since=0"}, selection: "directory", checked: 1},
+			{name: "default cutoff"},
+			{name: "custom cutoff", args: []string{"-since=1h"}},
+			{name: "all", args: []string{"-all"}},
+			{name: "explicit file", args: []string{"-since=0"}, selection: "file"},
+			{name: "explicit directory", args: []string{"-since=0"}, selection: "directory"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
-				paths := make([]string, 0, 4)
-				var want strings.Builder
-				for i, header := range []string{`{"type":"caic_meta","version":1,"prompt":"p"}`, `{"t":"caic_meta","version":2,"repos":[]}`} {
-					for _, compressed := range []bool{false, true} {
-						name := fmt.Sprintf("v%d.jsonl", i+1)
-						if compressed {
-							name += ".zst"
-						}
-						path := writeLog(t, filepath.Join(dir, name), []string{header, "invalid body"}, compressed)
-						paths = append(paths, path)
-						fmt.Fprintf(&want, "deleted obsolete v%d task log %s\n", i+1, path)
-					}
-				}
-				ignored := writeLog(t, filepath.Join(dir, "unrelated.txt"), []string{`{"type":"caic_meta","version":1}`}, false)
+				writeLog(t, filepath.Join(dir, "unrelated.txt"), []string{"not a task log"}, false)
 				current := writeLog(t, filepath.Join(dir, "v3.jsonl"), []string{taskMeta("pi")}, false)
 				args := append([]string(nil), tc.args...)
 				switch tc.selection {
-				case "files":
-					args = append(args, paths...)
+				case "file":
+					args = append(args, current)
 				case "directory":
 					args = append(args, dir)
 				default:
 					args = append(args, "-dir", dir)
 				}
-				fmt.Fprintf(&want, "checked %d v3 and v4 task logs; found 0 issues\n", tc.checked)
 				var out bytes.Buffer
 				if err := run(args, &out); err != nil {
 					t.Fatal(err)
 				}
-				if out.String() != want.String() {
-					t.Errorf("output = %q, want %q", out.String(), want.String())
-				}
-				for _, path := range paths {
-					if _, err := os.Stat(path); !os.IsNotExist(err) {
-						t.Errorf("obsolete log still exists: %s (stat error: %v)", path, err)
-					}
-				}
-				for _, path := range []string{ignored, current} {
-					if _, err := os.Stat(path); err != nil {
-						t.Errorf("preserved file %s: %v", path, err)
-					}
+				if want := "checked 1 v3 and v4 task logs; found 0 issues\n"; out.String() != want {
+					t.Errorf("output = %q, want %q", out.String(), want)
 				}
 			})
 		}
@@ -177,8 +134,7 @@ func TestRun(t *testing.T) {
 	t.Run("overlapping explicit paths", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		path := writeLog(t, filepath.Join(dir, "obsolete.jsonl"), []string{`{"t":"caic_meta","version":2}`}, false)
-		current := writeLog(t, filepath.Join(dir, "v3.jsonl"), []string{taskMeta("pi")}, false)
+		path := writeLog(t, filepath.Join(dir, "v3.jsonl"), []string{taskMeta("pi")}, false)
 		cwd, err := os.Getwd()
 		if err != nil {
 			t.Fatal(err)
@@ -188,15 +144,14 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out bytes.Buffer
-		if err := run([]string{path, dir, path, rel, current}, &out); err != nil {
+		if err := run([]string{path, dir, path, rel}, &out); err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf("deleted obsolete v2 task log %s\nchecked 1 v3 and v4 task logs; found 0 issues\n", path)
-		if out.String() != want {
+		if want := "checked 1 v3 and v4 task logs; found 0 issues\n"; out.String() != want {
 			t.Errorf("output = %q, want %q", out.String(), want)
 		}
 	})
-	t.Run("preserves unconfirmed headers", func(t *testing.T) {
+	t.Run("rejects unconfirmed headers", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct{ name, header string }{
 			{"empty", ""},
@@ -206,7 +161,9 @@ func TestRun(t *testing.T) {
 			{"null", `null`},
 			{"missing version", `{"t":"caic_meta"}`},
 			{"missing discriminator", `{"version":1}`},
-			{"future", `{"t":"caic_meta","version":4}`},
+			{"missing harness", `{"t":"caic_meta","version":4}`},
+			{"retired v2", `{"t":"caic_meta","version":2,"harness":"pi"}`},
+			{"future", `{"t":"caic_meta","version":5,"harness":"pi"}`},
 			{"native", `{"type":"agent_start","version":1}`},
 			{"other compact record", `{"t":"agent","version":2}`},
 			{"wrong v1 discriminator", `{"t":"caic_meta","version":1}`},
@@ -239,16 +196,12 @@ func TestRun(t *testing.T) {
 					if err := os.Chtimes(path, old, old); err != nil {
 						t.Fatal(err)
 					}
-					obsolete := writeLog(t, filepath.Join(dir, "z-obsolete.jsonl"), []string{`{"t":"caic_meta","version":2}`}, false)
 					if err := run([]string{"-dir", dir}, io.Discard); err == nil || !strings.Contains(err.Error(), path+":1:") {
 						t.Errorf("run error = %v, want header validation error", err)
 					}
 					after, err := os.ReadFile(filepath.Clean(path))
 					if err != nil || !bytes.Equal(before, after) {
 						t.Errorf("unconfirmed log changed; read error = %v", err)
-					}
-					if _, err := os.Stat(obsolete); !os.IsNotExist(err) {
-						t.Errorf("obsolete log not deleted after unrelated header failure: %v", err)
 					}
 				}
 			})
@@ -257,10 +210,6 @@ func TestRun(t *testing.T) {
 	t.Run("reports output failure", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		obsolete := []string{
-			writeLog(t, filepath.Join(dir, "a-v1.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false),
-			writeLog(t, filepath.Join(dir, "b-v2.jsonl.zst"), []string{`{"t":"caic_meta","version":2}`}, true),
-		}
 		current := writeLog(t, filepath.Join(dir, "c-v3.jsonl"), []string{taskMeta("pi"), `{"t":"agent","ts":1.000,"msg":{"type":"agent_start"}}`}, false)
 		drift := writeLog(t, filepath.Join(dir, "d-v3.jsonl"), []string{taskMeta("pi"), `{"t":"agent","ts":1.000,"msg":{"type":"agent_start","future":true}}`}, false)
 		r, out := io.Pipe()
@@ -279,11 +228,6 @@ func TestRun(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "agent log validation failed") {
 			t.Errorf("run error = %v, want later v3 schema failure", err)
 		}
-		for _, path := range obsolete {
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Errorf("obsolete log not deleted after reporting failure: %s: %v", path, err)
-			}
-		}
 		for _, path := range []string{current, drift} {
 			if _, err := os.Stat(path); err != nil {
 				t.Errorf("v3 log not preserved: %s: %v", path, err)
@@ -292,7 +236,7 @@ func TestRun(t *testing.T) {
 	})
 	t.Run("continues after selection failure", func(t *testing.T) {
 		t.Parallel()
-		for _, mode := range []string{"missing root", "unreadable root", "unreadable file", "removal failure"} {
+		for _, mode := range []string{"missing root", "unreadable root", "unreadable file"} {
 			t.Run(mode, func(t *testing.T) {
 				t.Parallel()
 				if mode != "missing root" && (runtime.GOOS == "windows" || os.Geteuid() == 0) {
@@ -304,12 +248,12 @@ func TestRun(t *testing.T) {
 				if mode != "missing root" {
 					wantErr = os.ErrPermission
 					if mode == "unreadable file" {
-						writeLog(t, failed, []string{`{"t":"caic_meta","version":2}`}, false)
+						writeLog(t, failed, []string{taskMeta("pi")}, false)
 					} else {
 						if err := os.Mkdir(failed, 0o700); err != nil {
 							t.Fatal(err)
 						}
-						writeLog(t, filepath.Join(failed, "v1.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false)
+						writeLog(t, filepath.Join(failed, "v3.jsonl"), []string{taskMeta("pi")}, false)
 					}
 					f, err := os.Open(filepath.Clean(failed))
 					if err != nil {
@@ -327,11 +271,7 @@ func TestRun(t *testing.T) {
 							t.Error(err)
 						}
 					})
-					var perm os.FileMode
-					if mode == "removal failure" {
-						perm = 0o500
-					}
-					if err := f.Chmod(perm); err != nil {
+					if err := f.Chmod(0); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -339,11 +279,7 @@ func TestRun(t *testing.T) {
 				if err := os.Mkdir(healthy, 0o700); err != nil {
 					t.Fatal(err)
 				}
-				obsolete := []string{
-					writeLog(t, filepath.Join(healthy, "v1.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false),
-					writeLog(t, filepath.Join(healthy, "v2.jsonl.zst"), []string{`{"t":"caic_meta","version":2}`}, true),
-				}
-				current := writeLog(t, filepath.Join(healthy, "v3.jsonl"), []string{taskMeta("pi"), `{"t":"agent","ts":1.000,"msg":{"type":"agent_start"}}`}, false)
+				writeLog(t, filepath.Join(healthy, "v3.jsonl"), []string{taskMeta("pi"), `{"t":"agent","ts":1.000,"msg":{"type":"agent_start"}}`}, false)
 				var out bytes.Buffer
 				args := []string{failed, healthy}
 				if mode == "missing root" {
@@ -360,27 +296,8 @@ func TestRun(t *testing.T) {
 						}
 					}
 				}
-				want := fmt.Sprintf("deleted obsolete v1 task log %s\ndeleted obsolete v2 task log %s\nchecked 1 v3 and v4 task logs; found 0 issues\n", obsolete[0], obsolete[1])
-				if out.String() != want {
+				if want := "checked 1 v3 and v4 task logs; found 0 issues\n"; out.String() != want {
 					t.Errorf("output = %q, want %q", out.String(), want)
-				}
-				for _, path := range obsolete {
-					if _, err := os.Stat(path); !os.IsNotExist(err) {
-						t.Errorf("obsolete log not deleted after selection failure: %s: %v", path, err)
-					}
-				}
-				if _, err := os.Stat(current); err != nil {
-					t.Errorf("v3 log not preserved: %v", err)
-				}
-				if mode != "missing root" {
-					if _, err := os.Stat(failed); err != nil {
-						t.Errorf("failed selection not preserved: %v", err)
-					}
-				}
-				if mode == "removal failure" {
-					if _, err := os.Stat(filepath.Join(failed, "v1.jsonl")); err != nil {
-						t.Errorf("obsolete log not preserved after removal failure: %v", err)
-					}
 				}
 			})
 		}
@@ -1056,13 +973,10 @@ func TestParseFlags(t *testing.T) {
 		t.Setenv("USERPROFILE", "")
 		dir := t.TempDir()
 		t.Chdir(dir)
-		path := writeLog(t, filepath.Join(dir, "preserved.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false)
+		writeLog(t, filepath.Join(dir, "unselected.jsonl"), []string{taskMeta("pi")}, false)
 		var out bytes.Buffer
 		if err := run(nil, &out); err == nil || !strings.Contains(err.Error(), "resolve default task-log directory") {
 			t.Errorf("default selection error = %v, want home-resolution error", err)
-		}
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("unselected current-directory log changed: %v", err)
 		}
 		if out.Len() != 0 {
 			t.Errorf("default selection produced output: %s", &out)
@@ -1076,19 +990,17 @@ func TestParseFlags(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		obsolete := writeLog(t, filepath.Join(dir, "obsolete.jsonl"), []string{`{"t":"caic_meta","version":2}`}, false)
+		writeLog(t, filepath.Join(dir, "v3.jsonl"), []string{taskMeta("pi")}, false)
 		cwd := t.TempDir()
 		t.Chdir(cwd)
-		preserved := writeLog(t, filepath.Join(cwd, "preserved.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false)
+		// Selecting this log would fail its body validation.
+		writeLog(t, filepath.Join(cwd, "unselected.jsonl"), []string{taskMeta("pi"), "invalid body"}, false)
 		var out bytes.Buffer
 		if err := run(nil, &out); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(obsolete); !os.IsNotExist(err) {
-			t.Errorf("default-home obsolete log still exists: %v", err)
-		}
-		if _, err := os.Stat(preserved); err != nil {
-			t.Errorf("unselected current-directory log changed: %v", err)
+		if want := "checked 1 v3 and v4 task logs; found 0 issues\n"; out.String() != want {
+			t.Errorf("output = %q, want %q", out.String(), want)
 		}
 	})
 	t.Run("explicit selection without home", func(t *testing.T) {
@@ -1096,7 +1008,7 @@ func TestParseFlags(t *testing.T) {
 		t.Setenv("USERPROFILE", "")
 		for _, fileSelection := range []bool{false, true} {
 			dir := t.TempDir()
-			path := writeLog(t, filepath.Join(dir, "obsolete.jsonl"), []string{`{"type":"caic_meta","version":1}`}, false)
+			path := writeLog(t, filepath.Join(dir, "v3.jsonl"), []string{taskMeta("pi")}, false)
 			args := []string{"-dir", dir}
 			if fileSelection {
 				args = []string{path}
@@ -1105,15 +1017,15 @@ func TestParseFlags(t *testing.T) {
 			if err := run(args, &out); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Errorf("explicitly selected log still exists: %v", err)
+			if want := "checked 1 v3 and v4 task logs; found 0 issues\n"; out.String() != want {
+				t.Errorf("output = %q, want %q", out.String(), want)
 			}
 		}
 	})
-	if _, err := parseFlags([]string{"-dir="}); err == nil || !strings.Contains(err.Error(), "-dir must not be empty") {
+	if _, err := parseFlags([]string{"-dir="}, io.Discard); err == nil || !strings.Contains(err.Error(), "-dir must not be empty") {
 		t.Fatalf("empty directory error = %v", err)
 	}
-	if _, err := parseFlags([]string{"-since=-1s"}); err == nil {
+	if _, err := parseFlags([]string{"-since=-1s"}, io.Discard); err == nil {
 		t.Fatal("parseFlags accepted a negative duration")
 	}
 }

@@ -5,8 +5,8 @@
 Runtime harness parsers ignore wire fields they do not consume. Do not add live
 unknown-field warnings or `UnmarshalJSON` overflow tracking.
 
-Use `go run ./backend/internal/cmd/check-agent-logs` to delete unsupported v1/v2 task logs and detect
-schema drift. It strictly validates recent v3 task-log records against the corresponding genai DTOs and reports the
+Use `go run ./backend/internal/cmd/check-agent-logs` to detect schema drift; `-h` lists its flags.
+It rejects a log older than v3. It strictly validates recent v3 and v4 task-log records against the corresponding genai DTOs and reports the
 DTO and provider file to update. It also replays each log through caic's wire
 and metadata parsers, as task loading does, and reports the first record each
 rejects; such a record fails the task. When a wire protocol changes, update the genai

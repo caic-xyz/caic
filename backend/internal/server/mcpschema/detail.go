@@ -33,6 +33,7 @@ type TaskDetail struct {
 	BackgroundItems          []BackgroundItem `json:"backgroundItems"`
 	BackgroundItemsTruncated bool             `json:"backgroundItemsTruncated" jsonschema_description:"Whether items or labels were omitted or shortened"`
 	LogPath                  string           `json:"logPath,omitempty" jsonschema_description:"Raw task log path on the caic server host; absent before the log opens"`
+	ContainerLogPath         string           `json:"containerLogPath,omitempty" jsonschema_description:"Raw task log path inside the calling task's container; absent unless one of its mounts exposes the log"`
 	TruncatedFields          []string         `json:"truncatedFields,omitempty"` // Scalar field names shortened or repaired for valid UTF-8.
 }
 

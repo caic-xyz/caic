@@ -21,7 +21,8 @@ Check field truncation indicators before treating previews as complete;
 prompt's ID, text, and delivery status. `background` counts running commands,
 watches, and agents, and `backgroundItems` lists them; commands and agents keep
 a task running after its turn ends, watches do not. `logPath` is the raw task
-log on the caic server host. The text `result` is only a short summary.
+log on the caic server host; `containerLogPath` is the same log inside your
+container when one of your mounts exposes it. The text `result` is only a short summary.
 Use your stable task ID to inspect your own workspace.
 
 Use `agent_last_message` to check what a

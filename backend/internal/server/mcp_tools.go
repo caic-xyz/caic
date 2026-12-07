@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -627,6 +628,14 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 		return domainToolError[mcpschema.TaskDetail](err)
 	}
 	rt := mcpTaskRuntime{background: ent.Task().BackgroundActivity(), logPath: ent.LogPath.Get()}
+	if callerID, ok := taskMCPTaskID(ctx); ok && rt.logPath != "" {
+		// A task reads logs only through its own mounts of the host directory.
+		if caller, ok := m.taskSvc.taskMgr.GetEntry(callerID); ok {
+			if home, err := os.UserHomeDir(); err == nil {
+				rt.containerLogPath = mountedPath(caller.Task().Mounts, home, rt.logPath)
+			}
+		}
+	}
 	out, err := taskMCPDetail(number, &t, &rt)
 	if err != nil {
 		return domainToolError[mcpschema.TaskDetail](err)

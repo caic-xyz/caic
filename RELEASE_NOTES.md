@@ -2,6 +2,7 @@
 
 ## Features
 
+- `task_get_detail` returns `containerLogPath`, the task log path inside the calling task's container, when one of that task's custom mounts exposes the caic task-log directory.
 - New task checkouts include host Git tags by default, so pre-push checks can find previous releases. Each user can turn off **Mirror Git tags** under **Settings → General → Container** or filter tags with `gitTagGlobs` in their preferences file.
 - Monitoring System refreshes automatically as new host measurements arrive.
 - Host resource measurements refresh every five seconds while a task is working and every thirty seconds when all tasks are idle. Active containers continue streaming resource measurements. Idle containers refresh every thirty seconds, and tasks with background work retain the active cadence while waiting or asking for input.

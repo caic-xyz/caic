@@ -10,6 +10,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,10 +19,12 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 
 	repodomain "github.com/caic-xyz/caic/backend/internal/repo"
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
+	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/git"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/maruel/ksid"
@@ -160,8 +163,29 @@ func taskMCPSummary(number int, task *v1.Task) mcpschema.TaskSummary {
 
 // mcpTaskRuntime holds task details read from the task runtime, outside the task DTO.
 type mcpTaskRuntime struct {
-	background taskrun.BackgroundActivity
-	logPath    string // Raw task log path on the server host.
+	background       taskrun.BackgroundActivity
+	logPath          string // Raw task log path on the server host.
+	containerLogPath string // logPath inside the calling task's container; empty when no mount exposes it.
+}
+
+// mountedPath returns the container path of hostPath through the most specific
+// mount that contains it, or "" when none does. hostHome expands "~" in mount
+// host paths.
+func mountedPath(mounts []runtime.Mount, hostHome, hostPath string) string {
+	best, out := -1, ""
+	for _, m := range mounts {
+		root := md.ResolveHostPath(m.HostPath, hostHome)
+		rel, err := filepath.Rel(root, hostPath)
+		if err != nil || !filepath.IsLocal(rel) || len(root) <= best {
+			continue
+		}
+		best = len(root)
+		out = md.ResolveContainerPath(m.ContainerPath)
+		if rel != "." {
+			out = strings.TrimSuffix(out, "/") + "/" + filepath.ToSlash(rel)
+		}
+	}
+	return out
 }
 
 // taskMCPDetail projects independently bounded fields without sharing mutable task data.
@@ -187,6 +211,7 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (mcpschema.Tas
 		{"error", task.Error, &out.Error, mcpTextOutputMaxBytes},
 		{"turnError", task.TurnError, &out.TurnError, mcpTextOutputMaxBytes},
 		{"logPath", rt.logPath, &out.LogPath, maxMCPLogPath},
+		{"containerLogPath", rt.containerLogPath, &out.ContainerLogPath, maxMCPLogPath},
 	} {
 		value, cut, err := boundedMCPDetailText(field.src, field.limit)
 		if err != nil {

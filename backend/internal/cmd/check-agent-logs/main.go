@@ -1,4 +1,4 @@
-// Command check-agent-logs deletes obsolete task logs, validates recent v3 harness records and replayed task state, reports missing offline model prices and unclassified Claude background tools, and lists each harness's newest version.
+// Command check-agent-logs validates recent v3 and v4 harness records and replayed task state, reports missing offline model prices and unclassified Claude background tools, and lists each harness's newest version.
 package main
 
 import (
@@ -47,7 +47,6 @@ type config struct {
 
 type fileCheck struct {
 	findings []finding
-	version  int
 	checked  bool
 	harness  string
 	// agentVersions lists each harness version the log's processes reported.
@@ -163,7 +162,10 @@ func main() {
 
 // run processes all discoverable logs even when discovery, file I/O, or reporting fails.
 func run(args []string, out io.Writer) (runErr error) {
-	cfg, err := parseFlags(args)
+	cfg, err := parseFlags(args, out)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -213,29 +215,18 @@ func run(args []string, out io.Writer) (runErr error) {
 	for i, path := range paths {
 		result := results[i]
 		runErr = errors.Join(runErr, result.err)
-		switch result.version {
-		case 1, 2:
-			if err := os.Remove(path); err != nil {
-				runErr = errors.Join(runErr, fmt.Errorf("delete obsolete v%d task log %s: %w", result.version, path, err))
-				continue
+		if result.checked {
+			checked++
+		}
+		for _, v := range result.agentVersions {
+			n := newest[result.harness]
+			if n == nil || semver.Compare("v"+v, "v"+n.version) > 0 {
+				n = &newestVersion{version: v}
+				newest[result.harness] = n
 			}
-			if _, err := fmt.Fprintf(out, "deleted obsolete v%d task log %s\n", result.version, path); err != nil {
-				runErr = errors.Join(runErr, err)
-			}
-		case agent.LogVersionV3, agent.LogVersion:
-			if result.checked {
-				checked++
-			}
-			for _, v := range result.agentVersions {
-				n := newest[result.harness]
-				if n == nil || semver.Compare("v"+v, "v"+n.version) > 0 {
-					n = &newestVersion{version: v}
-					newest[result.harness] = n
-				}
-				if v == n.version {
-					n.logs++
-					n.latest = path
-				}
+			if v == n.version {
+				n.logs++
+				n.latest = path
 			}
 		}
 		findings = append(findings, result.findings...)
@@ -282,7 +273,7 @@ func checkLog(path string, cutoff time.Time, resolver agent.Backends, store *his
 	if err != nil {
 		return logCheck{err: err}
 	}
-	if (result.version != agent.LogVersionV3 && result.version != agent.LogVersion) || !result.checked {
+	if !result.checked {
 		return logCheck{fileCheck: result}
 	}
 	var buf bytes.Buffer
@@ -303,19 +294,25 @@ func checkLog(path string, cutoff time.Time, resolver agent.Backends, store *his
 	return logCheck{fileCheck: result, err: err}
 }
 
-func parseFlags(args []string) (config, error) {
+// parseFlags writes the usage to out for -h and returns [flag.ErrHelp].
+func parseFlags(args []string, out io.Writer) (config, error) {
 	var cfg config
 	fs := flag.NewFlagSet("check-agent-logs", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.Func("dir", "task-log directory; matching v1 and v2 logs are deleted regardless of age", func(dir string) error {
+	fs.Usage = func() {
+		fs.SetOutput(out)
+		_, _ = fmt.Fprintln(out, "usage: check-agent-logs [flags] [path ...]\n\nEach path is a task log or a directory of task logs; without one, -dir applies.\n\nFlags:")
+		fs.PrintDefaults()
+	}
+	fs.Func("dir", "task-log directory (default ~/.cache/caic/tasks)", func(dir string) error {
 		if dir == "" {
 			return errors.New("-dir must not be empty")
 		}
 		cfg.dir = dir
 		return nil
 	})
-	fs.DurationVar(&cfg.since, "since", 72*time.Hour, "validate v3 bodies modified within this duration; explicit paths ignore this cutoff")
-	fs.BoolVar(&cfg.all, "all", false, "validate all v3 bodies regardless of modification time")
+	fs.DurationVar(&cfg.since, "since", 72*time.Hour, "validate logs modified within this duration; explicit paths ignore this cutoff")
+	fs.BoolVar(&cfg.all, "all", false, "validate all logs regardless of modification time")
 	fs.StringVar(&cfg.foldOut, "fold-out", "", "write one line per root message of each validated log comparing live ingestion with replay, to diff runs")
 	if err := fs.Parse(args); err != nil {
 		return config{}, err
@@ -385,7 +382,7 @@ func isLogPath(path string) bool {
 	return strings.HasSuffix(path, ".jsonl") || strings.HasSuffix(path, ".jsonl.zst")
 }
 
-// checkFile closes the reader before returning a version eligible for deletion.
+// checkFile validates one v3 or v4 log modified after cutoff.
 func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result fileCheck, err error) {
 	r, err := openLog(path)
 	if err != nil {
@@ -406,12 +403,9 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 		return fileCheck{}, fmt.Errorf("validate %s:1: missing metadata header", path)
 	}
 
-	version, harnessID, err := inspectHeader(sc.Bytes())
+	harnessID, err := inspectHeader(sc.Bytes())
 	if err != nil {
 		return fileCheck{}, fmt.Errorf("validate %s:1: %w", path, err)
-	}
-	if version != agent.LogVersionV3 && version != agent.LogVersion {
-		return fileCheck{version: version}, nil
 	}
 	if !cutoff.IsZero() {
 		info, err := os.Stat(path)
@@ -419,7 +413,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 			return fileCheck{}, fmt.Errorf("stat %s: %w", path, err)
 		}
 		if info.ModTime().Before(cutoff) {
-			return fileCheck{version: version}, nil
+			return fileCheck{}, nil
 		}
 	}
 
@@ -433,7 +427,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 	h := agentharness.Name(harnessID)
 	wireParser, err := resolver.ResolveParser(h)
 	if err != nil {
-		return fileCheck{findings: []finding{{path: path, line: 1, harness: harnessID, dto: "harness dispatch", err: err, hint: "add: its backend to backends.Default and its DTO checker dispatch"}}, version: version, checked: true, harness: harnessID}, nil
+		return fileCheck{findings: []finding{{path: path, line: 1, harness: harnessID, dto: "harness dispatch", err: err, hint: "add: its backend to backends.Default and its DTO checker dispatch"}}, checked: true, harness: harnessID}, nil
 	}
 	wire, err := newReplay(wireParser, "caic wire parser")
 	if err != nil {
@@ -468,7 +462,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 			findings = append(findings, finding{path: path, line: r.line, harness: harnessID, dto: r.dto, err: r.err, hint: "fix: caic's " + harnessID + " parser under backend/internal/agent"})
 		}
 	}
-	return fileCheck{findings: findings, version: version, checked: true, harness: harnessID, agentVersions: versions.seen}, nil
+	return fileCheck{findings: findings, checked: true, harness: harnessID, agentVersions: versions.seen}, nil
 }
 
 // replay runs one caic parser over a log. A rejected record would fail the
@@ -590,51 +584,30 @@ type openCodeRequestKey struct {
 	id    string
 }
 
-// logHeader holds the identity fields of a task-log metadata header. T and
-// Type stay raw so that a present discriminator is detected even when null.
+// logHeader holds the identity fields of a task-log metadata header.
 type logHeader struct {
-	Version int            `json:"version"`
-	T       jsontext.Value `json:"t"`
-	Type    jsontext.Value `json:"type"`
-	Harness string         `json:"harness"`
+	Version int    `json:"version"`
+	T       string `json:"t"`
+	Harness string `json:"harness"`
 }
 
-// inspectHeader proves the format identity before a log can be deleted.
-// Member names match exactly and must not repeat.
-func inspectHeader(data []byte) (version int, harness string, err error) {
+// inspectHeader proves that data is a v3 or v4 metadata header and returns
+// its harness. Member names match exactly and must not repeat.
+func inspectHeader(data []byte) (string, error) {
 	var h logHeader
 	if err := json.Unmarshal(data, &h); err != nil {
-		return 0, "", err
+		return "", err
 	}
-	if len(h.T) != 0 && len(h.Type) != 0 {
-		return 0, "", errors.New("metadata header has ambiguous type and t discriminators")
+	if h.Version != agent.LogVersionV3 && h.Version != agent.LogVersion {
+		return "", fmt.Errorf("unsupported log version %d", h.Version)
 	}
-	var token, legacyToken string
-	if len(h.T) != 0 {
-		err = json.Unmarshal(h.T, &token)
-	} else if len(h.Type) != 0 {
-		err = json.Unmarshal(h.Type, &legacyToken)
+	if h.T != "caic_meta" {
+		return "", fmt.Errorf("missing v%d metadata header", h.Version)
 	}
-	if err != nil {
-		return 0, "", fmt.Errorf("metadata discriminator: %w", err)
+	if h.Harness == "" {
+		return "", fmt.Errorf("v%d metadata is missing harness", h.Version)
 	}
-	version, harness = h.Version, h.Harness
-	switch version {
-	case 1:
-		if legacyToken != "caic_meta" {
-			return 0, "", errors.New("missing v1 metadata header")
-		}
-	case 2, agent.LogVersionV3, agent.LogVersion:
-		if token != "caic_meta" {
-			return 0, "", fmt.Errorf("missing v%d metadata header", version)
-		}
-	default:
-		return 0, "", fmt.Errorf("unsupported log version %d", version)
-	}
-	if version >= agent.LogVersionV3 && harness == "" {
-		return 0, "", fmt.Errorf("v%d metadata is missing harness", version)
-	}
-	return version, harness, nil
+	return h.Harness, nil
 }
 
 func openLog(path string) (io.ReadCloser, error) {

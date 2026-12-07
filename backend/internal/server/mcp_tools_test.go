@@ -344,6 +344,44 @@ func TestMCPTools(t *testing.T) {
 			t.Fatalf("result = %q, want %q", out.Result, want)
 		}
 	})
+	t.Run("handleTaskGetDetail/container log path", func(t *testing.T) {
+		t.Parallel()
+		home, err := os.UserHomeDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := newTestRouter(t, nil)
+		parent := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "parent"}, harness.Claude)
+		// The most specific mount wins over a mount of its parent directory.
+		parent.Mounts = []runtime.Mount{
+			{HostPath: filepath.Join(home, ".cache"), ContainerPath: "/cache", ReadOnly: true},
+			{HostPath: "~/.cache/caic/tasks", ContainerPath: "~/.cache/caic/tasks", ReadOnly: true},
+		}
+		insertTestTask(s, parent.ID, parent)
+		c := &mcpTools{taskSvc: testTaskHandlers(s).taskSvc, metrics: metrics.Nop{}}
+		ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: parent.ID, Remote: true})
+		for _, tc := range []struct {
+			logPath string
+			want    string
+		}{
+			{filepath.Join(home, ".cache", "caic", "tasks", "child.jsonl"), "/home/user/.cache/caic/tasks/child.jsonl"},
+			{filepath.Join(home, ".cache", "other.jsonl"), "/cache/other.jsonl"},
+			{filepath.Join(home, ".cachex", "child.jsonl"), ""},
+		} {
+			child := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "child"}, harness.Claude)
+			child.ParentTaskID = parent.ID
+			insertTestTask(s, child.ID, child)
+			entry, _ := s.taskMgr.GetEntry(child.ID)
+			entry.LogPath.Set(tc.logPath)
+			detail := c.handleTaskGetDetail(ctx, &mcp.ToolRequest[mcpschema.TaskGetDetailArgs]{Arguments: mcpschema.TaskGetDetailArgs{Task: mcpschema.TaskReference(child.ID.String())}})
+			if detail.IsError {
+				t.Fatal(detail)
+			}
+			if out := taskDetailOutput(t, detail.Structured); out.LogPath != tc.logPath || out.ContainerLogPath != tc.want {
+				t.Fatalf("paths = %q %q, want %q %q", out.LogPath, out.ContainerLogPath, tc.logPath, tc.want)
+			}
+		}
+	})
 	t.Run("handleTaskGetDetail/background start matches history", func(t *testing.T) {
 		t.Parallel()
 		// An agent pauses and runs again in the same run; a command is retired
