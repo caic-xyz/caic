@@ -12,9 +12,9 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/forge"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
-	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/maruel/genai"
 	"github.com/maruel/genai/providers"
 )
@@ -64,7 +64,7 @@ func TestPingProvider(t *testing.T) {
 				},
 			}
 			t.Cleanup(func() { delete(providers.All, name) })
-			got := pingProvider(t.Context(), testlog.New(t), name, genai.ModelCheap, nil)
+			got := pingProvider(t.Context(), logtest.New(t), name, genai.ModelCheap, nil)
 			if tc.err == nil {
 				if got != p || p.closed {
 					t.Errorf("pingProvider() = %v, closed = %v, want the open provider", got, p.closed)

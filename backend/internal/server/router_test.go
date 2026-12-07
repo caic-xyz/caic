@@ -31,11 +31,11 @@ import (
 	"github.com/gomodedev/gomode/httpserver/ratelimit"
 
 	agentbackends "github.com/caic-xyz/caic/backend/internal/agent/backends"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/backend/internal/tailscale/tailscaletest"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/internal/testlog"
 
 	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
@@ -169,7 +169,7 @@ func newTestTaskManager(t testing.TB, cfg taskmgr.Config) *taskmgr.Manager { //n
 		cfg.OwnerPolicy = auth.NewLocalStore()
 	}
 	if cfg.Log == nil {
-		cfg.Log = testlog.New(t)
+		cfg.Log = logtest.New(t)
 	}
 	if cfg.Rollup == nil {
 		cfg.Rollup = task.DiscardRollup{}
@@ -178,7 +178,7 @@ func newTestTaskManager(t testing.TB, cfg taskmgr.Config) *taskmgr.Manager { //n
 		cfg.Backends = agentbackends.Default("", nil)
 	}
 	if cfg.LogStore == nil {
-		cfg.LogStore = taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
+		cfg.LogStore = taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
 	}
 	if cfg.RuntimeStartTimeout == 0 {
 		cfg.RuntimeStartTimeout = time.Hour
@@ -196,7 +196,7 @@ func newTestTaskManager(t testing.TB, cfg taskmgr.Config) *taskmgr.Manager { //n
 }
 
 func newTestUsageRollup(t testing.TB) *usagedb.Store {
-	rollup, err := usagedb.New(t.Context(), usagedb.Config{Log: testlog.New(t), Dir: t.TempDir()})
+	rollup, err := usagedb.New(t.Context(), usagedb.Config{Log: logtest.New(t), Dir: t.TempDir()})
 	if err != nil {
 		t.Fatalf("usagedb.New: %v", err)
 	}
@@ -210,24 +210,24 @@ func newTestUsageRollup(t testing.TB) *usagedb.Store {
 
 // newTestTailscale returns a credential without a Tailscale API access token.
 func newTestTailscale(t testing.TB) *tailscale.Credential {
-	return tailscale.NewCredential(t.Context(), testlog.New(t), &tailscaletest.KeyStore{}, "", "", nil)
+	return tailscale.NewCredential(t.Context(), logtest.New(t), &tailscaletest.KeyStore{}, "", "", nil)
 }
 
 func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testRouter {
-	checker, err := geoip.NewChecker(t.Context(), testlog.New(t), "0.0.0.0/0,::/0", "", "")
+	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
 	if err != nil {
 		t.Fatalf("geoip.NewChecker: %v", err)
 	}
 	backend := &runtimetest.FakeBackend{}
 	runtimeRouter := newTestRuntime(t, backend)
 	checkoutRegistry := repo.NewRegistry()
-	logStore := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
+	logStore := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), agentbackends.Default("", nil))
 	authStore := auth.NewLocalStore()
 	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Backends: backends, Checkouts: checkoutRegistry, LogStore: logStore, OwnerPolicy: authStore})
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	s, err := New(t.Context(), testlog.New(t), Dependencies{
+	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
+	s, err := New(t.Context(), logtest.New(t), Dependencies{
 		Checkouts:       checkoutRegistry,
 		RepoStatus:      repoStatus,
 		Runtimes:        runtimeRouter,
@@ -237,7 +237,7 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 		IPGeoChecker:    checker,
 		ForgeMgr:        forgeManager,
 		Warnings:        NewWarningStore(taskMgr),
-		CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+		CacheSizes:      NewCacheSizeStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
@@ -253,7 +253,7 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 // OAuth tests that need s.oauthServer to be non-nil at construction time.
 // If refreshTokenPath is non-empty, it is used as the OAuth refresh token store.
 func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshTokenPath string, hostPolicy *httpserver.HostPolicy) *testRouter {
-	checker, err := geoip.NewChecker(t.Context(), testlog.New(t), "0.0.0.0/0,::/0", "", "")
+	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
 	if err != nil {
 		t.Fatalf("geoip.NewChecker: %v", err)
 	}
@@ -263,8 +263,8 @@ func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshToken
 	taskMgr := newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry, OwnerPolicy: authStore})
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
-	forgeManager := forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
-	s, err := New(t.Context(), testlog.New(t), Dependencies{
+	forgeManager := forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource())
+	s, err := New(t.Context(), logtest.New(t), Dependencies{
 		Checkouts:                  checkoutRegistry,
 		RepoStatus:                 repoStatus,
 		Runtimes:                   runtimeRouter,
@@ -274,7 +274,7 @@ func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshToken
 		IPGeoChecker:               checker,
 		ForgeMgr:                   forgeManager,
 		Warnings:                   NewWarningStore(taskMgr),
-		CacheSizes:                 NewCacheSizeStore(testlog.New(t)),
+		CacheSizes:                 NewCacheSizeStore(logtest.New(t)),
 		Metrics:                    metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:                newTestUsageRollup(t),
 		Tailscale:                  newTestTailscale(t),
@@ -317,9 +317,9 @@ func TestNew(t *testing.T) {
 			TaskMgr:         taskMgr,
 			HistorySpoolDir: t.TempDir(),
 			Preferences:     newTestPrefs(t),
-			ForgeMgr:        forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+			ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
 			Warnings:        NewWarningStore(taskMgr),
-			CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+			CacheSizes:      NewCacheSizeStore(logtest.New(t)),
 			Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 			UsageRollup:     newTestUsageRollup(t),
 			Tailscale:       newTestTailscale(t),
@@ -328,7 +328,7 @@ func TestNew(t *testing.T) {
 
 	t.Run("missing runtime", func(t *testing.T) {
 		t.Parallel()
-		if _, err := New(t.Context(), testlog.New(t), Dependencies{}); err == nil {
+		if _, err := New(t.Context(), logtest.New(t), Dependencies{}); err == nil {
 			t.Fatal("New() error = nil, want runtime required")
 		}
 	})
@@ -337,7 +337,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
 		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), testlog.New(t), Dependencies{
+		_, err := New(t.Context(), logtest.New(t), Dependencies{
 			Runtimes:    runtimeRouter,
 			TaskMgr:     newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry}),
 			Preferences: newTestPrefs(t),
@@ -352,7 +352,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
 		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), testlog.New(t), Dependencies{
+		_, err := New(t.Context(), logtest.New(t), Dependencies{
 			Checkouts:   checkoutRegistry,
 			Runtimes:    runtimeRouter,
 			TaskMgr:     newTestTaskManager(t, taskmgr.Config{ServerCtx: t.Context(), Runtimes: runtimeRouter, Checkouts: checkoutRegistry}),
@@ -367,7 +367,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		runtimeRouter := newTestRuntime(t, &runtimetest.FakeBackend{})
 		checkoutRegistry := repo.NewRegistry()
-		_, err := New(t.Context(), testlog.New(t), Dependencies{
+		_, err := New(t.Context(), logtest.New(t), Dependencies{
 			Checkouts:   checkoutRegistry,
 			RepoStatus:  ci.NewRepoStatusStore(),
 			Runtimes:    runtimeRouter,
@@ -383,7 +383,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
 		d.Warnings = nil
-		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "warning store is required" {
+		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "warning store is required" {
 			t.Fatalf("New() error = %v, want warning store required", err)
 		}
 	})
@@ -392,7 +392,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
 		d.CacheSizes = nil
-		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "cache size store is required" {
+		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "cache size store is required" {
 			t.Fatalf("New() error = %v, want cache size store required", err)
 		}
 	})
@@ -401,7 +401,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
 		d.HistorySpoolDir = ""
-		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "history spool directory is required" {
+		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "history spool directory is required" {
 			t.Fatalf("New() error = %v, want history spool directory required", err)
 		}
 	})
@@ -409,7 +409,7 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
 		d.AuthStore = nil
-		if _, err := New(t.Context(), testlog.New(t), d); err == nil || err.Error() != "account store is required" {
+		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "account store is required" {
 			t.Fatalf("New() error = %v, want account store required", err)
 		}
 	})
@@ -427,7 +427,7 @@ func TestNew(t *testing.T) {
 		d.GitHubOAuth = oauthclient.NewGitHubConfig("client-id", "client-secret", func(*http.Request) string {
 			return "https://caic.example.com/auth/github/callback"
 		})
-		s, err := New(t.Context(), testlog.New(t), d)
+		s, err := New(t.Context(), logtest.New(t), d)
 		if err != nil {
 			t.Fatalf("New: %v", err)
 		}
@@ -684,7 +684,7 @@ func testEntries(s *testRouter) []*taskmgr.Entry {
 // settleLogs compresses the terminal plain logs in logDir, moving them to the
 // settled (compressed) form that the per-repo cap applies to.
 func settleLogs(t *testing.T, logDir string) {
-	if err := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)).SettleTerminal(nil); err != nil {
+	if err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)).SettleTerminal(nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -692,7 +692,7 @@ func settleLogs(t *testing.T, logDir string) {
 // loadPurgedTasksForTest reads logs from disk and registers purged tasks via
 // the manager. Replaces the deleted Server.loadPurgedTasks helper.
 func loadPurgedTasksForTest(tb testing.TB, s *testRouter, logDir string) error {
-	store := taskhistory.NewStore(testlog.New(tb), taskslog.NewStore(logDir), agentbackends.Default("", nil))
+	store := taskhistory.NewStore(logtest.New(tb), taskslog.NewStore(logDir), agentbackends.Default("", nil))
 	plain, err := store.LoadUnsettled()
 	if err != nil {
 		return err
@@ -723,7 +723,7 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 	taskMgr := newTestTaskManager(t, taskmgr.Config{
 		OwnerPolicy: authStore,
 		ServerCtx:   t.Context(),
-		LogStore:    taskhistory.NewStore(testlog.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
+		LogStore:    taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), agentbackends.Default("", nil)),
 		Runtimes:    runtimeRouter,
 		Backends:    backends,
 		HarnessEnv:  harnessEnv,
@@ -731,7 +731,7 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 	})
 	repoStatus := ci.NewRepoStatusStore()
 	prefs := newTestPrefs(t)
-	s, err := New(t.Context(), testlog.New(t), Dependencies{
+	s, err := New(t.Context(), logtest.New(t), Dependencies{
 		Checkouts:       checkoutRegistry,
 		CheckoutRoot:    root,
 		RepoStatus:      repoStatus,
@@ -739,9 +739,9 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 		TaskMgr:         taskMgr,
 		HistorySpoolDir: t.TempDir(),
 		Preferences:     prefs,
-		ForgeMgr:        forgemgr.New(testlog.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
+		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
 		Warnings:        NewWarningStore(taskMgr),
-		CacheSizes:      NewCacheSizeStore(testlog.New(t)),
+		CacheSizes:      NewCacheSizeStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
@@ -1618,7 +1618,7 @@ func TestSignalProcess(t *testing.T) {
 		insertTestTask(s, tk.ID, tk)
 		backend := &runtimetest.FakeBackend{}
 		processes := &runtimeProcessHandlers{
-			log:      testlog.New(t),
+			log:      logtest.New(t),
 			taskMgr:  s.taskMgr,
 			runtimes: newTestRuntime(t, backend),
 		}
@@ -1647,7 +1647,7 @@ func TestSignalProcess(t *testing.T) {
 		insertTestTask(s, tk.ID, tk)
 		backend := &runtimetest.FakeBackend{}
 		processes := &runtimeProcessHandlers{
-			log:      testlog.New(t),
+			log:      logtest.New(t),
 			taskMgr:  s.taskMgr,
 			runtimes: newTestRuntime(t, backend),
 		}
@@ -2556,7 +2556,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				s := newTestRouter(t, nil)
-				checker, err := geoip.NewChecker(t.Context(), testlog.New(t), "local", "", "")
+				checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "local", "", "")
 				if err != nil {
 					t.Fatalf("geoip.NewChecker: %v", err)
 				}
@@ -2586,7 +2586,7 @@ func TestBuildHandler(t *testing.T) {
 		var logs bytes.Buffer
 		s.log = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 		s.trustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
-		checker, err := geoip.NewChecker(t.Context(), testlog.New(t), "local", "", "")
+		checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "local", "", "")
 		if err != nil {
 			t.Fatalf("geoip.NewChecker: %v", err)
 		}

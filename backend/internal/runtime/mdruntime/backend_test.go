@@ -34,7 +34,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/backend/internal/tailscale/tailscaletest"
-	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/caic-xyz/caic/metrics"
 )
 
@@ -275,7 +274,7 @@ func (*idleEventsClient) WatchEvents(ctx context.Context, _ runtime.EventFilter)
 }
 
 func newTestBackend(tb testing.TB, c mdClient) *Backend {
-	log := testlog.New(tb)
+	log := logtest.New(tb)
 	quotas := &cpuQuotaControl{engine: &cpuQuotaRuntime{}, log: log}
 	if a, ok := c.(mdClientAdapter); ok {
 		quotas = a.quotas
@@ -290,7 +289,7 @@ func newTestMDClientAdapter(log *slog.Logger, rt containers.Runtime) mdClientAda
 // newTestTailscale returns a credential holding secret as the saved token.
 // Reading the token and tags makes no Tailscale API call.
 func newTestTailscale(tb testing.TB, secret string, tags []string) *tailscale.Credential {
-	return tailscale.NewCredential(tb.Context(), testlog.New(tb), &tailscaletest.KeyStore{}, secret, "", tags)
+	return tailscale.NewCredential(tb.Context(), logtest.New(tb), &tailscaletest.KeyStore{}, secret, "", tags)
 }
 
 type statsCapacityClient struct {
@@ -451,7 +450,7 @@ func TestMDClientAdapter(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {
-					log := testlog.New(t)
+					log := logtest.New(t)
 					a := newTestMDClientAdapter(log, &tc.r)
 					seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, runtime.StatsStreaming)
 					if err != nil {
@@ -475,7 +474,7 @@ func TestMDClientAdapter(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			r := &cpuInfoRuntime{}
-			log := testlog.New(t)
+			log := logtest.New(t)
 			a := newTestMDClientAdapter(log, r)
 			b := newTestBackend(t, a)
 			seq, err := b.WatchStats(t.Context(), []runtime.ID{"docker:task"}, runtime.StatsStreaming)
@@ -514,7 +513,7 @@ func TestMDClientAdapter(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			r := &cpuInfoRuntime{delay: 5 * time.Second}
-			log := testlog.New(t)
+			log := logtest.New(t)
 			a := newTestMDClientAdapter(log, r)
 			start := time.Now()
 			seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, runtime.StatsStreaming)
@@ -554,7 +553,7 @@ func TestMDClientAdapter(t *testing.T) {
 					t.Parallel()
 					synctest.Test(t, func(t *testing.T) {
 						r := &snapshotStatsRuntime{name: tc.engine, readings: tc.readings, period: tc.period}
-						a := newTestMDClientAdapter(testlog.New(t), r)
+						a := newTestMDClientAdapter(logtest.New(t), r)
 						seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task"}, mode.mode)
 						if err != nil {
 							t.Fatal(err)
@@ -587,7 +586,7 @@ func TestMDClientAdapter(t *testing.T) {
 				inspect: &containers.InspectInfo{CPULimit: 1.5},
 				name:    "podman", period: 5 * time.Second, readings: []float64{800, 25, 40}, unavailable: "other",
 			}
-			a := newTestMDClientAdapter(testlog.New(t), r)
+			a := newTestMDClientAdapter(logtest.New(t), r)
 			read := func() []runtime.ID {
 				seq, err := a.WatchStats(t.Context(), []runtime.InstanceID{"task", "other"}, runtime.StatsSnapshot)
 				if err != nil {
@@ -1123,12 +1122,12 @@ func TestBackend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkout, err := repo.NewCheckout(t.Context(), logtest.Logger(t), f.root, "main", nil)
+			checkout, err := repo.NewCheckout(t.Context(), logtest.New(t), f.root, "main", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			target := repo.GitTarget{InstanceID: "docker:ctr", Repos: []runtime.Repo{{GitRoot: f.root, ContainerPath: f.root, Branch: "main"}}}
-			snapshot, err := checkout.DiffStat(t.Context(), logtest.Logger(t), router, target)
+			snapshot, err := checkout.DiffStat(t.Context(), logtest.New(t), router, target)
 			if err != nil {
 				t.Fatal(err)
 			}

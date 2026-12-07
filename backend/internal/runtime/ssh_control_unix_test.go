@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/caic-xyz/caic/internal/testlog"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestSSHControlDir(t *testing.T) {
@@ -43,7 +43,7 @@ func TestNewSSHControl(t *testing.T) {
 		t.Run("creates and reuses 0700 base dir", func(t *testing.T) {
 			t.Parallel()
 			base := filepath.Join(t.TempDir(), "caic-ctrl")
-			sc1, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc1, err := newSSHControlIn(t.Context(), logtest.New(t), base)
 			if err != nil {
 				t.Fatalf("newSSHControlIn(new) = %v", err)
 			}
@@ -66,7 +66,7 @@ func TestNewSSHControl(t *testing.T) {
 				t.Fatalf("instance dir mode = %04o, want 0700", perm)
 			}
 			// Reusing an existing valid 0700 base directory creates a distinct sibling subdir.
-			sc2, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc2, err := newSSHControlIn(t.Context(), logtest.New(t), base)
 			if err != nil {
 				t.Fatalf("newSSHControlIn(reuse) = %v", err)
 			}
@@ -126,7 +126,7 @@ func TestNewSSHControl(t *testing.T) {
 				}
 			}
 
-			sc, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc, err := newSSHControlIn(t.Context(), logtest.New(t), base)
 			if err != nil {
 				t.Fatalf("newSSHControlIn() = %v", err)
 			}
@@ -187,7 +187,7 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.Symlink(target, link); err != nil {
 				t.Fatal(err)
 			}
-			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), link); err == nil {
+			if sc, err := newSSHControlIn(t.Context(), logtest.New(t), link); err == nil {
 				t.Fatalf("newSSHControlIn accepted a symlink: %q", sc.ControlPath())
 			}
 			if _, err := os.Stat(victim); err != nil {
@@ -200,7 +200,7 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.WriteFile(file, nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), file); err == nil {
+			if sc, err := newSSHControlIn(t.Context(), logtest.New(t), file); err == nil {
 				t.Fatalf("newSSHControlIn accepted a regular file: %q", sc.ControlPath())
 			}
 		})
@@ -213,7 +213,7 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // Deliberately tests rejection of wide directory permissions.
 				t.Fatal(err)
 			}
-			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), dir); err == nil {
+			if sc, err := newSSHControlIn(t.Context(), logtest.New(t), dir); err == nil {
 				t.Fatalf("newSSHControlIn accepted a 0755 directory: %q", sc.ControlPath())
 			}
 		})

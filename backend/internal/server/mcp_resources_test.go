@@ -21,13 +21,13 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/gomodedev/gomode/mcp"
 )
 
@@ -308,7 +308,7 @@ func TestMCPResources(t *testing.T) {
 	t.Run("resource overflow audit", func(t *testing.T) {
 		t.Parallel()
 
-		store := &auditStore{log: testlog.New(t)}
+		store := &auditStore{log: logtest.New(t)}
 		registry := &mcpResources{audit: store}
 		_, err := registry.resourceJSON(t.Context(), "caic://large", mcpResourceJSON{data: bytes.Repeat([]byte("a"), mcpResourceJSONMaxBytes+1)})
 		if err == nil {

@@ -112,7 +112,7 @@ func newInitializedTestCheckout(t *testing.T, dir string) *Checkout {
 }
 
 func newInitializedTestCheckoutWithLiveBranches(t *testing.T, dir string, liveBranches []string) *Checkout {
-	checkout, err := NewCheckout(t.Context(), logtest.Logger(t), dir, "main", liveBranches)
+	checkout, err := NewCheckout(t.Context(), logtest.New(t), dir, "main", liveBranches)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,9 +136,9 @@ func TestCheckout(t *testing.T) {
 		runGit(t, root, "checkout", "main")
 		writePushFile(t, root, "README.md", "pending edit\n", 0o600)
 		before := runPushGit(t, root, "status", "--porcelain=v2")
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		d := PushDestination{Remote: "origin", Branch: "pushed"}
-		if _, err := pushCommit(t.Context(), logtest.Logger(t), g, tip, &d, false); err != nil {
+		if _, err := pushCommit(t.Context(), logtest.New(t), g, tip, &d, false); err != nil {
 			t.Fatal(err)
 		}
 		if got := runPushGit(t, root, "ls-remote", "origin", "refs/heads/pushed"); !strings.HasPrefix(got, tip+"\t") {
@@ -151,10 +151,10 @@ func TestCheckout(t *testing.T) {
 		runGit(t, root, "checkout", "-q", "--detach", "main")
 		runGit(t, root, "commit", "-q", "--allow-empty", "-m", "other")
 		other := runPushGit(t, root, "rev-parse", "HEAD")
-		if _, err := pushCommit(t.Context(), logtest.Logger(t), g, other, &d, false); err == nil {
+		if _, err := pushCommit(t.Context(), logtest.New(t), g, other, &d, false); err == nil {
 			t.Fatal("non-fast-forward push accepted")
 		}
-		if _, err := pushCommit(t.Context(), logtest.Logger(t), g, other, &d, true); err != nil {
+		if _, err := pushCommit(t.Context(), logtest.New(t), g, other, &d, true); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -167,7 +167,7 @@ func TestCheckout(t *testing.T) {
 		runGit(t, root, "config", "--add", "remote.origin.pushurl", first)
 		runGit(t, root, "config", "--add", "remote.origin.pushurl", second)
 		tip := runPushGit(t, first, "rev-parse", "refs/heads/main")
-		log := logtest.Logger(t)
+		log := logtest.New(t)
 		g := &git.Checkout{Root: root, Logger: log}
 		d := PushDestination{Remote: "origin", Branch: "main"}
 		if moved, err := pushCommit(t.Context(), log, g, tip, &d, false); err != nil || !moved {
@@ -187,7 +187,7 @@ func TestCheckout(t *testing.T) {
 			t.Run("PreservesCommits", func(t *testing.T) {
 				t.Parallel()
 				clone := initTestRepo(t)
-				g := &git.Checkout{Root: clone, Logger: logtest.Logger(t)}
+				g := &git.Checkout{Root: clone, Logger: logtest.New(t)}
 				runGit(t, clone, "checkout", "-b", "caic-1")
 				for _, content := range []string{"first change\n", "second change\n"} {
 					if err := os.WriteFile(filepath.Join(clone, "README.md"), []byte(content), 0o600); err != nil {
@@ -210,7 +210,7 @@ func TestCheckout(t *testing.T) {
 				tv := &fakeTaskView{instanceID: id, repo: []runtime.Repo{{GitRoot: clone, Branch: "caic-1", ContainerPath: "/repo"}}}
 				sc := newRecordingContainer()
 				sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
-				res, err := w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), tv.GitTarget(), []PushDestination{{Remote: "origin", Branch: "main", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
+				res, err := w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), tv.GitTarget(), []PushDestination{{Remote: "origin", Branch: "main", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
 				issues := res.SafetyIssues
 				if err != nil {
 					t.Fatal(err)
@@ -239,7 +239,7 @@ func TestCheckout(t *testing.T) {
 			t.Run("RejectsNonFastForward", func(t *testing.T) {
 				t.Parallel()
 				clone := initTestRepo(t)
-				g := &git.Checkout{Root: clone, Logger: logtest.Logger(t)}
+				g := &git.Checkout{Root: clone, Logger: logtest.New(t)}
 				runGit(t, clone, "checkout", "-b", "caic-1")
 				for _, content := range []string{"first change\n", "second change\n"} {
 					if err := os.WriteFile(filepath.Join(clone, "README.md"), []byte(content), 0o600); err != nil {
@@ -268,7 +268,7 @@ func TestCheckout(t *testing.T) {
 				tv := &fakeTaskView{instanceID: id, repo: []runtime.Repo{{GitRoot: clone, Branch: "caic-1", ContainerPath: "/repo"}}}
 				sc := newRecordingContainer()
 				sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
-				res, err := w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), tv.GitTarget(), []PushDestination{{Remote: "origin", Branch: "main", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
+				res, err := w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), tv.GitTarget(), []PushDestination{{Remote: "origin", Branch: "main", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
 				issues := res.SafetyIssues
 				if err == nil {
 					t.Fatal("diverged main push succeeded")
@@ -305,7 +305,7 @@ func TestCheckout(t *testing.T) {
 		target.InstanceID = id
 		sc := newRecordingContainer()
 		for i, root := range roots {
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			runGit(t, root, "checkout", "-b", "caic-1")
 			if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("task change\n"), 0o600); err != nil {
 				t.Fatal(err)
@@ -339,14 +339,14 @@ func TestCheckout(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		target.Repos[0].GitRoot = ""
-		target, destinations, err := w.ResolvePushDestinations(ctx, logtest.Logger(t), target, true)
+		target, destinations, err := w.ResolvePushDestinations(ctx, logtest.New(t), target, true)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if target.Repos[0].GitRoot != roots[0] {
 			t.Fatalf("primary host root not resolved: %+v", target.Repos[0])
 		}
-		res, err := w.Push(context.WithoutCancel(ctx), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+		res, err := w.Push(context.WithoutCancel(ctx), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 		ds, issues := res.DiffStat, res.SafetyIssues
 		if err != nil || len(issues) != 0 || len(ds) != 2 {
 			t.Fatalf("push pinned commits: stats=%+v issues=%+v err=%v", ds, issues, err)
@@ -358,7 +358,7 @@ func TestCheckout(t *testing.T) {
 			t.Fatalf("independent destinations: %+v", destinations)
 		}
 		for i, root := range roots {
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			d := destinations[i]
 			out, err := g.RunGit(t.Context(), "ls-remote", d.Remote, "refs/heads/"+d.Branch)
 			if err != nil || !strings.HasPrefix(out, sc.FetchedBranches[i].CommitHash+"\t") {
@@ -370,7 +370,7 @@ func TestCheckout(t *testing.T) {
 		}
 		// A safety issue in the second repository must prevent the first
 		// repository from publishing its otherwise safe branch.
-		g := &git.Checkout{Root: roots[1], Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: roots[1], Logger: logtest.New(t)}
 		secretTip, err := g.RevParse(t.Context(), "HEAD")
 		if err != nil {
 			t.Fatal(err)
@@ -379,7 +379,7 @@ func TestCheckout(t *testing.T) {
 		for i := range destinations {
 			destinations[i].Branch = "blocked-task"
 		}
-		res, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{Force: true})
+		res, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{Force: true})
 		issues = res.SafetyIssues
 		if err != nil || len(issues) == 0 {
 			t.Fatalf("second-repo safety check: %+v, %v", issues, err)
@@ -388,7 +388,7 @@ func TestCheckout(t *testing.T) {
 			t.Fatal("blocked push refreshed container refs")
 		}
 		for i, root := range roots {
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			out, err := g.RunGit(t.Context(), "ls-remote", destinations[i].Remote, "refs/heads/blocked-task")
 			if err != nil || out != "" {
 				t.Fatalf("blocked multi-repo push: %q, %v", out, err)
@@ -396,12 +396,12 @@ func TestCheckout(t *testing.T) {
 		}
 		// Incomplete fetch results cannot fall back to a stale tracking ref.
 		sc.FetchedBranches = nil
-		_, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+		_, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 		if err == nil || !strings.Contains(err.Error(), "fetch did not return commit") {
 			t.Fatalf("incomplete fetch: %v", err)
 		}
 		sc.FetchErr = errors.New("fetch unavailable")
-		_, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+		_, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 		if !errors.Is(err, sc.FetchErr) {
 			t.Fatalf("failed fetch: %v", err)
 		}
@@ -409,7 +409,7 @@ func TestCheckout(t *testing.T) {
 	t.Run("PushPreHook", func(t *testing.T) {
 		t.Parallel()
 		root := initTestRepo(t)
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		runGit(t, root, "branch", "caic-1")
 		tip, err := g.RevParse(t.Context(), "caic-1")
 		if err != nil {
@@ -417,14 +417,14 @@ func TestCheckout(t *testing.T) {
 		}
 		w := newInitializedTestCheckout(t, root)
 		target := GitTarget{InstanceID: runtime.NewID("test-runtime", "ctr-1"), Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1", BaseBranch: "main"}}}
-		target, destinations, err := w.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, false)
+		target, destinations, err := w.ResolvePushDestinations(t.Context(), logtest.New(t), target, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sc := newRecordingContainer()
 		sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
 		sc.prePushErr = errors.New("verify failed")
-		_, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+		_, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 		if !errors.Is(err, sc.prePushErr) {
 			t.Fatalf("hook rejection: %v", err)
 		}
@@ -432,7 +432,7 @@ func TestCheckout(t *testing.T) {
 			t.Fatalf("rejected commit was pushed: %q", got)
 		}
 		sc.prePushErr = nil
-		if _, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{}); err != nil {
+		if _, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		// A branch that does not exist yet reports the all-zero object ID, as Git does.
@@ -453,7 +453,7 @@ func TestCheckout(t *testing.T) {
 		runGit(t, root, "checkout", "-q", "main")
 		sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: next}}
 		var hookOut strings.Builder
-		if _, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{HookOutput: &hookOut}); err != nil {
+		if _, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{HookOutput: &hookOut}); err != nil {
 			t.Fatal(err)
 		}
 		if got := sc.prePushOuts[len(sc.prePushOuts)-1]; got != io.Writer(&hookOut) {
@@ -467,7 +467,7 @@ func TestCheckout(t *testing.T) {
 	t.Run("remoteBranchTip", func(t *testing.T) {
 		t.Parallel()
 		root := initTestRepo(t)
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		tip := runPushGit(t, root, "rev-parse", "HEAD")
 		got, err := remoteBranchTip(t.Context(), g, &PushDestination{Remote: "origin", Branch: "main"}, len(tip))
 		if err != nil || got != tip {
@@ -487,7 +487,7 @@ func TestCheckout(t *testing.T) {
 			t.Run(fmt.Sprintf("RemoteBase=%v", remoteBase), func(t *testing.T) {
 				t.Parallel()
 				root := initTestRepo(t)
-				g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+				g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 				runGit(t, root, "checkout", "-b", "feature")
 				if err := os.WriteFile(filepath.Join(root, "baseline.txt"), []byte("existing feature baseline\n"), 0o600); err != nil {
 					t.Fatal(err)
@@ -510,11 +510,11 @@ func TestCheckout(t *testing.T) {
 				// even though its non-default base differs from origin/main.
 				sc.RepositoryStatusValue.DiffStat = nil
 				sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
-				target, destinations, err := w.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, false)
+				target, destinations, err := w.ResolvePushDestinations(t.Context(), logtest.New(t), target, false)
 				if err != nil {
 					t.Fatal(err)
 				}
-				res, err := w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+				res, err := w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 				ds, issues := res.DiffStat, res.SafetyIssues
 				if err != nil || len(ds) != 0 || len(issues) != 0 {
 					t.Fatalf("unchanged task report: stats=%+v issues=%+v err=%v", ds, issues, err)
@@ -528,11 +528,11 @@ func TestCheckout(t *testing.T) {
 					t.Fatal(err)
 				}
 				sc.RepositoryStatusValue.DiffStat = []runtime.GitFileStat{{Path: "pending.txt", LinesAdded: 1}}
-				target, destinations, err = w.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, true)
+				target, destinations, err = w.ResolvePushDestinations(t.Context(), logtest.New(t), target, true)
 				if err != nil {
 					t.Fatal(err)
 				}
-				res, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+				res, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 				ds, issues = res.DiffStat, res.SafetyIssues
 				if err != nil || len(ds) != 1 || ds[0].Path != "pending.txt" || len(issues) != 0 || destinations[0].Branch != "main" {
 					t.Fatalf("pending report is separate from committed safety: stats=%+v issues=%+v destination=%+v err=%v", ds, issues, destinations[0], err)
@@ -541,7 +541,7 @@ func TestCheckout(t *testing.T) {
 					t.Fatal("moving the default branch reported no update")
 				}
 				// Republishing the same commit is a no-op the caller can detect.
-				res, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+				res, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 				if err != nil || len(res.UpdatedRefs) != 0 || len(res.SafetyIssues) != 0 {
 					t.Fatalf("republishing the same commit must report no update: %+v, %v", res, err)
 				}
@@ -555,7 +555,7 @@ func TestCheckout(t *testing.T) {
 					}
 				}
 				sc.refreshErr = errors.New("container refs unavailable")
-				_, err = w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
+				_, err = w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, destinations, PushOptions{})
 				if !errors.Is(err, sc.refreshErr) || !strings.Contains(err.Error(), "push completed") {
 					t.Fatalf("post-push refresh failure must report that publication completed: %v", err)
 				}
@@ -574,12 +574,12 @@ func TestCheckout(t *testing.T) {
 		cancel()
 		target := GitTarget{InstanceID: runtime.NewID("test-runtime", "ctr-1"), Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
 		sc := &timeoutFetchBackend{FakeBackend: &runtimetest.FakeBackend{}}
-		_, err := w.Push(context.WithoutCancel(ctx), logtest.Logger(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
+		_, err := w.Push(context.WithoutCancel(ctx), logtest.New(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, PushOptions{})
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("detached fetch must remain bounded: %v", err)
 		}
 		w.GitTimeout = time.Nanosecond
-		_, _, err = w.ResolvePushDestinations(ctx, logtest.Logger(t), target, false)
+		_, _, err = w.ResolvePushDestinations(ctx, logtest.New(t), target, false)
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("detached destination resolution must remain bounded: %v", err)
 		}
@@ -603,7 +603,7 @@ func TestCheckout(t *testing.T) {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					root := initTestRepo(t)
-					g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+					g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 					runGit(t, root, "checkout", "-b", "caic-1")
 					content := "safe task change\n"
 					if tc.secret {
@@ -626,7 +626,7 @@ func TestCheckout(t *testing.T) {
 					sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
 					w := newInitializedTestCheckout(t, root)
 					target := GitTarget{InstanceID: runtime.NewID("test-runtime", "ctr-1"), Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
-					res, err := w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, tc.opts)
+					res, err := w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, tc.opts)
 					issues := res.SafetyIssues
 					if err != nil || (len(issues) != 0) != tc.secret {
 						t.Fatalf("issues=%+v err=%v", issues, err)
@@ -652,7 +652,7 @@ func TestCheckout(t *testing.T) {
 			t.Run("BypassDoesNotForce", func(t *testing.T) {
 				t.Parallel()
 				root := initTestRepo(t)
-				g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+				g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 				runGit(t, root, "checkout", "-b", "caic-1")
 				if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("safe task change\n"), 0o600); err != nil {
 					t.Fatal(err)
@@ -670,7 +670,7 @@ func TestCheckout(t *testing.T) {
 				sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: tip}}
 				w := newInitializedTestCheckout(t, root)
 				target := GitTarget{InstanceID: runtime.NewID("test-runtime", "ctr-1"), Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
-				res, err := w.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, PushOptions{BypassSafety: true})
+				res, err := w.Push(t.Context(), logtest.New(t), newTestRuntime(t, sc), target, []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: "refs/remotes/origin/main"}}, PushOptions{BypassSafety: true})
 				issues := res.SafetyIssues
 				if err == nil || len(issues) != 0 {
 					t.Fatalf("issues=%+v err=%v, want push error", issues, err)
@@ -755,7 +755,7 @@ func TestCheckout(t *testing.T) {
 		})
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
-			if _, err := NewCheckout(t.Context(), logtest.Logger(t), "", "main", nil); err == nil {
+			if _, err := NewCheckout(t.Context(), logtest.New(t), "", "main", nil); err == nil {
 				t.Fatal("want directory error")
 			}
 			if _, err := NewCheckout(t.Context(), nil, t.TempDir(), "main", nil); err == nil {
@@ -770,7 +770,7 @@ func TestCheckout(t *testing.T) {
 		runGit(t, clone, "branch", "local-work")
 		runGit(t, clone, "branch", "--set-upstream-to", "origin/main", "local-work")
 		r := newInitializedTestCheckout(t, clone)
-		branches, err := r.AdoptableBranches(t.Context(), logtest.Logger(t))
+		branches, err := r.AdoptableBranches(t.Context(), logtest.New(t))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -781,24 +781,24 @@ func TestCheckout(t *testing.T) {
 			baseBranch: "local-work",
 			repo:       []runtime.Repo{{GitRoot: clone, BaseBranch: "local-work", Branch: "local-work"}},
 		}
-		if err := r.FetchAndCreateBranch(t.Context(), logtest.Logger(t), tv, "local-work"); err != nil {
+		if err := r.FetchAndCreateBranch(t.Context(), logtest.New(t), tv, "local-work"); err != nil {
 			t.Fatal(err)
 		}
-		g := &git.Checkout{Root: clone, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: clone, Logger: logtest.New(t)}
 		tip, err := g.RevParse(t.Context(), "refs/heads/local-work")
 		if err != nil {
 			t.Fatal(err)
 		}
 		read := GitSnapshot{Target: tv.GitTarget(), Statuses: []runtime.RepositoryStatus{{Branch: "local-work", Head: tip}}}
-		r.DeleteUnmodifiedTaskBranches(t.Context(), logtest.Logger(t), read.UnmodifiedBranches())
-		if _, err := (&git.Checkout{Root: clone, Logger: logtest.Logger(t)}).RevParse(t.Context(), "refs/heads/local-work"); err != nil {
+		r.DeleteUnmodifiedTaskBranches(t.Context(), logtest.New(t), read.UnmodifiedBranches())
+		if _, err := (&git.Checkout{Root: clone, Logger: logtest.New(t)}).RevParse(t.Context(), "refs/heads/local-work"); err != nil {
 			t.Fatalf("adopted branch was deleted: %v", err)
 		}
 	})
 	t.Run("BranchDiffStatNoContainer", func(t *testing.T) {
 		t.Parallel()
 		r := newTestCheckout(t.TempDir())
-		if _, err := r.DiffStat(t.Context(), logtest.Logger(t), nil, GitTarget{}); err == nil {
+		if _, err := r.DiffStat(t.Context(), logtest.New(t), nil, GitTarget{}); err == nil {
 			t.Error("BranchDiffStat with no instance succeeded")
 		}
 	})
@@ -830,7 +830,7 @@ func TestCheckout(t *testing.T) {
 			r := newTestCheckout("/repo")
 			tv := &fakeTaskView{instanceID: runtime.NewID("test-runtime", "ctr-1"), repo: []runtime.Repo{{GitRoot: "/repo", Branch: "feature", ContainerPath: "/repo"}}}
 
-			snapshot, err := r.DiffStat(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), tv.GitTarget())
+			snapshot, err := r.DiffStat(t.Context(), logtest.New(t), newTestRuntime(t, sc), tv.GitTarget())
 			ds, states := snapshot.DiffStat, snapshot.RepoStates
 			if snapshot.Read.InstanceID != tv.instanceID {
 				t.Fatalf("snapshot instance = %q", snapshot.Read.InstanceID)
@@ -890,7 +890,7 @@ func TestCheckout(t *testing.T) {
 				{GitRoot: "/home/user/src/genai", Branch: "caic-0", ContainerPath: "/home/user/src/genai"},
 			}
 
-			snapshot, err := r.DiffStat(t.Context(), logtest.Logger(t), newTestRuntime(t, sc), GitTarget{InstanceID: "test-runtime:ctr-2", Repos: repos})
+			snapshot, err := r.DiffStat(t.Context(), logtest.New(t), newTestRuntime(t, sc), GitTarget{InstanceID: "test-runtime:ctr-2", Repos: repos})
 			ds, states := snapshot.DiffStat, snapshot.RepoStates
 			if err != nil {
 				t.Fatal(err)
@@ -919,7 +919,7 @@ func TestCheckout(t *testing.T) {
 			}
 			runtimes := newTestRuntime(t, &compactFailingBackend{FakeBackend: sc.FakeBackend, failIdx: 1})
 
-			snapshot, err := r.DiffStat(t.Context(), logtest.Logger(t), runtimes, GitTarget{InstanceID: "test-runtime:ctr-2", Repos: repos})
+			snapshot, err := r.DiffStat(t.Context(), logtest.New(t), runtimes, GitTarget{InstanceID: "test-runtime:ctr-2", Repos: repos})
 			ds, states := snapshot.DiffStat, snapshot.RepoStates
 			if err == nil {
 				t.Fatal("want the probe error")
@@ -941,7 +941,7 @@ func TestCheckout(t *testing.T) {
 			repos := []runtime.Repo{{GitRoot: "/repo", Branch: "feature", ContainerPath: "/repo"}}
 			runtimes := newTestRuntime(t, &compactFailingBackend{FakeBackend: sc.FakeBackend, failIdx: 0})
 
-			snapshot, err := r.DiffStat(t.Context(), logtest.Logger(t), runtimes, GitTarget{InstanceID: "test-runtime:ctr-1", Repos: repos})
+			snapshot, err := r.DiffStat(t.Context(), logtest.New(t), runtimes, GitTarget{InstanceID: "test-runtime:ctr-1", Repos: repos})
 			ds, states := snapshot.DiffStat, snapshot.RepoStates
 			if err == nil {
 				t.Fatal("want the probe error")
@@ -1440,11 +1440,11 @@ func TestGitProbeCompletionOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	compact, err := checkout.DiffStat(t.Context(), logtest.Logger(t), runtimes, tv.GitTarget())
+	compact, err := checkout.DiffStat(t.Context(), logtest.New(t), runtimes, tv.GitTarget())
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff, err := checkout.DiffStat(t.Context(), logtest.Logger(t), runtimes, tv.GitTarget())
+	diff, err := checkout.DiffStat(t.Context(), logtest.New(t), runtimes, tv.GitTarget())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1472,7 +1472,7 @@ func writePushFile(t *testing.T, root, name, content string, mode os.FileMode) {
 }
 
 func runPushGit(t *testing.T, root string, args ...string) string {
-	out, err := (&git.Checkout{Root: root, Logger: logtest.Logger(t)}).RunGit(t.Context(), args...)
+	out, err := (&git.Checkout{Root: root, Logger: logtest.New(t)}).RunGit(t.Context(), args...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1486,7 +1486,7 @@ func runAllocateBranchTests(t *testing.T) {
 				t.Parallel()
 				root := initTestRepo(t)
 				w := newInitializedTestCheckout(t, root)
-				g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+				g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 				base, preferred, start, upstream := "", "caic-0", "origin/main", "refs/remotes/origin/main"
 				if mode == "local_override" || mode == "local_fallback" {
 					runGit(t, root, "checkout", "-b", "feature")
@@ -1508,7 +1508,7 @@ func runAllocateBranchTests(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				b, err := w.AllocateBranch(t.Context(), logtest.Logger(t), base, preferred)
+				b, err := w.AllocateBranch(t.Context(), logtest.New(t), base, preferred)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1521,7 +1521,7 @@ func runAllocateBranchTests(t *testing.T) {
 				if got, err := g.RunGit(t.Context(), "for-each-ref", "--format=%(upstream)", "refs/heads/"+b.Name); err != nil || got != upstream {
 					t.Fatalf("upstream=%q %v want=%q", got, err, upstream)
 				}
-				if err := b.Rollback(t.Context(), logtest.Logger(t)); err != nil {
+				if err := b.Rollback(t.Context(), logtest.New(t)); err != nil {
 					t.Fatal(err)
 				}
 				if got, err := g.RunGit(t.Context(), "for-each-ref", "--format=%(refname)", "refs/heads/"+b.Name); err != nil || got != "" {
@@ -1548,10 +1548,10 @@ while read -r old new ref; do
   fi
 done
 `, 0o700)
-		if _, err := w.AllocateBranch(t.Context(), logtest.Logger(t), "feature", "caic-0"); err == nil {
+		if _, err := w.AllocateBranch(t.Context(), logtest.New(t), "feature", "caic-0"); err == nil {
 			t.Fatal("missing upstream accepted")
 		}
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		if got, err := g.RunGit(t.Context(), "for-each-ref", "--format=%(refname)", "refs/heads/caic-*"); err != nil || got != "" {
 			t.Fatalf("failed allocation left branch=%q %v", got, err)
 		}
@@ -1562,7 +1562,7 @@ done
 		}
 		root := initTestRepo(t)
 		w := newInitializedTestCheckout(t, root)
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		want, err := g.RevParse(t.Context(), "origin/main")
 		if err != nil {
 			t.Fatal(err)
@@ -1576,14 +1576,14 @@ while read -r old new ref; do
   fi
 done
 `, 0o700)
-		b, err := w.AllocateBranch(t.Context(), logtest.Logger(t), "", "caic-0")
+		b, err := w.AllocateBranch(t.Context(), logtest.New(t), "", "caic-0")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got, err := g.RevParse(t.Context(), b.Name); err != nil || got != want {
 			t.Fatalf("created tip=%q %v want pinned=%q", got, err, want)
 		}
-		if err := b.Rollback(t.Context(), logtest.Logger(t)); err != nil {
+		if err := b.Rollback(t.Context(), logtest.New(t)); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -1609,14 +1609,14 @@ while read -r old new ref; do
   fi
 done
 `, 0o700)
-			b, err := w.AllocateBranch(t.Context(), logtest.Logger(t), "", "caic-0")
+			b, err := w.AllocateBranch(t.Context(), logtest.New(t), "", "caic-0")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Rollback(t.Context(), logtest.Logger(t)); err != nil {
+			if err := b.Rollback(t.Context(), logtest.New(t)); err != nil {
 				t.Fatal(err)
 			}
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			want, err := g.RevParse(t.Context(), "HEAD")
 			if err != nil {
 				t.Fatal(err)
@@ -1629,17 +1629,17 @@ done
 			t.Parallel()
 			root := initTestRepo(t)
 			w := newInitializedTestCheckout(t, root)
-			b, err := w.AllocateBranch(t.Context(), logtest.Logger(t), "", "caic-0")
+			b, err := w.AllocateBranch(t.Context(), logtest.New(t), "", "caic-0")
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(filepath.Join(root, ".git", "refs", "heads", b.Name+".lock"), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Rollback(t.Context(), logtest.Logger(t)); err == nil {
+			if err := b.Rollback(t.Context(), logtest.New(t)); err == nil {
 				t.Fatal("rollback hid ref-lock failure")
 			}
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			if _, err := g.RevParse(t.Context(), b.Name); err != nil {
 				t.Fatalf("locked branch removed: %v", err)
 			}
@@ -1648,11 +1648,11 @@ done
 			t.Parallel()
 			root := initTestRepo(t)
 			w := newInitializedTestCheckout(t, root)
-			b, err := w.AllocateBranch(t.Context(), logtest.Logger(t), "", "caic-0")
+			b, err := w.AllocateBranch(t.Context(), logtest.New(t), "", "caic-0")
 			if err != nil {
 				t.Fatal(err)
 			}
-			g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+			g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 			// AllocateBranch records the upstream, so the section must exist for
 			// the deletion below to prove anything.
 			if got, err := g.RunGit(t.Context(), "config", "--get-regexp", "^branch\\."+b.Name+"\\."); err != nil || got == "" {
@@ -1660,7 +1660,7 @@ done
 			}
 			// Another writer deletes the ref before the rollback compares it.
 			runGit(t, root, "update-ref", "-d", "refs/heads/"+b.Name)
-			if err := b.Rollback(t.Context(), logtest.Logger(t)); err != nil {
+			if err := b.Rollback(t.Context(), logtest.New(t)); err != nil {
 				t.Fatal(err)
 			}
 			if got, err := g.RunGit(t.Context(), "config", "--get-regexp", "^branch\\.caic-"); err == nil || got != "" {

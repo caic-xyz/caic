@@ -21,10 +21,10 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/internal/testlog"
 
 	"github.com/caic-xyz/caic/backend/internal/task"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -243,7 +243,7 @@ func TestLifecycle(t *testing.T) {
 		t.Run("append_is_immutable_durable_and_rejects_stale_edits", func(t *testing.T) {
 			t.Parallel()
 			store := taskslog.NewStore(t.TempDir())
-			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), store, backends.Default("", nil))})
+			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), store, backends.Default("", nil))})
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Codex, "")
 			taskruntest.SetState(tk, task.StateRunning)
 			e := m.NewEntry(tk, nil)
@@ -369,7 +369,7 @@ func TestLifecycle(t *testing.T) {
 		t.Run("write_failure_preserves_queue", func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(dir), backends.Default("", nil))})
+			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(dir), backends.Default("", nil))})
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Codex, "")
 			taskruntest.SetState(tk, task.StateRunning)
 			e := m.NewEntry(tk, nil)
@@ -909,7 +909,7 @@ func (b *hookBackend) RunPrePush(_ context.Context, _ runtime.ID, _ int, _ strin
 func newSyncTestEntry(t *testing.T, backend func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend) *Entry {
 	dir := t.TempDir()
 	initTaskRepo(t, dir, []string{"branch", "caic-0"})
-	checkout, err := repo.NewCheckout(t.Context(), testlog.New(t), dir, "", nil)
+	checkout, err := repo.NewCheckout(t.Context(), logtest.New(t), dir, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,9 +17,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/codex"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/caic-xyz/caic/internal/testlog"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 )
 
@@ -270,7 +270,7 @@ func TestRecordingRetainsNativeCorrelation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := agent.NewConn(t.Context(), testlog.New(t), stdin, records, nil)
+	conn := agent.NewConn(t.Context(), logtest.New(t), stdin, records, nil)
 	if err := conn.SendPrompt(agent.Prompt{Text: "hello"}, nil); err != nil {
 		t.Fatal(err)
 	}

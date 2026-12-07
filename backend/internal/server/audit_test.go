@@ -16,8 +16,8 @@ import (
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestAuditStore(t *testing.T) {
@@ -34,7 +34,7 @@ func TestAuditStore(t *testing.T) {
 			t.Fatalf("historical event = %+v", e)
 		}
 		path := filepath.Join(t.TempDir(), "audit.jsonl")
-		store := &auditStore{log: testlog.New(t), path: path}
+		store := &auditStore{log: logtest.New(t), path: path}
 		if err := store.persistLocked(&e); err != nil {
 			t.Fatal(err)
 		}
@@ -56,7 +56,7 @@ func TestAuditStore(t *testing.T) {
 		t.Parallel()
 
 		path := filepath.Join(t.TempDir(), "mcp_audit.jsonl")
-		store := &auditStore{log: testlog.New(t), path: path}
+		store := &auditStore{log: logtest.New(t), path: path}
 		store.record(t.Context(), &auditv2.Event{Operation: "tools/call", Name: "tasks_list", Decision: "allow", Status: "ok"})
 
 		events := readAuditEvents(t, path)
@@ -84,7 +84,7 @@ func TestAuditStore(t *testing.T) {
 		t.Parallel()
 
 		path := filepath.Join(t.TempDir(), "mcp_audit.jsonl")
-		store := &auditStore{log: testlog.New(t), path: path}
+		store := &auditStore{log: logtest.New(t), path: path}
 		store.record(t.Context(), &auditv2.Event{Operation: "tools/call", Name: "task_create", Args: auditArgsSummary(jsontext.Value(`{"prompt":"TOKEN=secret"}`)), Decision: "missing required MCP scope: caic:tasks.create", Status: "blocked"})
 
 		events := readAuditEvents(t, path)
@@ -106,7 +106,7 @@ func TestAuditStore(t *testing.T) {
 		if err := os.Mkdir(path, 0o700); err != nil {
 			t.Fatalf("Mkdir: %v", err)
 		}
-		store := &auditStore{log: testlog.New(t), path: path}
+		store := &auditStore{log: logtest.New(t), path: path}
 		user := &auth.User{ID: "usr_1", Username: "alice"}
 		store.record(auth.NewContext(t.Context(), user), &auditv2.Event{Operation: "resources/read", Name: "caic://tasks", Decision: "allow", Status: "ok"})
 
@@ -141,7 +141,7 @@ func TestAuditStore(t *testing.T) {
 	t.Run("valid task principal is attributed", func(t *testing.T) {
 		t.Parallel()
 
-		store := &auditStore{log: testlog.New(t)}
+		store := &auditStore{log: logtest.New(t)}
 		id := ksid.NewID()
 		ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: id, Remote: true})
 		store.record(ctx, &auditv2.Event{Operation: "tools/call", Name: "task_create", Decision: "allow"})

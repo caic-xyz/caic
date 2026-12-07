@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	tailscaledata "github.com/caic-xyz/caic/backend/internal/tailscale/data"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 type redirectTransport struct{ url string }
@@ -34,7 +34,7 @@ func stubAPIKey(t *testing.T, secret string, handler http.HandlerFunc) (*apiKey,
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)
-	k := newAPIKey(testlog.New(t), &http.Client{Transport: redirectTransport{server.URL}}, secret)
+	k := newAPIKey(logtest.New(t), &http.Client{Transport: redirectTransport{server.URL}}, secret)
 	return k, &calls
 }
 
@@ -55,7 +55,7 @@ func expiresIn(d time.Duration) http.HandlerFunc {
 
 func TestNewAPIKey(t *testing.T) {
 	t.Parallel()
-	if k := newAPIKey(testlog.New(t), http.DefaultClient, ""); k != nil {
+	if k := newAPIKey(logtest.New(t), http.DefaultClient, ""); k != nil {
 		t.Fatalf("newAPIKey(\"\") = %v, want nil", k)
 	}
 }

@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
@@ -643,7 +643,7 @@ func TestSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		loaded, err := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(filepath.Dir(path)), backends.Default("", nil)).LoadSource(path)
+		loaded, err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Dir(path)), backends.Default("", nil)).LoadSource(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2187,7 +2187,7 @@ func BenchmarkSource(b *testing.B) {
 func benchmarkSource(b *testing.B, path string, appends []string) {
 	resolver := backends.Default("", nil)
 	b.Run("RawReplayBaseline", func(b *testing.B) {
-		loaded, err := taskhistory.NewStore(testlog.New(b), taskslog.NewStore(filepath.Dir(path)), backends.Default("", nil)).LoadSource(path)
+		loaded, err := taskhistory.NewStore(logtest.New(b), taskslog.NewStore(filepath.Dir(path)), backends.Default("", nil)).LoadSource(path)
 		if err != nil {
 			b.Fatal(err)
 		}

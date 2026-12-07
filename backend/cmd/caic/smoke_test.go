@@ -482,7 +482,7 @@ func TestSmoke(t *testing.T) {
 		var repos []v1.Repo
 		getJSON(t, smoke.baseURL, "/api/caic/v1/server/repos", &repos)
 		root := filepath.Join(smoke.rootDir, repos[0].Path)
-		g := &git.Checkout{Root: root, Logger: logtest.Logger(t)}
+		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
 		const audit = "/tmp/smoke-verified"
 		hook, err := os.ReadFile("../../../scripts/hooks/pre-push")
 		if err != nil {
@@ -578,7 +578,7 @@ func TestSmoke(t *testing.T) {
 		getJSON(t, smoke.baseURL, "/api/caic/v1/server/repos", &repos)
 		root := filepath.Join(smoke.rootDir, repos[0].Path)
 		runGit := func(dir string, args ...string) string {
-			out, err := (&git.Checkout{Root: dir, Logger: logtest.Logger(t)}).RunGit(t.Context(), args...)
+			out, err := (&git.Checkout{Root: dir, Logger: logtest.New(t)}).RunGit(t.Context(), args...)
 			if err != nil {
 				t.Fatal(err)
 			}

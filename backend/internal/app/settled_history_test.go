@@ -14,8 +14,8 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
-	"github.com/caic-xyz/caic/internal/testlog"
 
 	"github.com/maruel/ksid"
 
@@ -78,7 +78,7 @@ func newSettledHistoryTestManager(t *testing.T, logStore *taskhistory.Store) *ta
 	m, err := taskmgr.New(taskmgr.Config{
 		OwnerPolicy:         auth.NewLocalStore(),
 		ServerCtx:           t.Context(),
-		Log:                 testlog.New(t),
+		Log:                 logtest.New(t),
 		LogStore:            logStore,
 		Runtimes:            router,
 		Checkouts:           repo.NewRegistry(),

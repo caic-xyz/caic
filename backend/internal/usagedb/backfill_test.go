@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
-	"github.com/caic-xyz/caic/internal/testlog"
 	"github.com/maruel/ksid"
 )
 
@@ -147,7 +147,7 @@ func TestStore(t *testing.T) {
 
 func newStore(t *testing.T) (string, *usagedb.Store) {
 	dir := t.TempDir()
-	store, err := usagedb.New(t.Context(), usagedb.Config{Log: testlog.New(t), Dir: dir})
+	store, err := usagedb.New(t.Context(), usagedb.Config{Log: logtest.New(t), Dir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

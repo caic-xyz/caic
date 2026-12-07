@@ -12,14 +12,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caic-xyz/caic/internal/testlog"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestSSHControl(t *testing.T) {
 	t.Parallel()
 	t.Run("ControlPath", func(t *testing.T) {
 		t.Parallel()
-		sc, err := NewSSHControl(t.Context(), testlog.New(t))
+		sc, err := NewSSHControl(t.Context(), logtest.New(t))
 		if err != nil {
 			t.Fatalf("NewSSHControl() = %v", err)
 		}
@@ -29,7 +29,7 @@ func TestSSHControl(t *testing.T) {
 			}
 			return
 		}
-		sc2, err := NewSSHControl(t.Context(), testlog.New(t))
+		sc2, err := NewSSHControl(t.Context(), logtest.New(t))
 		if err != nil {
 			t.Fatalf("NewSSHControl() #2 = %v", err)
 		}
@@ -56,7 +56,7 @@ func TestSSHControl(t *testing.T) {
 	})
 	t.Run("Close", func(t *testing.T) {
 		t.Parallel()
-		sc, err := NewSSHControl(t.Context(), testlog.New(t))
+		sc, err := NewSSHControl(t.Context(), logtest.New(t))
 		if err != nil {
 			t.Fatalf("NewSSHControl() = %v", err)
 		}
@@ -66,7 +66,7 @@ func TestSSHControl(t *testing.T) {
 			}
 			return
 		}
-		sc2, err := NewSSHControl(t.Context(), testlog.New(t))
+		sc2, err := NewSSHControl(t.Context(), logtest.New(t))
 		if err != nil {
 			t.Fatalf("NewSSHControl() #2 = %v", err)
 		}

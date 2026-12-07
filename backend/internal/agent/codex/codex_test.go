@@ -20,8 +20,8 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestBackend(t *testing.T) {
@@ -30,7 +30,7 @@ func TestBackend(t *testing.T) {
 		wire, records := protocolRecords(t, t.Context(), sink, &agenttest.RecordHandler{})
 		wire.threadID = "thread-1"
 		stdin := agenttest.NewStdinPipe()
-		conn := agent.NewConn(t.Context(), testlog.New(t), stdin, records, nil)
+		conn := agent.NewConn(t.Context(), logtest.New(t), stdin, records, nil)
 		lines := make(chan string, 2)
 		var workers sync.WaitGroup
 		workers.Go(func() {
@@ -149,7 +149,7 @@ exit 0
 		t.Setenv("CAIC_CODEX_ARGV", path)
 		_, records := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
 		_, err := New("", nil).Start(t.Context(), &agent.Options{
-			Logger:  testlog.New(t),
+			Logger:  logtest.New(t),
 			Target:  runtime.ConnectionTarget{SSHHost: "task"},
 			Dir:     "/workspace",
 			Records: records,

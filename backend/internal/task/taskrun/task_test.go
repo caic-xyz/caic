@@ -25,8 +25,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
-	"github.com/caic-xyz/caic/internal/testlog"
 
 	"github.com/klauspost/compress/zstd"
 
@@ -48,7 +48,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/pi"
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/gittest"
-	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/task"
@@ -64,7 +63,7 @@ func (taskInputWriter) Close() error                  { return nil }
 // mustTaskRun installs the same configured recording owner used before startup.
 func mustTaskRun(t *testing.T, tk *Task) (*AgentRuntime, *Run) {
 	bs := backends.Default("", nil)
-	r := &AgentRuntime{OwnerPolicy: auth.NewLocalStore(), Backends: bs, LogStore: taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), bs), LogPath: &taskslog.Path{}, Log: testlog.New(t), NotifyTaskChange: func() {}}
+	r := &AgentRuntime{OwnerPolicy: auth.NewLocalStore(), Backends: bs, LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), bs), LogPath: &taskslog.Path{}, Log: logtest.New(t), NotifyTaskChange: func() {}}
 	run, err := r.beginRun(t.Context(), tk, false, false)
 	if err != nil {
 		t.Fatal(err)
@@ -147,7 +146,7 @@ func BenchmarkTask(b *testing.B) {
 				tk.SeedTimelineParts(nil, agenttest.TimedMessages(history), nil)
 				p := &titleBenchmarkProvider{}
 				tk.Provider = p
-				log := testlog.New(b)
+				log := logtest.New(b)
 				b.ReportAllocs()
 				b.ResetTimer()
 				for b.Loop() {
@@ -443,10 +442,10 @@ func TestTask(t *testing.T) {
 			tk.Provider = p
 			var work sync.WaitGroup
 			work.Go(func() {
-				tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+				tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 			})
 			<-p.started
-			tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 			close(p.release)
 			work.Wait()
 			if got := tk.Title(); got != "Newer title" {
@@ -469,7 +468,7 @@ func TestTask(t *testing.T) {
 			tk.SetTitle("Current title")
 			p := &titleSequenceProvider{replies: []string{"Recent subject"}}
 			tk.Provider = p
-			tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 			input := p.requests[0][0].String()
 			for _, obsolete := range []string{"obsolete original subject", "prompt-01", "prompt-02", "answer-01", "answer-02", "child activity"} {
 				if strings.Contains(input, obsolete) {
@@ -495,7 +494,7 @@ func TestTask(t *testing.T) {
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages(history), nil)
 			p := &titleSequenceProvider{replies: []string{"Short title"}}
 			tk.Provider = p
-			tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 			input := p.requests[0][0].String()
 			if len(input) > 50000 || !utf8.ValidString(input) {
 				t.Fatalf("input bytes = %d, valid UTF-8 = %v", len(input), utf8.ValidString(input))
@@ -510,7 +509,7 @@ func TestTask(t *testing.T) {
 					tk.SetTitle("Previous title")
 					p := &titleSequenceProvider{replies: replies}
 					tk.Provider = p
-					tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+					tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 					if got := tk.Title(); got != "Previous title" {
 						t.Fatalf("Title = %q after provider error", got)
 					}
@@ -539,7 +538,7 @@ func TestTask(t *testing.T) {
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				p := &titleSequenceProvider{replies: tc.replies}
 				tk.Provider = p
-				tk.GenerateTitle(t.Context(), testlog.New(t), func() {})
+				tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
 				if got := tk.Title(); got != tc.want || !utf8.ValidString(got) {
 					t.Fatalf("Title = %q, want %q", got, tc.want)
 				}
@@ -758,7 +757,7 @@ func TestTask(t *testing.T) {
 			t.Run(fmt.Sprintf("compressed=%t", compressed), func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
-				store := taskhistory.NewStore(testlog.New(t), taskslog.NewStore(dir), backends.Default("", nil))
+				store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(dir), backends.Default("", nil))
 				id := ksid.NewID()
 				name := id.String() + "-metadata.jsonl"
 				if compressed {
@@ -1351,7 +1350,7 @@ func TestTask(t *testing.T) {
 					if err := cmd.Start(); err != nil {
 						t.Fatal(err)
 					}
-					s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, testlog.New(t), writer, run.records, nil), stdout, testlog.New(t))
+					s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, logtest.New(t), writer, run.records, nil), stdout, logtest.New(t))
 					t.Cleanup(func() { cancel(); _ = s.Wait() })
 					tk.AttachSession(&SessionHandle{Session: s, Run: run})
 					if err := tk.SendInput(ctx, agent.Prompt{Text: "follow up"}); !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -1386,7 +1385,7 @@ func TestTask(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, testlog.New(t), writer, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, logtest.New(t), writer, run.records, nil), stdout, logtest.New(t))
 			t.Cleanup(func() { cancel(); _ = s.Wait() })
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			if err := tk.SendInput(ctx, agent.Prompt{Text: "follow up"}); !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -1420,7 +1419,7 @@ func TestTask(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, testlog.New(t), writer, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, logtest.New(t), writer, run.records, nil), stdout, logtest.New(t))
 			t.Cleanup(func() { cancel(); _ = s.Wait() })
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			if err := tk.SendInput(ctx, agent.Prompt{Text: "follow up"}); err != nil {
@@ -1458,7 +1457,7 @@ func TestTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			writer := taskInputWriter(func([]byte) (int, error) { return 0, sendErr })
-			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, testlog.New(t), writer, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, logtest.New(t), writer, run.records, nil), stdout, logtest.New(t))
 			t.Cleanup(func() { cancel(); _ = s.Wait() })
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			if err := tk.SendInput(ctx, agent.Prompt{Text: "follow up"}); !errors.Is(err, sendErr) {
@@ -1529,7 +1528,7 @@ func TestTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, run := mustTaskRun(t, tk)
-			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			t.Cleanup(func() { cmdCancel(); _ = s.Wait() })
 
@@ -1637,7 +1636,7 @@ func TestTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, run := mustTaskRun(t, tk)
-			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			t.Cleanup(func() { cmdCancel(); _ = s.Wait() })
 
@@ -1697,7 +1696,7 @@ func TestTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, run := mustTaskRun(t, tk)
-			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 			<-s.Done()
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			err = tk.SendInput(t.Context(), agent.Prompt{Text: "hello"})
@@ -1733,7 +1732,7 @@ func TestTask(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, run := mustTaskRun(t, tk)
-		s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+		s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 		h := &SessionHandle{Session: s, Run: run}
 		tk.AttachSession(h)
 
@@ -4472,7 +4471,7 @@ func TestTask(t *testing.T) {
 				t.Fatal(err)
 			}
 			_, run := mustTaskRun(t, tk)
-			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+			s := agent.NewSession(t.Context(), cmd, agent.NewConn(t.Context(), logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 			<-s.Done()
 			tk.AttachSession(&SessionHandle{Session: s, Run: run})
 			err := tk.SendCompact(t.Context(), "compact now")
@@ -4613,7 +4612,7 @@ func TestSessionHandle(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, testlog.New(t), stdin, run.records, nil), stdout, testlog.New(t))
+		s := agent.NewSession(ctx, cmd, agent.NewConn(ctx, logtest.New(t), stdin, run.records, nil), stdout, logtest.New(t))
 		h := &SessionHandle{Session: s, Run: run}
 		if err := h.Drain(); err != nil {
 			t.Fatal(err)
@@ -4821,7 +4820,7 @@ func TestPricedCost(t *testing.T) {
 		if !total.Equal(want) || last.CacheCreationInputTokens != 7 {
 			t.Fatalf("total=%+v, last=%+v", total, last)
 		}
-		store := taskhistory.NewStore(logtest.Logger(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
+		store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
 		log, path, err := store.Open(tk.LogFilename(), tk.LogHeader())
 		if err != nil {
 			t.Fatal(err)

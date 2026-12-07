@@ -18,12 +18,12 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	taskstate "github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestTaskQuotaBlocked(t *testing.T) {
@@ -678,5 +678,5 @@ func BenchmarkNotificationFeed(b *testing.B) {
 func notificationSnapshot(tb testing.TB, f *notificationFeed, ctx context.Context, tasks []v1.Task, replays map[string]taskStateReplay, usage v1.UsageResp, activeTaskID string) []mcpschema.ServiceNotification {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.reconcileLocked(ctx, testlog.New(tb), tasks, replays, usage, activeTaskID)
+	return f.reconcileLocked(ctx, logtest.New(tb), tasks, replays, usage, activeTaskID)
 }

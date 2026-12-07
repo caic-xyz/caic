@@ -31,12 +31,12 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestWriteError(t *testing.T) {
@@ -100,7 +100,7 @@ func TestWriteError(t *testing.T) {
 // testHTTPContext returns a request context as an auth-free server builds it:
 // the local operator and the HTTP logger.
 func testHTTPContext(t *testing.T) context.Context {
-	return context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, testlog.New(t))
+	return context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, logtest.New(t))
 }
 
 type deadlineResponseWriter struct {
@@ -715,7 +715,7 @@ func BenchmarkReadAndDecodeBody(b *testing.B) {
 	for _, size := range []int{1024, 1 << 20, maxJSONRequestBytes - 1024} {
 		b.Run(fmt.Sprintf("Bytes%d", size), func(b *testing.B) {
 			body := requestBodyFixture(size)
-			ctx := context.WithValue(b.Context(), httpLoggerKey{}, testlog.New(b))
+			ctx := context.WithValue(b.Context(), httpLoggerKey{}, logtest.New(b))
 			b.ReportAllocs()
 			b.SetBytes(int64(len(body)))
 			b.ResetTimer()

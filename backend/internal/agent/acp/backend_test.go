@@ -23,8 +23,8 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestBackend(t *testing.T) {
@@ -47,7 +47,7 @@ func TestBackend(t *testing.T) {
 			}
 		})
 		stdin, writer := io.Pipe()
-		conn := agent.NewConn(t.Context(), testlog.New(t), writer, records, nil)
+		conn := agent.NewConn(t.Context(), logtest.New(t), writer, records, nil)
 		lines := make(chan string, 2)
 		var workers sync.WaitGroup
 		workers.Go(func() {

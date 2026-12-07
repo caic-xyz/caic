@@ -10,8 +10,8 @@ import (
 	"github.com/caic-xyz/md"
 	"github.com/caic-xyz/md/containers"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestNew(t *testing.T) {
@@ -22,7 +22,7 @@ func TestNew(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", filepath.Join(tmpDir, ".local", "state"))
 	rt := &adapterRuntime{}
 	const wantControlPath = "/tmp/caic-test/p1-1/%C"
-	c, err := New(t.Context(), testlog.New(t), "", wantControlPath, rt)
+	c, err := New(t.Context(), logtest.New(t), "", wantControlPath, rt)
 	if err != nil {
 		t.Fatal(err)
 	}

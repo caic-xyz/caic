@@ -24,6 +24,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/agent/opencode"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -33,7 +34,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 func TestTaskInfoCompareWarnings(t *testing.T) {
@@ -542,9 +542,9 @@ func newGatedInputSession(t *testing.T, tk *taskrun.Task, wireFactory func() age
 	r := &taskrun.AgentRuntime{
 		OwnerPolicy:      policy,
 		Backends:         agent.Backends{tk.Harness: backend},
-		LogStore:         taskhistory.NewStore(testlog.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil)),
+		LogStore:         taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil)),
 		LogPath:          &taskslog.Path{},
-		Log:              testlog.New(t),
+		Log:              logtest.New(t),
 		NotifyTaskChange: func() {},
 	}
 	tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "fixture"), runtime.ConnectionTarget{SSHHost: "fixture"}, "", 0)

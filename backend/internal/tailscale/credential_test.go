@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/tailscale/tailscaletest"
-	"github.com/caic-xyz/caic/internal/testlog"
 )
 
 // newStubCredential answers lookups for tokens whose key ID starts with "ok"
@@ -30,7 +30,7 @@ func newStubCredential(t *testing.T, saved, configured string) (*Credential, *ta
 	if err := store.SaveTailscaleAPIKey(saved); err != nil {
 		t.Fatal(err)
 	}
-	c := NewCredential(t.Context(), testlog.New(t), store, saved, configured, nil)
+	c := NewCredential(t.Context(), logtest.New(t), store, saved, configured, nil)
 	c.client.Transport = redirectTransport{server.URL}
 	return c, store
 }

@@ -30,7 +30,7 @@ func TestSubmodulePushTargets(t *testing.T) {
 		runGit(t, root, "worktree", "add", "--detach", worktree, tip)
 		repos := []runtime.Repo{{GitRoot: worktree, ContainerPath: "/repo", Branch: "caic-1"}}
 		destinations := []PushDestination{{Remote: "origin", Branch: "caic-1", BaseRef: base}}
-		_, _, _, err := submodulePushTargets(t.Context(), logtest.Logger(t), repos, destinations, []string{tip}, nil)
+		_, _, _, err := submodulePushTargets(t.Context(), logtest.New(t), repos, destinations, []string{tip}, nil)
 		if err == nil || !strings.Contains(err.Error(), `multiple pinned submodules declare path "lib"`) {
 			t.Fatalf("duplicate declarations error = %v", err)
 		}
@@ -54,7 +54,7 @@ func TestSubmodulePushTargets(t *testing.T) {
 			{RepositoryPath: "/repo/second", Submodule: "second", GitDir: store, CommitHash: second},
 		}
 		target := GitTarget{InstanceID: "test-runtime:ctr", Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
-		log := logtest.Logger(t)
+		log := logtest.New(t)
 		checkout := newInitializedTestCheckout(t, root)
 		target, destinations, err := checkout.ResolvePushDestinations(t.Context(), log, target, false)
 		if err != nil {
@@ -90,7 +90,7 @@ func TestSubmodulePushTargets(t *testing.T) {
 			{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: rootTip},
 			{RepositoryPath: "/repo/lib", Submodule: "lib", GitDir: filepath.Join(child, ".git"), CommitHash: childTip},
 		}}
-		log := logtest.Logger(t)
+		log := logtest.New(t)
 		rt := newTestRuntime(t, backend)
 		checkout := newInitializedTestCheckout(t, root)
 		target := GitTarget{InstanceID: "test-runtime:ctr", Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
@@ -171,11 +171,11 @@ func TestSubmodulePushTargets(t *testing.T) {
 			}
 			checkout := newInitializedTestCheckout(t, parent)
 			target := GitTarget{InstanceID: "test-runtime:ctr", Repos: []runtime.Repo{{GitRoot: parent, ContainerPath: "/repo", Branch: "caic-1"}}}
-			resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, branch == "")
+			resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.New(t), target, branch == "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			res, err := checkout.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{Force: branch != ""})
+			res, err := checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{Force: branch != ""})
 			issues := res.SafetyIssues
 			if err != nil || len(issues) != 0 {
 				t.Fatalf("push: %v, issues %+v", err, issues)
@@ -227,7 +227,7 @@ func TestSubmodulePushTargets(t *testing.T) {
 			}
 			backend.FetchedBranches[0].CommitHash = secretTip
 			backend.FetchedBranches[2].CommitHash = unsafeParent
-			res, err = checkout.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{Force: true})
+			res, err = checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{Force: true})
 			issues = res.SafetyIssues
 			if err != nil || len(issues) != 1 || issues[0].File != "lib/secret.txt" {
 				t.Fatalf("unsafe child: %v, %+v", err, issues)
@@ -292,11 +292,11 @@ func TestSubmodulePushTargets(t *testing.T) {
 				}
 				checkout := newInitializedTestCheckout(t, root)
 				target := GitTarget{InstanceID: "test-runtime:ctr", Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
-				resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, false)
+				resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.New(t), target, false)
 				if err != nil {
 					t.Fatal(err)
 				}
-				res, err := checkout.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{})
+				res, err := checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{})
 				issues := res.SafetyIssues
 				if fixture.missing {
 					if err == nil || !strings.Contains(err.Error(), "/repo/lib/nested") {
@@ -349,12 +349,12 @@ func TestSubmodulePushTargets(t *testing.T) {
 				runGit(t, root, "checkout", "main")
 				checkout := newInitializedTestCheckout(t, root)
 				target := GitTarget{InstanceID: "test-runtime:ctr", Repos: []runtime.Repo{{GitRoot: root, ContainerPath: "/repo", Branch: "caic-1"}}}
-				resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.Logger(t), target, false)
+				resolved, destinations, err := checkout.ResolvePushDestinations(t.Context(), logtest.New(t), target, false)
 				if err != nil {
 					t.Fatal(err)
 				}
 				backend := &runtimetest.FakeBackend{FetchedBranches: []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "caic-1", CommitHash: taskTip}}}
-				res, err := checkout.Push(t.Context(), logtest.Logger(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{})
+				res, err := checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, backend), resolved, destinations, PushOptions{})
 				issues := res.SafetyIssues
 				if migration {
 					if err == nil || !strings.Contains(err.Error(), "source URL") {
