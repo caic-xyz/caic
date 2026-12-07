@@ -53,7 +53,8 @@ import type { RepoEntry } from "./components/RepoChipStrip";
 import { useAuth } from "./AuthContext";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
-import { QuotaRecoveryTracker, quotaDismissalKey } from "./quota";
+import { QuotaRecoveryTracker } from "./quota";
+import { idleTaskStates } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPath, taskIdFromPath, taskPathForTask } from "./taskPath";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
@@ -80,8 +81,6 @@ function jitteredDelay(base: number): number {
 }
 
 const inputNeededTaskStates = new Set<TaskState>(["waiting", "asking", "has_plan"]);
-// Idle states end a turn: the agent waits for the user or for its quota to reset.
-const idleTaskStates = new Set<string>([...inputNeededTaskStates, "out_of_quota"]);
 const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting"]);
 
 type AliveFocusTarget = { kind: "task"; task: Task } | { kind: "prompt" };
@@ -661,24 +660,6 @@ function createAppStore() {
       });
     }
   };
-  const [dismissedQuotaResets, setDismissedQuotaResets] = createSignal<Map<string, string>>(new Map());
-  createEffect(() => {
-    const currentTasks = tasks();
-    const map = dismissedQuotaResets();
-    if (map.size === 0) return;
-    let changed = false;
-    const next = new Map(map);
-    for (const [id] of map) {
-      const task = currentTasks.find((t) => t.id === id);
-      if (!task || !task.rateLimit?.blocked) {
-        next.delete(id);
-        changed = true;
-      }
-    }
-    if (changed) {
-      setDismissedQuotaResets(next);
-    }
-  });
   const checkAndNotify = (task: Task) => {
     const needsInput = idleTaskStates.has(task.state);
     const prevState = prevStates.get(task.id);
@@ -1436,23 +1417,6 @@ function createAppStore() {
     void generateForkHandoffFor(id, generation);
   }
 
-  function dismissQuotaWarning(taskId: string) {
-    const task = taskById(taskId);
-    const key = quotaDismissalKey(task?.rateLimit);
-    setDismissedQuotaResets((prev) => {
-      const next = new Map(prev);
-      next.set(taskId, key);
-      return next;
-    });
-  }
-
-  function isQuotaWarningDismissed(taskId: string): boolean {
-    const task = taskById(taskId);
-    if (!task || !task.rateLimit?.blocked) return false;
-    const dismissedKey = dismissedQuotaResets().get(taskId);
-    return dismissedKey !== undefined && dismissedKey === quotaDismissalKey(task.rateLimit);
-  }
-
   function closeFork() {
     forkDialogGeneration++;
     setForkTaskId(null);
@@ -1964,8 +1928,6 @@ function createAppStore() {
     handleRevive,
     handleFork,
     handleQuotaRecovery,
-    dismissQuotaWarning,
-    isQuotaWarningDismissed,
     navigateToTask,
     taskFocusRequest,
     fixCI,

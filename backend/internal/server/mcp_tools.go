@@ -636,7 +636,7 @@ func (m *mcpTools) handleTaskGetDetail(ctx context.Context, call *mcp.ToolReques
 			}
 		}
 	}
-	out, err := taskMCPDetail(number, &t, &rt)
+	out, err := taskMCPDetail(number, &t, &rt, mcpRequestLocation(&call.Params.Meta))
 	if err != nil {
 		return domainToolError[mcpschema.TaskDetail](err)
 	}

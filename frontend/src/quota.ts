@@ -1,6 +1,6 @@
 // Shared quota helpers for task-card countdowns and recovery notifications.
 
-import type { Task, TaskRateLimit } from "@sdk/types.gen";
+import type { Task } from "@sdk/types.gen";
 
 /** Tracks out-of-quota tasks and reports their one-time recovery transition. */
 export class QuotaRecoveryTracker {
@@ -40,9 +40,4 @@ export function formatQuotaCountdown(resetsAt: Date | undefined, now: number): s
 
   const days = Math.floor(hours / 24);
   return `${days}d ${hours % 24}h`;
-}
-
-export function quotaDismissalKey(rateLimit?: TaskRateLimit): string {
-  if (!rateLimit) return "";
-  return `${rateLimit.window ?? ""}:${rateLimit.resetsAt?.getTime() ?? ""}:${rateLimit.quotaGroup ?? ""}`;
 }

@@ -105,7 +105,7 @@ import { createHistoryScroll } from "../historyScroll";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { inputImageViewURL, taskViewURL } from "../runtimePath";
 import { formatBytes, formatElapsed, formatTokens, isPathTool, toolCallDetail, trimPathPrefix } from "../formatting";
-import { formatQuotaCountdown, quotaDismissalKey } from "../quota";
+import { formatQuotaCountdown } from "../quota";
 import { VisualTimingTracker, formatTimingDuration, formatTotalDuration } from "../timing";
 import type { ToolCall } from "../grouping";
 import AutoResizeTextarea from "./AutoResizeTextarea";
@@ -149,6 +149,7 @@ import styles from "./TaskDetail.module.css";
 const TaskStartDirContext = createContext<Accessor<string>>(() => "");
 import { api } from "../api";
 import { boundTooltipText } from "../tooltipText";
+import { idleTaskStates } from "../taskStates";
 
 // Module-level store for <details> open/closed state (tool calls, thinking blocks).
 // Keys: toolUseID, "group:<firstToolUseID>", "thinking:<firstEventTs>".
@@ -210,8 +211,6 @@ interface Props {
   onRevive: (id: string) => void;
   onFork?: (id: string) => void;
   onQuotaRecovery?: (id: string) => void;
-  quotaDismissed?: boolean;
-  onDismissQuotaWarning?: (id: string) => void;
   parentTaskID?: string;
   childTasks: { id: string; title: string }[];
   onClose: () => void;
@@ -349,14 +348,6 @@ export default function TaskDetail(props: Props) {
   };
   const [passwordCopyError, setPasswordCopyError] = createSignal(false);
   const [safetyIssues, setSafetyIssues] = createSignal<SafetyIssue[]>([]);
-  const [dismissedKey, setDismissedKey] = createSignal<string | null>(null);
-  const isQuotaDismissed = () =>
-    props.quotaDismissed || (dismissedKey() !== null && dismissedKey() === quotaDismissalKey(props.rateLimit));
-
-  const handleDismissQuota = () => {
-    setDismissedKey(quotaDismissalKey(props.rateLimit));
-    props.onDismissQuotaWarning?.(props.taskId);
-  };
   const [actionsMenuOpen, setActionsMenuOpen] = createSignal(false);
   const [fixingPR, setFixingPR] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
@@ -858,21 +849,13 @@ export default function TaskDetail(props: Props) {
       s === "branching" ||
       s === "provisioning" ||
       s === "starting" ||
-      s === "waiting" ||
-      s === "out_of_quota" ||
-      s === "asking" ||
-      s === "has_plan" ||
+      idleTaskStates.has(s) ||
       s === "purging" ||
       isPendingAsk()
     );
   };
 
-  const isWaiting = () =>
-    props.taskState === "waiting" ||
-    props.taskState === "out_of_quota" ||
-    props.taskState === "asking" ||
-    props.taskState === "has_plan" ||
-    isPendingAsk();
+  const isWaiting = () => idleTaskStates.has(props.taskState) || isPendingAsk();
   const isRecoverable = () => props.taskState === "stopped" || props.taskState === "crashed";
   const canSendInput = () => isActive() && props.taskState !== "purging" && !props.inputEditing;
   const queueBlocked = () =>
@@ -1611,7 +1594,7 @@ export default function TaskDetail(props: Props) {
             {(repos) => <UnmappedAtRiskList repos={repos()} />}
           </Show>
           <SkillStrip taskId={props.taskId} skills={currentSection()?.skills ?? []} label="Loaded skills" />
-          <Show when={props.rateLimit?.blocked && !isQuotaDismissed()}>
+          <Show when={props.rateLimit?.blocked}>
             <section
               class={styles.quotaRecovery}
               aria-labelledby="quota-recovery-title"
@@ -1637,16 +1620,6 @@ export default function TaskDetail(props: Props) {
                     Continue in new agent
                   </Button>
                 </Show>
-                <button
-                  type="button"
-                  class={styles.quotaDismiss}
-                  onClick={handleDismissQuota}
-                  aria-label="Dismiss quota warning"
-                  title="Dismiss quota warning"
-                  data-testid="quota-recovery-detail-dismiss"
-                >
-                  <CloseIcon width={18} height={18} aria-hidden="true" />
-                </button>
               </div>
             </section>
           </Show>

@@ -23,6 +23,7 @@ type TaskDetail struct {
 	TaskResult            string         `json:"taskResult,omitempty"`
 	Error                 string         `json:"error,omitempty"`
 	TurnError             string         `json:"turnError,omitempty" jsonschema_description:"Latest turn failure, such as a rejected provider request, while the task waits for input"`
+	RateLimit             *RateLimit     `json:"rateLimit,omitzero" jsonschema_description:"Provider quota that blocks the task; absent unless the state is out_of_quota"`
 	ChangedFiles          int            `json:"changedFiles"`
 	ChangedPaths          []string       `json:"changedPaths"`
 	ChangedPathsTruncated bool           `json:"changedPathsTruncated"`

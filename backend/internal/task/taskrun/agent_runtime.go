@@ -1203,7 +1203,7 @@ func (r *AgentRuntime) startSessionWithRun(t *Task, prompt agent.Prompt, run *Ru
 
 func (r *AgentRuntime) replaceSession(ctx context.Context, t *Task, prompt agent.Prompt, mode replaceSessionMode) (*SessionHandle, error) {
 	state := t.GetState()
-	if state != task.StateWaiting && state != task.StateOutOfQuota && state != task.StateAsking && state != task.StateHasPlan && state != task.StateStarting {
+	if !state.IsIdle() && state != task.StateStarting {
 		return nil, fmt.Errorf("cannot %s in state %s", mode, state)
 	}
 	old, drainErr := t.CloseAndDetachSession(ctx)

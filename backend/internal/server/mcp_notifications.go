@@ -9,11 +9,9 @@ import (
 	"math"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
@@ -63,7 +61,7 @@ func newNotificationFeed() *notificationFeed {
 // notifications returns the current snapshot. The focused task ID is attached
 // to each alert so voice clients receive the active task with the same flat JSON
 // fields as the service-item baseline.
-func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, usage v1.UsageResp, activeTaskID string) []mcpschema.ServiceNotification {
+func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, activeTaskID string) []mcpschema.ServiceNotification {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Capture and reconcile together: an older membership/incarnation snapshot
@@ -96,7 +94,7 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 		}
 		return tasks[i].ID < tasks[j].ID
 	})
-	return f.reconcileLocked(ctx, svc.log, tasks, replays, usage, activeTaskID)
+	return f.reconcileLocked(ctx, svc.log, tasks, replays, activeTaskID)
 }
 
 // TODO: A voice client reported repeated "has a question" announcements for
@@ -113,11 +111,12 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 // it. Next step: run with debug logging and correlate the "notification
 // occurrence" IDs logged here with the IDs the client injects into the voice
 // session.
-func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger, tasks []v1.Task, replays map[string]taskStateReplay, usage v1.UsageResp, activeTaskID string) []mcpschema.ServiceNotification {
+func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger, tasks []v1.Task, replays map[string]taskStateReplay, activeTaskID string) []mcpschema.ServiceNotification {
 	owner := notificationOwner(ctx)
 	now := time.Now().UTC()
+	// Only the task state proves a quota block: a running task is never
+	// blocked, since some providers let a turn continue past a full window.
 	blockedTaskIDs := make(map[string]struct{})
-	unknownTaskIDs := make(map[string]struct{})
 	taskIndexes := make(map[string]int, len(tasks))
 	prior := f.states[owner]
 	for i := range tasks {
@@ -132,27 +131,11 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 		taskIndexes[id] = i
 		if task.State == v1.TaskStateOutOfQuota {
 			blockedTaskIDs[id] = struct{}{}
-			continue
-		}
-		if task.State != v1.TaskStateWaiting {
-			continue
-		}
-		blocked, known := taskQuotaBlocked(task, &usage, now)
-		if blocked {
-			blockedTaskIDs[task.ID.String()] = struct{}{}
-		} else if !known {
-			unknownTaskIDs[task.ID.String()] = struct{}{}
 		}
 	}
 
 	f.retainOwnerLocked(owner)
 	previouslyBlocked := f.blockedTaskIDs[owner]
-	// Unknown quota neither proves recovery nor erases a prior blocked observation.
-	for id := range unknownTaskIDs {
-		if wasBlocked(previouslyBlocked, id) {
-			blockedTaskIDs[id] = struct{}{}
-		}
-	}
 	previousStates := f.states[owner]
 	if previousStates == nil {
 		previousStates = make(map[string]observedTaskState, len(tasks))
@@ -176,10 +159,6 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 			continue
 		}
 		if event.quotaRecovery {
-			_, unknown := unknownTaskIDs[event.ItemID]
-			if isBlocked(blockedTaskIDs, event.ItemID) || unknown {
-				continue
-			}
 			event.Body = taskTitle(task) + " can continue."
 		} else {
 			event.Title = taskNotificationTitle(task.State, i+1)
@@ -320,128 +299,4 @@ func wasBlocked(taskIDs map[string]struct{}, id string) bool {
 func isBlocked(taskIDs map[string]struct{}, id string) bool {
 	_, ok := taskIDs[id]
 	return ok
-}
-
-func taskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Time) (blocked, known bool) {
-	if task.Harness == v1.HarnessAntigravity {
-		return antigravityTaskQuotaBlocked(task, usage, now)
-	}
-	for i := range usage.Providers {
-		provider := &usage.Providers[i]
-		if !taskUsesProvider(task, agent.QuotaProvider(provider.Provider)) {
-			continue
-		}
-		for _, limit := range provider.RateLimits {
-			if limit.Utilization >= 1 && limit.ResetsAt.AsTime().After(now) {
-				return true, true
-			}
-		}
-	}
-	return false, true
-}
-
-// agy /usage separates Gemini from Claude/GPT-OSS. These are the verified pool
-// IDs and model families; unknown models or new bucket IDs do not prove recovery.
-func antigravityTaskQuotaBlocked(task *v1.Task, usage *v1.UsageResp, now time.Time) (blocked, known bool) {
-	model := task.ReportedModel
-	if model == "" {
-		model = task.RequestedModel
-	}
-	var pool string
-	switch {
-	case strings.HasPrefix(model, "gemini-"):
-		pool = "gemini"
-	case strings.HasPrefix(model, "claude-"), strings.HasPrefix(model, "gpt-oss-"):
-		pool = "3p"
-	default:
-		return false, false
-	}
-	for i := range usage.Providers {
-		provider := &usage.Providers[i]
-		if provider.Provider != v1.QuotaProviderAntigravity || provider.FetchStatus != v1.ProviderFetchStatusFresh {
-			continue
-		}
-		var weekly, fiveHour, expired, unknown bool
-		for _, window := range provider.UnassessedWindows {
-			switch window.Window {
-			case "gemini-weekly", "gemini-5h":
-				unknown = unknown || pool == "gemini"
-			case "3p-weekly", "3p-5h":
-				unknown = unknown || pool == "3p"
-			default:
-				unknown = true // A new or missing ID cannot rule out a matching pool limit.
-			}
-		}
-		for _, limit := range provider.RateLimits {
-			switch limit.Window {
-			case pool + "-weekly":
-				weekly = true
-			case pool + "-5h":
-				fiveHour = true
-			case "gemini-weekly", "gemini-5h", "3p-weekly", "3p-5h":
-				continue // A verified bucket in the other pool.
-			default:
-				unknown = true
-				continue
-			}
-			if limit.Utilization >= 1 {
-				if limit.ResetsAt.IsZero() || limit.ResetsAt.AsTime().After(now) {
-					return true, true
-				}
-				expired = true
-			}
-		}
-		return false, weekly && fiveHour && !expired && !unknown
-	}
-	return false, false
-}
-
-func taskUsesProvider(task *v1.Task, provider agent.QuotaProvider) bool {
-	candidates := map[agent.QuotaProvider]struct{}{}
-	switch task.Harness {
-	case v1.HarnessClaude:
-		addProviderCandidate(candidates, agent.QuotaProviderAnthropic)
-		addProviderCandidate(candidates, agent.QuotaProviderClaudeCode)
-	case v1.HarnessCodex:
-		addProviderCandidate(candidates, agent.QuotaProviderCodex)
-	case v1.HarnessAntigravity:
-		return provider == agent.QuotaProviderAntigravity
-	case v1.HarnessDsh, v1.HarnessOpenCode, v1.HarnessPi:
-		// These harnesses select the billing provider through the task model.
-	}
-	addModelProviderCandidate(candidates, task.ReportedModel)
-	_, ok := candidates[provider]
-	return ok
-}
-
-func addModelProviderCandidate(candidates map[agent.QuotaProvider]struct{}, model string) {
-	if model == "" {
-		return
-	}
-	if provider, _, ok := strings.Cut(model, "/"); ok {
-		addProviderCandidate(candidates, agent.QuotaProvider(provider))
-		return
-	}
-	if provider, _, ok := strings.Cut(model, ":"); ok {
-		addProviderCandidate(candidates, agent.QuotaProvider(provider))
-		return
-	}
-	switch {
-	case strings.HasPrefix(model, "claude-"):
-		addProviderCandidate(candidates, agent.QuotaProviderAnthropic)
-	case strings.HasPrefix(model, "deepseek"):
-		addProviderCandidate(candidates, agent.QuotaProviderDeepSeek)
-	case strings.Contains(model, "mimo"):
-		addProviderCandidate(candidates, agent.QuotaProviderXiaomi)
-	}
-}
-
-func addProviderCandidate(candidates map[agent.QuotaProvider]struct{}, value agent.QuotaProvider) {
-	value = agent.QuotaProvider(strings.ToLower(strings.TrimSpace(string(value))))
-	if !value.Valid() {
-		value = agent.QuotaProviderForModel(string(value) + "/")
-	}
-	if value.Valid() {
-		candidates[value] = struct{}{}
-	}
 }

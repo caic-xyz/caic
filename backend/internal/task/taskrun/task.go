@@ -1281,11 +1281,11 @@ func (t *Task) ResourceActivity() (runtime.ID, task.State, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	st := t.stateLocked()
-	switch st {
-	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
+	switch {
+	case st.IsIdle():
 		counts := t.backgroundCountsLocked()
 		return t.runtimeInstanceID, st, counts.Commands+counts.Watches+counts.Agents > 0
-	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning:
+	case st == task.StateBranching, st == task.StateProvisioning, st == task.StateStarting, st == task.StateRunning:
 		return t.runtimeInstanceID, st, true
 	default:
 		return t.runtimeInstanceID, st, false

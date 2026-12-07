@@ -590,26 +590,15 @@ describe("TaskCard", () => {
     expect(screen.queryByText(/changed file/)).not.toBeInTheDocument();
   });
 
-  it("shows out of quota with the reset countdown, and waiting once dismissed", () => {
-    const [dismissed, setDismissed] = createSignal(false);
-    renderCard(() => (
-      <TaskCard
-        {...props({
-          state: "out_of_quota",
-          rateLimit: {
-            blocked: true,
-            window: "five_hour",
-            resetsAt: new Date("2026-07-08T12:42:00Z"),
-          },
-        })}
-        quotaDismissed={dismissed()}
-      />
-    ));
+  it("shows out of quota with the reset countdown until the server reports waiting", () => {
+    const blocked = { blocked: true, window: "five_hour", resetsAt: new Date("2026-07-08T12:42:00Z") };
+    const [task, setTask] = createSignal<Partial<TaskCardProps>>({ state: "out_of_quota", rateLimit: blocked });
+    renderCard(() => <TaskCard {...props(task())} />);
 
     expect(screen.getByTestId("state-badge")).toHaveTextContent("out of quota");
     expect(screen.getByTestId("quota-countdown")).toHaveTextContent(/^resets in 42m$/);
 
-    setDismissed(true);
+    setTask({ state: "waiting", rateLimit: undefined });
     expect(screen.getByTestId("state-badge")).toHaveTextContent("waiting");
     expect(screen.queryByTestId("quota-countdown")).not.toBeInTheDocument();
   });
@@ -682,24 +671,6 @@ describe("TaskCard", () => {
       />
     ));
 
-    expect(screen.queryByTestId("quota-recovery-card")).not.toBeInTheDocument();
-  });
-
-  it("hides quota countdown and actions when quota is dismissed", () => {
-    renderCard(() => (
-      <TaskCard
-        {...props({
-          rateLimit: {
-            blocked: true,
-            window: "5h",
-            resetsAt: new Date("2026-07-08T12:42:00Z"),
-          },
-          quotaDismissed: true,
-        })}
-      />
-    ));
-
-    expect(screen.queryByTestId("quota-countdown")).not.toBeInTheDocument();
     expect(screen.queryByTestId("quota-recovery-card")).not.toBeInTheDocument();
   });
 

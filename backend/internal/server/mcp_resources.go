@@ -134,7 +134,7 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 		result.Meta = mcp.MetaObject{gomode.ConversationContextMetaKey: projection}
 		return result, err
 	case uri == "gomode://notifications":
-		notifications := m.notifications.notifications(ctx, m.taskSvc, m.usage.buildResp(ctx), m.taskSvc.focusedTaskIDString(ctx))
+		notifications := m.notifications.notifications(ctx, m.taskSvc, m.taskSvc.focusedTaskIDString(ctx))
 		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpNotificationsInLocation(notifications, mcpRequestLocation(&params.Meta))))
 	case strings.HasPrefix(uri, "caic://repos/"):
 		name, err := url.PathUnescape(strings.TrimPrefix(uri, "caic://repos/"))

@@ -188,8 +188,9 @@ func mountedPath(mounts []runtime.Mount, hostHome, hostPath string) string {
 	return out
 }
 
-// taskMCPDetail projects independently bounded fields without sharing mutable task data.
-func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (mcpschema.TaskDetail, error) {
+// taskMCPDetail projects independently bounded fields without sharing mutable
+// task data, with times in loc.
+func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime, loc *time.Location) (mcpschema.TaskDetail, error) {
 	model, effort := taskMCPModelAndEffort(task)
 	out := mcpschema.TaskDetail{
 		TaskNumber: number, TaskID: task.ID.String(), State: mcpschema.TaskState(task.State),
@@ -281,6 +282,10 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime) (mcpschema.Tas
 	out.Result = fmt.Sprintf("Task %s: %s\nState: %s", out.TaskID, out.Title, out.State)
 	if number > 0 {
 		out.Result = fmt.Sprintf("Task #%d: %s\nState: %s", number, out.Title, out.State)
+	}
+	if rl := task.RateLimit; rl.Blocked {
+		out.RateLimit = &mcpschema.RateLimit{Provider: string(rl.QuotaGroup), Window: rl.Window, ResetsAt: mcpTimeInLocation(rl.ResetsAt.AsTime(), loc)}
+		out.Result += "\nQuota resets at " + out.RateLimit.ResetsAt.Format(time.RFC3339)
 	}
 	if out.TurnError != "" {
 		out.Result += "\nLast turn failed; see turnError"

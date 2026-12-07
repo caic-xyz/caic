@@ -176,9 +176,9 @@ func (svc *Service) MonitorCI(ctx context.Context, entry TaskEntry, f forge.Forg
 			return
 		case <-timer.C:
 		}
-		switch t.GetState() {
-		case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
-		case task.StateRunning:
+		switch st := t.GetState(); {
+		case st.IsIdle():
+		case st == task.StateRunning:
 			if !incomplete {
 				return
 			}

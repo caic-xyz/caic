@@ -108,7 +108,7 @@ func TestLocalUsage(t *testing.T) {
 							}
 						}
 						summary := taskMCPSummary(1, &dto)
-						detail, err := taskMCPDetail(1, &dto, &mcpTaskRuntime{})
+						detail, err := taskMCPDetail(1, &dto, &mcpTaskRuntime{}, time.UTC)
 						if err != nil || !summary.CostKnown || !detail.CostKnown || summary.CostComplete == tc.mixed || detail.CostComplete == tc.mixed {
 							t.Fatalf("MCP coverage lost: %+v %+v %v", summary, detail, err)
 						}

@@ -380,28 +380,6 @@ a.headerPR:hover {
   align-items: center;
 }
 
-.quotaDismiss {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  color: inherit;
-  cursor: pointer;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-sm);
-  opacity: 0.7;
-}
-
-.quotaDismiss:hover {
-  opacity: 1;
-}
-
-.quotaDismiss:focus-visible {
-  outline: 2px solid var(--color-focus-border);
-  outline-offset: 2px;
-}
-
 @media (width <= 600px) {
   .quotaRecovery {
     flex-direction: column;

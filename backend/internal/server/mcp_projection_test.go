@@ -35,7 +35,7 @@ func TestTaskMCPDetail(t *testing.T) {
 	t.Run("cost provenance", func(t *testing.T) {
 		t.Parallel()
 		for _, known := range []bool{false, true} {
-			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), CostKnown: known}, &mcpTaskRuntime{})
+			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), CostKnown: known}, &mcpTaskRuntime{}, time.UTC)
 			if err != nil || out.CostKnown != known || out.CostUSD != 0 {
 				t.Fatalf("zero cost with known=%v: detail=%+v, err=%v", known, out, err)
 			}
@@ -49,7 +49,7 @@ func TestTaskMCPDetail(t *testing.T) {
 			ReportedEffort: "high", RequestedEffort: "low", Runtime: v1.RuntimeInstance{RuntimeName: "docker"},
 			Result: strings.Repeat("result \"\n", 10000), Error: strings.Repeat("error \"\n", 10000),
 		}
-		out, err := taskMCPDetail(3, &task, &mcpTaskRuntime{})
+		out, err := taskMCPDetail(3, &task, &mcpTaskRuntime{}, time.UTC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,7 +82,7 @@ func TestTaskMCPDetail(t *testing.T) {
 			for range maxMCPBackgroundItems + 5 {
 				rt.background.Items = append(rt.background.Items, taskrun.BackgroundItem{Kind: taskrun.BackgroundKindAgent, Label: "agent"})
 			}
-			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &rt)
+			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &rt, time.UTC)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -96,13 +96,13 @@ func TestTaskMCPDetail(t *testing.T) {
 		t.Run("unknown kind", func(t *testing.T) {
 			t.Parallel()
 			rt := mcpTaskRuntime{background: taskrun.BackgroundActivity{Items: []taskrun.BackgroundItem{{Kind: "other"}}}}
-			if _, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &rt); err == nil {
+			if _, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &rt, time.UTC); err == nil {
 				t.Fatal("an unknown kind was accepted")
 			}
 		})
 		t.Run("long log path", func(t *testing.T) {
 			t.Parallel()
-			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &mcpTaskRuntime{logPath: "/" + strings.Repeat("d/", maxMCPLogPath)})
+			out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID()}, &mcpTaskRuntime{logPath: "/" + strings.Repeat("d/", maxMCPLogPath)}, time.UTC)
 			if err != nil || !slices.Equal(out.TruncatedFields, []string{"logPath"}) || len(out.LogPath) > maxMCPLogPath {
 				t.Fatalf("detail = %v %d, %v", out.TruncatedFields, len(out.LogPath), err)
 			}
@@ -127,7 +127,7 @@ func TestTaskMCPDetail(t *testing.T) {
 				{"watch only", v1.TaskStateWaiting, true, taskrun.BackgroundCounts{Watches: 1}, 0, ""},
 			} {
 				rt := mcpTaskRuntime{background: taskrun.BackgroundActivity{Counts: c.bg, WakingCommands: c.waking, TurnEnded: c.turnEnded}}
-				out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), Title: "t", State: c.state}, &rt)
+				out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), Title: "t", State: c.state}, &rt, time.UTC)
 				if want := "Task #1: t\nState: " + string(c.state) + c.want; err != nil || out.Result != want {
 					t.Errorf("%s: result = %q, want %q (%v)", c.name, out.Result, want, err)
 				}
@@ -136,9 +136,29 @@ func TestTaskMCPDetail(t *testing.T) {
 	})
 	t.Run("turn error", func(t *testing.T) {
 		t.Parallel()
-		out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), State: v1.TaskStateWaiting, TurnError: "INVALID_ARGUMENT (code 400)"}, &mcpTaskRuntime{})
+		out, err := taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), State: v1.TaskStateWaiting, TurnError: "INVALID_ARGUMENT (code 400)"}, &mcpTaskRuntime{}, time.UTC)
 		if err != nil || out.TurnError != "INVALID_ARGUMENT (code 400)" || !strings.Contains(out.Result, "turnError") {
 			t.Fatalf("detail = %+v, %v", out, err)
+		}
+	})
+	t.Run("out of quota", func(t *testing.T) {
+		t.Parallel()
+		loc := time.FixedZone("EST", -5*3600)
+		resetsAt := time.Date(2026, 12, 7, 19, 13, 1, 0, time.UTC)
+		task := v1.Task{ID: ksid.NewID(), State: v1.TaskStateOutOfQuota, RateLimit: v1.TaskRateLimit{Blocked: true, QuotaGroup: v1.QuotaProviderCodex, Window: "5h", ResetsAt: apidto.FromTime(resetsAt)}}
+		out, err := taskMCPDetail(1, &task, &mcpTaskRuntime{}, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rl := out.RateLimit; rl == nil || rl.Provider != "codex" || rl.Window != "5h" || !rl.ResetsAt.Equal(resetsAt) || rl.ResetsAt.Location() != loc {
+			t.Fatalf("rateLimit = %+v", out.RateLimit)
+		}
+		if !strings.Contains(out.Result, "Quota resets at 2026-12-07T14:13:01-05:00") {
+			t.Fatalf("result = %q", out.Result)
+		}
+		out, err = taskMCPDetail(1, &v1.Task{ID: ksid.NewID(), State: v1.TaskStateWaiting}, &mcpTaskRuntime{}, loc)
+		if err != nil || out.RateLimit != nil {
+			t.Fatalf("unblocked detail = %+v, %v", out.RateLimit, err)
 		}
 	})
 	for _, state := range []mcpschema.PendingInputState{mcpschema.PendingInputDelivered, mcpschema.PendingInputDelivering, mcpschema.PendingInputQueued} {
@@ -149,7 +169,7 @@ func TestTaskMCPDetail(t *testing.T) {
 				Error:     strings.Repeat("error \"\n", 2000),
 				Delivered: state == mcpschema.PendingInputDelivered, Delivering: state == mcpschema.PendingInputDelivering,
 			}
-			out, err := taskMCPDetail(0, &v1.Task{ID: ksid.NewID(), PendingInput: pending}, &mcpTaskRuntime{})
+			out, err := taskMCPDetail(0, &v1.Task{ID: ksid.NewID(), PendingInput: pending}, &mcpTaskRuntime{}, time.UTC)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -174,7 +194,7 @@ func BenchmarkTaskMCPDetail(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				out, err := taskMCPDetail(1, &task, &mcpTaskRuntime{})
+				out, err := taskMCPDetail(1, &task, &mcpTaskRuntime{}, time.UTC)
 				if err != nil || out.PendingInput == nil || !out.PendingInput.TextTruncated {
 					b.Fatalf("projection = %+v, err=%v", out, err)
 				}

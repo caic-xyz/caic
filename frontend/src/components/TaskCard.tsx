@@ -47,6 +47,7 @@ import { backgroundCounts, backgroundLabel, backgroundTooltip } from "../backgro
 import { formatElapsed, formatTokens, tokenColor, stateColor, staleStateColor, isCacheStale } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatQuotaCountdown } from "../quota";
+import { idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import { taskPerformancePath } from "../taskPath";
@@ -113,7 +114,6 @@ export interface TaskCardProps {
   supportsCompact?: boolean;
   onFork?: () => void;
   onQuotaRecovery?: () => void;
-  quotaDismissed?: boolean;
   onError: (message: string) => void;
   /** Task number for voice mode display. Shown only when voice is connected. */
   voiceNumber?: number;
@@ -126,14 +126,9 @@ const actionMenuActiveStates = new Set([
   "branching",
   "provisioning",
   "starting",
-  "waiting",
-  "out_of_quota",
-  "asking",
-  "has_plan",
+  ...idleTaskStates,
   "purging",
 ]);
-
-const actionMenuWaitingStates = new Set(["waiting", "out_of_quota", "asking", "has_plan"]);
 
 function confirmStopTask(title: string, branch: string): boolean {
   return window.confirm(`Stop runtime instance?\n\n${title}\nbranch: ${branch}`);
@@ -146,10 +141,7 @@ function confirmDirectPurge(title: string, branch: string, unmapped: readonly Un
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
   const isRecoverable = () => props.state === "stopped" || props.state === "crashed";
-  const quotaBlocked = () => props.rateLimit?.blocked === true && !props.quotaDismissed;
-  // A dismissal asserts that the quota already reset, so the card waits for input.
-  const displayState = (): TaskState =>
-    props.state === "out_of_quota" && props.quotaDismissed ? "waiting" : props.state;
+  const quotaBlocked = () => props.rateLimit?.blocked === true;
   const stale = () =>
     !terminalStates.has(props.state) && props.state !== "running" && isCacheStale(props.now(), props.cacheExpiresAt);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
@@ -536,9 +528,9 @@ export default function TaskCard(props: TaskCardProps) {
                 class={styles.badge}
                 classList={{ [styles.asking]: props.state === "asking" }}
                 data-testid="state-badge"
-                style={{ "--badge-bg": stale() ? staleStateColor(displayState()) : stateColor(displayState()) }}
+                style={{ "--badge-bg": stale() ? staleStateColor(props.state) : stateColor(props.state) }}
               >
-                {displayState() === "out_of_quota" ? "out of quota" : displayState()}
+                {props.state === "out_of_quota" ? "out of quota" : props.state}
               </span>
               <Show when={props.runtime?.id && !isTerminal()}>
                 <TaskResourceIndicator
@@ -725,7 +717,7 @@ export default function TaskCard(props: TaskCardProps) {
               active={actionMenuActiveStates.has(props.state)}
               recoverable={isRecoverable()}
               stopping={props.state === "stopping"}
-              waiting={actionMenuWaitingStates.has(props.state)}
+              waiting={idleTaskStates.has(props.state)}
               purging={props.state === "purging"}
               supportsCompact={props.supportsCompact}
               canFork={!!props.onFork && !!props.repos?.[0]?.name}

@@ -69,6 +69,17 @@ func (s State) String() string {
 // IsTerminal reports whether the task cannot be revived.
 func (s State) IsTerminal() bool { return s == StateFailed || s == StatePurged }
 
+// IsIdle reports whether a live agent session ended its turn: it waits for
+// the user, an answer, plan approval, or its quota reset.
+func (s State) IsIdle() bool {
+	switch s {
+	case StateWaiting, StateOutOfQuota, StateAsking, StateHasPlan:
+		return true
+	default:
+		return false
+	}
+}
+
 // Task lifecycle states.
 const (
 	StatePending      State = "pending"

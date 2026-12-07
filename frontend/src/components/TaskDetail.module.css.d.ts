@@ -83,7 +83,6 @@ declare const classes: {
   readonly "queuedInput": string;
   readonly "queuedLabel": string;
   readonly "queuedText": string;
-  readonly "quotaDismiss": string;
   readonly "quotaRecovery": string;
   readonly "quotaRecoveryActions": string;
   readonly "quotaRecoveryText": string;

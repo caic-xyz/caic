@@ -248,7 +248,7 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 		return err
 	}
 	t := r.entry.Task()
-	if state := t.GetState(); state != task.StateWaiting && state != task.StateOutOfQuota && state != task.StateAsking && state != task.StateHasPlan {
+	if !t.GetState().IsIdle() {
 		return conflict("task is not waiting or asking")
 	}
 	if prompt.Text == "" {
@@ -284,7 +284,7 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 		return err
 	}
 	t := r.entry.Task()
-	if state := t.GetState(); state != task.StateWaiting && state != task.StateOutOfQuota && state != task.StateAsking && state != task.StateHasPlan {
+	if !t.GetState().IsIdle() {
 		return conflict("task is not waiting or asking")
 	}
 	if r.agentRuntime.Checkout == nil {
@@ -890,9 +890,7 @@ func (r *Lifecycle) reconnectForInput() error {
 	if t.HasSession() {
 		return nil
 	}
-	switch t.GetState() {
-	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning:
-	default:
+	if st := t.GetState(); !st.IsIdle() && st != task.StateRunning {
 		return conflict("task is not ready for input")
 	}
 	// The replacement session survives the request that triggered attachment.
@@ -949,7 +947,7 @@ func (r *Lifecycle) reconnectImportedSession() {
 		r.entry.clearResult(previousResult)
 		tlog.Debug("auto-reconnect succeeded")
 		t.SetVNCPort(r.manager.Runtimes.VNCPort(r.ctx, t.RuntimeInstanceID()))
-		if checkout := r.agentRuntime.Checkout; checkout != nil && (t.GetState() == task.StateWaiting || t.GetState() == task.StateOutOfQuota || t.GetState() == task.StateAsking || t.GetState() == task.StateHasPlan) {
+		if checkout := r.agentRuntime.Checkout; checkout != nil && t.GetState().IsIdle() {
 			snapshot, err := checkout.DiffStat(r.ctx, r.manager.log, r.manager.Runtimes, t.GitTarget())
 			if err != nil {
 				tlog.Warn("restore branch diff stat failed", "err", err)
