@@ -10,7 +10,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,15 +20,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/agent"
-	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
-	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	"github.com/caic-xyz/caic/backend/internal/runtime"
-	"github.com/caic-xyz/caic/backend/internal/taskslog"
-	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/mcp/mcptest"
 	"github.com/maruel/genai/acp"
+
+	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
+	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/caic-xyz/caic/backend/internal/taskslog"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // TestDSHLiveConfiguredDiscovery checks explicit configured credentials and a
@@ -164,7 +165,7 @@ func TestDSHLiveRelay(t *testing.T) {
 	})
 	registry := &dshLiveRegistry{token: "task-" + rand.Text()}
 	nonce := rand.Text()
-	opts := agent.Options{Target: target, Dir: dir, Model: model, Effort: "off", Records: records, Logger: slog.Default(), MCP: registry}
+	opts := agent.Options{Target: target, Dir: dir, Model: model, Effort: "off", Records: records, Logger: logtest.New(t), MCP: registry}
 	opts.InitialPrompt.Text = fmt.Sprintf("Remember this conversation-only token: %s. Do not save it. Read marker.txt, edit Hello to Hi, then use bash to run exactly cat marker.txt with sandbox_permissions danger-full-access and justification 'Test native ACP approval with a harmless command'. Also read missing-file.txt to exercise a failed tool. Finish by replying FIRST_OK.", nonce)
 	session, err = b.Start(ctx, &opts)
 	if err != nil {

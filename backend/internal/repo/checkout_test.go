@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1254,7 +1253,7 @@ func TestDeleteLocalBranchIfUnmodified(t *testing.T) {
 	t.Parallel()
 
 	newCheckout := func(dir string) *git.Checkout {
-		return &git.Checkout{Root: dir, Logger: slog.Default()}
+		return &git.Checkout{Root: dir, Logger: logtest.New(t)}
 	}
 	branchExists := func(t *testing.T, dir, branch string) bool {
 		cmd := exec.CommandContext(t.Context(), "git", "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch) //nolint:gosec // test helper with controlled args

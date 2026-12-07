@@ -5,7 +5,6 @@ package antigravity
 import (
 	"bytes"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/maruel/genai/acp"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/gomodedev/gomode/mcp/mcptest"
@@ -39,10 +39,10 @@ func TestBackend(t *testing.T) {
 		}
 	})
 	t.Run("Start", func(t *testing.T) {
-		if _, err := b.Start(t.Context(), &agent.Options{MCP: mcptest.FakeRegistry{}, Logger: slog.Default(), Dir: "/tmp"}); err == nil || !strings.Contains(err.Error(), "missing SSH host") {
+		if _, err := b.Start(t.Context(), &agent.Options{MCP: mcptest.FakeRegistry{}, Logger: logtest.New(t), Dir: "/tmp"}); err == nil || !strings.Contains(err.Error(), "missing SSH host") {
 			t.Fatalf("task MCP start target validation = %v", err)
 		}
-		if _, err := b.Start(t.Context(), &agent.Options{InitialPrompt: agent.Prompt{Images: []v4.ImageData{{Data: "image"}}}, Logger: slog.Default(), Dir: "/tmp"}); err == nil || !strings.Contains(err.Error(), "missing SSH host") {
+		if _, err := b.Start(t.Context(), &agent.Options{InitialPrompt: agent.Prompt{Images: []v4.ImageData{{Data: "image"}}}, Logger: logtest.New(t), Dir: "/tmp"}); err == nil || !strings.Contains(err.Error(), "missing SSH host") {
 			t.Fatalf("start with images missing SSH host = %v", err)
 		}
 	})

@@ -11,7 +11,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -20,13 +19,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gomodedev/gomode/mcp"
+	"github.com/gomodedev/gomode/mcp/mcptest"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
-	"github.com/gomodedev/gomode/mcp"
-	"github.com/gomodedev/gomode/mcp/mcptest"
 )
 
 // TestLiveRelay spends subscription quota. CAIC_AGY_SSH names a disposable md
@@ -85,7 +86,7 @@ func TestLiveRelay(t *testing.T) {
 	})
 	opts := agent.Options{
 		Target: target, Dir: dir, Model: model, Records: records,
-		Logger: slog.Default(),
+		Logger: logtest.New(t),
 	}
 	var session *agent.Session
 	t.Cleanup(func() {
@@ -265,7 +266,7 @@ func TestLiveTaskMCP(t *testing.T) {
 			})
 			opts := agent.Options{
 				Target: runtime.ConnectionTarget{SSHHost: host}, Dir: dir, Model: model, Records: records,
-				Logger: slog.Default(), MCP: registry,
+				Logger: logtest.New(t), MCP: registry,
 			}
 			opts.InitialPrompt.Text = "Call the caic MCP echo tool exactly once. Reply with its returned result only. Do not run commands or read or write files."
 			registry.setToken()

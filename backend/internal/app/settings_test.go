@@ -6,13 +6,13 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	appv1 "github.com/caic-xyz/caic/backend/internal/app/data/v1"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestSettingsPersistence(t *testing.T) {
@@ -27,7 +27,7 @@ func TestSettingsPersistence(t *testing.T) {
 	if err := os.WriteFile(p, fixture, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := loadSettings(slog.Default(), p)
+	s, err := loadSettings(logtest.New(t), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestSettingsPersistence(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("permissions = %v", info.Mode().Perm())
 	}
-	again, err := loadSettings(slog.Default(), p)
+	again, err := loadSettings(logtest.New(t), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestSettingsPersistence(t *testing.T) {
 func TestTailscaleKeyStore(t *testing.T) {
 	t.Parallel()
 	p := filepath.Join(t.TempDir(), "settings.json")
-	s, err := loadSettings(slog.Default(), p)
+	s, err := loadSettings(logtest.New(t), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestTailscaleKeyStore(t *testing.T) {
 		if err := store.SaveTailscaleAPIKey(secret); err != nil {
 			t.Fatal(err)
 		}
-		got, err := loadSettings(slog.Default(), p)
+		got, err := loadSettings(logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestTailscaleKeyStore(t *testing.T) {
 		if err := store.SaveTailscaleTags(tags); err != nil {
 			t.Fatal(err)
 		}
-		got, err := loadSettings(slog.Default(), p)
+		got, err := loadSettings(logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}

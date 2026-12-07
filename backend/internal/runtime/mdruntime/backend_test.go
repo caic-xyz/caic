@@ -1503,7 +1503,7 @@ func TestBackend(t *testing.T) {
 	t.Run("Revive", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		g := &git.Checkout{Root: dir, Logger: slog.Default()}
+		g := &git.Checkout{Root: dir, Logger: logtest.New(t)}
 		runGit := func(args ...string) string {
 			out, err := g.RunGit(t.Context(), args...)
 			if err != nil {
