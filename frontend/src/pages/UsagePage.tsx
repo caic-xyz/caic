@@ -13,7 +13,7 @@ import { api } from "../api";
 import ActionButton from "../components/ActionButton";
 import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
-import { formatCostShort, formatTokens } from "../formatting";
+import { formatCostShort, formatPercent, formatTokens } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatTotalDuration } from "../timing";
 import {
@@ -121,7 +121,7 @@ export default function UsagePage() {
           <section class={styles.metrics} aria-label="Usage summary">
             <div class="surface-card">
               <span>Cache hit rate</span>
-              <strong>{(cacheHitRate() * 100).toFixed(1)}%</strong>
+              <strong>{formatPercent(cacheHitRate() * 100)}</strong>
             </div>
             <div class="surface-card">
               <span>Compactions</span>
@@ -243,7 +243,7 @@ function Leaderboard(props: {
                   <CostCell usd={entry.costUSD} cost={entry.cost} />
                 </Show>
                 <Show when={props.showCache}>
-                  <td>{entry.cacheHitRate === undefined ? "—" : `${(entry.cacheHitRate * 100).toFixed(1)}%`}</td>
+                  <td>{entry.cacheHitRate === undefined ? "—" : formatPercent(entry.cacheHitRate * 100)}</td>
                 </Show>
               </tr>
             )}

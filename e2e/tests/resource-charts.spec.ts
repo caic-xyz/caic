@@ -160,7 +160,7 @@ test("task CPU charts retain measured usage and configured scales through metada
   const ticks = cpu.locator('[aria-label="y-axis tick label"] text');
   for (const width of [1280, 390]) {
     await resizeViewport(page, { width, height: 900 });
-    await expect(resources).toContainText("120.0% · 1.20 CPUs");
+    await expect(resources).toContainText("120% · 1.20 CPUs");
     await expect(ticks).toHaveText(["0%", "75%", "150%"]);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
@@ -168,7 +168,7 @@ test("task CPU charts retain measured usage and configured scales through metada
   stats.cpuCeiling = 8;
   stats.cpuError = "inspect unavailable";
   await page.reload();
-  await expect(resources).toContainText("120.0% · 1.20 CPUs");
+  await expect(resources).toContainText("120% · 1.20 CPUs");
   await expect(ticks).toHaveText(["0%", "400%", "800%"]);
 });
 
@@ -354,7 +354,7 @@ for (const history of ["clustered", "live"] as const) {
         });
         expect(clients.size).toBe(1);
         for (const client of clients) client.write(`event: stats\ndata: ${wireJSON(sample)}\n\n`);
-        await expect(resources).toContainText("177.0%");
+        await expect(resources).toContainText("177%");
         await expect(cpu.locator('[aria-label="dot"] circle')).toHaveCount(3);
 
         // The first period starts and ends between measurements. The second

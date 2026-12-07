@@ -54,7 +54,7 @@ describe("TurnResources", () => {
 
     const [cpu, memory] = screen.getAllByTestId("turn-resource-lane");
     // CPU reaches the 4-CPU ceiling: 100% per CPU.
-    expect(cpu).toHaveTextContent("CPU peak 300.0% · scale 0–400%");
+    expect(cpu).toHaveTextContent("CPU peak 300% · scale 0–400%");
     expect(dots(cpu)).toEqual([
       { x: "0", y: "0.25" },
       { x: "0.5", y: "0.75" },
@@ -65,8 +65,8 @@ describe("TurnResources", () => {
       { x: "0.5", y: "0.5" },
     ]);
     expect(rows()).toEqual([
-      ["0.000 s", "100.0%", "256 MiB"],
-      ["5.000 s", "300.0%", "512 MiB"],
+      ["0.000 s", "100%", "256 MiB"],
+      ["5.000 s", "300%", "512 MiB"],
     ]);
   });
 

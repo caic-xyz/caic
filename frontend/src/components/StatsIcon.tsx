@@ -5,7 +5,7 @@ import { A } from "@solidjs/router";
 
 import type { EventStats } from "@sdk/types.gen";
 
-import { formatBytes, formatTokens } from "../formatting";
+import { formatBytes, formatPercent, formatTokens } from "../formatting";
 import CPUThrottleBadge, { cpuThrottleDescription } from "./CPUThrottleBadge";
 import type { TaskUsageSummary } from "./PerformanceDetail";
 import styles from "./StatsIcon.module.css";
@@ -39,7 +39,7 @@ function barClass(ratio: number): string {
 function resourceAnnouncement(stat: EventStats | undefined): string {
   if (!stat) return "No resource samples yet.";
   const disk = stat.diskUsed >= 0 ? formatBytes(stat.diskUsed) : "unavailable";
-  return `${stat.cpuPerc.toFixed(1)}% CPU, ${stat.memPerc.toFixed(1)}% memory, ${formatBytes(
+  return `${formatPercent(stat.cpuPerc)} CPU, ${formatPercent(stat.memPerc)} memory, ${formatBytes(
     stat.netRx + stat.netTx,
   )} transferred, ${disk} disk used.`;
 }

@@ -25,6 +25,13 @@ export function formatMoney(amount: number, decimals: number): string {
   return amount.toFixed(decimals).replace(/\.0+$/, "");
 }
 
+// formatPercent keeps one decimal below 100%; at or above it, the fraction is
+// noise next to the magnitude, so 812.4% reads as 812%.
+export function formatPercent(value: number): string {
+  const tenths = Math.round(value * 10) / 10;
+  return `${Math.abs(tenths) >= 100 ? Math.round(value) : tenths.toFixed(1)}%`;
+}
+
 // formatUSD keeps four decimals below one cent so small turn costs stay visible.
 export function formatUSD(usd: number): string {
   return `$${formatMoney(usd, usd < 0.01 ? 4 : 2)}`;

@@ -3,7 +3,7 @@
 import { createMemo, For, Show } from "solid-js";
 
 import type { EventStats } from "@sdk/types.gen";
-import { formatBytes } from "../formatting";
+import { formatBytes, formatPercent } from "../formatting";
 import { formatExactSeconds } from "../timing";
 import ChartDataTable from "./ChartDataTable";
 import styles from "./TurnResources.module.css";
@@ -16,10 +16,6 @@ interface Series {
   summary: string;
   // Each point is a share of the axis and of the series' explicit domain.
   points: readonly { x: number; y: number }[];
-}
-
-function percent(value: number): string {
-  return `${value.toFixed(1)}%`;
 }
 
 export default function TurnResources(props: {
@@ -47,7 +43,7 @@ export default function TurnResources(props: {
       {
         key: "cpu",
         name: "CPU",
-        summary: `peak ${percent(cpuPeak)} · scale 0–${cpuMax}%`,
+        summary: `peak ${formatPercent(cpuPeak)} · scale 0–${cpuMax}%`,
         points: shown.map((sample) => ({ x: share(sample.ts), y: sample.cpuPerc / cpuMax })),
       },
       {
@@ -61,7 +57,7 @@ export default function TurnResources(props: {
   const rows = () =>
     samples().map((sample) => [
       formatExactSeconds(sample.ts - props.startMs),
-      percent(sample.cpuPerc),
+      formatPercent(sample.cpuPerc),
       formatBytes(sample.memUsed),
     ]);
 

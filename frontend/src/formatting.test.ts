@@ -8,12 +8,24 @@ import {
   formatCost,
   formatCostShort,
   formatElapsed,
+  formatPercent,
   formatTokens,
   staleStateColor,
   stateColor,
   toolCallDetail,
   trimPathPrefix,
 } from "./formatting";
+
+describe("formatPercent", () => {
+  it("drops the fraction at or above 100%", () => {
+    expect(formatPercent(42.34)).toBe("42.3%");
+    expect(formatPercent(0)).toBe("0.0%");
+    // Rounding to one decimal reaches 100.0, which must not print a fraction.
+    expect(formatPercent(99.96)).toBe("100%");
+    expect(formatPercent(100)).toBe("100%");
+    expect(formatPercent(812.4)).toBe("812%");
+  });
+});
 
 describe("formatTokens", () => {
   it("scales to the largest unit that keeps a token count readable", () => {

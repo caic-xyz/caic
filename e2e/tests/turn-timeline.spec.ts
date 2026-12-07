@@ -325,7 +325,7 @@ for (const width of [1280, 390]) {
     await page.goto(`/task/@${id}/perf/turns/1`);
     const resources = page.getByTestId("task-view-pane").getByTestId("turn-resources");
     const lanes = resources.getByTestId("turn-resource-lane");
-    await expect(lanes).toHaveText(["CPU peak 310.0% · scale 0–400%", "Memory peak 500 MiB · scale 0–2.0 GiB"]);
+    await expect(lanes).toHaveText(["CPU peak 310% · scale 0–400%", "Memory peak 500 MiB · scale 0–2.0 GiB"]);
     const tracks = await page.getByTestId("turn-timeline-plot").evaluate((plot) => {
       const box = (el: Element | null | undefined) => {
         if (!el) throw new Error("missing track");

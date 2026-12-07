@@ -6,7 +6,7 @@ import { createMemo, Show } from "solid-js";
 import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
 import { basePlot, crosshairMarks, labelMargin, tickMargin } from "../chartPlot";
-import { formatBytes, formatTokens } from "../formatting";
+import { formatBytes, formatPercent, formatTokens } from "../formatting";
 import { deriveNetworkRates, type ToolTimingSummary } from "../taskStats";
 import type { HistoryTurn } from "@sdk/types.gen";
 import ChartDataTable from "./ChartDataTable";
@@ -344,10 +344,10 @@ export function ResourceCharts(props: {
             </Show>
           </div>
           <span>
-            {latest()?.cpuPerc.toFixed(1)}% · {(Number(latest()?.cpuPerc ?? 0) / 100).toFixed(2)}
+            {formatPercent(latest()?.cpuPerc ?? 0)} · {(Number(latest()?.cpuPerc ?? 0) / 100).toFixed(2)}
             <Show when={cpuCount() !== null}> / {cpuCount()}</Show> CPUs
             <Show when={props.scope === "machine" && cpuCount()}>
-              {(capacity) => ` · ${((latest()?.cpuPerc ?? 0) / capacity()).toFixed(1)}% of capacity`}
+              {(capacity) => ` · ${formatPercent((latest()?.cpuPerc ?? 0) / capacity())} of capacity`}
             </Show>
           </span>
         </div>
@@ -357,7 +357,7 @@ export function ResourceCharts(props: {
             drawResourceChart(cpu(), width, {
               axisFormat: (value) => `${Math.round(value)}%`,
               color: "var(--color-chart-cpu)",
-              formatValue: (value) => `${value.toFixed(1)}%`,
+              formatValue: formatPercent,
               height: heights().value,
               label: "CPU utilization",
               maxValue: cpuScaleMax(),

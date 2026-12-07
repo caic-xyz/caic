@@ -4632,7 +4632,7 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   expect(menu).toHaveFocus();
   fireEvent.focus(link);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("750.0% · 7.50 / 8 CPUs (93.8%)");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("750% · 7.50 / 8 CPUs (93.8%)");
   expect(screen.getByRole("tooltip")).toHaveTextContent("RAM: 30 GiB / 32 GiB (93.8%)");
   fireEvent.keyDown(link, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();

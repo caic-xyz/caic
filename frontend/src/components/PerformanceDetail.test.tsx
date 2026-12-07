@@ -252,7 +252,7 @@ describe("PerformanceContent", () => {
       />
     ));
     const resources = await findByTestId("resource-charts");
-    expect(resources).toHaveTextContent("CPU150.0% · 1.50 CPUs");
+    expect(resources).toHaveTextContent("CPU150% · 1.50 CPUs");
     const chart = await findByLabelText("CPU utilization over time");
     expect(
       Array.from(chart.querySelectorAll('[aria-label="y-axis tick label"] text'), (label) => label.textContent),
