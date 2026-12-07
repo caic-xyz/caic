@@ -70,6 +70,26 @@ the model, so a turn can include a failed read of a missing workspace
 `AGENTS.md`. `cmd/caic/harness_smoke_test.go` runs agy tasks through the
 server with `CAIC_SMOKE_HARNESS=antigravity`.
 
+## Quota exhaustion
+
+agy 1.5.24 and 1.5.25 report a subscription quota refusal only as agent
+text, with no JSON-RPC error, `_meta`, or dedicated stop reason. Two task logs
+show one `agent_message_chunk` that holds the whole notice, `"\n⚠ Individual quota
+reached. Please upgrade your subscription to increase your limits. Resets in
+1h25m8s.\n"`, directly followed by the prompt response with `end_turn`. When
+the quota was exhausted before the turn's first model call, the response has
+no `usage`; after a tool call, it reports the earlier calls' usage. The agy
+binary holds `RESOURCE_EXHAUSTED` and `individual quota reached`, which suggests
+that agy flattens a structured upstream error into this text.
+
+`quota.go` matches that exact chunk, and the protocol router applies it when
+the prompt response is the next output record. Both parsers then emit a rejected `RateLimitMessage` for the
+`request` window, with the reset measured from the chunk's producer time, and
+fail the result with the notice; the text stays in the transcript.
+`testdata/evidence/quota-exhausted-v3.jsonl` is minimized from both logs. A
+notice in a step agy runs without a prompt has no response to settle, so it
+stays plain text.
+
 ## Compaction
 
 agy advertises `compact` in `availableCommands`, and caic sends `/compact` as a

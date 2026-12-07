@@ -147,6 +147,14 @@ type router struct {
 	acp, streamJSON agent.MessageParser
 
 	acpSeen bool
+	at      time.Time   // Producer time of the record being decoded.
+	quota   quotaNotice // Notice of the previous ACP output record; see settleQuota.
+}
+
+// SetProducerTime records the producer time of the record being decoded, so
+// a quota reset replays at the time the live session reported.
+func (r *router) SetProducerTime(at time.Time) {
+	r.at = at
 }
 
 // ParseInput implements agent.MessageParser.
@@ -156,7 +164,12 @@ func (r *router) ParseInput(line []byte) ([]agent.Message, error) {
 
 // ParseOutput implements agent.MessageParser.
 func (r *router) ParseOutput(line []byte) ([]agent.Message, error) {
-	return r.parser(line).ParseOutput(line)
+	p := r.parser(line)
+	msgs, err := p.ParseOutput(line)
+	if err != nil || p != r.acp {
+		return msgs, err
+	}
+	return r.settleQuota(line, msgs), nil
 }
 
 // parser selects the protocol of line. Each JSON-RPC record carries a
@@ -171,6 +184,47 @@ func (r *router) parser(line []byte) agent.MessageParser {
 		return r.acp
 	}
 	return r.streamJSON
+}
+
+// settleQuota applies the quota notice of the previous output record to msgs,
+// the messages of the current one, and records the notice line carries.
+//
+// agy reports quota exhaustion only as agent text that the prompt response
+// directly follows, with stopReason end_turn. When that response arrives, its
+// result fails with the notice and a rejected rate limit precedes it. The
+// text stays in the transcript. Any other record discards the notice.
+func (r *router) settleQuota(line []byte, msgs []agent.Message) []agent.Message {
+	pending := r.quota
+	r.quota = quotaNotice{}
+	if n, ok := parseQuotaNotice(line, r.at); ok {
+		r.quota = n
+		return msgs
+	}
+	if pending.text == "" {
+		return msgs
+	}
+	i := slices.IndexFunc(msgs, func(m agent.Message) bool {
+		_, ok := m.(*agent.ResultMessage)
+		return ok
+	})
+	if i < 0 {
+		return msgs
+	}
+	result := msgs[i].(*agent.ResultMessage) //nolint:forcetypeassert // IndexFunc matched the type.
+	if result.IsError {
+		return msgs
+	}
+	result.IsError = true
+	result.Result = pending.text
+	return slices.Insert(msgs, i, agent.Message(&agent.RateLimitMessage{
+		Status:        agent.RateLimitStatusRejected,
+		ResetsAt:      pending.resetsAt,
+		RateLimitType: "individual",
+		Utilization:   1,
+		QuotaProvider: agent.QuotaProviderAntigravity,
+		QuotaLabel:    agent.QuotaProviderAntigravity.String(),
+		QuotaWindow:   agent.QuotaWindowRequest,
+	}))
 }
 
 // acpWire is shared ACP's wire, which also encodes compaction.
