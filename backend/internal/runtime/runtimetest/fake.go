@@ -101,7 +101,7 @@ func (f *FakeBackend) Name() runtime.Name {
 	return f.RuntimeName
 }
 
-// Status reports the tracked lifecycle state of id, StatusAbsent if unknown.
+// Status reports the tracked lifecycle state of id, [StatusAbsent] if unknown.
 func (f *FakeBackend) Status(id runtime.ID) InstanceStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()

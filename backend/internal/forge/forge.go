@@ -214,7 +214,7 @@ const MaxLogBytes = 100 << 20 // 100 MB
 // ansiEscape matches ANSI CSI escape sequences (e.g. color codes: ESC [ ... m).
 var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*[a-zA-Z]`)
 
-// ReadLog reads the full response body from r, capped at MaxLogBytes, and
+// ReadLog reads the full response body from r, capped at [MaxLogBytes], and
 // strips ANSI escape sequences so the result is plain text.
 func ReadLog(r io.Reader) (string, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxLogBytes))

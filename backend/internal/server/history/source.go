@@ -355,7 +355,7 @@ func (s *Source) CheckSlice(ctx context.Context, snap Snapshot, body v1.HistoryS
 
 // WriteSlice streams inclusive normalized positions without including adjacent
 // outputs from the same physical record. It forwards framed JSON lines without
-// decoding messages or replaying native raw history. RecordEndIndex includes all
+// decoding messages or replaying native raw history. [RecordEndIndex] includes all
 // outputs of the final physical record, including an outputless control.
 func (s *Source) WriteSlice(ctx context.Context, snap Snapshot, body v1.HistorySlice, w io.Writer) error {
 	if err := validSlice(body, snap.Through); err != nil {
@@ -469,7 +469,7 @@ func (s *Source) ActivityStart(ctx context.Context, id string) (v1.HistoryPositi
 // WriteActivity streams one native subagent's lifecycle payloads and transcript
 // through a finite record. It reads only indexed direct/delegated actor records
 // from the projected spool. After is an exclusive normalized bound;
-// RecordEndIndex skips all outputs of its record, including outputless
+// [RecordEndIndex] skips all outputs of its record, including outputless
 // checkpoints. A zero bound selects the full prefix. Current status remains
 // manifest metadata.
 func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, through uint64, after v1.HistoryPosition, w io.Writer) error {

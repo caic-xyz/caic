@@ -27,7 +27,7 @@ const (
 )
 
 // ErrUnusableKey reports a token that [Credential.Save] refuses: malformed,
-// rejected, revoked, expiring within ExpiryHeadroom, or not verifiable now.
+// rejected, revoked, expiring within [ExpiryHeadroom], or not verifiable now.
 var ErrUnusableKey = errors.New("unusable tailscale API access token")
 
 // DefaultTag is the tag of new tasks' nodes until an administrator saves
@@ -83,7 +83,7 @@ type Credential struct {
 
 	mu    sync.Mutex // serializes Save, Remove, and SaveTags
 	saved *apiKey    // nil when no administrator-saved token
-	tags  []string   // nil means DefaultTag; never mutated in place
+	tags  []string   // nil means [DefaultTag]; never mutated in place
 }
 
 // NewCredential selects the active token among saved and configured. tags

@@ -59,7 +59,7 @@ const SystemSubtypeCompactError = "compact_error"
 // SystemSubtypeContextCleared marks a cleared conversation context.
 //
 // TODO: Replace the remaining "compact_boundary" and "context_cleared" string
-// literals with SystemSubtypeCompactBoundary and SystemSubtypeContextCleared
+// literals with [SystemSubtypeCompactBoundary] and SystemSubtypeContextCleared
 // in agent/codex, agent/export.go, server/history, task, task/history, and
 // task/taskrun.
 const SystemSubtypeContextCleared = "context_cleared"

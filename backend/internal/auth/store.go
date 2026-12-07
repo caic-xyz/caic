@@ -91,7 +91,7 @@ func Open(path, superAdmin string) (*Store, error) {
 }
 
 // NewLocalStore returns the account store of an auth-free server. It holds one
-// enabled administrator, LocalOperatorID, without a provider identity, and never
+// enabled administrator, [LocalOperatorID], without a provider identity, and never
 // reads or writes files. Any change that would persist an account or session
 // fails, so login and account administration are unavailable. Owner bindings
 // work and admit every owner: no account can be disabled, and tasks recorded

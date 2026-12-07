@@ -70,7 +70,7 @@ func (s *Store) LoadUnsettled() ([]*LoadedTask, error) {
 }
 
 // LoadSettled scans LogDir for compressed (settled) task logs and loads their
-// headers, capping the load at the Store's per-repo limit (MaxSettledPerRepo
+// headers, capping the load at the Store's per-repo limit ([MaxSettledPerRepo]
 // by default) in the scan before full decode so capped logs cost only a
 // header read. A base that also has a plain source is skipped so the plain
 // source stays authoritative after an interrupted compression. Logs last
