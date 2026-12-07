@@ -143,7 +143,7 @@ describe("PerformanceContent", () => {
     expect(summary).toHaveTextContent("Cache read7kt");
     expect(summary).toHaveTextContent("Output500t");
     expect(summary).toHaveTextContent("Thinking200t");
-    expect(summary).toHaveTextContent("Cache hit 70%");
+    expect(summary).toHaveTextContent("Cache hit 70.0%");
 
     expect(await findByTestId("turn-token-chart", undefined, { timeout: 5_000 })).toBeInTheDocument();
     expect(await findByTestId("tool-time-chart", undefined, { timeout: 5_000 })).toBeInTheDocument();

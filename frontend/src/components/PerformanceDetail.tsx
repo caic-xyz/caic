@@ -6,7 +6,7 @@ import { useNavigate } from "@solidjs/router";
 
 import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
-import { formatTokens, formatUSD } from "../formatting";
+import { formatPercent, formatTokens, formatUSD } from "../formatting";
 import type { ToolTimingSummary } from "../taskStats";
 import type { HistoryTurn } from "@sdk/types.gen";
 import { isEditing } from "./KeyboardShortcuts";
@@ -202,7 +202,7 @@ export default function PerformanceContent(props: PerformanceContentProps) {
             </span>
             <span title="Share of input context served from cache">
               <span class={styles.usageLabel}>Cache hit </span>
-              {Math.round(cacheHitRate() * 100)}%
+              {formatPercent(cacheHitRate() * 100)}
             </span>
             <span class="updating-value" aria-busy={props.costUpdating ? "true" : undefined}>
               <span class={styles.usageLabel}>Cost </span>

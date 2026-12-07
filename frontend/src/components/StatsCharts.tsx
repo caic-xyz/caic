@@ -269,11 +269,16 @@ export interface ResourceSample extends EventStats {
 }
 
 export function ResourceCharts(props: {
+  // stats holds at least one sample; the headers describe the last one.
   stats: readonly ResourceSample[];
   scope: "machine" | "task";
   cpuThrottlePeriods?: readonly CPUThrottlePeriod[];
 }) {
-  const latest = () => props.stats.at(-1);
+  const latest = (): ResourceSample => {
+    const sample = props.stats.at(-1);
+    if (!sample) throw new Error("ResourceCharts requires at least one sample");
+    return sample;
+  };
   // A page has room to draw the same charts taller than a pane does.
   const heights = () => (props.scope === "machine" ? { value: 140, network: 104 } : { value: 76, network: 62 });
   const cpuObservedMax = () => Math.max(...props.stats.map((sample) => sample.cpuPerc));
@@ -283,7 +288,7 @@ export function ResourceCharts(props: {
       Math.ceil(cpuObservedMax()),
       ...props.stats.map((sample) => (sample.cpuCount ?? sample.cpuCeiling ?? 0) * 100),
     );
-  const cpuCount = () => latest()?.cpuCount ?? null;
+  const cpuCount = () => latest().cpuCount ?? null;
   const cpu = () =>
     windowAnchored(
       props.stats.map((sample) => ({ ts: sample.ts, value: sample.cpuPerc })),
@@ -312,7 +317,7 @@ export function ResourceCharts(props: {
     ),
   );
   const hasDiskHistory = createMemo(() => disk().some((sample) => sample.value !== null));
-  const diskStatus = () => (latest()?.diskUnavailable ? "Unavailable" : "Waiting for first measurement");
+  const diskStatus = () => (latest().diskUnavailable ? "Unavailable" : "Waiting for first measurement");
   const diskScaleMax = () => {
     const total = Math.max(0, ...props.stats.map((sample) => sample.diskTotal ?? 0));
     const observed = Math.max(0, ...props.stats.map((sample) => (sample.diskUsed >= 0 ? sample.diskUsed : 0)));
@@ -344,10 +349,10 @@ export function ResourceCharts(props: {
             </Show>
           </div>
           <span>
-            {formatPercent(latest()?.cpuPerc ?? 0)} · {(Number(latest()?.cpuPerc ?? 0) / 100).toFixed(2)}
+            {formatPercent(latest().cpuPerc)} · {(latest().cpuPerc / 100).toFixed(2)}
             <Show when={cpuCount() !== null}> / {cpuCount()}</Show> CPUs
             <Show when={props.scope === "machine" && cpuCount()}>
-              {(capacity) => ` · ${formatPercent((latest()?.cpuPerc ?? 0) / capacity())} of capacity`}
+              {(capacity) => ` · ${formatPercent(latest().cpuPerc / capacity())} of capacity`}
             </Show>
           </span>
         </div>
@@ -370,7 +375,7 @@ export function ResourceCharts(props: {
         <div class={styles.resourceHeader}>
           <strong>Memory</strong>
           <span>
-            {formatBytes(latest()?.memUsed ?? 0)} / {formatBytes(latest()?.memLimit ?? 0)}
+            {formatBytes(latest().memUsed)} / {formatBytes(latest().memLimit)}
           </span>
         </div>
         <PlotHost
@@ -391,8 +396,8 @@ export function ResourceCharts(props: {
         <div class={styles.resourceHeader} title="Cumulative network totals">
           <strong>Network</strong>
           <span>
-            <span class={styles.networkRx}>RX</span> {formatBytes(latest()?.netRx ?? 0)} ·{" "}
-            <span class={styles.networkTx}>TX</span> {formatBytes(latest()?.netTx ?? 0)}
+            <span class={styles.networkRx}>RX</span> {formatBytes(latest().netRx)} ·{" "}
+            <span class={styles.networkTx}>TX</span> {formatBytes(latest().netTx)}
           </span>
         </div>
         <Show
@@ -454,15 +459,12 @@ export function ResourceCharts(props: {
           <strong>Disk</strong>
           <Show when={props.scope === "machine" || hasDiskHistory()}>
             <span>
-              {(latest()?.diskUsed ?? -1) >= 0
-                ? formatBytes(latest()?.diskUsed ?? 0)
+              {latest().diskUsed >= 0
+                ? formatBytes(latest().diskUsed)
                 : props.scope === "machine"
                   ? "Unavailable"
                   : diskStatus()}
-              <Show when={(latest()?.diskUsed ?? -1) >= 0 && latest()?.diskTotal !== undefined}>
-                {" / "}
-                {formatBytes(latest()?.diskTotal ?? 0)}
-              </Show>
+              <Show when={latest().diskUsed >= 0 && latest().diskTotal}>{(total) => ` / ${formatBytes(total())}`}</Show>
             </span>
           </Show>
         </div>

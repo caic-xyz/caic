@@ -2,15 +2,14 @@
 
 import { createServer, type ServerResponse } from "node:http";
 import type { Route } from "@playwright/test";
-import { expect, test } from "../helpers";
+import { expect, pauseClockNow, test } from "../helpers";
 import type { ServerHealth, SystemStatsResp, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
 import { toWire, wireJSON } from "../../frontend/tests/wire";
 
 for (const width of [390, 1280]) {
   test(`system utilization at ${width}px`, async ({ page, api }) => {
     await page.setViewportSize({ width, height: 850 });
-    await page.clock.install();
-    await page.clock.pauseAt(new Date());
+    await pauseClockNow(page);
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
     // Validate the real endpoint separately from deterministic chart data.

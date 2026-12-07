@@ -3,15 +3,14 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { StreamHeartbeat, TaskListEvent, UsageResp } from "../../sdk/caic/ts/v1/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
-import { expect, test } from "../helpers";
+import { expect, pauseClockNow, test } from "../helpers";
 
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
 test("usage reconnects without replacing the task stream or its draft", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.clock.install();
-  await page.clock.pauseAt(new Date());
+  await pauseClockNow(page);
   const taskClients = new Set<ServerResponse>();
   const usageClients = new Set<ServerResponse>();
   let taskConnections = 0;

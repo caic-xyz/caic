@@ -292,6 +292,17 @@ export async function createTaskAPI(api: APIClient, prompt: string): Promise<str
 // tooltips close on resize: a spec that focuses or hovers a tooltip trigger
 // right after setViewportSize then sees it close. Specs that check tooltips
 // resize through this helper.
+// pauseClockNow freezes the page clock at the current wall time. install()
+// stamps the page clock with Playwright's time and lets it run, so a bare
+// pauseAt(new Date()) lands in the page clock's past when its own round trip
+// outlasts install()'s. Installing a second early leaves pauseAt() a forward
+// jump.
+export async function pauseClockNow(page: Page): Promise<void> {
+  const now = Date.now();
+  await page.clock.install({ time: now - 1_000 });
+  await page.clock.pauseAt(now);
+}
+
 export async function resizeViewport(page: Page, size: { width: number; height: number }): Promise<void> {
   await page.setViewportSize(size);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
