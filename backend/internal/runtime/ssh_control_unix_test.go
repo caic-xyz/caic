@@ -43,7 +43,10 @@ func TestNewSSHControl(t *testing.T) {
 		t.Run("creates and reuses 0700 base dir", func(t *testing.T) {
 			t.Parallel()
 			base := filepath.Join(t.TempDir(), "caic-ctrl")
-			sc1 := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc1, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			if err != nil {
+				t.Fatalf("newSSHControlIn(new) = %v", err)
+			}
 			t.Cleanup(func() { _ = sc1.Close() })
 			if sc1.ControlPath() == "" {
 				t.Fatal("newSSHControlIn(new) returned empty ControlPath")
@@ -63,7 +66,10 @@ func TestNewSSHControl(t *testing.T) {
 				t.Fatalf("instance dir mode = %04o, want 0700", perm)
 			}
 			// Reusing an existing valid 0700 base directory creates a distinct sibling subdir.
-			sc2 := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc2, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			if err != nil {
+				t.Fatalf("newSSHControlIn(reuse) = %v", err)
+			}
 			t.Cleanup(func() { _ = sc2.Close() })
 			if sc2.ControlPath() == "" || sc2.ControlPath() == sc1.ControlPath() {
 				t.Fatalf("second instance ControlPath = %q, first = %q", sc2.ControlPath(), sc1.ControlPath())
@@ -120,7 +126,10 @@ func TestNewSSHControl(t *testing.T) {
 				}
 			}
 
-			sc := newSSHControlIn(t.Context(), testlog.New(t), base)
+			sc, err := newSSHControlIn(t.Context(), testlog.New(t), base)
+			if err != nil {
+				t.Fatalf("newSSHControlIn() = %v", err)
+			}
 			t.Cleanup(func() { _ = sc.Close() })
 			if sc.ControlPath() == "" {
 				t.Fatal("newSSHControlIn returned empty ControlPath")
@@ -178,12 +187,8 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.Symlink(target, link); err != nil {
 				t.Fatal(err)
 			}
-			sc := newSSHControlIn(t.Context(), testlog.New(t), link)
-			if sc.ControlPath() != "" {
+			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), link); err == nil {
 				t.Fatalf("newSSHControlIn accepted a symlink: %q", sc.ControlPath())
-			}
-			if err := sc.Close(); err != nil {
-				t.Fatalf("disabled Close() = %v", err)
 			}
 			if _, err := os.Stat(victim); err != nil {
 				t.Errorf("symlink target entry was removed: %v", err)
@@ -195,12 +200,8 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.WriteFile(file, nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			sc := newSSHControlIn(t.Context(), testlog.New(t), file)
-			if sc.ControlPath() != "" {
+			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), file); err == nil {
 				t.Fatalf("newSSHControlIn accepted a regular file: %q", sc.ControlPath())
-			}
-			if err := sc.Close(); err != nil {
-				t.Fatalf("disabled Close() = %v", err)
 			}
 		})
 		t.Run("wide permissions", func(t *testing.T) {
@@ -212,12 +213,8 @@ func TestNewSSHControl(t *testing.T) {
 			if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // Deliberately tests rejection of wide directory permissions.
 				t.Fatal(err)
 			}
-			sc := newSSHControlIn(t.Context(), testlog.New(t), dir)
-			if sc.ControlPath() != "" {
+			if sc, err := newSSHControlIn(t.Context(), testlog.New(t), dir); err == nil {
 				t.Fatalf("newSSHControlIn accepted a 0755 directory: %q", sc.ControlPath())
-			}
-			if err := sc.Close(); err != nil {
-				t.Fatalf("disabled Close() = %v", err)
 			}
 		})
 	})

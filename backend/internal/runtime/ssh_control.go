@@ -22,19 +22,29 @@ var sshConnectOptions = []string{
 	"-o", "ServerAliveInterval=0",
 }
 
+// SSHOptions returns the OpenSSH flags shared by caic and md for container SSH
+// traffic: isolated ControlMaster directives when controlPath is non-empty,
+// plus connection timeout and keepalive settings.
+func SSHOptions(controlPath string) []string {
+	var opts []string
+	if controlPath != "" {
+		opts = append(opts,
+			"-o", "ControlMaster=auto",
+			"-o", "ControlPath="+controlPath,
+			"-o", "ControlPersist=5s",
+		)
+	}
+	return append(opts, sshConnectOptions...)
+}
+
 // SSHScriptArgs builds the full argv (starting with "ssh") for an SSH command
 // running script on target with isolated ControlMaster multiplexing, a
 // connection timeout, and any extra caller flags (such as "-tt").
 func SSHScriptArgs(target ConnectionTarget, script string, extraOpts ...string) []string {
-	args := []string{"ssh"}
-	if target.SSHControlPath != "" {
-		args = append(args,
-			"-o", "ControlMaster=auto",
-			"-o", "ControlPath="+target.SSHControlPath,
-			"-o", "ControlPersist=5s",
-		)
-	}
-	args = append(args, sshConnectOptions...)
+	opts := SSHOptions(target.SSHControlPath)
+	args := make([]string, 0, 1+len(opts)+len(extraOpts)+2)
+	args = append(args, "ssh")
+	args = append(args, opts...)
 	args = append(args, extraOpts...)
 	args = append(args, target.SSHHost, script)
 	return args

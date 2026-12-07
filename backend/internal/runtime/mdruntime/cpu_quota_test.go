@@ -36,7 +36,7 @@ func TestCPUQuotaControl(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		rt := &cpuQuotaRuntime{}
-		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt})
+		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt}, "")
 		id := runtime.NewID(b.Name(), "task")
 
 		if b.CanThrottleCPU(id) {
@@ -71,7 +71,7 @@ func TestCPUQuotaControl(t *testing.T) {
 	t.Run("identity_replacement", func(t *testing.T) {
 		t.Parallel()
 		rt := &cpuQuotaRuntime{}
-		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt})
+		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt}, "")
 		id := runtime.NewID(b.Name(), "task")
 		c := b.quotas
 		at := time.Now()
@@ -102,7 +102,7 @@ func TestCPUQuotaControl(t *testing.T) {
 	t.Run("two CPU baseline", func(t *testing.T) {
 		t.Parallel()
 		rt := &cpuQuotaRuntime{}
-		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt})
+		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt}, "")
 		id := runtime.NewID(b.Name(), "task")
 		c := b.quotas
 		c.observe("task", c.target("task"), time.Now(), "engine-id", 2, true)
@@ -123,7 +123,7 @@ func TestCPUQuotaControl(t *testing.T) {
 	t.Run("one CPU baseline", func(t *testing.T) {
 		t.Parallel()
 		rt := &cpuQuotaRuntime{}
-		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt})
+		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt}, "")
 		id := runtime.NewID(b.Name(), "task")
 		c := b.quotas
 		c.observe("task", c.target("task"), time.Now(), "engine-id", 1, true)
@@ -140,7 +140,7 @@ func TestCPUQuotaControl(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		rt := &cpuQuotaRuntime{err: context.DeadlineExceeded}
-		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt})
+		b := NewBackend(testlog.New(t), &md.Client{Runtime: rt}, "")
 		id := runtime.NewID(b.Name(), "task")
 		c := b.quotas
 		c.observe("task", c.target("task"), time.Now(), "engine-id", 7, true)

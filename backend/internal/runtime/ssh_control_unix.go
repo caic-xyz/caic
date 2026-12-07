@@ -35,27 +35,25 @@ type SSHControl struct {
 
 // NewSSHControl prepares a 0700 per-user base directory, sweeps sibling
 // directories owned by dead PIDs, and creates a dedicated 0700 subdirectory for
-// this instance. If preparing the directory fails, it logs a warning and
-// returns a disabled SSHControl whose ControlPath is empty.
-func NewSSHControl(ctx context.Context, log *slog.Logger) *SSHControl {
+// this instance. It returns an error if the base or instance directory cannot
+// be secured so caic fails fast rather than silently running without isolation.
+func NewSSHControl(ctx context.Context, log *slog.Logger) (*SSHControl, error) {
 	return newSSHControlIn(ctx, log, sshControlDir())
 }
 
-func newSSHControlIn(ctx context.Context, log *slog.Logger, baseDir string) *SSHControl {
+func newSSHControlIn(ctx context.Context, log *slog.Logger, baseDir string) (*SSHControl, error) {
 	if err := ensureSSHControlDir(baseDir); err != nil {
-		log.WarnContext(ctx, "SSH ControlMaster disabled; failed to prepare socket directory", "dir", baseDir, "err", err)
-		return &SSHControl{}
+		return nil, fmt.Errorf("prepare SSH control base directory %s: %w", baseDir, err)
 	}
 	sweepStaleSSHControlDirs(ctx, log, baseDir)
 	instanceDir := filepath.Join(baseDir, fmt.Sprintf("p%d-%d", os.Getpid(), sshControlSeq.Add(1)))
 	if err := createSSHControlInstanceDir(instanceDir); err != nil {
-		log.WarnContext(ctx, "SSH ControlMaster disabled; failed to create instance socket directory", "dir", instanceDir, "err", err)
-		return &SSHControl{}
+		return nil, fmt.Errorf("create SSH control instance directory %s: %w", instanceDir, err)
 	}
 	return &SSHControl{
 		dir:         instanceDir,
 		controlPath: filepath.Join(instanceDir, "%C"),
-	}
+	}, nil
 }
 
 // ControlPath returns the instance-scoped OpenSSH ControlPath, or empty when

@@ -35,8 +35,15 @@ func TestNew(t *testing.T) {
 	if c.ControlMaster {
 		t.Error("New enabled shared SSH ControlMaster in user config")
 	}
-	if c.ControlPath != wantControlPath {
-		t.Errorf("c.ControlPath = %q, want %q", c.ControlPath, wantControlPath)
+	wantOpts := []string{
+		"-o", "ControlMaster=auto",
+		"-o", "ControlPath=" + wantControlPath,
+		"-o", "ControlPersist=5s",
+		"-o", "ConnectTimeout=10",
+		"-o", "ServerAliveInterval=0",
+	}
+	if !slices.Equal(c.SSHOptions, wantOpts) {
+		t.Errorf("c.SSHOptions = %q, want %q", c.SSHOptions, wantOpts)
 	}
 }
 
@@ -44,8 +51,8 @@ func TestInstancesFromMD(t *testing.T) {
 	t.Parallel()
 	const controlPath = "/tmp/caic-test/p1-1/%C"
 	got := InstancesFromMD(t.Context(), []*md.Container{
-		{Client: &md.Client{ControlPath: controlPath}, Name: "md-task"},
-	})
+		{Client: &md.Client{}, Name: "md-task"},
+	}, controlPath)
 	if len(got) != 1 {
 		t.Fatalf("len(InstancesFromMD) = %d, want 1", len(got))
 	}
@@ -61,10 +68,10 @@ func TestMDContainerAdapter(t *testing.T) {
 		t.Parallel()
 		const controlPath = "/tmp/caic-test/p1-1/%C"
 		ct := &md.Container{
-			Client: &md.Client{ControlPath: controlPath},
+			Client: &md.Client{},
 			Name:   "md-task",
 		}
-		adapter := mdContainerAdapter{ct}
+		adapter := mdContainerAdapter{c: ct, controlPath: controlPath}
 
 		gotOneShot := adapter.SSHCommand(nil, "true")
 		wantOneShot := []string{
@@ -96,7 +103,7 @@ func TestMDContainerAdapter(t *testing.T) {
 		}
 
 		plainCT := &md.Container{Client: &md.Client{}, Name: "md-task"}
-		gotPlain := mdContainerAdapter{plainCT}.SSHCommand(nil, "true")
+		gotPlain := mdContainerAdapter{c: plainCT}.SSHCommand(nil, "true")
 		wantPlain := []string{
 			"ssh",
 			"-o", "ConnectTimeout=10",

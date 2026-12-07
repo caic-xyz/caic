@@ -104,16 +104,17 @@ var (
 // mdClientAdapter adapts *md.Client to mdClient.
 type mdClientAdapter struct {
 	// Immutable.
-	log    *slog.Logger
-	c      *md.Client
-	quotas *cpuQuotaControl
+	log         *slog.Logger
+	c           *md.Client
+	controlPath string
+	quotas      *cpuQuotaControl
 }
 
 // Runtime returns the underlying container runtime name ("docker" or "podman").
 func (a mdClientAdapter) Runtime() string { return a.c.Runtime.Name() }
 
-// ControlPath returns the instance-scoped SSH ControlPath configured on the md client.
-func (a mdClientAdapter) ControlPath() string { return a.c.ControlPath }
+// ControlPath returns the instance-scoped SSH ControlPath configured on the adapter.
+func (a mdClientAdapter) ControlPath() string { return a.controlPath }
 
 // Info reports resource capacity from the owning runtime server.
 func (a mdClientAdapter) Info(ctx context.Context) (containers.Info, error) {
@@ -126,7 +127,7 @@ func (a mdClientAdapter) Container(repos ...md.Repo) (mdContainer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return mdContainerAdapter{ct}, nil
+	return mdContainerAdapter{c: ct, controlPath: a.controlPath}, nil
 }
 
 // Get looks up a running container by name.
@@ -135,7 +136,7 @@ func (a mdClientAdapter) Get(ctx context.Context, name string) (mdContainer, err
 	if err != nil {
 		return nil, err
 	}
-	return mdContainerAdapter{ct}, nil
+	return mdContainerAdapter{c: ct, controlPath: a.controlPath}, nil
 }
 
 func (a mdClientAdapter) List(ctx context.Context) ([]runtime.Instance, error) {
@@ -143,7 +144,7 @@ func (a mdClientAdapter) List(ctx context.Context) ([]runtime.Instance, error) {
 	if err != nil {
 		return nil, err
 	}
-	return InstancesFromMD(ctx, cts), nil
+	return InstancesFromMD(ctx, cts, a.controlPath), nil
 }
 
 func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*runtime.InstanceInspect, error) {
@@ -463,7 +464,10 @@ func (a mdClientAdapter) readCPUInfo(ctx context.Context, names []string) map[st
 }
 
 // mdContainerAdapter adapts *md.Container to mdContainer.
-type mdContainerAdapter struct{ c *md.Container }
+type mdContainerAdapter struct {
+	c           *md.Container
+	controlPath string
+}
 
 func (a mdContainerAdapter) Name() string        { return a.c.Name }
 func (a mdContainerAdapter) SetName(name string) { a.c.Name = name }
@@ -519,13 +523,13 @@ func (a mdContainerAdapter) Fork(ctx context.Context, stdout, stderr io.Writer, 
 	if err != nil {
 		return nil, err
 	}
-	return mdContainerAdapter{f}, nil
+	return mdContainerAdapter{c: f, controlPath: a.controlPath}, nil
 }
 
 func (a mdContainerAdapter) SSHCommand(opts []string, cmd string) []string {
 	return runtime.SSHScriptArgs(runtime.ConnectionTarget{
 		SSHHost:        a.c.Name,
-		SSHControlPath: a.c.ControlPath,
+		SSHControlPath: a.controlPath,
 	}, cmd, opts...)
 }
 
@@ -551,7 +555,7 @@ type Backend struct {
 }
 
 // NewBackend creates a Backend wrapping the given md client.
-func NewBackend(log *slog.Logger, client *md.Client) *Backend {
+func NewBackend(log *slog.Logger, client *md.Client, controlPath string) *Backend {
 	if log == nil {
 		panic("logger is required")
 	}
@@ -559,7 +563,7 @@ func NewBackend(log *slog.Logger, client *md.Client) *Backend {
 	quotas := &cpuQuotaControl{engine: client.Runtime, log: log}
 	return &Backend{
 		log:        log,
-		client:     mdClientAdapter{log: log, c: client, quotas: quotas},
+		client:     mdClientAdapter{log: log, c: client, controlPath: controlPath, quotas: quotas},
 		quotas:     quotas,
 		containers: make(map[string]mdContainer),
 		vncPorts:   make(map[string]int32),

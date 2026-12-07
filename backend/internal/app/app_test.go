@@ -455,7 +455,10 @@ func TestApp(t *testing.T) {
 		if goruntime.GOOS == "windows" {
 			t.Skip("SSH ControlMaster sockets are not used on Windows")
 		}
-		probe := runtime.NewSSHControl(t.Context(), testlog.New(t))
+		probe, err := runtime.NewSSHControl(t.Context(), testlog.New(t))
+		if err != nil {
+			t.Fatalf("NewSSHControl() = %v", err)
+		}
 		probePath := probe.ControlPath()
 		if err := probe.Close(); err != nil {
 			t.Fatalf("probe.Close() = %v", err)

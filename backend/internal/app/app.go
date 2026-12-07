@@ -106,7 +106,10 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 			}
 		}
 	}()
-	sshControl := runtime.NewSSHControl(ctx, appLog)
+	sshControl, err := runtime.NewSSHControl(ctx, appLog)
+	if err != nil {
+		return nil, fmt.Errorf("prepare SSH control directory: %w", err)
+	}
 	resourceClosers = append(resourceClosers, sshControl)
 	usageRollup, err := usagedb.New(ctx, usagedb.Config{
 		Log: log.With("cmp", "usagedb"),
@@ -743,7 +746,7 @@ func initRuntimeSystem(ctx context.Context, log *slog.Logger, cfg *server.Config
 			return nil, nil, fmt.Errorf("init %s md runtime adapter: %w", name, err)
 		}
 		mdClient.DigestCacheTTL = warmupInterval
-		backend := mdruntime.NewBackend(log, mdClient)
+		backend := mdruntime.NewBackend(log, mdClient, sshControlPath)
 		backend.HarnessEnv = cfg.Agent.HarnessEnv
 		if _, err := backend.List(ctx); err != nil {
 			log.WarnContext(ctx, "container runtime unavailable", "runtime", name, "err", err)

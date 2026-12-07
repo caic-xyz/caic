@@ -26,13 +26,13 @@ func New(ctx context.Context, log *slog.Logger, githubToken, controlPath string,
 	if err != nil {
 		return nil, err
 	}
-	c.ControlPath = controlPath
+	c.SSHOptions = runtime.SSHOptions(controlPath)
 	c.GithubToken = githubToken
 	return c, nil
 }
 
 // InstancesFromMD converts md container handles to runtime-neutral instances.
-func InstancesFromMD(ctx context.Context, mdContainers []*md.Container) []runtime.Instance {
+func InstancesFromMD(ctx context.Context, mdContainers []*md.Container, controlPath string) []runtime.Instance {
 	if len(mdContainers) == 0 {
 		return nil
 	}
@@ -40,7 +40,7 @@ func InstancesFromMD(ctx context.Context, mdContainers []*md.Container) []runtim
 	for i, c := range mdContainers {
 		out[i] = runtime.Instance{
 			ID:            runtime.ID(c.Name),
-			AgentTarget:   runtime.ConnectionTarget{SSHHost: c.Name, SSHControlPath: c.ControlPath},
+			AgentTarget:   runtime.ConnectionTarget{SSHHost: c.Name, SSHControlPath: controlPath},
 			State:         c.State,
 			Repos:         fromMDRepos(c.Repos),
 			Tailscale:     c.Tailscale,

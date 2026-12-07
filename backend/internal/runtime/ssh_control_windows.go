@@ -11,10 +11,10 @@ import (
 // directory. On Windows, ControlMaster is unsupported and SSHControl is a no-op.
 type SSHControl struct{}
 
-// NewSSHControl returns a disabled SSHControl on Windows, where OpenSSH does
+// NewSSHControl returns a no-op SSHControl on Windows, where OpenSSH does
 // not support ControlMaster sockets.
-func NewSSHControl(context.Context, *slog.Logger) *SSHControl {
-	return &SSHControl{}
+func NewSSHControl(context.Context, *slog.Logger) (*SSHControl, error) {
+	return &SSHControl{}, nil
 }
 
 // ControlPath returns empty on Windows.

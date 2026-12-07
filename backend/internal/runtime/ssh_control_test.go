@@ -19,14 +19,20 @@ func TestSSHControl(t *testing.T) {
 	t.Parallel()
 	t.Run("ControlPath", func(t *testing.T) {
 		t.Parallel()
-		sc := NewSSHControl(t.Context(), testlog.New(t))
+		sc, err := NewSSHControl(t.Context(), testlog.New(t))
+		if err != nil {
+			t.Fatalf("NewSSHControl() = %v", err)
+		}
 		if goruntime.GOOS == "windows" {
 			if path := sc.ControlPath(); path != "" {
 				t.Fatalf("ControlPath() on Windows = %q, want empty", path)
 			}
 			return
 		}
-		sc2 := NewSSHControl(t.Context(), testlog.New(t))
+		sc2, err := NewSSHControl(t.Context(), testlog.New(t))
+		if err != nil {
+			t.Fatalf("NewSSHControl() #2 = %v", err)
+		}
 		t.Cleanup(func() {
 			_ = sc.Close()
 			_ = sc2.Close()
@@ -50,14 +56,20 @@ func TestSSHControl(t *testing.T) {
 	})
 	t.Run("Close", func(t *testing.T) {
 		t.Parallel()
-		sc := NewSSHControl(t.Context(), testlog.New(t))
+		sc, err := NewSSHControl(t.Context(), testlog.New(t))
+		if err != nil {
+			t.Fatalf("NewSSHControl() = %v", err)
+		}
 		if goruntime.GOOS == "windows" {
 			if err := sc.Close(); err != nil {
 				t.Fatalf("Close() on Windows = %v", err)
 			}
 			return
 		}
-		sc2 := NewSSHControl(t.Context(), testlog.New(t))
+		sc2, err := NewSSHControl(t.Context(), testlog.New(t))
+		if err != nil {
+			t.Fatalf("NewSSHControl() #2 = %v", err)
+		}
 		t.Cleanup(func() {
 			_ = sc.Close()
 			_ = sc2.Close()
