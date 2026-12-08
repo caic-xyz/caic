@@ -74,6 +74,23 @@ for (const width of [390, 1280]) {
     await expect(page).toHaveURL(taskURL);
     await expect(page.getByRole("link", { name: "Guide", exact: true })).toBeVisible();
 
+    // A link that keeps the conversation open does not become the origin of a
+    // subview opened later without a click.
+    await page.getByTestId("conversation-pane").evaluate((pane) => {
+      const anchor = document.createElement("a");
+      anchor.href = "#kept";
+      anchor.textContent = "Kept";
+      anchor.addEventListener("click", (event) => event.preventDefault());
+      pane.prepend(anchor);
+    });
+    await page.getByRole("link", { name: "Kept", exact: true }).click();
+    await page.goForward();
+    await expect(page).toHaveURL(guideURL);
+    if (width === 390) await page.keyboard.press("Escape");
+    else await page.getByRole("button", { name: "Close view", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/task/@${id}(?:\\+[^/]+)?$`));
+    await expect(page.getByTestId("conversation-pane")).toBeFocused();
+
     // A direct full-screen link restores its pane before closing to the conversation.
     await page.goto("/");
     await page.goto(`${guideURL}&fullscreen=1`);

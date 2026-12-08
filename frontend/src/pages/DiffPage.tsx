@@ -1,30 +1,28 @@
 // DiffPage is the /task/:taskId/diff route for a task's file changes.
 
 import { Show } from "solid-js";
-import { useParams } from "@solidjs/router";
 
 import DiffDetail from "../components/DiffDetail";
 import { useAppState } from "../AppState";
-import { taskIdFromParam, taskPathForTask } from "../taskPath";
+import { useTaskRoute } from "../taskView";
 import { DetailPane } from "../components/Layout";
 
 export default function DiffPage() {
   const s = useAppState();
-  const params = useParams();
-  const id = () => taskIdFromParam(params.taskId);
+  const route = useTaskRoute();
 
   return (
-    <Show when={id()} keyed>
+    <Show when={route.id()} keyed>
       {(taskId) => {
         const t = () => s.taskById(taskId);
-        const tp = () => {
-          const task = t();
-          return task ? taskPathForTask(task) : `/task/@${taskId}`;
-        };
         return (
           <DetailPane>
             <Show when={t()}>
-              <DiffDetail taskId={taskId} taskPath={tp()} onTaskRefreshError={s.dismissSelectedTaskOnNotFound} />
+              <DiffDetail
+                taskId={taskId}
+                taskPath={route.path()}
+                onTaskRefreshError={s.dismissSelectedTaskOnNotFound}
+              />
             </Show>
           </DetailPane>
         );

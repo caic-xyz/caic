@@ -1,6 +1,6 @@
 // PerformancePage is /task/:taskId/perf: task analytics shared by the overview, its /turns/:n turn views, and its /contexts/:section context views.
 
-import { createContext, createMemo, Show, useContext, type Accessor, type JSX } from "solid-js";
+import { createContext, createMemo, Show, useContext, type JSX } from "solid-js";
 import { A, useLocation, useParams } from "@solidjs/router";
 
 import type { Task } from "@sdk/types.gen";
@@ -14,7 +14,8 @@ import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
 import Button from "../components/Button";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTaskAnalytics } from "../createTaskAnalytics";
-import { taskContextPath, taskIdFromParam, taskPathForTask, taskPerformancePath, taskTurnPath } from "../taskPath";
+import { taskContextPath, taskPerformancePath, taskTurnPath } from "../taskPath";
+import { useTaskRoute } from "../taskView";
 import styles from "./PerformancePage.module.css";
 
 interface PerformanceState {
@@ -35,27 +36,6 @@ function usePerformance(): PerformanceState {
   return value;
 }
 
-// createPerformanceLinks builds the links between Performance views and the
-// conversation. The task path is a memo: task-list updates replace the task
-// object far more often than they change its path, and every turn-strip bar
-// reads a link, so a task-list update must not reach the bars.
-export function createPerformanceLinks(
-  taskId: Accessor<string>,
-  task: Accessor<Task | undefined>,
-  search: Accessor<string>,
-) {
-  const taskPath = createMemo(() => {
-    const current = task();
-    return current ? taskPathForTask(current) : `/task/@${taskId()}`;
-  });
-  return {
-    overviewHref: () => `${taskPerformancePath(taskPath())}${search()}`,
-    turnHref: (turn: number) => `${taskTurnPath(taskPath(), turn)}${search()}`,
-    contextHref: (section: string) => `${taskContextPath(taskPath(), section)}${search()}`,
-    conversationHref: taskPath,
-  };
-}
-
 // turnNumber accepts only canonical positive integers, so /turns/01 is unknown.
 // Context section IDs follow the same rule.
 function turnNumber(param: string | undefined): number | null {
@@ -66,16 +46,16 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
   const state = useAppState();
   const params = useParams();
   const location = useLocation();
+  const route = useTaskRoute();
   const task = () => state.taskById(props.taskId);
   const analytics = createTaskAnalytics(useTaskTimeline());
   const value: PerformanceState = {
     analytics,
     task,
-    ...createPerformanceLinks(
-      () => props.taskId,
-      task,
-      () => location.search,
-    ),
+    overviewHref: () => `${taskPerformancePath(route.path())}${location.search}`,
+    turnHref: (turn) => `${taskTurnPath(route.path(), turn)}${location.search}`,
+    contextHref: (section) => `${taskContextPath(route.path(), section)}${location.search}`,
+    conversationHref: () => route.path(),
   };
   const childLabel = () => {
     if (params.section !== undefined) {
@@ -156,11 +136,10 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
 }
 
 export default function PerformancePage(props: { children?: JSX.Element }) {
-  const params = useParams();
-  const id = () => taskIdFromParam(params.taskId);
+  const route = useTaskRoute();
 
   return (
-    <Show when={id()} keyed>
+    <Show when={route.id()} keyed>
       {(taskId) => (
         <DetailPane>
           <PerformanceFrame taskId={taskId}>{props.children}</PerformanceFrame>

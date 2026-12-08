@@ -1,14 +1,12 @@
 // FileViewerPage mounts one document renderer inside the persistent task workspace.
 
 import { Match, Show, Switch } from "solid-js";
-import { useParams, useSearchParams } from "@solidjs/router";
+import { useSearchParams } from "@solidjs/router";
 
-import { useTaskView } from "../taskView";
+import { useTaskRoute, useTaskView } from "../taskView";
 import AttachmentViewer from "../components/AttachmentViewer";
 import FileContentViewer from "../components/FileContentViewer";
 import CadViewer from "../components/CadViewer";
-import { useAppState } from "../AppState";
-import { taskIdFromParam, taskPathForTask } from "../taskPath";
 import styles from "./FileViewerPage.module.css";
 import {
   attachmentPaneMaxDimension,
@@ -19,12 +17,10 @@ import {
 } from "../runtimePath";
 
 export default function FileViewerPage() {
-  const s = useAppState();
   const view = useTaskView();
   const scrollWithPage = () => view.mode() === "docked";
-  const params = useParams();
+  const route = useTaskRoute();
   const [query] = useSearchParams();
-  const id = () => taskIdFromParam(params.taskId);
   const path = () => (typeof query.path === "string" ? query.path : null);
   const line = () => {
     const value = typeof query.line === "string" ? Number(query.line) : 0;
@@ -34,13 +30,8 @@ export default function FileViewerPage() {
   const image = () => (typeof query.image === "string" ? inputImageSource(query.image) : null);
 
   return (
-    <Show when={id()} keyed>
+    <Show when={route.id()} keyed>
       {(taskId) => {
-        const t = () => s.taskById(taskId);
-        const tp = () => {
-          const task = t();
-          return task ? taskPathForTask(task) : `/task/@${taskId}`;
-        };
         return (
           <Switch>
             <Match when={path()} keyed>
@@ -48,13 +39,18 @@ export default function FileViewerPage() {
                 <section class={styles.document} aria-label="Document" data-testid="document-pane">
                   <Switch>
                     <Match when={isCadPath(filePath)}>
-                      <CadViewer scrollWithPage={scrollWithPage()} taskId={taskId} taskPath={tp()} path={filePath} />
+                      <CadViewer
+                        scrollWithPage={scrollWithPage()}
+                        taskId={taskId}
+                        taskPath={route.path()}
+                        path={filePath}
+                      />
                     </Match>
                     <Match when={true}>
                       <FileContentViewer
                         scrollWithPage={scrollWithPage()}
                         taskId={taskId}
-                        taskPath={tp()}
+                        taskPath={route.path()}
                         path={filePath}
                         line={line()}
                       />
@@ -68,7 +64,7 @@ export default function FileViewerPage() {
                 <section class={styles.document} aria-label="Document" data-testid="document-pane">
                   <AttachmentViewer
                     scrollWithPage={scrollWithPage()}
-                    taskPath={tp()}
+                    taskPath={route.path()}
                     url={taskAttachmentURL(taskId, location, null)}
                     previewURL={taskAttachmentURL(taskId, location, attachmentPaneMaxDimension)}
                   />
@@ -78,7 +74,12 @@ export default function FileViewerPage() {
             <Match when={image()} keyed>
               {(url) => (
                 <section class={styles.document} aria-label="Document" data-testid="document-pane">
-                  <AttachmentViewer scrollWithPage={scrollWithPage()} taskPath={tp()} url={url} previewURL={url} />
+                  <AttachmentViewer
+                    scrollWithPage={scrollWithPage()}
+                    taskPath={route.path()}
+                    url={url}
+                    previewURL={url}
+                  />
                 </section>
               )}
             </Match>

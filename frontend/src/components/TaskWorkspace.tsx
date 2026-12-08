@@ -1,13 +1,12 @@
-// Keeps the conversation live across task subviews, records its return presentation, and marks unknown tasks.
+// Keeps the conversation live across task subviews, provides the matched task, returns focus and presentation on close, and marks unknown tasks.
 import { type JSX, Show, Suspense, createSignal, createEffect, onCleanup } from "solid-js";
 import { useBeforeLeave, useLocation, useNavigate } from "@solidjs/router";
 import TaskDetailPage from "../pages/TaskDetailPage";
 import { TaskNotFound } from "../pages/NotFoundPage";
 import { useAppState } from "../AppState";
 import {
-  forgetTaskViewOrigin,
-  rememberTaskViewOrigin,
-  restoreTaskViewOrigin,
+  TaskRouteContext,
+  taskRouteAccessors,
   useTaskView,
   type TaskViewMode,
   type TaskViewNavigationState,
@@ -22,10 +21,39 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
   const s = useAppState();
   const mode = view.mode;
 
-  // Every navigation away from a full-screen conversation, or from a subview
-  // that returns to one, carries the task ID; the subview header honors it
-  // only on that task. History traversal already has its entry's state.
+  // Closing a subview returns focus to the conversation link that opened it.
+  // A click holds its link only until its event ends, and history traversal
+  // never comes from a link, so a navigation the click did not start records
+  // no link.
+  let conversation: HTMLDivElement | undefined;
+  let clicked: HTMLAnchorElement | null = null;
+  let origin: WeakRef<HTMLAnchorElement> | null = null;
+  function bindConversation(pane: HTMLDivElement) {
+    conversation = pane;
+    const remember = (event: MouseEvent) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a") : null;
+      if (!link || link.origin !== window.location.origin || link.target || link.hasAttribute("download")) return;
+      clicked = link;
+      setTimeout(() => {
+        clicked = null;
+      });
+    };
+    pane.addEventListener("click", remember, true);
+    onCleanup(() => pane.removeEventListener("click", remember, true));
+  }
+  function restoreOrigin() {
+    const link = origin?.deref();
+    origin = null;
+    const target = link?.isConnected && link.getClientRects().length > 0 ? link : conversation;
+    target?.focus({ preventScroll: true });
+  }
+
   useBeforeLeave((event) => {
+    if (mode() === "closed") origin = typeof event.to === "string" && clicked ? new WeakRef(clicked) : null;
+    // Every navigation away from a full-screen conversation, or from a
+    // subview that returns to one, carries the task ID; the subview header
+    // honors it only on that task. History traversal already has its entry's state.
     if (event.defaultPrevented || typeof event.to !== "string") return;
     const id = view.id();
     if (
@@ -39,18 +67,6 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
     navigate(event.to, { ...event.options, resolve: false, state: { ...state, fullscreenTaskId: id } });
   });
 
-  // Closing a subview returns focus to the last link activated in the
-  // conversation, which is the link that opened it.
-  function bindConversation(pane: HTMLDivElement) {
-    const remember = (event: MouseEvent) => {
-      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a") : null;
-      if (!link || link.origin !== window.location.origin || link.target || link.hasAttribute("download")) return;
-      rememberTaskViewOrigin(link);
-    };
-    pane.addEventListener("click", remember, true);
-    onCleanup(() => pane.removeEventListener("click", remember, true));
-  }
   const media = window.matchMedia("(max-width: 768px)");
   const [mobile, setMobile] = createSignal(media.matches);
   const update = () => setMobile(media.matches);
@@ -61,45 +77,50 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
   createEffect(() => {
     const id = view.id();
     const next = mode();
-    if (id !== previousId) forgetTaskViewOrigin();
+    if (id !== previousId) origin = null;
     else if (previousMode !== "closed" && next === "closed" && view.subview() === null)
-      requestAnimationFrame(restoreTaskViewOrigin);
+      requestAnimationFrame(restoreOrigin);
     previousId = id;
     previousMode = next;
   });
   const conversationHidden = () => mode() === "fullscreen" || (mobile() && mode() === "docked");
   return (
-    <Show when={view.id()}>
-      {(taskId) => (
-        <Show when={!s.taskNotFound(taskId())} fallback={<TaskNotFound id={taskId()} />}>
-          <TaskTimelineProvider taskId={taskId()}>
-            <div
-              class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && view.subview() === "view" ? styles.documentFullscreen : ""}`}
+    <Show when={view.route()}>
+      {(matched) => {
+        const route = taskRouteAccessors(matched);
+        return (
+          <Show when={!s.taskNotFound(route.id())} fallback={<TaskNotFound id={route.id()} />}>
+            <TaskRouteContext.Provider value={route}>
+              <TaskTimelineProvider taskId={route.id()}>
+                <div
+                  class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && view.subview() === "view" ? styles.documentFullscreen : ""}`}
 
-              data-testid="task-workspace"
-            >
-              <div
-                ref={bindConversation}
-                class={`${styles.conversation} ${conversationHidden() ? styles.hidden : ""}`}
+                  data-testid="task-workspace"
+                >
+                  <div
+                    ref={bindConversation}
+                    class={`${styles.conversation} ${conversationHidden() ? styles.hidden : ""}`}
 
-                inert={conversationHidden()}
-                aria-hidden={conversationHidden()}
-                data-testid="conversation-pane"
-                tabindex={-1}
-              >
-                <TaskDetailPage />
-              </div>
-              <div
-                class={`${styles.subview} ${mode() === "closed" ? styles.hidden : ""}`}
+                    inert={conversationHidden()}
+                    aria-hidden={conversationHidden()}
+                    data-testid="conversation-pane"
+                    tabindex={-1}
+                  >
+                    <TaskDetailPage />
+                  </div>
+                  <div
+                    class={`${styles.subview} ${mode() === "closed" ? styles.hidden : ""}`}
 
-                data-testid="task-view-pane"
-              >
-                <Suspense fallback={<p role="status">Loading view…</p>}>{props.children}</Suspense>
-              </div>
-            </div>
-          </TaskTimelineProvider>
-        </Show>
-      )}
+                    data-testid="task-view-pane"
+                  >
+                    <Suspense fallback={<p role="status">Loading view…</p>}>{props.children}</Suspense>
+                  </div>
+                </div>
+              </TaskTimelineProvider>
+            </TaskRouteContext.Provider>
+          </Show>
+        );
+      }}
     </Show>
   );
 }

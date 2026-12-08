@@ -65,7 +65,7 @@ import type {
 import { formatMoney } from "../formatting";
 import { RootConversationProjection } from "../rootConversation";
 import type { DraftImage } from "../images";
-import { isTaskViewEscape, useTaskView } from "../taskView";
+import { isTaskViewEscape, useTaskRoute, useTaskView } from "../taskView";
 import { taskPerformancePath } from "../taskPath";
 import { SyncTargetDefault } from "@sdk/types.gen";
 
@@ -277,7 +277,8 @@ function ciActionsURL(remoteURL?: string, forge?: string): string | undefined {
 export default function TaskDetail(props: Props) {
   const hostMode = useHostMode();
   const view = useTaskView();
-  const taskPath = () => view.path() ?? "";
+  const route = useTaskRoute();
+  const taskPath = () => route.path();
   const fullscreen = view.conversationFullscreen;
   const toggleFullscreen = useTaskFullscreenToggle(fullscreen);
   const timeline = useTaskTimeline();

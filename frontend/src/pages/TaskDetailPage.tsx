@@ -1,20 +1,18 @@
 // TaskDetailPage is the /task/:taskId route for the live agent output stream.
 
 import { Show } from "solid-js";
-import { useParams } from "@solidjs/router";
 
 import TaskDetail from "../components/TaskDetail";
 import { useAppState } from "../AppState";
-import { taskIdFromParam } from "../taskPath";
+import { useTaskRoute } from "../taskView";
 import { DetailPane } from "../components/Layout";
 
 export default function TaskDetailPage() {
   const s = useAppState();
-  const params = useParams();
-  const id = () => taskIdFromParam(params.taskId);
+  const route = useTaskRoute();
 
   return (
-    <Show when={id()} keyed>
+    <Show when={route.id()} keyed>
       {(taskId) => {
         const t = () => s.taskById(taskId);
         return (

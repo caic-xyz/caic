@@ -1,6 +1,6 @@
-// Owns task presentation from the matched task route, subview return state, Escape handling, and workspace focus restoration.
+// Owns the matched task route and its presentation: task, URL prefix, subview, full screen, return state, and Escape handling.
 
-import { createMemo, type Accessor } from "solid-js";
+import { createContext, createMemo, useContext, type Accessor } from "solid-js";
 import { useCurrentMatches, useLocation, useParams } from "@solidjs/router";
 
 import { taskIdFromParam } from "./taskPath";
@@ -35,11 +35,18 @@ export function taskViewMode(subview: TaskSubview | null, search: string): TaskV
   return query.get("fullscreen") === "1" ? "fullscreen" : "docked";
 }
 
+/** The task a /task/:taskId route matched. */
+export interface TaskRoute {
+  id: string;
+  /** The matched /task/:taskId prefix. Links within the task keep it; entering a task builds it from the task. */
+  path: string;
+}
+
 export interface TaskView {
+  /** The matched task, or null outside a task route. */
+  route: Accessor<TaskRoute | null>;
   /** The matched task's ID, or null outside a task route. */
   id: Accessor<string | null>;
-  /** The matched /task/:taskId prefix, or null outside a task route. */
-  path: Accessor<string | null>;
   /** The open subview, or null for the conversation and outside a task route. */
   subview: Accessor<TaskSubview | null>;
   mode: Accessor<TaskViewMode>;
@@ -54,8 +61,15 @@ export function useTaskView(): TaskView {
   const params = useParams();
   const matches = useCurrentMatches();
   const location = useLocation();
-  const id = createMemo(() => taskIdFromParam(params.taskId));
-  const path = createMemo(() => (id() === null ? null : `/task/${params.taskId}`));
+  const route = createMemo(
+    (): TaskRoute | null => {
+      const taskId = taskIdFromParam(params.taskId);
+      return taskId === null ? null : { id: taskId, path: `/task/${params.taskId}` };
+    },
+    null,
+    { equals: (a, b) => a?.path === b?.path },
+  );
+  const id = createMemo(() => route()?.id ?? null);
   const subview = createMemo(() => {
     if (id() === null) return null;
     for (const match of matches().toReversed()) {
@@ -69,32 +83,33 @@ export function useTaskView(): TaskView {
     () => id() !== null && subview() === null && new URLSearchParams(location.search).get("fullscreen") === "1",
   );
   const fullscreen = createMemo(() => conversationFullscreen() || mode() === "fullscreen");
-  return { id, path, subview, mode, conversationFullscreen, fullscreen };
+  return { route, id, subview, mode, conversationFullscreen, fullscreen };
+}
+
+/** The matched task as separate memos, so a reader of the ID does not track a slug change. */
+export interface TaskRouteAccessors {
+  id: Accessor<string>;
+  path: Accessor<string>;
+}
+
+/** Splits a matched task accessor into its ID and path. */
+export function taskRouteAccessors(route: Accessor<TaskRoute>): TaskRouteAccessors {
+  const id = createMemo(() => route().id);
+  const path = createMemo(() => route().path);
+  return { id, path };
+}
+
+/** TaskWorkspace provides the matched task to the conversation and subviews it renders. */
+export const TaskRouteContext = createContext<TaskRouteAccessors>();
+
+export function useTaskRoute(): TaskRouteAccessors {
+  const route = useContext(TaskRouteContext);
+  if (!route) throw new Error("useTaskRoute requires a task workspace");
+  return route;
 }
 
 export function isTaskViewEscape(event: KeyboardEvent): boolean {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.repeat) return false;
   const target = event.target instanceof Element ? event.target : null;
   return !document.querySelector("dialog[open]") && !target?.closest('[role="dialog"], [role="menu"]');
-}
-
-let viewOrigin: WeakRef<HTMLAnchorElement> | null = null;
-
-/** Remembers the link that opened a subview so closing it can return focus there. */
-export function rememberTaskViewOrigin(link: HTMLAnchorElement) {
-  viewOrigin = new WeakRef(link);
-}
-
-export function forgetTaskViewOrigin() {
-  viewOrigin = null;
-}
-
-export function restoreTaskViewOrigin() {
-  const origin = viewOrigin?.deref();
-  viewOrigin = null;
-  const target =
-    origin?.isConnected && origin.getClientRects().length > 0
-      ? origin
-      : document.querySelector<HTMLElement>("[data-testid='conversation-pane']");
-  target?.focus({ preventScroll: true });
 }
