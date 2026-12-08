@@ -56,7 +56,7 @@ import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
 import { idleTaskStates } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
-import { taskPath, taskPathForTask } from "./taskPath";
+import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
@@ -1479,14 +1479,7 @@ function createAppStore() {
         gitHubToken: forkGitHubToken(),
       });
       accountController.signal.throwIfAborted();
-      navigate(
-        taskPath(
-          resp.id,
-          resp.repos?.[0]?.name ?? sourceTask?.repos?.[0]?.name ?? "",
-          resp.repos?.[0]?.branch ?? "",
-          text,
-        ),
-      );
+      navigate(taskPathForTask(resp));
     } catch (err) {
       if (!accountController.signal.aborted)
         showWarning(`Task fork failed: ${err instanceof Error ? err.message : "Unknown error"}`);
@@ -1564,7 +1557,7 @@ function createAppStore() {
       if (promptRevision === revision) setPrompt("");
       if (resumeSessionID() === sessionID) setResumeSessionID("");
       removePendingImages(imgs);
-      navigate(taskPath(data.id, selRepos[0]?.path ?? "", "", p));
+      navigate(taskPathForTask(data));
     } catch (err) {
       if (!accountController.signal.aborted)
         showWarning(`Task creation failed: ${err instanceof Error ? err.message : "Unknown error"}`);
@@ -1725,7 +1718,7 @@ function createAppStore() {
     void api
       .botFixCI({ repo: repoPath })
       .then((data) => {
-        if (!accountController.signal.aborted) navigate(taskPath(data.id, repoPath, "", `Fix CI: ${repoPath}`));
+        if (!accountController.signal.aborted) navigate(taskPathForTask(data));
       })
       .catch((err: unknown) => {
         if (!accountController.signal.aborted)

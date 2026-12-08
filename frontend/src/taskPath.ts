@@ -10,24 +10,24 @@ type TaskPathTask = {
 };
 
 /** Build a URL-safe slug from arbitrary text: lowercase, non-alnum replaced with "-", collapsed. */
-export function slugify(s: string): string {
+function slugify(s: string): string {
   return s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 }
 
-/** Build the path portion for a task URL: /task/@{id}+{slug}. */
-export function taskPath(id: string, repo: string, branch: string, query: string): string {
-  const repoName = repo.split("/").pop() ?? repo;
-  const parts = [repoName, branch, query].filter(Boolean).map(slugify).join("-");
-  const slug = parts.slice(0, MAX_SLUG).replace(/-$/, "");
-  return `/task/@${id}+${slug}`;
-}
-
-/** Build a task URL from a task DTO. */
+/**
+ * Build a task's URL, /task/@{id}+{slug}, from its first repository, branch, and
+ * title. Every navigation into a task uses it, so one task has one URL while
+ * those fields are unchanged.
+ */
 export function taskPathForTask(task: TaskPathTask): string {
-  return taskPath(task.id, task.repos?.[0]?.name ?? "", task.repos?.[0]?.branch ?? "", task.title);
+  const repo = task.repos?.[0]?.name ?? "";
+  const repoName = repo.split("/").pop() ?? repo;
+  const parts = [repoName, task.repos?.[0]?.branch ?? "", task.title].filter(Boolean).map(slugify).join("-");
+  const slug = parts.slice(0, MAX_SLUG).replace(/-$/, "");
+  return `/task/@${task.id}+${slug}`;
 }
 
 /** Build the Performance overview path below a task path. */

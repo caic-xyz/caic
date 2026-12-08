@@ -45,8 +45,11 @@ export interface TaskHistory {
 }
 
 export function createTaskEventTimeline(options: { taskId: Accessor<string> }): TaskHistory {
+  // A history is a server connection and a cache; only a different task
+  // replaces it, not a reread of the same ID.
+  const taskId = createMemo(options.taskId);
   const source = createMemo(() => {
-    const id = options.taskId();
+    const id = taskId();
     return untrack(() => createTaskHistory(id));
   });
   let revision = 0;

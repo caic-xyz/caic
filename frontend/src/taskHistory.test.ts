@@ -3,7 +3,7 @@ import { defined } from "@tests/history";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { setImmediate as yieldToTasks } from "node:timers/promises";
-import { createRoot, createEffect } from "solid-js";
+import { createRoot, createEffect, createSignal } from "solid-js";
 import { vi } from "@tests/expect";
 import { wireResponse } from "@tests/wire";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
@@ -25,7 +25,11 @@ const text = (recordID: number, value: string, index: number): HistoryEvent => (
 });
 // The server announces a 15-second period first on every connection.
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
-function fixture(events: HistoryEvent[], value: HistoryManifest) {
+function fixture(
+  events: HistoryEvent[],
+  value: HistoryManifest,
+  options: Parameters<typeof createTaskEventTimeline>[0] = { taskId: () => "task" },
+) {
   const connections: {
     handlers: HistoryEventsHandlers;
     close: ReturnType<typeof vi.fn>;
@@ -45,7 +49,7 @@ function fixture(events: HistoryEvent[], value: HistoryManifest) {
     requests.push(url);
     return url.endsWith("/manifest") ? wireResponse(value) : fixtureHistoryResponse(url, events, "");
   });
-  const history = createRoot((dispose) => ({ ...createTaskEventTimeline({ taskId: () => "task" }), dispose }));
+  const history = createRoot((dispose) => ({ ...createTaskEventTimeline(options), dispose }));
   return { ...history, connections, requests };
 }
 async function loaded(owner: TaskHistory) {
@@ -55,6 +59,25 @@ async function loaded(owner: TaskHistory) {
 }
 const values = (owner: TaskHistory) => owner.messages().flatMap((message) => (message.text ? [message.text.text] : []));
 describe("section history owner", () => {
+  it("keeps its history when the task ID is reread unchanged and replaces it for another task", async () => {
+    const events = [text(1, "retained", 0)];
+    const [route, setRoute] = createSignal({ id: "task", path: "/task/@task+old" });
+    const owner = fixture(events, historyManifest(events, ""), { taskId: () => route().id });
+    try {
+      await loaded(owner);
+      assert.equal(owner.connections.length, 1);
+      setRoute({ id: "task", path: "/task/@task+new" });
+      await loaded(owner);
+      assert.equal(owner.connections.length, 1);
+      assert.equal(defined(owner.connections[0]).close.mock.calls.length, 0);
+      setRoute({ id: "other", path: "/task/@other" });
+      await loaded(owner);
+      assert.equal(owner.connections.length, 2);
+      assert.equal(defined(owner.connections[0]).close.mock.calls.length, 1);
+    } finally {
+      owner.dispose();
+    }
+  });
   it("pauses offline and replaces an abandoned route without accepting its events", async (t) => {
     let online = true;
     t.mock.getter(navigator, "onLine", () => online);

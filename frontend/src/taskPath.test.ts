@@ -3,14 +3,10 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import { taskIdFromParam, taskPath, taskPathForTask } from "./taskPath";
+import { taskIdFromParam, taskPathForTask } from "./taskPath";
 
-describe("taskPath", () => {
-  it("builds a task URL with ID and slug", () => {
-    expect(taskPath("abc123", "owner/repo", "caic-1", "Fix bug")).toBe("/task/@abc123+repo-caic-1-fix-bug");
-  });
-
-  it("builds a task URL from task data", () => {
+describe("taskPathForTask", () => {
+  it("builds a task URL from its repository, branch, and title", () => {
     expect(
       taskPathForTask({
         id: "abc123",
@@ -18,6 +14,10 @@ describe("taskPath", () => {
         title: "Fix bug",
       }),
     ).toBe("/task/@abc123+repo-caic-1-fix-bug");
+  });
+
+  it("skips missing parts", () => {
+    expect(taskPathForTask({ id: "abc123", title: "Fix bug" })).toBe("/task/@abc123+fix-bug");
   });
 });
 
