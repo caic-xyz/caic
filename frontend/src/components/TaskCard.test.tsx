@@ -93,8 +93,7 @@ describe("TaskCard", () => {
       diskUsed: -1,
     };
     setSample(initial);
-    expect(levels).toHaveAccessibleName(/CPU: .*\(50\.0%\)/);
-    expect(levels).toHaveAccessibleName(/RAM: .*\(75\.0%\)/);
+    expect(levels).toHaveAccessibleName(/CPU: .*\(50\.0%\)\sRAM: .*\(75\.0%\)/);
     expect(screen.queryByTestId("cpu-throttle-badge")).not.toBeInTheDocument();
     setCPUThrottled(true);
     expect(within(cpu).getByTestId("cpu-throttle-badge")).toBeInTheDocument();
@@ -122,8 +121,7 @@ describe("TaskCard", () => {
     setSample({ ...initial, cpuCeiling: null, memLimit: 0 });
     expect(cpu).toHaveAttribute("class", unavailable);
     expect(memory).toHaveAttribute("class", unavailable);
-    expect(levels).toHaveAccessibleName(/CPU: .*\/ — CPUs \(—\)/);
-    expect(levels).toHaveAccessibleName(/RAM: .*\/ — \(—\)/);
+    expect(levels).toHaveAccessibleName(/CPU: .*\/ — \(—\)\sRAM: .*\/ — \(—\)/);
     setSample({ ...initial, cpuError: "inspect failed" });
     expect(cpu).toHaveAttribute("class", unavailable);
     expect(memory).toHaveAttribute("class", high);

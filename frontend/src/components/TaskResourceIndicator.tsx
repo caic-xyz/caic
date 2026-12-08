@@ -7,7 +7,7 @@ import CPUIcon from "@material-symbols/svg-400/outlined/memory.svg?solid";
 import MemoryIcon from "@material-symbols/svg-400/outlined/memory_alt.svg?solid";
 import type { EventStats } from "@sdk/types.gen";
 
-import { formatBytes, formatPercent } from "../formatting";
+import { formatByteRatio, formatPercent } from "../formatting";
 import { isSampleFresh, taskLevel, type HostPressure, type ResourceLevel } from "../resourceLevel";
 import CPUThrottleBadge, { cpuThrottleDescription } from "./CPUThrottleBadge";
 import styles from "./TaskResourceIndicator.module.css";
@@ -53,8 +53,8 @@ export default function TaskResourceIndicator(props: {
     const c = cpu();
     const m = memory();
     return [
-      `CPU: ${formatPercent(s.cpuPerc)} · ${(s.cpuPerc / 100).toFixed(2)} / ${s.cpuCeiling ?? "—"} CPUs (${c === null ? "—" : formatPercent(c)})`,
-      `RAM: ${formatBytes(s.memUsed)} / ${s.memLimit > 0 ? formatBytes(s.memLimit) : "—"} (${m === null ? "—" : formatPercent(m)})`,
+      `CPU: ${(s.cpuPerc / 100).toFixed(2)} / ${s.cpuCeiling ?? "—"} (${c === null ? "—" : formatPercent(c)})`,
+      `RAM: ${formatByteRatio(s.memUsed, s.memLimit)} (${m === null ? "—" : formatPercent(m)})`,
       ...(props.cpuThrottled ? [cpuThrottleDescription] : []),
       ...(s.cpuError ? ["CPU metadata: unavailable"] : []),
       ...(fresh() ? [] : ["Sample: stale"]),

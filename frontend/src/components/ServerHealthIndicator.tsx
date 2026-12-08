@@ -4,7 +4,7 @@ import CPUIcon from "@material-symbols/svg-400/outlined/memory.svg?solid";
 import MemoryIcon from "@material-symbols/svg-400/outlined/memory_alt.svg?solid";
 import type { ServerHealth } from "@sdk/types.gen";
 
-import { formatBytes, formatPercent } from "../formatting";
+import { formatByteRatio, formatPercent } from "../formatting";
 import { hostCPUPercent, hostMemoryPercent, type ResourceLevel } from "../resourceLevel";
 import styles from "./ServerHealthIndicator.module.css";
 import Tooltip from "./Tooltip";
@@ -33,8 +33,7 @@ export default function ServerHealthIndicator(props: { health: ServerHealth | nu
       .filter(Boolean)
       .join("\n");
     const cpus = h.cpuCount > 0 ? h.cpuCount : "—";
-    const memTotal = h.memTotal > 0 ? formatBytes(h.memTotal) : "—";
-    return `CPU: ${formatPercent(h.cpuPerc)} · ${(h.cpuPerc / 100).toFixed(2)} / ${cpus} CPUs (${cpu})\nRAM: ${formatBytes(h.memUsed)} / ${memTotal} (${memory})${status ? `\n${status}` : ""}`;
+    return `CPU: ${(h.cpuPerc / 100).toFixed(2)} / ${cpus} (${cpu})\nRAM: ${formatByteRatio(h.memUsed, h.memTotal)} (${memory})${status ? `\n${status}` : ""}`;
   };
   const label = () => `CPU ${cpuLevel()}, memory ${memoryLevel()} — open System`;
   return (

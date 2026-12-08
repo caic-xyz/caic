@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
 import {
+  formatByteRatio,
   formatBytes,
   formatCost,
   formatCostShort,
@@ -96,6 +97,18 @@ describe("formatBytes", () => {
 
   it("reports an absent amount without a decimal", () => {
     expect(formatBytes(0)).toBe("0 B");
+  });
+});
+
+describe("formatByteRatio", () => {
+  it("states the unit once, in the total's scale", () => {
+    expect(formatByteRatio(30 * 2 ** 30, 32 * 2 ** 30)).toBe("30 / 32 GiB");
+    expect(formatByteRatio(512 * 2 ** 20, 32 * 2 ** 30)).toBe("0.5 / 32 GiB");
+    expect(formatByteRatio(0, 1024)).toBe("0 / 1.0 KiB");
+  });
+
+  it("keeps the used unit when the total is unknown", () => {
+    expect(formatByteRatio(512 * 2 ** 20, 0)).toBe("512 MiB / —");
   });
 });
 

@@ -103,18 +103,34 @@ export function formatDuration(seconds: number): string {
   return `${seconds.toFixed(1)}s`;
 }
 
+const byteUnits = ["B", "KiB", "MiB", "GiB"];
+
+// Returns the largest binary unit index that keeps bytes at or above 1.
+function byteUnit(bytes: number): number {
+  let unit = 0;
+  for (let value = bytes; value >= 1024 && unit < byteUnits.length - 1; value /= 1024) unit++;
+  return unit;
+}
+
+// Sub-10 amounts keep one decimal so a trickle of bytes stays readable; larger
+// amounts round to whole units.
+function formatScaled(bytes: number, unit: number): string {
+  const value = bytes / 1024 ** unit;
+  return value < 10 ? value.toFixed(1) : value.toFixed(0);
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
-  const units = ["B", "KiB", "MiB", "GiB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  // Sub-10 amounts keep one decimal so a trickle of bytes stays readable; larger
-  // amounts round to whole units.
-  return `${value < 10 ? value.toFixed(1) : value.toFixed(0)} ${units[unit]}`;
+  const unit = byteUnit(bytes);
+  return `${formatScaled(bytes, unit)} ${byteUnits[unit]}`;
+}
+
+// Formats used / total in the total's unit, e.g. "30 / 32 GiB". An unknown
+// total (<= 0) keeps used in its own unit: "500 MiB / —".
+export function formatByteRatio(used: number, total: number): string {
+  if (total <= 0) return `${formatBytes(used)} / —`;
+  const unit = byteUnit(total);
+  return `${used <= 0 ? "0" : formatScaled(used, unit)} / ${formatScaled(total, unit)} ${byteUnits[unit]}`;
 }
 
 export function formatTime(date: Date): string {

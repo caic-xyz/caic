@@ -4601,7 +4601,7 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
     },
   });
   expect(screen.getByRole("tooltip")).toHaveTextContent("Waiting for the first system sample");
-  expect(screen.getByRole("tooltip")).not.toHaveTextContent("CPU: 0.0%");
+  expect(screen.getByRole("tooltip")).not.toHaveTextContent("CPU:");
   dispatchSSE({ kind: "health", health: highHealth });
   expect(screen.getByRole("link", { name: "CPU high, memory high — open System" })).toBe(link);
   expect(link).toHaveAttribute("href", "/monitoring?section=system");
@@ -4613,8 +4613,7 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   expect(menu).toHaveFocus();
   fireEvent.focus(link);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("750% · 7.50 / 8 CPUs (93.8%)");
-  expect(screen.getByRole("tooltip")).toHaveTextContent("RAM: 30 GiB / 32 GiB (93.8%)");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("CPU: 7.50 / 8 (93.8%) RAM: 30 / 32 GiB (93.8%)");
   fireEvent.keyDown(link, { key: "Escape" });
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   // The server owns the thresholds; the header shows the level it reports.
@@ -4635,7 +4634,7 @@ it("always shows CPU and memory levels and marks unavailable readings", async ()
     health: { ...highHealth, cpuPerc: 0, memUsed: 0, cpuLevel: "normal", memLevel: "normal" },
   });
   expect(screen.getByRole("link", { name: "CPU normal, memory normal — open System" })).toBe(link);
-  expect(screen.getByRole("tooltip")).toHaveTextContent("CPU: 0.0%");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("CPU: 0.00 / 8 (0.0%)");
 });
 
 // The servers announce a 15-second heartbeat period.

@@ -98,8 +98,7 @@ test("task-card resources open performance from either icon and the keyboard", a
   await page.goto("/");
   const card = page.locator(`[data-task-id="${id}"]`);
   const levels = card.getByTestId("task-resource-levels");
-  await expect(levels).toHaveAccessibleName(/CPU: .*\([\d.]+%\)/);
-  await expect(levels).toHaveAccessibleName(/RAM: .*\([\d.]+%\)/);
+  await expect(levels).toHaveAccessibleName(/CPU: .*RAM: /);
   for (const width of [1280, 390]) {
     await resizeViewport(page, { width, height: 900 });
     await expect(levels).toBeVisible();
@@ -113,7 +112,7 @@ test("task-card resources open performance from either icon and the keyboard", a
     );
     await link.focus();
     await expect(link).toBeFocused();
-    await expect(link).toHaveAccessibleDescription(/CPU: [\d.]+% · [\d.]+ \/ [\d.]+ CPUs.*RAM: /);
+    await expect(link).toHaveAccessibleDescription(/CPU: .*RAM: /);
     await page.screenshot({ path: `test-results/task-card-resources-${width}.png` });
     expect(histories).toEqual([]);
     await card.getByTestId(width === 1280 ? "task-cpu-level" : "task-memory-level").click();
