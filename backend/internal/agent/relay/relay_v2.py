@@ -4,6 +4,8 @@
 # Modes:
 #   serve-attach --dir <path> -- <cmd...>   Start relay daemon + attach as first client.
 #   attach [--offset N]                     Reconnect to a running relay daemon.
+#                                           Writes ATTACHED_MARKER to stderr once
+#                                           connected.
 #   read-plan [path]                        Read a plan file from the container.
 #
 # The relay daemon owns the subprocess stdin/stdout, logs all I/O to
@@ -64,6 +66,9 @@ PI_CAIC_MCP_EXTENSION_PATH = os.path.join(RELAY_DIR, "caic-mcp.ts")
 
 # Max size of a single read from subprocess stdout.
 BUF_SIZE = 65536
+# The attach command writes this stderr line after it connects to the live
+# daemon and sends its handshake; the backend takes it as readiness evidence.
+ATTACHED_MARKER = "caic-relay: attached"
 
 # Interval between diff stat polls (seconds).
 _DIFF_THROTTLE = 10  # minimum seconds between diff runs
@@ -885,7 +890,7 @@ def serve(cmd_args, work_dir, log_stdin, strip_env, set_env, shutdown_grace, har
         try:
             if _wait_for_socket(30, child_pid=pid):
                 try:
-                    attach_client(offset=0, require_replay=True)
+                    attach_client(offset=0, require_replay=True, announce=False)
                 except OSError:
                     _copy_output_to_stdout()
             else:
@@ -1090,8 +1095,11 @@ def serve(cmd_args, work_dir, log_stdin, strip_env, set_env, shutdown_grace, har
         pass
 
 
-def attach_client(offset, require_replay):
-    """Connect to relay via Unix socket and bridge to stdio."""
+def attach_client(offset, require_replay, announce):
+    """Connect to relay via Unix socket and bridge to stdio.
+
+    With announce, write ATTACHED_MARKER to stderr once the handshake is sent.
+    """
     conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     conn.connect(SOCK_PATH)
 
@@ -1110,6 +1118,8 @@ def attach_client(offset, require_replay):
     except OSError:
         conn.close()
         raise
+    if announce:
+        print(ATTACHED_MARKER, file=sys.stderr, flush=True)
 
     # Thread: relay socket → stdout.
     def relay_to_stdout():
@@ -1350,7 +1360,7 @@ def main() -> int:
             caic_mcp=args.caic_mcp,
         )
     elif args.mode == "attach":
-        attach_client(args.offset, require_replay=False)
+        attach_client(args.offset, require_replay=False, announce=True)
     elif args.mode == "read-plan":
         return read_plan(args.path)
     elif args.mode == "caic-mcp":

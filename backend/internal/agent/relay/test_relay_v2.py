@@ -927,6 +927,19 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
         assert replay.startswith(b"".join(lines)), (replay, lines)
         full_replay.close()
 
+        # An idle live relay sends nothing at the end offset; the attach
+        # command still reports its connection on stderr.
+        attach = subprocess.run(
+            [sys.executable, str(RELAY_PY), "attach", "--offset", str(sum(map(len, lines)))],
+            input=b"",
+            capture_output=True,
+            env=_make_env(relay_dir),
+            timeout=30,
+            check=True,
+        )
+        assert attach.stdout == b"", attach.stdout
+        assert attach.stderr.decode().splitlines()[0] == "caic-relay: attached", attach.stderr
+
         conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         conn.settimeout(5)
         conn.connect(sock_path)

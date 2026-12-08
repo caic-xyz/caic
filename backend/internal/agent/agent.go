@@ -698,7 +698,9 @@ func StartSession(ctx context.Context, rp *RelayProcess, c Conn, opts *Options) 
 
 // AttachRelaySession attaches at the verified relay offset. The caller must
 // finish authoritative history replay into opts.Records before attachment.
-// The caller verifies connectivity through the session lifecycle.
+// The session becomes ready when the attach client reports its connection to
+// the live daemon; a relay script deployed by an earlier release reports
+// nothing, so the caller's verification window applies instead.
 // Backends may pass wrap to intercept the default Conn before message reading
 // starts.
 func AttachRelaySession(ctx context.Context, opts *Options, wrap func(Conn) (Conn, error)) (*Session, error) {
@@ -727,7 +729,11 @@ func AttachRelaySession(ctx context.Context, opts *Options, wrap func(Conn) (Con
 		}
 		c = wrapped
 	}
-	cmd.Stderr = &SlogWriter{Context: ctx, Logger: opts.Logger, Prefix: "relay attach", Container: sshHost}
+	stderr := &relayAttachStderr{
+		log:      SlogWriter{Context: ctx, Logger: opts.Logger, Prefix: "relay attach", Container: sshHost},
+		attached: make(chan struct{}),
+	}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		c.Cancel()
 		// exec.Cmd closes the pipes it created when Start fails.
@@ -735,7 +741,15 @@ func AttachRelaySession(ctx context.Context, opts *Options, wrap func(Conn) (Con
 	}
 
 	log := opts.Logger.With("target", sshHost)
-	return NewSession(ctx, cmd, c, stdout, log), nil
+	s := NewSession(ctx, cmd, c, stdout, log)
+	s.workers.Go(func() {
+		select {
+		case <-stderr.attached:
+			s.MarkReady()
+		case <-s.done:
+		}
+	})
+	return s, nil
 }
 
 // SendPrompt publishes a user attempt before a harness can respond, then
@@ -820,7 +834,8 @@ func (s *Session) Done() <-chan struct{} {
 }
 
 // Ready closes after positive startup evidence for this session. It stays open
-// if the session supplies no such evidence, including attachment to a live relay.
+// if the session supplies no such evidence, such as attachment through a relay
+// script that predates the attach marker.
 func (s *Session) Ready() <-chan struct{} {
 	return s.ready
 }
@@ -841,6 +856,40 @@ func (s *Session) Wait() error {
 	s.inputClosed = true
 	s.inputMu.Unlock()
 	return s.err
+}
+
+// relayAttachedMarker is the stderr line relay_v2.py attach writes once it is
+// connected to the live daemon.
+const relayAttachedMarker = "caic-relay: attached"
+
+// relayAttachStderr logs the attach client's stderr and closes attached at
+// the first relayAttachedMarker line, which it does not log.
+type relayAttachStderr struct {
+	log      SlogWriter
+	attached chan struct{}
+	buf      []byte
+	seen     bool
+}
+
+// Write buffers p until complete lines can be classified.
+func (w *relayAttachStderr) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	for {
+		i := bytes.IndexByte(w.buf, '\n')
+		if i < 0 {
+			return len(p), nil
+		}
+		line := w.buf[:i+1]
+		w.buf = w.buf[i+1:]
+		if !w.seen && string(bytes.TrimSpace(line)) == relayAttachedMarker {
+			w.seen = true
+			close(w.attached)
+			continue
+		}
+		if _, err := w.log.Write(line); err != nil {
+			return len(p), err
+		}
+	}
 }
 
 // RelayRecordReader reads one physical relay record at a time. Agent payloads

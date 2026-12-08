@@ -40,6 +40,9 @@ type Lifecycle struct {
 
 	operationMu sync.Mutex // Keeps Stop/Revive/Purge completion in the same entry incarnation.
 
+	verifyMu     sync.Mutex
+	verifyCancel context.CancelFunc // Non-nil while the operationMu holder reconnects a session.
+
 	syncMu sync.Mutex // Held for a whole Sync: verification, push and summary refresh run one at a time.
 
 	syncCancelMu sync.Mutex
@@ -165,6 +168,8 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 
 // Stop transitions the task to stopping and stops its runtime without purging it.
 // Failed and crashed tasks can retain a running instance after partial startup.
+// Stop cancels the readiness wait of a session being reconnected and waits for
+// the reconnect instead of reporting a conflict.
 func (r *Lifecycle) Stop(ctx context.Context) error {
 	ctx, release, err := r.ownerContext(ctx)
 	if err != nil {
@@ -172,7 +177,10 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	}
 	defer release()
 	if !r.operationMu.TryLock() {
-		return conflict("task lifecycle operation is in progress")
+		if !r.cancelSessionVerification() {
+			return conflict("task lifecycle operation is in progress")
+		}
+		r.operationMu.Lock()
 	}
 	if err := ctx.Err(); err != nil {
 		r.operationMu.Unlock()
@@ -886,6 +894,8 @@ func (r *Lifecycle) reconnectForInput() error {
 		return conflict("task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
+	verify, endVerify := r.beginSessionVerification(r.manager.serverCtx)
+	defer endVerify()
 	t := r.entry.Task()
 	if t.HasSession() {
 		return nil
@@ -903,7 +913,7 @@ func (r *Lifecycle) reconnectForInput() error {
 		return err
 	}
 	tlog := r.manager.log.With("task", t.ID, "instance", t.RuntimeInstanceID())
-	h, err = r.agentRuntime.EnsureSession(r.manager.serverCtx, tlog, t, h)
+	h, err = r.agentRuntime.EnsureSession(verify, tlog, t, h)
 	if err != nil {
 		return err
 	}
@@ -916,6 +926,7 @@ func (r *Lifecycle) reconnectForInput() error {
 // reconnectImportedSession restores a session for a live runtime imported at startup.
 func (r *Lifecycle) reconnectImportedSession() {
 	r.operationMu.Lock()
+	verify, endVerify := r.beginSessionVerification(r.ctx)
 	t := r.entry.Task()
 	primary := t.Primary()
 	repoName := ""
@@ -930,6 +941,7 @@ func (r *Lifecycle) reconnectImportedSession() {
 	previousResult := r.entry.Result()
 	h, err := r.agentRuntime.Reconnect(r.ctx, t)
 	if err != nil {
+		endVerify()
 		r.operationMu.Unlock()
 		tlog.Warn("auto-reconnect failed", "err", err)
 		r.manager.NotifyTaskUpdate(r.entry.Task().ID)
@@ -937,27 +949,65 @@ func (r *Lifecycle) reconnectImportedSession() {
 	}
 	r.wg.Go(func() {
 		defer r.operationMu.Unlock()
-		h, err = r.agentRuntime.EnsureSession(r.ctx, tlog, t, h)
+		defer endVerify()
+		h, err = r.agentRuntime.EnsureSession(verify, tlog, t, h)
 		if err != nil {
-			tlog.Warn("ensure session failed", "err", err)
+			if errors.Is(err, context.Canceled) {
+				tlog.Info("ensure session cancelled", "err", err)
+			} else {
+				tlog.Warn("ensure session failed", "err", err)
+			}
 			t.SessionLost(time.Time{})
 			r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 			return
 		}
 		r.entry.clearResult(previousResult)
 		tlog.Debug("auto-reconnect succeeded")
-		t.SetVNCPort(r.manager.Runtimes.VNCPort(r.ctx, t.RuntimeInstanceID()))
+		// Restoration after verification uses the lifecycle context, not the
+		// readiness wait that Stop cancels.
+		t.SetVNCPort(r.manager.Runtimes.VNCPort(r.ctx, t.RuntimeInstanceID())) //nolint:contextcheck // See above.
 		if checkout := r.agentRuntime.Checkout; checkout != nil && t.GetState().IsIdle() {
-			snapshot, err := checkout.DiffStat(r.ctx, r.manager.log, r.manager.Runtimes, t.GitTarget())
+			snapshot, err := checkout.DiffStat(r.ctx, r.manager.log, r.manager.Runtimes, t.GitTarget()) //nolint:contextcheck // See above.
 			if err != nil {
 				tlog.Warn("restore branch diff stat failed", "err", err)
-			} else if _, err := r.agentRuntime.RecordRepositorySummary(r.ctx, t, &snapshot); err != nil {
+			} else if _, err := r.agentRuntime.RecordRepositorySummary(r.ctx, t, &snapshot); err != nil { //nolint:contextcheck // See above.
 				tlog.Warn("record restored branch diff stat failed", "err", err)
 			}
 		}
 		r.manager.NotifyTaskUpdate(r.entry.Task().ID)
-		r.watchSession(h)
+		r.watchSession(h) //nolint:contextcheck // Session watching belongs to the manager after verification.
 	})
+}
+
+// beginSessionVerification returns the context bounding the readiness wait of
+// a session that the operationMu holder reconnects. Until end runs, Stop
+// cancels it through cancelSessionVerification and waits for operationMu
+// instead of reporting a conflict. The caller runs end before releasing
+// operationMu.
+func (r *Lifecycle) beginSessionVerification(parent context.Context) (verify context.Context, end context.CancelFunc) {
+	verify, cancel := context.WithCancel(parent)
+	r.verifyMu.Lock()
+	r.verifyCancel = cancel
+	r.verifyMu.Unlock()
+	return verify, func() {
+		r.verifyMu.Lock()
+		r.verifyCancel = nil
+		r.verifyMu.Unlock()
+		cancel()
+	}
+}
+
+// cancelSessionVerification cancels the verification context of a reconnect
+// that holds operationMu and reports whether one does; its caller can then
+// wait for operationMu.
+func (r *Lifecycle) cancelSessionVerification() bool {
+	r.verifyMu.Lock()
+	defer r.verifyMu.Unlock()
+	if r.verifyCancel == nil {
+		return false
+	}
+	r.verifyCancel()
+	return true
 }
 
 // watchSession monitors the active session. A clean exit leaves the task

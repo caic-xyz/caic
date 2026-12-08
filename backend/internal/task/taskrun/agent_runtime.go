@@ -112,10 +112,12 @@ func (r *AgentRuntime) Reconnect(ctx context.Context, t *Task) (*SessionHandle, 
 // EnsureSession waits for positive startup evidence or the verification window.
 // An exit before readiness detaches the session and, only when the task has no
 // saved session, records a context boundary and starts a fresh idle relay.
-// Existing conversations fail instead of silently losing history. The supplied
-// context must also own the session process; cancellation drains its local
-// transport without sending a stop sentinel to the retained remote agent.
+// Existing conversations fail instead of silently losing history. ctx bounds
+// only the verification: cancelling it ends the session's execution and drains
+// its local transport without sending a stop sentinel to the retained remote
+// agent. The fresh idle relay belongs to the execution's owner context.
 func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *Task, h *SessionHandle) (*SessionHandle, error) {
+	owner := h.Run.parent
 	timeout := r.EnsureSessionTimeout
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -130,6 +132,7 @@ func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *
 	}
 	if err := ctx.Err(); err != nil {
 		t.DetachSession()
+		h.Run.cancel(err)
 		return nil, errors.Join(err, h.Drain(), r.closeRun(t, h.Run)) //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
 	}
 	// Prefer an already observed exit over simultaneously available readiness.
@@ -148,10 +151,11 @@ func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *
 		if s := t.GetState(); s == task.StateStopping || s == task.StateStopped || s == task.StatePurged {
 			return nil, fmt.Errorf("task is %s", s)
 		}
-		if err := r.RecordHost(ctx, t, agent.ContextCleared()); err != nil {
+		// The fresh relay outlives the verification context.
+		if err := r.RecordHost(owner, t, agent.ContextCleared()); err != nil { //nolint:contextcheck // See above.
 			return nil, err
 		}
-		return r.StartSession(ctx, t, agent.Prompt{})
+		return r.StartSession(owner, t, agent.Prompt{}) //nolint:contextcheck // See above.
 	default:
 		return h, nil
 	}

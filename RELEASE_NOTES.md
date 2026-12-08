@@ -37,6 +37,7 @@
 ## Fixes
 
 - Commands that finish after Codex hits its usage limit show their output and completion on the original tool calls.
+- After caic restarts, a task whose agent kept running reconnects at once instead of after 10 seconds, and **Stop** works during that time instead of failing with "task lifecycle operation is in progress". Containers started by an earlier caic keep the 10-second reconnect until they are recreated.
 - After caic restarts a Pi agent during a run, a prompt that the new process rejects ends the turn instead of leaving the task running.
 - After caic restarts a Codex agent during a turn, the next turn's usage no longer includes the interrupted turn's tokens, which were estimated a second time.
 - A task no longer shows a background command or subagent as running after caic restarts its ACP agent (Antigravity, DeepSeek Harness, OpenCode). The restarted agent never reports work that the previous agent process started.

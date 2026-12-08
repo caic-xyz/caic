@@ -527,6 +527,50 @@ func TestLifecycle(t *testing.T) {
 				})
 			}
 		}
+		t.Run("stop_cancels_readiness_wait", func(t *testing.T) {
+			t.Parallel()
+			// Minimized from a smoke failure: an attachment that reports no
+			// readiness held operationMu for the whole window, so Stop got 409.
+			b := &reconnectInputBackend{FakeBackend: &agenttest.FakeBackend{HarnessName: harness.Codex}, attached: make(chan struct{}, 1)}
+			t.Cleanup(b.stop)
+			fake := &runtimetest.FakeBackend{}
+			m := newTestManager(t, Config{
+				ServerCtx:            t.Context(),
+				Runtimes:             newTestRuntime(t, fake, nil),
+				Backends:             agent.Backends{harness.Codex: b},
+				EnsureSessionTimeout: time.Hour,
+			})
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Codex, "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "saved-session"})
+			taskruntest.SetState(tk, task.StateWaiting)
+			e := m.NewEntry(tk, nil)
+			m.Insert(tk.ID, e)
+			recordTestTaskLog(t, m, e)
+			e.Lifecycle.reconnectImportedSession()
+			select {
+			case <-b.attached:
+			case <-time.After(5 * time.Second):
+				t.Fatal("reconnect never attached")
+			}
+			stopped := make(chan error, 1)
+			go func() { stopped <- e.Lifecycle.Stop(t.Context()) }()
+			select {
+			case err := <-stopped:
+				if err != nil {
+					t.Fatalf("Stop during readiness wait: %v", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("Stop waited for the readiness window")
+			}
+			e.Lifecycle.wg.Wait()
+			if got := tk.GetState(); got != task.StateStopped {
+				t.Errorf("state = %s, want stopped", got)
+			}
+			if tk.HasSession() {
+				t.Error("cancelled verification left an attached session")
+			}
+		})
 	})
 	t.Run("Sync", func(t *testing.T) {
 		t.Parallel()

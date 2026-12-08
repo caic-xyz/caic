@@ -77,6 +77,55 @@ func TestPrepareRelay(t *testing.T) {
 	}
 }
 
+func TestAttachRelaySession(t *testing.T) {
+	// The fake ssh picks its behavior from the target host, its last but one
+	// argument. An idle live relay sends no records, so only the marker proves
+	// attachment; a relay script deployed by an earlier release writes none.
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho unrelated >&2\ncase \"$*\" in\n*' marker '*) echo '" + relayAttachedMarker + "' >&2; exec /bin/cat >/dev/null ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o700); err != nil { //nolint:gosec // Private SSH test fixtures must be executable.
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	attach := func(t *testing.T, host string) *Session {
+		ctx, cancel := context.WithCancel(t.Context())
+		opts := &Options{
+			Logger:  logtest.New(t),
+			Target:  runtime.ConnectionTarget{SSHHost: host},
+			Records: newTestRecords(t, ctx, &testLogSink{}, nil),
+		}
+		s, err := AttachRelaySession(ctx, opts, nil)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			cancel()
+			_ = s.Wait()
+		})
+		return s
+	}
+	t.Run("marker", func(t *testing.T) { //nolint:paralleltest // The parent sets process-wide PATH.
+		s := attach(t, "marker")
+		select {
+		case <-s.Ready():
+		case <-s.Done():
+			t.Fatalf("session exited before becoming ready: %v", s.Wait())
+		case <-time.After(10 * time.Second):
+			t.Fatal("session never became ready")
+		}
+	})
+	t.Run("without_marker", func(t *testing.T) { //nolint:paralleltest // The parent sets process-wide PATH.
+		s := attach(t, "plain")
+		<-s.Done()
+		select {
+		case <-s.Ready():
+			t.Fatal("session became ready without the attach marker")
+		default:
+		}
+	})
+}
+
 // testWire implements WireFormat for testing.
 type testWire struct{}
 
