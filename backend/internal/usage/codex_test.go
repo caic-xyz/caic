@@ -3,6 +3,7 @@
 package usage
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,6 +55,39 @@ func TestCodexFetcher(t *testing.T) {
 		}
 		if got := quota.RateLimits[1]; got.Window != "7d" || got.Utilization != 0.23 {
 			t.Errorf("7d window = %#v, want utilization 23%% / 100", got)
+		}
+	})
+
+	t.Run("BlockedQuota", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name, status string
+		}{
+			{name: "not allowed", status: `"allowed": false`},
+			{name: "limit reached", status: `"allowed": true, "limit_reached": true`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					_, _ = fmt.Fprintf(w, `{"rate_limit": {%s,
+						"primary_window": {"used_percent": null, "limit_window_seconds": 18000},
+						"secondary_window": {"used_percent": 0, "limit_window_seconds": 604800}
+					}}`, tc.status)
+				}))
+				t.Cleanup(server.Close)
+				f := &CodexFetcher{
+					baseFetcher: newBaseFetcher(agent.QuotaProviderCodex, AuthKindOAuth, ""),
+					client:      &http.Client{Transport: redirectTransport{server.URL}},
+					token:       "token",
+				}
+				q := f.Get(t.Context())
+				if q == nil || !q.blocked {
+					t.Fatalf("quota = %#v, want an explicit provider block", q)
+				}
+				if len(q.RateLimits) != 1 || q.RateLimits[0].Window != "7d" {
+					t.Fatalf("windows = %#v, want only the window with measured usage", q.RateLimits)
+				}
+			})
 		}
 	})
 }

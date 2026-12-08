@@ -24,20 +24,26 @@ const codexUsageAPIURL = "https://chatgpt.com/backend-api/wham/usage"
 // codexWindowSnapshot mirrors a single Codex rate-limit window in the
 // usage API response.
 type codexWindowSnapshot struct {
-	UsedPercent        int `json:"used_percent"`
-	LimitWindowSeconds int `json:"limit_window_seconds"`
-	ResetAfterSeconds  int `json:"reset_after_seconds"`
-	ResetAt            int `json:"reset_at"`
+	UsedPercent        *int `json:"used_percent"`
+	LimitWindowSeconds int  `json:"limit_window_seconds"`
+	ResetAfterSeconds  int  `json:"reset_after_seconds"`
+	ResetAt            int  `json:"reset_at"`
+}
+
+// codexRateLimitDetails mirrors the usage report checked by Codex's backend client.
+// https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/client/rate_limit_resets_tests.rs
+type codexRateLimitDetails struct {
+	Allowed         *bool                `json:"allowed"`
+	LimitReached    bool                 `json:"limit_reached"`
+	PrimaryWindow   *codexWindowSnapshot `json:"primary_window"`
+	SecondaryWindow *codexWindowSnapshot `json:"secondary_window"`
 }
 
 // codexUsagePayload mirrors the Codex GET /backend-api/wham/usage response.
 type codexUsagePayload struct {
-	PlanType  string `json:"plan_type"`
-	RateLimit *struct {
-		PrimaryWindow   *codexWindowSnapshot `json:"primary_window"`
-		SecondaryWindow *codexWindowSnapshot `json:"secondary_window"`
-	} `json:"rate_limit"`
-	Credits *struct {
+	PlanType  string                 `json:"plan_type"`
+	RateLimit *codexRateLimitDetails `json:"rate_limit"`
+	Credits   *struct {
 		HasCredits bool   `json:"has_credits"`
 		Unlimited  bool   `json:"unlimited"`
 		Balance    string `json:"balance"`
@@ -138,17 +144,18 @@ func (f *CodexFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 
 	out := f.quota()
 	if raw.RateLimit != nil {
-		if w := raw.RateLimit.PrimaryWindow; w != nil {
+		out.blocked = raw.RateLimit.LimitReached || raw.RateLimit.Allowed != nil && !*raw.RateLimit.Allowed
+		if w := raw.RateLimit.PrimaryWindow; w != nil && w.UsedPercent != nil {
 			out.RateLimits = append(out.RateLimits, QuotaRateLimit{
 				Window:      codexWindowLabel(*w, "5h"),
-				Utilization: float64(w.UsedPercent) / 100,
+				Utilization: float64(*w.UsedPercent) / 100,
 				ResetsAt:    time.Unix(int64(w.ResetAt), 0).UTC(),
 			})
 		}
-		if w := raw.RateLimit.SecondaryWindow; w != nil {
+		if w := raw.RateLimit.SecondaryWindow; w != nil && w.UsedPercent != nil {
 			out.RateLimits = append(out.RateLimits, QuotaRateLimit{
 				Window:      codexWindowLabel(*w, "7d"),
-				Utilization: float64(w.UsedPercent) / 100,
+				Utilization: float64(*w.UsedPercent) / 100,
 				ResetsAt:    time.Unix(int64(w.ResetAt), 0).UTC(),
 			})
 		}

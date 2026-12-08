@@ -36,6 +36,9 @@
 
 ## Fixes
 
+- When Codex reports that a blocked quota window reset early, caic clears the
+  block and delivers queued prompts once all blocked windows are available.
+  Quota checks continue while Codex tasks are blocked, even with Usage closed.
 - Commands that finish after Codex hits its usage limit show their output and completion on the original tool calls.
 - After caic restarts, a task whose agent kept running reconnects at once instead of after 10 seconds, and **Stop**, **Restart**, and **Clear context** work during that time instead of failing with "task lifecycle operation is in progress". Containers started by an earlier caic keep the 10-second reconnect until they are recreated.
 - After caic restarts a Pi agent during a run, a prompt that the new process rejects ends the turn instead of leaving the task running.

@@ -323,6 +323,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		RuntimeStartTimeout: time.Hour,
 		Provider:            provider,
 		Pricer:              usage.NewPricer(fetchers),
+		QuotaFetchers:       fetchers,
 		Rollup:              usageRollup,
 	})
 	if err != nil {

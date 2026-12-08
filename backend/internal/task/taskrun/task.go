@@ -482,6 +482,33 @@ func (t *Task) ExpireQuotaBlock(now time.Time) bool {
 	return true
 }
 
+// ApplyQuotaReset clears rejected windows that a newer provider snapshot shows
+// were reset. Other windows can still block the task.
+func (t *Task) ApplyQuotaReset(q *usage.ProviderQuota, now time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.stateLocked() != task.StateOutOfQuota {
+		return false
+	}
+	changed := false
+	for key := range t.rateLimits {
+		if key.provider != q.Provider {
+			continue
+		}
+		limit := t.rateLimits[key]
+		if limit.Status == agent.RateLimitStatusRejected && q.ConfirmsReset(key.window, limit.ObservedAt, limit.ResetsAt, now) {
+			delete(t.rateLimits, key)
+			changed = true
+		}
+	}
+	if changed {
+		active := activeRateLimit(t.rateLimits, now)
+		t.setRateLimitLocked(&active, now)
+		wakeLocked(t.wakeSubs)
+	}
+	return changed
+}
+
 // Restore sets the lifecycle phase of a task that is not published yet, as of
 // at.
 func (t *Task) Restore(s task.State, at time.Time) {
@@ -1240,7 +1267,8 @@ func (t *Task) GracefulStopSession(ctx context.Context, timeout time.Duration) (
 }
 
 // SubscribeTimelineWakeups returns a channel that receives a signal after
-// timeline messages are published. Signals coalesce: one pending signal stands
+// timeline messages are published or a provider clears a quota block.
+// Signals coalesce: one pending signal stands
 // for any number of messages, so a burst never drops the subscriber. Consumers
 // read the messages from another authoritative source, such as
 // RateLimitsSince. The channel is never closed; select on ctx as well.

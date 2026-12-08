@@ -88,7 +88,7 @@ type ProviderQuota struct {
 	Provider   agent.QuotaProvider
 	Label      string
 	AuthKind   AuthKind
-	FetchedAt  time.Time
+	FetchedAt  time.Time // When the successful provider fetch began.
 	FetchError bool
 
 	RateLimits []QuotaRateLimit
@@ -98,6 +98,25 @@ type ProviderQuota struct {
 	// Anthropic, report it as "extra usage" on top of the subscription
 	// instead of a prepaid wallet balance.
 	Balance QuotaBalance
+
+	blocked bool // The provider explicitly reports the account is rate limited.
+}
+
+// ConfirmsReset reports whether a fresh quota snapshot replaces an earlier
+// refusal for the same window. An unused allowance may have no new schedule
+// yet. With usage already recorded, require a new period beyond reset-time
+// rounding differences before discarding the refusal.
+func (q *ProviderQuota) ConfirmsReset(window string, rejectedAt, resetsAt, now time.Time) bool {
+	if q.FetchError || q.blocked || !q.FetchedAt.After(rejectedAt) || !resetsAt.After(now) {
+		return false
+	}
+	for _, w := range q.RateLimits {
+		if w.Window == window && (w.Utilization == 0 ||
+			w.Utilization > 0 && w.Utilization < 1 && w.ResetsAt.After(resetsAt.Add(time.Minute))) {
+			return true
+		}
+	}
+	return false
 }
 
 // TaskQuotaUpdate is a canonical, provider-neutral quota update emitted by a
@@ -158,6 +177,18 @@ func validTaskQuotaUpdate(update *TaskQuotaUpdate) bool {
 		return false
 	}
 	return update.Status.Valid()
+}
+
+// ApplyProviderQuota drops rejections that a newer provider reading cleared.
+func (t *Tracker) ApplyProviderQuota(q *ProviderQuota, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for key, update := range t.updates {
+		if key.provider == q.Provider && update.Status == agent.RateLimitStatusRejected &&
+			q.ConfirmsReset(key.window, update.ObservedAt, update.ResetsAt, now) {
+			delete(t.updates, key)
+		}
+	}
 }
 
 // Merge applies tracked task updates to provider snapshots. A task update is
@@ -304,6 +335,7 @@ func (b *baseFetcher) getIf(ctx context.Context, ok func() bool, fetch func(cont
 	if b.backoff > 0 && time.Since(b.errorAt) < b.backoff {
 		return quotaWithFetchError(b.cached)
 	}
+	startedAt := time.Now()
 	resp, err := fetch(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to fetch "+b.label+" usage", "err", err)
@@ -319,7 +351,7 @@ func (b *baseFetcher) getIf(ctx context.Context, ok func() bool, fetch func(cont
 		return quotaWithFetchError(b.cached)
 	}
 	b.backoff = 0
-	resp.FetchedAt = time.Now()
+	resp.FetchedAt = startedAt
 	resp.FetchError = false
 	b.cached = resp
 	b.fetchAt = resp.FetchedAt

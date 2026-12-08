@@ -101,6 +101,8 @@ type Config struct {
 	// Pricer resolves per-model token pricing for cost reporting. When nil,
 	// a default quota-provider pricer is used.
 	Pricer quotausage.ModelPricer
+	// QuotaFetchers supply account snapshots for early reset detection.
+	QuotaFetchers []quotausage.ProviderFetcher
 	// Rollup consumes task messages for the cross-task usage rollup. Required.
 	Rollup      task.RollupSink
 	Checkouts   *repo.Registry
@@ -159,6 +161,7 @@ type Manager struct {
 	ensureSessionTimeout time.Duration
 	provider             genai.Provider
 	pricer               quotausage.ModelPricer
+	quotaFetchers        []quotausage.ProviderFetcher
 	rollup               task.RollupSink
 	taskMCPScoper        TaskMCPScoper
 	mcpExecutor          *agent.MCPExecutor
@@ -257,6 +260,7 @@ func New(cfg Config) (*Manager, error) { //nolint:gocritic // Config is a value 
 		ensureSessionTimeout: cfg.EnsureSessionTimeout,
 		provider:             cfg.Provider,
 		pricer:               pricer,
+		quotaFetchers:        cfg.QuotaFetchers,
 		rollup:               cfg.Rollup,
 		Checkouts:            cfg.Checkouts,
 		ownerPolicy:          cfg.OwnerPolicy,
@@ -352,11 +356,34 @@ func (m *Manager) Start(scoper TaskMCPScoper) error {
 		m.background.Go(func() { watchCPUThrottle(m.serverCtx, m, *m.cpuThrottle) })
 	}
 	m.background.Go(func() { m.watchInputQueue(m.serverCtx) })
+	for _, f := range m.quotaFetchers {
+		if f.Provider() == agent.QuotaProviderCodex && m.usesHostCodexQuota() {
+			m.background.Go(func() { m.watchCodexQuota(m.serverCtx, f) })
+		}
+	}
 	m.background.Go(func() { m.watchResourcePolls(m.serverCtx, diskUsagePoll) })
 	if err != nil {
 		return fmt.Errorf("watch runtime events: %w", err)
 	}
 	return nil
+}
+
+// ApplyProviderQuota reconciles Codex tasks against the host account's latest
+// usage snapshot and wakes the normal prompt queue on a state change.
+func (m *Manager) ApplyProviderQuota(q *quotausage.ProviderQuota) {
+	if q.Provider != agent.QuotaProviderCodex || !m.usesHostCodexQuota() {
+		return
+	}
+	now := time.Now()
+	m.QuotaTracker.ApplyProviderQuota(q, now)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, e := range m.tasks {
+		t := e.Task()
+		if t.ApplyQuotaReset(q, now) {
+			m.taskChangedLocked(id)
+		}
+	}
 }
 
 // NewEntry creates an unregistered entry with its immutable lifecycle.
@@ -2145,6 +2172,45 @@ func (m *Manager) retireRateLimitWatcher(t *taskrun.Task) {
 	if stop := m.quotaWatches[t]; stop != nil {
 		close(stop)
 		m.quotaWatches[t] = nil
+	}
+}
+
+// usesHostCodexQuota checks for configured credentials that may supersede
+// the default Codex home mounted by the runtime.
+func (m *Manager) usesHostCodexQuota() bool {
+	for _, env := range m.harnessEnv[string(harness.Codex)] {
+		name, value, _ := strings.Cut(env, "=")
+		switch name {
+		case "CODEX_HOME", "CODEX_API_KEY", "OPENAI_API_KEY":
+			if value != "" {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// watchCodexQuota refreshes quota while Codex tasks are blocked, including
+// when no client is connected to Usage. The fetcher shares its cache with Usage.
+func (m *Manager) watchCodexQuota(ctx context.Context, f quotausage.ProviderFetcher) {
+	ticker := time.NewTicker(quotausage.CacheTTL)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			for _, e := range m.Entries() {
+				t := e.Task()
+				if t.Harness != harness.Codex || t.GetState() != task.StateOutOfQuota {
+					continue
+				}
+				if q := f.Get(ctx); q != nil {
+					m.ApplyProviderQuota(q)
+				}
+				break
+			}
+		}
 	}
 }
 

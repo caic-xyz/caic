@@ -1,4 +1,4 @@
-// Tests immediate usage SSE updates from harness-reported quota changes and the complete snapshot resent on reconnect.
+// Tests usage snapshots, quota-driven task recovery, and reconnect behavior.
 
 package server
 
@@ -30,6 +30,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	"github.com/caic-xyz/caic/backend/internal/task"
+	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
@@ -228,6 +229,48 @@ func (f *gatedUsageFetcher) Get(ctx context.Context) *usage.ProviderQuota {
 
 func TestUsageHandlers(t *testing.T) {
 	t.Parallel()
+	t.Run("CodexEarlyReset", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			s := newTestRouter(t, nil)
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "resume after reset"}, harness.Codex)
+			now := time.Now()
+			tk.SeedTimelineParts(nil, []agent.TimedMessage{{ProducerTime: now, Message: &agent.RateLimitMessage{
+				Status: agent.RateLimitStatusRejected, QuotaProvider: agent.QuotaProviderCodex,
+				QuotaWindow: "7d", Utilization: 1, ResetsAt: now.Add(time.Hour),
+			}}}, nil)
+			taskruntest.SetState(tk, task.StateWaiting)
+			insertTestTask(s, tk.ID, tk)
+			before, _, _, _ := s.taskMgr.TaskChanges(0)
+			f := &staticUsageFetcher{quota: usage.ProviderQuota{
+				Provider: agent.QuotaProviderCodex, AuthKind: usage.AuthKindOAuth, FetchedAt: now.Add(-time.Second),
+				RateLimits: []usage.QuotaRateLimit{{Window: "7d", Utilization: 0}},
+			}}
+			s.usageHandlers.fetchers = []usage.ProviderFetcher{f}
+			if got := s.usageHandlers.buildResp(t.Context()).Providers[0].RateLimits[0].Utilization; got != 1 {
+				t.Fatalf("stale reading reported utilization %v, want 1", got)
+			}
+			if got := tk.GetState(); got != task.StateOutOfQuota {
+				t.Fatalf("state after stale snapshot = %s, want out_of_quota", got)
+			}
+			time.Sleep(time.Second)
+			f.quota.FetchedAt = time.Now()
+			if got := s.usageHandlers.buildResp(t.Context()).Providers[0].RateLimits[0].Utilization; got != 0 {
+				t.Fatalf("fresh reset reported utilization %v, want 0", got)
+			}
+			if got := tk.GetState(); got != task.StateWaiting {
+				t.Fatalf("state after early reset = %s, want waiting", got)
+			}
+			_, _, changes, _ := s.taskMgr.TaskChanges(before)
+			for _, change := range changes {
+				if change.TaskID == tk.ID && change.Summary && change.Notifications {
+					return
+				}
+			}
+			t.Fatalf("changes after early reset = %+v, want a summary and notification update", changes)
+		})
+	})
+
 	t.Run("HandleEvents", func(t *testing.T) {
 		t.Parallel()
 

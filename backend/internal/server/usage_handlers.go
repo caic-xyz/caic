@@ -1,4 +1,4 @@
-// HTTP handlers for usage snapshot and SSE event stream.
+// Serves usage snapshots and SSE updates, reconciling task quota blocks with provider reads.
 
 package server
 
@@ -149,6 +149,7 @@ func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 	usageURLs := make(map[agent.QuotaProvider]string, len(h.fetchers))
 	for _, f := range h.fetchers {
 		if q := f.Get(detached); q != nil {
+			h.taskMgr.ApplyProviderQuota(q)
 			providerQuotas = append(providerQuotas, *q)
 		}
 		usageURLs[f.Provider()] = f.UsageURL()

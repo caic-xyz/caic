@@ -140,3 +140,47 @@ func TestTracker(t *testing.T) {
 		})
 	})
 }
+
+func TestProviderQuota(t *testing.T) {
+	t.Parallel()
+	t.Run("ConfirmsReset", func(t *testing.T) {
+		t.Parallel()
+		now := time.Date(2026, time.December, 8, 18, 0, 0, 0, time.UTC)
+		refused := now.Add(-time.Minute)
+		reset := now.Add(2 * time.Hour)
+		for _, tc := range []struct {
+			name       string
+			window     string
+			used       float64
+			newReset   time.Time
+			failed     bool
+			blocked    bool
+			fetchStart time.Time
+			want       bool
+		}{
+			{name: "unused window without a new schedule", window: "7d", want: true},
+			{name: "usage in a new period", window: "7d", used: 0.1, newReset: reset.Add(time.Hour), want: true},
+			{name: "rounding within the current period", window: "7d", used: 0.98, newReset: reset.Add(time.Second)},
+			{name: "exhausted new period", window: "7d", used: 1, newReset: reset.Add(time.Hour)},
+			{name: "different window", window: "5h"},
+			{name: "failed fetch", window: "7d", failed: true},
+			{name: "provider still blocked", window: "7d", blocked: true},
+			{name: "fetch started before refusal", window: "7d", fetchStart: refused.Add(-time.Second)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				q := ProviderQuota{
+					Provider: agent.QuotaProviderCodex, AuthKind: AuthKindOAuth, FetchedAt: tc.fetchStart,
+					FetchError: tc.failed, blocked: tc.blocked,
+					RateLimits: []QuotaRateLimit{{Window: tc.window, Utilization: tc.used, ResetsAt: tc.newReset}},
+				}
+				if q.FetchedAt.IsZero() {
+					q.FetchedAt = now
+				}
+				if got := q.ConfirmsReset("7d", refused, reset, now); got != tc.want {
+					t.Errorf("ConfirmsReset = %t, want %t", got, tc.want)
+				}
+			})
+		}
+	})
+}
