@@ -168,19 +168,14 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 
 // Stop transitions the task to stopping and stops its runtime without purging it.
 // Failed and crashed tasks can retain a running instance after partial startup.
-// Stop cancels the readiness wait of a session being reconnected and waits for
-// the reconnect instead of reporting a conflict.
 func (r *Lifecycle) Stop(ctx context.Context) error {
 	ctx, release, err := r.ownerContext(ctx)
 	if err != nil {
 		return err
 	}
 	defer release()
-	if !r.operationMu.TryLock() {
-		if !r.cancelSessionVerification() {
-			return conflict("task lifecycle operation is in progress")
-		}
-		r.operationMu.Lock()
+	if !r.lockOperation() {
+		return conflict("task lifecycle operation is in progress")
 	}
 	if err := ctx.Err(); err != nil {
 		r.operationMu.Unlock()
@@ -248,7 +243,7 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 		return conflictErr(err, "task owner cannot restart")
 	}
 	defer release()
-	if !r.operationMu.TryLock() {
+	if !r.lockOperation() {
 		return conflict("task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
@@ -284,7 +279,7 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 		return conflictErr(ownerErr, "task owner cannot clear context")
 	}
 	defer release()
-	if !r.operationMu.TryLock() {
+	if !r.lockOperation() {
 		return conflict("task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
@@ -979,11 +974,24 @@ func (r *Lifecycle) reconnectImportedSession() {
 	})
 }
 
+// lockOperation acquires operationMu for a user operation and reports whether
+// it did. A reconnect holding it yields: its readiness wait is cancelled and
+// lockOperation waits for it. Any other holder makes it fail at once.
+func (r *Lifecycle) lockOperation() bool {
+	if r.operationMu.TryLock() {
+		return true
+	}
+	if !r.cancelSessionVerification() {
+		return false
+	}
+	r.operationMu.Lock()
+	return true
+}
+
 // beginSessionVerification returns the context bounding the readiness wait of
-// a session that the operationMu holder reconnects. Until end runs, Stop
-// cancels it through cancelSessionVerification and waits for operationMu
-// instead of reporting a conflict. The caller runs end before releasing
-// operationMu.
+// a session that the operationMu holder reconnects. Until end runs,
+// lockOperation cancels it through cancelSessionVerification. The caller runs
+// end before releasing operationMu.
 func (r *Lifecycle) beginSessionVerification(parent context.Context) (verify context.Context, end context.CancelFunc) {
 	verify, cancel := context.WithCancel(parent)
 	r.verifyMu.Lock()
@@ -998,8 +1006,7 @@ func (r *Lifecycle) beginSessionVerification(parent context.Context) (verify con
 }
 
 // cancelSessionVerification cancels the verification context of a reconnect
-// that holds operationMu and reports whether one does; its caller can then
-// wait for operationMu.
+// that holds operationMu and reports whether one does.
 func (r *Lifecycle) cancelSessionVerification() bool {
 	r.verifyMu.Lock()
 	defer r.verifyMu.Unlock()

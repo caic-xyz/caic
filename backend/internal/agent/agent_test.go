@@ -79,10 +79,11 @@ func TestPrepareRelay(t *testing.T) {
 
 func TestAttachRelaySession(t *testing.T) {
 	// The fake ssh picks its behavior from the target host, its last but one
-	// argument. An idle live relay sends no records, so only the marker proves
-	// attachment; a relay script deployed by an earlier release writes none.
+	// argument. Like an idle live relay, the marker branch keeps stdout open
+	// and sends no records, so only the marker proves attachment; a relay
+	// script deployed by an earlier release writes none.
 	dir := t.TempDir()
-	script := "#!/bin/sh\necho unrelated >&2\ncase \"$*\" in\n*' marker '*) echo '" + relayAttachedMarker + "' >&2; exec /bin/cat >/dev/null ;;\nesac\n"
+	script := "#!/bin/sh\necho unrelated >&2\ncase \"$*\" in\n*' marker '*) echo '" + relayAttachedMarker + "' >&2; exec /bin/cat ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o700); err != nil { //nolint:gosec // Private SSH test fixtures must be executable.
 		t.Fatal(err)
 	}

@@ -527,48 +527,79 @@ func TestLifecycle(t *testing.T) {
 				})
 			}
 		}
-		t.Run("stop_cancels_readiness_wait", func(t *testing.T) {
+		t.Run("operations_cancel_readiness_wait", func(t *testing.T) {
 			t.Parallel()
 			// Minimized from a smoke failure: an attachment that reports no
 			// readiness held operationMu for the whole window, so Stop got 409.
-			b := &reconnectInputBackend{FakeBackend: &agenttest.FakeBackend{HarnessName: harness.Codex}, attached: make(chan struct{}, 1)}
-			t.Cleanup(b.stop)
-			fake := &runtimetest.FakeBackend{}
-			m := newTestManager(t, Config{
-				ServerCtx:            t.Context(),
-				Runtimes:             newTestRuntime(t, fake, nil),
-				Backends:             agent.Backends{harness.Codex: b},
-				EnsureSessionTimeout: time.Hour,
-			})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Codex, "")
-			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
-			tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "saved-session"})
-			taskruntest.SetState(tk, task.StateWaiting)
-			e := m.NewEntry(tk, nil)
-			m.Insert(tk.ID, e)
-			recordTestTaskLog(t, m, e)
-			e.Lifecycle.reconnectImportedSession()
-			select {
-			case <-b.attached:
-			case <-time.After(5 * time.Second):
-				t.Fatal("reconnect never attached")
-			}
-			stopped := make(chan error, 1)
-			go func() { stopped <- e.Lifecycle.Stop(t.Context()) }()
-			select {
-			case err := <-stopped:
-				if err != nil {
-					t.Fatalf("Stop during readiness wait: %v", err)
-				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("Stop waited for the readiness window")
-			}
-			e.Lifecycle.wg.Wait()
-			if got := tk.GetState(); got != task.StateStopped {
-				t.Errorf("state = %s, want stopped", got)
-			}
-			if tk.HasSession() {
-				t.Error("cancelled verification left an attached session")
+			for _, op := range []string{"Stop", "Restart", "ClearContext"} {
+				t.Run(op, func(t *testing.T) {
+					t.Parallel()
+					b := &reconnectInputBackend{FakeBackend: &agenttest.FakeBackend{HarnessName: harness.Codex}, attached: make(chan struct{}, 2)}
+					m := newTestManager(t, Config{
+						ServerCtx:            t.Context(),
+						Runtimes:             newTestRuntime(t, &runtimetest.FakeBackend{}, nil),
+						Backends:             agent.Backends{harness.Codex: b},
+						EnsureSessionTimeout: time.Minute,
+					})
+					// End the restarted session before the manager joins its watcher.
+					t.Cleanup(b.stop)
+					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "initial"}, harness.Codex, "")
+					tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+					tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "saved-session"})
+					taskruntest.SetState(tk, task.StateWaiting)
+					e := m.NewEntry(tk, nil)
+					m.Insert(tk.ID, e)
+					recordTestTaskLog(t, m, e)
+					e.Lifecycle.reconnectImportedSession()
+					select {
+					case <-b.attached:
+					case <-time.After(5 * time.Second):
+						t.Fatal("reconnect never attached")
+					}
+					// The operation returns well before the readiness window ends.
+					start := time.Now()
+					var err error
+					switch op {
+					case "Stop":
+						err = e.Lifecycle.Stop(t.Context())
+					case "Restart":
+						err = e.Lifecycle.Restart(t.Context(), agent.Prompt{Text: "restart"})
+					default:
+						err = e.Lifecycle.ClearContext(t.Context())
+					}
+					if elapsed := time.Since(start); elapsed > 30*time.Second {
+						t.Fatalf("%s waited %s for the readiness window", op, elapsed)
+					}
+					switch op {
+					case "Stop":
+						if err != nil {
+							t.Fatal(err)
+						}
+						e.Lifecycle.wg.Wait()
+						if got := tk.GetState(); got != task.StateStopped {
+							t.Errorf("state = %s, want stopped", got)
+						}
+						if tk.HasSession() {
+							t.Error("cancelled verification left an attached session")
+						}
+					case "Restart":
+						if err != nil {
+							t.Fatal(err)
+						}
+						b.mu.Lock()
+						calls := b.attachCalls
+						b.mu.Unlock()
+						if calls != 2 || !tk.HasSession() {
+							t.Errorf("attach calls = %d, session = %t; want a fresh session", calls, tk.HasSession())
+						}
+					default:
+						// The test manager has no checkout, which ClearContext
+						// checks only after it holds operationMu.
+						if te, ok := errors.AsType[*Error](err); !ok || te.Kind != KindInternal {
+							t.Fatalf("err = %v, want the checkout error after locking", err)
+						}
+					}
+				})
 			}
 		})
 	})
