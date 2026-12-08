@@ -129,7 +129,7 @@ test("rejects corrupt compressed input and malformed manifest JSON", async (t) =
 
 test("decoded JavaScript and CSS regressions fail the build with actionable overage", async (t) => {
   for (const [file, body, name] of [
-    ["assets/main.js", `export const data='${"x".repeat(700_000)}';`, "JavaScript"],
+    ["assets/main.js", `export const data='${"x".repeat(2_100_000)}';`, "JavaScript"],
     ["assets/main.css", `.large{--data:'${"x".repeat(150_000)}'}`, "CSS"],
   ]) {
     const isCSS = name === "CSS";
@@ -152,7 +152,7 @@ test("decoded JavaScript and CSS regressions fail the build with actionable over
 
 test("Brotli regressions fail even when decoded bodies remain within budget", async (t) => {
   for (const [name, bytes] of [
-    ["JavaScript", 250_000],
+    ["JavaScript", 600_000],
     ["CSS", 40_000],
   ]) {
     const payload = createHash("shake256", { outputLength: bytes }).update("startup-budget-fixture").digest("base64");
