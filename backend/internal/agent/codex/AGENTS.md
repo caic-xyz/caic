@@ -45,6 +45,11 @@ the latest window of each type and rejects the most used ones before the error's
 result. `testdata/evidence/usage-limit-exceeded-v3.jsonl` is minimized from two
 of those logs.
 
+Command output and completion can arrive after both quota failure
+notifications. Each result includes the running command IDs for its own
+thread and turn so the transcript can route the late events to the
+original calls.
+
 ## Settled stream trimming
 
 `item/completed` repeats an `agentMessage`'s full `text`, a `reasoning`

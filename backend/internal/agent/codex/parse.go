@@ -18,10 +18,9 @@ import (
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
-// codexErrorInfoUsageLimitExceeded is the raw codexErrorInfo of an error
-// notification that refuses a turn because the account's usage limit is
-// reached. genai keeps codexErrorInfo as raw JSON because other variants, such
-// as responseStreamDisconnected, are objects.
+// codexErrorInfoUsageLimitExceeded is the raw codexErrorInfo for a turn
+// refused by the account's usage limit. genai keeps codexErrorInfo as raw
+// JSON because other variants, such as responseStreamDisconnected, are objects.
 const codexErrorInfoUsageLimitExceeded = `"usageLimitExceeded"`
 
 // parseMessage decodes a single line from the codex app-server output into one
@@ -91,8 +90,10 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		switch p.Turn.Status {
 		case codex.TurnStatusFailed, codex.TurnStatusInterrupted:
 			errMsg := ""
+			usageLimitExceeded := false
 			if p.Turn.Error != nil {
 				errMsg = p.Turn.Error.Message
+				usageLimitExceeded = string(p.Turn.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded
 			}
 			return []agent.Message{&agent.ResultMessage{
 				MessageType: "result",
@@ -100,7 +101,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				IsError:     true,
 				Result:      errMsg,
 				DurationMs:  durationMs,
-			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
+			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}, usageLimitExceeded: usageLimitExceeded}, nil
 		default: // completed, inProgress
 			return []agent.Message{&agent.ResultMessage{
 				MessageType: "result",

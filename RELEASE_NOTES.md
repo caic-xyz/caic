@@ -36,6 +36,7 @@
 
 ## Fixes
 
+- Commands that finish after Codex hits its usage limit show their output and completion on the original tool calls.
 - After caic restarts a Pi agent during a run, a prompt that the new process rejects ends the turn instead of leaving the task running.
 - After caic restarts a Codex agent during a turn, the next turn's usage no longer includes the interrupted turn's tokens, which were estimated a second time.
 - A task no longer shows a background command or subagent as running after caic restarts its ACP agent (Antigravity, DeepSeek Harness, OpenCode). The restarted agent never reports work that the previous agent process started.

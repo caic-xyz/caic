@@ -802,6 +802,11 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 				out = append(out, &agent.SystemMessage{Source: rm.Source, MessageType: "system", Subtype: agent.SystemSubtypeError, Detail: rm.Result})
 				continue
 			}
+			// Both quota failure notifications can precede command output and
+			// completion. Keep those commands attached to their original turn.
+			if record.usageLimitExceeded {
+				rm.PendingToolUseIDs = w.backgroundCommands.pendingToolUseIDs(rm.Source.ThreadID, rm.Source.TurnID)
+			}
 			w.mu.Lock()
 			rm.Usage = w.totalUsage
 			w.totalUsage = agent.Usage{}
@@ -835,7 +840,9 @@ func (w *wireFormat) rejectQuota(record *decodedItem, msgs []agent.Message) []ag
 			w.quotaWindows[rl.RateLimitType] = *rl
 		}
 	}
-	if !record.usageLimitExceeded || len(w.quotaWindows) == 0 {
+	// The fatal error notification owns the quota block. The following
+	// turn/completed can repeat the same quota failure.
+	if !record.usageLimitExceeded || record.turnCompleted != nil || len(w.quotaWindows) == 0 {
 		return msgs
 	}
 	i := slices.IndexFunc(msgs, func(m agent.Message) bool {

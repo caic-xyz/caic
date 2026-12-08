@@ -30,8 +30,8 @@ type decodedItem struct {
 	turnCompleted *codex.TurnCompletedNotification
 	source        taskslogv4.MessageSource // Origin of the observation, distinct from its subject.
 	threadStarted *codex.ThreadStartedNotification
-	// usageLimitExceeded marks a fatal error notification whose turn the
-	// account's usage limit refused.
+	// usageLimitExceeded marks a turn failure caused by the account's usage
+	// limit, whether reported by error or turn/completed.
 	usageLimitExceeded bool
 }
 
@@ -271,6 +271,17 @@ func (b *backgroundCommands) parse(method codex.Method, record *decodedItem) ([]
 	default:
 		return nil, nil
 	}
+}
+
+// pendingToolUseIDs returns the tool IDs still running in the given turn.
+func (b *backgroundCommands) pendingToolUseIDs(threadID, turnID string) []string {
+	var ids []string
+	for _, c := range b.running {
+		if c.item.threadID == threadID && c.turnID == turnID {
+			ids = append(ids, c.item.itemID)
+		}
+	}
+	return ids
 }
 
 // detach marks the running commands of a completed turn as background

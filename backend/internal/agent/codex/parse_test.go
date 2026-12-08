@@ -1074,6 +1074,57 @@ func TestParseMessage(t *testing.T) {
 }
 
 func TestWireFormat(t *testing.T) {
+	t.Run("CommandsFinishAfterUsageLimit", func(t *testing.T) {
+		t.Parallel()
+		w := New("", nil).NewWire()
+		// Minimized from a task log where command completions arrived after
+		// both quota failure notifications.
+		for i, step := range []struct {
+			line    string
+			pending []string
+			output  string
+		}{
+			{line: `{"method":"thread/started","params":{"thread":{"id":"root"}}}`},
+			{line: `{"method":"item/started","params":{"threadId":"root","turnId":"t1","item":{"id":"done","type":"commandExecution","command":"true"}}}`},
+			{line: `{"method":"item/completed","params":{"threadId":"root","turnId":"t1","item":{"id":"done","type":"commandExecution","exitCode":0}}}`},
+			{line: `{"method":"item/started","params":{"threadId":"root","turnId":"t1","item":{"id":"late","type":"commandExecution","command":"echo ok"}}}`},
+			{line: `{"method":"item/started","params":{"threadId":"child","turnId":"t1","item":{"id":"child-only","type":"commandExecution","command":"true"}}}`},
+			{line: `{"method":"error","params":{"threadId":"root","turnId":"t1","willRetry":false,"error":{"message":"Usage limit","codexErrorInfo":"usageLimitExceeded"}}}`, pending: []string{"late"}},
+			{line: `{"method":"turn/completed","params":{"threadId":"root","turn":{"id":"t1","status":"failed","error":{"message":"Usage limit","codexErrorInfo":"usageLimitExceeded"}}}}`, pending: []string{"late"}},
+			{line: `{"method":"item/completed","params":{"threadId":"root","turnId":"t1","item":{"id":"late","type":"commandExecution","status":"completed","exitCode":0,"aggregatedOutput":"ok\n"}}}`, output: "ok\n"},
+		} {
+			msgs, err := w.ParseOutput([]byte(step.line))
+			if err != nil {
+				t.Fatalf("step %d: %v", i, err)
+			}
+			if step.pending != nil {
+				j := slices.IndexFunc(msgs, func(m agent.Message) bool {
+					_, ok := m.(*agent.ResultMessage)
+					return ok
+				})
+				if j < 0 {
+					t.Fatalf("step %d: no error result in %v", i, msgs)
+				}
+				r, ok := msgs[j].(*agent.ResultMessage)
+				if !ok || !r.IsError || !slices.Equal(r.PendingToolUseIDs, step.pending) {
+					t.Fatalf("step %d: got %+v, want error result with pending tools %v", i, msgs[j], step.pending)
+				}
+			}
+			if step.output != "" {
+				if len(msgs) < 2 {
+					t.Fatalf("step %d: want output and result, got %v", i, msgs)
+				}
+				o, ok := msgs[0].(*agent.ToolOutputDeltaMessage)
+				if !ok || o.ToolUseID != "late" || o.Delta != step.output {
+					t.Errorf("step %d: got %+v, want output for late command", i, msgs[0])
+				}
+				r, ok := msgs[1].(*agent.ToolResultMessage)
+				if !ok || r.ToolUseID != "late" || r.Error != "" || r.Source.TurnID != "t1" {
+					t.Errorf("step %d: got %+v, want successful completion of the original command", i, msgs[1])
+				}
+			}
+		}
+	})
 	t.Run("UsageLimitExceeded", func(t *testing.T) {
 		t.Parallel()
 		// Minimized from two task logs. A refusal reports no
