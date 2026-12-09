@@ -1005,6 +1005,7 @@ export function validateEventRateLimit(raw: ValidatorInput): EventRateLimit {
     status: (asString(obj["status"], "EventRateLimit.status") as EventRateLimitStatus),
     ...(Object.prototype.hasOwnProperty.call(obj, "resetsAt") ? { resetsAt: asTime(obj["resetsAt"], "EventRateLimit.resetsAt") } : {}),
     rateLimitType: asString(obj["rateLimitType"], "EventRateLimit.rateLimitType"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "quotaWindow") ? { quotaWindow: asString(obj["quotaWindow"], "EventRateLimit.quotaWindow") } : {}),
     utilization: asNumber(obj["utilization"], "EventRateLimit.utilization"),
     ...(Object.prototype.hasOwnProperty.call(obj, "isUsingOverage") ? { isUsingOverage: asBoolean(obj["isUsingOverage"], "EventRateLimit.isUsingOverage") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "overageResetsAt") ? { overageResetsAt: asTime(obj["overageResetsAt"], "EventRateLimit.overageResetsAt") } : {}),

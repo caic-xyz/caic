@@ -554,6 +554,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				Status:          v1.EventRateLimitStatus(m.Status),
 				ResetsAt:        apidto.FromTime(m.ResetsAt),
 				RateLimitType:   m.RateLimitType,
+				QuotaWindow:     m.QuotaWindow,
 				Utilization:     m.Utilization,
 				IsUsingOverage:  m.IsUsingOverage,
 				OverageResetsAt: apidto.FromTime(m.OverageResetsAt),

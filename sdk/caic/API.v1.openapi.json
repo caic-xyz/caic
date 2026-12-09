@@ -4875,9 +4875,13 @@
               }
             ]
           },
+          "quotaWindow": {
+            "type": "string",
+            "description": "Canonical window ID shared with [QuotaRateLimit.Window]: \"5h\", \"7d\", etc.; empty when unknown."
+          },
           "rateLimitType": {
             "type": "string",
-            "description": "\"five_hour\", \"seven_day\", etc."
+            "description": "Harness-native window ID: \"five_hour\", \"primary\", etc."
           },
           "resetsAt": {
             "description": "When the limit resets; zero if unknown.",

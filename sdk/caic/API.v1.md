@@ -2617,7 +2617,8 @@ EventRateLimit is emitted when the agent's rate limit status changes.
 |-------|------|-------------|----------|
 | `status` | `EventRateLimitStatus` |  | yes |
 | `resetsAt` | `time (seconds)` | When the limit resets; zero if unknown. |  |
-| `rateLimitType` | `string` | "five_hour", "seven_day", etc. | yes |
+| `rateLimitType` | `string` | Harness-native window ID: "five_hour", "primary", etc. | yes |
+| `quotaWindow` | `string` | Canonical window ID shared with [QuotaRateLimit.Window]: "5h", "7d", etc.; empty when unknown. |  |
 | `utilization` | `float64` | 0.0–1.0; -1 when unknown. | yes |
 | `isUsingOverage` | `boolean` | True when extra/overage usage is active. |  |
 | `overageResetsAt` | `time (seconds)` | When overage resets; zero if not using overage. |  |

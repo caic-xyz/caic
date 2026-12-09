@@ -2513,8 +2513,10 @@ export interface EventRateLimit {
   status: EventRateLimitStatus;
   /** When the limit resets; zero if unknown. */
   resetsAt?: Date;
-  /** "five_hour", "seven_day", etc. */
+  /** Harness-native window ID: "five_hour", "primary", etc. */
   rateLimitType: string;
+  /** Canonical window ID shared with [QuotaRateLimit.Window]: "5h", "7d", etc.; empty when unknown. */
+  quotaWindow?: string;
   /** 0.0–1.0; -1 when unknown. */
   utilization: number /* float64 */;
   /** True when extra/overage usage is active. */

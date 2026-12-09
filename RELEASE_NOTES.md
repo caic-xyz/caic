@@ -90,3 +90,7 @@
 - In `docs.caic.xyz/caic/configuration.md`, state that `purgeDelay` in `preferences.json` is in seconds.
 - In the “Preferences” section of `docs.caic.xyz/caic/configuration.md`, state that member names in a hand-edited `preferences.json` must match case and appear once, and that a user entry without `settings` uses the default settings.
 - In `docs.caic.xyz/caic/tasks.md`, describe unmapped repositories: caic scans the top level of `~/src` in the container at each turn end, after revival, and before stopping; the task card shows each clone with a link-off badge, and Purge names clones with work at risk. Explain that caic does not synchronize them to the host.
+- Quota warnings in task detail name the same window as the quota badge. A
+  Codex warning reads "84% of 5h quota used" instead of "84% of primary quota
+  used", and Claude Code warnings read "5h" and "7d" instead of "5-hour" and
+  "7-day". The rate-limit SSE event carries the window in `quotaWindow`.

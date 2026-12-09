@@ -43,6 +43,7 @@ import type {
   HistorySection,
   HistoryTurn,
   TaskPlan,
+  EventRateLimit,
   EventResult,
   EventToolResult,
   AskQuestion,
@@ -2579,18 +2580,11 @@ function SystemEventItem(props: { system: EventSystem }) {
   return <>{systemPresentations[props.system.subtype](props.system)}</>;
 }
 
-function rateLimitLabel(rateLimitType: string | undefined): string {
-  switch (rateLimitType) {
-    case "five_hour":
-      return "5-hour quota";
-    case "seven_day":
-      return "7-day quota";
-    case "":
-    case undefined:
-      return "quota";
-    default:
-      return `${rateLimitType.replaceAll("_", "-")} quota`;
-  }
+// rateLimitLabel names the canonical window the quota badge shows, so a
+// harness-native ID such as Codex's "primary" reads as "5h".
+function rateLimitLabel(rl: EventRateLimit | undefined): string {
+  const window = rl?.quotaWindow || rl?.rateLimitType;
+  return window ? `${window.replaceAll("_", "-")} quota` : "quota";
 }
 
 function RateLimitBanner(props: { ev: EventMessage; now: number }) {
@@ -2613,7 +2607,7 @@ function RateLimitBanner(props: { ev: EventMessage; now: number }) {
   };
   const rejectedLabel = () => {
     const r = rl();
-    const label = rateLimitLabel(r?.rateLimitType);
+    const label = rateLimitLabel(r);
     if (r?.isUsingOverage) return `${label} reached; using extra usage`;
     return `Rate limited (${label})`;
   };
@@ -2621,7 +2615,7 @@ function RateLimitBanner(props: { ev: EventMessage; now: number }) {
   // the banner must not turn it into a percentage.
   const warningLabel = () => {
     const r = rl();
-    const label = rateLimitLabel(r?.rateLimitType);
+    const label = rateLimitLabel(r);
     const utilization = r?.utilization;
     if (utilization === undefined || utilization < 0) {
       return `⚠️ ${label} nearing its limit`;

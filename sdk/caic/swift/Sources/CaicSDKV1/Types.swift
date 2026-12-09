@@ -4946,8 +4946,10 @@ public struct EventRateLimit: Codable {
     public let status: EventRateLimitStatus
     /// When the limit resets; zero if unknown.
     public let resetsAt: Date?
-    /// "five_hour", "seven_day", etc.
+    /// Harness-native window ID: "five_hour", "primary", etc.
     public let rateLimitType: String
+    /// Canonical window ID shared with [QuotaRateLimit.Window]: "5h", "7d", etc.; empty when unknown.
+    public let quotaWindow: String?
     /// 0.0–1.0; -1 when unknown.
     public let utilization: Double
     /// True when extra/overage usage is active.
@@ -4959,15 +4961,17 @@ public struct EventRateLimit: Codable {
         case status
         case resetsAt
         case rateLimitType
+        case quotaWindow
         case utilization
         case isUsingOverage
         case overageResetsAt
     }
 
-    public init(status: EventRateLimitStatus, resetsAt: Date? = nil, rateLimitType: String, utilization: Double, isUsingOverage: Bool? = nil, overageResetsAt: Date? = nil) {
+    public init(status: EventRateLimitStatus, resetsAt: Date? = nil, rateLimitType: String, quotaWindow: String? = nil, utilization: Double, isUsingOverage: Bool? = nil, overageResetsAt: Date? = nil) {
         self.status = status
         self.resetsAt = resetsAt
         self.rateLimitType = rateLimitType
+        self.quotaWindow = quotaWindow
         self.utilization = utilization
         self.isUsingOverage = isUsingOverage
         self.overageResetsAt = overageResetsAt
@@ -4978,6 +4982,7 @@ public struct EventRateLimit: Codable {
         self.status = try c.decode(EventRateLimitStatus.self, forKey: .status)
         self.resetsAt = try c.decodeIfPresent(Double.self, forKey: .resetsAt).map { Date(apiSeconds: $0) }
         self.rateLimitType = try c.decode(String.self, forKey: .rateLimitType)
+        self.quotaWindow = try c.decodeIfPresent(String.self, forKey: .quotaWindow)
         self.utilization = try c.decode(Double.self, forKey: .utilization)
         self.isUsingOverage = try c.decodeIfPresent(Bool.self, forKey: .isUsingOverage)
         self.overageResetsAt = try c.decodeIfPresent(Double.self, forKey: .overageResetsAt).map { Date(apiSeconds: $0) }
@@ -4988,6 +4993,7 @@ public struct EventRateLimit: Codable {
         try c.encode(self.status, forKey: .status)
         try c.encodeIfPresent(self.resetsAt.map { $0.apiSeconds }, forKey: .resetsAt)
         try c.encode(self.rateLimitType, forKey: .rateLimitType)
+        try c.encodeIfPresent(self.quotaWindow, forKey: .quotaWindow)
         try c.encode(self.utilization, forKey: .utilization)
         try c.encodeIfPresent(self.isUsingOverage, forKey: .isUsingOverage)
         try c.encodeIfPresent(self.overageResetsAt.map { $0.apiSeconds }, forKey: .overageResetsAt)

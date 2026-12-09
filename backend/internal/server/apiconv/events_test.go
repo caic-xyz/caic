@@ -1024,17 +1024,20 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 		})
 
-		t.Run("rate limit uses API status", func(t *testing.T) {
+		t.Run("rate limit uses API status and canonical window", func(t *testing.T) {
 			t.Parallel()
-			tracker := NewToolTimingTracker("", harness.Claude, "", nil)
+			tracker := NewToolTimingTracker("", harness.Codex, "", nil)
 			events := tracker.ConvertMessage(2, 0, &agent.RateLimitMessage{
-				Status: agent.RateLimitStatusAllowedWarning,
+				Status:        agent.RateLimitStatusAllowedWarning,
+				RateLimitType: "primary",
+				QuotaWindow:   "5h",
 			}, time.Unix(1, 0))
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].RateLimit == nil || events[0].RateLimit.Status != v1.EventRateLimitStatusAllowedWarning {
-				t.Fatalf("rate limit status = %#v, want %q", events[0].RateLimit, v1.EventRateLimitStatusAllowedWarning)
+			rl := events[0].RateLimit
+			if rl == nil || rl.Status != v1.EventRateLimitStatusAllowedWarning || rl.RateLimitType != "primary" || rl.QuotaWindow != "5h" {
+				t.Fatalf("rate limit = %#v, want allowed_warning primary in the 5h window", rl)
 			}
 		})
 

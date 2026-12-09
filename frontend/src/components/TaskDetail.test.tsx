@@ -2569,7 +2569,7 @@ describe("streamed conversation", () => {
     expect(document.body.textContent).toContain("planning tool 2");
   });
 
-  it("labels overage as a reached 5-hour quota", async () => {
+  it("labels overage as a reached 5h quota", async () => {
     const created: FakeES[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
@@ -2583,6 +2583,7 @@ describe("streamed conversation", () => {
       rateLimit: {
         status: "rejected",
         rateLimitType: "five_hour",
+        quotaWindow: "5h",
         utilization: 1,
         isUsingOverage: true,
         resetsAt: new Date("2026-07-08T16:26:40Z"),
@@ -2592,7 +2593,7 @@ describe("streamed conversation", () => {
     vi.advanceTimersByTime(100);
 
     const resetTime = new Date("2026-07-08T16:26:40Z").toLocaleTimeString();
-    expect(document.body.textContent).toContain(`5-hour quota reached; using extra usage · resets at ${resetTime}`);
+    expect(document.body.textContent).toContain(`5h quota reached; using extra usage · resets at ${resetTime}`);
     expect(document.body.textContent).not.toContain("monthly");
   });
 
@@ -2620,7 +2621,7 @@ describe("streamed conversation", () => {
     expect(document.body.textContent).toContain(`resets in 2 days at ${resetTime}`);
   });
 
-  it("labels a reset on the next calendar day as tomorrow", async () => {
+  it("labels a native window by its canonical ID and a next-day reset as tomorrow", async () => {
     const created: FakeES[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
@@ -2633,7 +2634,8 @@ describe("streamed conversation", () => {
       ts: 1,
       rateLimit: {
         status: "allowed_warning",
-        rateLimitType: "seven_day",
+        rateLimitType: "primary",
+        quotaWindow: "5h",
         utilization: 0.89,
         resetsAt: new Date("2026-07-09T13:00:00Z"),
       },
@@ -2641,7 +2643,7 @@ describe("streamed conversation", () => {
     vi.advanceTimersByTime(100);
 
     const resetTime = new Date("2026-07-09T13:00:00Z").toLocaleTimeString();
-    expect(document.body.textContent).toContain("⚠️ 89% of 7-day quota used");
+    expect(document.body.textContent).toContain("⚠️ 89% of 5h quota used");
     expect(document.body.textContent).toContain(`resets tomorrow at ${resetTime}`);
   });
 

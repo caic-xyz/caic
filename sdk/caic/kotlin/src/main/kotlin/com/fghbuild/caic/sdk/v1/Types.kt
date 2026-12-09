@@ -3643,8 +3643,10 @@ data class EventRateLimit(
     val status: EventRateLimitStatus,
     /** When the limit resets; zero if unknown. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val resetsAt: Instant? = null,
-    /** "five_hour", "seven_day", etc. */
+    /** Harness-native window ID: "five_hour", "primary", etc. */
     val rateLimitType: String,
+    /** Canonical window ID shared with [QuotaRateLimit.Window]: "5h", "7d", etc.; empty when unknown. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val quotaWindow: String? = null,
     /** 0.0–1.0; -1 when unknown. */
     val utilization: Double,
     /** True when extra/overage usage is active. */

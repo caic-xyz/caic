@@ -549,7 +549,8 @@ type EventWidgetDelta struct {
 type EventRateLimit struct {
 	Status          EventRateLimitStatus `json:"status"`
 	ResetsAt        apidto.Time          `json:"resetsAt,omitzero"`        // When the limit resets; zero if unknown.
-	RateLimitType   string               `json:"rateLimitType"`            // "five_hour", "seven_day", etc.
+	RateLimitType   string               `json:"rateLimitType"`            // Harness-native window ID: "five_hour", "primary", etc.
+	QuotaWindow     string               `json:"quotaWindow,omitempty"`    // Canonical window ID shared with [QuotaRateLimit.Window]: "5h", "7d", etc.; empty when unknown.
 	Utilization     float64              `json:"utilization"`              // 0.0–1.0; -1 when unknown.
 	IsUsingOverage  bool                 `json:"isUsingOverage,omitzero"`  // True when extra/overage usage is active.
 	OverageResetsAt apidto.Time          `json:"overageResetsAt,omitzero"` // When overage resets; zero if not using overage.
