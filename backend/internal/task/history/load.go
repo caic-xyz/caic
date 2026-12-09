@@ -401,6 +401,7 @@ func ExportDiscussion(path string, resolver ParserResolver) (string, error) {
 // latest authoritative trailer and every root result are known.
 type taskMetadataProjection struct {
 	turnMetrics task.TurnMetrics
+	subagents   agent.NativeSubagentTimeline // Detached subagents extend turnMetrics as on the live task.
 	costs       task.CostTracker
 	usage       agent.Usage // Root usage summed as the live task sums it.
 }
@@ -410,6 +411,16 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 		p.turnMetrics.Observe(parsed.Message, parsed.ProducerTime)
 		loaded.Apply(parsed.Message)
 		switch msg := parsed.Message.(type) {
+		case *agent.NativeSubagentMessage:
+			p.subagents.Apply(&msg.Subagent)
+			p.turnMetrics.SetBackground(p.subagents.ActiveBackground() > 0, parsed.ProducerTime)
+		case *agent.BackgroundRetiredMessage:
+			p.subagents.Retire(msg.ID)
+			p.turnMetrics.SetBackground(p.subagents.ActiveBackground() > 0, parsed.ProducerTime)
+		case *agent.ExitMessage:
+			if !msg.Provenance().IsChild() {
+				p.subagents.HostExited()
+			}
 		case *agent.MetaMessage:
 			loaded.Harness = harness.Name(msg.Harness)
 			p.costs.Harness = loaded.Harness

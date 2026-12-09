@@ -16,14 +16,14 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/task"
-	v16 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v16"
+	v17 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v17"
 )
 
-func headerTaskToData(t *LoadedTask) *v16.Task {
+func headerTaskToData(t *LoadedTask) *v17.Task {
 	if t == nil {
 		return nil
 	}
-	return &v16.Task{
+	return &v17.Task{
 		TaskID:                         t.TaskID,
 		Prompt:                         t.Prompt,
 		Title:                          t.Title,
@@ -54,7 +54,7 @@ func headerTaskToData(t *LoadedTask) *v16.Task {
 		RequestedModel:                 t.RequestedModel,
 		RequestedEffort:                t.RequestedEffort,
 		RequestedAutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit,
-		RequestedCompactionBudget:      v16.CompactionBudget(t.RequestedCompactionBudget),
+		RequestedCompactionBudget:      v17.CompactionBudget(t.RequestedCompactionBudget),
 		ReportedModel:                  t.ReportedModel,
 		ReportedEffort:                 t.ReportedEffort,
 		SessionID:                      t.SessionID,
@@ -66,7 +66,7 @@ func headerTaskToData(t *LoadedTask) *v16.Task {
 	}
 }
 
-func headerTaskFromData(t *v16.Task) *LoadedTask {
+func headerTaskFromData(t *v17.Task) *LoadedTask {
 	if t == nil {
 		return nil
 	}
@@ -113,18 +113,18 @@ func headerTaskFromData(t *v16.Task) *LoadedTask {
 	}
 }
 
-func headerReposToData(in []repo.Mount) []v16.Repo {
+func headerReposToData(in []repo.Mount) []v17.Repo {
 	if in == nil {
 		return nil
 	}
-	out := make([]v16.Repo, len(in))
+	out := make([]v17.Repo, len(in))
 	for i := range in {
-		out[i] = v16.Repo(in[i])
+		out[i] = v17.Repo(in[i])
 	}
 	return out
 }
 
-func headerReposFromData(in []v16.Repo) []repo.Mount {
+func headerReposFromData(in []v17.Repo) []repo.Mount {
 	if in == nil {
 		return nil
 	}
@@ -135,18 +135,18 @@ func headerReposFromData(in []v16.Repo) []repo.Mount {
 	return out
 }
 
-func headerCacheMountsToData(in []runtime.CacheMount) []v16.CacheMount {
+func headerCacheMountsToData(in []runtime.CacheMount) []v17.CacheMount {
 	if in == nil {
 		return nil
 	}
-	out := make([]v16.CacheMount, len(in))
+	out := make([]v17.CacheMount, len(in))
 	for i := range in {
-		out[i] = v16.CacheMount(in[i])
+		out[i] = v17.CacheMount(in[i])
 	}
 	return out
 }
 
-func headerCacheMountsFromData(in []v16.CacheMount) []runtime.CacheMount {
+func headerCacheMountsFromData(in []v17.CacheMount) []runtime.CacheMount {
 	if in == nil {
 		return nil
 	}
@@ -157,18 +157,18 @@ func headerCacheMountsFromData(in []v16.CacheMount) []runtime.CacheMount {
 	return out
 }
 
-func headerMountsToData(in []runtime.Mount) []v16.Mount {
+func headerMountsToData(in []runtime.Mount) []v17.Mount {
 	if in == nil {
 		return nil
 	}
-	out := make([]v16.Mount, len(in))
+	out := make([]v17.Mount, len(in))
 	for i := range in {
-		out[i] = v16.Mount(in[i])
+		out[i] = v17.Mount(in[i])
 	}
 	return out
 }
 
-func headerMountsFromData(in []v16.Mount) []runtime.Mount {
+func headerMountsFromData(in []v17.Mount) []runtime.Mount {
 	if in == nil {
 		return nil
 	}
@@ -179,18 +179,18 @@ func headerMountsFromData(in []v16.Mount) []runtime.Mount {
 	return out
 }
 
-func headerDiffStatToData(in []v4.DiffFileStat) []v16.DiffFileStat {
+func headerDiffStatToData(in []v4.DiffFileStat) []v17.DiffFileStat {
 	if in == nil {
 		return nil
 	}
-	out := make([]v16.DiffFileStat, len(in))
+	out := make([]v17.DiffFileStat, len(in))
 	for i := range in {
-		out[i] = v16.DiffFileStat(in[i])
+		out[i] = v17.DiffFileStat(in[i])
 	}
 	return out
 }
 
-func headerDiffStatFromData(in []v16.DiffFileStat) []v4.DiffFileStat {
+func headerDiffStatFromData(in []v17.DiffFileStat) []v4.DiffFileStat {
 	if in == nil {
 		return nil
 	}
@@ -201,7 +201,7 @@ func headerDiffStatFromData(in []v16.DiffFileStat) []v4.DiffFileStat {
 	return out
 }
 
-func headerResultToData(r *task.Result) *v16.Result {
+func headerResultToData(r *task.Result) *v17.Result {
 	if r == nil {
 		return nil
 	}
@@ -209,14 +209,14 @@ func headerResultToData(r *task.Result) *v16.Result {
 	if r.Err != nil {
 		text = r.Err.Error()
 	}
-	var failure *v16.StartupFailure
+	var failure *v17.StartupFailure
 	if r.StartupFailure != nil {
-		failure = new(v16.StartupFailure(*r.StartupFailure))
+		failure = new(v17.StartupFailure(*r.StartupFailure))
 	}
-	return &v16.Result{State: string(r.State), DiffStat: headerDiffStatToData(r.DiffStat), DiskUsedBytes: r.DiskUsedBytes, CostUSD: r.CostUSD, CostKnown: r.CostKnown, CostComplete: r.CostComplete, Duration: apidto.FromDuration(r.Duration), NumTurns: r.NumTurns, Usage: headerUsageToData(r.Usage), AgentResult: r.AgentResult, StartupFailure: failure, Error: text}
+	return &v17.Result{State: string(r.State), DiffStat: headerDiffStatToData(r.DiffStat), DiskUsedBytes: r.DiskUsedBytes, CostUSD: r.CostUSD, CostKnown: r.CostKnown, CostComplete: r.CostComplete, Duration: apidto.FromDuration(r.Duration), NumTurns: r.NumTurns, Usage: headerUsageToData(r.Usage), AgentResult: r.AgentResult, StartupFailure: failure, Error: text}
 }
 
-func headerResultFromData(r *v16.Result) *task.Result {
+func headerResultFromData(r *v17.Result) *task.Result {
 	if r == nil {
 		return nil
 	}
@@ -231,18 +231,18 @@ func headerResultFromData(r *v16.Result) *task.Result {
 	return &task.Result{State: task.State(r.State), DiffStat: headerDiffStatFromData(r.DiffStat), DiskUsedBytes: r.DiskUsedBytes, CostUSD: r.CostUSD, CostKnown: r.CostKnown, CostComplete: r.CostComplete, Duration: r.Duration.AsDuration(), NumTurns: r.NumTurns, Usage: headerUsageFromData(r.Usage), AgentResult: r.AgentResult, StartupFailure: failure, Err: err}
 }
 
-func headerUsageToData(u agent.Usage) v16.Usage {
-	buckets := make([]v16.CacheWrite, 0, len(u.CacheWrites))
+func headerUsageToData(u agent.Usage) v17.Usage {
+	buckets := make([]v17.CacheWrite, 0, len(u.CacheWrites))
 	if u.CacheWrites == nil {
 		buckets = nil
 	}
 	for _, b := range u.CacheWrites {
-		buckets = append(buckets, v16.CacheWrite{TTLSeconds: int64(b.TTL / time.Second), Tokens: b.Tokens})
+		buckets = append(buckets, v17.CacheWrite{TTLSeconds: int64(b.TTL / time.Second), Tokens: b.Tokens})
 	}
-	return v16.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheWrites: buckets, CacheReadInputTokens: u.CacheReadInputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens, CacheTTLSeconds: u.CacheTTLSeconds}
+	return v17.Usage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheWrites: buckets, CacheReadInputTokens: u.CacheReadInputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens, CacheTTLSeconds: u.CacheTTLSeconds}
 }
 
-func headerUsageFromData(u v16.Usage) agent.Usage {
+func headerUsageFromData(u v17.Usage) agent.Usage {
 	buckets := make(tokens.CacheWrites, 0, len(u.CacheWrites))
 	if u.CacheWrites == nil {
 		buckets = nil

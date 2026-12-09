@@ -174,7 +174,6 @@ type Task struct {
 
 	wakeSubs       []chan struct{} // active coalescing timeline wakeup subscribers
 	handle         *SessionHandle  // current active session; nil when no session is attached
-	turnStartedAt  time.Time       // start of the running work Duration excludes; zero when none counts
 	costTracker    task.CostTracker
 	turnMetrics    task.TurnMetrics
 	liveUsage      agent.Usage
@@ -1738,7 +1737,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		SessionMetadata:    t.sessionMetadata,
 		State:              t.stateLocked(),
 		StateUpdatedAt:     t.stateUpdatedAt,
-		TurnStartedAt:      t.turnStartedAt,
+		TurnStartedAt:      t.turnStartedAtLocked(),
 		Repos:              append([]repo.Mount(nil), t.Repos...),
 		RuntimeName:        t.RuntimeName,
 		RuntimeInstanceID:  t.runtimeInstanceID,
@@ -2108,18 +2107,12 @@ func (t *Task) setActivityLocked(a task.State, at time.Time) {
 }
 
 // publishLocked records the published state as of at, which is now when zero.
-// Entering Running records the turn start; leaving it clears the turn start. A
-// change appends to the bounded transition journal. Callers hold t.mu.
+// A change appends to the bounded transition journal. Callers hold t.mu.
 func (t *Task) publishLocked(prev task.State, at time.Time) {
 	if at.IsZero() {
 		at = time.Now().UTC()
 	}
 	s := t.stateLocked()
-	if s == task.StateRunning && prev != task.StateRunning {
-		t.turnStartedAt = at
-	} else if s != task.StateRunning {
-		t.turnStartedAt = time.Time{}
-	}
 	t.stateUpdatedAt = at
 	if s == prev {
 		return
@@ -2166,17 +2159,16 @@ func (t *Task) settleTurnLocked(at time.Time) {
 		return
 	}
 	t.setActivityLocked(t.settledTurnStateLocked(), at)
-	t.syncIdleTurnStartLocked()
 }
 
-// syncIdleTurnStartLocked points the live delta of a task that runs after its
-// root turn ended at the busy span Duration excludes, or clears it when only
-// work that does not count, such as a background shell command, runs. The
-// caller holds t.mu.
-func (t *Task) syncIdleTurnStartLocked() {
-	if t.turnEnded && t.stateLocked() == task.StateRunning {
-		t.turnStartedAt = t.turnMetrics.BusySince()
+// turnStartedAtLocked returns the start of the running agent work Duration
+// excludes, zero unless the task runs. A task that runs only a background
+// shell command has none. The caller holds t.mu.
+func (t *Task) turnStartedAtLocked() time.Time {
+	if t.stateLocked() != task.StateRunning {
+		return time.Time{}
 	}
+	return t.turnMetrics.LiveSince()
 }
 
 // addParsedMessage folds an accepted semantic message into task state and the
@@ -2299,11 +2291,11 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 			t.hostExitedLocked()
 		}
 		summaryChanged = summaryChanged || detailsChanged || t.backgroundCountsLocked() != before
+		t.turnMetrics.SetBackground(t.nativeSubagents.ActiveBackground() > 0, producerAt)
 		if cur := t.activityStateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.turnEnded {
 			if next := t.settledTurnStateLocked(); next != cur {
 				t.setActivityLocked(next, stateAt)
 			}
-			t.syncIdleTurnStartLocked()
 		}
 	}
 	// Update live diff stat from relay polling.
@@ -2445,13 +2437,6 @@ func (t *Task) startTurnLocked(at time.Time) {
 		if len(t.turnAsks) > 0 {
 			return
 		}
-	case task.StateRunning:
-		// Background work kept the task running; the live delta resumes here
-		// unless a busy span already holds it.
-		if t.turnStartedAt.IsZero() {
-			t.turnStartedAt = at
-		}
-		return
 	default:
 		return
 	}

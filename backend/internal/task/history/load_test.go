@@ -285,6 +285,25 @@ func TestLoadLogHeader(t *testing.T) {
 			})
 		}
 	})
+	t.Run("BackgroundSubagentDuration", func(t *testing.T) {
+		t.Parallel()
+		// Replay extends duration over a detached subagent as the live task
+		// does: the root turn natively, then the wall time until the subagent
+		// ends.
+		subagent := func(status agent.NativeSubagentStatus) *agent.NativeSubagentMessage {
+			return &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "child", Status: status, Background: true}}
+		}
+		var p taskMetadataProjection
+		p.apply(&LoadedTask{}, []agent.TimedMessage{
+			{Message: &agent.UserInputMessage{Text: "go"}, ProducerTime: time.Unix(100, 0)},
+			{Message: subagent(agent.NativeSubagentStatusRunning), ProducerTime: time.Unix(101, 0)},
+			{Message: &agent.ResultMessage{DurationMs: 10_000}, ProducerTime: time.Unix(110, 0)},
+			{Message: subagent(agent.NativeSubagentStatusCompleted), ProducerTime: time.Unix(500, 0)},
+		})
+		if got := p.turnMetrics.Duration; got != 400*time.Second {
+			t.Fatalf("Duration = %v; want 6m40s", got)
+		}
+	})
 	t.Run("NativeWidgetActivityTiming", func(t *testing.T) {
 		t.Parallel()
 		path := writePhysicalTestLog(t, false,

@@ -19,7 +19,7 @@ import (
 	preferencesv2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
-	headercachev16 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v16"
+	headercachev17 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v17"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
@@ -54,7 +54,7 @@ func mainImpl() error {
 		apisdkgen.NewStorageSchema("../../../preferences/data/v1/schema.json", preferencesv1.Storage),
 		apisdkgen.NewStorageSchema("../../../preferences/data/v2/schema.json", preferencesv2.Storage),
 		apisdkgen.NewStorageSchema("../../data/audit/v2/schema.json", auditv2.Storage),
-		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v16/schema.json", headercachev16.Storage),
+		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v17/schema.json", headercachev17.Storage),
 		apisdkgen.NewStorageSchema("../../../taskslog/data/inputqueue/v1/schema.json", inputqueuev1.Storage),
 		apisdkgen.NewStorageSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage),
 		apisdkgen.NewStorageSchema("../../../usagedb/data/v1/schema.json", usagedbv1.Storage),

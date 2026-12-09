@@ -11,7 +11,7 @@ import (
 // TurnMetrics accumulates the wall time during which the root agent or a
 // detached subagent works. Native invocation durations and turn counts take
 // precedence; absent values use the elapsed producer time from the first root
-// input or assistant activity and one completed root result. A root result
+// input, turn start, or assistant activity and one completed root result. A root result
 // while a detached subagent runs, or a detached subagent running while the root
 // is idle, opens a busy span instead: the wall time from then until the root is
 // idle with no detached subagent running counts in place of the native
@@ -28,25 +28,28 @@ type TurnMetrics struct {
 	startedAt time.Time
 	accepted  bool      // Delivery completed or independent root output proves the turn survived a failed attempt.
 	busySince time.Time // Start of the busy span not yet in Duration; zero when none is open.
-	subagents agent.NativeSubagentTimeline
+	detached  bool      // A detached subagent runs, as last reported to SetBackground.
 }
 
-// BusySince returns when the open busy span started, or zero when none is
-// open. Duration excludes the span until it ends.
-func (s *TurnMetrics) BusySince() time.Time {
-	return s.busySince
+// LiveSince returns the start of the work Duration does not include yet: the
+// open busy span, else the root turn in progress. It is zero when neither runs.
+func (s *TurnMetrics) LiveSince() time.Time {
+	if !s.busySince.IsZero() {
+		return s.busySince
+	}
+	return s.startedAt
+}
+
+// SetBackground records, as of at, whether a detached subagent runs. The
+// caller owns the subagent lifecycle fold and reports its outcome after each
+// lifecycle change.
+func (s *TurnMetrics) SetBackground(detached bool, at time.Time) {
+	s.detached = detached
+	s.updateIdleSpan(at)
 }
 
 // Observe folds an ordered message without changing its native evidence.
 func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
-	switch m := msg.(type) {
-	case *agent.NativeSubagentMessage:
-		s.subagents.Apply(&m.Subagent)
-		s.updateIdleSpan(at)
-	case *agent.BackgroundRetiredMessage:
-		s.subagents.Retire(m.ID)
-		s.updateIdleSpan(at)
-	}
 	if msg.Provenance().IsChild() {
 		return
 	}
@@ -68,7 +71,7 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 		s.updateIdleSpan(at)
 	case *agent.ExitMessage:
 		// The root process hosts its subagents; its exit ends their lifecycle.
-		s.subagents.HostExited()
+		s.detached = false
 		s.endSpan(at)
 	case *agent.SystemMessage:
 		switch m.Subtype {
@@ -90,7 +93,7 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 			}
 			s.accepted = true
 		}
-	case *agent.UserInputMessage:
+	case *agent.UserInputMessage, *agent.TurnStartedMessage:
 		if s.startedAt.IsZero() {
 			s.startedAt = at
 		}
@@ -111,7 +114,7 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 func (s *TurnMetrics) updateIdleSpan(at time.Time) {
 	switch {
 	case !s.startedAt.IsZero():
-	case s.subagents.ActiveBackground() == 0:
+	case !s.detached:
 		s.endSpan(at)
 	case s.busySince.IsZero():
 		s.busySince = at
