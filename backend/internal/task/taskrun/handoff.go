@@ -188,7 +188,7 @@ func handoffRateLimitLocked(source *Task) RateLimit {
 		if !ok || message.IsChildThreadGoal() {
 			continue
 		}
-		limit := rateLimitFromMessage(message)
+		limit := rateLimitFromMessage(message, entry.ProducerTime)
 		key := rateLimitKey(&limit)
 		if _, ok := seen[key]; ok {
 			continue

@@ -11,6 +11,26 @@ import (
 
 func TestTracker(t *testing.T) {
 	t.Parallel()
+	t.Run("Apply", func(t *testing.T) {
+		t.Parallel()
+		tracker := NewTracker()
+		update := TaskQuotaUpdate{
+			Provider: agent.QuotaProviderCodex, Window: "7d",
+			Status: agent.RateLimitStatusAllowedWarning, Utilization: 0.98, ObservedAt: time.Now(),
+		}
+		if !tracker.Apply(&update) {
+			t.Fatal("warning was not tracked")
+		}
+		refusal := update
+		refusal.Status = agent.RateLimitStatusRejected
+		if !tracker.Apply(&refusal) {
+			t.Fatal("refusal sharing the warning's producer timestamp was not tracked")
+		}
+		if tracker.Apply(&update) {
+			t.Fatal("warning replaced a refusal with the same producer timestamp")
+		}
+	})
+
 	t.Run("Merge", func(t *testing.T) {
 		t.Parallel()
 		now := time.Date(2026, time.July, 23, 13, 48, 0, 0, time.UTC)
@@ -64,6 +84,28 @@ func TestTracker(t *testing.T) {
 			}
 			if !limit.ResetsAt.Equal(now.Add(time.Hour)) {
 				t.Errorf("ResetsAt = %v, want provider reset %v", limit.ResetsAt, now.Add(time.Hour))
+			}
+		})
+
+		t.Run("ProviderReadingOnlyReplacesMatchingWindow", func(t *testing.T) {
+			t.Parallel()
+			tracker := NewTracker()
+			for _, window := range []string{"5h", "7d"} {
+				if !tracker.Apply(&TaskQuotaUpdate{
+					Provider: agent.QuotaProviderAnthropic, Window: window, Status: agent.RateLimitStatusRejected,
+					ObservedAt: now.Add(-time.Minute), ResetsAt: now.Add(time.Hour),
+				}) {
+					t.Fatalf("could not apply quota for %s", window)
+				}
+			}
+			// A failed refresh still carries its last successful reading.
+			q := []ProviderQuota{{
+				Provider: agent.QuotaProviderAnthropic, FetchedAt: now, FetchError: true,
+				RateLimits: []QuotaRateLimit{{Window: "5h", Utilization: 0.4}},
+			}}
+			windows := tracker.Merge(q, now)[0].RateLimits
+			if len(windows) != 2 || windows[0].Utilization != 0.4 || windows[1].Window != "7d" || windows[1].Utilization != 1 {
+				t.Fatalf("windows = %+v, want the latest 5h reading and the reported 7d refusal", windows)
 			}
 		})
 

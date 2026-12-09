@@ -2227,8 +2227,8 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 	apply := func(next int, live bool) int {
 		rateLimits, end := t.RateLimitsSince(next)
 		changed := live && len(rateLimits) > 0
-		for _, rateLimit := range rateLimits {
-			if m.recordRateLimitMessage(rateLimit) {
+		for i := range rateLimits {
+			if m.recordRateLimitMessage(&rateLimits[i]) {
 				changed = true
 			}
 		}
@@ -2284,7 +2284,7 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 	})
 }
 
-func (m *Manager) recordRateLimitMessage(rateLimit *agent.RateLimitMessage) bool {
+func (m *Manager) recordRateLimitMessage(rateLimit *taskrun.RateLimit) bool {
 	// A status-only event must not replace the provider's real value with 0%; a
 	// rejected status already implies a full window.
 	if rateLimit.Utilization < 0 && rateLimit.Status != agent.RateLimitStatusRejected {
@@ -2297,7 +2297,7 @@ func (m *Manager) recordRateLimitMessage(rateLimit *agent.RateLimitMessage) bool
 		Status:        rateLimit.Status,
 		Utilization:   rateLimit.Utilization,
 		ResetsAt:      rateLimit.ResetsAt,
-		ObservedAt:    time.Now().UTC(),
+		ObservedAt:    rateLimit.ObservedAt,
 	})
 }
 

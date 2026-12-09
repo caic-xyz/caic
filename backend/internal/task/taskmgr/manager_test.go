@@ -1868,22 +1868,22 @@ func TestManager(t *testing.T) {
 		m := newTestManager(t, Config{ServerCtx: t.Context()})
 		now := time.Now().UTC()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
-		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-			&agent.RateLimitMessage{
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{
+			{ProducerTime: now, Message: &agent.RateLimitMessage{
 				Status:        agent.RateLimitStatusRejected,
 				ResetsAt:      now.Add(time.Hour),
 				QuotaProvider: agent.QuotaProviderClaudeCode,
 				QuotaWindow:   "5h",
 				Utilization:   1,
-			},
-			&agent.RateLimitMessage{
+			}},
+			{ProducerTime: now, Message: &agent.RateLimitMessage{
 				Status:        agent.RateLimitStatusAllowedWarning,
 				ResetsAt:      now.Add(7 * 24 * time.Hour),
 				QuotaProvider: agent.QuotaProviderClaudeCode,
 				QuotaWindow:   "7d",
 				Utilization:   0.91,
-			},
-		}), nil)
+			}},
+		}, nil)
 		m.Insert(tk.ID, m.NewEntry(tk, nil))
 
 		quotas := m.QuotaTracker.Merge(nil, now)
@@ -1895,6 +1895,25 @@ func TestManager(t *testing.T) {
 		}
 		if got := quotas[0].RateLimits[1]; got.Window != "7d" || got.Utilization != 0.91 {
 			t.Errorf("7d rate limit = %#v, want warning update", got)
+		}
+	})
+
+	t.Run("UndatedQuotaDoesNotReplaceAccountUsage", func(t *testing.T) {
+		t.Parallel()
+		m := newTestManager(t, Config{ServerCtx: t.Context()})
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "")
+		now := time.Now()
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.RateLimitMessage{
+			Status: agent.RateLimitStatusRejected, QuotaProvider: agent.QuotaProviderCodex,
+			QuotaWindow: "7d", ResetsAt: now.Add(time.Hour),
+		}}}, nil)
+		taskruntest.SetState(tk, task.StateWaiting)
+		m.Insert(tk.ID, m.NewEntry(tk, nil))
+		if got := tk.GetState(); got != task.StateOutOfQuota {
+			t.Fatalf("task state = %s, want out_of_quota", got)
+		}
+		if quotas := m.QuotaTracker.Merge(nil, now); len(quotas) != 0 {
+			t.Fatalf("account usage = %+v, want no measurement from the undated refusal", quotas)
 		}
 	})
 
@@ -2027,13 +2046,13 @@ func TestManager(t *testing.T) {
 		t.Parallel()
 		m := newTestManager(t, Config{ServerCtx: t.Context()})
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
-		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.RateLimitMessage{
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.RateLimitMessage{
 			Status:        agent.RateLimitStatusRejected,
 			ResetsAt:      time.Now().Add(time.Hour),
 			QuotaProvider: agent.QuotaProviderClaudeCode,
 			QuotaWindow:   "5h",
 			Utilization:   1,
-		}}), nil)
+		}, ProducerTime: time.Now()}}, nil)
 		taskruntest.SetState(tk, task.StatePurged)
 		m.Insert(tk.ID, m.NewEntry(tk, nil))
 		if quotas := m.QuotaTracker.Merge(nil, time.Now()); len(quotas) != 1 {
@@ -2052,25 +2071,25 @@ func TestManager(t *testing.T) {
 		m := newTestManager(t, Config{ServerCtx: t.Context()})
 		now := time.Now().UTC()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
-		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{
 			// A status-only event must not replace the provider's real value with 0%.
 			// -1 marks an unreported utilization.
-			&agent.RateLimitMessage{
+			{ProducerTime: now, Message: &agent.RateLimitMessage{
 				Status:        agent.RateLimitStatusAllowed,
 				ResetsAt:      now.Add(time.Hour),
 				QuotaProvider: agent.QuotaProviderClaudeCode,
 				QuotaWindow:   "5h",
 				Utilization:   -1,
-			},
+			}},
 			// A rejected status still reports a full window.
-			&agent.RateLimitMessage{
+			{ProducerTime: now, Message: &agent.RateLimitMessage{
 				Status:        agent.RateLimitStatusRejected,
 				ResetsAt:      now.Add(7 * 24 * time.Hour),
 				QuotaProvider: agent.QuotaProviderClaudeCode,
 				QuotaWindow:   "7d",
 				Utilization:   -1,
-			},
-		}), nil)
+			}},
+		}, nil)
 		m.Insert(tk.ID, m.NewEntry(tk, nil))
 
 		quotas := m.QuotaTracker.Merge(nil, now)
@@ -6113,7 +6132,7 @@ func TestManager(t *testing.T) {
 					TaskID:  taskID.String(),
 					Harness: harness.Claude,
 					Repos:   []repo.Mount{{Name: "caic-xyz/caic", Branch: "caic-5"}},
-					Timeline: []agent.TimedMessage{{Message: &agent.RateLimitMessage{
+					Timeline: []agent.TimedMessage{{ProducerTime: time.Now(), Message: &agent.RateLimitMessage{
 						Status:        agent.RateLimitStatusRejected,
 						ResetsAt:      resetAt,
 						QuotaProvider: agent.QuotaProviderClaudeCode,

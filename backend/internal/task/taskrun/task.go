@@ -865,9 +865,8 @@ type backgroundStart struct {
 	at  time.Time
 }
 
-// RateLimit records the active quota block resolved for a task. It is retained
-// with task state so summaries and provider monitors can react immediately
-// without waiting for a separate provider-usage refresh.
+// RateLimit records an observed provider quota window. A task retains its
+// active block so summaries can react without a separate provider refresh.
 type RateLimit struct {
 	Status          agent.RateLimitStatus
 	ResetsAt        time.Time
@@ -1282,16 +1281,17 @@ func (t *Task) SubscribeTimelineWakeups(ctx context.Context) (wake <-chan struct
 	return ch, unsubscribe(t, ctx, &t.wakeSubs, ch, func() {})
 }
 
-// RateLimitsSince returns the root quota messages at timeline positions from
+// RateLimitsSince returns the account quota observations at timeline positions from
 // next onward, and the position to pass to the next call. Start at 0 for the
-// full history.
-func (t *Task) RateLimitsSince(next int) (rateLimits []*agent.RateLimitMessage, end int) {
+// full history. ObservedAt is zero when a record has no producer time.
+func (t *Task) RateLimitsSince(next int) (rateLimits []RateLimit, end int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	view := t.timelineViewLocked()
 	for i := next; i < view.Len(); i++ {
-		if rateLimit, ok := view.At(i).Message.(*agent.RateLimitMessage); ok && !rateLimit.IsChildThreadGoal() {
-			rateLimits = append(rateLimits, rateLimit)
+		entry := view.At(i)
+		if rateLimit, ok := entry.Message.(*agent.RateLimitMessage); ok && !rateLimit.IsChildThreadGoal() {
+			rateLimits = append(rateLimits, rateLimitFromMessage(rateLimit, entry.ProducerTime))
 		}
 	}
 	return rateLimits, view.Len()
@@ -2265,7 +2265,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		return false
 	}
 	if rateLimit, ok := m.(*agent.RateLimitMessage); ok && !rateLimit.IsChildThreadGoal() {
-		t.recordRateLimitLocked(rateLimit, stateAt)
+		t.recordRateLimitLocked(rateLimit, stateAt, producerAt)
 	}
 	if !child {
 		if tu, ok := m.(*agent.ToolUseMessage); ok {
@@ -2454,7 +2454,7 @@ func (t *Task) continueTurnLocked() {
 	}
 }
 
-func rateLimitFromMessage(m *agent.RateLimitMessage) RateLimit {
+func rateLimitFromMessage(m *agent.RateLimitMessage, observedAt time.Time) RateLimit {
 	rateLimit := RateLimit{
 		Status:         m.Status,
 		RateLimitType:  m.RateLimitType,
@@ -2463,7 +2463,7 @@ func rateLimitFromMessage(m *agent.RateLimitMessage) RateLimit {
 		QuotaProvider:  m.QuotaProvider,
 		QuotaLabel:     m.QuotaLabel,
 		QuotaWindow:    m.QuotaWindow,
-		ObservedAt:     time.Now(),
+		ObservedAt:     observedAt,
 	}
 	rateLimit.ResetsAt = m.ResetsAt
 	rateLimit.OverageResetsAt = m.OverageResetsAt
@@ -2472,13 +2472,19 @@ func rateLimitFromMessage(m *agent.RateLimitMessage) RateLimit {
 
 // recordRateLimitLocked records one provider-window update as of at and
 // refreshes the active task block. The caller must hold t.mu.
-func (t *Task) recordRateLimitLocked(m *agent.RateLimitMessage, at time.Time) {
-	rateLimit := rateLimitFromMessage(m)
+func (t *Task) recordRateLimitLocked(m *agent.RateLimitMessage, at, observedAt time.Time) {
+	now := time.Now()
+	if observedAt.IsZero() {
+		// An untimed refusal cannot be cleared by a snapshot already cached
+		// when it was restored.
+		observedAt = now
+	}
+	rateLimit := rateLimitFromMessage(m, observedAt)
 	if t.rateLimits == nil {
 		t.rateLimits = make(map[quotaWindowKey]RateLimit)
 	}
 	t.rateLimits[rateLimitKey(&rateLimit)] = rateLimit
-	active := activeRateLimit(t.rateLimits, time.Now())
+	active := activeRateLimit(t.rateLimits, now)
 	t.setRateLimitLocked(&active, at)
 }
 

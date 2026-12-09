@@ -149,8 +149,8 @@ func NewTracker() *Tracker {
 	return &Tracker{updates: make(map[quotaKey]TaskQuotaUpdate)}
 }
 
-// Apply records update when it is newer than the previously recorded value for
-// that provider window. It returns true when the tracked state changed.
+// Apply records the latest value for a provider window. A rejection wins
+// when a quota snapshot and refusal share a producer timestamp.
 func (t *Tracker) Apply(update *TaskQuotaUpdate) bool {
 	if !validTaskQuotaUpdate(update) {
 		return false
@@ -165,8 +165,15 @@ func (t *Tracker) Apply(update *TaskQuotaUpdate) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	previous, ok := t.updates[key]
-	if ok && !normalized.ObservedAt.After(previous.ObservedAt) {
-		return false
+	if ok {
+		switch normalized.ObservedAt.Compare(previous.ObservedAt) {
+		case -1:
+			return false
+		case 0:
+			if normalized.Status != agent.RateLimitStatusRejected || previous.Status == agent.RateLimitStatusRejected {
+				return false
+			}
+		}
 	}
 	t.updates[key] = normalized
 	return true
@@ -191,10 +198,9 @@ func (t *Tracker) ApplyProviderQuota(q *ProviderQuota, now time.Time) {
 	}
 }
 
-// Merge applies tracked task updates to provider snapshots. A task update is
-// authoritative until its reset time. An update without a reset expires after
-// the normal provider refresh interval and otherwise retains the provider
-// snapshot's reset time when one is available.
+// Merge uses the latest observation for each provider window. A task update
+// expires at its reset time, or after one provider refresh interval when no
+// reset was reported.
 func (t *Tracker) Merge(providers []ProviderQuota, now time.Time) []ProviderQuota {
 	merged := cloneProviderQuotas(providers)
 	updates := t.activeUpdates(now)
@@ -261,6 +267,9 @@ func mergeTaskQuotaUpdate(quota *ProviderQuota, update *TaskQuotaUpdate) {
 	for i := range quota.RateLimits {
 		if quota.RateLimits[i].Window != update.Window {
 			continue
+		}
+		if quota.FetchedAt.After(update.ObservedAt) {
+			return
 		}
 		quota.RateLimits[i].Utilization = update.Utilization
 		if !update.ResetsAt.IsZero() {

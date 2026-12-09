@@ -1190,9 +1190,10 @@ func TestTask(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 		historical := &agent.RateLimitMessage{Status: agent.RateLimitStatusAllowed, QuotaProvider: agent.QuotaProviderClaudeCode, QuotaWindow: "5h"}
-		addTaskMessage(tk, historical)
+		recordedAt := time.Now().Add(-time.Hour)
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{{Message: historical, ProducerTime: recordedAt}}, nil)
 		history, next := tk.RateLimitsSince(0)
-		if len(history) != 1 || history[0] != historical || next != 1 {
+		if len(history) != 1 || history[0].QuotaWindow != "5h" || !history[0].ObservedAt.Equal(recordedAt) || next != 1 {
 			t.Fatalf("history = %#v next = %d, want the historical rate-limit message at 1", history, next)
 		}
 		for range 257 {
@@ -1200,7 +1201,7 @@ func TestTask(t *testing.T) {
 		}
 		live := &agent.RateLimitMessage{Status: agent.RateLimitStatusAllowedWarning, QuotaProvider: agent.QuotaProviderClaudeCode, QuotaWindow: "7d"}
 		addTaskMessage(tk, live)
-		if got, end := tk.RateLimitsSince(next); len(got) != 1 || got[0] != live || end != 259 {
+		if got, end := tk.RateLimitsSince(next); len(got) != 1 || got[0].QuotaWindow != "7d" || got[0].ObservedAt.IsZero() || end != 259 {
 			t.Fatalf("since %d = %#v end = %d, want only the new rate-limit message and end 259", next, got, end)
 		}
 	})

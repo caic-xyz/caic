@@ -36,6 +36,8 @@
 
 ## Fixes
 
+- Usage shows the latest reading for each provider quota window after a
+  server restart. Replayed task logs retain their original observation times.
 - When Codex reports that a blocked quota window reset early, caic clears the
   block and delivers queued prompts once all blocked windows are available.
   Quota checks continue while Codex tasks are blocked, even with Usage closed.

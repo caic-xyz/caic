@@ -229,13 +229,64 @@ func (f *gatedUsageFetcher) Get(ctx context.Context) *usage.ProviderQuota {
 
 func TestUsageHandlers(t *testing.T) {
 	t.Parallel()
+	t.Run("ReplayedQuotaUsesLatestReading", func(t *testing.T) {
+		t.Parallel()
+		for _, order := range []string{"provider first", "replay first"} {
+			t.Run(order, func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					s := newTestRouter(t, nil)
+					now := time.Now()
+					resetAt := now.Add(time.Hour)
+					f := &staticUsageFetcher{quota: usage.ProviderQuota{
+						Provider: agent.QuotaProviderClaudeCode, AuthKind: usage.AuthKindOAuth,
+						FetchedAt:  now.Add(-time.Minute),
+						RateLimits: []usage.QuotaRateLimit{{Window: "5h", Utilization: 0.4, ResetsAt: resetAt}},
+					}}
+					s.usageHandlers.fetchers = []usage.ProviderFetcher{f}
+					registerRejection := func(at time.Time) {
+						tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "quota refusal"}, harness.Claude)
+						tk.SeedTimelineParts(nil, []agent.TimedMessage{{ProducerTime: at, Message: &agent.RateLimitMessage{
+							QuotaProvider: agent.QuotaProviderClaudeCode, Status: agent.RateLimitStatusRejected,
+							QuotaWindow: "5h", ResetsAt: resetAt,
+						}}}, nil)
+						insertTestTask(s, tk.ID, tk)
+					}
+					readUsage := func(want float64) {
+						got := s.usageHandlers.buildResp(t.Context()).Providers[0].RateLimits[0].Utilization
+						if got != want {
+							t.Errorf("reported utilization %v, want %v", got, want)
+						}
+					}
+					if order == "provider first" {
+						readUsage(0.4)
+					}
+					registerRejection(now.Add(-2 * time.Minute))
+					if order == "replay first" {
+						time.Sleep(time.Second)
+						f.quota.FetchedAt = time.Now()
+					}
+					readUsage(0.4)
+					time.Sleep(time.Second)
+					registerRejection(time.Now())
+					readUsage(1)
+					// Startup can restore tasks in any order. An older task
+					// must not overwrite the later rejection.
+					registerRejection(now.Add(-3 * time.Minute))
+					readUsage(1)
+				})
+			})
+		}
+	})
+
 	t.Run("CodexEarlyReset", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			s := newTestRouter(t, nil)
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "resume after reset"}, harness.Codex)
 			now := time.Now()
-			tk.SeedTimelineParts(nil, []agent.TimedMessage{{ProducerTime: now, Message: &agent.RateLimitMessage{
+			refusedAt := now.Add(-time.Minute)
+			tk.SeedTimelineParts(nil, []agent.TimedMessage{{ProducerTime: refusedAt, Message: &agent.RateLimitMessage{
 				Status: agent.RateLimitStatusRejected, QuotaProvider: agent.QuotaProviderCodex,
 				QuotaWindow: "7d", Utilization: 1, ResetsAt: now.Add(time.Hour),
 			}}}, nil)
@@ -243,7 +294,7 @@ func TestUsageHandlers(t *testing.T) {
 			insertTestTask(s, tk.ID, tk)
 			before, _, _, _ := s.taskMgr.TaskChanges(0)
 			f := &staticUsageFetcher{quota: usage.ProviderQuota{
-				Provider: agent.QuotaProviderCodex, AuthKind: usage.AuthKindOAuth, FetchedAt: now.Add(-time.Second),
+				Provider: agent.QuotaProviderCodex, AuthKind: usage.AuthKindOAuth, FetchedAt: refusedAt.Add(-time.Second),
 				RateLimits: []usage.QuotaRateLimit{{Window: "7d", Utilization: 0}},
 			}}
 			s.usageHandlers.fetchers = []usage.ProviderFetcher{f}
@@ -253,8 +304,9 @@ func TestUsageHandlers(t *testing.T) {
 			if got := tk.GetState(); got != task.StateOutOfQuota {
 				t.Fatalf("state after stale snapshot = %s, want out_of_quota", got)
 			}
-			time.Sleep(time.Second)
-			f.quota.FetchedAt = time.Now()
+			// The fresh reading was cached before the task was restored, but
+			// after the original refusal.
+			f.quota.FetchedAt = now.Add(-time.Second)
 			if got := s.usageHandlers.buildResp(t.Context()).Providers[0].RateLimits[0].Utilization; got != 0 {
 				t.Fatalf("fresh reset reported utilization %v, want 0", got)
 			}
