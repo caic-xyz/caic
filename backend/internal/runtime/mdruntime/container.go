@@ -22,7 +22,7 @@ func New(ctx context.Context, log *slog.Logger, githubToken, controlPath string,
 		return nil, errors.New("logger is required")
 	}
 	logger := log.With("cmp", "md")
-	c, err := md.New(ctx, logger, rt, &SlogWriter{Context: ctx, Logger: logger, Phase: "init"})
+	c, err := md.New(ctx, logger, rt)
 	if err != nil {
 		return nil, err
 	}
