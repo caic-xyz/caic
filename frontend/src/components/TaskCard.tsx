@@ -498,13 +498,7 @@ export default function TaskCard(props: TaskCardProps) {
                   </Show>
                 </Show>
                 <Show when={props.duration > 0 || props.state === "running"}>
-                  <ThinkTime
-                    duration={props.duration}
-                    state={props.state}
-                    stateUpdatedAt={props.stateUpdatedAt}
-                    turnStartedAt={props.turnStartedAt}
-                    now={props.now}
-                  />
+                  <ThinkTime duration={props.duration} turnStartedAt={props.turnStartedAt} now={props.now} />
                 </Show>
               </span>
             </Show>
@@ -766,21 +760,13 @@ function StateDuration(props: { stateUpdatedAt: Date; now: Accessor<number> }) {
   return <span>{formatElapsed(elapsed())}</span>;
 }
 
-function ThinkTime(props: {
-  duration: number;
-  state: TaskState;
-  stateUpdatedAt: Date;
-  turnStartedAt?: Date;
-  now: Accessor<number>;
-}) {
+// ThinkTime adds the work the server has not yet counted in duration, which
+// starts at turnStartedAt; it is absent while no agent works.
+function ThinkTime(props: { duration: number; turnStartedAt?: Date; now: Accessor<number> }) {
   const thinkMs = () => {
     const base = props.duration * 1000;
-    if (props.state === "running") {
-      const turnMs = props.turnStartedAt?.getTime() ?? 0;
-      const start = turnMs > 0 ? turnMs : props.stateUpdatedAt.getTime();
-      return base + Math.max(0, props.now() - start);
-    }
-    return base;
+    const start = props.turnStartedAt;
+    return start ? base + Math.max(0, props.now() - start.getTime()) : base;
   };
   return <span>{formatElapsed(thinkMs())}</span>;
 }

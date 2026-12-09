@@ -174,7 +174,7 @@ type Task struct {
 
 	wakeSubs       []chan struct{} // active coalescing timeline wakeup subscribers
 	handle         *SessionHandle  // current active session; nil when no session is attached
-	turnStartedAt  time.Time       // when the current running turn started; zero when not running
+	turnStartedAt  time.Time       // start of the running work Duration excludes; zero when none counts
 	costTracker    task.CostTracker
 	turnMetrics    task.TurnMetrics
 	liveUsage      agent.Usage
@@ -2165,12 +2165,17 @@ func (t *Task) settleTurnLocked(at time.Time) {
 	if cur != task.StateRunning && cur != task.StateStarting && cur != task.StateWaiting && cur != task.StateAsking {
 		return
 	}
-	next := t.settledTurnStateLocked()
-	t.setActivityLocked(next, at)
-	if next == task.StateRunning {
-		// Duration now includes the settled turn, so the live delta starts at
-		// its result rather than at the turn that just ended.
-		t.turnStartedAt = t.stateUpdatedAt
+	t.setActivityLocked(t.settledTurnStateLocked(), at)
+	t.syncIdleTurnStartLocked()
+}
+
+// syncIdleTurnStartLocked points the live delta of a task that runs after its
+// root turn ended at the busy span Duration excludes, or clears it when only
+// work that does not count, such as a background shell command, runs. The
+// caller holds t.mu.
+func (t *Task) syncIdleTurnStartLocked() {
+	if t.turnEnded && t.stateLocked() == task.StateRunning {
+		t.turnStartedAt = t.turnMetrics.BusySince()
 	}
 }
 
@@ -2298,6 +2303,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 			if next := t.settledTurnStateLocked(); next != cur {
 				t.setActivityLocked(next, stateAt)
 			}
+			t.syncIdleTurnStartLocked()
 		}
 	}
 	// Update live diff stat from relay polling.
@@ -2439,6 +2445,13 @@ func (t *Task) startTurnLocked(at time.Time) {
 		if len(t.turnAsks) > 0 {
 			return
 		}
+	case task.StateRunning:
+		// Background work kept the task running; the live delta resumes here
+		// unless a busy span already holds it.
+		if t.turnStartedAt.IsZero() {
+			t.turnStartedAt = at
+		}
+		return
 	default:
 		return
 	}

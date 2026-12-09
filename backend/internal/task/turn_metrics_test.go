@@ -100,6 +100,57 @@ func TestTurnMetrics(t *testing.T) {
 				})
 			}
 		})
+		t.Run("BackgroundSubagent", func(t *testing.T) {
+			t.Parallel()
+			subagent := func(status agent.NativeSubagentStatus) *agent.NativeSubagentMessage {
+				return &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "child", Status: status, Background: true}}
+			}
+			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
+			for _, tc := range []struct {
+				name     string
+				tail     []agent.Message
+				duration time.Duration
+				busy     bool
+			}{
+				// The root result at 110 opens the span; the subagent ends it at 500.
+				{"completed", []agent.Message{subagent(agent.NativeSubagentStatusCompleted)}, 10*time.Second + 390*time.Second, false},
+				{"retired", []agent.Message{&agent.BackgroundRetiredMessage{ID: "child"}}, 400 * time.Second, false},
+				{"host exit", []agent.Message{&agent.ExitMessage{}}, 400 * time.Second, false},
+				{"root clear", []agent.Message{agent.ContextCleared()}, 400 * time.Second, false},
+				{"still running", nil, 10 * time.Second, true},
+				// A root turn inside the span counts as wall time, not natively:
+				// the span from 110 ends at its result at 520.
+				{"root turn in span", []agent.Message{
+					&agent.UserInputMessage{Text: "next"},
+					subagent(agent.NativeSubagentStatusCompleted),
+					&agent.ResultMessage{DurationMs: 999_000},
+				}, 10*time.Second + 410*time.Second, false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					var metrics TurnMetrics
+					metrics.Observe(&agent.UserInputMessage{Text: "go"}, at(100))
+					metrics.Observe(subagent(agent.NativeSubagentStatusRunning), at(101))
+					metrics.Observe(&agent.ResultMessage{DurationMs: 10_000}, at(110))
+					for i, m := range tc.tail {
+						metrics.Observe(m, at(500+int64(i)*10))
+					}
+					if metrics.Duration != tc.duration || metrics.BusySince().IsZero() == tc.busy {
+						t.Fatalf("Duration = %v, BusySince = %v; want %v, busy %v", metrics.Duration, metrics.BusySince(), tc.duration, tc.busy)
+					}
+				})
+			}
+			t.Run("starts while root idle", func(t *testing.T) {
+				t.Parallel()
+				var metrics TurnMetrics
+				metrics.Observe(&agent.ResultMessage{DurationMs: 10_000}, at(110))
+				metrics.Observe(subagent(agent.NativeSubagentStatusRunning), at(200))
+				metrics.Observe(subagent(agent.NativeSubagentStatusCompleted), at(300))
+				if metrics.Duration != 110*time.Second {
+					t.Fatalf("Duration = %v; want 1m50s", metrics.Duration)
+				}
+			})
+		})
 		for _, tc := range []struct {
 			name              string
 			inputAt, resultAt time.Time

@@ -38,6 +38,11 @@
 
 - Usage shows the latest reading for each provider quota window after a
   server restart. Replayed task logs retain their original observation times.
+- A task's duration counts the wall time while its agent or a background
+  subagent works. The task card no longer counts up while only a background
+  command runs and no longer drops back when a background subagent ends. The
+  API `turnStartedAt` is absent while a task runs only background commands.
+  Durations of finished tasks are unchanged.
 - When Codex reports that a blocked quota window reset early, caic clears the
   block and delivers queued prompts once all blocked windows are available.
   Quota checks continue while Codex tasks are blocked, even with Usage closed.

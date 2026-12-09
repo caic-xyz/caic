@@ -2438,7 +2438,7 @@ data class Task(
     val costKnown: Boolean,
     /** True when costUSD covers all observed billed usage. */
     val costComplete: Boolean,
-    /** Seconds. */
+    /** Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. */
     val duration: Double,
     val numTurns: Int,
     val cumulativeInputTokens: Int,
@@ -2488,7 +2488,7 @@ data class Task(
     @SerialName("sessionID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val sessionID: String? = null,
     /** When the task was created. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val startedAt: Instant? = null,
-    /** When the current turn started; zero when not running. */
+    /** Start of the running agent work duration excludes; zero when no agent works. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val turnStartedAt: Instant? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val inPlanMode: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val currentPlan: TaskPlan? = null,

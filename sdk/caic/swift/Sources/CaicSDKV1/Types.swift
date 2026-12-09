@@ -2540,7 +2540,7 @@ public struct Task: Codable {
     public let costKnown: Bool
     /// True when costUSD covers all observed billed usage.
     public let costComplete: Bool
-    /// Seconds.
+    /// Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt.
     public let duration: Double
     public let numTurns: Int
     public let cumulativeInputTokens: Int
@@ -2590,7 +2590,7 @@ public struct Task: Codable {
     public let sessionID: String?
     /// When the task was created.
     public let startedAt: Date?
-    /// When the current turn started; zero when not running.
+    /// Start of the running agent work duration excludes; zero when no agent works.
     public let turnStartedAt: Date?
     public let inPlanMode: Bool?
     public let currentPlan: TaskPlan?

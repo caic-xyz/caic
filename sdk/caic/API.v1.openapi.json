@@ -8457,7 +8457,7 @@
           "duration": {
             "type": "number",
             "format": "double",
-            "description": "Seconds."
+            "description": "Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt."
           },
           "error": {
             "type": "string"
@@ -8599,7 +8599,7 @@
             "description": "Latest turn failure, cleared by a successful or new turn."
           },
           "turnStartedAt": {
-            "description": "When the current turn started; zero when not running.",
+            "description": "Start of the running agent work duration excludes; zero when no agent works.",
             "allOf": [
               {
                 "type": "number",

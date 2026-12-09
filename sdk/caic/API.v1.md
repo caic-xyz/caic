@@ -1357,7 +1357,7 @@ Task is the JSON representation sent to the frontend.
 | `costUSD` | `float64` |  | yes |
 | `costKnown` | `boolean` | True when any cost is known; costUSD may be a subtotal. | yes |
 | `costComplete` | `boolean` | True when costUSD covers all observed billed usage. | yes |
-| `duration` | `float64` | Seconds. | yes |
+| `duration` | `float64` | Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. | yes |
 | `numTurns` | `int` |  | yes |
 | `cumulativeInputTokens` | `int` |  | yes |
 | `cumulativeOutputTokens` | `int` |  | yes |
@@ -1394,7 +1394,7 @@ Task is the JSON representation sent to the frontend.
 | `agentVersion` | `string` |  |  |
 | `sessionID` | `string` |  |  |
 | `startedAt` | `time (seconds)` | When the task was created. |  |
-| `turnStartedAt` | `time (seconds)` | When the current turn started; zero when not running. |  |
+| `turnStartedAt` | `time (seconds)` | Start of the running agent work duration excludes; zero when no agent works. |  |
 | `inPlanMode` | `boolean` |  |  |
 | `currentPlan` | `TaskPlan` |  |  |
 | `runtime` | `RuntimeInstance` |  | yes |

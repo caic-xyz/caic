@@ -2952,25 +2952,51 @@ func TestTask(t *testing.T) {
 					t.Errorf("live state = %v, want %v after the host exited", got, task.StateWaiting)
 				}
 			})
-			t.Run("ResultAnchorsLiveDeltaAtResult", func(t *testing.T) {
+			t.Run("DurationSpansBackgroundSubagent", func(t *testing.T) {
 				t.Parallel()
-				// Duration covers the turn that just settled, so the live delta must
-				// start at its result instead of the turn that ended.
+				// Duration counts the root turn natively, then the wall time while
+				// the detached subagent works; the live delta covers the span
+				// Duration excludes and stops when only a shell command runs.
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				start := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 				resultAt := start.Add(time.Minute)
+				doneAt := resultAt.Add(time.Hour)
+				cmd := func(status agent.BackgroundCommandStatus) *agent.BackgroundCommandMessage {
+					return &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: "cmd-1", Status: status, WakesAgent: true}}
+				}
 				setStateAt(tk, task.StateRunning, start)
-				tk.addParsedMessage(agent.TimedMessage{ProducerTime: start, Message: native("child-1", agent.NativeSubagentStatusRunning)})
-				tk.addParsedMessage(agent.TimedMessage{ProducerTime: resultAt, Message: &agent.ResultMessage{MessageType: "result", DurationMs: 60000}})
+				for _, m := range []agent.TimedMessage{
+					{ProducerTime: start, Message: &agent.UserInputMessage{Text: "go"}},
+					{ProducerTime: start, Message: native("child-1", agent.NativeSubagentStatusRunning)},
+					{ProducerTime: start, Message: cmd(agent.BackgroundCommandStatusRunning)},
+					{ProducerTime: resultAt, Message: &agent.ResultMessage{MessageType: "result", DurationMs: 60000}},
+				} {
+					tk.addParsedMessage(m)
+				}
 				snap := tk.Snapshot()
-				if snap.State != task.StateRunning {
-					t.Fatalf("state = %v, want running", snap.State)
+				if snap.State != task.StateRunning || !snap.TurnStartedAt.Equal(resultAt) || snap.Duration != time.Minute {
+					t.Fatalf("after result: state = %v, TurnStartedAt = %v, Duration = %v; want running, %v, 1m", snap.State, snap.TurnStartedAt, snap.Duration, resultAt)
 				}
-				if !snap.TurnStartedAt.Equal(resultAt) {
-					t.Errorf("TurnStartedAt = %v, want result time %v", snap.TurnStartedAt, resultAt)
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: doneAt, Message: native("child-1", agent.NativeSubagentStatusCompleted)})
+				snap = tk.Snapshot()
+				if snap.State != task.StateRunning || !snap.TurnStartedAt.IsZero() || snap.Duration != time.Hour+time.Minute {
+					t.Fatalf("after subagent: state = %v, TurnStartedAt = %v, Duration = %v; want running, zero, 1h1m", snap.State, snap.TurnStartedAt, snap.Duration)
 				}
-				if snap.Duration != time.Minute {
-					t.Errorf("Duration = %v, want 1m", snap.Duration)
+				// The harness reports the subagent in a turn of its own while the
+				// command still runs.
+				reportAt := doneAt.Add(time.Second)
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt, Message: &agent.TurnStartedMessage{}})
+				if snap = tk.Snapshot(); !snap.TurnStartedAt.Equal(reportAt) {
+					t.Fatalf("report turn: TurnStartedAt = %v, want %v", snap.TurnStartedAt, reportAt)
+				}
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt.Add(5 * time.Second), Message: &agent.ResultMessage{MessageType: "result", DurationMs: 5000}})
+				snap = tk.Snapshot()
+				if snap.State != task.StateRunning || !snap.TurnStartedAt.IsZero() || snap.Duration != time.Hour+time.Minute+5*time.Second {
+					t.Fatalf("after report: state = %v, TurnStartedAt = %v, Duration = %v; want running, zero, 1h1m5s", snap.State, snap.TurnStartedAt, snap.Duration)
+				}
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt.Add(time.Hour), Message: cmd(agent.BackgroundCommandStatusCompleted)})
+				if snap = tk.Snapshot(); snap.State != task.StateWaiting || snap.Duration != time.Hour+time.Minute+5*time.Second {
+					t.Fatalf("settled: state = %v, Duration = %v; want waiting, 1h1m5s", snap.State, snap.Duration)
 				}
 			})
 			t.Run("ForegroundRunningCardFallsBackToWaiting", func(t *testing.T) {

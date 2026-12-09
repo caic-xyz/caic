@@ -238,7 +238,17 @@ describe("TaskCard", () => {
 
   for (const harness of ["claude", "codex", "antigravity", "pi", undefined]) {
     it(`shows cost beside timing without depending on model metadata (${harness})`, () => {
-      renderCard(() => <TaskCard {...props({ harness, model: undefined, costUSD: 1.25, duration: 10 })} />);
+      renderCard(() => (
+        <TaskCard
+          {...props({
+            harness,
+            model: undefined,
+            costUSD: 1.25,
+            duration: 10,
+            turnStartedAt: new Date("2026-07-08T11:59:00Z"),
+          })}
+        />
+      ));
 
       const cost = screen.getByTestId("task-card-cost");
       const timing = cost.parentElement;
@@ -247,6 +257,11 @@ describe("TaskCard", () => {
       expect(timing?.parentElement).toContainElement(screen.getByTestId("state-badge"));
     });
   }
+
+  it("stops counting while only background commands keep the task running", () => {
+    renderCard(() => <TaskCard {...props({ costUSD: 1.25, duration: 10 })} />);
+    expect(screen.getByTestId("task-card-cost").parentElement).toHaveTextContent(/1m\s*\/\s*10s/);
+  });
 
   it("shows cost without a timer or leading separator for an untimed stopped task", () => {
     renderCard(() => <TaskCard {...props({ state: "stopped", duration: 0, costUSD: 0.01 })} />);

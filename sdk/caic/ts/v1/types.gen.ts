@@ -1318,7 +1318,7 @@ export interface Task {
   costKnown: boolean;
   /** True when costUSD covers all observed billed usage. */
   costComplete: boolean;
-  /** Seconds. */
+  /** Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. */
   duration: number /* float64 */;
   numTurns: number /* int */;
   cumulativeInputTokens: number /* int */;
@@ -1368,7 +1368,7 @@ export interface Task {
   sessionID?: string;
   /** When the task was created. */
   startedAt?: Date;
-  /** When the current turn started; zero when not running. */
+  /** Start of the running agent work duration excludes; zero when no agent works. */
   turnStartedAt?: Date;
   inPlanMode?: boolean;
   currentPlan?: TaskPlan;
