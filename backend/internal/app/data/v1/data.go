@@ -5,7 +5,9 @@ package v1
 // access token and node tags an administrator saved.
 type Settings struct {
 	SessionSecret string `json:"sessionSecret,omitempty"`
-	// TODO: Migrate to a oauth section.
+
+	// TODO: Move the OAuth fields below into an oauth section.
+
 	OAuthPrivateKeyPEM string `json:"mcpOAuthPrivateKeyPEM,omitempty"`
 	OAuthKeyID         string `json:"mcpOAuthKeyID,omitempty"`
 	TailscaleAPIKey    string `json:"tailscaleAPIKey,omitempty"`

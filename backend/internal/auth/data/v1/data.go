@@ -1,7 +1,7 @@
 // Package v1 defines version 1 of the persisted users, account fences, and host sessions schemas.
-//
-// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
 package v1
+
+// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
 
 import "time"
 

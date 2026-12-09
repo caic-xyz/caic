@@ -56,12 +56,12 @@ const SystemSubtypeCompactBoundary = "compact_boundary"
 // so the context was left unchanged.
 const SystemSubtypeCompactError = "compact_error"
 
-// SystemSubtypeContextCleared marks a cleared conversation context.
-//
 // TODO: Replace the remaining "compact_boundary" and "context_cleared" string
 // literals with [SystemSubtypeCompactBoundary] and SystemSubtypeContextCleared
 // in agent/codex, agent/export.go, server/history, task, task/history, and
 // task/taskrun.
+
+// SystemSubtypeContextCleared marks a cleared conversation context.
 const SystemSubtypeContextCleared = "context_cleared"
 
 // SystemSubtypeAPIError reports a failed model API request without detail.
@@ -1286,11 +1286,11 @@ var linuxSignalNames = [...]string{
 // LogVersion is the physical task-log format caic writes.
 const LogVersion = 4
 
+// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
+
 // LogVersionV3 is the previous physical task-log format, still read. Its
 // header stored started_at as an RFC 3339 string; its records match
 // LogVersion.
-//
-// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
 const LogVersionV3 = 3
 
 // MetaMessage is written as the first line of a JSONL log file. It captures

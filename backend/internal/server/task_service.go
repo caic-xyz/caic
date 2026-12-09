@@ -43,9 +43,9 @@ import (
 	"github.com/caic-xyz/caic/metrics"
 )
 
-// FakeCIHook generate fake tasks.
-//
 // TODO: Cleaner interface.
+
+// FakeCIHook generate fake tasks.
 type FakeCIHook func(ctx context.Context, t *taskrun.Task)
 
 // focusKey scopes a user-directed focus to one MCP conversation session. The

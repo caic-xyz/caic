@@ -108,13 +108,14 @@ func (svc *Service) StartPRFlow(ctx context.Context, entry TaskEntry, f forge.Fo
 	return pr.Number, nil
 }
 
-// MonitorCI watches a task's PR head until CI passes or fails. Incomplete
-// runs are rechecked at a lower cadence when operating without webhooks.
-// With the GitHub App, subsequent updates arrive via webhook events.
 // TODO: Schedule a deferred refresh when an App annotation lookup exhausts its
 // retries. MonitorCI's checkOnce and server.WebhookHandlers.handleCheckSuiteEvent
 // and webhookOnCI log the error and stop. Recovery currently requires a later
 // webhook, a new push, or a restart that starts MonitorCI again.
+
+// MonitorCI watches a task's PR head until CI passes or fails. Incomplete
+// runs are rechecked at a lower cadence when operating without webhooks.
+// With the GitHub App, subsequent updates arrive via webhook events.
 func (svc *Service) MonitorCI(ctx context.Context, entry TaskEntry, f forge.Forge, owner, repoName, sha string) {
 	ctx, release, err := entry.AutomationContext(ctx)
 	if err != nil {

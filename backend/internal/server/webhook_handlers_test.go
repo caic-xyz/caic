@@ -286,7 +286,10 @@ func TestHandleGitHubWebhook(t *testing.T) {
 		ev.CheckRun.Conclusion = "success"
 		ev.CheckRun.HeadSHA = "abc123def456"
 		ev.Repository.FullName = "owner/repo"
-		body, _ := json.Marshal(ev)
+		body, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/github", bytes.NewReader(body))
 		req.Header.Set("X-Github-Event", "check_run")
@@ -342,28 +345,34 @@ func TestHandleGitLabWebhook(t *testing.T) {
 	t.Parallel()
 	secret := []byte("gitlab-secret-xyz")
 
-	t.Run("valid pipeline event returns 204", func(t *testing.T) {
-		t.Parallel()
-		s := newTestRouter(t, nil)
-		s.webhooks.gitlabSecret = secret
+	// Terminal and running pipeline events are both acknowledged with 204.
+	for _, status := range []string{"success", "running"} {
+		t.Run("pipeline "+status+" returns 204", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			s.webhooks.gitlabSecret = secret
 
-		ev := gitlab.PipelineEvent{}
-		ev.ObjectAttributes.SHA = "deadbeef1234"
-		ev.ObjectAttributes.Status = "success"
-		ev.Project.PathWithNamespace = "group/repo"
-		body, _ := json.Marshal(ev)
+			ev := gitlab.PipelineEvent{}
+			ev.ObjectAttributes.SHA = "deadbeef1234"
+			ev.ObjectAttributes.Status = status
+			ev.Project.PathWithNamespace = "group/repo"
+			body, err := json.Marshal(ev)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", bytes.NewReader(body))
-		req.Header.Set("X-Gitlab-Event", "Pipeline Hook")
-		req.Header.Set("X-Gitlab-Token", string(secret))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", bytes.NewReader(body))
+			req.Header.Set("X-Gitlab-Event", "Pipeline Hook")
+			req.Header.Set("X-Gitlab-Token", string(secret))
 
-		w := httptest.NewRecorder()
-		s.webhooks.HandleGitLab(w, req)
+			w := httptest.NewRecorder()
+			s.webhooks.HandleGitLab(w, req)
 
-		if w.Code != http.StatusNoContent {
-			t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
-		}
-	})
+			if w.Code != http.StatusNoContent {
+				t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
+			}
+		})
+	}
 
 	t.Run("bad token returns 401", func(t *testing.T) {
 		t.Parallel()
@@ -380,29 +389,6 @@ func TestHandleGitLabWebhook(t *testing.T) {
 
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("status = %d, want %d", w.Code, http.StatusUnauthorized)
-		}
-	})
-
-	t.Run("non-terminal status returns 204 without dispatch", func(t *testing.T) {
-		t.Parallel()
-		s := newTestRouter(t, nil)
-		s.webhooks.gitlabSecret = secret
-
-		ev := gitlab.PipelineEvent{}
-		ev.ObjectAttributes.SHA = "deadbeef1234"
-		ev.ObjectAttributes.Status = "running"
-		ev.Project.PathWithNamespace = "group/repo"
-		body, _ := json.Marshal(ev)
-
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", bytes.NewReader(body))
-		req.Header.Set("X-Gitlab-Event", "Pipeline Hook")
-		req.Header.Set("X-Gitlab-Token", string(secret))
-
-		w := httptest.NewRecorder()
-		s.webhooks.HandleGitLab(w, req)
-
-		if w.Code != http.StatusNoContent {
-			t.Errorf("status = %d, want %d", w.Code, http.StatusNoContent)
 		}
 	})
 
@@ -441,7 +427,10 @@ func TestBuildHandlerWebhookRoutes(t *testing.T) {
 		ev.ObjectAttributes.SHA = "abc123"
 		ev.ObjectAttributes.Status = "success"
 		ev.Project.PathWithNamespace = "group/repo"
-		body, _ := json.Marshal(ev)
+		body, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
 
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/webhooks/gitlab", bytes.NewReader(body))
 		req.Header.Set("X-Gitlab-Event", "Pipeline Hook")

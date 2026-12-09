@@ -5,6 +5,7 @@ package auth
 import (
 	"context"
 	"encoding/json/v2"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -88,7 +89,9 @@ func RequireUser(next http.Handler) http.Handler {
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusUnauthorized)
 			e := apidto.Error[string]{Code: "UNAUTHORIZED", Message: "authentication required"}
-			_ = json.MarshalWrite(w, e.Response(w.Header().Get("X-Request-ID")))
+			if err := json.MarshalWrite(w, e.Response(w.Header().Get("X-Request-ID"))); err != nil {
+				slog.WarnContext(r.Context(), "Unauthorized response not written", "err", err)
+			}
 			return
 		}
 		next.ServeHTTP(w, r)

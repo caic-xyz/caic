@@ -1,8 +1,6 @@
-# Static analysis linter rules and enabled checks for the Go codebase.
-
+# Static analysis and formatting rules for the Go code.
 version: "2"
 run:
-  tests: true
   allow-parallel-runners: true
   # Without e2e here, the default run lints the production !e2e files. make
   # lint-variants lints the e2e and Windows variants: --build-tags adds to this
@@ -10,6 +8,7 @@ run:
   build-tags:
     - real_task_logs
     - smoke
+  tests: true
 linters:
   enable:
     - asasalint
@@ -20,10 +19,10 @@ linters:
     - commentcheck
     - contextcheck
     - copyloopvar
+    - depguard
     - dupl
     - dupword
     - durationcheck
-    - depguard
     - embeddedstructfieldcheck
     - errchkjson
     - errname
@@ -36,12 +35,12 @@ linters:
     - gocheckcompilerdirectives
     - gochecksumtype
     - gocritic
-    - gosmopolitan
-    - gosec
     - godoclint
     - godot
     - gomoddirectives
     - goprintffuncname
+    - gosec
+    - gosmopolitan
     - grouper
     - idiomcheck
     - iface
@@ -51,8 +50,8 @@ linters:
     - iotamixing
     - loggercheck
     - makezero
-    - mirror
     - methodfilecheck
+    - mirror
     - modernize
     - musttag
     - nakedret
@@ -74,12 +73,24 @@ linters:
     - tparallel
     - unconvert
     - unparam
-    - unused
     - usestdlibvars
     - usetesting
     - wastedassign
     - whitespace
   settings:
+    custom:
+      commentcheck:
+        type: module
+        description: Exported declarations need doc comments starting with their name; doc comments must attach to their declaration.
+        settings: {}
+      idiomcheck:
+        type: module
+        description: Owner Go idioms for test helpers, sets, test defers and sleeps, method tests, typed constants and test logs.
+        settings: {}
+      methodfilecheck:
+        type: module
+        description: Methods must be declared in the same file as their receiver type, in one contiguous block.
+        settings: {}
     depguard:
       rules:
         disk-data:
@@ -95,24 +106,6 @@ linters:
             - github.com/maruel/apisdkgen/apispec
             # Storage times and durations.
             - github.com/maruel/apisdkgen/apidto
-    custom:
-      commentcheck:
-        type: module
-        description: Exported declarations need doc comments starting with their name; doc comments must attach to their declaration.
-        settings: {}
-      idiomcheck:
-        type: module
-        description: Owner Go idioms; no t.Helper, sets as map[K]struct{}, t.Cleanup over defer, no real sleeps, one TestFoo per type.
-        settings: {}
-      methodfilecheck:
-        type: module
-        description: Methods must be declared in the same file as their receiver type, in one contiguous block.
-        settings: {}
-    funcorder:
-      orders:
-        - constructor
-        - public
-        - private
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:
@@ -127,30 +120,12 @@ linters:
         - name: exported
           disabled: false
   exclusions:
-    generated: lax
     rules:
       # Independent persisted schemas and their explicit runtime projections
       # intentionally duplicate fields to keep each file contract independent.
       - path: (^|/)(data(/|\.go$)|[^/]+_data\.go$)
-        linters:
-          - dupl
-      - path: (.+)\.go$
-        text: should have a package comment
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+        linters: [dupl]
 formatters:
   enable:
     - gofmt
     - goimports
-  settings:
-    gofmt:
-      # Simplify the code the way gofmt -s does.
-      simplify: true
-  exclusions:
-    generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$

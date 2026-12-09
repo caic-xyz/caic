@@ -151,8 +151,6 @@ func launchEnv(c agent.CompactionBudget) []string {
 			cfg.Compaction.Keep = &data.KeepConfig{Tokens: *c.KeepRecentTokens}
 		}
 	}
-	// This owned schema contains only structs, bools and integer pointers;
-	// json.Marshal cannot fail for these values.
-	v, _ := json.Marshal(cfg)
+	v, _ := json.Marshal(cfg) //nolint:errchkjson // Structs, bools and integer pointers always encode.
 	return []string{"OPENCODE_CONFIG_CONTENT=" + string(v)}
 }

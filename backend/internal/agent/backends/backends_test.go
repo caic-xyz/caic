@@ -151,8 +151,14 @@ func TestDefault(t *testing.T) {
 				want := messagesOf(wantRecord)
 				if !reflect.DeepEqual(got, want) {
 					// Pointers print as addresses, so dump the decoded fields.
-					gotJSON, _ := json.Marshal(got)
-					wantJSON, _ := json.Marshal(want)
+					gotJSON, err := json.Marshal(got)
+					if err != nil {
+						t.Fatal(err)
+					}
+					wantJSON, err := json.Marshal(want)
+					if err != nil {
+						t.Fatal(err)
+					}
 					t.Fatalf("identical history decoded differently: got %s, want %s", gotJSON, wantJSON)
 				}
 			})

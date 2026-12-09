@@ -161,18 +161,18 @@ func DedupAttrs(attrs []Attr) map[string]string {
 	return set
 }
 
+// TODO(observability): Implement an OpenTelemetry exporter as another Recorder,
+// wired beside the local store and log. It maps Kind and Unit onto the matching
+// instrument, folds Outcome into an attribute because OpenTelemetry has no
+// outcome concept, and accumulates its own histogram buckets rather than
+// publishing these percentiles; see Series.
+
 // Recorder records one measurement of a named operation.
 //
 // Attrs add bounded dimensions to the series; pass none when the operation has
 // no dimension worth separating. The context carries the caller's trace context
 // so exporters can attach exemplars; recording must still succeed when the
 // context is cancelled.
-//
-// TODO(observability): Implement an OpenTelemetry exporter as another Recorder,
-// wired beside the local store and log. It maps Kind and Unit onto the matching
-// instrument, folds Outcome into an attribute because OpenTelemetry has no
-// outcome concept, and accumulates its own histogram buckets rather than
-// publishing these percentiles; see Series.
 type Recorder interface {
 	Record(ctx context.Context, name string, outcome Outcome, m Measurement, attrs ...Attr)
 }

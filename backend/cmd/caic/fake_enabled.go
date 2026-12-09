@@ -257,7 +257,9 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 				if r.FormValue("code") == "fixture-reviewer" {
 					access = "fixture-reviewer-access"
 				}
-				_ = json.MarshalWrite(w, map[string]string{"access_token": access, "token_type": "Bearer"})
+				if err := json.MarshalWrite(w, map[string]string{"access_token": access, "token_type": "Bearer"}); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
 			case "/api/v4/user":
 				w.Header().Set("Content-Type", "application/json")
 				id := 42
@@ -266,7 +268,9 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 					id = 43
 					username = "device-reviewer"
 				}
-				_ = json.MarshalWrite(w, map[string]any{"id": id, "username": username, "avatar_url": ""})
+				if err := json.MarshalWrite(w, map[string]any{"id": id, "username": username, "avatar_url": ""}); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+				}
 			default:
 				http.NotFound(w, r)
 			}

@@ -15,8 +15,7 @@
           "type": [
             "string",
             "null"
-          ],
-          "description": "TODO: Migrate to a oauth section."
+          ]
         },
         "sessionSecret": {
           "type": [

@@ -38,15 +38,15 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 )
 
-// StatsRingSize is how many of its latest resource samples a task retains;
-// clients receive it with the samples.
-//
 // TODO: Save more performance metrics. The ring keeps only the latest 60
 // readings, in memory, so the turn view's resource lanes stay empty for a turn
 // older than those readings, and a server restart drops them all. Persist the
 // samples with the task, or a downsampled series per turn, so every turn keeps
 // its CPU and memory readings; the system stats ring in
 // server/system_stats.go has the same 60-reading limit.
+
+// StatsRingSize is how many of its latest resource samples a task retains;
+// clients receive it with the samples.
 const StatsRingSize = 60
 
 // stateTransitionHistory bounds each task's journal of recent state

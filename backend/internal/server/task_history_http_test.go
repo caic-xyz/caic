@@ -1262,8 +1262,14 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 		t.Fatal("fixture streamed no text deltas")
 	}
 	if !slices.EqualFunc(served, repeated, func(a, b v1.HistoryEvent) bool {
-		x, _ := json.Marshal(a)
-		y, _ := json.Marshal(b)
+		x, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		y, err := json.Marshal(b)
+		if err != nil {
+			t.Fatal(err)
+		}
 		return bytes.Equal(x, y)
 	}) {
 		t.Fatalf("served:\n%+v\nwant the cached events without stream deltas:\n%+v", served, repeated)

@@ -181,7 +181,10 @@ func TestStoreSessions(t *testing.T) { //nolint:idiomcheck // feature test of se
 		if len(store.Sessions(user.ID)) != 1 {
 			t.Fatal("expired session listed")
 		}
-		raw, _ := json.Marshal(jwtPayload{UserID: user.ID, IssuedAt: time.Now().Unix(), Expiry: time.Now().Add(time.Hour).Unix()})
+		raw, err := json.Marshal(jwtPayload{UserID: user.ID, IssuedAt: time.Now().Unix(), Expiry: time.Now().Add(time.Hour).Unix()})
+		if err != nil {
+			t.Fatal(err)
+		}
 		input := jwtHeader + "." + base64.RawURLEncoding.EncodeToString(raw)
 		if _, err := validateToken(input+"."+hmacSHA256(secret, input), secret); err == nil {
 			t.Fatal("untracked token accepted")

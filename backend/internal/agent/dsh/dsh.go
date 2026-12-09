@@ -27,33 +27,6 @@ const (
 	defaultCompactionMaxTokens = 65536
 )
 
-// New creates a DeepSeek Harness backend sharing the standard ACP transport.
-// Native dsh sessions use session/resume and opaque JSON model-route values.
-// Start deploys an ACP profile patch so dsh's initialize evaluates
-// promptCapabilities.image against opts.Model (defaulting to
-// deepseek-official/deepseek-flash when unset, since dsh's shipped
-// deepseek-v4-flash default is absent from DEFAULT_MODELS and disables inline
-// images); routes without image input reject image prompts. Start also forwards
-// opts.CompactionBudget to dsh's compaction-basic plugin via the same patch.
-// Manual ACP compaction is not yet verified for caic task sessions, so this
-// backend does not advertise it.
-//
-// TODO: Enable compaction after proving a native ACP command and its context
-// boundary and accounting semantics.
-// TODO: Native usage_update reports only context occupancy and size. Billed
-// tokens or native cost remain unavailable, so task cost stays unknown until
-// upstream reports prompt usage or usage_update.cost.
-func New(cacheDir string, envVars []string) *Backend {
-	b := &Backend{Backend: agentacp.New(harness.Dsh, &agentacp.Config{
-		ResumeMethod: acp.MethodSessionResume, Images: true,
-		EffortID: genaidsh.ConfigOptionEffort, Models: modelCodec{}, NewTools: newTools, Permissions: agentacp.PermissionApprover{},
-		// dsh's ACP agentInfo.version is a fixed "0.0.1", not its release.
-		VersionExecutable: "dsh",
-	})}
-	b.SetModelInventory(agent.CachedModelInventory(cacheDir, harness.Dsh, envVars))
-	return b
-}
-
 func encodeDSHModel(id string) (string, error) {
 	provider, model, ok := strings.Cut(id, "/")
 	if !ok || provider == "" || model == "" {
@@ -74,8 +47,35 @@ func decodeDSHModel(value string) (string, error) {
 	return route[0] + "/" + route[1], nil
 }
 
+// TODO: Enable compaction after proving a native ACP command and its context
+// boundary and accounting semantics.
+// TODO: Native usage_update reports only context occupancy and size. Billed
+// tokens or native cost remain unavailable, so task cost stays unknown until
+// upstream reports prompt usage or usage_update.cost.
+
 // Backend implements DeepSeek Harness independently of other ACP harnesses.
 type Backend struct{ *agentacp.Backend }
+
+// New creates a DeepSeek Harness backend sharing the standard ACP transport.
+// Native dsh sessions use session/resume and opaque JSON model-route values.
+// Start deploys an ACP profile patch so dsh's initialize evaluates
+// promptCapabilities.image against opts.Model (defaulting to
+// deepseek-official/deepseek-flash when unset, since dsh's shipped
+// deepseek-v4-flash default is absent from DEFAULT_MODELS and disables inline
+// images); routes without image input reject image prompts. Start also forwards
+// opts.CompactionBudget to dsh's compaction-basic plugin via the same patch.
+// Manual ACP compaction is not yet verified for caic task sessions, so this
+// backend does not advertise it.
+func New(cacheDir string, envVars []string) *Backend {
+	b := &Backend{Backend: agentacp.New(harness.Dsh, &agentacp.Config{
+		ResumeMethod: acp.MethodSessionResume, Images: true,
+		EffortID: genaidsh.ConfigOptionEffort, Models: modelCodec{}, NewTools: newTools, Permissions: agentacp.PermissionApprover{},
+		// dsh's ACP agentInfo.version is a fixed "0.0.1", not its release.
+		VersionExecutable: "dsh",
+	})}
+	b.SetModelInventory(agent.CachedModelInventory(cacheDir, harness.Dsh, envVars))
+	return b
+}
 
 // Start supplies DeepSeek's native command to shared ACP startup. It deploys
 // an ACP profile patch for the initial model route (defaulting to
