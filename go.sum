@@ -220,8 +220,8 @@ github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e h1:ai0EfmVYE2b
 github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e/go.mod h1:Vrn4B5oR9qRwM+f54koyeH3yzphlecwERs0el27Fr/s=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e h1:gD6P7NEo7Eqtt0ssnqSJNNndxe69DOQ24A5h7+i3KpM=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e/go.mod h1:h+wZwLjUTJnm/P2rwlbJdRPZXOzaT36/FwnPnY2inzc=
-github.com/gomodedev/gomode v0.7.2-0.20261210221304-04a684b98e96 h1:+GMFvZC6eJDiyGfCSR4gsO+OO/TR7+5jWT8OpD5oQWU=
-github.com/gomodedev/gomode v0.7.2-0.20261210221304-04a684b98e96/go.mod h1:5+dNNyHFAFacO7ysGUSCy6nhsjtBQ0275VIhAqG4msM=
+github.com/gomodedev/gomode v0.7.2-0.20261210213528-b6d40b783521 h1:2Vr1NHYOc3k7KR9MTwzAY5lFcuELxOFEgZ/s4af14DM=
+github.com/gomodedev/gomode v0.7.2-0.20261210213528-b6d40b783521/go.mod h1:fMFrVhtREpqX4jmb/+NeJtENZM0kBC9CGIGnj/Z766o=
 github.com/google/go-cmp v0.5.2/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.4/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.6/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
@@ -321,8 +321,8 @@ github.com/maratori/testpackage v1.1.2 h1:ffDSh+AgqluCLMXhM19f/cpvQAKygKAJXFl9aU
 github.com/maratori/testpackage v1.1.2/go.mod h1:8F24GdVDFW5Ew43Et02jamrVMNXLUNaOynhDssITGfc=
 github.com/maruel/apisdkgen v0.5.0 h1:qEeRxOZHjwV8jMO008pJafZnn5/zaO1lvd8nUgrFZmU=
 github.com/maruel/apisdkgen v0.5.0/go.mod h1:mhKmtM+m0yCTlvEFD+yXsWuWC6GVpnU523njC7gGCf4=
-github.com/maruel/genai v0.12.2-0.20261210220304-8d784eccca5e h1:OqWi2w/Rg6/whSaBuAWH9bGn6AAIl90oZRzjRxA0sLk=
-github.com/maruel/genai v0.12.2-0.20261210220304-8d784eccca5e/go.mod h1:FOqg3UDSSBcMsb7g4r49JI4KPPpZ1Y5OvbHjql0FxPo=
+github.com/maruel/genai v0.12.2-0.20261210175031-52b5db4d9aad h1:nGY5CmETH2NuqpuJXoqJu5rMSYtIF9X//twnV0mUJwM=
+github.com/maruel/genai v0.12.2-0.20261210175031-52b5db4d9aad/go.mod h1:FOqg3UDSSBcMsb7g4r49JI4KPPpZ1Y5OvbHjql0FxPo=
 github.com/maruel/genaipy v0.3.0 h1:0pZvg3lCAyhnc3TTkjXYP8XVJ2X1jyy/qEUzRQCVIqc=
 github.com/maruel/genaipy v0.3.0/go.mod h1:0jo82e0YgQNb6CoxyhhEWEW/exCbRaA58lj1E2scDBg=
 github.com/maruel/httpjson v0.5.3 h1:GXxDoiaMJyax0nMR0RfefzDiKd86lbMeqPIgkoFqI2I=

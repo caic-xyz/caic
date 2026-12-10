@@ -281,7 +281,7 @@ func (s *glassesTaskStatus) draw(l *glassesLayout) *image.RGBA {
 	c := l.canvas()
 	details, note := s.rows(l)
 	y := l.area.Min.Y + (l.area.Dy()-(1+len(details)+len(note))*l.row)/2
-	c.dotted(y, l.dot(s.state), s.heading)
+	c.marked(y, s.state, s.heading)
 	for _, line := range details {
 		y += l.row
 		c.line(y, l.dim, fitGlassesText(l.face, line, l.area.Dx()))
@@ -340,6 +340,9 @@ type glassesLayout struct {
 	// grey is set when the display shows more levels than black and white,
 	// so details can read dimmer than the text that needs reading first.
 	grey bool
+	// colour is set when the display shows colours, so state marks take
+	// their state's colour.
+	colour bool
 	// dim draws details.
 	dim image.Image
 }
@@ -372,6 +375,7 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 		row: row, baseline: (row + (m.Ascent - m.Descent).Round()) / 2, rows: rows,
 		images: d.DrawsImages("image/png") && rows >= glassesMinRows,
 		grey:   d.BitsPerPixel > 1,
+		colour: d.ColorSpace == gomode.DisplayColorSpaceRGB && d.BitsPerPixel > 1,
 		dim:    image.White,
 	}
 	if l.grey {
@@ -383,14 +387,26 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 	return l, nil
 }
 
-// dot is the colour of the state dot: glassesStateColor where the display
-// tells levels apart, and white on a black-and-white display, whose
-// quantization could turn a dark state colour black.
-func (l *glassesLayout) dot(state v1.TaskState) color.RGBA {
-	if !l.grey {
+// markColour is the colour of a state mark. A colour display gets
+// glassesStateColor. A grey display shows urgency as brightness: full when the
+// task needs the user or failed, less while it works, dim when it stopped. A
+// 1-bit display gets white, which quantization keeps.
+func (l *glassesLayout) markColour(state v1.TaskState) color.RGBA {
+	switch {
+	case l.colour:
+		return glassesStateColor(state)
+	case !l.grey:
 		return color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	}
-	return glassesStateColor(state)
+	y := uint8(0xff)
+	switch glassesStateMark(state) {
+	case glassesMarkRing:
+		y = 0xb0
+	case glassesMarkBar:
+		y = 0x60
+	case glassesMarkDot, glassesMarkCross:
+	}
+	return color.RGBA{R: y, G: y, B: y, A: 0xff}
 }
 
 // drawTasks draws a row per task: a dot in the colour of its state, then its
@@ -403,7 +419,7 @@ func (l *glassesLayout) drawTasks(tasks []mcpschema.TaskSummary) *image.RGBA {
 	}
 	top := l.area.Min.Y + (l.area.Dy()-len(tasks)*l.row)/2
 	for i := range tasks {
-		c.dotted(top+i*l.row, l.dot(v1.TaskState(tasks[i].State)), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
+		c.marked(top+i*l.row, v1.TaskState(tasks[i].State), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
 	}
 	return c.img
 }
@@ -428,12 +444,12 @@ func (c *glassesCanvas) centered(text string) {
 	c.text(x, c.area.Min.Y+(c.area.Dy()-c.row)/2, image.White, text)
 }
 
-// dotted draws a dot in col at the start of the row at y, then text in white,
-// cut to the row.
-func (c *glassesCanvas) dotted(y int, col color.RGBA, text string) {
-	dot := c.row / 2
-	fillCircle(c.img, image.Rect(c.area.Min.X, y+(c.row-dot)/2, c.area.Min.X+dot, y+(c.row+dot)/2), col)
-	x := c.area.Min.X + dot + dot/2
+// marked draws the mark of state at the start of the row at y, then text in
+// white, cut to the row.
+func (c *glassesCanvas) marked(y int, state v1.TaskState, text string) {
+	side := c.row / 2
+	drawGlassesMark(c.img, image.Rect(c.area.Min.X, y+(c.row-side)/2, c.area.Min.X+side, y+(c.row+side)/2), glassesStateMark(state), c.markColour(state))
+	x := c.area.Min.X + side + side/2
 	c.text(x, y, image.White, fitGlassesText(c.face, text, c.area.Max.X-x))
 }
 
@@ -444,6 +460,36 @@ func (c *glassesCanvas) line(y int, src image.Image, text string) {
 
 func (c *glassesCanvas) text(x, y int, src image.Image, text string) {
 	(&font.Drawer{Dst: c.img, Src: src, Face: c.face, Dot: fixed.P(x, y+c.baseline)}).DrawString(text)
+}
+
+// glassesMark is the shape that marks a task's state, so what the task needs
+// reads on displays without colour too.
+type glassesMark int
+
+const (
+	// glassesMarkDot is a filled disc: the task waits for the user.
+	glassesMarkDot glassesMark = iota
+	// glassesMarkRing is a circle outline: the task works.
+	glassesMarkRing
+	// glassesMarkCross is a diagonal cross: the task failed.
+	glassesMarkCross
+	// glassesMarkBar is a horizontal bar: the task stopped.
+	glassesMarkBar
+)
+
+// glassesStateMark groups states as glassesStateColor does.
+func glassesStateMark(state v1.TaskState) glassesMark {
+	switch state {
+	case v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan:
+		return glassesMarkDot
+	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning, v1.TaskStateStarting, v1.TaskStateRunning:
+		return glassesMarkRing
+	case v1.TaskStateFailed, v1.TaskStateCrashed, v1.TaskStateOutOfQuota:
+		return glassesMarkCross
+	default:
+		// Stopping, stopped, purging, and purged.
+		return glassesMarkBar
+	}
 }
 
 // glassesStateColor shows what a task needs at a glance: amber when it waits
@@ -516,14 +562,32 @@ func wrapGlassesText(face font.Face, text string, width, rows int) []string {
 	return lines
 }
 
-// fillCircle fills the circle inscribed in r with c.
-func fillCircle(img *image.RGBA, r image.Rectangle, c color.RGBA) {
+// drawGlassesMark draws mark in c inside the square r. Strokes are a fifth of
+// the side, at least a pixel.
+func drawGlassesMark(img *image.RGBA, r image.Rectangle, mark glassesMark, c color.RGBA) {
+	// Doubled coordinates of the pixel centre keep the tests in integers:
+	// radius is the doubled radius and stroke the doubled stroke width.
 	cx, cy := r.Min.X+r.Max.X, r.Min.Y+r.Max.Y
 	radius := r.Dx()
+	stroke := 2 * max(1, r.Dx()/5)
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
-			// Doubled coordinates of the pixel centre keep the test in integers.
-			if dx, dy := 2*x+1-cx, 2*y+1-cy; dx*dx+dy*dy <= radius*radius {
+			dx, dy := 2*x+1-cx, 2*y+1-cy
+			disc := dx*dx+dy*dy <= radius*radius
+			var on bool
+			switch mark {
+			case glassesMarkDot:
+				on = disc
+			case glassesMarkRing:
+				inner := radius - stroke
+				on = disc && dx*dx+dy*dy > inner*inner
+			case glassesMarkCross:
+				// Within half a stroke of either diagonal: |dx ∓ dy|/√2 ≤ stroke/2.
+				on = 2*(dx-dy)*(dx-dy) <= stroke*stroke || 2*(dx+dy)*(dx+dy) <= stroke*stroke
+			case glassesMarkBar:
+				on = 4*dy*dy <= stroke*stroke
+			}
+			if on {
 				img.SetRGBA(x, y, c)
 			}
 		}

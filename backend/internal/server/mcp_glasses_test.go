@@ -401,26 +401,64 @@ func TestGlassesLayout(t *testing.T) {
 			})
 		}
 	})
-	t.Run("colours follow the bit depth", func(t *testing.T) {
+	t.Run("colours follow the colour space and bit depth", func(t *testing.T) {
 		t.Parallel()
+		white := color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+		layout := func(t *testing.T, d *gomode.Display) *glassesLayout {
+			l, err := newGlassesLayout(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l
+		}
 		mono := pngDisplay(256, 256, gomode.DisplayShapeCircle)
 		mono.ColorSpace, mono.BitsPerPixel = gomode.DisplayColorSpaceLuminance, 1
-		l, err := newGlassesLayout(mono)
-		if err != nil {
-			t.Fatal(err)
+		if l := layout(t, mono); l.markColour(v1.TaskStateStopped) != white || l.dim != image.White {
+			t.Fatalf("1-bit mark %v, dim %v; want white, which quantization keeps", l.markColour(v1.TaskStateStopped), l.dim)
 		}
-		white := color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-		if l.dot(v1.TaskStateFailed) != white || l.dim != image.White {
-			t.Fatalf("1-bit dot %v, dim %v; want white, which quantization keeps", l.dot(v1.TaskStateFailed), l.dim)
+		g2 := pngDisplay(640, 480, gomode.DisplayShapeRectangle)
+		g2.ColorSpace, g2.BitsPerPixel = gomode.DisplayColorSpaceLuminance, 4
+		l := layout(t, g2)
+		asking, failed := l.markColour(v1.TaskStateAsking), l.markColour(v1.TaskStateFailed)
+		running, stopped := l.markColour(v1.TaskStateRunning), l.markColour(v1.TaskStateStopped)
+		if asking != white || failed != white || running.G >= white.G || stopped.G >= running.G || l.dim == image.White {
+			t.Fatalf("grey marks asking %v, failed %v, running %v, stopped %v, dim %v; want urgency as falling brightness and dim details", asking, failed, running, stopped, l.dim)
 		}
-		halo, err := newGlassesLayout(pngDisplay(256, 256, gomode.DisplayShapeCircle))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if halo.dot(v1.TaskStateFailed) == halo.dot(v1.TaskStateRunning) || halo.dim == image.White {
-			t.Fatal("a display with levels lost its state colours or dim details")
+		if halo := layout(t, pngDisplay(256, 256, gomode.DisplayShapeCircle)); halo.markColour(v1.TaskStateFailed) == halo.markColour(v1.TaskStateRunning) || halo.dim == image.White {
+			t.Fatal("a colour display lost its state colours or dim details")
 		}
 	})
+}
+
+func TestDrawGlassesMark(t *testing.T) {
+	t.Parallel()
+	const side = 20
+	// lit reports which of the centre, the top centre, and the top-left
+	// corner, outside the inscribed circle, the mark lights in a side by side
+	// square.
+	lit := func(mark glassesMark) (centre, top, corner bool) {
+		img := image.NewRGBA(image.Rect(0, 0, side, side))
+		drawGlassesMark(img, img.Bounds(), mark, color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
+		on := func(x, y int) bool { return img.RGBAAt(x, y).A != 0 }
+		return on(side/2, side/2), on(side/2, 0), on(2, 2)
+	}
+	for _, tc := range []struct {
+		name                string
+		mark                glassesMark
+		centre, top, corner bool
+	}{
+		{"dot", glassesMarkDot, true, true, false},
+		{"ring", glassesMarkRing, false, true, false},
+		{"cross", glassesMarkCross, true, false, true},
+		{"bar", glassesMarkBar, true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if centre, top, corner := lit(tc.mark); centre != tc.centre || top != tc.top || corner != tc.corner {
+				t.Fatalf("lit centre %t, top %t, corner %t; want %t, %t, %t", centre, top, corner, tc.centre, tc.top, tc.corner)
+			}
+		})
+	}
 }
 
 func TestGlassesTaskPage(t *testing.T) {
