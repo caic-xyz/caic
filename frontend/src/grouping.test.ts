@@ -1076,20 +1076,6 @@ describe("groupMessages", () => {
 });
 
 describe("groupTurns", () => {
-  it("counts a deduplicated result payload as the turn's assistant message", () => {
-    const completion = resultEvent();
-    if (!completion.result) throw new Error("result fixture is missing payload");
-    completion.result.result = "Finished the requested change.";
-    const turns = groupTurns(
-      groupMessages([{ kind: "text", ts: 1, text: { text: "Finished the requested change." } }, completion]),
-    );
-
-    expect(turns).toHaveLength(1);
-    assert.ok(turns[0] !== undefined);
-    expect(turns[0].textCount).toBe(1);
-    expect(turnSummary(turns[0])).toBe("1 message");
-  });
-
   it("result event splits turns", () => {
     const events: EventMessage[] = [
       textDeltaEvent("first turn"),
@@ -1102,10 +1088,8 @@ describe("groupTurns", () => {
     expect(turns).toHaveLength(2);
     assert.ok(turns[0] !== undefined);
     expect(turns[0].toolCount).toBe(1);
-    expect(turns[0].textCount).toBe(1);
     assert.ok(turns[1] !== undefined);
     expect(turns[1].toolCount).toBe(0);
-    expect(turns[1].textCount).toBe(1);
   });
 
   it("durationMs comes from result event duration", () => {
@@ -1185,8 +1169,8 @@ describe("groupTurns", () => {
   });
 
   it("turnSummary leaves duration for the dedicated trailing column", () => {
-    const turn = { groups: [], toolCount: 3, textCount: 2, durationMs: 5000 };
-    expect(turnSummary(turn)).toBe("2 messages, 3 tool calls");
+    expect(turnSummary({ groups: [], toolCount: 3, durationMs: 5000 })).toBe("3 tool calls");
+    expect(turnSummary({ groups: [], toolCount: 0, durationMs: 5000 })).toBe("no tool calls");
   });
 });
 

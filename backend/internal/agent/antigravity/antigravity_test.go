@@ -240,7 +240,7 @@ func TestRecordings(t *testing.T) {
 			case *agent.UserInputMessage:
 				inputs++
 			case *agent.ToolUseMessage:
-				if m.Name == "Edit" && m.Detail == "main.go" && len(m.InputView.Files) == 1 {
+				if m.Name == agent.ToolEdit && len(m.InputView.Files) == 1 && strings.HasSuffix(m.InputView.Files[0].Path, "main.go") {
 					edits++
 				}
 				if m.Name == "Bash" {

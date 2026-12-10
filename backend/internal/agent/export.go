@@ -244,14 +244,14 @@ func renderToolInput(b *strings.Builder, name string, raw jsontext.Value) {
 	}
 
 	switch name {
-	case "Bash", "Shell", "Terminal":
+	case ToolBash, "Shell", "Terminal":
 		if cmd, ok := inp["command"].(string); ok && cmd != "" {
 			fmt.Fprintf(b, "\n```bash\n%s\n```\n", cmd)
 		} else if cmd, ok := inp["cmd"].(string); ok && cmd != "" {
 			fmt.Fprintf(b, "\n```bash\n%s\n```\n", cmd)
 		}
 
-	case "Edit":
+	case ToolEdit:
 		if p := toolStr(inp, "path", "file_path", "filePath"); p != "" {
 			fmt.Fprintf(b, "\n**File**: `%s`\n", p)
 		}
@@ -268,7 +268,7 @@ func renderToolInput(b *strings.Builder, name string, raw jsontext.Value) {
 			b.WriteString("```\n")
 		}
 
-	case "Write":
+	case ToolWrite:
 		if p := toolStr(inp, "path", "file_path", "filePath"); p != "" {
 			fmt.Fprintf(b, "\n**File**: `%s`\n", p)
 		}
@@ -276,22 +276,22 @@ func renderToolInput(b *strings.Builder, name string, raw jsontext.Value) {
 			fmt.Fprintf(b, "\n```\n%s\n```\n", trunc(c, 300))
 		}
 
-	case "Read":
+	case ToolRead:
 		if p := toolStr(inp, "path", "file_path", "filePath"); p != "" {
 			fmt.Fprintf(b, "\n**File**: `%s`\n", p)
 		}
 
-	case "Glob", "Grep", "Search":
+	case ToolGlob, ToolGrep, "Search":
 		if p := toolStr(inp, "pattern", "query", "glob"); p != "" {
 			fmt.Fprintf(b, "\n**Pattern**: `%s`\n", p)
 		}
 
-	case "WebFetch":
+	case ToolWebFetch:
 		if u, ok := inp["url"].(string); ok && u != "" {
 			fmt.Fprintf(b, "\n**URL**: `%s`\n", u)
 		}
 
-	case "WebSearch":
+	case ToolWebSearch:
 		if q, ok := inp["query"].(string); ok && q != "" {
 			fmt.Fprintf(b, "\n**Query**: `%s`\n", q)
 		}

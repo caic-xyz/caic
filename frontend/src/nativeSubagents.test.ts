@@ -361,7 +361,6 @@ function elidedTurn(key: string, ts: number): MsgItem {
     turn: {
       groups: [{ kind: "text", events: [{ kind: "text", ts, text: { text: "content" } }], toolCalls: [] }],
       toolCount: 0,
-      textCount: 0,
       durationMs: 0,
     },
   };

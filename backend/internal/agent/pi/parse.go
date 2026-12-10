@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"path"
 	"strconv"
 	"strings"
 
@@ -257,7 +256,7 @@ func parseToolExecStart(line []byte) ([]agent.Message, *pi.ToolExecStartEvent, e
 // no Skill tool: it reads the path with its read tool, or opens it in a shell.
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
-	case "Read":
+	case agent.ToolRead:
 		var in struct {
 			Path string `json:"path"`
 		}
@@ -265,7 +264,7 @@ func inferredSkillReads(name string, input jsontext.Value, sourceID string) []ag
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.Path, sourceID)
-	case "Bash":
+	case agent.ToolBash:
 		var in struct {
 			Command string `json:"command"`
 		}
@@ -333,9 +332,8 @@ func newToolUseMessage(id, rawName, name string, input jsontext.Value) *agent.To
 		Name:      name,
 		Input:     input,
 	}
-	if strings.EqualFold(name, "Edit") {
+	if strings.EqualFold(name, agent.ToolEdit) {
 		if p, replacements, ok := parseEditArgs(input); ok {
-			use.Detail = path.Base(p)
 			use.InputView = agent.FileChangesInputViewFromReplacements(p, replacements)
 		}
 		return use
@@ -526,31 +524,31 @@ func normalizeToolName(name string) string {
 	lower := strings.ToLower(name)
 	switch lower {
 	case "bash", "shell", "terminal", "run_shell_command":
-		return "Bash"
+		return agent.ToolBash
 	case "edit", "replace", "edit_file":
-		return "Edit"
+		return agent.ToolEdit
 	case "write", "write_file":
-		return "Write"
+		return agent.ToolWrite
 	case "read", "read_file":
-		return "Read"
+		return agent.ToolRead
 	case "glob", "find_files":
-		return "Glob"
+		return agent.ToolGlob
 	case "grep", "search", "grep_search":
-		return "Grep"
+		return agent.ToolGrep
 	case "list", "list_directory", "ls":
-		return "ListDirectory"
+		return agent.ToolListDirectory
 	case "webfetch", "web_fetch":
-		return "WebFetch"
+		return agent.ToolWebFetch
 	case "websearch", "web_search", "google_web_search":
-		return "WebSearch"
+		return agent.ToolWebSearch
 	case "todowrite", "todo_write":
-		return "TodoWrite"
+		return agent.ToolTodoWrite
 	case "task", "agent", "subagent":
-		return "Agent"
+		return agent.ToolAgent
 	case "patch":
-		return "Edit"
+		return agent.ToolEdit
 	case "notebook_edit":
-		return "NotebookEdit"
+		return agent.ToolNotebookEdit
 	}
 	// Check widget tools before returning original.
 	if _, ok := agent.WidgetToolNames[name]; ok {

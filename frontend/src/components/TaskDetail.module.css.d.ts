@@ -136,6 +136,7 @@ declare const classes: {
   readonly "toolBlock": string;
   readonly "toolBlockPre": string;
   readonly "toolDetail": string;
+  readonly "toolDetailLink": string;
   readonly "toolDetailStart": string;
   readonly "toolDuration": string;
   readonly "toolError": string;

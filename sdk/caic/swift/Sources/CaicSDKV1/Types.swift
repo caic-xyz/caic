@@ -407,8 +407,45 @@ public struct EventToolInputKind: Codable, Equatable, Hashable {
 
     public static let EventToolInputFileChanges = EventToolInputKind("fileChanges")
     public static let EventToolInputSubagents = EventToolInputKind("subagents")
+    public static let EventToolInputBackgroundStop = EventToolInputKind("backgroundStop")
 
     public static func other(_ value: String) -> EventToolInputKind { EventToolInputKind(value) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = try c.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
+public struct EventToolName: Codable, Equatable, Hashable {
+    public let value: String
+
+    public init(_ value: String) { self.value = value }
+
+    public static let Agent = EventToolName("Agent")
+    public static let Bash = EventToolName("Bash")
+    public static let Edit = EventToolName("Edit")
+    public static let ExitPlanMode = EventToolName("ExitPlanMode")
+    public static let Glob = EventToolName("Glob")
+    public static let Grep = EventToolName("Grep")
+    public static let ImageGeneration = EventToolName("ImageGeneration")
+    public static let ListDirectory = EventToolName("ListDirectory")
+    public static let Monitor = EventToolName("Monitor")
+    public static let MultiEdit = EventToolName("MultiEdit")
+    public static let NotebookEdit = EventToolName("NotebookEdit")
+    public static let Read = EventToolName("Read")
+    public static let SendMessage = EventToolName("SendMessage")
+    public static let TodoWrite = EventToolName("TodoWrite")
+    public static let WebFetch = EventToolName("WebFetch")
+    public static let WebSearch = EventToolName("WebSearch")
+    public static let Write = EventToolName("Write")
+
+    public static func other(_ value: String) -> EventToolName { EventToolName(value) }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -4475,20 +4512,25 @@ public struct EventToolInputView: Codable {
     public let kind: EventToolInputKind
     public let files: [EventFileChange]?
     public let subagents: [EventSubagentSpawn]?
+    /// BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
+    /// that an [EventToolInputBackgroundStop] call stops.
+    public let backgroundID: String?
 
-    public init(kind: EventToolInputKind, files: [EventFileChange]? = nil, subagents: [EventSubagentSpawn]? = nil) {
+    public init(kind: EventToolInputKind, files: [EventFileChange]? = nil, subagents: [EventSubagentSpawn]? = nil, backgroundID: String? = nil) {
         self.kind = kind
         self.files = files
         self.subagents = subagents
+        self.backgroundID = backgroundID
     }
 }
 
 /// EventToolUse is emitted when the assistant invokes a tool.
 public struct EventToolUse: Codable {
     public let toolUseID: String
+    /// An EventToolName, or the native name of a tool without one.
     public let name: String
     public let input: JSONValue?
-    /// Backend-normalized short display detail for tool headers.
+    /// Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
     public let detail: String?
     /// Backend-normalized structured input for tool-card rendering.
     public let inputView: EventToolInputView?

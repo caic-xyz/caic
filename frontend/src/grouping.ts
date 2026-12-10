@@ -302,7 +302,6 @@ export interface ToolCall {
 export interface Turn {
   groups: MessageGroup[];
   toolCount: number;
-  textCount: number;
   // Duration of the turn in milliseconds (last event ts minus first event ts).
   durationMs: number;
   // The result event payload for this turn, if the turn has completed.
@@ -1173,7 +1172,6 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
   const turns: Turn[] = [];
   let current: MessageGroup[] = [];
   let toolCount = 0;
-  let textCount = 0;
   let firstTs = 0;
   let lastTs = 0;
   let hasTs = false;
@@ -1186,10 +1184,9 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
   function flush() {
     if (current.length > 0) {
       const durationMs = resultDurationMs ?? Math.max(0, lastTs - firstTs);
-      turns.push({ groups: current, toolCount, textCount, durationMs, result: resultPayload });
+      turns.push({ groups: current, toolCount, durationMs, result: resultPayload });
       current = [];
       toolCount = 0;
-      textCount = 0;
       firstTs = 0;
       lastTs = 0;
       hasTs = false;
@@ -1206,13 +1203,7 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
       lastTs = Math.max(lastTs, range.end);
       hasTs = true;
     }
-    if (g.kind === "action") {
-      toolCount += g.toolCalls.length;
-    } else if (g.kind === "text") {
-      textCount++;
-    } else if (g.resultReplacesText) {
-      textCount++;
-    }
+    if (g.kind === "action") toolCount += g.toolCalls.length;
     for (const ev of g.events) {
       if (ev.ts > 0) {
         if (!hasTs) {
@@ -1324,12 +1315,6 @@ export function toolCallDurationMs(call: ToolCall, durations: ReadonlyMap<string
 }
 
 export function turnSummary(turn: Turn): string {
-  const parts: string[] = [];
-  if (turn.textCount > 0) {
-    parts.push(turn.textCount === 1 ? "1 message" : `${turn.textCount} messages`);
-  }
-  if (turn.toolCount > 0) {
-    parts.push(turn.toolCount === 1 ? "1 tool call" : `${turn.toolCount} tool calls`);
-  }
-  return parts.length > 0 ? parts.join(", ") : "empty turn";
+  if (turn.toolCount === 0) return "no tool calls";
+  return turn.toolCount === 1 ? "1 tool call" : `${turn.toolCount} tool calls`;
 }

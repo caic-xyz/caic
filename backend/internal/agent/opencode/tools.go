@@ -45,7 +45,7 @@ func newTools() agentacp.ToolParser {
 // config directories, then the model opens the file it wants.
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
-	case "Read":
+	case agent.ToolRead:
 		var in struct {
 			FilePath string `json:"filePath"`
 		}
@@ -53,7 +53,7 @@ func inferredSkillReads(name string, input jsontext.Value, sourceID string) []ag
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.FilePath, sourceID)
-	case "Bash":
+	case agent.ToolBash:
 		var in struct {
 			Command string `json:"command"`
 		}

@@ -2432,7 +2432,7 @@ func (t *Task) observeTurnLocked(m agent.Message, at time.Time) {
 			t.turnAsks[i].action = &m.Action
 		}
 	case *agent.ToolUseMessage:
-		if m.Name == "ExitPlanMode" {
+		if m.Name == agent.ToolExitPlanMode {
 			t.turnExitPlan = true
 		}
 	}
@@ -2569,10 +2569,10 @@ func (t *Task) trackToolUse(tu *agent.ToolUseMessage) {
 	switch tu.Name {
 	case "EnterPlanMode":
 		t.inPlanMode = true
-	case "ExitPlanMode":
+	case agent.ToolExitPlanMode:
 		t.inPlanMode = false
 		t.planExitID = tu.ToolUseID
-	case "Write":
+	case agent.ToolWrite:
 		if t.planDismissed {
 			return
 		}
@@ -2581,7 +2581,7 @@ func (t *Task) trackToolUse(tu *agent.ToolUseMessage) {
 			t.planFile = input.FilePath
 			t.planContent = input.Content
 		}
-	case "Edit":
+	case agent.ToolEdit:
 		if t.planDismissed {
 			return
 		}

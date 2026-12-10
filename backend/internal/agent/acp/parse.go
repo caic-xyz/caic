@@ -7,7 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"path"
 	"slices"
 	"strings"
 
@@ -199,14 +198,13 @@ func parseToolCallUpdate(u *acp.ToolCallUpdateUpdate) []agent.Message {
 // AddEditInputView renders an Edit tool's file_path, old_string, and
 // new_string input as a file change.
 func AddEditInputView(use *agent.ToolUseMessage) {
-	if use == nil || !strings.EqualFold(use.Name, "Edit") {
+	if use == nil || !strings.EqualFold(use.Name, agent.ToolEdit) {
 		return
 	}
 	p, replacements, ok := parseEditInput(use.Input)
 	if !ok {
 		return
 	}
-	use.Detail = path.Base(p)
 	use.InputView = agent.FileChangesInputViewFromReplacements(p, replacements)
 }
 
@@ -304,43 +302,43 @@ func normalizeToolName(title string, kind acp.ToolKind) string {
 	// Direct name mappings.
 	switch lower {
 	case "bash", "shell", "terminal":
-		return "Bash"
+		return agent.ToolBash
 	case "edit", "replace":
-		return "Edit"
+		return agent.ToolEdit
 	case "write", "write_file":
-		return "Write"
+		return agent.ToolWrite
 	case "read", "read_file":
-		return "Read"
+		return agent.ToolRead
 	case "glob", "find_files":
-		return "Glob"
+		return agent.ToolGlob
 	case "grep", "search", "grep_search":
-		return "Grep"
+		return agent.ToolGrep
 	case "list", "list_directory", "ls":
-		return "ListDirectory"
+		return agent.ToolListDirectory
 	case "webfetch", "web_fetch":
-		return "WebFetch"
+		return agent.ToolWebFetch
 	case "websearch", "web_search", "google_web_search":
-		return "WebSearch"
+		return agent.ToolWebSearch
 	case "todowrite", "todo_write":
-		return "TodoWrite"
+		return agent.ToolTodoWrite
 	case "task":
-		return "Agent"
+		return agent.ToolAgent
 	case "patch":
-		return "Edit"
+		return agent.ToolEdit
 	}
 
 	// Fall back to kind-based mapping.
 	switch kind {
 	case acp.KindExecute:
-		return "Bash"
+		return agent.ToolBash
 	case acp.KindEdit:
-		return "Edit"
+		return agent.ToolEdit
 	case acp.KindRead:
-		return "Read"
+		return agent.ToolRead
 	case acp.KindSearch:
-		return "Grep"
+		return agent.ToolGrep
 	case acp.KindFetch:
-		return "WebFetch"
+		return agent.ToolWebFetch
 	case acp.KindDelete, acp.KindMove, acp.KindThink, acp.KindSwitchMode, acp.KindOther:
 		// No mapping; fall through to passthrough.
 	}

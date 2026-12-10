@@ -263,6 +263,36 @@ func TestParseMessage(t *testing.T) {
 			t.Errorf("Input[cwd] = %q, want %q", toolInput["cwd"], "/repo")
 		}
 	})
+	t.Run("ItemStartedCommandExecutionDetail", func(t *testing.T) {
+		t.Parallel()
+		// Action shapes minimized from Codex task logs.
+		for _, tc := range []struct {
+			name    string
+			actions string
+			want    string
+		}{
+			{"none", `[]`, ""},
+			{"reads and search", `[{"type":"read","command":"nl -ba a.go","name":"a.go","path":"/repo/a.go"},{"type":"read","command":"cat b.go","name":"b.go","path":"/repo/b.go"},{"type":"search","command":"rg -n Foo pkg","query":"Foo","path":"pkg"},{"type":"listFiles","command":"ls -a","path":null}]`, "read a.go, b.go · search Foo in pkg · list files"},
+			{"search without query", `[{"type":"search","command":"rg --files"}]`, "search rg --files"},
+			{"unknown multiline", `[{"type":"unknown","command":"git status\ngit log -1"}]`, "git status …"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				input := `{"jsonrpc":"2.0","method":"item/started","params":{"item":{"id":"item_1","type":"commandExecution","command":"/bin/bash -lc 'x'","cwd":"/repo","status":"inProgress","commandActions":` + tc.actions + `},"threadId":"t1","turnId":"turn_1"}}`
+				msgs, err := parseTestMessage([]byte(input))
+				if err != nil {
+					t.Fatal(err)
+				}
+				tu, ok := msgs[0].(*agent.ToolUseMessage)
+				if !ok {
+					t.Fatalf("type = %T, want *agent.ToolUseMessage", msgs[0])
+				}
+				if tu.Detail != tc.want {
+					t.Errorf("Detail = %q, want %q", tu.Detail, tc.want)
+				}
+			})
+		}
+	})
 	t.Run("ItemStartedCommandExecutionInfersSkillReads", func(t *testing.T) {
 		t.Parallel()
 		// Observed shape: Codex has no Skill tool, so it opens a skill with
@@ -2046,7 +2076,7 @@ func TestWireFormat(t *testing.T) {
 	})
 }
 
-func TestReadEditBashFixtureFileChangeHasDetail(t *testing.T) {
+func TestReadEditBashFixtureFileChangeHasInputView(t *testing.T) {
 	t.Parallel()
 
 	msgs := agenttest.ParseJSONL(t, "testdata/read-edit-bash.jsonl", New("", nil).NewWire())
@@ -2054,9 +2084,6 @@ func TestReadEditBashFixtureFileChangeHasDetail(t *testing.T) {
 		use, ok := msg.(*agent.ToolUseMessage)
 		if !ok || use.Name != "Edit" {
 			continue
-		}
-		if use.Detail != "main.go" {
-			t.Fatalf("detail = %q, want main.go", use.Detail)
 		}
 		if use.InputView.Kind != agent.ToolInputFileChanges {
 			t.Fatalf("input view kind = %q, want fileChanges", use.InputView.Kind)

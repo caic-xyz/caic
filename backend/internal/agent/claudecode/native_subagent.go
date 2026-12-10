@@ -80,11 +80,11 @@ func (n *nativeSubagents) parseToolUses(messages []agent.Message, sessionID stri
 		if !ok || use.ToolUseID == "" {
 			continue
 		}
-		if use.Name == "SendMessage" {
+		if use.Name == agent.ToolSendMessage {
 			n.resumes[delegationKey{sessionID: sessionID, toolUseID: use.ToolUseID}] = struct{}{}
 			continue
 		}
-		if use.Name != "Agent" && use.Name != "Task" {
+		if use.Name != agent.ToolAgent {
 			continue
 		}
 		var input struct {
@@ -120,7 +120,7 @@ func (n *nativeSubagents) parseTask(ev *claudecode.OutputSystemMsg, sessionID st
 	if ev.TaskType == "local_bash" || ev.TaskID == "" {
 		return nil, nil
 	}
-	canonicalID := "claude:task:" + ev.TaskID
+	canonicalID := claudeAgentIdentity(ev.TaskID)
 	s, known := n.tasks[canonicalID]
 	if !known {
 		if ev.TaskType != "local_agent" {
@@ -194,7 +194,7 @@ func (n *nativeSubagents) parseTask(ev *claudecode.OutputSystemMsg, sessionID st
 // listing. Claude Code lists only background agents, so the absence of a
 // foreground agent proves nothing.
 func (n *nativeSubagents) retire(taskID string) []agent.Message {
-	id := "claude:task:" + taskID
+	id := claudeAgentIdentity(taskID)
 	if !n.tasks[id].Background || !n.timeline.Retire(id) {
 		return nil
 	}
@@ -208,7 +208,7 @@ func (n *nativeSubagents) resolveOwner(source *taskslogv4.MessageSource, reporte
 	resolved := *source
 	id := source.AgentID
 	if reportedID != "" {
-		id = "claude:task:" + reportedID
+		id = claudeAgentIdentity(reportedID)
 		if source.AgentID != "" && source.AgentID != id {
 			return nativeOwnerInvalid
 		}
@@ -330,16 +330,15 @@ func claudeShellIdentity(taskID string) string {
 	return "claude:shell:" + taskID
 }
 
+// claudeAgentIdentity is the canonical card identity for a Claude subagent
+// task.
+func claudeAgentIdentity(taskID string) string {
+	return "claude:task:" + taskID
+}
+
 // exitCodePattern extracts the exit status Claude Code folds into a task
 // notification's summary prose ("Background command ... completed (exit code 0)").
 var exitCodePattern = regexp.MustCompile(`\(exit code (\d+)\)`)
-
-// Claude Code tools that spawn a backgrounded local_bash task. Bash with
-// run_in_background spawns a command; Monitor spawns a watch.
-const (
-	ToolBash    = "Bash"
-	ToolMonitor = "Monitor"
-)
 
 // backgroundCommands folds Claude's detached shell evidence into canonical
 // lifecycles. It shares the nativeSubagents adapter's decoded records but keeps
@@ -363,7 +362,7 @@ type backgroundCommands struct {
 func (b *backgroundCommands) parse(record *decodedLine, messages []agent.Message) []agent.Message {
 	sessionID := record.source.ThreadID
 	for _, message := range messages {
-		if use, ok := message.(*agent.ToolUseMessage); ok && use.Name == ToolMonitor && use.ToolUseID != "" {
+		if use, ok := message.(*agent.ToolUseMessage); ok && use.Name == agent.ToolMonitor && use.ToolUseID != "" {
 			b.monitors[delegationKey{sessionID: sessionID, toolUseID: use.ToolUseID}] = struct{}{}
 		}
 	}

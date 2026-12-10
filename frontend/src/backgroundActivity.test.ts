@@ -6,7 +6,9 @@ import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
 import {
   activeBackgroundItems,
   backgroundCounts,
+  backgroundItem,
   backgroundLabel,
+  backgroundTarget,
   backgroundTooltip,
   commandSettled,
 } from "./backgroundActivity";
@@ -172,5 +174,31 @@ describe("commandSettled", () => {
     expect(commandSettled({ wakesAgent: true }, true)).toBe(true);
     expect(commandSettled({}, true)).toBe(false);
     expect(commandSettled({ wakesAgent: true }, false)).toBe(false);
+  });
+});
+
+describe("backgroundItem", () => {
+  const metadata = {
+    backgroundCommands: [
+      command("claude:shell:b1", { label: "dev server", toolUseID: "toolu_b", status: "completed" }),
+    ],
+    activities: [activity("claude:task:a1", { label: "review", background: true, status: "completed" })],
+  };
+
+  it("resolves a stopped shell or agent, settled or not, to the item that started it", () => {
+    const shell = backgroundItem(metadata, "claude:shell:b1");
+    expect(shell?.label).toBe("dev server");
+    expect(shell && backgroundTarget(shell)).toEqual({
+      toolKey: toolIdentity(undefined, "toolu_b"),
+      nativeID: null,
+      ownerAgentID: null,
+      at: startedAt.getTime(),
+    });
+    const agent = backgroundItem(metadata, "claude:task:a1");
+    expect(agent && backgroundTarget(agent).nativeID).toBe("claude:task:a1");
+  });
+
+  it("returns null for an unknown ID", () => {
+    expect(backgroundItem(metadata, "claude:shell:zz")).toBeNull();
   });
 });

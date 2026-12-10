@@ -1,6 +1,14 @@
 // Shared formatting utilities for caic web UI values.
 
 import type { EventChangeStat, TaskState } from "@sdk/types.gen";
+import {
+  EventToolNameEdit,
+  EventToolNameListDirectory,
+  EventToolNameMultiEdit,
+  EventToolNameNotebookEdit,
+  EventToolNameRead,
+  EventToolNameWrite,
+} from "@sdk/types.gen";
 
 // countLabel pairs a count with its noun, pluralized with "s".
 export function countLabel(count: number, noun: string): string {
@@ -199,22 +207,15 @@ export function staleStateColor(state: TaskState): string {
   return `color-mix(in srgb, ${stateColor(state)} 75%, var(--color-danger))`;
 }
 
-function pathFromInput(input: Record<string, unknown>): string {
-  for (const key of ["file_path", "filePath", "path", "notebook_path"]) {
-    const value = input[key];
-    if (typeof value === "string" && value) return value;
-  }
-  return "";
-}
-
-/** True for file-path tools whose summary shows the path and elides from the start. */
+/** True for file-path tools, whose detail starts with the path and elides from the start. */
 export function isPathTool(name: string): boolean {
-  switch (name.toLowerCase()) {
-    case "read":
-    case "write":
-    case "edit":
-    case "multiedit":
-    case "notebookedit":
+  switch (name) {
+    case EventToolNameEdit:
+    case EventToolNameListDirectory:
+    case EventToolNameMultiEdit:
+    case EventToolNameNotebookEdit:
+    case EventToolNameRead:
+    case EventToolNameWrite:
       return true;
     default:
       return false;
@@ -227,36 +228,4 @@ export function trimPathPrefix(path: string, startDir: string): string {
   if (!base) return path;
   const prefix = `${base}/`;
   return path.startsWith(prefix) && path.length > prefix.length ? path.slice(prefix.length) : path;
-}
-
-export function toolCallDetail(name: string, input: Record<string, unknown>): string {
-  switch (name.toLowerCase()) {
-    case "read":
-    case "write":
-    case "edit":
-    case "multiedit":
-      return pathFromInput(input);
-    case "bash":
-      return typeof input.command === "string" ? input.command.trimStart() : "";
-    case "grep":
-      return typeof input.pattern === "string" ? input.pattern : "";
-    case "glob":
-      return typeof input.pattern === "string" ? input.pattern : "";
-    case "task":
-      return typeof input.description === "string" ? input.description : "";
-    case "agent":
-    case "subagent":
-      return typeof input.description === "string" ? input.description : "";
-    case "monitor":
-      if (typeof input.description === "string" && input.description) return input.description;
-      return typeof input.command === "string" ? input.command.trimStart() : "";
-    case "webfetch":
-      return typeof input.url === "string" ? input.url : "";
-    case "websearch":
-      return typeof input.query === "string" ? input.query : "";
-    case "notebookedit":
-      return pathFromInput(input);
-    default:
-      return "";
-  }
 }

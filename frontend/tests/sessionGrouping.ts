@@ -101,7 +101,7 @@ export class SessionGrouper {
     let durationMs = 0;
     for (const turn of turns) {
       toolCount += turn.toolCount;
-      textCount += turn.textCount;
+      textCount += turn.groups.filter((group) => group.kind === "text" || group.resultReplacesText).length;
       durationMs += turn.durationMs;
     }
     this.activeLength = this.segment.length;

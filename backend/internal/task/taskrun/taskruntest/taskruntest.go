@@ -37,7 +37,7 @@ func SetState(tk *taskrun.Task, s task.State) {
 		history = []agent.Message{
 			&agent.TurnStartedMessage{},
 			&agent.ToolUseMessage{ToolUseID: "write", Name: "Write", Input: jsontext.Value(`{"file_path":"/root/.claude/plans/plan.md","content":"plan"}`)},
-			&agent.ToolUseMessage{ToolUseID: "exit", Name: "ExitPlanMode"},
+			&agent.ToolUseMessage{ToolUseID: "exit", Name: agent.ToolExitPlanMode},
 			&agent.ResultMessage{},
 		}
 	default:

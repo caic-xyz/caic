@@ -781,3 +781,41 @@ func TestLiveTasks(t *testing.T) {
 		check(t, got, [][]string{nil, nil, {"command:running"}, nil, {"command:running"}, {"retired:claude:shell:bhvck4yky"}, {"turn"}, nil, {"retired:claude:shell:bizvx8b6o"}})
 	})
 }
+
+func TestTaskStopNamesStoppedItem(t *testing.T) {
+	t.Parallel()
+	// Minimized from a task log: TaskStop names the task ID that Claude Code
+	// gave the backgrounded command.
+	stop := func(id string) string {
+		return `{"type":"assistant","session_id":"6fe924d6-10b5-4c51-8d98-e50e07518c37","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_stop","name":"TaskStop","input":{"task_id":"` + id + `"}}]}}`
+	}
+	for _, tc := range []struct {
+		name   string
+		taskID string
+		want   agent.ToolInputView
+	}{
+		{"known command", "b3xwrrd6m", agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: "claude:shell:b3xwrrd6m"}},
+		{"unknown task", "zz", agent.ToolInputView{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wire := newWireFormat()
+			if _, err := wire.ParseOutput([]byte(backgroundStartedLint)); err != nil {
+				t.Fatal(err)
+			}
+			msgs, err := wire.ParseOutput([]byte(stop(tc.taskID)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, msg := range msgs {
+				if use, ok := msg.(*agent.ToolUseMessage); ok {
+					if use.InputView.Kind != tc.want.Kind || use.InputView.BackgroundID != tc.want.BackgroundID || use.Detail != tc.taskID {
+						t.Fatalf("use = %#v, want view %#v and detail %q", use, tc.want, tc.taskID)
+					}
+					return
+				}
+			}
+			t.Fatalf("msgs = %#v, want a TaskStop tool use", msgs)
+		})
+	}
+}

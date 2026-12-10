@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/maruel/genai/acp"
 
@@ -16,24 +17,40 @@ import (
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
-// inputKeys maps agy 1.5.9 tool argument names to the input keys shared ACP
-// presentation reads, as in acp.EditInput. read_file and edit_file name the
-// file Path; run_command names its shell command CommandLine; edit_file
-// replaces Target with Replacement.
+// inputKeys maps agy 1.5.9 tool argument names to the canonical input keys,
+// as in acp.EditInput. read_file and edit_file name the file Path;
+// run_command names its shell command CommandLine; edit_file replaces Target
+// with Replacement; write_file writes Content; send_message sends Message to
+// Recipient. agy adds toolSummary, a description of the call, to every tool.
 var inputKeys = map[string]string{
 	"CommandLine": "command",
+	"Content":     "content",
+	"Message":     "message",
 	"Path":        "filePath",
+	"Recipient":   "to",
 	"Replacement": "newString",
 	"Target":      "oldString",
+	"toolSummary": "description",
 }
 
-// invokeSubagent is agy's delegation tool. Its call completes once agy has
-// spawned the asynchronous child; see AGENTS.md.
-const invokeSubagent = "invoke_subagent"
-
-// runCommand is agy's shell tool. A call still running after its
-// WaitMsBeforeAsync continues in the background; see AGENTS.md.
-const runCommand = "run_command"
+// agy's native tool names.
+const (
+	editFile = "edit_file"
+	// invokeSubagent is agy's delegation tool. Its call completes once agy has
+	// spawned the asynchronous child; see AGENTS.md.
+	invokeSubagent  = "invoke_subagent"
+	listResources   = "list_resources"
+	manageSubagents = "manage_subagents"
+	manageTask      = "manage_task"
+	readFile        = "read_file"
+	// runCommand is agy's shell tool. A call still running after its
+	// WaitMsBeforeAsync continues in the background; see AGENTS.md.
+	runCommand  = "run_command"
+	sendMessage = "send_message"
+	// updateSteps replaces agy's plan; caic reports it as a todo list.
+	updateSteps = "update_steps"
+	writeFile   = "write_file"
+)
 
 // exitCode matches the exit status agy reports in a run_command output.
 var exitCode = regexp.MustCompile(`Command exited with code (-?\d+)\.`)
@@ -81,6 +98,8 @@ func (t *tools) Parse(sid string, prompted bool, tool *acp.ToolCallUpdateUpdate,
 	case tool == nil:
 	case tool.Name == invokeSubagent:
 		messages = t.delegate(tool, messages)
+	case tool.Name == updateSteps:
+		messages = plan(sid, tool, messages)
 	case detached >= 0:
 		wakes := t.detached[detached].WakesAgent
 		messages = t.settleDetached(detached, tool, messages)
@@ -162,7 +181,17 @@ func (t *tools) project(sid string, tool *acp.ToolCallUpdateUpdate, messages []a
 			return nil, err
 		}
 		use.Input = input
+		use.Name = toolName(tool.Name, use.Name)
+		if use.Name == agent.ToolRead {
+			if use.Input, err = readLines(use.Input); err != nil {
+				return nil, err
+			}
+		}
+		use.Detail = toolDetail(tool.Name, tool.RawInput)
 		agentacp.AddEditInputView(use)
+		if use.Name == agent.ToolEdit && use.InputView.Kind == "" {
+			use.InputView = editsInputView(input)
+		}
 		messages = slices.Insert(messages, i+1, inferredSkillReads(use.Name, input, tool.ToolCallID)...)
 		break
 	}
@@ -182,6 +211,140 @@ func (t *tools) project(sid string, tool *acp.ToolCallUpdateUpdate, messages []a
 		m.Provenance().ThreadID = sid
 	}
 	return messages, nil
+}
+
+// canonicalToolNames maps agy's tools that have a canonical counterpart. ACP
+// titles a file tool "File <path>" for reads, edits, and writes alike, and
+// every other agy tool "Run <name>", so agy's own name is the reliable one.
+var canonicalToolNames = map[string]string{
+	editFile:    agent.ToolEdit,
+	readFile:    agent.ToolRead,
+	runCommand:  agent.ToolBash,
+	sendMessage: agent.ToolSendMessage,
+	writeFile:   agent.ToolWrite,
+}
+
+// toolName names a call by agy's native tool name; other agy tools keep that
+// name. Without one, the name shared ACP derived stays.
+func toolName(native, derived string) string {
+	if native == "" {
+		return derived
+	}
+	if name, ok := canonicalToolNames[native]; ok {
+		return name
+	}
+	return native
+}
+
+// readLines restates read_file's inclusive StartLine and EndLine as the
+// canonical 1-based offset and line limit.
+func readLines(input jsontext.Value) (jsontext.Value, error) {
+	var in map[string]jsontext.Value
+	if err := json.Unmarshal(input, &in); err != nil {
+		return input, nil //nolint:nilerr // Keep an input that is not an object as agy sent it.
+	}
+	var start, end int
+	hasStart := json.Unmarshal(in["StartLine"], &start) == nil
+	hasEnd := json.Unmarshal(in["EndLine"], &end) == nil
+	if !hasStart && !hasEnd {
+		return input, nil
+	}
+	delete(in, "StartLine")
+	delete(in, "EndLine")
+	if !hasStart {
+		start = 1
+	}
+	in["offset"] = jsontext.Value(strconv.Itoa(start))
+	if hasEnd && end >= start {
+		in["limit"] = jsontext.Value(strconv.Itoa(end - start + 1))
+	}
+	// Sorted members keep replayed history bytes stable.
+	return json.Marshal(in, json.Deterministic(true))
+}
+
+// toolDetail labels the agy tools that have no canonical counterpart and whose
+// input names no target under a generic key.
+func toolDetail(name string, raw jsontext.Value) string {
+	switch name {
+	case manageTask, manageSubagents:
+		// An action, such as kill or list, and the task or conversations it
+		// targets.
+		action, _ := agent.JSONString(raw, "Action")
+		target, _ := agent.JSONString(raw, "TaskId")
+		if target == "" {
+			if ids, err := agent.JSONField(raw, "ConversationIds"); err == nil && ids != nil {
+				var list []string
+				if json.Unmarshal(ids, &list) == nil {
+					target = strings.Join(list, ", ")
+				}
+			}
+		}
+		return strings.TrimSpace(action + " " + target)
+	case listResources:
+		server, _ := agent.JSONString(raw, "ServerName")
+		return server
+	}
+	return ""
+}
+
+// plan reports an update_steps call as the todo list it replaces; the tool
+// call itself is machinery. agy marks a step pending, in_progress, or done.
+func plan(sid string, tool *acp.ToolCallUpdateUpdate, messages []agent.Message) []agent.Message {
+	messages = agentacp.DropToolMessages(messages, tool.ToolCallID)
+	if tool.Status != acp.StatusInProgress && tool.Status != "" {
+		return messages
+	}
+	raw, err := agent.JSONField(tool.RawInput, "steps")
+	if err != nil || raw == nil {
+		return messages
+	}
+	var steps []jsontext.Value
+	if json.Unmarshal(raw, &steps) != nil {
+		return messages
+	}
+	todos := make([]agent.TodoItem, 0, len(steps))
+	for _, step := range steps {
+		title, _ := agent.JSONString(step, "title")
+		status, _ := agent.JSONString(step, "status")
+		if status == "done" {
+			status = "completed"
+		}
+		todos = append(todos, agent.TodoItem{Content: title, Status: status})
+	}
+	m := &agent.TodoMessage{ToolUseID: tool.ToolCallID, Todos: todos}
+	m.Provenance().ThreadID = sid
+	return append(messages, m)
+}
+
+// editsInputView renders an edit_file call that lists several replacements in
+// Edits, each with agy's Target and Replacement keys; shared ACP renders only a
+// single replacement.
+func editsInputView(input jsontext.Value) agent.ToolInputView {
+	p, err := agent.JSONString(input, "filePath")
+	if err != nil || p == "" {
+		return agent.ToolInputView{}
+	}
+	raw, err := agent.JSONField(input, "Edits")
+	if err != nil || raw == nil {
+		return agent.ToolInputView{}
+	}
+	var edits []jsontext.Value
+	if json.Unmarshal(raw, &edits) != nil {
+		return agent.ToolInputView{}
+	}
+	replacements := make([]agent.TextReplacement, 0, len(edits))
+	for _, edit := range edits {
+		target, err := agent.JSONString(edit, "Target")
+		if err != nil || target == "" {
+			return agent.ToolInputView{}
+		}
+		replacement, err := agent.JSONString(edit, "Replacement")
+		if err != nil {
+			return agent.ToolInputView{}
+		}
+		replacements = append(replacements, agent.TextReplacement{OldText: target, NewText: replacement})
+	}
+	return agent.FileChangesInputViewFromReplacements(p, replacements)
 }
 
 // trackCommand records a running run_command call until agy settles it.
@@ -380,13 +543,13 @@ func canonicalInput(raw jsontext.Value) (jsontext.Value, error) {
 // inferredSkillReads reports the skill a read_file or run_command call opens.
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
-	case "Read":
+	case agent.ToolRead:
 		p, err := agent.JSONString(input, "filePath")
 		if err != nil {
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(p, sourceID)
-	case "Bash":
+	case agent.ToolBash:
 		cmd, err := agent.JSONString(input, "command")
 		if err != nil {
 			return nil

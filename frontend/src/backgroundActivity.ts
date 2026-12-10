@@ -10,6 +10,7 @@ import type {
 import { toolIdentity } from "./grouping";
 import { formatTimingDuration } from "./timing";
 import { firstLine } from "./tooltipText";
+import type { TranscriptTarget } from "./transcriptLinks";
 
 export type BackgroundKind = TaskBackgroundItem["kind"];
 
@@ -106,6 +107,30 @@ export function commandSettled(command: Pick<HistoryBackgroundCommand, "wakesAge
   return settled && !!command.wakesAgent;
 }
 
+function commandItem(command: HistoryBackgroundCommand): BackgroundItem {
+  return {
+    kind: command.watch ? "watch" : "command",
+    kindName: command.watch ? genericKindNames.watch : genericKindNames.command,
+    id: command.id,
+    label: command.label || command.id,
+    startedAt: command.startedAt?.getTime() ?? null,
+    toolKey: command.toolUseID ? toolIdentity(command.source, command.toolUseID) : null,
+    ownerAgentID: command.source?.agentID || null,
+  };
+}
+
+function agentItem(activity: HistoryActivity): BackgroundItem {
+  return {
+    kind: "agent",
+    kindName: agentKindName(activity),
+    id: activity.id,
+    label: activity.label || activity.id,
+    startedAt: activity.startedAt?.getTime() ?? null,
+    toolKey: null,
+    ownerAgentID: null,
+  };
+}
+
 // activeBackgroundItems lists running commands, background agents, and
 // watches. A settled task lists only the commands that do not wake the agent:
 // its other running records are stale.
@@ -117,27 +142,32 @@ export function activeBackgroundItems(
   const items: BackgroundItem[] = [];
   for (const command of metadata.backgroundCommands ?? []) {
     if (command.status !== "running" || commandSettled(command, settled)) continue;
-    items.push({
-      kind: command.watch ? "watch" : "command",
-      kindName: command.watch ? genericKindNames.watch : genericKindNames.command,
-      id: command.id,
-      label: command.label || command.id,
-      startedAt: command.startedAt?.getTime() ?? null,
-      toolKey: command.toolUseID ? toolIdentity(command.source, command.toolUseID) : null,
-      ownerAgentID: command.source?.agentID || null,
-    });
+    items.push(commandItem(command));
   }
   for (const activity of metadata.activities ?? []) {
     if (settled || !activity.background || activity.status !== "running") continue;
-    items.push({
-      kind: "agent",
-      kindName: agentKindName(activity),
-      id: activity.id,
-      label: activity.label || activity.id,
-      startedAt: activity.startedAt?.getTime() ?? null,
-      toolKey: null,
-      ownerAgentID: null,
-    });
+    items.push(agentItem(activity));
   }
   return items.sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind));
+}
+
+// backgroundItem finds the background command or agent with the given ID.
+export function backgroundItem(
+  metadata: Pick<HistoryMetadata, "activities" | "backgroundCommands"> | undefined,
+  id: string,
+): BackgroundItem | null {
+  const command = metadata?.backgroundCommands?.find((c) => c.id === id);
+  if (command) return commandItem(command);
+  const activity = metadata?.activities?.find((a) => a.id === id);
+  return activity ? agentItem(activity) : null;
+}
+
+// backgroundTarget is the transcript item that started a background item.
+export function backgroundTarget(item: BackgroundItem): TranscriptTarget {
+  return {
+    toolKey: item.toolKey,
+    nativeID: item.kind === "agent" ? item.id : null,
+    ownerAgentID: item.ownerAgentID,
+    at: item.startedAt,
+  };
 }

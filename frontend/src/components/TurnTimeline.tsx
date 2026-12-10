@@ -7,7 +7,8 @@ import { useNavigate } from "@solidjs/router";
 import type { HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline } from "@sdk/types.gen";
 import { isChildEvent, toolIdentity } from "../grouping";
 import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
-import { useTranscriptLinks } from "../TaskTimelineContext";
+import { isPathTool, trimPathPrefix } from "../formatting";
+import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { nativeLinkKey, toolLinkKey, type TranscriptTarget } from "../transcriptLinks";
 import { boundTooltipText } from "../tooltipText";
 import Table from "./Table";
@@ -99,11 +100,15 @@ function outcome(span: HistoryTurnSpan): string {
   return span.status === "failed" || span.status === "interrupted" ? `, ${span.status}` : "";
 }
 
-function spanName(span: HistoryTurnSpan): string {
+// spanName labels a span like its tool row, with a path tool's path relative
+// to the task's start directory.
+function spanName(span: HistoryTurnSpan, startDir: string): string {
   if (span.kind === "model") return "Model time";
   if (span.kind === "ask") return "Question";
   const label = span.label || (span.kind === "background" ? span.commandID : span.activityID) || span.kind;
-  return span.detail ? `${label} ${span.detail}` : label;
+  if (!span.detail) return label;
+  const detail = span.kind === "tool" && isPathTool(label) ? trimPathPrefix(span.detail, startDir) : span.detail;
+  return `${label} ${detail}`;
 }
 
 // spanTarget is the transcript item that a span stands for.
@@ -191,7 +196,7 @@ function busyIntervals(spans: readonly HistoryTurnSpan[], duration: number): [nu
   return merged;
 }
 
-function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running: boolean): Lane[] {
+function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running: boolean, startDir: string): Lane[] {
   const busy = busyIntervals(timeline.spans ?? [], duration);
   const byLane = new Map<LaneID, TimelineSpan[]>();
   for (const span of timeline.spans ?? []) {
@@ -211,7 +216,7 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
       lane,
       end,
       beyond: span.endMs === undefined || span.endMs > duration,
-      name: spanName(span),
+      name: spanName(span, startDir),
       timing: `${span.startMs > 0 ? `at ${formatExactSeconds(span.startMs)}` : "from the turn start"}, ${endText(span, duration, running)}${busyMs > 0 ? `, other work ran ${formatExactSeconds(busyMs)} of it` : ""}`,
       linkKeys: linkKeys(span),
       busy: overlaps.map(([from, to]) => ({ from: (from - span.startMs) / length, length: (to - from) / length })),
@@ -259,6 +264,8 @@ export default function TurnTimeline(props: {
   children: JSX.Element;
 }) {
   const links = useTranscriptLinks();
+  const taskTimeline = useTaskTimeline();
+  const startDir = () => taskTimeline.manifest()?.metadata?.initialInit?.message.init?.cwd ?? "";
   const navigate = useNavigate();
   const start = () => props.timeline.startedAt.getTime();
   const running = () => !props.timeline.endedAt;
@@ -267,7 +274,10 @@ export default function TurnTimeline(props: {
   // span's button, its focus, and the page's scroll position.
   const [view, setView] = createStore<{ lanes: Lane[] }>({ lanes: [] });
   createEffect(() =>
-    setView("lanes", reconcile(timelineLanes(props.timeline, duration(), running()), { key: "key", merge: false })),
+    setView(
+      "lanes",
+      reconcile(timelineLanes(props.timeline, duration(), running(), startDir()), { key: "key", merge: false }),
+    ),
   );
   const lanes = () => view.lanes;
   const step = () => durationTickStep(duration(), 5);

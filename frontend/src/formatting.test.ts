@@ -13,7 +13,6 @@ import {
   formatTokens,
   staleStateColor,
   stateColor,
-  toolCallDetail,
   trimPathPrefix,
 } from "./formatting";
 
@@ -142,37 +141,6 @@ describe("stateColor", () => {
     expect(staleStateColor("running")).toBe(
       "color-mix(in srgb, var(--color-state-active-bg) 75%, var(--color-danger))",
     );
-  });
-});
-
-describe("toolCallDetail", () => {
-  it("uses backend-generic agent descriptions", () => {
-    const input = { description: "Review the diff" };
-    expect(toolCallDetail("Agent", input)).toBe("Review the diff");
-    expect(toolCallDetail("subagent", input)).toBe("Review the diff");
-  });
-
-  it("names a Monitor watch by its description, else its command", () => {
-    expect(toolCallDetail("Monitor", { description: "test results", command: "tail -f log" })).toBe("test results");
-    expect(toolCallDetail("Monitor", { command: "  tail -f log" })).toBe("tail -f log");
-  });
-
-  it("summarises file tools across harness input keys", () => {
-    expect(toolCallDetail("Read", { filePath: "/home/user/src/caic/frontend/src/formatting.ts" })).toBe(
-      "/home/user/src/caic/frontend/src/formatting.ts",
-    );
-    expect(toolCallDetail("Read", { file_path: "/workspace/main.go" })).toBe("/workspace/main.go");
-    expect(toolCallDetail("read", { path: "gomode/docs/SERVER_LIBRARY.md" })).toBe("gomode/docs/SERVER_LIBRARY.md");
-    expect(toolCallDetail("Write", { filePath: "/workspace/out.txt" })).toBe("/workspace/out.txt");
-    expect(toolCallDetail("NotebookEdit", { notebook_path: "/workspace/analysis.ipynb" })).toBe(
-      "/workspace/analysis.ipynb",
-    );
-    expect(
-      toolCallDetail("edit", {
-        path: "gomode/docs/SERVER_LIBRARY.md",
-        edits: [{ oldText: "a", newText: "b" }],
-      }),
-    ).toBe("gomode/docs/SERVER_LIBRARY.md");
   });
 });
 

@@ -263,7 +263,7 @@ func assistantActivity(line []byte) (bool, error) {
 				parseErr = err
 				return
 			}
-			if string(name) == "Skill" {
+			if string(name) == toolSkill {
 				skill, err := borrowedString(raw, "input", "skill")
 				parseErr = err
 				activity = activity || len(skill) > 0

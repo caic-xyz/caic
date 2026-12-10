@@ -5349,14 +5349,19 @@
         "type": "string",
         "enum": [
           "fileChanges",
-          "subagents"
+          "subagents",
+          "backgroundStop"
         ],
-        "description": "EventToolInputKind identifies a normalized tool input view.\n\n- `fileChanges`: EventToolInputFileChanges renders changed files as unified patches.\n- `subagents`: EventToolInputSubagents renders one or more spawned subagents."
+        "description": "EventToolInputKind identifies a normalized tool input view.\n\n- `fileChanges`: EventToolInputFileChanges renders changed files as unified patches.\n- `subagents`: EventToolInputSubagents renders one or more spawned subagents.\n- `backgroundStop`: EventToolInputBackgroundStop names the background command or agent a call stops."
       },
       "EventToolInputView": {
         "type": "object",
         "description": "EventToolInputView is a backend-normalized rendering model for known tool\ninputs. It keeps harness-specific tool schemas out of clients.",
         "properties": {
+          "backgroundID": {
+            "type": "string",
+            "description": "BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID\nthat an [EventToolInputBackgroundStop] call stops."
+          },
           "files": {
             "type": "array",
             "items": {
@@ -5376,6 +5381,29 @@
         "required": [
           "kind"
         ]
+      },
+      "EventToolName": {
+        "type": "string",
+        "enum": [
+          "Agent",
+          "Bash",
+          "Edit",
+          "ExitPlanMode",
+          "Glob",
+          "Grep",
+          "ImageGeneration",
+          "ListDirectory",
+          "Monitor",
+          "MultiEdit",
+          "NotebookEdit",
+          "Read",
+          "SendMessage",
+          "TodoWrite",
+          "WebFetch",
+          "WebSearch",
+          "Write"
+        ],
+        "description": "EventToolName lists the well-known values of EventToolUse.Name: every\nharness reports its tools that have a counterpart under these names, with\nClaude Code's input keys. Other tools, such as MCP tools, keep their native\nname; their Detail labels them."
       },
       "EventToolOutputDelta": {
         "type": "object",
@@ -5435,7 +5463,7 @@
           },
           "detail": {
             "type": "string",
-            "description": "Backend-normalized short display detail for tool headers."
+            "description": "Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path."
           },
           "input": {
             "description": "JSONValue"
@@ -5449,7 +5477,8 @@
             "description": "Backend-normalized structured input for tool-card rendering."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "An EventToolName, or the native name of a tool without one."
           },
           "toolUseID": {
             "type": "string"

@@ -282,6 +282,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	}
 	msgs = append(msgs, native...)
 	msgs = append(msgs, w.backgroundCommands.parse(&record, msgs)...)
+	w.resolveStops(msgs)
 	msgs = w.turnQueue.parse(&record, subagent, msgs)
 	for i, message := range msgs {
 		if message.Provenance().IsZero() || record.harnessRecord {
@@ -579,6 +580,30 @@ func (w *wireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 // NewStreamTrim implements agent.StreamTrimmer; see stream_trim.go.
 func (*wireFormat) NewStreamTrim() agent.StreamTrim {
 	return &streamTrim{stopped: make(map[streamBlock]struct{})}
+}
+
+// resolveStops names the background command or subagent that each TaskStop
+// call stops. Claude Code addresses both by task ID; the wire knows which one
+// it has seen start.
+func (w *wireFormat) resolveStops(msgs []agent.Message) {
+	for _, message := range msgs {
+		use, ok := message.(*agent.ToolUseMessage)
+		if !ok || use.Name != toolTaskStop {
+			continue
+		}
+		taskID, err := agent.JSONString(use.Input, "task_id")
+		if err != nil || taskID == "" {
+			continue
+		}
+		id := claudeShellIdentity(taskID)
+		if _, known := w.backgroundCommands.known[id]; !known {
+			id = claudeAgentIdentity(taskID)
+			if _, known := w.nativeSubagents.tasks[id]; !known {
+				continue
+			}
+		}
+		use.InputView = agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: id}
+	}
 }
 
 // rememberQuestion runs after control ownership has been resolved. Recording

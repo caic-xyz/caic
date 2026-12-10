@@ -338,6 +338,34 @@ EventToolInputKind identifies a normalized tool input view.
 |-------|-------------|
 | `fileChanges` | EventToolInputFileChanges renders changed files as unified patches. |
 | `subagents` | EventToolInputSubagents renders one or more spawned subagents. |
+| `backgroundStop` | EventToolInputBackgroundStop names the background command or agent a call stops. |
+
+### EventToolName
+
+EventToolName lists the well-known values of EventToolUse.Name: every
+harness reports its tools that have a counterpart under these names, with
+Claude Code's input keys. Other tools, such as MCP tools, keep their native
+name; their Detail labels them.
+
+| Value | Description |
+|-------|-------------|
+| `Agent` |  |
+| `Bash` |  |
+| `Edit` |  |
+| `ExitPlanMode` |  |
+| `Glob` |  |
+| `Grep` |  |
+| `ImageGeneration` |  |
+| `ListDirectory` |  |
+| `Monitor` |  |
+| `MultiEdit` |  |
+| `NotebookEdit` |  |
+| `Read` |  |
+| `SendMessage` |  |
+| `TodoWrite` |  |
+| `WebFetch` |  |
+| `WebSearch` |  |
+| `Write` |  |
 
 ### Forge
 
@@ -2315,6 +2343,7 @@ inputs. It keeps harness-specific tool schemas out of clients.
 | `kind` | `EventToolInputKind` |  | yes |
 | `files` | `EventFileChange[]` |  |  |
 | `subagents` | `EventSubagentSpawn[]` |  |  |
+| `backgroundID` | `string` | BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID that an [EventToolInputBackgroundStop] call stops. |  |
 
 ### EventToolUse
 
@@ -2323,9 +2352,9 @@ EventToolUse is emitted when the assistant invokes a tool.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `toolUseID` | `string` |  | yes |
-| `name` | `string` |  | yes |
+| `name` | `string` | An EventToolName, or the native name of a tool without one. | yes |
 | `input` | `JSONValue \| null` |  | yes |
-| `detail` | `string` | Backend-normalized short display detail for tool headers. |  |
+| `detail` | `string` | Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path. |  |
 | `inputView` | `EventToolInputView` | Backend-normalized structured input for tool-card rendering. |  |
 | `inputTruncated` | `boolean` | True when Input was omitted due to size; fetch via GET /api/caic/v1/tasks/{id}/tool/{toolUseID}. |  |
 | `background` | `boolean` | True when the tool runs in the background (Bash/Agent run_in_background). |  |

@@ -23,6 +23,9 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 		reflect.TypeFor[AuthBootstrapResp](),
 		// The raw endpoint serves this listing outside the route table.
 		reflect.TypeFor[TaskDirListing](),
+		// EventToolUse.Name stays an open string; clients still match its
+		// well-known values.
+		reflect.TypeFor[EventToolName](),
 	},
 	KotlinPackage: "com.fghbuild.caic.sdk.v1",
 	APIDocTitle:   "caic API Reference",

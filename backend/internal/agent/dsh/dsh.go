@@ -223,7 +223,7 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 				continue
 			}
 			switch {
-			case use.Name == "Bash":
+			case use.Name == agent.ToolBash:
 				// A malformed or differently shaped input does not prove a skill read.
 				if command, err := agent.JSONString(tool.RawInput, "command"); err == nil {
 					messages = slices.Insert(messages, i+1, agent.InferredSkillReadsFromCommand(command, "", tool.ToolCallID)...)

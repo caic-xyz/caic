@@ -2,7 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { EventMessage } from "@sdk/types.gen";
+import type { Turn } from "./grouping";
 import { RootConversationProjection } from "./rootConversation";
+// textGroups counts a turn's displayed agent replies.
+const textGroups = (turn: Turn | undefined): number =>
+  turn?.groups.filter((group) => group.kind === "text" || group.resultReplacesText).length ?? 0;
 const text = (value: string, ts: number): EventMessage => ({ kind: "text", ts, text: { text: value } });
 const result = (ts: number): EventMessage => ({
   kind: "result",
@@ -77,7 +81,7 @@ describe("one current root context", () => {
     ];
     const first = projection.derive(events, () => true, false);
     assert.equal(first.turns[0]?.groups.flatMap((group) => group.toolCalls)[0]?.done, false);
-    assert.equal(first.turns[0]?.textCount, 1);
+    assert.equal(textGroups(first.turns[0]), 1);
 
     events.push(
       { kind: "toolOutputDelta", ts: 9, source, toolOutputDelta: { toolUseID: "verify", delta: "ok" } },
@@ -119,9 +123,9 @@ describe("one current root context", () => {
     const projection = new RootConversationProjection();
     const event = text("pending correlation", 1);
     const events = [event, result(2)];
-    assert.equal(projection.derive(events, () => true, false).turns[0]?.textCount, 1);
+    assert.equal(textGroups(projection.derive(events, () => true, false).turns[0]), 1);
     const next = projection.derive(events, (e) => e !== event, true);
-    assert.equal(next.turns[0]?.textCount, 0);
+    assert.equal(textGroups(next.turns[0]), 0);
   });
   it("releases the old context on replacement and cleanup", () => {
     const projection = new RootConversationProjection();

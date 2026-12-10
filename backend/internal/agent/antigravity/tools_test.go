@@ -5,6 +5,7 @@ package antigravity
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,6 +45,74 @@ func TestTools(t *testing.T) {
 			}
 			if m, ok := msgs[2].(*agent.ToolResultMessage); !ok || m.ToolUseID != "c" || m.Error != "" {
 				t.Fatalf("msgs[2] = %#v, want completed result", msgs[2])
+			}
+		})
+		t.Run("native tool names", func(t *testing.T) {
+			t.Parallel()
+			// Call shapes minimized from task logs: ACP titles write_file
+			// "File <path>" with kind edit, and other tools "Run <name>".
+			for _, tc := range []struct {
+				update   string
+				name     string
+				detail   string
+				inputHas string
+				patchHas string
+			}{
+				{`"name":"write_file","kind":"edit","title":"File a.txt","rawInput":{"Path":"/w/a.txt","Content":"x"}`, "Write", "", `"content":"x"`, ""},
+				{`"name":"manage_task","kind":"other","title":"Run manage_task","rawInput":{"Action":"kill","TaskId":"s/task-1"}`, "manage_task", "kill s/task-1", "", ""},
+				{`"name":"manage_subagents","kind":"other","title":"Run manage_subagents","rawInput":{"Action":"kill","ConversationIds":["c1","c2"]}`, "manage_subagents", "kill c1, c2", "", ""},
+				{`"name":"list_resources","kind":"other","title":"Run list_resources","rawInput":{"ServerName":"github"}`, "list_resources", "github", "", ""},
+				{`"name":"send_message","kind":"other","title":"Run send_message","rawInput":{"Recipient":"c1","Message":"hi"}`, "SendMessage", "", `"to":"c1"`, ""},
+				{`"name":"read_file","kind":"read","title":"Read a.txt","rawInput":{"Path":"/w/a.txt","StartLine":10,"EndLine":19}`, "Read", "", `"limit":10,"offset":10`, ""},
+				{`"name":"run_command","kind":"execute","title":"Run","rawInput":{"CommandLine":"ls","toolSummary":"List files"}`, "Bash", "", `"description":"List files"`, ""},
+				{`"kind":"other","title":"Run custom","rawInput":{"A":"b"}`, "Run custom", "", "", ""},
+				{`"name":"edit_file","kind":"edit","title":"File a.txt","rawInput":{"Path":"/w/a.txt","Edits":[{"Target":"one","Replacement":"uno"},{"Target":"two","Replacement":"dos"}]}`, "Edit", "", "", "+dos"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					w := New("", nil).NewWire()
+					if _, err := w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[]}}`)); err != nil {
+						t.Fatal(err)
+					}
+					msgs, err := w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c","status":"in_progress",` + tc.update + `}}}`))
+					if err != nil {
+						t.Fatal(err)
+					}
+					use, ok := msgs[0].(*agent.ToolUseMessage)
+					if !ok || use.Name != tc.name || use.Detail != tc.detail || !strings.Contains(string(use.Input), tc.inputHas) {
+						t.Fatalf("msgs[0] = %#v, want %s with detail %q and input containing %s", msgs[0], tc.name, tc.detail, tc.inputHas)
+					}
+					if tc.patchHas == "" {
+						return
+					}
+					if len(use.InputView.Files) != 1 || !strings.Contains(use.InputView.Files[0].Patch, "+uno") || !strings.Contains(use.InputView.Files[0].Patch, tc.patchHas) {
+						t.Fatalf("InputView = %#v, want both replacements of /w/a.txt", use.InputView)
+					}
+				})
+			}
+		})
+		t.Run("update_steps is a todo list", func(t *testing.T) {
+			t.Parallel()
+			// Step shape minimized from a task log.
+			w := New("", nil).NewWire()
+			if _, err := w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[]}}`)); err != nil {
+				t.Fatal(err)
+			}
+			msgs, err := w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c","status":"in_progress","name":"update_steps","kind":"other","title":"Run update_steps","rawInput":{"steps":[{"title":"Read","status":"done"},{"title":"Review","status":"in_progress"},{"title":"Fix","status":"pending"}]}}}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := []agent.TodoItem{{Content: "Read", Status: "completed"}, {Content: "Review", Status: "in_progress"}, {Content: "Fix", Status: "pending"}}
+			if len(msgs) != 1 {
+				t.Fatalf("msgs = %#v, want one todo message", msgs)
+			}
+			m, ok := msgs[0].(*agent.TodoMessage)
+			if !ok || !slices.Equal(m.Todos, want) {
+				t.Fatalf("msgs[0] = %#v, want todos %#v", msgs[0], want)
+			}
+			msgs, err = w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"c","name":"update_steps","status":"completed"}}}`))
+			if err != nil || len(msgs) != 0 {
+				t.Fatalf("completion = %#v, %v; want nothing", msgs, err)
 			}
 		})
 	})

@@ -3,6 +3,7 @@
 package codex
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -487,8 +488,9 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.I
 		// shelling out, often bundling several reads into one command.
 		use := &agent.ToolUseMessage{
 			ToolUseID: item.ID,
-			Name:      "Bash",
+			Name:      agent.ToolBash,
 			Input:     input,
+			Detail:    commandDetail(item.CommandActions),
 		}
 		return append([]agent.Message{use}, agent.InferredSkillReadsFromCommand(item.Command, item.Cwd, item.ID)...), nil
 
@@ -505,7 +507,6 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.I
 			ToolUseID: item.ID,
 			Name:      toolNameForChanges(item.Changes),
 			Input:     input,
-			Detail:    fileChangeDetail(item.Changes),
 			InputView: fileChangeInputView(item.Changes),
 		}}, nil
 
@@ -564,7 +565,7 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.I
 		}
 		return []agent.Message{&agent.ToolUseMessage{
 			ToolUseID: item.ID,
-			Name:      "ImageGeneration",
+			Name:      agent.ToolImageGeneration,
 			Input:     input,
 		}}, nil
 
@@ -680,7 +681,7 @@ func parseItemCompleted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex
 			return nil, fmt.Errorf("marshal WebSearch input: %w", err)
 		}
 		return []agent.Message{
-			&agent.ToolUseMessage{ToolUseID: item.ID, Name: "WebSearch", Input: input},
+			&agent.ToolUseMessage{ToolUseID: item.ID, Name: agent.ToolWebSearch, Input: input},
 			&agent.ToolResultMessage{ToolUseID: item.ID},
 		}, nil
 
@@ -729,20 +730,49 @@ func userInputFromContent(content []codex.UserInput) *agent.UserInputMessage {
 func toolNameForChanges(changes []codex.FileUpdateChange) string {
 	for _, c := range changes {
 		if c.Kind.Type == codex.PatchChangeKindTypeAdd {
-			return "Write"
+			return agent.ToolWrite
 		}
 	}
-	return "Edit"
+	return agent.ToolEdit
 }
 
-func fileChangeDetail(changes []codex.FileUpdateChange) string {
-	if len(changes) == 0 {
-		return ""
+// commandDetail labels a command by the actions Codex parsed from it, such as
+// "read a.go, b.go · search Foo in pkg". Codex parses every command it runs; an
+// unrecognized action keeps its command, which Codex reports without the
+// "bash -lc" wrapper that the item's command carries.
+func commandDetail(actions []codex.CommandAction) string {
+	parts := make([]string, 0, len(actions))
+	for i, a := range actions {
+		switch a.Type {
+		case codex.CommandActionTypeRead:
+			name := a.Name
+			if name == "" && a.Path != "" {
+				name = path.Base(a.Path)
+			}
+			name = cmp.Or(name, a.Command)
+			// Consecutive reads share one verb.
+			if i > 0 && actions[i-1].Type == codex.CommandActionTypeRead {
+				parts[len(parts)-1] += ", " + name
+			} else {
+				parts = append(parts, "read "+name)
+			}
+		case codex.CommandActionTypeSearch:
+			part := "search " + cmp.Or(a.Query, a.Command)
+			if a.Query != "" && a.Path != "" {
+				part += " in " + a.Path
+			}
+			parts = append(parts, part)
+		case codex.CommandActionTypeListFiles:
+			parts = append(parts, "list "+cmp.Or(a.Path, "files"))
+		default:
+			parts = append(parts, a.Command)
+		}
 	}
-	if len(changes) > 1 {
-		return fmt.Sprintf("%d files", len(changes))
+	detail := strings.TrimSpace(strings.Join(parts, " · "))
+	if first, _, multi := strings.Cut(detail, "\n"); multi {
+		return strings.TrimSpace(first) + " …"
 	}
-	return path.Base(changes[0].Path)
+	return detail
 }
 
 func fileChangeInputView(changes []codex.FileUpdateChange) agent.ToolInputView {

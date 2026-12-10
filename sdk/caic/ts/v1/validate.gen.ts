@@ -694,6 +694,7 @@ export function validateEventToolInputView(raw: ValidatorInput): EventToolInputV
     kind: (asString(obj["kind"], "EventToolInputView.kind") as EventToolInputKind),
     ...(Object.prototype.hasOwnProperty.call(obj, "files") ? { files: validateArray(obj["files"], "EventToolInputView.files", (v) => validateEventFileChange(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "subagents") ? { subagents: validateArray(obj["subagents"], "EventToolInputView.subagents", (v) => validateEventSubagentSpawn(v)) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "backgroundID") ? { backgroundID: asString(obj["backgroundID"], "EventToolInputView.backgroundID") } : {}),
   };
 }
 

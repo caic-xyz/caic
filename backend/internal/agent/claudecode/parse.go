@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -340,7 +341,7 @@ func parseControlRequest(line []byte, record *decodedLine) ([]agent.Message, err
 	}
 	record.controlRequest = &w
 	can, ok := decodeCanUseTool(w)
-	if !ok || can.Subtype != claudecode.ControlCanUseTool || can.ToolName != "AskUserQuestion" {
+	if !ok || can.Subtype != claudecode.ControlCanUseTool || can.ToolName != toolAskUserQuestion {
 		return []agent.Message{&agent.RawMessage{MessageType: string(w.Type), Raw: append([]byte(nil), line...)}}, nil
 	}
 	record.askControl = true
@@ -562,12 +563,12 @@ func parseToolUseBlock(b *claudecode.OutputContentBlock) ([]agent.Message, error
 		return nil, fmt.Errorf("marshal %s input: %w", b.Name, err)
 	}
 	switch {
-	case b.Name == "Skill":
+	case b.Name == toolSkill:
 		// Skill is a Claude Code built-in that loads plugin skills into
 		// context. The tool call itself stays out of the transcript; the
 		// read is recorded as metadata for usage analytics.
 		return skillReadFromClaude(b), nil
-	case b.Name == "AskUserQuestion":
+	case b.Name == toolAskUserQuestion:
 		var input claudecode.AskUserQuestionInput
 		if json.Unmarshal(inputRaw, &input) == nil && len(input.Questions) > 0 {
 			return []agent.Message{&agent.AskMessage{
@@ -576,7 +577,7 @@ func parseToolUseBlock(b *claudecode.OutputContentBlock) ([]agent.Message, error
 			}}, nil
 		}
 		// Fall through to generic ToolUseMessage if parse fails.
-	case b.Name == "TodoWrite":
+	case b.Name == agent.ToolTodoWrite:
 		var input claudecode.TodoWriteInput
 		if json.Unmarshal(inputRaw, &input) == nil && len(input.Todos) > 0 {
 			return []agent.Message{&agent.TodoMessage{
@@ -587,13 +588,64 @@ func parseToolUseBlock(b *claudecode.OutputContentBlock) ([]agent.Message, error
 	case func() bool { _, ok := agent.WidgetToolNames[b.Name]; return ok }():
 		return []agent.Message{agent.NewWidgetMessage(b.ID, inputRaw)}, nil
 	}
+	name := b.Name
+	if name == toolTask {
+		name = agent.ToolAgent
+	}
 	use := &agent.ToolUseMessage{
 		ToolUseID: b.ID,
-		Name:      b.Name,
+		Name:      name,
 		Input:     inputRaw,
+		Detail:    toolDetail(name, inputRaw),
 	}
 	addEditInputView(use)
-	return append([]agent.Message{use}, inferredSkillReads(b.Name, inputRaw, b.ID)...), nil
+	return append([]agent.Message{use}, inferredSkillReads(name, inputRaw, b.ID)...), nil
+}
+
+// Claude Code tools that caic does not report under a canonical name.
+const (
+	toolAskUserQuestion = "AskUserQuestion"
+	toolScheduleWakeup  = "ScheduleWakeup"
+	toolSkill           = "Skill"
+	// toolTask is the name Claude Code gave its Agent tool before renaming it.
+	toolTask       = "Task"
+	toolTaskStop   = "TaskStop"
+	toolToolSearch = "ToolSearch"
+)
+
+// toolDetail labels the Claude Code tools whose input names no target under
+// a generic key.
+func toolDetail(name string, input jsontext.Value) string {
+	switch name {
+	case toolToolSearch:
+		query, _ := agent.JSONString(input, "query")
+		return strings.TrimPrefix(query, "select:")
+	case toolTaskStop:
+		id, _ := agent.JSONString(input, "task_id")
+		return id
+	case toolScheduleWakeup:
+		if stop, err := agent.JSONField(input, "stop"); err == nil && string(stop) == "true" {
+			return "stop"
+		}
+		reason, _ := agent.JSONString(input, "reason")
+		raw, err := agent.JSONField(input, "delaySeconds")
+		if err != nil || raw == nil {
+			return reason
+		}
+		seconds, err := strconv.ParseFloat(string(raw), 64)
+		if err != nil {
+			return reason
+		}
+		delay := strconv.Itoa(int(math.Round(seconds))) + "s"
+		if seconds >= 60 {
+			delay = strconv.Itoa(int(math.Round(seconds/60))) + " min"
+		}
+		if reason == "" {
+			return "in " + delay
+		}
+		return "in " + delay + " · " + reason
+	}
+	return ""
 }
 
 // inferredSkillReads reports the skills a Claude tool call opens as files. The
@@ -601,7 +653,7 @@ func parseToolUseBlock(b *claudecode.OutputContentBlock) ([]agent.Message, error
 // model that reads a SKILL.md directly still puts the skill in context.
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
-	case "Read":
+	case agent.ToolRead:
 		var in struct {
 			FilePath string `json:"file_path"`
 		}
@@ -609,7 +661,7 @@ func inferredSkillReads(name string, input jsontext.Value, sourceID string) []ag
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.FilePath, sourceID)
-	case ToolBash:
+	case agent.ToolBash:
 		var in struct {
 			Command string `json:"command"`
 		}
@@ -681,7 +733,6 @@ func addEditInputView(use *agent.ToolUseMessage) {
 	if !ok {
 		return
 	}
-	use.Detail = path.Base(p)
 	use.InputView = agent.FileChangesInputViewFromReplacements(p, replacements)
 }
 

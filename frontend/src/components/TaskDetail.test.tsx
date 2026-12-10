@@ -223,7 +223,7 @@ it("never mounts completed context content while canonical history is published"
     expect(screen.getByText("Current context response")).toBeInTheDocument();
     expect(rendered).toHaveLength(0);
     await userEvent.setup().click(screen.getByRole("button", { name: /Compacted session/ }));
-    await userEvent.setup().click(await screen.findByRole("button", { name: /^1 message/ }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^no tool calls/ }));
     expect(screen.getByRole("img", { name: "Historical render probe" })).toBeInTheDocument();
     expect(rendered.length).toBeGreaterThan(0);
   } finally {
@@ -708,7 +708,7 @@ describe("TaskDetail", () => {
     expect(live.some((key) => key?.startsWith("ev:"))).toBe(true);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Compacted session 1 turn/ }));
-    await user.click(await screen.findByRole("button", { name: /^1 message/ }));
+    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
     await screen.findByText("archived answer", { exact: true });
     expect(unique().some((key) => key?.startsWith("turn:"))).toBe(true);
   });
@@ -790,7 +790,7 @@ describe("TaskDetail", () => {
     await renderTaskDetail({ taskId: "closed-context-identity" });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Compacted session 1 turn/ }));
-    await user.click(await screen.findByRole("button", { name: /^1 message/ }));
+    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
     const body = await screen.findByText("old context", { exact: true });
     const toggle = screen.getByRole("button", { name: /^Compacted session 1 turn/ });
     toggle.focus();
@@ -1410,7 +1410,7 @@ describe("TaskDetail", () => {
     expect(screen.queryByText("First response", { exact: true })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Compacted session/ }));
-    await user.click(await screen.findByRole("button", { name: /^1 message/ }));
+    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
     expect(await screen.findByText("First response", { exact: true })).toBeVisible();
   });
 
@@ -1569,7 +1569,7 @@ describe("TaskDetail", () => {
           toolUse: {
             toolUseID: "edit-1",
             name: "Edit",
-            detail: "main.go",
+            detail: "/workspace/main.go +1 −1",
             input: [
               {
                 path: "/workspace/main.go",
@@ -1605,7 +1605,8 @@ describe("TaskDetail", () => {
     const { getAllByText, getByText } = await renderTaskDetail();
 
     expect(getAllByText("100ms")).toHaveLength(1);
-    expect(getAllByText("/workspace/main.go")).toHaveLength(2);
+    expect(getAllByText("/workspace/main.go +1 −1")).toHaveLength(1);
+    expect(getAllByText("/workspace/main.go")).toHaveLength(1);
     const added = getByText((_, element) => element?.textContent === '+\tfmt.Println("Hi, World!")');
     const deleted = getByText((_, element) => element?.textContent === '-\tfmt.Println("Hello, World!")');
     expect(added.className).toMatch(/lineAdded/);
@@ -3307,7 +3308,11 @@ it("shows Read and Edit paths trimmed by the harness start directory with start-
           harness: "antigravity",
         },
       },
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "read-in", name: "Read", input: { filePath: inside } } },
+      {
+        kind: "toolUse",
+        ts: 1000,
+        toolUse: { toolUseID: "read-in", name: "Read", detail: inside, input: { filePath: inside } },
+      },
       { kind: "toolResult", ts: 1100, toolResult: { toolUseID: "read-in", duration: 0.1 } },
       {
         kind: "toolUse",
@@ -3315,27 +3320,19 @@ it("shows Read and Edit paths trimmed by the harness start directory with start-
         toolUse: {
           toolUseID: "edit-in",
           name: "Edit",
-          detail: "TaskDetail.tsx",
+          detail: `${inside} +1 −1`,
           input: {},
           inputTruncated: true,
           inputView: { kind: "fileChanges", files: [{ path: inside, patch: "@@ -1 +1 @@\n-a\n+b\n" }] },
         },
       },
       { kind: "toolResult", ts: 1300, toolResult: { toolUseID: "edit-in", duration: 0.1 } },
-      { kind: "toolUse", ts: 1400, toolUse: { toolUseID: "read-out", name: "Read", input: { filePath: outside } } },
-      { kind: "toolResult", ts: 1500, toolResult: { toolUseID: "read-out", duration: 0.1 } },
       {
         kind: "toolUse",
-        ts: 1600,
-        toolUse: {
-          toolUseID: "codex-fc",
-          name: "FileChange",
-          detail: "TaskDetail.tsx",
-          input: {},
-          inputView: { kind: "fileChanges", files: [{ path: inside, patch: "@@ -1 +1 @@\n-a\n+b\n" }] },
-        },
+        ts: 1400,
+        toolUse: { toolUseID: "read-out", name: "Read", detail: outside, input: { filePath: outside } },
       },
-      { kind: "toolResult", ts: 1700, toolResult: { toolUseID: "codex-fc", duration: 0.1 } },
+      { kind: "toolResult", ts: 1500, toolResult: { toolUseID: "read-out", duration: 0.1 } },
     ] satisfies EventMessage[])
       emit(handlers, message);
     return { close: vi.fn() } as unknown as EventSource;
@@ -3344,9 +3341,8 @@ it("shows Read and Edit paths trimmed by the harness start directory with start-
   const relative = "frontend/src/components/TaskDetail.tsx";
   for (const [id, name, want] of [
     ["read-in", "Read", relative],
-    ["edit-in", "Edit", relative],
+    ["edit-in", "Edit", `${relative} +1 −1`],
     ["read-out", "Read", outside],
-    ["codex-fc", "FileChange", relative],
   ] as const) {
     const row = toolRow(id);
     expect(row).not.toHaveAttribute("open");
@@ -3382,6 +3378,51 @@ it("counts a tool call as unfinished while its background command runs", async (
   });
   await renderTaskDetail({ taskId: "background-count" });
   expect(await screen.findByText(/^1\/2 tools: /)).toBeInTheDocument();
+});
+
+it("links a TaskStop call to the background command it stopped", async () => {
+  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+    for (const message of [
+      {
+        kind: "toolUse",
+        ts: 1000,
+        toolUse: { toolUseID: "dev-tool", name: "Bash", input: { command: "pnpm dev" }, background: true },
+      },
+      { kind: "toolResult", ts: 1005, toolResult: { toolUseID: "dev-tool", duration: 0 } },
+      {
+        kind: "backgroundCommand",
+        ts: 1005,
+        backgroundCommand: { id: "claude:shell:b1", toolUseID: "dev-tool", label: "Dev server", status: "running" },
+      },
+      { kind: "text", ts: 1500, text: { text: "Stopping it." } },
+      {
+        kind: "toolUse",
+        ts: 2000,
+        toolUse: {
+          toolUseID: "stop-tool",
+          name: "TaskStop",
+          detail: "b1",
+          input: { task_id: "b1" },
+          inputView: { kind: "backgroundStop", backgroundID: "claude:shell:b1" },
+        },
+      },
+      { kind: "toolResult", ts: 2005, toolResult: { toolUseID: "stop-tool", duration: 0 } },
+    ] satisfies EventMessage[])
+      emit(handlers, message);
+    return { close: vi.fn() } as unknown as EventSource;
+  });
+  await renderTaskDetail({ taskId: "task-stop-link" });
+  const link = await within(toolRow("stop-tool")).findByRole("button", { name: "Command: Dev server" });
+  // Reveal listens on window with an abort signal, which jsdom requires to be its own.
+  const nodeAbortController = globalThis.AbortController;
+  globalThis.AbortController = window.AbortController;
+  try {
+    fireEvent.click(link);
+  } finally {
+    globalThis.AbortController = nodeAbortController;
+  }
+  await waitFor(() => expect(toolRow("dev-tool").className).toMatch(/_revealed_/));
+  expect((toolRow("stop-tool") as HTMLDetailsElement).open).toBe(false);
 });
 
 // Claude reports a detached shell as an immediate placeholder result plus a
@@ -3569,7 +3610,7 @@ describe("push timeline", () => {
     const entry = screen.getByTestId("sync-activity");
     expect(entry).toHaveAttribute("data-state", "pushed");
     expect(within(entry).getByTestId("sync-output")).toHaveTextContent("lint ok");
-    const toggles = screen.getAllByRole("button", { name: /1 message/ });
+    const toggles = screen.getAllByRole("button", { name: /no tool calls/ });
     expect(toggles).toHaveLength(2);
     expect(toggles[0]?.compareDocumentPosition(entry) ?? 0).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(entry.compareDocumentPosition(toggles[1] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

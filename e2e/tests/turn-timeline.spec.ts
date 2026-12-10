@@ -459,8 +459,8 @@ async function shortReads(page: Page, id: string) {
       if (!el) throw new Error(`missing read of ${file}`);
       return el.getBoundingClientRect();
     };
-    const a = find("events.go");
-    const b = find("metrics.go");
+    const a = find("backend/internal/server/events.go");
+    const b = find("backend/internal/server/metrics.go");
     // Empty space between the two drawn boxes, inside both hit areas.
     const gap = { x: (a.right + b.left) / 2, y: a.top + a.height / 2 };
     const inside = (r: DOMRect, half: { x: number; y: number }) =>
@@ -472,7 +472,9 @@ async function shortReads(page: Page, id: string) {
     // Only hit areas cover the gap; the browser's hit test names the span
     // that takes it, which must come after the first read.
     const owner = document.elementFromPoint(gap.x, gap.y);
-    const firstEl = spans.find((span) => span.getAttribute("aria-label")?.startsWith("Tools: Read events.go,"));
+    const firstEl = spans.find((span) =>
+      span.getAttribute("aria-label")?.startsWith("Tools: Read backend/internal/server/events.go,"),
+    );
     if (!firstEl) throw new Error("missing read of events.go");
     const later = !!owner && (firstEl.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     const winner = later ? owner.getAttribute("aria-label") : "";

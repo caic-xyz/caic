@@ -22,9 +22,6 @@ func TestNew(t *testing.T) {
 		t.Parallel()
 
 		use := newToolUseMessage("edit-1", "edit", "Edit", jsontext.Value(`{"path":"gomode/docs/SERVER_LIBRARY.md","edits":[{"oldText":"before","newText":"after"}]}`))
-		if use.Detail != "SERVER_LIBRARY.md" {
-			t.Fatalf("detail = %q", use.Detail)
-		}
 		if use.InputView.Kind != agent.ToolInputFileChanges || len(use.InputView.Files) != 1 {
 			t.Fatalf("input view = %#v", use.InputView)
 		}
@@ -47,9 +44,6 @@ func TestNew(t *testing.T) {
 		}
 		if use == nil {
 			t.Fatal("no normalized Edit tool use found")
-		}
-		if use.Detail != "main.go" {
-			t.Fatalf("detail = %q, want main.go", use.Detail)
 		}
 		if len(use.InputView.Files) != 1 {
 			t.Fatalf("files = %#v, want one file", use.InputView.Files)

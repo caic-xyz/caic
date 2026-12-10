@@ -68,7 +68,7 @@ import { RootConversationProjection } from "../rootConversation";
 import type { DraftImage } from "../images";
 import { isTaskViewEscape, useTaskRoute, useTaskView } from "../taskView";
 import { taskPerformancePath } from "../taskPath";
-import { SyncTargetDefault } from "@sdk/types.gen";
+import { EventToolInputBackgroundStop, SyncTargetDefault } from "@sdk/types.gen";
 
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
@@ -99,7 +99,7 @@ import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { createHistoryScroll } from "../historyScroll";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { inputImageViewURL, taskViewURL } from "../runtimePath";
-import { formatBytes, formatElapsed, formatTokens, isPathTool, toolCallDetail, trimPathPrefix } from "../formatting";
+import { formatBytes, formatElapsed, formatTokens, isPathTool, trimPathPrefix } from "../formatting";
 import { formatQuotaCountdown } from "../quota";
 import { VisualTimingTracker, formatTimingDuration, formatTotalDuration } from "../timing";
 import type { ToolCall } from "../grouping";
@@ -113,7 +113,14 @@ import Button from "./Button";
 import Markdown, { MarkdownRawToolbar, MarkdownTaskContext } from "./Markdown";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import ProgressPanel from "./ProgressPanel";
-import { activeBackgroundItems, commandSettled, type BackgroundItem } from "../backgroundActivity";
+import {
+  activeBackgroundItems,
+  backgroundItem,
+  backgroundItemTitle,
+  backgroundTarget,
+  commandSettled,
+  type BackgroundItem,
+} from "../backgroundActivity";
 import { abortOnUserScroll, revealElement, waitForElement, whenVisible } from "../revealElement";
 import { linkKeyAt, type TranscriptTarget } from "../transcriptLinks";
 import NativeAgents, { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubagents";
@@ -1090,16 +1097,7 @@ export default function TaskDetail(props: Props) {
     abortOnUserScroll(abort);
     void revealTarget(target, focus, abort.signal).finally(() => abort.abort());
   };
-  const revealBackground = (item: BackgroundItem) =>
-    reveal(
-      {
-        toolKey: item.toolKey,
-        nativeID: item.kind === "agent" ? item.id : null,
-        ownerAgentID: item.ownerAgentID,
-        at: item.startedAt,
-      },
-      true,
-    );
+  const revealBackground = (item: BackgroundItem) => reveal(backgroundTarget(item), true);
   // The workspace makes a conversation hidden behind a subview inert.
   const conversationVisible = () => {
     const area = messageArea();
@@ -2104,7 +2102,6 @@ function ArchivedSession(props: {
     const section = props.section;
     const parts = [`${section.turnCount} ${section.turnCount === 1 ? "turn" : "turns"}`];
     if (cause() === null) parts.unshift("Current context");
-    if (section.textCount) parts.push(`${section.textCount} ${section.textCount === 1 ? "message" : "messages"}`);
     if (section.toolCount) parts.push(`${section.toolCount} ${section.toolCount === 1 ? "tool call" : "tool calls"}`);
     return parts.join(" · ");
   };
@@ -3178,18 +3175,27 @@ function ToolCallCard(props: {
   const effectiveInput = (): Record<string, unknown> =>
     (loadedInput() ?? props.call.use.input ?? {}) as Record<string, unknown>;
   const startDir = useContext(TaskStartDirContext);
-  const singleFileChangePath = () => {
-    const files = props.call.use.inputView?.kind === "fileChanges" ? props.call.use.inputView.files : undefined;
-    return files?.length === 1 ? (files[0]?.path ?? "") : "";
-  };
-  const pathTool = () => isPathTool(props.call.use.name) || singleFileChangePath() !== "";
+  const pathTool = () => isPathTool(props.call.use.name);
   const detail = () => {
-    if (pathTool()) {
-      const raw =
-        toolCallDetail(props.call.use.name, effectiveInput()) || singleFileChangePath() || props.call.use.detail || "";
-      return raw ? trimPathPrefix(raw, startDir()) : "";
-    }
-    return props.call.use.detail || toolCallDetail(props.call.use.name, effectiveInput());
+    const label = props.call.use.detail ?? "";
+    return pathTool() ? trimPathPrefix(label, startDir()) : label;
+  };
+  // A TaskStop call links to the background command or agent it stopped.
+  const timeline = useTaskTimeline();
+  const links = useTranscriptLinks();
+  const stopped = createMemo(() => {
+    const view = props.call.use.inputView;
+    if (view?.kind !== EventToolInputBackgroundStop || !view.backgroundID) return null;
+    return backgroundItem(timeline.manifest()?.metadata, view.backgroundID);
+  });
+  // A label that replaces the command, such as its description, keeps the
+  // command reachable on hover.
+  const detailTitle = () => {
+    if (pathTool()) return boundTooltipText(detail());
+    const item = stopped();
+    if (item) return boundTooltipText(item.label);
+    const command = effectiveInput().command;
+    return typeof command === "string" && command.trim() !== detail() ? boundTooltipText(command) : undefined;
   };
   const elideDetailStart = pathTool;
   const showLoadBtn = () => props.call.use.inputTruncated && !loadedInput();
@@ -3252,9 +3258,29 @@ function ToolCallCard(props: {
               <Show when={detail()}>
                 <span
                   class={elideDetailStart() ? `${styles.toolDetail} ${styles.toolDetailStart}` : styles.toolDetail}
-                  title={elideDetailStart() ? boundTooltipText(detail()) : undefined}
+                  title={detailTitle()}
                 >
-                  <Show when={elideDetailStart()} fallback={detail()}>
+                  <Show
+                    when={elideDetailStart()}
+                    fallback={
+                      <Show when={stopped()} fallback={detail()}>
+                        {(item) => (
+                          <button
+                            type="button"
+                            class={styles.toolDetailLink}
+                            onClick={(event) => {
+                              // The link sits in the row's summary; it must not toggle the row.
+                              event.preventDefault();
+                              event.stopPropagation();
+                              links.revealer()?.reveal(backgroundTarget(item()), true);
+                            }}
+                          >
+                            {backgroundItemTitle(item().kindName, item().label)}
+                          </button>
+                        )}
+                      </Show>
+                    }
+                  >
                     <bdi dir="ltr">{detail()}</bdi>
                   </Show>
                 </span>

@@ -147,13 +147,40 @@ type EventTextDelta struct {
 // EventToolUse is emitted when the assistant invokes a tool.
 type EventToolUse struct {
 	ToolUseID      string             `json:"toolUseID"`
-	Name           string             `json:"name"`
+	Name           string             `json:"name"` // An EventToolName, or the native name of a tool without one.
 	Input          jsontext.Value     `json:"input"`
-	Detail         string             `json:"detail,omitempty"`        // Backend-normalized short display detail for tool headers.
+	Detail         string             `json:"detail,omitempty"`        // Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
 	InputView      EventToolInputView `json:"inputView,omitzero"`      // Backend-normalized structured input for tool-card rendering.
 	InputTruncated bool               `json:"inputTruncated,omitzero"` // True when Input was omitted due to size; fetch via GET /api/caic/v1/tasks/{id}/tool/{toolUseID}.
 	Background     bool               `json:"background,omitzero"`     // True when the tool runs in the background (Bash/Agent run_in_background).
 }
+
+// EventToolName lists the well-known values of EventToolUse.Name: every
+// harness reports its tools that have a counterpart under these names, with
+// Claude Code's input keys. Other tools, such as MCP tools, keep their native
+// name; their Detail labels them.
+type EventToolName string
+
+// Well-known tool names.
+const (
+	EventToolNameAgent           EventToolName = "Agent"
+	EventToolNameBash            EventToolName = "Bash"
+	EventToolNameEdit            EventToolName = "Edit"
+	EventToolNameExitPlanMode    EventToolName = "ExitPlanMode"
+	EventToolNameGlob            EventToolName = "Glob"
+	EventToolNameGrep            EventToolName = "Grep"
+	EventToolNameImageGeneration EventToolName = "ImageGeneration"
+	EventToolNameListDirectory   EventToolName = "ListDirectory"
+	EventToolNameMonitor         EventToolName = "Monitor"
+	EventToolNameMultiEdit       EventToolName = "MultiEdit"
+	EventToolNameNotebookEdit    EventToolName = "NotebookEdit"
+	EventToolNameRead            EventToolName = "Read"
+	EventToolNameSendMessage     EventToolName = "SendMessage"
+	EventToolNameTodoWrite       EventToolName = "TodoWrite"
+	EventToolNameWebFetch        EventToolName = "WebFetch"
+	EventToolNameWebSearch       EventToolName = "WebSearch"
+	EventToolNameWrite           EventToolName = "Write"
+)
 
 // EventToolInputKind identifies a normalized tool input view.
 type EventToolInputKind string
@@ -163,6 +190,9 @@ const (
 	EventToolInputFileChanges EventToolInputKind = "fileChanges"
 	// EventToolInputSubagents renders one or more spawned subagents.
 	EventToolInputSubagents EventToolInputKind = "subagents"
+	// EventToolInputBackgroundStop names the background command or agent a
+	// call stops.
+	EventToolInputBackgroundStop EventToolInputKind = "backgroundStop"
 )
 
 // EventToolInputView is a backend-normalized rendering model for known tool
@@ -171,6 +201,9 @@ type EventToolInputView struct {
 	Kind      EventToolInputKind   `json:"kind"`
 	Files     []EventFileChange    `json:"files,omitzero"`
 	Subagents []EventSubagentSpawn `json:"subagents,omitzero"`
+	// BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
+	// that an [EventToolInputBackgroundStop] call stops.
+	BackgroundID string `json:"backgroundID,omitzero"`
 }
 
 // EventFileChange is one changed file rendered from a unified patch.

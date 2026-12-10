@@ -55,10 +55,20 @@ error detail. agy 1.5.14 can announce a failed call as a `tool_call` with
 status `failed` and send no update. It adds a required `toolSummary` argument
 to each tool and removes it before the MCP `tools/call`. A prompt that asks for
 empty arguments can make the model omit it. agy then rejects the call before it
-announces it and reports the error as agent text. `tools.go` maps `Path`,
-`CommandLine`, `Target`, and `Replacement` to the shared ACP input keys, adds
-the completion output, and infers skill reads from
-`~/.gemini/antigravity-cli/skills`. Prompt responses carry turn usage, which
+announces it and reports the error as agent text. ACP titles every file tool `File <path>` with kind `read` or `edit`, so a
+`write_file` call would read as an edit, and every other tool `Run <name>`.
+`tools.go` therefore names each call by agy's `name`: `read_file`,
+`edit_file`, `write_file`, `run_command`, and `send_message` become Read,
+Edit, Write, Bash, and SendMessage; other tools keep agy's name, and
+`manage_task`, `manage_subagents`, and `list_resources` carry a parser detail.
+An `edit_file` call either replaces one `Target` or lists several in `Edits`;
+both render as one diff. `tools.go` maps `Path`, `CommandLine`, `Content`,
+`Target`, `Replacement`, `Recipient`, `Message`, and `toolSummary` to the
+canonical input keys, restates `read_file`'s `StartLine` and `EndLine` as
+`offset` and `limit`, adds the completion output, and infers skill reads from
+`~/.gemini/antigravity-cli/skills`. An `update_steps` call becomes a todo
+list, with `done` steps reported as completed, and its tool messages are
+dropped. Prompt responses carry turn usage, which
 caic prices at base rates; `usage_update` reports context occupancy only. A
 probe confirmed native image prompts. An invalid API key reports its error as
 an `agent_message_chunk` ending in `end_turn`.
@@ -123,7 +133,9 @@ agy delegates with its `invoke_subagent` tool. In
 `rawInput` holding `Prompt`, `Role`, and `TypeName`. A `completed` update
 without `rawOutput` follows within 20 ms: it acknowledges the spawn, and the
 child runs asynchronously. No `session/update` carries the child's session ID,
-tools, end, or report. agy delivers each report to the parent outside ACP and
+tools, end, or report. `send_message` names its child by `Recipient` and
+`manage_subagents` by `ConversationIds`; neither ID appears in the spawn, so
+caic cannot link those calls to a card. agy delivers each report to the parent outside ACP and
 runs a parent step for it; that step's text is the parent model's own.
 
 Task logs show two orderings. With one child, the parent ended its turn while

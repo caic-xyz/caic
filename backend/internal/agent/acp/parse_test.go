@@ -1155,9 +1155,6 @@ func TestAddEditInputView(t *testing.T) {
 			Input: jsontext.Value(`{"filePath":"src/main.ts","oldString":"before","newString":"after"}`),
 		}
 		AddEditInputView(use)
-		if use.Detail != "main.ts" {
-			t.Fatalf("detail = %q, want main.ts", use.Detail)
-		}
 		if use.InputView.Kind != agent.ToolInputFileChanges {
 			t.Fatalf("input view kind = %q, want fileChanges", use.InputView.Kind)
 		}

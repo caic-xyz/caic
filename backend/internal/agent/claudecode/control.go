@@ -167,7 +167,7 @@ func (c *controlConn) handleControlRequest(raw []byte) (response []byte, handled
 		response, err = controlError(msg.RequestID, "unsupported control request subtype: "+string(can.Subtype))
 		return response, false, err
 	}
-	if can.ToolName != "AskUserQuestion" {
+	if can.ToolName != toolAskUserQuestion {
 		updatedInput, err := rawObjectOrEmpty(can.Input)
 		if err != nil {
 			return nil, true, fmt.Errorf("marshal %s input: %w", can.ToolName, err)

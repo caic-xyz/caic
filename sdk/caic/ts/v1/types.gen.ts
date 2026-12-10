@@ -250,12 +250,53 @@ export const EventSystemSubtypeNotice = "notice";
 
 export type EventToolInputKind =
   | "fileChanges"
-  | "subagents";
+  | "subagents"
+  | "backgroundStop";
 /**
  * Supported values.
  */
 export const EventToolInputFileChanges = "fileChanges";
 export const EventToolInputSubagents = "subagents";
+export const EventToolInputBackgroundStop = "backgroundStop";
+
+export type EventToolName =
+  | "Agent"
+  | "Bash"
+  | "Edit"
+  | "ExitPlanMode"
+  | "Glob"
+  | "Grep"
+  | "ImageGeneration"
+  | "ListDirectory"
+  | "Monitor"
+  | "MultiEdit"
+  | "NotebookEdit"
+  | "Read"
+  | "SendMessage"
+  | "TodoWrite"
+  | "WebFetch"
+  | "WebSearch"
+  | "Write";
+/**
+ * Supported values.
+ */
+export const EventToolNameAgent = "Agent";
+export const EventToolNameBash = "Bash";
+export const EventToolNameEdit = "Edit";
+export const EventToolNameExitPlanMode = "ExitPlanMode";
+export const EventToolNameGlob = "Glob";
+export const EventToolNameGrep = "Grep";
+export const EventToolNameImageGeneration = "ImageGeneration";
+export const EventToolNameListDirectory = "ListDirectory";
+export const EventToolNameMonitor = "Monitor";
+export const EventToolNameMultiEdit = "MultiEdit";
+export const EventToolNameNotebookEdit = "NotebookEdit";
+export const EventToolNameRead = "Read";
+export const EventToolNameSendMessage = "SendMessage";
+export const EventToolNameTodoWrite = "TodoWrite";
+export const EventToolNameWebFetch = "WebFetch";
+export const EventToolNameWebSearch = "WebSearch";
+export const EventToolNameWrite = "Write";
 
 export type Forge =
   | "github"
@@ -2220,14 +2261,20 @@ export interface EventToolInputView {
   kind: EventToolInputKind;
   files?: EventFileChange[];
   subagents?: EventSubagentSpawn[];
+  /**
+   * BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
+   * that an [EventToolInputBackgroundStop] call stops.
+   */
+  backgroundID?: string;
 }
 
 /** EventToolUse is emitted when the assistant invokes a tool. */
 export interface EventToolUse {
   toolUseID: string;
+  /** An EventToolName, or the native name of a tool without one. */
   name: string;
   input: unknown;
-  /** Backend-normalized short display detail for tool headers. */
+  /** Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path. */
   detail?: string;
   /** Backend-normalized structured input for tool-card rendering. */
   inputView?: EventToolInputView;

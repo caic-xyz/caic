@@ -1513,9 +1513,6 @@ func TestNew(t *testing.T) {
 			Input: jsontext.Value(`{"file_path":"src/main.ts","old_string":"before","new_string":"after"}`),
 		}
 		addEditInputView(use)
-		if use.Detail != "main.ts" {
-			t.Fatalf("detail = %q", use.Detail)
-		}
 		if use.InputView.Kind != agent.ToolInputFileChanges || len(use.InputView.Files) != 1 {
 			t.Fatalf("input view = %#v", use.InputView)
 		}
@@ -1538,9 +1535,6 @@ func TestNew(t *testing.T) {
 		}
 		if use == nil {
 			t.Fatal("no normalized Edit tool use found")
-		}
-		if use.Detail != "main.go" {
-			t.Fatalf("detail = %q, want main.go", use.Detail)
 		}
 		if len(use.InputView.Files) != 1 {
 			t.Fatalf("files = %#v, want one file", use.InputView.Files)
@@ -1690,4 +1684,45 @@ func BenchmarkParseStreamingDelta(b *testing.B) {
 			}
 		})
 	}
+}
+
+func TestToolDetail(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, tool, input, want string
+	}{
+		{"tool search select", toolToolSearch, `{"query":"select:Monitor"}`, "Monitor"},
+		{"tool search keywords", toolToolSearch, `{"query":"notebook jupyter"}`, "notebook jupyter"},
+		{"task stop", toolTaskStop, `{"task_id":"b3xwrrd6m"}`, "b3xwrrd6m"},
+		{"wakeup minutes", toolScheduleWakeup, `{"delaySeconds":1200,"reason":"watch CI"}`, "in 20 min · watch CI"},
+		{"wakeup seconds", toolScheduleWakeup, `{"delaySeconds":45}`, "in 45s"},
+		{"wakeup stop", toolScheduleWakeup, `{"stop":true}`, "stop"},
+		{"other tool", agent.ToolBash, `{"command":"ls"}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := toolDetail(tc.tool, jsontext.Value(tc.input)); got != tc.want {
+				t.Errorf("toolDetail() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLegacyTaskToolIsAgent(t *testing.T) {
+	t.Parallel()
+	// Older Claude Code releases name the subagent tool Task.
+	line := `{"type":"assistant","session_id":"s","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Task","input":{"description":"Review the diff","prompt":"go"}}]}}`
+	msgs, err := newWireFormat().ParseOutput([]byte(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, msg := range msgs {
+		if use, ok := msg.(*agent.ToolUseMessage); ok {
+			if use.Name != agent.ToolAgent {
+				t.Fatalf("Name = %q, want %q", use.Name, agent.ToolAgent)
+			}
+			return
+		}
+	}
+	t.Fatalf("msgs = %#v, want a tool use", msgs)
 }

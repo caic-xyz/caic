@@ -798,6 +798,10 @@ sealed interface EventToolInputKind {
         override val value = "subagents"
     }
     @Serializable
+    data object EventToolInputBackgroundStop : EventToolInputKind {
+        override val value = "backgroundStop"
+    }
+    @Serializable
     data class Other(override val value: String) : EventToolInputKind
 }
 
@@ -809,7 +813,111 @@ object EventToolInputKindSerializer : KSerializer<EventToolInputKind> {
         return when (v) {
             "fileChanges" -> EventToolInputKind.EventToolInputFileChanges
             "subagents" -> EventToolInputKind.EventToolInputSubagents
+            "backgroundStop" -> EventToolInputKind.EventToolInputBackgroundStop
             else -> EventToolInputKind.Other(v)
+        }
+    }
+}
+
+@Serializable(with = EventToolNameSerializer::class)
+sealed interface EventToolName {
+    val value: String
+    @Serializable
+    data object Agent : EventToolName {
+        override val value = "Agent"
+    }
+    @Serializable
+    data object Bash : EventToolName {
+        override val value = "Bash"
+    }
+    @Serializable
+    data object Edit : EventToolName {
+        override val value = "Edit"
+    }
+    @Serializable
+    data object ExitPlanMode : EventToolName {
+        override val value = "ExitPlanMode"
+    }
+    @Serializable
+    data object Glob : EventToolName {
+        override val value = "Glob"
+    }
+    @Serializable
+    data object Grep : EventToolName {
+        override val value = "Grep"
+    }
+    @Serializable
+    data object ImageGeneration : EventToolName {
+        override val value = "ImageGeneration"
+    }
+    @Serializable
+    data object ListDirectory : EventToolName {
+        override val value = "ListDirectory"
+    }
+    @Serializable
+    data object Monitor : EventToolName {
+        override val value = "Monitor"
+    }
+    @Serializable
+    data object MultiEdit : EventToolName {
+        override val value = "MultiEdit"
+    }
+    @Serializable
+    data object NotebookEdit : EventToolName {
+        override val value = "NotebookEdit"
+    }
+    @Serializable
+    data object Read : EventToolName {
+        override val value = "Read"
+    }
+    @Serializable
+    data object SendMessage : EventToolName {
+        override val value = "SendMessage"
+    }
+    @Serializable
+    data object TodoWrite : EventToolName {
+        override val value = "TodoWrite"
+    }
+    @Serializable
+    data object WebFetch : EventToolName {
+        override val value = "WebFetch"
+    }
+    @Serializable
+    data object WebSearch : EventToolName {
+        override val value = "WebSearch"
+    }
+    @Serializable
+    data object Write : EventToolName {
+        override val value = "Write"
+    }
+    @Serializable
+    data class Other(override val value: String) : EventToolName
+}
+
+object EventToolNameSerializer : KSerializer<EventToolName> {
+    override val descriptor = PrimitiveSerialDescriptor("EventToolName", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: EventToolName) = encoder.encodeString(value.value)
+    override fun deserialize(decoder: Decoder): EventToolName {
+        val v = decoder.decodeString()
+        return when (v) {
+            "Agent" -> EventToolName.Agent
+            "Bash" -> EventToolName.Bash
+            "Edit" -> EventToolName.Edit
+            "ExitPlanMode" -> EventToolName.ExitPlanMode
+            "Glob" -> EventToolName.Glob
+            "Grep" -> EventToolName.Grep
+            "ImageGeneration" -> EventToolName.ImageGeneration
+            "ListDirectory" -> EventToolName.ListDirectory
+            "Monitor" -> EventToolName.Monitor
+            "MultiEdit" -> EventToolName.MultiEdit
+            "NotebookEdit" -> EventToolName.NotebookEdit
+            "Read" -> EventToolName.Read
+            "SendMessage" -> EventToolName.SendMessage
+            "TodoWrite" -> EventToolName.TodoWrite
+            "WebFetch" -> EventToolName.WebFetch
+            "WebSearch" -> EventToolName.WebSearch
+            "Write" -> EventToolName.Write
+            else -> EventToolName.Other(v)
         }
     }
 }
@@ -3342,15 +3450,21 @@ data class EventToolInputView(
     val kind: EventToolInputKind,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val files: List<EventFileChange>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val subagents: List<EventSubagentSpawn>? = null,
+    /**
+     * BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
+     * that an [EventToolInputBackgroundStop] call stops.
+     */
+    @SerialName("backgroundID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val backgroundID: String? = null,
 )
 
 /** EventToolUse is emitted when the assistant invokes a tool. */
 @Serializable
 data class EventToolUse(
     @SerialName("toolUseID") val toolUseID: String,
+    /** An EventToolName, or the native name of a tool without one. */
     val name: String,
     val input: JsonElement?,
-    /** Backend-normalized short display detail for tool headers. */
+    /** Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val detail: String? = null,
     /** Backend-normalized structured input for tool-card rendering. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val inputView: EventToolInputView? = null,

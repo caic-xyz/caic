@@ -52,10 +52,10 @@ func MakeMetadata(t *Task) runtime.Metadata {
 // mutatingTools lists tool names whose execution may change files in the
 // instance, warranting a diff stat refresh after their result arrives.
 var mutatingTools = map[string]struct{}{
-	"Bash":         {},
-	"Edit":         {},
-	"Write":        {},
-	"NotebookEdit": {},
+	agent.ToolBash:         {},
+	agent.ToolEdit:         {},
+	agent.ToolWrite:        {},
+	agent.ToolNotebookEdit: {},
 }
 
 // AgentRuntime owns task runtime setup, agent sessions, log persistence, message

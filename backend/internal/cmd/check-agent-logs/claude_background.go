@@ -6,7 +6,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 
-	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
+	"github.com/caic-xyz/caic/backend/internal/agent"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 )
 
@@ -57,9 +57,9 @@ func (c *claudeBackgroundTools) checkSpawner(sessionID, toolUseID string) error 
 	if !ok {
 		// Every such task in the local corpus resolves; a miss means the
 		// correlation changed and a watch would count as a command.
-		return fmt.Errorf("backgrounded local_bash task_started has no tool_use with its tool_use_id in session; caic cannot tell a %s watch from a %s command", claudecode.ToolMonitor, claudecode.ToolBash)
+		return fmt.Errorf("backgrounded local_bash task_started has no tool_use with its tool_use_id in session; caic cannot tell a %s watch from a %s command", agent.ToolMonitor, agent.ToolBash)
 	}
-	if name != claudecode.ToolBash && name != claudecode.ToolMonitor {
+	if name != agent.ToolBash && name != agent.ToolMonitor {
 		return fmt.Errorf("backgrounded local_bash task spawned by unknown tool %q; classify it as a command or a watch", name)
 	}
 	return nil

@@ -68,9 +68,6 @@ func TestTools(t *testing.T) {
 		if use == nil {
 			t.Fatal("no normalized Edit tool use found")
 		}
-		if use.Detail != "main.go" {
-			t.Fatalf("detail = %q, want main.go", use.Detail)
-		}
 		if use.InputView.Kind != agent.ToolInputFileChanges {
 			t.Fatalf("input view kind = %q, want fileChanges", use.InputView.Kind)
 		}

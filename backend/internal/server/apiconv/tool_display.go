@@ -1,43 +1,183 @@
-// Tool display normalization for API event conversion.
+// Labels collapsed tool calls from their canonical name and input, and converts their input views.
 
 package apiconv
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"path"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
-// ToolUseDisplay returns backend-normalized display data for a tool call.
-func ToolUseDisplay(name string, input jsontext.Value, view *agent.ToolInputView) (detail string, inputView v1.EventToolInputView) {
-	if view != nil && view.Kind != "" {
-		return "", EventToolInputView(view)
+// ToolUseDisplay returns the label and input view of a tool call. A harness
+// parser's own detail, such as one Codex derives from its parsed command,
+// replaces the label derived here from the canonical name and input.
+func ToolUseDisplay(m *agent.ToolUseMessage) (detail string, inputView v1.EventToolInputView) {
+	inputView = EventToolInputView(&m.InputView)
+	if m.Detail != "" {
+		return m.Detail, inputView
 	}
-	lower := strings.ToLower(name)
-	switch lower {
-	case "read", "write", "listdirectory":
-		return basename(pathField(input)), v1.EventToolInputView{}
-	case "edit":
-		return basename(pathField(input)), v1.EventToolInputView{}
-	case "bash":
-		return strings.TrimLeft(stringField(input, "command"), " \t\r\n"), v1.EventToolInputView{}
-	case "grep", "glob":
-		return stringField(input, "pattern"), v1.EventToolInputView{}
-	case "task", "agent", "subagent":
-		return stringField(input, "description"), v1.EventToolInputView{}
-	case "webfetch":
-		return stringField(input, "url"), v1.EventToolInputView{}
-	case "websearch":
-		return stringField(input, "query"), v1.EventToolInputView{}
-	case "notebookedit":
-		return basename(stringField(input, "notebook_path")), v1.EventToolInputView{}
-	default:
-		return "", v1.EventToolInputView{}
+	return toolDetail(m.Name, objectFields(m.Input), &m.InputView), inputView
+}
+
+// genericKeys are input keys that name what a tool without a canonical name
+// acts on, in order of preference.
+var genericKeys = []string{"description", "summary", "query", "url", "path", "file_path", "task", "name", "prompt"}
+
+// toolDetail labels a call. A path tool's label starts with its full path, so
+// clients can shorten it relative to the task's directory.
+func toolDetail(name string, in map[string]jsontext.Value, view *agent.ToolInputView) string {
+	switch name {
+	case agent.ToolRead:
+		return withSuffix(inputPath(in), readRange(in))
+	case agent.ToolWrite, agent.ToolEdit, agent.ToolMultiEdit, agent.ToolNotebookEdit:
+		p := inputPath(in)
+		if p == "" {
+			p = viewPath(view)
+		}
+		stats := fileChangeStats(view)
+		if stats == "" && name == agent.ToolWrite {
+			if n := lineCount(field(in, "content")); n > 0 {
+				stats = "+" + strconv.Itoa(n)
+			}
+		}
+		if p == "" {
+			return stats
+		}
+		return withSuffix(p, stats)
+	case agent.ToolListDirectory:
+		return inputPath(in)
+	case agent.ToolBash, agent.ToolMonitor:
+		return cmp.Or(field(in, "description"), commandLabel(field(in, "command")))
+	case agent.ToolGrep, agent.ToolGlob:
+		return field(in, "pattern")
+	case agent.ToolAgent:
+		return field(in, "description")
+	case agent.ToolWebFetch:
+		return urlLabel(field(in, "url"))
+	case agent.ToolWebSearch:
+		return field(in, "query")
+	case agent.ToolSendMessage:
+		to := field(in, "to")
+		what := cmp.Or(field(in, "summary"), firstLine(field(in, "message")))
+		if to != "" && !opaqueID.MatchString(to) {
+			return "→ " + to + " · " + what
+		}
+		return what
 	}
+	for _, key := range genericKeys {
+		if v := field(in, key); v != "" {
+			return firstLine(v)
+		}
+	}
+	return ""
+}
+
+// opaqueID matches agent IDs that say nothing to a reader, such as Claude's hex
+// IDs and agy's conversation UUIDs; a named recipient does.
+var opaqueID = regexp.MustCompile(`^[0-9a-fA-F-]{8,}$`)
+
+// leadingCD matches the directory changes that agents prefix to most commands.
+var leadingCD = regexp.MustCompile(`^\s*(?:cd\s+\S+\s*(?:&&|;)\s*)+`)
+
+func commandLabel(command string) string {
+	return firstLine(leadingCD.ReplaceAllString(command, ""))
+}
+
+// firstLine keeps the first line of text and marks the rest as elided.
+func firstLine(text string) string {
+	text = strings.TrimSpace(text)
+	if first, _, multi := strings.Cut(text, "\n"); multi {
+		return strings.TrimRight(first, " \t\r") + " …"
+	}
+	return text
+}
+
+// readRange is the line range of a Read call: its 1-based offset and line
+// limit.
+func readRange(in map[string]jsontext.Value) string {
+	offset, hasOffset := intField(in, "offset")
+	limit, hasLimit := intField(in, "limit")
+	switch {
+	case hasOffset && hasLimit:
+		return fmt.Sprintf(":%d–%d", offset, offset+limit-1)
+	case hasOffset:
+		return fmt.Sprintf(":%d–", offset)
+	case hasLimit:
+		return fmt.Sprintf(":1–%d", limit)
+	}
+	return ""
+}
+
+// fileChangeStats counts the lines a call's file changes add and remove, such
+// as "+3 −1", and names the file count when several change.
+func fileChangeStats(view *agent.ToolInputView) string {
+	if view == nil || view.Kind != agent.ToolInputFileChanges {
+		return ""
+	}
+	added, removed := 0, 0
+	for _, file := range view.Files {
+		for line := range strings.SplitSeq(file.Patch, "\n") {
+			switch {
+			case strings.HasPrefix(line, "+++"), strings.HasPrefix(line, "---"):
+			case strings.HasPrefix(line, "+"):
+				added++
+			case strings.HasPrefix(line, "-"):
+				removed++
+			}
+		}
+	}
+	var parts []string
+	if len(view.Files) > 1 {
+		parts = append(parts, strconv.Itoa(len(view.Files))+" files")
+	}
+	if added > 0 {
+		parts = append(parts, "+"+strconv.Itoa(added))
+	}
+	if removed > 0 {
+		parts = append(parts, "−"+strconv.Itoa(removed))
+	}
+	return strings.Join(parts, " ")
+}
+
+// viewPath is the path of a single-file change.
+func viewPath(view *agent.ToolInputView) string {
+	if view == nil || len(view.Files) != 1 {
+		return ""
+	}
+	return view.Files[0].Path
+}
+
+func lineCount(text string) int {
+	if text == "" {
+		return 0
+	}
+	return strings.Count(strings.TrimSuffix(text, "\n"), "\n") + 1
+}
+
+func urlLabel(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	return u.Host + strings.TrimSuffix(u.Path, "/")
+}
+
+func withSuffix(base, suffix string) string {
+	if base == "" || suffix == "" {
+		return base
+	}
+	if strings.HasPrefix(suffix, ":") {
+		return base + suffix
+	}
+	return base + " " + suffix
 }
 
 // EventToolInputView converts the backend-domain tool input view to an API DTO.
@@ -45,7 +185,7 @@ func EventToolInputView(view *agent.ToolInputView) v1.EventToolInputView {
 	if view == nil {
 		return v1.EventToolInputView{}
 	}
-	out := v1.EventToolInputView{Kind: v1.EventToolInputKind(view.Kind)}
+	out := v1.EventToolInputView{Kind: v1.EventToolInputKind(view.Kind), BackgroundID: view.BackgroundID}
 	if len(view.Files) > 0 {
 		out.Files = make([]v1.EventFileChange, len(view.Files))
 		for i, file := range view.Files {
@@ -66,41 +206,38 @@ func EventToolInputView(view *agent.ToolInputView) v1.EventToolInputView {
 	return out
 }
 
-func pathField(input jsontext.Value) string {
-	fields := objectFields(input)
-	if fields == nil {
-		return ""
-	}
-	return pathFromFields(fields)
-}
-
-func pathFromFields(fields map[string]jsontext.Value) string {
-	if p, ok := stringFieldFromMap(fields, "path"); ok {
-		return p
-	}
-	if p, ok := stringFieldFromMap(fields, "file_path"); ok {
-		return p
+// inputPath is the file a path tool names, under the input keys the
+// harnesses use for it.
+func inputPath(in map[string]jsontext.Value) string {
+	for _, key := range []string{"file_path", "filePath", "path", "notebook_path"} {
+		if p := field(in, key); p != "" {
+			return p
+		}
 	}
 	return ""
 }
 
-func stringField(input jsontext.Value, key string) string {
-	fields := objectFields(input)
-	if fields == nil {
+// field returns a trimmed string member, or "" when absent or not a string.
+func field(in map[string]jsontext.Value, key string) string {
+	raw, ok := in[key]
+	if !ok {
 		return ""
 	}
-	value, _ := stringFieldFromMap(fields, key)
-	return value
+	var value string
+	if json.Unmarshal(raw, &value) != nil {
+		return ""
+	}
+	return strings.TrimSpace(value)
 }
 
-func stringFieldFromMap(fields map[string]jsontext.Value, key string) (string, bool) {
-	raw, ok := fields[key]
+func intField(in map[string]jsontext.Value, key string) (int, bool) {
+	raw, ok := in[key]
 	if !ok {
-		return "", false
+		return 0, false
 	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return "", false
+	var value int
+	if json.Unmarshal(raw, &value) != nil {
+		return 0, false
 	}
 	return value, true
 }
@@ -114,11 +251,4 @@ func objectFields(input jsontext.Value) map[string]jsontext.Value {
 		return nil
 	}
 	return fields
-}
-
-func basename(p string) string {
-	if p == "" {
-		return ""
-	}
-	return path.Base(p)
 }

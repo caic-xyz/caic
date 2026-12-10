@@ -1,0 +1,96 @@
+// Tests tool-call labels per canonical tool, parser-owned details, and the tool-name contract with api/v1.
+
+package apiconv
+
+import (
+	"encoding/json/jsontext"
+	"testing"
+
+	"github.com/caic-xyz/caic/backend/internal/agent"
+	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+)
+
+func TestToolUseDisplay(t *testing.T) {
+	t.Parallel()
+	patch := "--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-a\n+b\n+c\n ctx"
+	for _, tc := range []struct {
+		name  string
+		input string
+		view  agent.ToolInputView
+		want  string
+	}{
+		{agent.ToolBash, `{"command":"cd /repo && make fix","description":"Run make fix"}`, agent.ToolInputView{}, "Run make fix"},
+		{agent.ToolBash, `{"command":"cd /repo && cd sub; git status\ngit log"}`, agent.ToolInputView{}, "git status …"},
+		{agent.ToolMonitor, `{"command":"tail -f log"}`, agent.ToolInputView{}, "tail -f log"},
+		{agent.ToolRead, `{"file_path":"/a.go","offset":100,"limit":51}`, agent.ToolInputView{}, "/a.go:100–150"},
+		{agent.ToolRead, `{"filePath":"/a.go","limit":20}`, agent.ToolInputView{}, "/a.go:1–20"},
+		{agent.ToolRead, `{"file_path":"/a.go","offset":40}`, agent.ToolInputView{}, "/a.go:40–"},
+		{agent.ToolWrite, `{"file_path":"/a.go","content":"a\nb\n"}`, agent.ToolInputView{}, "/a.go +2"},
+		{agent.ToolEdit, `{"file_path":"/a.go"}`, agent.FileChangesInputView([]agent.FileChange{{Path: "/a.go", Patch: patch}}), "/a.go +2 −1"},
+		// Codex reports file changes as an array input; the view names them.
+		{agent.ToolEdit, `[]`, agent.FileChangesInputView([]agent.FileChange{{Path: "/b.go", Patch: "+x"}}), "/b.go +1"},
+		{agent.ToolEdit, `[]`, agent.FileChangesInputView([]agent.FileChange{{Path: "/a", Patch: "+x"}, {Path: "/b", Patch: "-y"}}), "2 files +1 −1"},
+		{agent.ToolNotebookEdit, `{"notebook_path":"/n.ipynb"}`, agent.ToolInputView{}, "/n.ipynb"},
+		{agent.ToolGrep, `{"pattern":"Foo"}`, agent.ToolInputView{}, "Foo"},
+		{agent.ToolAgent, `{"description":"Review the diff","prompt":"…"}`, agent.ToolInputView{}, "Review the diff"},
+		{agent.ToolWebFetch, `{"url":"https://docs.example.com/api/x/?y=1"}`, agent.ToolInputView{}, "docs.example.com/api/x"},
+		{agent.ToolWebSearch, `{"query":"q"}`, agent.ToolInputView{}, "q"},
+		{agent.ToolSendMessage, `{"to":"ac14be70d49533dd9","summary":"Fix findings","message":"…"}`, agent.ToolInputView{}, "Fix findings"},
+		{agent.ToolSendMessage, `{"to":"9e7da504-22b2-4853-b77a-c2d3261fbdb4","message":"Fix it\nDetails"}`, agent.ToolInputView{}, "Fix it …"},
+		{agent.ToolSendMessage, `{"to":"reviewer","message":"Check this"}`, agent.ToolInputView{}, "→ reviewer · Check this"},
+		// A tool without a canonical name, such as an MCP tool.
+		{"mcp__caic__task_get_detail", `{"task":"5B97HQBQC000"}`, agent.ToolInputView{}, "5B97HQBQC000"},
+		{"spawn_agent", `{"prompt":"Implement phase 1\nDetails"}`, agent.ToolInputView{}, "Implement phase 1 …"},
+	} {
+		t.Run(tc.name+" "+tc.want, func(t *testing.T) {
+			t.Parallel()
+			got, _ := ToolUseDisplay(&agent.ToolUseMessage{Name: tc.name, Input: jsontext.Value(tc.input), InputView: tc.view})
+			if got != tc.want {
+				t.Errorf("detail = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("parser detail", func(t *testing.T) {
+		t.Parallel()
+		got, _ := ToolUseDisplay(&agent.ToolUseMessage{Name: agent.ToolBash, Input: jsontext.Value(`{"command":"x"}`), Detail: "read a.go"})
+		if got != "read a.go" {
+			t.Errorf("detail = %q, want the parser's", got)
+		}
+	})
+	t.Run("background stop", func(t *testing.T) {
+		t.Parallel()
+		_, view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: "claude:shell:b1"}})
+		if view.Kind != v1.EventToolInputBackgroundStop || view.BackgroundID != "claude:shell:b1" {
+			t.Errorf("view = %#v", view)
+		}
+	})
+}
+
+// TestToolNames checks that the API declares each canonical tool name the
+// parsers emit.
+func TestToolNames(t *testing.T) {
+	t.Parallel()
+	for internal, api := range map[string]v1.EventToolName{
+		agent.ToolAgent:           v1.EventToolNameAgent,
+		agent.ToolBash:            v1.EventToolNameBash,
+		agent.ToolEdit:            v1.EventToolNameEdit,
+		agent.ToolExitPlanMode:    v1.EventToolNameExitPlanMode,
+		agent.ToolGlob:            v1.EventToolNameGlob,
+		agent.ToolGrep:            v1.EventToolNameGrep,
+		agent.ToolImageGeneration: v1.EventToolNameImageGeneration,
+		agent.ToolListDirectory:   v1.EventToolNameListDirectory,
+		agent.ToolMonitor:         v1.EventToolNameMonitor,
+		agent.ToolMultiEdit:       v1.EventToolNameMultiEdit,
+		agent.ToolNotebookEdit:    v1.EventToolNameNotebookEdit,
+		agent.ToolRead:            v1.EventToolNameRead,
+		agent.ToolSendMessage:     v1.EventToolNameSendMessage,
+		agent.ToolTodoWrite:       v1.EventToolNameTodoWrite,
+		agent.ToolWebFetch:        v1.EventToolNameWebFetch,
+		agent.ToolWebSearch:       v1.EventToolNameWebSearch,
+		agent.ToolWrite:           v1.EventToolNameWrite,
+	} {
+		if internal != string(api) {
+			t.Errorf("agent %q != api %q", internal, api)
+		}
+	}
+}

@@ -133,6 +133,23 @@ describe("TurnTimeline", () => {
     expect(row).toHaveTextContent("Backgroundnpm run dev35.000 s3,660.000 s (after the turn)");
   });
 
+  it("names a path tool's span relative to the task's start directory", async () => {
+    const manifest = historyManifest([], "");
+    const init = { reportedModel: "m", agentVersion: "1", sessionID: "s", cwd: "/w", harness: "claude" };
+    vi.mocked(globalThis.fetch).mockImplementation(async () =>
+      wireResponse({
+        ...manifest,
+        metadata: {
+          ...manifest.metadata,
+          initialInit: { recordID: 1, index: 0, message: { kind: "init", ts: 0, init } },
+        },
+      }),
+    );
+    const spans = defined(timeline.spans).map((s) => (s.toolUseID === "edit" ? { ...s, detail: "/w/a/b.go +1" } : s));
+    renderTimeline(true, { ...timeline, spans }, null);
+    expect(await screen.findByRole("button", { name: /^Tools: Edit a\/b\.go \+1,/ })).toBeInTheDocument();
+  });
+
   it("puts the wait for the user's answer in its own lane, out of the tools' time", () => {
     renderTimeline(
       true,

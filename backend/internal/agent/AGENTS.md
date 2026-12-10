@@ -16,7 +16,7 @@ ingestion, and reports a log whose replay derives different task state at any
 replayed point; `-fold-out` writes every point, one log at a time in
 completion order, so two sorted runs can be diffed.
 It also reports a backgrounded Claude `local_bash` task whose spawning tool use
-is missing or is not `claudecode.ToolBash` or `claudecode.ToolMonitor`; classify
+is missing or is not `agent.ToolBash` or `agent.ToolMonitor`; classify
 the new tool in `claudecode/native_subagent.go`.
 It also prints the newest version each harness ran; when it is newer than the
 release pinned in the genai DTO file, check that release upstream for wire
