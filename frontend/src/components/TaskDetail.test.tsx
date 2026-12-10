@@ -223,7 +223,7 @@ it("never mounts completed context content while canonical history is published"
     expect(screen.getByText("Current context response")).toBeInTheDocument();
     expect(rendered).toHaveLength(0);
     await userEvent.setup().click(screen.getByRole("button", { name: /Compacted session/ }));
-    await userEvent.setup().click(await screen.findByRole("button", { name: /^no tool calls/ }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Turn no tool calls$/ }));
     expect(screen.getByRole("img", { name: "Historical render probe" })).toBeInTheDocument();
     expect(rendered.length).toBeGreaterThan(0);
   } finally {
@@ -319,7 +319,7 @@ it("keeps a single-call plan dormant inside a collapsed past turn", async () => 
     currentPlan: { toolUseID: "past-plan", content: "Dormant plan" },
   });
   expect(screen.queryByTestId("plan-content")).not.toBeInTheDocument();
-  await userEvent.setup().click(screen.getByRole("button", { name: /1 tool call/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: /^Turn ExitPlanMode$/ }));
   expect(screen.getByTestId("plan-content")).toHaveTextContent("Dormant plan");
   expect(screen.getByTestId("tool-call")).not.toHaveAttribute("open");
 });
@@ -708,7 +708,7 @@ describe("TaskDetail", () => {
     expect(live.some((key) => key?.startsWith("ev:"))).toBe(true);
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Compacted session 1 turn/ }));
-    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
+    await user.click(await screen.findByRole("button", { name: /^Turn no tool calls$/ }));
     await screen.findByText("archived answer", { exact: true });
     expect(unique().some((key) => key?.startsWith("turn:"))).toBe(true);
   });
@@ -790,7 +790,7 @@ describe("TaskDetail", () => {
     await renderTaskDetail({ taskId: "closed-context-identity" });
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: /^Compacted session 1 turn/ }));
-    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
+    await user.click(await screen.findByRole("button", { name: /^Turn no tool calls$/ }));
     const body = await screen.findByText("old context", { exact: true });
     const toggle = screen.getByRole("button", { name: /^Compacted session 1 turn/ });
     toggle.focus();
@@ -1410,7 +1410,7 @@ describe("TaskDetail", () => {
     expect(screen.queryByText("First response", { exact: true })).not.toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /^Compacted session/ }));
-    await user.click(await screen.findByRole("button", { name: /^no tool calls/ }));
+    await user.click(await screen.findByRole("button", { name: /^Turn no tool calls$/ }));
     expect(await screen.findByText("First response", { exact: true })).toBeVisible();
   });
 
@@ -3262,7 +3262,7 @@ it("settles background work on its archived tool row across equal-time compactio
   expect(screen.queryByTestId("tool-call")).not.toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: /^Compacted session/ }));
-  await user.click(await screen.findByRole("button", { name: /^1 tool call/ }));
+  await user.click(await screen.findByRole("button", { name: /^Turn Bash$/ }));
   await waitFor(() =>
     expect(within(toolRow("origin-tool")).getByTestId("background-command-chip")).toHaveTextContent("Completed"),
   );

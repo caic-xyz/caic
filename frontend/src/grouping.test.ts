@@ -1168,8 +1168,9 @@ describe("groupTurns", () => {
     expect(turns[1].durationMs).toBe(3000); // 3.0s → 3000ms
   });
 
-  it("turnSummary leaves duration for the dedicated trailing column", () => {
-    expect(turnSummary({ groups: [], toolCount: 3, durationMs: 5000 })).toBe("3 tool calls");
+  it("turnSummary counts tool calls by tool in first-use order", () => {
+    const groups = groupMessages([toolUseEvent("t1", "Read"), toolUseEvent("t2", "Bash"), toolUseEvent("t3", "Read")]);
+    expect(turnSummary({ groups, toolCount: 3, durationMs: 5000 })).toBe("Read ×2, Bash");
     expect(turnSummary({ groups: [], toolCount: 0, durationMs: 5000 })).toBe("no tool calls");
   });
 });

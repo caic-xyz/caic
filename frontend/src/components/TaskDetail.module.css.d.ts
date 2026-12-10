@@ -156,6 +156,7 @@ declare const classes: {
   readonly "toolSummaryContent": string;
   readonly "toolSummaryMain": string;
   readonly "turnDuration": string;
+  readonly "turnIcon": string;
   readonly "turnSummaryText": string;
   readonly "turnToggle": string;
   readonly "userInputImage": string;

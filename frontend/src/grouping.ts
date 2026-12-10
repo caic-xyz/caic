@@ -1315,6 +1315,6 @@ export function toolCallDurationMs(call: ToolCall, durations: ReadonlyMap<string
 }
 
 export function turnSummary(turn: Turn): string {
-  if (turn.toolCount === 0) return "no tool calls";
-  return turn.toolCount === 1 ? "1 tool call" : `${turn.toolCount} tool calls`;
+  const calls = turn.groups.flatMap((group) => (group.kind === "action" ? group.toolCalls : []));
+  return calls.length ? toolCountSummary(calls) : "no tool calls";
 }

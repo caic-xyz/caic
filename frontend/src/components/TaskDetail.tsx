@@ -131,6 +131,7 @@ import StatsIcon from "./StatsIcon";
 import StatusIcon from "./StatusIcon";
 import ContextEndIcon from "./ContextEndIcon";
 import NamedIcon from "./NamedIcon";
+import TurnIcon from "@material-symbols/svg-400/outlined/forum.svg?solid";
 import ActionButton from "./ActionButton";
 import Duration from "./Duration";
 import TimingIcon from "./TimingIcon";
@@ -1743,7 +1744,7 @@ export default function TaskDetail(props: Props) {
                               class={styles.turnToggle}
                               onClick={(ev) => anchoredToggleTurn(ev, e.key)}
                             >
-                              <span class={styles.turnSummaryText}>{turnSummary(e.turn)}</span>
+                              <TurnLabel turn={e.turn} />
                             </button>
                             <Show
                               when={turnTiming(e.turn)}
@@ -1770,7 +1771,7 @@ export default function TaskDetail(props: Props) {
                               class={styles.turnToggle}
                               onClick={(ev) => anchoredToggleTurn(ev, h.turnKey)}
                             >
-                              <span class={styles.turnSummaryText}>{turnSummary(h.turn)}</span>
+                              <TurnLabel turn={h.turn} />
                             </button>
                             <Show
                               when={turnTiming(h.turn)}
@@ -2220,7 +2221,7 @@ function ArchivedSessionBody(props: {
                   aria-expanded={expanded()}
                   onClick={(event) => props.onToggleTurn(event, key())}
                 >
-                  <span class={styles.turnSummaryText}>{turnSummary(turn)}</span>
+                  <TurnLabel turn={turn} />
                 </button>
                 <Show
                   when={fact()}
@@ -2459,6 +2460,20 @@ function compactTokenSummary(before: number | undefined, after: number | undefin
 const REVEAL_TIMEOUT_MS = 10_000;
 
 // turnCovers reports whether a loaded turn's events span at, in epoch ms.
+// TurnLabel marks a collapsible turn row and counts its tool calls by tool.
+function TurnLabel(props: { turn: Turn }) {
+  const summary = () => turnSummary(props.turn);
+  return (
+    <>
+      <NamedIcon icon={TurnIcon} label="Turn" class={styles.turnIcon} />
+      {/* The flex row drops this space from layout; it separates the words of the button's name. */}{" "}
+      <span class={styles.turnSummaryText} title={boundTooltipText(summary())}>
+        {summary()}
+      </span>
+    </>
+  );
+}
+
 function turnCovers(turn: Turn, at: number): boolean {
   const first = turn.groups[0]?.events[0]?.ts;
   const last = turn.groups.at(-1)?.events.at(-1)?.ts;

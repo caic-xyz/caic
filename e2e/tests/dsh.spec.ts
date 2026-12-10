@@ -32,7 +32,7 @@ test("dsh task selection and follow-up survive browser reload", async ({ page, a
 
   await page.reload();
   await expect(page.getByTestId("task-message-area")).toContainText("A SQL query walks into a bar");
-  await page.getByRole("button", { name: /^(no tool calls|\d+ tool calls?)$/ }).click();
+  await page.getByRole("button", { name: /^Turn / }).click();
   await expect(page.getByTestId("task-message-area")).toContainText("Lifecycle completed");
 });
 
