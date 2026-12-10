@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 
-	voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/auth"
@@ -278,7 +278,7 @@ type VoiceGatewayConfig struct {
 	TokenMode  VoiceTokenMode
 	SigningKey ed25519.PrivateKey
 	Config     voicegateway.ResolvedConfig
-	WebRTC     voicegatewayv1.WebRTC
+	WebRTC     voicegatewayv2.WebRTC
 }
 
 // Validate returns an error if the voice gateway configuration is invalid.

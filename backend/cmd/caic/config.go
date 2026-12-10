@@ -15,7 +15,7 @@ import (
 	"slices"
 	"strings"
 
-	voicegatewayv1 "github.com/gomodedev/gomode/voicegateway/data/v1"
+	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/voicegateway"
@@ -234,7 +234,7 @@ func tomlToServerConfig(ctx context.Context, tc *configv1.Config, cfgDir string)
 				TokenMode:  voiceTokenMode,
 				SigningKey: voiceSigningKey,
 				Config:     voiceConfig,
-				WebRTC:     voicegatewayv1.WebRTC{UDPPort: tc.VoiceGateway.WebRTCUDPPort, STUNServers: tc.VoiceGateway.STUNServers},
+				WebRTC:     voicegatewayv2.WebRTC{UDPPort: tc.VoiceGateway.WebRTCUDPPort, STUNServers: tc.VoiceGateway.STUNServers},
 			},
 		},
 		Debug: server.DebugConfig{

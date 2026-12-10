@@ -15,6 +15,7 @@
 - Task cards and task detail list Git repositories that an agent cloned directly in `~/src` outside the task's repositories. caic does not synchronize these clones to the host. A row with changed or untracked files, unpushed commits, stashes, or an unreadable state marks work at risk. Purge asks for confirmation and names these repositories, even when the purge recovery delay is enabled.
 - Stopping a task's container returns immediately instead of waiting 10 seconds for the runtime to kill it. Containers started by an earlier caic keep waiting until they are recreated.
 - On Linux hosts whose user ID or group ID is not 1000, new task containers no longer copy the image's home directory at start, so they start faster and forking or removing them no longer copies or deletes gigabytes. The first image build after upgrading takes longer. Changing caches, SSH keys or mounts no longer reinstalls coding agents in the image.
+- The embedded voice gateway's **Gemini Live** choices use `gemini-4-live`, and it adds the **Cohere Transcribe 2** recognizers: hosted through `COHERE_API_KEY`, or local on a CPU. A customized `voice-choices.toml` keeps its own choices.
 
 ## Upgrading
 
@@ -22,6 +23,7 @@
 - Caic discovers runtimes through md. Docker requires Buildx and enabled BuildKit. Install the Docker Buildx plugin and unset `DOCKER_BUILDKIT` or set it to `1` before restarting caic. If Docker fails discovery, caic can use Podman when it is available.
 - On Linux amd64, caic v0.5.6 through v0.8.1 look for the retired `linux_x86_64` archive when updating. Rerun the [current installer](https://caic.xyz/install.sh) to upgrade directly, or manually install [v0.16.0](https://github.com/caic-xyz/caic/releases/tag/v0.16.0) before resuming automatic updates.
 - Update clients that still use `/api/voicegateway/v1` to voice gateway v2 before upgrading caic. The embedded gateway now serves v2 only.
+- The embedded voice gateway reads `voice-choices.toml` from Go Mode v0.7.1, which states where each stage runs in one `server` key. A customized file that still uses `remote` or `llamacppsrv`, or an `engine = "whistle"` recognizer, fails to load. Rename `remote` to `server`, replace `llamacppsrv = true` with `server = "managed"`, add `server = "managed"` to each `provider = "llamacpp"` `[[asr]]` and `[[tts]]` entry and each `nemospeech`, `vosk` and `kittentts` entry, and remove the Whistle recognizer. [Go Mode's v0.7.1 release notes](https://github.com/gomodedev/gomode/releases/tag/v0.7.1) list every step.
 - The embedded voice gateway requires I-JSON. Send voice messages in valid UTF-8 with unique object keys. The gateway sends empty tool-call arguments as `{}`.
 - Send OAuth parameters in valid UTF-8. caic's OAuth endpoints return `invalid_request` for invalid UTF-8.
 - If you use browser voice with `mode = "external"` and the gateway is on a different origin from caic, upgrade the standalone Go Mode gateway before upgrading caic. Use a gateway release that allows `X-Request-ID` and `Idempotency-Key` in CORS preflights. With gateway v0.6.0, the browser blocks voice requests.
