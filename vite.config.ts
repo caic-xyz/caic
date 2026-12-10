@@ -1,6 +1,7 @@
 // Vite configuration for the SolidJS frontend: plugins, path aliases, and the
 // production build policy shared with the other caic frontends.
 
+import { realpathSync } from "fs";
 import { resolve } from "path";
 import { defineConfig, type Plugin } from "vite";
 import solidPlugin from "vite-plugin-solid";
@@ -31,10 +32,35 @@ function occtNodeBuiltins(): Plugin {
   };
 }
 
+// pnpm installs a GitHub dependency under a store directory named after its
+// commit. Vite adds the source path of each lazily imported chunk, such as Go
+// Mode's BrowserVoiceRuntime, to the hash of the chunk importing it
+// (getChunkImportMapKeySignatures in vite/src/node/plugins/importAnalysisBuild.ts),
+// so every Go Mode roll renamed the entry chunk and rewrote index.html even when
+// no code changed. Resolve Go Mode modules through the stable node_modules
+// symlink instead. Its imports then resolve from the root node_modules, which
+// must hold Go Mode's dependencies; a missing one fails the build.
+function stableGomodeIds(): Plugin {
+  const link = resolve(import.meta.dirname, "node_modules/@gomodedev/gomode");
+  const real = realpathSync(link);
+  return {
+    name: "caic:stable-gomode-ids",
+    enforce: "pre",
+    async resolveId(source, importer, options) {
+      if (!source.startsWith("@gomodedev/gomode") && !importer?.includes("/node_modules/@gomodedev/gomode/")) {
+        return null;
+      }
+      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (r === null || r.external || !r.id.startsWith(`${real}/`)) return r;
+      return { ...r, id: link + r.id.slice(real.length) };
+    },
+  };
+}
+
 export default defineConfig({
   root: "frontend",
   logLevel: "warn",
-  plugins: [solidPlugin(), solidSVG()],
+  plugins: [stableGomodeIds(), solidPlugin(), solidSVG()],
   resolve: {
     // Linked hosts share signals and router contexts with the application.
     dedupe: ["@solidjs/router", "solid-js"],
