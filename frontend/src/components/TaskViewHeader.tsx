@@ -1,5 +1,5 @@
 // Task subview header manages immersive documents, return navigation, focus, and Escape.
-import { onCleanup, onMount, type JSX } from "solid-js";
+import { createEffect, onCleanup, onMount, type JSX } from "solid-js";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { isTaskViewEscape, useTaskView, type TaskViewNavigationState } from "../taskView";
 import TaskViewControls, { useTaskFullscreenToggle } from "./TaskViewControls";
@@ -20,6 +20,14 @@ export default function TaskViewHeader(props: {
   const immersive = () => fullscreen() && view.subview() === "view";
   let closeButton: HTMLButtonElement | undefined;
   let fullscreenButton: HTMLButtonElement | undefined;
+  // The router commits the query change in a transition, so the immersive
+  // header stays hidden, and its button unfocusable, until this effect runs.
+  let focusAfterFullscreen = false;
+  createEffect(() => {
+    if (fullscreen() || !focusAfterFullscreen) return;
+    focusAfterFullscreen = false;
+    fullscreenButton?.focus({ preventScroll: true });
+  });
   function close() {
     const returnToFullscreen = location.state?.fullscreenTaskId === view.id();
     navigate(returnToFullscreen ? `${props.taskPath}?fullscreen=1` : props.taskPath);
@@ -35,8 +43,8 @@ export default function TaskViewHeader(props: {
       event.preventDefault();
       event.stopPropagation();
       if (fullscreen()) {
+        focusAfterFullscreen = true;
         toggleFullscreen();
-        fullscreenButton?.focus({ preventScroll: true });
       } else close();
     };
     // Embedded desktops consume canvas keydowns. Capture full-screen dismissal

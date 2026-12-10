@@ -1,6 +1,6 @@
 // Tests document Escape precedence against menus, dialogs, tooltips, and full-screen widgets.
 import { afterEach, describe, it } from "node:test";
-import { cleanup, render, screen } from "@solidjs/testing-library";
+import { cleanup, render, screen, waitFor } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { Router } from "@solidjs/router";
 import { taskRoutes } from "@tests/taskRoute";
@@ -56,7 +56,17 @@ describe("FileViewerHeader", () => {
     expect(window.location.search).toContain("fullscreen=1");
     expect(screen.queryByRole("button", { name: "Close view" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "raw file" })).not.toBeInTheDocument();
+    // Hiding the header moves focus to the body. Browsers refuse focus inside
+    // the hidden header; jsdom accepts it and fixes focus up later, so assert
+    // visibility when the focus lands.
+    await waitFor(() => expect(document.body).toHaveFocus());
+    const header = screen.getByRole("banner", { hidden: true });
+    const hiddenAtFocus: HTMLElement["hidden"][] = [];
+    screen
+      .getByRole("button", { name: "Exit full screen", hidden: true })
+      .addEventListener("focus", () => hiddenAtFocus.push(header.hidden));
     await user.keyboard("{Escape}");
+    expect(hiddenAtFocus).toEqual([false]);
     expect(screen.getByRole("button", { name: "Full screen" })).toHaveFocus();
     expect(screen.getByRole("button", { name: "Close view" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "raw file" })).toBeInTheDocument();
