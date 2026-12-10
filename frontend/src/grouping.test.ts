@@ -941,6 +941,28 @@ describe("groupMessages", () => {
     expect(askGroup?.answerText).toBe("A");
   });
 
+  it("ask group absorbs its tool result after a control-request answer", () => {
+    // Minimized from a task log: the answer arrives before the scoped tool_result.
+    const source = { threadID: "root", turnID: "turn" };
+    const events: EventMessage[] = [
+      {
+        kind: "ask",
+        ts: 1,
+        source,
+        ask: { toolUseID: "ask_1", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
+      },
+      { kind: "userInput", ts: 2, source, userInput: { text: "A" } },
+      { kind: "toolResult", ts: 3, source, toolResult: { toolUseID: "ask_1", duration: 0 } },
+    ];
+    const grouper = new IncrementalMessageGrouper();
+    grouper.reset(new Map());
+    grouper.group(events.slice(0, 2));
+    for (const groups of [groupMessages(events), grouper.group(events)]) {
+      expect(groups.map((g) => g.kind)).toEqual(["ask"]);
+      expect(groups[0]?.answerText).toBe("A");
+    }
+  });
+
   it("rateLimit warning creates other group", () => {
     const groups = groupMessages([
       {

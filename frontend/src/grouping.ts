@@ -75,6 +75,13 @@ function isLegacyToolGroup(group: MessageGroup): boolean {
   return !group.tool && !group.messageKey && group.kind === "action" && group.toolCalls.length > 0;
 }
 
+// Widget and ask groups render their own tool call, so they absorb its result.
+function ownsToolResult(group: MessageGroup, ev: EventMessage, id: string): boolean {
+  const owned =
+    (group.kind === "widget" && group.widgetToolUseID === id) || (group.kind === "ask" && group.ask?.toolUseID === id);
+  return owned && toolIdentity(group.events[0]?.source, id) === toolIdentity(ev.source, id);
+}
+
 function matchesToolCall(call: ToolCall, source: EventMessageSource | undefined, id: string): boolean {
   return toolIdentity(call.source, call.use.toolUseID) === toolIdentity(source, id);
 }
@@ -354,15 +361,10 @@ function groupMessagesAfter(
   for (const ev of msgs) {
     const toolID = toolEventID(ev);
     if (ev.kind === "toolResult" && toolID) {
-      const widget = groups.find(
-        (group) =>
-          group.kind === "widget" &&
-          group.widgetToolUseID === toolID &&
-          toolIdentity(group.events[0]?.source, toolID) === toolIdentity(ev.source, toolID),
-      );
-      if (widget) {
-        widget.widgetDone = true;
-        widget.events.push(ev);
+      const owner = groups.find((group) => ownsToolResult(group, ev, toolID));
+      if (owner) {
+        if (owner.kind === "widget") owner.widgetDone = true;
+        owner.events.push(ev);
         continue;
       }
     }
@@ -485,37 +487,20 @@ function groupMessagesAfter(
       case "toolResult": {
         if (ev.toolResult) {
           const tr = ev.toolResult;
-          // Check widget groups first for matching toolResult.
+          // Search compatible legacy calls across intervening groups. Widget,
+          // ask, and scoped invocations are matched through the lookups above.
           let matched = false;
           for (let i = groups.length - 1; i >= 0; i--) {
             const g = groups[i];
             if (!g) throw new Error("Missing message group");
-            if (
-              g.kind === "widget" &&
-              g.widgetToolUseID === tr.toolUseID &&
-              toolIdentity(g.events[0]?.source, tr.toolUseID) === toolIdentity(ev.source, tr.toolUseID)
-            ) {
-              g.widgetDone = true;
+            if (!isLegacyToolGroup(g)) continue;
+            const tc = g.toolCalls.find((call) => matchesToolCall(call, ev.source, tr.toolUseID) && !call.result);
+            if (tc) {
+              tc.result = tr;
+              tc.done = true;
               g.events.push(ev);
               matched = true;
               break;
-            }
-          }
-          if (!matched) {
-            // Search compatible legacy calls across intervening groups. Scoped
-            // invocations are matched exclusively through the scoped lookup above.
-            for (let i = groups.length - 1; i >= 0; i--) {
-              const g = groups[i];
-              if (!g) throw new Error("Missing message group");
-              if (!isLegacyToolGroup(g)) continue;
-              const tc = g.toolCalls.find((call) => matchesToolCall(call, ev.source, tr.toolUseID) && !call.result);
-              if (tc) {
-                tc.result = tr;
-                tc.done = true;
-                g.events.push(ev);
-                matched = true;
-                break;
-              }
             }
           }
           if (!matched) {
@@ -1043,16 +1028,11 @@ export class IncrementalMessageGrouper {
         for (const ev of newEvents) {
           const toolID = toolEventID(ev);
           if (ev.kind === "toolResult" && toolID) {
-            const index = result.findIndex(
-              (group) =>
-                group.kind === "widget" &&
-                group.widgetToolUseID === toolID &&
-                toolIdentity(group.events[0]?.source, toolID) === toolIdentity(ev.source, toolID),
-            );
+            const index = result.findIndex((group) => ownsToolResult(group, ev, toolID));
             if (index >= 0) {
-              const widget = mutableGroup(index);
-              widget.widgetDone = true;
-              widget.events.push(ev);
+              const owner = mutableGroup(index);
+              if (owner.kind === "widget") owner.widgetDone = true;
+              owner.events.push(ev);
               continue;
             }
           }
