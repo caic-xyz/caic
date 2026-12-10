@@ -10,4 +10,5 @@
 
 ## Fixes
 
+- Voice through the embedded voice gateway on a native llama.cpp realtime or OpenAI Realtime choice connects when the client shows reasoning. Setup failed with `unsupported llama.cpp realtime option genai.ReasoningOutput`; the session now connects without reasoning, which these backends do not produce.
 - Pressing Escape to leave a full-screen document now returns keyboard focus to the **Full screen** button instead of the page.

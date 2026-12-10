@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Pins the Go module and the browser package to one Go Mode version and prints the release notes to apply.
+# Pins the Go module and the browser package to one Go Mode version, prints the release notes, and rebuilds dist.
 #
 # Usage: scripts/roll_gomode.sh <tag|commit>
 #
 # A release tag pins both to the tag. A commit pins Go to its pseudo-version
 # and the browser package to the full commit hash. The script then prints the
 # GitHub release notes of every release after the previous pin up to the new
-# one, and the pending notes of an unreleased commit. It neither tidies nor
-# builds: a release that removes an imported package fails both until the
-# upgrade steps the notes list are applied.
+# one, and the pending notes of an unreleased commit. package.json and
+# pnpm-lock.yaml are frontend build inputs, so it last rebuilds
+# backend/frontend/dist with make frontend-build. It does not tidy. A release
+# that removes an imported package fails the build until the upgrade steps the
+# notes list are applied; rerun make frontend-build after applying them.
 set -euo pipefail
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
@@ -75,4 +77,11 @@ if [[ "$new" == *-* ]]; then
   echo "## Pending at $ref"
   echo
   cat -- "$(jq -r .Dir <<<"$info")/RELEASE_NOTES.md"
+fi
+
+echo
+echo "# Rebuilding backend/frontend/dist"
+if ! make frontend-build; then
+  echo "make frontend-build failed; apply the upgrade steps above, then rerun it." >&2
+  exit 1
 fi
