@@ -105,9 +105,8 @@ documented beside their source and are not part of `make benchmark`.
 
 `make test-e2e` runs the Playwright suite against the fake backend server; see
 the header of `e2e/playwright.config.ts` for the constraints (frontend-build
-sharing, targeted runs, screenshot rendering). A Go Mode or apisdkgen roll
-regenerates the browser clients and the embedded frontend; run `make test-e2e`
-for it.
+sharing, targeted runs, screenshot rendering). An apisdkgen roll regenerates
+the browser clients and the embedded frontend; run `make test-e2e` for it.
 
 ### Smoke Tests
 
@@ -115,6 +114,14 @@ Smoke tests such as `make test-smoke` are optional. They may be skipped,
 especially when the running environment lacks the privileges required by the
 containers runtime (docker or podman). Report skipped smoke tests and the reason
 in the handoff; they are not a completion gate.
+
+## Roll Go Mode
+
+Run `scripts/roll_gomode.sh <tag|commit>`. It pins the `github.com/gomodedev/gomode` Go module and the
+`@gomodedev/gomode` package in `package.json` to the same version and prints the Go Mode release notes since the
+previous pin. Apply each upgrade step they list and record the ones operators must apply in
+[RELEASE_NOTES.md](RELEASE_NOTES.md). Then run `make fix`, `make verify`, `make test`, and `make test-e2e`. Commit
+the updated `backend/frontend/dist`.
 
 ## Python tools
 
