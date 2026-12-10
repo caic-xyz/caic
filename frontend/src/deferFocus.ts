@@ -10,6 +10,10 @@ export function focusTransitionPending(): boolean {
 /**
  * Defers focusing the resolved element to the next animation frame unless focus moved elsewhere.
  * Returns a function that cancels the transition.
+ *
+ * After navigate(), the router commits in a microtask, before the frame, when the target route
+ * is eager. A lazy route or a resource that suspends the transition can outlast the frame:
+ * focus such a target from an effect on the committed state instead.
  */
 export function deferFocus(resolve: () => HTMLElement | null | undefined): () => void {
   const prior = document.activeElement;
