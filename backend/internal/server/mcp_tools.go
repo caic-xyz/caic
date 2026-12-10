@@ -43,11 +43,18 @@ type mcpTools struct {
 	accounts     *accountService
 }
 
-func (m *mcpTools) Tools(ctx context.Context) ([]mcp.ToolDescriptor, error) {
+// Tools lists the tools the caller may call. Glasses tools are listed only
+// while the request declares a valid glasses display.
+func (m *mcpTools) Tools(ctx context.Context, meta *mcp.RequestMeta) ([]mcp.ToolDescriptor, error) {
+	_, glasses, err := mcp.ClientDisplay(meta)
+	glasses = glasses && err == nil
 	specs := m.specs()
 	tools := make([]mcp.ToolDescriptor, 0, len(specs))
 	for _, s := range specs {
 		if _, ok := authorizeToolScope(ctx, s.Name); !ok {
+			continue
+		}
+		if !glasses && slices.Contains(glassesTools, s.Name) {
 			continue
 		}
 		inputSchema := s.InputSchema
@@ -134,7 +141,7 @@ func (m *mcpTools) HandleInput(ctx context.Context, p *mcp.InputParams) (mcp.Inp
 		m.audit.record(ctx, &auditv2.Event{Operation: string(mcp.MethodInput), Name: tool, Decision: "allow", Status: status})
 	}()
 	cursor, err := mcpschema.ParseTaskGlassesCursor(p.Handle)
-	if err != nil || cursor.Start < 0 || cursor.Start%glassesTaskLimit != 0 {
+	if err != nil || cursor.Start < 0 {
 		return mcp.InputResult{}, mcp.ErrInvalidParams("invalid task page cursor")
 	}
 	display, ok, err := mcp.ClientDisplay(&p.Meta)
@@ -153,7 +160,12 @@ func (m *mcpTools) HandleInput(ctx context.Context, p *mcp.InputParams) (mcp.Inp
 	if cursor.Start >= len(keys) {
 		return mcp.InputResult{}, mcp.ErrInvalidParams("invalid task page cursor")
 	}
-	page := newGlassesTaskPage(&display, keys, cursor, device.Inputs)
+	page, err := newGlassesTaskPage(&display, keys, cursor, device.Inputs)
+	if err != nil {
+		m.taskSvc.log.ErrorContext(ctx, "lay out glasses task card", "err", err)
+		status = "tool_error"
+		return mcp.InputResult{Content: []mcp.ContentBlock{mcp.GlassesText("The task card could not be drawn.")}}, nil
+	}
 	step := page.step(p.Input)
 	if step == 0 {
 		return mcp.InputResult{}, mcp.ErrInvalidParams("task page does not take this input")
@@ -198,7 +210,8 @@ func (m *mcpTools) specs() []mcp.ToolSpec {
 
 	specs := []mcp.ToolSpec{
 		annotateTool(mcp.NewToolSpec("tasks_list", "List tasks", "List coding tasks in stable active-first order. A task-scoped agent lists only the tasks it created; task_get_detail accepts any stable task ID. A response-size limit may return fewer tasks than limit; pass nextCursor as cursor until it is absent.", m.handleTasksList), mcp.ToolAnnotations{Title: "List tasks", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
-		annotateTool(mcp.NewToolSpec("tasks_show_on_glasses", "Show tasks on glasses", "Show the user's tasks on their connected glasses: number, state, and title, beginning with the first tasks in tasks_list order. Call when the user asks to see their tasks. Returns which tasks the glasses show; do not read them out. Fails when no glasses are connected.", m.handleTasksShowOnGlasses), mcp.ToolAnnotations{Title: "Show tasks on glasses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
+		annotateTool(mcp.NewToolSpec("tasks_show_on_glasses", "Show tasks on glasses", "Show the user's tasks on their connected glasses: number, state, and title, beginning with the first tasks in tasks_list order. Call when the user asks to see their tasks. Returns which tasks the glasses show; do not read them out.", m.handleTasksShowOnGlasses), mcp.ToolAnnotations{Title: "Show tasks on glasses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
+		annotateTool(mcp.NewToolSpec("task_show_on_glasses", "Show task status on glasses", "Show a status overview of one task on the user's connected glasses: state and time in it, repository and branch, changes, pull request and CI, work time and cost, and the latest error, question, result, or message. Call when the user asks to see a task's status. Returns which task the glasses show; do not read the overview out.", m.handleTaskShowOnGlasses), mcp.ToolAnnotations{Title: "Show task status on glasses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		annotateTool(mcp.NewToolSpec("repos_list", "List repositories", "List repositories in stable path order. Defaults to at most 200 repositories; a response-size limit may shorten the page, so pass nextCursor as cursor until it is absent.", m.handleReposList), mcp.ToolAnnotations{Title: "List repositories", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		annotateTool(mcp.NewToolSpec("harnesses_list", "List harnesses", "List available coding-agent harnesses and the models each accepts, with the reasoning effort values every model supports. Call this to choose a valid model or effort for task_create.", m.handleHarnessesList), mcp.ToolAnnotations{Title: "List harnesses", ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: false}),
 		createSpec,
@@ -306,12 +319,16 @@ func (m *mcpTools) handleTasksShowOnGlasses(ctx context.Context, call *mcp.ToolR
 	keys, revision := taskKeys(ctx, m.taskSvc)
 	// Missing or invalid input declarations return an empty device.
 	device, _, _ := mcp.ClientInput(&call.Params.Meta)
-	page := newGlassesTaskPage(&display, keys, mcpschema.TaskGlassesCursor{Revision: revision}, device.Inputs)
+	page, err := newGlassesTaskPage(&display, keys, mcpschema.TaskGlassesCursor{Revision: revision}, device.Inputs)
+	if err != nil {
+		m.taskSvc.log.ErrorContext(ctx, "lay out glasses task card", "err", err)
+		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "The task card could not be drawn."})
+	}
 	card, apiErr := m.renderGlassesTaskPage(ctx, &page)
 	if apiErr != nil {
 		return domainToolError[mcp.TextOutput](apiErr)
 	}
-	res := mcp.TypedToolResult(mcp.TextOutput{Result: glassesTasksSummary(min(len(keys), glassesTaskLimit), len(keys))})
+	res := mcp.TypedToolResult(mcp.TextOutput{Result: glassesTasksSummary(page.shown(), len(keys))})
 	res.Content = []mcp.ContentBlock{card}
 	res.Meta = page.target()
 	return res
@@ -319,7 +336,7 @@ func (m *mcpTools) handleTasksShowOnGlasses(ctx context.Context, call *mcp.ToolR
 
 func (m *mcpTools) renderGlassesTaskPage(ctx context.Context, p *glassesTaskPage) (mcp.ContentBlock, *api.Error) { //nolint:gocritic // unnamedResult does not resolve the api.Error alias; the result types differ.
 	start := p.cursor.Start
-	tasks, err := taskSummaries(ctx, m.taskSvc, p.keys[start:min(len(p.keys), start+glassesTaskLimit)], start, p.cursor.Revision)
+	tasks, err := taskSummaries(ctx, m.taskSvc, p.keys[start:start+p.shown()], start, p.cursor.Revision)
 	if err != nil {
 		return mcp.ContentBlock{}, &api.Error{Code: api.CodeConflict, Message: "Task ordering changed while reading. Try again."}
 	}
@@ -938,40 +955,131 @@ func (m *mcpTools) handleAgentLastMessage(ctx context.Context, call *mcp.ToolReq
 	if err != nil {
 		return domainToolError[mcp.TextOutput](err)
 	}
+	msg, err := m.latestTaskMessage(ctx, entry)
+	if errors.Is(err, errNoTaskMessage) {
+		return mcp.TextToolResult(fmt.Sprintf("No messages from task #%d yet.", num))
+	}
+	if err != nil {
+		return domainToolError[mcp.TextOutput](taskMessageError(num, err))
+	}
+	switch msg.kind {
+	case taskMessageResult:
+		return boundedTextToolResult(fmt.Sprintf("Task #%d result: %s", num, msg.text))
+	case taskMessageQuestion:
+		suffix := ""
+		if len(msg.options) > 0 {
+			suffix = " Options: " + strings.Join(msg.options, ", ")
+		}
+		return boundedTextToolResult(fmt.Sprintf("Task #%d is asking: %s%s", num, msg.text, suffix))
+	default:
+		return boundedTextToolResult(fmt.Sprintf("Last message from task #%d: %s", num, msg.text))
+	}
+}
+
+// handleTaskShowOnGlasses draws a status overview of one task on the
+// connected glasses.
+func (m *mcpTools) handleTaskShowOnGlasses(ctx context.Context, call *mcp.ToolRequest[mcpschema.TaskNumberArgs]) mcp.ToolResult[mcp.TextOutput] {
+	display, ok, err := mcp.ClientDisplay(&call.Params.Meta)
+	if err != nil {
+		m.taskSvc.log.WarnContext(ctx, "ignore malformed glasses display", "err", err)
+	}
+	if !ok || err != nil {
+		return mcp.ToolErrorWithMeta[mcp.TextOutput]("No glasses are connected.", mcp.MetaObject{mcp.ToolErrorCodeMetaKey: string(api.CodeBadRequest)})
+	}
+	num, entry, err := m.entryByTaskRef(ctx, call.Arguments.TaskNumber, false)
+	if err != nil {
+		return domainToolError[mcp.TextOutput](err)
+	}
+	t, err := m.taskDTO(ctx, entry)
+	if err != nil {
+		return domainToolError[mcp.TextOutput](err)
+	}
+	status := newGlassesTaskStatus(num, &t, time.Now())
+	// A task's failure explains its state better than its last message.
+	if status.note == "" {
+		switch msg, err := m.latestTaskMessage(ctx, entry); {
+		case err == nil:
+			status.setMessage(msg)
+		case !errors.Is(err, errNoTaskMessage):
+			return domainToolError[mcp.TextOutput](taskMessageError(num, err))
+		}
+	}
+	card, err := status.card(&display)
+	if err != nil {
+		m.taskSvc.log.ErrorContext(ctx, "draw glasses task status", "err", err)
+		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "The task status could not be drawn."})
+	}
+	summary := "The glasses show the task's status."
+	if num > 0 {
+		summary = fmt.Sprintf("The glasses show the status of task #%d.", num)
+	}
+	res := mcp.TypedToolResult(mcp.TextOutput{Result: summary})
+	res.Content = []mcp.ContentBlock{card}
+	return res
+}
+
+// taskMessageKind is what a task's latest agent message is.
+type taskMessageKind int
+
+const (
+	taskMessageResult taskMessageKind = iota + 1
+	taskMessageQuestion
+	taskMessageText
+)
+
+// taskMessage is the latest agent message of a task. Options are the choices
+// of a question.
+type taskMessage struct {
+	kind    taskMessageKind
+	text    string
+	options []string
+}
+
+var (
+	errNoTaskMessage          = errors.New("no message yet")
+	errUnsupportedTaskMessage = errors.New("unsupported message")
+)
+
+// latestTaskMessage returns entry's recorded result, else its latest agent
+// message, or errNoTaskMessage when the agent has not said anything yet.
+func (m *mcpTools) latestTaskMessage(ctx context.Context, entry *taskmgr.Entry) (*taskMessage, error) {
 	// A completed task cannot produce further output, so its recorded result is
 	// the latest message. Replaying a multi-gigabyte log to confirm that costs
 	// seconds per call, and callers poll every waiting task. A task stopped while
 	// it waits for an answer reports its earlier recorded result rather than
 	// repeating the question, which a stopped task can no longer act on.
 	if result := entry.Result(); result != nil && result.AgentResult != "" {
-		return boundedTextToolResult(fmt.Sprintf("Task #%d result: %s", num, result.AgentResult))
+		return &taskMessage{kind: taskMessageResult, text: result.AgentResult}, nil
 	}
 	message, err := m.taskSvc.taskMgr.LastAgentMessage(ctx, entry)
 	if err != nil {
-		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: fmt.Sprintf("Task #%d history is unavailable: %v", num, err)})
-	}
-	if message == nil {
-		return mcp.TextToolResult(fmt.Sprintf("No messages from task #%d yet.", num))
+		return nil, err
 	}
 	switch message := message.(type) {
+	case nil:
+		return nil, errNoTaskMessage
 	case *agent.ResultMessage:
-		return boundedTextToolResult(fmt.Sprintf("Task #%d result: %s", num, message.Result))
+		return &taskMessage{kind: taskMessageResult, text: message.Result}, nil
 	case *agent.AskMessage:
 		q := message.Questions[0]
 		options := make([]string, len(q.Options))
 		for i, opt := range q.Options {
 			options[i] = opt.Label
 		}
-		suffix := ""
-		if len(options) > 0 {
-			suffix = " Options: " + strings.Join(options, ", ")
-		}
-		return boundedTextToolResult(fmt.Sprintf("Task #%d is asking: %s%s", num, q.Question, suffix))
+		return &taskMessage{kind: taskMessageQuestion, text: q.Question, options: options}, nil
 	case *agent.TextMessage:
-		return boundedTextToolResult(fmt.Sprintf("Last message from task #%d: %s", num, message.Text))
+		return &taskMessage{kind: taskMessageText, text: message.Text}, nil
 	default:
-		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: fmt.Sprintf("Task #%d history returned an unsupported message", num)})
+		return nil, errUnsupportedTaskMessage
 	}
+}
+
+// taskMessageError reports a latestTaskMessage failure for task number num.
+func taskMessageError(num int, err error) *api.Error {
+	if errors.Is(err, errUnsupportedTaskMessage) {
+		return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: fmt.Sprintf("Task #%d history returned an unsupported message", num)}
+	}
+	return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: fmt.Sprintf("Task #%d history is unavailable: %v", num, err)}
 }
 
 func (m *mcpTools) handleTaskFixPR(ctx context.Context, call *mcp.ToolRequest[mcpschema.TaskFixPRArgs]) mcp.ToolResult[mcp.TextOutput] {

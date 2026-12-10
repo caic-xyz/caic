@@ -340,7 +340,7 @@ func TestMCPRegistry(t *testing.T) {
 			t.Parallel()
 			registry := &mcpTools{}
 			scopedRegistry := (&mcpRegistry{mcpTools: registry}).ForTask(ksid.NewID())
-			tools, err := scopedRegistry.Tools(t.Context())
+			tools, err := scopedRegistry.Tools(t.Context(), &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatalf("Tools() error: %v", err)
 			}

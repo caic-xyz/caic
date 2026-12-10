@@ -42,7 +42,7 @@ func TestMCPExecutor(t *testing.T) {
 		completed := make(chan error, 1)
 		workers.Go(func() { _, err := executor.Wrap(registry).CallTool(t.Context(), params); completed <- err })
 		<-registry.Started
-		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context()); !errors.Is(err, agent.ErrResponseQueueFull) {
+		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context(), &mcp.RequestMeta{}); !errors.Is(err, agent.ErrResponseQueueFull) {
 			t.Fatalf("reconnect reset occupied capacity: %v", err)
 		}
 		for range 64 {
@@ -51,11 +51,11 @@ func TestMCPExecutor(t *testing.T) {
 		if err := <-completed; err != nil {
 			t.Fatal(err)
 		}
-		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context()); err != nil {
+		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context(), &mcp.RequestMeta{}); err != nil {
 			t.Fatalf("completed call retained capacity: %v", err)
 		}
 		cancelOwner()
-		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context()); !errors.Is(err, context.Canceled) {
+		if _, err := executor.Wrap(mcptest.FakeRegistry{}).Tools(t.Context(), &mcp.RequestMeta{}); !errors.Is(err, context.Canceled) {
 			t.Fatalf("shutdown admission=%v", err)
 		}
 	})

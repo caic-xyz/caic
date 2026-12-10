@@ -1695,7 +1695,7 @@ func TestManager(t *testing.T) {
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
 			tk.CaicMCP = true
 			entry := m.NewEntry(tk, nil)
-			tools, err := entry.Lifecycle.agentRuntime.MCPRegistry.Tools(t.Context())
+			tools, err := entry.Lifecycle.agentRuntime.MCPRegistry.Tools(t.Context(), &mcp.RequestMeta{})
 			if err != nil || len(tools) != 1 || tools[0].Name != "echo" {
 				t.Fatalf("owned entry MCP registry tools=%#v err=%v", tools, err)
 			}

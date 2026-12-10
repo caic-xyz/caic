@@ -112,6 +112,7 @@ var mcpToolScopes = map[string]string{
 	"tasks_list":                 mcpScopeTasksRead,
 	"task_get_detail":            mcpScopeTasksRead,
 	"tasks_show_on_glasses":      mcpScopeTasksRead,
+	"task_show_on_glasses":       mcpScopeTasksRead,
 	"agent_last_message":         mcpScopeTasksRead,
 	"get_usage":                  mcpScopeRead,
 	"get_system_stats":           mcpScopeServerAdmin,
@@ -149,8 +150,8 @@ func (r scopedMCPRegistry) Instructions(ctx context.Context, meta *mcp.RequestMe
 	return r.Registry.Instructions(r.scopedContext(ctx), meta)
 }
 
-func (r scopedMCPRegistry) Tools(ctx context.Context) ([]mcp.ToolDescriptor, error) {
-	return r.Registry.Tools(r.scopedContext(ctx))
+func (r scopedMCPRegistry) Tools(ctx context.Context, meta *mcp.RequestMeta) ([]mcp.ToolDescriptor, error) {
+	return r.Registry.Tools(r.scopedContext(ctx), meta)
 }
 
 func (r scopedMCPRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (mcp.RawToolResult, error) {

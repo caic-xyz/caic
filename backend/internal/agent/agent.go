@@ -513,7 +513,8 @@ func MCPRequestResult(ctx context.Context, registry mcp.Registry, req MCPRequest
 		return nil, errors.New("task-scoped MCP is unavailable")
 	}
 	if req.Method == mcp.MethodToolsList {
-		tools, err := registry.Tools(ctx)
+		// Relay requests carry no client capabilities.
+		tools, err := registry.Tools(ctx, &mcp.RequestMeta{})
 		return MCPToolsListResponse{Tools: tools}, err
 	}
 	if req.Method == mcp.MethodToolsCall {

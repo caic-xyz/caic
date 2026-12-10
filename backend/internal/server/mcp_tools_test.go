@@ -736,7 +736,7 @@ func TestMCPTools(t *testing.T) {
 		t.Run("read_only_catalog", func(t *testing.T) {
 			t.Parallel()
 			c := &mcpTools{}
-			tools, err := c.Tools(localOperatorContext(t.Context()))
+			tools, err := c.Tools(localOperatorContext(t.Context()), &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -778,7 +778,7 @@ func TestMCPTools(t *testing.T) {
 				if result.Meta[mcp.ToolErrorCodeMetaKey] != string(api.CodeUnauthorized) {
 					t.Fatalf("error metadata: %+v", result.Meta)
 				}
-				tools, err := c.Tools(ctx)
+				tools, err := c.Tools(ctx, &mcp.RequestMeta{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -923,7 +923,7 @@ func TestMCPTools(t *testing.T) {
 		t.Parallel()
 
 		registry := &mcpTools{}
-		tools, err := registry.Tools(localOperatorContext(t.Context()))
+		tools, err := registry.Tools(localOperatorContext(t.Context()), &mcp.RequestMeta{})
 		if err != nil {
 			t.Fatalf("Tools() error: %v", err)
 		}
@@ -986,6 +986,7 @@ func TestMCPTools(t *testing.T) {
 			"task_push_branch_to_remote": {"task_number": "Task-Number"},
 			"task_fix_pr":                {"task_number": "Task-Number"},
 			"agent_last_message":         {"task_number": "Task-Number"},
+			"task_show_on_glasses":       {"task_number": "Task-Number"},
 			"bot_fix_ci":                 {"repo": "Repo"},
 		}
 		for _, spec := range registry.specs() {
@@ -2139,7 +2140,7 @@ func TestMCPTools(t *testing.T) {
 
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Scopes: []string{mcpScopeRead}, Remote: true})
 			ctx = auth.NewContext(ctx, user)
-			tools, err := registry.Tools(ctx)
+			tools, err := registry.Tools(ctx, &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatalf("Tools() error: %v", err)
 			}
@@ -2155,7 +2156,7 @@ func TestMCPTools(t *testing.T) {
 
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Scopes: []string{mcpScopeTasksCreate}, Remote: true})
 			ctx = auth.NewContext(ctx, user)
-			tools, err := registry.Tools(ctx)
+			tools, err := registry.Tools(ctx, &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatalf("Tools() error: %v", err)
 			}
@@ -2165,10 +2166,10 @@ func TestMCPTools(t *testing.T) {
 			assertMCPToolVisibility(t, tools, "task_fork", false)
 		})
 
-		t.Run("local clients retain the complete catalog", func(t *testing.T) {
+		t.Run("local clients with glasses retain the complete catalog", func(t *testing.T) {
 			t.Parallel()
 
-			tools, err := registry.Tools(localOperatorContext(t.Context()))
+			tools, err := registry.Tools(localOperatorContext(t.Context()), glassesRequestMeta(t, haloDisplayJSON))
 			if err != nil {
 				t.Fatalf("Tools() error: %v", err)
 			}
@@ -2177,12 +2178,29 @@ func TestMCPTools(t *testing.T) {
 			}
 		})
 
+		t.Run("glasses tools need a valid declared display", func(t *testing.T) {
+			t.Parallel()
+
+			for name, display := range map[string]string{"no glasses": "", "a malformed display": `{"width":0}`} {
+				t.Run(name, func(t *testing.T) {
+					t.Parallel()
+					tools, err := registry.Tools(localOperatorContext(t.Context()), glassesRequestMeta(t, display))
+					if err != nil {
+						t.Fatalf("Tools() error: %v", err)
+					}
+					assertMCPToolVisibility(t, tools, "tasks_list", true)
+					assertMCPToolVisibility(t, tools, "tasks_show_on_glasses", false)
+					assertMCPToolVisibility(t, tools, "task_show_on_glasses", false)
+				})
+			}
+		})
+
 		t.Run("scope visibility does not depend on forge linkage", func(t *testing.T) {
 			t.Parallel()
 
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{Scopes: []string{mcpScopeReposWrite}, Remote: true})
 			ctx = auth.NewContext(ctx, &auth.User{Provider: auth.ProviderGitLab, Username: "alice"})
-			tools, err := registry.Tools(ctx)
+			tools, err := registry.Tools(ctx, &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatalf("Tools() error: %v", err)
 			}
@@ -2193,7 +2211,7 @@ func TestMCPTools(t *testing.T) {
 			t.Parallel()
 			ctx := newMCPPrincipalContext(t.Context(), &mcpPrincipal{TaskID: ksid.NewID(), Remote: true})
 			registry := &mcpTools{}
-			tools, err := registry.Tools(ctx)
+			tools, err := registry.Tools(ctx, &mcp.RequestMeta{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3030,6 +3048,7 @@ func TestMCPToolTypesAvoidAPIDTOs(t *testing.T) {
 		"bot_fix_ci":                 m.handleBotFixCI,
 		"tasks_list":                 m.handleTasksList,
 		"tasks_show_on_glasses":      m.handleTasksShowOnGlasses,
+		"task_show_on_glasses":       m.handleTaskShowOnGlasses,
 		"repos_list":                 m.handleReposList,
 		"harnesses_list":             m.handleHarnessesList,
 		"task_get_detail":            m.handleTaskGetDetail,

@@ -103,8 +103,8 @@ type executorRegistry struct {
 	executor *MCPExecutor
 }
 
-func (r executorRegistry) Tools(ctx context.Context) ([]mcp.ToolDescriptor, error) {
-	return r.executor.run(ctx, 0, r.Registry.Tools)
+func (r executorRegistry) Tools(ctx context.Context, meta *mcp.RequestMeta) ([]mcp.ToolDescriptor, error) {
+	return r.executor.run(ctx, 0, func(ctx context.Context) ([]mcp.ToolDescriptor, error) { return r.Registry.Tools(ctx, meta) })
 }
 
 func (r executorRegistry) CallTool(ctx context.Context, params *mcp.ToolsCallParams) (mcp.RawToolResult, error) {

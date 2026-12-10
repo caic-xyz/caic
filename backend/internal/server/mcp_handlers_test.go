@@ -804,7 +804,7 @@ func TestMCPHandlers(t *testing.T) {
 			t.Errorf("skill digest = %q, want sha256 of resources/read content", manifest[0].Digest)
 		}
 
-		tools, err := registry.Tools(t.Context())
+		tools, err := registry.Tools(t.Context(), &mcp.RequestMeta{})
 		if err != nil {
 			t.Fatal(err)
 		}

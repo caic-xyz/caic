@@ -1,4 +1,4 @@
-// Tests task cards on glasses, including display selection and authenticated paging over MCP.
+// Tests glasses task list and status cards, display selection, text wrapping, and authenticated paging over MCP.
 
 package server
 
@@ -16,16 +16,24 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
+	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
+	"golang.org/x/image/font"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
+	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
+	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // The displays Go Mode declares for Halo and Even G2.
@@ -33,6 +41,20 @@ const (
 	haloDisplayJSON = `{"width":256,"height":256,"shape":"circle","colorSpace":"rgb","bitsPerPixel":4,"imageTypes":["image/png"]}`
 	g2DisplayJSON   = `{"width":576,"height":288,"shape":"rectangle","colorSpace":"luminance","bitsPerPixel":4}`
 )
+
+// glassesRequestMeta declares display, a JSON settings object, as the
+// connected glasses, or no glasses when display is empty.
+func glassesRequestMeta(t *testing.T, display string) *mcp.RequestMeta {
+	capabilities := `{}`
+	if display != "" {
+		capabilities = `{"extensions":{"com.fghbuild.gomode/display":` + display + `}}`
+	}
+	var meta mcp.RequestMeta
+	if err := json.Unmarshal([]byte(`{"io.modelcontextprotocol/clientCapabilities":`+capabilities+`}`), &meta); err != nil {
+		t.Fatal(err)
+	}
+	return &meta
+}
 
 func TestTasksShowOnGlasses(t *testing.T) {
 	t.Parallel()
@@ -47,18 +69,8 @@ func TestTasksShowOnGlasses(t *testing.T) {
 		}
 		return &mcpTools{taskSvc: testTaskHandlers(s).taskSvc}
 	}
-	// call runs the tool with display, a JSON settings object, declared as the
-	// connected glasses, or with no glasses when display is empty.
 	call := func(t *testing.T, c *mcpTools, display string) mcp.ToolResult[mcp.TextOutput] {
-		capabilities := `{}`
-		if display != "" {
-			capabilities = `{"extensions":{"com.fghbuild.gomode/display":` + display + `}}`
-		}
-		var meta mcp.RequestMeta
-		if err := json.Unmarshal([]byte(`{"io.modelcontextprotocol/clientCapabilities":`+capabilities+`}`), &meta); err != nil {
-			t.Fatal(err)
-		}
-		return c.handleTasksShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{Params: mcp.RequestParams{Meta: meta}})
+		return c.handleTasksShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[struct{}]{Params: mcp.RequestParams{Meta: *glassesRequestMeta(t, display)}})
 	}
 	t.Run("Halo gets a card in the circle with a dot per state", func(t *testing.T) {
 		t.Parallel()
@@ -117,9 +129,9 @@ func TestTasksShowOnGlasses(t *testing.T) {
 			t.Fatalf("result = %+v, want %+v", res, want)
 		}
 	})
-	t.Run("a card holds the first eight tasks", func(t *testing.T) {
+	t.Run("a text card holds the first eight tasks", func(t *testing.T) {
 		t.Parallel()
-		states := slices.Repeat([]task.State{task.StateRunning}, glassesTaskLimit+1)
+		states := slices.Repeat([]task.State{task.StateRunning}, glassesTextTaskLimit+1)
 		res := call(t, newTools(t, states...), g2DisplayJSON)
 		if res.IsError || res.Structured != (mcp.TextOutput{Result: "The glasses show tasks 1 to 8 of 9."}) {
 			t.Fatalf("result = %+v", res)
@@ -166,6 +178,274 @@ func TestTasksShowOnGlasses(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTaskShowOnGlasses(t *testing.T) {
+	t.Parallel()
+	call := func(t *testing.T, s *testRouter, display, task string) mcp.ToolResult[mcp.TextOutput] {
+		c := &mcpTools{serverConfig: s.serverHandlers, taskSvc: testTaskHandlers(s).taskSvc}
+		return c.handleTaskShowOnGlasses(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskNumberArgs]{
+			Params:    mcp.RequestParams{Meta: *glassesRequestMeta(t, display)},
+			Arguments: mcpschema.TaskNumberArgs{TaskNumber: mcpschema.TaskReference(task)},
+		})
+	}
+	// running serves one running task without history.
+	running := func(t *testing.T) *testRouter {
+		s := newTestRouter(t, nil)
+		id := ksid.NewID()
+		tk := mustNewTask(t, id, agent.Prompt{Text: "Fix the flaky login test"}, harness.Claude)
+		taskruntest.SetState(tk, task.StateRunning)
+		insertTestTask(s, id, tk)
+		return s
+	}
+	t.Run("Halo gets a card in the circle with the state dot", func(t *testing.T) {
+		t.Parallel()
+		res := call(t, running(t), haloDisplayJSON, "1")
+		if res.IsError || res.Structured != (mcp.TextOutput{Result: "The glasses show the status of task #1."}) || len(res.Content) != 1 {
+			t.Fatalf("result = %+v", res)
+		}
+		block := res.Content[0]
+		if block.Type != mcp.ContentTypeImage || !slices.Equal(block.Annotations.Audience, []mcp.Role{mcp.RoleUser}) {
+			t.Fatalf("block = %s %v, want an image for the user alone", block.Type, block.Annotations.Audience)
+		}
+		data, err := base64.StdEncoding.DecodeString(block.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var white, green int
+		for y := range 256 {
+			for x := range 256 {
+				r, g, b, _ := img.At(x, y).RGBA()
+				r, g, b = r>>8, g>>8, b>>8
+				if r+g+b == 0 {
+					continue
+				}
+				if dx, dy := 2*x+1-256, 2*y+1-256; dx*dx+dy*dy > 256*256 {
+					t.Fatalf("(%d, %d) is lit outside Halo's circle", x, y)
+				}
+				switch {
+				case r > 200 && g > 200 && b > 200:
+					white++
+				case g > 2*r && g > 2*b:
+					green++
+				}
+			}
+		}
+		if white == 0 || green == 0 {
+			t.Fatalf("white text %d, green running dot %d pixels; want each", white, green)
+		}
+	})
+	t.Run("Even G2 gets text ending with the recorded result", func(t *testing.T) {
+		t.Parallel()
+		logDir := t.TempDir()
+		id := ksid.NewID()
+		meta := mustJSON(t, logdata.MetaMessage{
+			MessageType: "caic_meta", Version: 4, Prompt: "Add dark mode", Harness: string(harness.Claude),
+			StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
+		})
+		trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged", AgentResult: "Dark mode ships behind a toggle."})
+		writeLogFile(t, logDir, id.String()+".jsonl", meta, trailer)
+		s := newTestRouter(t, map[harness.Name]agent.Backend{
+			harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},
+		})
+		if err := loadPurgedTasksForTest(t, s, logDir); err != nil {
+			t.Fatal(err)
+		}
+		res := call(t, s, g2DisplayJSON, id.String())
+		if res.IsError || len(res.Content) != 1 || res.Content[0].Type != mcp.ContentTypeText {
+			t.Fatalf("result = %+v, want text", res)
+		}
+		lines := strings.Split(res.Content[0].Text, "\n")
+		if !strings.HasPrefix(lines[0], "#1 ") || !strings.HasPrefix(lines[1], "purged · ") || lines[len(lines)-1] != "Result: Dark mode ships behind a toggle." {
+			t.Fatalf("card = %q", lines)
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct{ name, display, task, want string }{
+			{"no glasses", "", "1", "No glasses are connected."},
+			{"a malformed display", `{"width":0}`, "1", "No glasses are connected."},
+			{"unknown task", g2DisplayJSON, "2", ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				res := call(t, running(t), tc.display, tc.task)
+				if !res.IsError || len(res.Content) != 0 || (tc.want != "" && res.Structured != (mcp.ErrorOutput{Error: tc.want})) {
+					t.Fatalf("result = %+v, want an error", res)
+				}
+			})
+		}
+	})
+}
+
+func TestGlassesTaskStatus(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	tk := v1.Task{
+		Title:          "Fix login",
+		State:          v1.TaskStateAsking,
+		StateUpdatedAt: apidto.FromTime(now.Add(-3*time.Minute - 20*time.Second)),
+		Repos:          []v1.TaskRepo{{Name: "caic", Branch: "caic-7"}, {Name: "md", Branch: "caic-7"}},
+		DiffStat:       v1.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 2}, {Path: "b.go", LinesAdded: 5}},
+		ForgePR:        42,
+		ForgePRState:   v1.ForgePRStateOpen,
+		CIStatus:       v1.CIStatusFailure,
+		Duration:       2 * 3600,
+		CostUSD:        1.5,
+		CostKnown:      true,
+	}
+	s := newGlassesTaskStatus(3, &tk, now)
+	s.setMessage(&taskMessage{kind: taskMessageQuestion, text: "Rename the flag?", options: []string{"Yes", "No"}})
+	want := strings.Join([]string{
+		"#3 Fix login",
+		"asking · 3m",
+		"caic · caic-7 +1",
+		"+15 −2 in 2 files",
+		"PR #42 open · CI failure",
+		"worked 2h · $1.50",
+		"Asks: Rename the flag? (Yes / No)",
+	}, "\n")
+	if got := s.text(); got != want {
+		t.Fatalf("text = %q, want %q", got, want)
+	}
+	t.Run("a failure takes the note", func(t *testing.T) {
+		t.Parallel()
+		failed := v1.Task{Title: "Fix login", State: v1.TaskStateFailed, Error: "container exited"}
+		s := newGlassesTaskStatus(0, &failed, now)
+		if got := s.text(); got != "Fix login\nfailed\nError: container exited" {
+			t.Fatalf("text = %q", got)
+		}
+	})
+	t.Run("rows", func(t *testing.T) {
+		t.Parallel()
+		halo, err := newGlassesLayout(pngDisplay(256, 256, gomode.DisplayShapeCircle))
+		if err != nil {
+			t.Fatal(err)
+		}
+		long := s
+		long.note = strings.Repeat("Rename the flag before the release? ", 10)
+		details, note := long.rows(halo)
+		if !slices.Equal(details, s.details[:2]) || len(note) != 3 || !strings.HasSuffix(note[2], "…") {
+			t.Fatalf("details %q, note %q; want the first two details and the note over half of the 5 rows below the heading", details, note)
+		}
+		short := s
+		short.note = "Done"
+		details, note = short.rows(halo)
+		if !slices.Equal(details, s.details[:4]) || !slices.Equal(note, []string{"Done"}) {
+			t.Fatalf("details %q, note %q; want a short note to leave its rows to details", details, note)
+		}
+	})
+}
+
+// pngDisplay is a display of shape that draws PNG images.
+func pngDisplay(width, height int, shape gomode.DisplayShape) *gomode.Display {
+	return &gomode.Display{Width: width, Height: height, Shape: shape, ColorSpace: gomode.DisplayColorSpaceRGB, BitsPerPixel: 24, ImageTypes: []string{"image/png"}}
+}
+
+func TestGlassesLayout(t *testing.T) {
+	t.Parallel()
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		layout := func(t *testing.T, d *gomode.Display) *glassesLayout {
+			l, err := newGlassesLayout(d)
+			if err != nil || l == nil {
+				t.Fatalf("layout = %v, %v; want an image card", l, err)
+			}
+			if l.rows*l.row > l.area.Dy() || (l.rows+1)*l.row <= l.area.Dy() {
+				t.Fatalf("%d rows of %d px in %d px; want as many rows as fit", l.rows, l.row, l.area.Dy())
+			}
+			return l
+		}
+		halo := layout(t, pngDisplay(256, 256, gomode.DisplayShapeCircle))
+		if halo.rows != 6 {
+			t.Fatalf("Halo rows = %d, want 6 rows of Go Mode's 24 px text in the inscribed square", halo.rows)
+		}
+		vga := layout(t, pngDisplay(640, 480, gomode.DisplayShapeRectangle))
+		if vga.row <= halo.row || vga.rows <= halo.rows {
+			t.Fatalf("640x480 has %d rows of %d px; want larger text and more rows than Halo's %d of %d px", vga.rows, vga.row, halo.rows, halo.row)
+		}
+		hd := layout(t, pngDisplay(1920, 1080, gomode.DisplayShapeRectangle))
+		if hd.width != 1024 || hd.height != 576 {
+			t.Fatalf("1920x1080 card is %dx%d, want 1024x576", hd.width, hd.height)
+		}
+	})
+	t.Run("text", func(t *testing.T) {
+		t.Parallel()
+		for name, d := range map[string]*gomode.Display{
+			"no PNG":                  {Width: 576, Height: 288, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4},
+			"fewer rows than minimum": pngDisplay(64, 64, gomode.DisplayShapeCircle),
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				if l, err := newGlassesLayout(d); l != nil || err != nil {
+					t.Fatalf("layout = %+v, %v; want text", l, err)
+				}
+			})
+		}
+	})
+}
+
+func TestGlassesTaskPage(t *testing.T) {
+	t.Parallel()
+	keys := make([]mcpTaskKey, 9)
+	page := func(t *testing.T, start int) glassesTaskPage {
+		p, err := newGlassesTaskPage(pngDisplay(256, 256, gomode.DisplayShapeCircle), keys, mcpschema.TaskGlassesCursor{Start: start}, []gomode.Input{gomode.InputUp, gomode.InputDown})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	t.Run("step", func(t *testing.T) {
+		t.Parallel()
+		if p := page(t, 0); p.shown() != 6 || p.step(gomode.InputDown) != 6 || p.step(gomode.InputUp) != 0 {
+			t.Fatalf("first page shows %d, steps down %d, up %d; want a page per 6 Halo rows", p.shown(), p.step(gomode.InputDown), p.step(gomode.InputUp))
+		}
+		// A page reached with another display's page size goes back to the
+		// first task.
+		if p := page(t, 4); p.shown() != 5 || p.step(gomode.InputUp) != -4 || p.step(gomode.InputDown) != 0 {
+			t.Fatalf("page at 4 shows %d, steps up %d, down %d", p.shown(), p.step(gomode.InputUp), p.step(gomode.InputDown))
+		}
+	})
+}
+
+func TestWrapGlassesText(t *testing.T) {
+	t.Parallel()
+	c, err := newGlassesLayout(pngDisplay(576, 288, gomode.DisplayShapeRectangle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	width := c.area.Dx()
+	t.Run("short text stays on one line", func(t *testing.T) {
+		t.Parallel()
+		if got := wrapGlassesText(c.face, "  all  good ", width, 3); !slices.Equal(got, []string{"all good"}) {
+			t.Fatalf("lines = %q", got)
+		}
+	})
+	t.Run("long text fills the rows and ends with an ellipsis", func(t *testing.T) {
+		t.Parallel()
+		text := strings.Repeat("word ", 200) + strings.Repeat("x", 300)
+		got := wrapGlassesText(c.face, text, width, 3)
+		if len(got) != 3 || !strings.HasSuffix(got[2], "…") {
+			t.Fatalf("lines = %q", got)
+		}
+		for _, line := range got {
+			if w := font.MeasureString(c.face, line).Round(); w > width {
+				t.Fatalf("line %q is %d pixels wide, more than %d", line, w, width)
+			}
+		}
+	})
+	t.Run("a word wider than a line breaks at a rune", func(t *testing.T) {
+		t.Parallel()
+		word := strings.Repeat("é", 300)
+		got := wrapGlassesText(c.face, word, width, 10)
+		if len(got) < 2 || strings.Join(got, "") != word {
+			t.Fatalf("lines = %q, want the word split whole", got)
+		}
+	})
 }
 
 type glassesRPCResponse struct {
@@ -358,7 +638,6 @@ func TestTasksGlassesInput(t *testing.T) {
 			{name: "input no longer declared", ctx: ctx, meta: &noOnly, input: gomode.InputYes, handle: firstHandle},
 			{name: "malformed cursor", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: "invalid"},
 			{name: "negative offset", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: revision + ".-8"},
-			{name: "unaligned offset", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: revision + ".1"},
 			{name: "offset past end", ctx: ctx, meta: &g2, input: gomode.InputNo, handle: revision + ".16"},
 			{name: "advance past last page", ctx: ctx, meta: &g2, input: gomode.InputYes, handle: back.Handle},
 			{name: "missing task read scope", ctx: reader(t.Context(), "reader"), meta: &g2, input: gomode.InputYes, handle: firstHandle},
