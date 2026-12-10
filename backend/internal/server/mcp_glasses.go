@@ -28,12 +28,15 @@ import (
 // and a note. A display that fits fewer gets text, which the client pages.
 const glassesMinRows = 3
 
-// The text size of a card is the card's shorter side over glassesTextDivisor,
-// but no smaller than glassesMinTextPx, and a rectangle's margin is
-// glassesMarginScale times the text size. gomode.Display declares no physical
-// size, so this copies how the Go Mode client sizes its own glasses images
-// (android/gomode/.../glasses/GlassesImageLayout.kt), and caic's cards read
-// alike on one display.
+// A card's text takes the size the display declares for the client's own
+// glasses text, gomode.Display.TextSize, so caic's cards read like the
+// client's. A rectangle's margin is glassesMarginScale times it, as the client
+// sets its own images' margin.
+//
+// TODO(2027-03-10): delete glassesTextDivisor and glassesMinTextPx once Go Mode
+// clients that omit TextSize are gone. They copy the rule by which Go Mode
+// v0.7 and earlier size their glasses images: the shorter side over 16, at
+// least 24 px.
 const (
 	glassesTextDivisor = 16
 	glassesMinTextPx   = 24
@@ -324,8 +327,8 @@ func glassesDuration(d time.Duration) string {
 
 // glassesLayout splits a card for a display into rows of text inside the
 // area that shows text whole: the square inscribed in a circle, or a
-// rectangle less a margin. The text size follows the display, as the
-// glassesTextDivisor rule sets it, and the area holds as many rows as fit.
+// rectangle less a margin. The text size is the display's declared TextSize,
+// scaled with the card, and the area holds as many rows as fit.
 // A text card shows the same rows, estimated in caic's font.
 type glassesLayout struct {
 	width, height int
@@ -355,6 +358,11 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 	}
 	width, height := glassesCardSize(d)
 	size := max(min(width, height)/glassesTextDivisor, glassesMinTextPx)
+	if d.TextSize > 0 {
+		// The card shrinks a display wider or taller than glassesMaxSide;
+		// the text shrinks with it.
+		size = max(1, d.TextSize*height/d.Height)
+	}
 	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(size), DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		return nil, err

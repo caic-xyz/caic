@@ -43,7 +43,7 @@ import (
 
 // The displays Go Mode declares for Halo and Even G2.
 const (
-	haloDisplayJSON = `{"width":256,"height":256,"shape":"circle","colorSpace":"rgb","bitsPerPixel":4,"imageTypes":["image/png"]}`
+	haloDisplayJSON = `{"width":256,"height":256,"shape":"circle","colorSpace":"rgb","bitsPerPixel":4,"imageTypes":["image/png"],"textSize":24}`
 	g2DisplayJSON   = `{"width":576,"height":288,"shape":"rectangle","colorSpace":"luminance","bitsPerPixel":4}`
 )
 
@@ -387,6 +387,26 @@ func TestGlassesLayout(t *testing.T) {
 			t.Fatalf("1920x1080 card is %dx%d, want 1024x576", hd.width, hd.height)
 		}
 	})
+	t.Run("declared text size", func(t *testing.T) {
+		t.Parallel()
+		sized := func(t *testing.T, side, textSize int) *glassesLayout {
+			d := pngDisplay(side, side, gomode.DisplayShapeRectangle)
+			d.TextSize = textSize
+			l, err := newGlassesLayout(d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l
+		}
+		small, large := sized(t, 640, 20), sized(t, 640, 40)
+		if large.row <= small.row || large.rows >= small.rows {
+			t.Fatalf("40 px text has %d rows of %d px, 20 px text %d rows of %d px; want taller, fewer rows", large.rows, large.row, small.rows, small.row)
+		}
+		// A 2048 px display draws a 1024 px card, so its 64 px text halves too.
+		if shrunk, same := sized(t, 2048, 64), sized(t, 1024, 32); shrunk.row != same.row || shrunk.rows != same.rows {
+			t.Fatalf("2048 px display at 64 px text has %d rows of %d px; want the 1024 px card's %d rows of %d px", shrunk.rows, shrunk.row, same.rows, same.row)
+		}
+	})
 	t.Run("text", func(t *testing.T) {
 		t.Parallel()
 		for name, d := range map[string]*gomode.Display{
@@ -534,10 +554,11 @@ func TestGlassesScreenshots(t *testing.T) {
 	for i, e := range entries {
 		tasks[i] = mcpschema.TaskSummary{TaskNumber: i + 1, Title: e.title, State: mcpschema.TaskState(e.state)}
 	}
+	// The displays as the Go Mode Android client declares them.
 	halo := pngDisplay(256, 256, gomode.DisplayShapeCircle)
-	halo.BitsPerPixel = 4
-	faceclaw := &gomode.Display{Width: 640, Height: 480, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4, ImageTypes: []string{"image/png"}}
-	stock := &gomode.Display{Width: 576, Height: 288, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4}
+	halo.BitsPerPixel, halo.TextSize = 4, 24
+	faceclaw := &gomode.Display{Width: 640, Height: 480, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4, ImageTypes: []string{"image/png"}, TextSize: 30}
+	stock := &gomode.Display{Width: 576, Height: 288, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4, TextSize: 20}
 	for _, sc := range []struct {
 		name    string
 		display *gomode.Display
@@ -574,8 +595,8 @@ func TestGlassesScreenshots(t *testing.T) {
 	}
 }
 
-// glassesScreenshot is block on d: its image, or its text in white at the
-// 20 px size Go Mode gives G2 stock-firmware text, wrapped at d's width.
+// glassesScreenshot is block on d: its image, or its text in white at d's
+// declared text size, wrapped at d's width.
 func glassesScreenshot(t *testing.T, d *gomode.Display, block *mcp.ContentBlock) image.Image {
 	if block.Type == mcp.ContentTypeImage {
 		data, err := base64.StdEncoding.DecodeString(block.Data)
@@ -592,7 +613,7 @@ func glassesScreenshot(t *testing.T, d *gomode.Display, block *mcp.ContentBlock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: 20, DPI: 72, Hinting: font.HintingFull})
+	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: float64(d.TextSize), DPI: 72, Hinting: font.HintingFull})
 	if err != nil {
 		t.Fatal(err)
 	}
