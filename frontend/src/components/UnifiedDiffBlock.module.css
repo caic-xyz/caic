@@ -75,3 +75,81 @@
 .lineHeader {
   color: var(--color-text-muted);
 }
+
+/* One location column leaves code room in a narrow pane: deletions use the old
+   line, additions/context use the new line. Hunk headers identify both ranges.
+   Generated numbers keep selection/copy clean without adding child elements. */
+.numbered {
+  --line-gutter: 4ch;
+  --code-padding: calc(var(--line-gutter) + 0.5rem);
+
+  padding: 0;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--color-text-primary);
+  background: var(--color-bg-elevated);
+  border-bottom: 1px solid var(--color-border-light);
+  border-radius: 0;
+}
+
+.numbered .line {
+  position: relative;
+  box-sizing: border-box;
+  min-width: max-content;
+  padding-inline: var(--code-padding) 0.5rem;
+}
+
+.numbered.lineWrap .line {
+  min-width: 0;
+  padding-inline-start: calc(var(--code-padding) + 1ch);
+  text-indent: -1ch;
+}
+
+.numbered .line::before {
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--line-gutter);
+  padding-inline-end: 0.5ch;
+  color: var(--color-text-tertiary);
+  text-align: right;
+  text-indent: 0;
+  user-select: none;
+  content: attr(data-line-number);
+}
+
+.numbered .lineAdded,
+.numbered .lineAddedWhitespace {
+  color: var(--color-diff-added);
+  background: color-mix(in srgb, var(--color-diff-added) 7%, var(--color-bg-elevated));
+}
+
+.numbered .lineDeleted,
+.numbered .lineDeletedWhitespace {
+  color: var(--color-diff-deleted);
+  background: color-mix(in srgb, var(--color-diff-deleted) 7%, var(--color-bg-elevated));
+}
+
+.numbered .lineHunk {
+  padding-block: 0.25rem;
+  color: var(--color-link);
+  background: var(--color-bg-hover);
+}
+
+.numbered .lineMovedAdded,
+.numbered .lineMovedDeleted {
+  color: var(--color-diff-review-moved);
+  background: color-mix(in srgb, var(--color-diff-review-moved) 7%, var(--color-bg-elevated));
+}
+
+.numbered .lineMovedAddedAlt,
+.numbered .lineMovedDeletedAlt {
+  color: var(--color-link);
+  background: color-mix(in srgb, var(--color-link) 7%, var(--color-bg-elevated));
+}
+
+.numbered .lineAddedWhitespace,
+.numbered .lineDeletedWhitespace {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}

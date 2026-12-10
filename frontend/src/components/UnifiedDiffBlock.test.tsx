@@ -4,10 +4,51 @@ import { describe, it } from "node:test";
 import { render, screen } from "@solidjs/testing-library";
 import { expect } from "@tests/expect";
 
+import { annotateDiffLines, numberDiffLines } from "./diffLines";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import styles from "./UnifiedDiffBlock.module.css";
 
 describe("UnifiedDiffBlock", () => {
+  it("numbers both locations across hunks without counting metadata or newline markers", () => {
+    const diff =
+      "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -10,2 +20,2 @@\n same\n-old\n\\ No newline at end of file\n+new\n@@ -40 +60 @@\n-last\n+next";
+    const located = numberDiffLines(annotateDiffLines(diff))
+      .filter((line) => line.oldLine !== null || line.newLine !== null)
+      .map((row) => [row.line.text, row.oldLine, row.newLine]);
+    expect(located).toEqual([
+      [" same", 10, 20],
+      ["-old", 11, null],
+      ["+new", null, 21],
+      ["-last", 40, null],
+      ["+next", null, 60],
+    ]);
+    const { container } = render(() => <UnifiedDiffBlock numbered hideFileHeader diff={diff} />);
+    expect(
+      Array.from(container.querySelectorAll("[data-line-number]")).map((el) => [
+        el.textContent,
+        el.getAttribute("data-line-number"),
+      ]),
+    ).toEqual([
+      [" same", "20"],
+      ["-old", "11"],
+      ["+new", "21"],
+      ["-last", "40"],
+      ["+next", "60"],
+    ]);
+  });
+
+  it("fits displayed new locations after an earlier hunk shifts context across a digit boundary", () => {
+    const diff =
+      "@@ -1,0 +1,10 @@\n" +
+      Array.from({ length: 10 }, (_, i) => `+inserted ${i}`).join("\n") +
+      "\n@@ -996,3 +1006,2 @@\n before\n-removed\n after";
+    const { container } = render(() => <UnifiedDiffBlock numbered diff={diff} />);
+    expect(container.querySelector("pre")?.style.getPropertyValue("--line-gutter")).toBe("4ch");
+    expect(container.querySelector('[data-line-number="1006"]')).toHaveTextContent("before");
+    expect(container.querySelector('[data-line-number="997"]')).toHaveTextContent("-removed");
+    expect(container.querySelector('[data-line-number="1007"]')).toHaveTextContent("after");
+  });
+
   it("applies the line-wrap class when enabled", () => {
     const { container } = render(() => <UnifiedDiffBlock diff="+long changed line" lineWrap />);
 

@@ -1,6 +1,7 @@
-// Repository status and unified diffs in the persistent task workspace.
+// Repository diffs and separate commit history share lazy patches and URL-backed selections.
 
-import { createSignal, createEffect, For, Show, onMount, onCleanup, untrack } from "solid-js";
+import { createSignal, createEffect, createMemo, For, Show, onMount, onCleanup, untrack } from "solid-js";
+import { useLocation, useSearchParams } from "@solidjs/router";
 import { createStore, reconcile } from "solid-js/store";
 import ActionButton from "./ActionButton";
 import TaskViewHeader from "./TaskViewHeader";
@@ -30,10 +31,11 @@ type ViewRepository = Omit<DiffIndexRepository, "commits" | "uncommitted"> & {
   id: string;
   commitGroups: { id: "ahead" | "behind"; commits: ViewCommit[] }[];
   uncommitted: ViewFileStatus[];
+  files: ViewFileStat[];
 };
 
 function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepository[] {
-  return repositories.map(({ commits, uncommitted, ...repo }) => {
+  return repositories.map(({ commits, uncommitted, files, ...repo }) => {
     const identity = `${repo.repository}\0${repo.submodule}`;
     const indexedCommits = (commits ?? []).map((commit) => ({
       ...commit,
@@ -46,6 +48,7 @@ function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepositor
     return {
       ...repo,
       id: identity,
+      files: (files ?? []).map((file) => ({ ...file, id: `${identity}\0combined\0${file.path}` })),
       commitGroups: [
         { id: "ahead", commits: indexedCommits.filter((commit) => !commit.behind) },
         { id: "behind", commits: indexedCommits.filter((commit) => commit.behind) },
@@ -59,6 +62,7 @@ function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepositor
 }
 
 export default function DiffDetail(props: Props) {
+  let repositorySelect: HTMLSelectElement | undefined;
   const [repositories, setRepositories] = createStore<ViewRepository[]>([]);
   const [error, setError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(true);
@@ -66,8 +70,35 @@ export default function DiffDetail(props: Props) {
   const [refreshError, setRefreshError] = createSignal<string | null>(null);
   const [unavailable, setUnavailable] = createSignal(false);
   const [indexVersion, setIndexVersion] = createSignal(0);
-  const [lineWrap, setLineWrap] = createSignal(false);
-  const [expandedRows, setExpandedRows] = createSignal<Set<string>>(new Set());
+  const [query, setQuery] = useSearchParams();
+  const location = useLocation();
+  const lineWrap = () => query.wrap === "1";
+  const history = () => query.mode === "history";
+  const selectedIndex = createMemo(() => {
+    const index = repositories.findIndex((repo) => repo.name === query.repository);
+    return index < 0 ? 0 : index;
+  });
+  const selectedRepository = () => repositories[selectedIndex()];
+  const expanded = (path: string, commit: string) => query.file === path && (query.commit ?? "") === commit;
+  const comparisonURL = (mode: "files" | "history") => {
+    const next = new URLSearchParams(location.search);
+    next.delete("file");
+    next.delete("commit");
+    if (mode === "history") next.set("mode", mode);
+    else next.delete("mode");
+    const suffix = next.toString();
+    return `${location.pathname}${suffix ? `?${suffix}` : ""}`;
+  };
+  const toggleFile = (path: string, commit: string) => {
+    setQuery(
+      {
+        repository: selectedRepository()?.name,
+        file: expanded(path, commit) ? undefined : path,
+        commit: expanded(path, commit) ? undefined : commit || undefined,
+      },
+      { replace: false, scroll: false },
+    );
+  };
 
   createEffect(() => {
     const id = props.taskId;
@@ -106,13 +137,13 @@ export default function DiffDetail(props: Props) {
     onCleanup(unsubscribe);
   });
 
-  const toggleRow = (key: string) => {
-    setExpandedRows((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const retryIndex = async () => {
+    try {
+      await taskDiffCache.loadIndex(props.taskId);
+      repositorySelect?.focus({ preventScroll: true });
+    } catch (err: unknown) {
+      props.onTaskRefreshError?.(props.taskId, err);
+    }
   };
 
   function statusLabels(file: DiffIndexFileStatus) {
@@ -133,8 +164,12 @@ export default function DiffDetail(props: Props) {
   return (
     <div class={styles.container}>
       <TaskViewHeader taskPath={props.taskPath} label="Diff controls">
-        <span class={styles.headerMeta}>Repository changes</span>
-        <ActionButton label="Word wrap" aria-pressed={lineWrap()} onClick={() => setLineWrap((wrap) => !wrap)}>
+        <span class={styles.headerMeta}>Diff</span>
+        <ActionButton
+          label="Word wrap"
+          aria-pressed={lineWrap()}
+          onClick={() => setQuery({ wrap: lineWrap() ? undefined : "1" }, { replace: false, scroll: false })}
+        >
           <WrapTextIcon width={20} height={20} />
         </ActionButton>
       </TaskViewHeader>
@@ -151,8 +186,11 @@ export default function DiffDetail(props: Props) {
         </Show>
         <Show when={refreshError()}>
           {(message) => (
-            <div class={styles.diffError} role="alert">
-              Diff may be out of date: {message()}
+            <div class={`${styles.diffError} ${styles.retryError}`} role="alert">
+              <span>Diff may be out of date: {message()}</span>
+              <button type="button" onClick={() => void retryIndex()}>
+                Retry diff
+              </button>
             </div>
           )}
         </Show>
@@ -162,151 +200,245 @@ export default function DiffDetail(props: Props) {
           </div>
         </Show>
         <Show when={error()}>
-          <div class={styles.diffError}>{error()}</div>
+          <div class={`${styles.diffError} ${styles.retryError}`} role="alert">
+            <span>{error()}</span>
+            <button type="button" onClick={() => void retryIndex()}>
+              Retry diff
+            </button>
+          </div>
         </Show>
         <Show when={!loading() && !error()}>
-          <div class={styles.statusList}>
-            <For each={repositories}>
-              {(repo) => (
-                <section class={styles.repoStatus} aria-label={repo.name}>
-                  <div class={styles.repoHeading}>
-                    <span class={styles.headerRepo}>{repo.name}</span>
-                    <span class={styles.branchName}>{repo.branch || "detached HEAD"}</span>
-                    <span class={styles.branchArrow} aria-hidden="true">
-                      →
-                    </span>
-                    <span class={styles.upstreamName}>
-                      {repo.upstream === "refs/md/sync/HEAD" ? "last sync" : (repo.upstream ?? "no upstream")}
-                    </span>
-                  </div>
-                  <div class={styles.divergence}>
-                    <Show when={repo.upstream} fallback="No upstream tracking branch configured">
-                      {repo.ahead} {repo.ahead === 1 ? "commit" : "commits"} ahead
-                      <Show when={repo.behind > 0}> · {repo.behind} behind</Show>
-                    </Show>
-                  </div>
-
-                  <For each={repo.commitGroups}>
-                    {(group) => (
-                      <Show when={group.id === "ahead" || group.commits.length > 0}>
-                        <div class={styles.statusGroup}>
-                          <h2>
-                            Commits {group.id} ({group.commits.length})
-                          </h2>
-                          <Show
-                            when={group.commits.length > 0}
-                            fallback={<p class={styles.cleanState}>No commits ahead of upstream</p>}
-                          >
-                            <div class={styles.commitList}>
-                              <For each={group.commits}>
-                                {(commit) => (
-                                  <article class={styles.commit}>
-                                    <span class={styles.commitGraph} aria-hidden="true">
-                                      <span />
-                                    </span>
-                                    <div class={styles.commitHeading}>
-                                      <code class={styles.commitSha}>{commit.sha.slice(0, 8)}</code>
-                                      <Show when={commit.decorations}>
-                                        <span class={styles.commitDecorations}>{commit.decorations}</span>
-                                      </Show>
-                                      <time class={styles.commitDate} dateTime={commit.authoredDate}>
-                                        {commit.authoredDate}
-                                      </time>
-                                      <span class={styles.commitSubject}>{commit.subject}</span>
-                                    </div>
-                                    <Show when={commit.stat.length > 0}>
-                                      <div class={styles.commitStat}>
-                                        <For each={commit.stat}>
-                                          {(file) => {
-                                            return (
-                                              <FileDiffRow
-                                                path={file.path}
-                                                linesAdded={file.linesAdded}
-                                                linesDeleted={file.linesDeleted}
-                                                oldSize={file.oldSize}
-                                                newSize={file.newSize}
-                                                loadDiff={() =>
-                                                  taskDiffCache.loadPatch({
-                                                    taskId: props.taskId,
-                                                    repository: String(repo.repository),
-                                                    submodule: repo.submodule,
-                                                    commit: commit.sha,
-                                                    path: file.path,
-                                                    originalPath: "",
-                                                  })
-                                                }
-                                                onLoadError={(err) =>
-                                                  props.onTaskRefreshError?.(props.taskId, err) ?? false
-                                                }
-                                                lineWrap={lineWrap()}
-                                                variant="commit"
-                                                expanded={expandedRows().has(file.id)}
-                                                onToggle={() => toggleRow(file.id)}
-                                                indexVersion={indexVersion()}
-                                              />
-                                            );
-                                          }}
-                                        </For>
-                                        <div class={styles.commitSummary}>
-                                          {commit.stat.length} {commit.stat.length === 1 ? "file" : "files"} changed
-                                        </div>
-                                      </div>
-                                    </Show>
-                                  </article>
-                                )}
-                              </For>
-                            </div>
-                          </Show>
-                        </div>
-                      </Show>
+          <Show when={repositories.length > 0} fallback={<p class={styles.cleanState}>No repositories.</p>}>
+            <div class={styles.selectionControls}>
+              <label class={styles.repositoryPicker}>
+                <span>Repository</span>
+                <select
+                  ref={repositorySelect}
+                  aria-label="Diff repository"
+                  value={selectedRepository()?.name ?? ""}
+                  onChange={(event) =>
+                    setQuery(
+                      { repository: event.currentTarget.value, file: undefined, commit: undefined },
+                      { replace: false, scroll: false },
+                    )
+                  }
+                >
+                  <For each={repositories}>
+                    {(repo) => (
+                      <option value={repo.name}>
+                        {repo.name} · {repo.files.length} {repo.files.length === 1 ? "file" : "files"}
+                      </option>
                     )}
                   </For>
-
-                  <div class={styles.statusGroup}>
-                    <h2>Uncommitted changes ({repo.uncommitted.length})</h2>
-                    <Show
-                      when={repo.uncommitted.length > 0}
-                      fallback={<p class={styles.cleanState}>Working tree clean</p>}
-                    >
-                      <div class={styles.uncommittedList}>
-                        <For each={repo.uncommitted}>
-                          {(file) => {
-                            return (
-                              <FileDiffRow
-                                path={file.path}
-                                originalPath={file.originalPath}
-                                linesAdded={file.linesAdded}
-                                linesDeleted={file.linesDeleted}
-                                oldSize={file.oldSize}
-                                newSize={file.newSize}
-                                loadDiff={() =>
-                                  taskDiffCache.loadPatch({
-                                    taskId: props.taskId,
-                                    repository: String(repo.repository),
-                                    submodule: repo.submodule,
-                                    commit: "",
-                                    path: file.path,
-                                    originalPath: file.originalPath ?? "",
-                                  })
-                                }
-                                onLoadError={(err) => props.onTaskRefreshError?.(props.taskId, err) ?? false}
-                                statuses={statusLabels(file)}
-                                lineWrap={lineWrap()}
-                                variant="uncommitted"
-                                expanded={expandedRows().has(file.id)}
-                                onToggle={() => toggleRow(file.id)}
-                                indexVersion={indexVersion()}
-                              />
-                            );
-                          }}
-                        </For>
-                      </div>
-                    </Show>
+                </select>
+              </label>
+              <nav class={styles.comparisonModes} aria-label="Diff comparison">
+                <a link href={comparisonURL("files")} aria-current={!history() ? "page" : undefined}>
+                  Files
+                </a>
+                <a link href={comparisonURL("history")} aria-current={history() ? "page" : undefined}>
+                  History
+                </a>
+              </nav>
+            </div>
+          </Show>
+          <For each={repositories}>
+            {(repo, repositoryIndex) => (
+              <Show when={repositoryIndex() === selectedIndex()}>
+                <section class={styles.repoStatus} aria-label={`Changes in ${repo.name}`}>
+                  <div class={styles.comparison}>
+                    <div>
+                      <strong>{repo.branch || "detached HEAD"}</strong>
+                      <span>
+                        {" "}
+                        · {repo.ahead} ahead · {repo.behind} behind
+                      </span>
+                    </div>
+                    <div>
+                      <Show
+                        when={repo.diffBaseKind === "merge-base"}
+                        fallback={
+                          repo.diffBaseKind === "parent-pin"
+                            ? "Parent pin"
+                            : repo.diffBaseKind === "comparison"
+                              ? `Unrelated history: ${repo.upstream ?? "comparison"} tip`
+                              : "HEAD (no comparison branch)"
+                        }
+                      >
+                        Merge base with {repo.upstream === "refs/md/sync/HEAD" ? "last sync" : repo.upstream}
+                      </Show>{" "}
+                      <code title={repo.diffBase}>{repo.diffBase.slice(0, 8)}</code>
+                      {repo.diffBaseKind === "head"
+                        ? " → uncommitted changes"
+                        : " → worktree (includes uncommitted changes)"}
+                    </div>
                   </div>
+                  <Show when={!history()}>
+                    <Show
+                      when={repo.files.length > 0}
+                      fallback={<p class={styles.cleanState}>No changes from this comparison baseline.</p>}
+                    >
+                      <div class={styles.filesHeading}>
+                        {repo.files.length} {repo.files.length === 1 ? "changed file" : "changed files"}
+                      </div>
+                      <For each={repo.files}>
+                        {(file) => (
+                          <FileDiffRow
+                            path={file.path}
+                            originalPath={file.originalPath}
+                            linesAdded={file.linesAdded}
+                            linesDeleted={file.linesDeleted}
+                            oldSize={file.oldSize}
+                            newSize={file.newSize}
+                            loadDiff={() =>
+                              taskDiffCache.loadPatch({
+                                taskId: props.taskId,
+                                repository: String(repo.repository),
+                                submodule: repo.submodule,
+                                commit: "",
+                                base: repo.diffBase,
+                                path: file.path,
+                                originalPath: file.originalPath ?? "",
+                              })
+                            }
+                            onLoadError={(err) => props.onTaskRefreshError?.(props.taskId, err) ?? false}
+                            lineWrap={lineWrap()}
+                            variant="uncommitted"
+                            expanded={expanded(file.path, "")}
+                            onToggle={() => toggleFile(file.path, "")}
+                            indexVersion={indexVersion()}
+                            statuses={
+                              repo.uncommitted.some(
+                                (working) => working.path === file.path || working.originalPath === file.path,
+                              )
+                                ? [{ scope: "", label: "working tree" }]
+                                : undefined
+                            }
+                          />
+                        )}
+                      </For>
+                    </Show>
+                  </Show>
+                  <Show when={history()}>
+                    <For each={repo.commitGroups}>
+                      {(group) => (
+                        <Show when={group.id === "ahead" || group.commits.length > 0}>
+                          <div class={styles.statusGroup}>
+                            <h2>
+                              Commits {group.id} ({group.commits.length})
+                            </h2>
+                            <Show
+                              when={group.commits.length > 0}
+                              fallback={<p class={styles.cleanState}>No commits ahead of upstream</p>}
+                            >
+                              <div class={styles.commitList}>
+                                <For each={group.commits}>
+                                  {(commit) => (
+                                    <article class={styles.commit}>
+                                      <div class={styles.commitHeading}>
+                                        <code class={styles.commitSha}>{commit.sha.slice(0, 8)}</code>
+                                        <Show when={commit.decorations}>
+                                          <span class={styles.commitDecorations}>{commit.decorations}</span>
+                                        </Show>
+                                        <time class={styles.commitDate} dateTime={commit.authoredDate}>
+                                          {commit.authoredDate}
+                                        </time>
+                                        <span class={styles.commitSubject}>{commit.subject}</span>
+                                      </div>
+                                      <Show when={commit.stat.length > 0}>
+                                        <div class={styles.commitStat}>
+                                          <For each={commit.stat}>
+                                            {(file) => {
+                                              return (
+                                                <FileDiffRow
+                                                  path={file.path}
+                                                  linesAdded={file.linesAdded}
+                                                  linesDeleted={file.linesDeleted}
+                                                  oldSize={file.oldSize}
+                                                  newSize={file.newSize}
+                                                  loadDiff={() =>
+                                                    taskDiffCache.loadPatch({
+                                                      taskId: props.taskId,
+                                                      repository: String(repo.repository),
+                                                      submodule: repo.submodule,
+                                                      commit: commit.sha,
+                                                      path: file.path,
+                                                      originalPath: "",
+                                                    })
+                                                  }
+                                                  onLoadError={(err) =>
+                                                    props.onTaskRefreshError?.(props.taskId, err) ?? false
+                                                  }
+                                                  lineWrap={lineWrap()}
+                                                  variant="commit"
+                                                  expanded={expanded(file.path, commit.sha)}
+                                                  onToggle={() => toggleFile(file.path, commit.sha)}
+                                                  indexVersion={indexVersion()}
+                                                />
+                                              );
+                                            }}
+                                          </For>
+                                          <div class={styles.commitSummary}>
+                                            {commit.stat.length} {commit.stat.length === 1 ? "file" : "files"} changed
+                                          </div>
+                                        </div>
+                                      </Show>
+                                    </article>
+                                  )}
+                                </For>
+                              </div>
+                            </Show>
+                          </div>
+                        </Show>
+                      )}
+                    </For>
+
+                    <div class={styles.statusGroup}>
+                      <h2>Uncommitted changes ({repo.uncommitted.length})</h2>
+                      <Show
+                        when={repo.uncommitted.length > 0}
+                        fallback={<p class={styles.cleanState}>Working tree clean</p>}
+                      >
+                        <div class={styles.uncommittedList}>
+                          <For each={repo.uncommitted}>
+                            {(file) => {
+                              return (
+                                <FileDiffRow
+                                  path={file.path}
+                                  originalPath={file.originalPath}
+                                  linesAdded={file.linesAdded}
+                                  linesDeleted={file.linesDeleted}
+                                  oldSize={file.oldSize}
+                                  newSize={file.newSize}
+                                  loadDiff={() =>
+                                    taskDiffCache.loadPatch({
+                                      taskId: props.taskId,
+                                      repository: String(repo.repository),
+                                      submodule: repo.submodule,
+                                      commit: "",
+                                      path: file.path,
+                                      originalPath: file.originalPath ?? "",
+                                    })
+                                  }
+                                  onLoadError={(err) => props.onTaskRefreshError?.(props.taskId, err) ?? false}
+                                  statuses={statusLabels(file)}
+                                  lineWrap={lineWrap()}
+                                  variant="uncommitted"
+                                  expanded={expanded(file.path, "worktree")}
+                                  onToggle={() => toggleFile(file.path, "worktree")}
+                                  indexVersion={indexVersion()}
+                                />
+                              );
+                            }}
+                          </For>
+                        </div>
+                      </Show>
+                    </div>
+                  </Show>
                 </section>
-              )}
-            </For>
-          </div>
+              </Show>
+            )}
+          </For>
         </Show>
       </div>
     </div>
@@ -404,6 +536,7 @@ function FileDiffRow(props: FileDiffRowProps) {
       <button
         type="button"
         class={styles.fileChangeButton}
+        data-path={props.path}
         aria-expanded={props.expanded}
         aria-label={pathLabel()}
         title={pathLabel()}
@@ -419,12 +552,12 @@ function FileDiffRow(props: FileDiffRowProps) {
           <Show when={props.originalPath}>
             {(originalPath) => (
               <>
-                <FilePath path={originalPath()} class={styles.originalPath} />
+                <FilePath path={originalPath()} class={styles.originalPath} full={props.expanded} />
                 <span class={styles.renameArrow}>{" → "}</span>
               </>
             )}
           </Show>
-          <FilePath path={props.path} />
+          <FilePath path={props.path} full={props.expanded} />
         </span>
         <Show when={props.statuses}>
           <span class={styles.statusBadges}>
@@ -455,7 +588,7 @@ function FileDiffRow(props: FileDiffRowProps) {
               </Show>
             }
           >
-            {(loadedDiff) => <UnifiedDiffBlock diff={loadedDiff()} hideFileHeader lineWrap={props.lineWrap} />}
+            {(loadedDiff) => <UnifiedDiffBlock diff={loadedDiff()} hideFileHeader lineWrap={props.lineWrap} numbered />}
           </Show>
           <Show when={loadError()}>
             {(message) => (
@@ -512,13 +645,13 @@ function getMeasureContext(): CanvasRenderingContext2D | null {
   return measureContext;
 }
 
-function FilePath(props: { path: string; class?: string }) {
+function FilePath(props: { path: string; class?: string; full: boolean }) {
   let pathEl: HTMLSpanElement | undefined;
   const [displayPath, setDisplayPath] = createSignal("");
 
   const updateDisplayPath = (path: string) => {
     const availableWidth = pathEl?.clientWidth ?? 0;
-    if (!pathEl || availableWidth <= 0) {
+    if (props.full || !pathEl || availableWidth <= 0) {
       setDisplayPath(path);
       return;
     }

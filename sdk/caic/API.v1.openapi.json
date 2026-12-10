@@ -1848,6 +1848,95 @@
         }
       }
     },
+    "/api/caic/v1/tasks/{id}/diff/range": {
+      "get": {
+        "operationId": "getTaskRangeDiff",
+        "tags": [
+          "Tasks"
+        ],
+        "description": "Returns one lazy file patch from an immutable base to the current worktree, including untracked files.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "submodule",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "originalPath",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileDiffResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
     "/api/caic/v1/tasks/{id}/fork": {
       "post": {
         "operationId": "forkTask",
@@ -4101,6 +4190,16 @@
           "harness"
         ]
       },
+      "DiffBaseKind": {
+        "type": "string",
+        "enum": [
+          "comparison",
+          "head",
+          "merge-base",
+          "parent-pin"
+        ],
+        "description": "DiffBaseKind identifies the comparison underlying the combined review files."
+      },
       "DiffFileStat": {
         "type": "object",
         "description": "DiffFileStat describes changes to a single file. LinesAdded and LinesDeleted\ncount text lines. OldSize and NewSize report byte sizes for binary files and\nare -1 for text files, with 0 on the side where the path is added or removed.",
@@ -4174,7 +4273,7 @@
       },
       "DiffIndexFileStat": {
         "type": "object",
-        "description": "DiffIndexFileStat describes a committed file without its patch body.",
+        "description": "DiffIndexFileStat describes a changed file without its patch body.",
         "properties": {
           "linesAdded": {
             "type": "integer",
@@ -4193,6 +4292,9 @@
             "type": "integer",
             "format": "int64",
             "description": "OldSize is the binary pre-image byte size, or -1 for text files."
+          },
+          "originalPath": {
+            "type": "string"
           },
           "path": {
             "type": "string"
@@ -4270,6 +4372,19 @@
               "$ref": "#/components/schemas/DiffIndexCommit"
             }
           },
+          "diffBase": {
+            "type": "string"
+          },
+          "diffBaseKind": {
+            "$ref": "#/components/schemas/DiffBaseKind"
+          },
+          "files": {
+            "type": "array",
+            "description": "Files compares DiffBase to the current worktree, including untracked files.",
+            "items": {
+              "$ref": "#/components/schemas/DiffIndexFileStat"
+            }
+          },
           "name": {
             "type": "string"
           },
@@ -4299,6 +4414,9 @@
           "branch",
           "ahead",
           "behind",
+          "files",
+          "diffBase",
+          "diffBaseKind",
           "commits",
           "uncommitted"
         ]
@@ -5574,7 +5692,7 @@
       },
       "FileDiffResp": {
         "type": "object",
-        "description": "FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file.",
+        "description": "FileDiffResp contains one selected patch body for the file and range endpoints.",
         "properties": {
           "diff": {
             "type": "string"

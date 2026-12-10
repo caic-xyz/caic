@@ -231,9 +231,9 @@
   --color-diff-block-move-deleted-bg: #efdeee;
   --color-diff-block-move-deleted-alt-bg: #f0e8ce;
   --color-diff-block-hunk: #6f4771;
+  --color-diff-review-moved: var(--color-diff-block-move-added);
 
   /* Git commit graph, SHA, decoration, and date markers in the diff header. */
-  --color-commit-graph: #1a7f37;
   --color-commit-sha: #1a7f37;
   --color-commit-decoration: #6639ba;
   --color-commit-date: #a40e26;
@@ -365,7 +365,6 @@
     --color-diff-block-move-deleted-bg: #351836;
     --color-diff-block-move-deleted-alt-bg: #3b2b0b;
     --color-diff-block-hunk: #d7abd4;
-    --color-commit-graph: #86d89c;
     --color-commit-sha: #86d89c;
     --color-commit-decoration: #d5bafb;
     --color-commit-date: #ff9ea8;

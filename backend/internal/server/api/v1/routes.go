@@ -389,6 +389,15 @@ var Routes = []apispec.Route{
 		Resp:     reflect.TypeFor[TaskDiffIndexResp](),
 	},
 	{
+		Name:        "getTaskRangeDiff",
+		Doc:         "Returns one lazy file patch from an immutable base to the current worktree, including untracked files.",
+		Method:      "GET",
+		Category:    "Tasks",
+		Path:        "/api/caic/v1/tasks/{id}/diff/range",
+		Resp:        reflect.TypeFor[FileDiffResp](),
+		QueryParams: []string{"repository", "submodule", "base", "path", "originalPath"},
+	},
+	{
 		Name:        "getTaskFileDiff",
 		Doc:         "Returns one committed or uncommitted file patch.",
 		Method:      "GET",

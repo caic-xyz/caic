@@ -275,6 +275,11 @@
     overflow-y: auto;
   }
 
+  .subviewOpen .viewport {
+    padding-right: max(0px, env(safe-area-inset-right));
+    padding-left: max(0px, env(safe-area-inset-left));
+  }
+
   .scrollingPage {
     flex: 1 0 auto;
   }

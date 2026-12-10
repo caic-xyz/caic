@@ -10,6 +10,7 @@ import (
 	"image"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -37,6 +38,7 @@ type fileDiffCall struct {
 	commit       string
 	path         string
 	originalPath string
+	base         string
 }
 
 type diffRuntimeBackend struct {
@@ -45,8 +47,8 @@ type diffRuntimeBackend struct {
 	fileDiffCalls []fileDiffCall
 }
 
-func (b *diffRuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repository int, submodule, commit, path, originalPath string) (string, error) {
-	b.fileDiffCalls = append(b.fileDiffCalls, fileDiffCall{submodule: submodule, repository: repository, commit: commit, path: path, originalPath: originalPath})
+func (b *diffRuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repository int, submodule, commit, path, originalPath, base string) (string, error) {
+	b.fileDiffCalls = append(b.fileDiffCalls, fileDiffCall{submodule: submodule, repository: repository, commit: commit, path: path, originalPath: originalPath, base: base})
 	if commit == "" {
 		return "uncommitted patch", nil
 	}
@@ -59,6 +61,8 @@ func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid
 	backend := &diffRuntimeBackend{FakeBackend: &runtimetest.FakeBackend{
 		RepositoryStatusValue: runtime.RepositoryStatus{
 			Branch:   "caic-1",
+			DiffBase: diffTestCommit, DiffBaseKind: runtime.DiffBaseMergeBase,
+			DiffStat: []runtime.GitFileStat{{Path: "renamed.go", OriginalPath: "old.go", LinesAdded: 2}},
 			Upstream: "origin/main",
 			Ahead:    1,
 			Behind:   1,
@@ -91,6 +95,47 @@ func newTaskDiffTestRouter(t *testing.T) (*testRouter, *diffRuntimeBackend, ksid
 func TestTaskDiffHandlers(t *testing.T) {
 	t.Parallel()
 
+	t.Run("combined range selects immutable base and original path", func(t *testing.T) {
+		t.Parallel()
+		s, backend, taskID := newTaskDiffTestRouter(t)
+		for _, submodule := range []string{"", "lib with space/nested"} {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/range?repository=0&base="+diffTestCommit+"&submodule="+url.QueryEscape(submodule)+"&path=renamed.go&originalPath=old.go", nil)
+			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+			}
+			want := []fileDiffCall{{submodule: submodule, repository: 0, base: diffTestCommit, path: "renamed.go", originalPath: "old.go"}}
+			if !reflect.DeepEqual(backend.fileDiffCalls, want) {
+				t.Fatalf("calls = %+v, want %+v", backend.fileDiffCalls, want)
+			}
+			backend.fileDiffCalls = nil
+		}
+	})
+	t.Run("range rejects missing symbolic and conflicting bases", func(t *testing.T) {
+		t.Parallel()
+		for _, query := range []string{"", "&base=main", "&base=" + diffTestCommit + "&commit=" + diffTestCommit, "&base=" + diffTestCommit + "&submodule=..%2Foutside", "&base=" + diffTestCommit + "&submodule=.%2Fchild"} {
+			s, backend, taskID := newTaskDiffTestRouter(t)
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/range?repository=0&path=renamed.go"+query, nil)
+			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			if w.Code != http.StatusBadRequest || len(backend.fileDiffCalls) != 0 {
+				t.Fatalf("range accepted invalid query %q: %d, %+v", query, w.Code, backend.fileDiffCalls)
+			}
+		}
+	})
+	t.Run("file rejects undeclared range base", func(t *testing.T) {
+		t.Parallel()
+		for _, base := range []string{"", diffTestCommit} {
+			s, backend, taskID := newTaskDiffTestRouter(t)
+			w := httptest.NewRecorder()
+			r := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/tasks/"+taskID.String()+"/diff/file?repository=0&path=file.go&base="+base, nil)
+			testTaskHandlers(s).routes().ServeHTTP(w, r)
+			if w.Code != http.StatusBadRequest || len(backend.fileDiffCalls) != 0 {
+				t.Fatalf("file accepted range base %q: %d, %+v", base, w.Code, backend.fileDiffCalls)
+			}
+		}
+	})
 	t.Run("index omits patch reads", func(t *testing.T) {
 		t.Parallel()
 
@@ -111,6 +156,10 @@ func TestTaskDiffHandlers(t *testing.T) {
 		}
 		if len(resp.Repositories) != 1 || len(resp.Repositories[0].Commits) != 2 || len(resp.Repositories[0].Uncommitted) != 1 {
 			t.Fatalf("index response = %+v, want one repository with committed and uncommitted files", resp)
+		}
+		got := &resp.Repositories[0]
+		if got.DiffBase != diffTestCommit || got.DiffBaseKind != v1.DiffBaseMergeBase || len(got.Files) != 1 || got.Files[0].OriginalPath != "old.go" || got.Files[0].Path != "renamed.go" {
+			t.Fatalf("combined index = %+v", got)
 		}
 		commits := resp.Repositories[0].Commits
 		if commits[0].Behind || !commits[1].Behind || commits[1].Subject != "Missing upstream change" {

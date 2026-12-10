@@ -309,7 +309,7 @@ func (*modelRefreshRuntime) Diff(_ context.Context, _ runtime.ID, _ int, _ runti
 	return "", nil
 }
 
-func (*modelRefreshRuntime) FileDiff(_ context.Context, _ runtime.ID, _ int, _, _, _, _ string) (string, error) {
+func (*modelRefreshRuntime) FileDiff(_ context.Context, _ runtime.ID, _ int, _, _, _, _, _ string) (string, error) {
 	return "", nil
 }
 

@@ -157,9 +157,9 @@ func fixturePatch(prefix string, file runtime.GitFileStat) string {
 }
 
 // FileDiff implements [runtime.Repository].
-func (*RuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repoIdx int, _, commit, path, _ string) (string, error) {
+func (*RuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repoIdx int, _, commit, path, _, _ string) (string, error) {
 	switch {
-	case repoIdx == 0 && commit != "" && path == "cmd/caic/main.go":
+	case repoIdx == 0 && path == "cmd/caic/main.go":
 		return `diff --git a/cmd/caic/main.go b/cmd/caic/main.go
 --- a/cmd/caic/main.go
 +++ b/cmd/caic/main.go
@@ -227,7 +227,7 @@ func (b *RuntimeBackend) RepositoryStatus(_ context.Context, id runtime.ID, repo
 	if repos[repoIdx].BaseBranch != "" {
 		upstream = "origin/" + repos[repoIdx].BaseBranch
 	}
-	status := runtime.RepositoryStatus{Branch: repos[repoIdx].Branch, Upstream: upstream}
+	status := runtime.RepositoryStatus{DiffBase: "0123456789abcdef0123456789abcdef01234567", DiffBaseKind: "merge-base", Branch: repos[repoIdx].Branch, Upstream: upstream}
 	if repoIdx == 0 {
 		status.Ahead = 1
 		status.DiffStat = slices.Clone(fixtureFiles[0])

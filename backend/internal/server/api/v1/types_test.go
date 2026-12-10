@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/maruel/apisdkgen/apispec"
@@ -185,6 +186,34 @@ func TestFileDiffReq(t *testing.T) {
 		} {
 			if err := req.Validate(); err == nil {
 				t.Errorf("Validate(%+v) succeeded, want error", req)
+			}
+		}
+	})
+}
+
+func TestRangeDiffReq(t *testing.T) {
+	t.Parallel()
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		for _, req := range []RangeDiffReq{
+			{Repository: 0, Base: "0123456789abcdef0123456789abcdef01234567", Path: "file.go"},
+			{Repository: 1, Base: strings.Repeat("a", 64), Path: "new.go", OriginalPath: "old.go"},
+		} {
+			if err := req.Validate(); err != nil {
+				t.Errorf("Validate(%+v): %v", req, err)
+			}
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		for _, req := range []RangeDiffReq{
+			{Repository: -1, Base: strings.Repeat("a", 40), Path: "file.go"},
+			{Repository: 0, Base: strings.Repeat("a", 40)},
+			{Repository: 0, Path: "file.go"},
+			{Repository: 0, Base: "main", Path: "file.go"},
+		} {
+			if err := req.Validate(); err == nil {
+				t.Errorf("Validate(%+v) succeeded", req)
 			}
 		}
 	})

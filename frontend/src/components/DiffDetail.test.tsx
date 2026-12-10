@@ -19,9 +19,11 @@ import { taskDiffCache } from "../diffCache";
 import styles from "./DiffDetail.module.css";
 
 const getTaskDiffIndexMock = vi.spyOn(api, "getTaskDiffIndex");
+const getTaskRangeDiffMock = vi.spyOn(api, "getTaskRangeDiff");
 const getTaskFileDiffMock = vi.spyOn(api, "getTaskFileDiff");
 
 function renderWithRouter(ui: () => JSX.Element) {
+  window.history.replaceState({}, "", "/?mode=history");
   return render(() => (
     <Router>
       <Route path="/*" component={ui} />
@@ -33,7 +35,39 @@ describe("DiffDetail", () => {
   beforeEach(() => {
     getTaskDiffIndexMock.mockReset();
     getTaskFileDiffMock.mockReset();
+    getTaskRangeDiffMock.mockReset();
     taskDiffCache.evictTask("task-1");
+  });
+
+  it("defaults to each combined file once and loads only the selected aggregate patch", async () => {
+    const index = diffIndexFixture();
+    const repo = defined(defined(index.repositories)[0]);
+    repo.files = [
+      { path: "working.go", originalPath: "old.go", linesAdded: 2, linesDeleted: 1, oldSize: -1, newSize: -1 },
+    ];
+    getTaskDiffIndexMock.mockResolvedValueOnce(index);
+    getTaskRangeDiffMock.mockResolvedValueOnce({ diff: "@@ -1 +1 @@\n-old\n+combined" });
+    window.history.replaceState({}, "", "/");
+    render(() => (
+      <Router>
+        <Route path="/*" component={() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />} />
+      </Router>
+    ));
+    const row = await screen.findByRole("button", { name: "old.go → working.go" });
+    expect(screen.queryByText("Commit subject")).not.toBeInTheDocument();
+    expect(getTaskRangeDiffMock).not.toHaveBeenCalled();
+    await userEvent.setup().click(row);
+    expect(await screen.findByText("+combined")).toBeInTheDocument();
+    expect(getTaskRangeDiffMock).toHaveBeenCalledExactlyOnceWith(
+      "task-1",
+      "0",
+      "",
+      repo.diffBase,
+      "working.go",
+      "old.go",
+    );
+    expect(getTaskFileDiffMock).not.toHaveBeenCalled();
+    expect(new URLSearchParams(window.location.search).get("file")).toBe("working.go");
   });
 
   it("renders the index before an expanded patch resolves", async () => {
@@ -50,7 +84,7 @@ describe("DiffDetail", () => {
     const row = screen.getByRole("button", { name: "committed.go" });
     expect(getTaskFileDiffMock).not.toHaveBeenCalled();
 
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
 
     expect(screen.getByRole("status")).toHaveTextContent("Loading file diff...");
     expect(screen.getByRole("status")).toHaveAttribute("aria-live", "polite");
@@ -77,7 +111,7 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", {
       name: "old.go → working.go",
     });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
 
     expect(await screen.findByText("+new")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
@@ -124,6 +158,9 @@ describe("DiffDetail", () => {
     defined(index.repositories).push({
       repository: 1,
       submodule: "",
+      files: [],
+      diffBase: "0123456789abcdef0123456789abcdef01234567",
+      diffBaseKind: "merge-base",
       name: "tools",
       branch: "feature",
       ahead: 0,
@@ -146,7 +183,9 @@ describe("DiffDetail", () => {
     });
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "second.go" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Diff repository" })).toHaveValue("caic"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Diff repository" }), { target: { value: "tools" } });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "second.go" }));
 
     expect(await screen.findByText("+second")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledWith("task-1", "1", "", "", "second.go", "");
@@ -169,10 +208,13 @@ describe("DiffDetail", () => {
       diff: "@@ -0,0 +1 @@\n+" + (submodule ? "child content" : "root content"),
     }));
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
-    const childRegion = await screen.findByRole("region", { name: child.name });
-    const rootRegion = screen.getByRole("region", { name: "caic" });
+    const childRegion = await screen.findByRole("region", { name: `Changes in ${child.name}` });
     await userEvent.setup().click(within(childRegion).getByRole("button", { name: "committed.go" }));
     expect(await screen.findByText("+child content")).toBeInTheDocument();
+    expect(within(childRegion).getByText("detached HEAD")).toBeInTheDocument();
+    expect(within(childRegion).getByText(/Merge base with last sync/)).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Diff repository" }), { target: { value: "caic" } });
+    const rootRegion = await screen.findByRole("region", { name: "Changes in caic" });
     await userEvent.setup().click(within(rootRegion).getByRole("button", { name: "committed.go" }));
     expect(await screen.findByText("+root content")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledWith(
@@ -191,8 +233,6 @@ describe("DiffDetail", () => {
       "committed.go",
       "",
     );
-    expect(within(childRegion).getByText("detached HEAD")).toBeInTheDocument();
-    expect(within(childRegion).getByText("last sync")).toBeInTheDocument();
   });
 
   it("keeps retry focus during loading and restores it to the row", async () => {
@@ -206,7 +246,7 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("patch unavailable");
     const retryButton = screen.getByRole("button", {
@@ -240,7 +280,7 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(await screen.findByRole("alert")).toHaveTextContent("patch unavailable");
 
     // An index revalidation bumps the version, so the expanded row reloads the
@@ -267,9 +307,9 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
-    fireEvent.click(row);
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
 
     expect(screen.getByText("Loading file diff...")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
@@ -283,10 +323,10 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(await screen.findByText("+loaded")).toBeInTheDocument();
-    fireEvent.click(row);
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
 
     expect(await screen.findByText("+loaded")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
@@ -308,7 +348,7 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(await screen.findByText("+loaded")).toBeInTheDocument();
     row.focus();
 
@@ -318,7 +358,7 @@ describe("DiffDetail", () => {
     expect(row).toHaveAttribute("aria-expanded", "true");
     resolveRefresh(refreshed);
 
-    expect(await screen.findByText(/1 commit ahead · 2 behind/)).toBeInTheDocument();
+    expect(await screen.findByText(/1 ahead · 2 behind/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "committed.go" })).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("+loaded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "committed.go" })).toHaveFocus();
@@ -364,7 +404,7 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", {
       name: "old.go → working.go",
     });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(await screen.findByText("+first")).toBeInTheDocument();
 
     taskDiffCache.invalidate("task-1");
@@ -389,7 +429,7 @@ describe("DiffDetail", () => {
       )
       .mockResolvedValueOnce({ diff: "@@ -1 +1 @@\n-old\n+current" });
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "old.go → working.go" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "old.go → working.go" }));
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
 
     taskDiffCache.invalidate("task-1");
@@ -407,11 +447,11 @@ describe("DiffDetail", () => {
     getTaskFileDiffMock.mockResolvedValue({ diff: "@@ -0,0 +1 @@\n+" + "oversized".repeat(120_000) });
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     await waitFor(() => expect(row).toHaveAttribute("aria-expanded", "true"));
     await waitFor(() => expect(screen.queryByText("Loading file diff...")).not.toBeInTheDocument());
-    fireEvent.click(row);
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
     await vi.waitFor(() => expect(getTaskFileDiffMock).toHaveBeenCalledTimes(2));
   });
 
@@ -421,9 +461,9 @@ describe("DiffDetail", () => {
     getTaskFileDiffMock.mockReturnValue(pending.promise);
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
-    fireEvent.click(row);
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
+    await userEvent.setup().click(row);
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
     pending.resolve({ diff: "@@ -0,0 +1 @@\n+shared pending result" });
     expect(await screen.findByText("+shared pending result")).toBeInTheDocument();
@@ -435,7 +475,7 @@ describe("DiffDetail", () => {
     getTaskFileDiffMock.mockReturnValueOnce(pending.promise).mockResolvedValue({ diff: "@@ -0,0 +1 @@\n+fresh" });
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
     const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
@@ -460,7 +500,7 @@ describe("DiffDetail", () => {
         <DiffDetail taskId="task-1" taskPath="/task/task-1" onTaskRefreshError={onTaskRefreshError} />
       ));
       const row = await screen.findByRole("button", { name: "committed.go" });
-      fireEvent.click(row);
+      await userEvent.setup().click(row);
       const firstCall = getTaskFileDiffMock.mock.calls[0];
       assert.ok(firstCall !== undefined);
       const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
@@ -470,7 +510,7 @@ describe("DiffDetail", () => {
       await expect(settled).rejects.toThrow("obsolete collapsed failure");
       expect(onTaskRefreshError).not.toHaveBeenCalled();
 
-      fireEvent.click(row);
+      await userEvent.setup().click(row);
       expect(getTaskFileDiffMock).toHaveBeenCalledTimes(2);
       expect(screen.queryByText("obsolete collapsed failure")).not.toBeInTheDocument();
       expect(screen.getByText("Loading file diff...")).toBeInTheDocument();
@@ -494,7 +534,7 @@ describe("DiffDetail", () => {
     const old = renderWithRouter(() => (
       <DiffDetail taskId="task-1" taskPath="/task/task-1" onTaskRefreshError={onTaskRefreshError} />
     ));
-    fireEvent.click(await screen.findByRole("button", { name: "committed.go" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "committed.go" }));
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
     const [taskId, repository, submodule, commit, path, originalPath] = firstCall;
@@ -524,7 +564,7 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", {
       name: "old.go → working.go",
     });
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
     const firstCall = getTaskFileDiffMock.mock.calls[0];
     assert.ok(firstCall !== undefined);
@@ -532,14 +572,14 @@ describe("DiffDetail", () => {
     const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
 
     taskDiffCache.invalidate("task-1");
-    expect(await screen.findByText(/1 commit ahead · 2 behind/)).toBeInTheDocument();
-    fireEvent.click(row);
+    expect(await screen.findByText(/1 ahead · 2 behind/)).toBeInTheDocument();
+    await userEvent.setup().click(row);
     expect(row).toHaveAttribute("aria-expanded", "false");
     resolveFirstPatch({ diff: "@@ -1 +1 @@\n-old\n+obsolete" });
     await settled;
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(row);
+    await userEvent.setup().click(row);
     expect(await screen.findByText("+current")).toBeInTheDocument();
     expect(getTaskFileDiffMock).toHaveBeenCalledTimes(2);
   });
@@ -553,7 +593,7 @@ describe("DiffDetail", () => {
     renderWithRouter(() => (
       <DiffDetail taskId="task-1" taskPath="/task/task-1" onTaskRefreshError={onTaskRefreshError} />
     ));
-    fireEvent.click(await screen.findByRole("button", { name: "committed.go" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "committed.go" }));
 
     await vi.waitFor(() => {
       expect(onTaskRefreshError).toHaveBeenCalledWith("task-1", err);
@@ -568,6 +608,9 @@ describe("DiffDetail", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "caic",
           branch: "caic-42",
           upstream: "origin/main",
@@ -643,8 +686,8 @@ describe("DiffDetail", () => {
 
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
 
-    expect(await screen.findByText("origin/main")).toBeInTheDocument();
-    expect(screen.getByText(/2 commits ahead/)).toHaveTextContent("2 commits ahead · 1 behind");
+    expect(await screen.findByText(/Merge base with origin\/main/)).toBeInTheDocument();
+    expect(screen.getByText(/2 ahead/)).toHaveTextContent("2 ahead · 1 behind");
     expect(screen.getByText("Commits ahead (2)")).toBeInTheDocument();
     assert.ok(styles.commitSha !== undefined);
     expect(screen.getByText("12345678")).toHaveClass(styles.commitSha);
@@ -667,7 +710,7 @@ describe("DiffDetail", () => {
       name: /frontend\/view\.tsx/,
     });
     expect(committedFile).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(committedFile);
+    await userEvent.setup().click(committedFile);
     expect(committedFile).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("+new view")).toBeInTheDocument();
 
@@ -675,7 +718,7 @@ describe("DiffDetail", () => {
       name: /frontend\/working\.tsx/,
     });
     expect(workingFile).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(workingFile);
+    await userEvent.setup().click(workingFile);
     expect(await screen.findByText("+new working")).toBeInTheDocument();
   });
 
@@ -685,6 +728,9 @@ describe("DiffDetail", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "caic",
           branch: "feature",
           upstream: "origin/main",
@@ -731,6 +777,9 @@ describe("DiffDetail", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "caic",
           branch,
           upstream,
@@ -770,7 +819,7 @@ describe("DiffDetail", () => {
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
 
     expect(await screen.findByText(branch)).toBeInTheDocument();
-    expect(screen.getByText(upstream)).toBeInTheDocument();
+    expect(screen.getByText(`Merge base with ${upstream}`, { exact: false })).toBeInTheDocument();
     expect(screen.getByText(subject)).toBeInTheDocument();
     const committedFile = screen.getByTitle(committedPath);
     expect(committedFile).toHaveAttribute("title", committedPath);
@@ -789,6 +838,9 @@ function diffIndexFixture(): TaskDiffIndexResp {
       {
         repository: 0,
         submodule: "",
+        files: [],
+        diffBase: "0123456789abcdef0123456789abcdef01234567",
+        diffBaseKind: "merge-base",
         name: "caic",
         branch: "feature",
         upstream: "origin/main",

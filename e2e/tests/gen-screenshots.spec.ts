@@ -434,7 +434,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   ]);
   expect(Math.max(...desktopBaselines) - Math.min(...desktopBaselines)).toBeLessThanOrEqual(1);
 
-  // Screenshot 2: Repository changes with an expanded per-file patch.
+  // Screenshot 2: Repository diff with an expanded per-file patch.
   await page
     .getByTestId("task-detail-header")
     .getByRole("link", { name: /changed files.*commit ahead of upstream/ })
@@ -444,18 +444,26 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await expect(page.getByTitle("Expand sidebar")).toBeVisible();
   await resizeViewport(page, { width: 800, height: 720 });
   expect(page.viewportSize()).toEqual({ width: 800, height: 720 });
-  await expect(page.getByText("Repository changes", { exact: true })).toBeVisible();
   expect(settledDetail.repos).toHaveLength(2);
   const detailRepo = settledDetail.repos?.[0];
   ok(detailRepo);
-  await expect(page.getByText(detailRepo.branch, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("origin/main", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("1 commit ahead", { exact: true })).toBeVisible();
-  await expect(page.getByText("Commits ahead (1)", { exact: true })).toBeVisible();
-  await expect(page.getByText("Uncommitted changes (1)", { exact: true })).toBeVisible();
-  await expect(page.getByText("0 commits ahead · 1 behind", { exact: true })).toBeVisible();
-  await expect(page.getByText("Commits ahead (0)", { exact: true })).toBeVisible();
-  await expect(page.getByText("Uncommitted changes (2)", { exact: true })).toBeVisible();
+  const reviewRepository = page.getByRole("combobox", { name: "Diff repository" });
+  const comparison = page.getByRole("navigation", { name: "Diff comparison" });
+  const primaryChanges = page.getByRole("region", { name: `Changes in ${detailRepo.name}` });
+  await expect(primaryChanges.getByText(detailRepo.branch, { exact: true })).toBeVisible();
+  await expect(primaryChanges).toContainText("1 ahead · 0 behind");
+  await expect(primaryChanges).toContainText("Merge base with origin/main");
+  await expect(primaryChanges).toContainText("2 changed files");
+  await comparison.getByRole("link", { name: "History", exact: true }).click();
+  await expect(primaryChanges.getByRole("heading", { name: "Commits ahead (1)", exact: true })).toBeVisible();
+  const secondaryRepo = settledDetail.repos?.[1];
+  ok(secondaryRepo);
+  await reviewRepository.selectOption(secondaryRepo.name);
+  const secondaryChanges = page.getByRole("region", { name: `Changes in ${secondaryRepo.name}` });
+  await expect(secondaryChanges).toContainText("0 ahead · 1 behind");
+  await expect(secondaryChanges.getByRole("heading", { name: "Commits ahead (0)", exact: true })).toBeVisible();
+  await reviewRepository.selectOption(detailRepo.name);
+  await comparison.getByRole("link", { name: "Files", exact: true }).click();
   const appDiff = page.getByRole("button", {
     name: "frontend/src/App.tsx",
   });

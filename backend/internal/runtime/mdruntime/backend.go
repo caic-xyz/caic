@@ -762,7 +762,7 @@ func childPatch(parent runtime.DiffPatch, modulePath string) (runtime.DiffPatch,
 }
 
 // FileDiff implements [runtime.Repository].
-func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, submodule, commit, path, originalPath string) (string, error) {
+func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, submodule, commit, path, originalPath, base string) (string, error) {
 	localID, err := b.localID(id)
 	if err != nil {
 		return "", err
@@ -787,7 +787,7 @@ func (b *Backend) FileDiff(ctx context.Context, id runtime.ID, repoIdx int, subm
 		}
 		dir = module.ContainerPath
 	}
-	cmd, err := gitFileDiffCommand(dir, commit, path, originalPath)
+	cmd, err := gitFileDiffCommand(dir, commit, path, originalPath, base)
 	if err != nil {
 		return "", err
 	}
@@ -883,19 +883,16 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 		}
 		root := gitProbe{repo: r.ContainerPath, comparison: gitComparisonRef(r.DefaultRemote, r.DefaultBranch)}
 		cmd, err := root.turnStatus(from, to)
-		var base string
 		if err == nil {
 			res, runErr := b.commandOutput(ctx, ct, cmd)
 			if runErr != nil {
 				err = commandOutputError("turn git snapshot", ct, runErr, res.Stderr)
 			} else {
-				var status gitStatus
-				status, entry.TurnDiff, err = parseTurnGit(string(res.Stdout))
-				entry.Status, base = status.RepositoryStatus, status.base
+				entry.Status, entry.TurnDiff, err = parseTurnGit(string(res.Stdout))
 			}
 		}
 		if err == nil {
-			err = root.walkSubmodules("", base, fetched.Submodules, func(modulePath string, child *md.Submodule, p *gitProbe) (string, error) {
+			err = root.walkSubmodules("", entry.Status.DiffBase, fetched.Submodules, func(modulePath string, child *md.Submodule, p *gitProbe) (string, error) {
 				childFrom := ""
 				for _, prior := range previous {
 					if prior.RepositoryPath == child.ContainerPath {
@@ -915,7 +912,7 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 				if err != nil {
 					return "", err
 				}
-				entry.Status.Submodules = append(entry.Status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: status.RepositoryStatus})
+				entry.Status.Submodules = append(entry.Status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: status})
 				if childFrom == "" || delta == nil {
 					entry.TurnDiff = nil
 					from = ""
@@ -925,7 +922,7 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 						entry.TurnDiff = append(entry.TurnDiff, file)
 					}
 				}
-				return status.base, nil
+				return status.DiffBase, nil
 			})
 		}
 		if err == nil && from != "" && entry.TurnDiff == nil {
@@ -1729,7 +1726,7 @@ func (b *Backend) repositoryStatusFromProbe(
 	id runtime.ID,
 	repoIdx int,
 	command func(*gitProbe) string,
-	parse func(string) (gitStatus, error),
+	parse func(string) (runtime.RepositoryStatus, error),
 ) (runtime.RepositoryStatus, error) {
 	localID, err := b.localID(id)
 	if err != nil {
@@ -1757,7 +1754,7 @@ func (b *Backend) repositoryStatusFromProbe(
 	if err != nil {
 		return runtime.RepositoryStatus{}, err
 	}
-	err = root.walkSubmodules("", status.base, modules, func(modulePath string, _ *md.Submodule, p *gitProbe) (string, error) {
+	err = root.walkSubmodules("", status.DiffBase, modules, func(modulePath string, _ *md.Submodule, p *gitProbe) (string, error) {
 		out, err := b.commandOutput(ctx, ct, command(p))
 		if err != nil {
 			return "", commandOutputError("git status", ct, err, out.Stderr)
@@ -1766,13 +1763,13 @@ func (b *Backend) repositoryStatusFromProbe(
 		if err != nil {
 			return "", err
 		}
-		status.Submodules = append(status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: child.RepositoryStatus})
-		return child.base, nil
+		status.Submodules = append(status.Submodules, runtime.SubmoduleStatus{Path: modulePath, Status: child})
+		return child.DiffBase, nil
 	})
 	if err != nil {
 		return runtime.RepositoryStatus{}, err
 	}
-	return status.RepositoryStatus, nil
+	return status, nil
 }
 
 func (b *Backend) container(ctx context.Context, name string) (mdContainer, error) {

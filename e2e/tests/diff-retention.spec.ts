@@ -38,6 +38,9 @@ for (const workload of [
               {
                 repository: 0,
                 submodule: "",
+                files: paths.map((path) => ({ path, linesAdded: 1, linesDeleted: 0, oldSize: -1, newSize: -1 })),
+                diffBase: "0123456789abcdef0123456789abcdef01234567",
+                diffBaseKind: "merge-base",
                 name: "repo",
                 branch: "feature",
                 ahead: 1,
@@ -58,7 +61,7 @@ for (const workload of [
       },
     );
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/range`,
       async (route) => {
         const path = new URL(route.request().url()).searchParams.get("path");
         const index = paths.indexOf(path ?? "");
@@ -110,6 +113,9 @@ for (const width of [390, 1280]) {
               {
                 repository: 0,
                 submodule: "",
+                files: [{ path, linesAdded: 1, linesDeleted: 0, oldSize: -1, newSize: -1 }],
+                diffBase: "0123456789abcdef0123456789abcdef01234567",
+                diffBaseKind: "merge-base",
                 name: "repo",
                 branch: "feature",
                 ahead: 1,
@@ -130,7 +136,7 @@ for (const width of [390, 1280]) {
       },
     );
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/range`,
       async (route) => {
         requests++;
         await route.fulfill({ json: { diff: patch(requests, 1_100_000) } satisfies FileDiffResp });

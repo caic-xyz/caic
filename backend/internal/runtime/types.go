@@ -117,6 +117,17 @@ const (
 	RepositoryOperationBisect     RepositoryOperation = "bisect"
 )
 
+// DiffBaseKind identifies how a review baseline was resolved.
+type DiffBaseKind string
+
+// Review baseline kinds include parent pins and missing or unrelated comparisons.
+const (
+	DiffBaseComparison DiffBaseKind = "comparison"
+	DiffBaseHead       DiffBaseKind = "head"
+	DiffBaseMergeBase  DiffBaseKind = "merge-base"
+	DiffBaseParentPin  DiffBaseKind = "parent-pin"
+)
+
 // RepositoryStatus describes a checkout and its changes relative to the
 // selected comparison.
 type RepositoryStatus struct {
@@ -125,15 +136,18 @@ type RepositoryStatus struct {
 	// ChangedSubmodules lists direct submodule paths with changed gitlinks or worktrees in the branch diff.
 	ChangedSubmodules []string
 
-	Branch      string
-	Head        string // Full commit ID of HEAD, or empty for an unborn branch.
-	Upstream    string // Comparison label, such as a tracking ref or "parent pin".
-	Operation   RepositoryOperation
-	Ahead       int
-	Behind      int
-	DiffStat    []GitFileStat
-	Commits     []GitCommit
-	Uncommitted []GitFileStatus
+	Branch    string
+	Head      string // Full commit ID of HEAD, or empty for an unborn branch.
+	Upstream  string // Comparison label, such as a tracking ref or "parent pin".
+	Operation RepositoryOperation
+	Ahead     int
+	Behind    int
+	// DiffBase is the exact immutable comparison used by DiffStat.
+	DiffBase     string
+	DiffBaseKind DiffBaseKind
+	DiffStat     []GitFileStat
+	Commits      []GitCommit
+	Uncommitted  []GitFileStatus
 }
 
 // SubmoduleStatus identifies an initialized descendant and its independent Git state.
@@ -152,8 +166,9 @@ type GitCommit struct {
 	Stat         []GitFileStat
 }
 
-// GitFileStat describes one path's changes in a commit.
+// GitFileStat describes one path between Git snapshots, preserving rename identity.
 type GitFileStat struct {
+	OriginalPath string
 	Path         string
 	LinesAdded   int
 	LinesDeleted int
@@ -580,7 +595,7 @@ type Repository interface {
 	// receiving output. out must return promptly: a blocked Write stalls the
 	// hook.
 	RunPrePush(ctx context.Context, id ID, repoIdx int, commit string, dest PushRefs, out io.Writer) error
-	FileDiff(ctx context.Context, id ID, repoIdx int, submodule, commit, path, originalPath string) (string, error)
+	FileDiff(ctx context.Context, id ID, repoIdx int, submodule, commit, path, originalPath, base string) (string, error)
 	RepositoryStatus(ctx context.Context, id ID, repoIdx int) (RepositoryStatus, error)
 	// CompactRepositoryStatus returns the branch, divergence, working-tree
 	// counts, operation, and branch-diff numstat of one repository without the

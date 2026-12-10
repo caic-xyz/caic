@@ -1,4 +1,4 @@
-// End-to-end tests for repository-diff missing commits, word wrap, file-path containment, and patch retry focus.
+// Browser tests cover nested repository review, word wrap, mobile paths, missing commits, and patch retry focus.
 import { ok } from "node:assert/strict";
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import type { ErrorResponse, FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v1/types.gen";
@@ -25,6 +25,9 @@ for (const width of [390, 1280]) {
               {
                 repository: 0,
                 submodule: "",
+                files: [],
+                diffBase: "0123456789abcdef0123456789abcdef01234567",
+                diffBaseKind: "merge-base",
                 name: "caic-xyz/caic",
                 branch: "feature",
                 upstream: "origin/main",
@@ -46,7 +49,7 @@ for (const width of [390, 1280]) {
         }),
     );
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+      (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
       async (route) => {
         patchRequests++;
         const url = new URL(route.request().url());
@@ -55,7 +58,7 @@ for (const width of [390, 1280]) {
         await route.fulfill({ json: { diff: `@@ -0,0 +1 @@\n${addedLine}` } satisfies FileDiffResp });
       },
     );
-    await page.goto(`/task/@${id}/diff`);
+    await page.goto(`/task/@${id}/diff?mode=history`);
     await expect(page.getByRole("heading", { name: "Commits ahead (0)" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Commits behind (1)" })).toBeVisible();
     await expect(page.getByText("Missing upstream change")).toBeVisible();
@@ -94,6 +97,24 @@ test("long diff paths use middle elision on mobile", async ({ page, api }) => {
             {
               repository: 0,
               submodule: "",
+              files: [
+                {
+                  path,
+                  linesAdded: 27,
+                  linesDeleted: 5,
+                  oldSize: -1,
+                  newSize: -1,
+                },
+                {
+                  path: additionOnlyPath,
+                  linesAdded: 9,
+                  linesDeleted: 0,
+                  oldSize: -1,
+                  newSize: -1,
+                },
+              ],
+              diffBase: "0123456789abcdef0123456789abcdef01234567",
+              diffBaseKind: "merge-base",
               name: "caic-xyz/caic",
               branch: "caic-26",
               upstream: "origin/main",
@@ -179,6 +200,9 @@ test("long diff paths stay inside the row on a wide viewport", async ({ page, ap
             {
               repository: 0,
               submodule: "",
+              files: [{ path, linesAdded: 2, linesDeleted: 1, oldSize: -1, newSize: -1 }],
+              diffBase: "0123456789abcdef0123456789abcdef01234567",
+              diffBaseKind: "merge-base",
               name: "gomode",
               branch: "caic-1",
               upstream: "origin/main",
@@ -237,6 +261,17 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
             {
               repository: 0,
               submodule: "",
+              files: [
+                {
+                  path,
+                  linesAdded: 1,
+                  linesDeleted: 1,
+                  oldSize: -1,
+                  newSize: -1,
+                },
+              ],
+              diffBase: "0123456789abcdef0123456789abcdef01234567",
+              diffBaseKind: "merge-base",
               name: "caic-xyz/caic",
               branch: "caic-27",
               upstream: "origin/main",
@@ -260,7 +295,7 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
     },
   );
   await page.route(
-    (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+    (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
     async (route) => {
       attempt += 1;
       if (attempt === 1) {
@@ -320,13 +355,20 @@ for (const width of [390, 1280]) {
     });
     const id = await createTaskAPI(api, "Inspect nested module changes");
     await waitForTaskState(api, id, "waiting");
+    const task = await api.getTask(id);
+    const mapping = task.repos?.[0];
+    ok(mapping);
     const module = "lib with space/nested";
+    const childName = `${mapping.name}/${module}`;
     const sha = "a".repeat(40);
     const repository = {
       repository: 0,
       submodule: "",
-      name: "repo",
-      branch: "caic-1",
+      name: mapping.name,
+      branch: mapping.branch,
+      diffBase: sha,
+      diffBaseKind: "merge-base" as const,
+      files: [{ path: "same.txt", linesAdded: 1, linesDeleted: 0, oldSize: -1, newSize: -1 }],
       ahead: 1,
       behind: 0,
       uncommitted: [],
@@ -351,8 +393,9 @@ for (const width of [390, 1280]) {
                 ...repository,
                 submodule: module,
                 upstream: "parent pin",
-                name: `repo/${module}`,
+                name: childName,
                 branch: "(detached)",
+                diffBaseKind: "parent-pin",
                 commits: [{ ...commit, subject: "Nested module commit" }],
               },
               repository,
@@ -363,34 +406,53 @@ for (const width of [390, 1280]) {
     );
     const requests: string[] = [];
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+      (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
       async (route) => {
-        const query = new URL(route.request().url()).searchParams;
+        const url = new URL(route.request().url());
+        const query = url.searchParams;
+        const kind = url.pathname.endsWith("/range") ? "range" : "history";
         expect(query.get("repository")).toBe("0");
-        expect(query.get("commit")).toBe(sha);
+        expect(query.get(kind === "range" ? "base" : "commit")).toBe(sha);
         expect(query.get("path")).toBe("same.txt");
         const submodule = query.get("submodule") ?? "";
-        requests.push(submodule);
+        requests.push(`${kind}:${submodule}`);
         await route.fulfill({
           json: {
-            diff: `@@ -0,0 +1 @@\n+${submodule ? "nested module content" : "root content"}`,
+            diff: `@@ -0,0 +1 @@\n+${submodule ? "nested" : "root"} ${kind} content`,
           } satisfies FileDiffResp,
         });
       },
     );
     await page.goto(`/task/@${id}/diff`);
-    const child = page.getByRole("region", { name: `repo/${module}`, exact: true });
-    const root = page.getByRole("region", { name: "repo", exact: true });
+    const picker = page.getByRole("combobox", { name: "Diff repository" });
+    const child = page.getByRole("region", { name: `Changes in ${childName}`, exact: true });
+    const root = page.getByRole("region", { name: `Changes in ${mapping.name}`, exact: true });
     await expect(child.getByText("(detached)", { exact: true })).toBeVisible();
-    await expect(child.getByText("parent pin", { exact: true })).toBeVisible();
+    await expect(child.getByText("Parent pin", { exact: false })).toBeVisible();
     expect(requests).toEqual([]);
     await child.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
-    await expect(child.getByText("+nested module content", { exact: true })).toBeVisible();
+    await expect(child.getByText("+nested range content", { exact: true })).toBeVisible();
+    await picker.selectOption(mapping.name);
     await root.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
-    await expect(root.getByText("+root content", { exact: true })).toBeVisible();
-    expect(requests).toEqual([module, ""]);
+    await expect(root.getByText("+root range content", { exact: true })).toBeVisible();
+    await picker.selectOption(childName);
+    await child.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
+    await expect(child.getByText("+nested range content", { exact: true })).toBeVisible();
+    expect(requests).toEqual([`range:${module}`, "range:"]);
+
+    await page.getByRole("link", { name: "History", exact: true }).click();
+    await child.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
+    await expect(child.getByText("+nested history content", { exact: true })).toBeVisible();
+    await picker.selectOption(mapping.name);
+    await root.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
+    await expect(root.getByText("+root history content", { exact: true })).toBeVisible();
+    expect(requests).toEqual([`range:${module}`, "range:", `history:${module}`, "history:"]);
+    await picker.selectOption(childName);
+    await child.getByRole("button", { name: "same.txt", exact: true }).press("Enter");
+    await expect(child.getByText("+nested history content", { exact: true })).toBeVisible();
     await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("nested-module-diffs.png"), fullPage: true });
+    expect(new URL(page.url()).searchParams.get("repository")).toBe(childName);
     expect(errors).toEqual([]);
   });
 }

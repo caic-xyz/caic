@@ -56,6 +56,19 @@ export const CheckStatusQueued = "queued";
 export const CheckStatusInProgress = "in_progress";
 export const CheckStatusCompleted = "completed";
 
+export type DiffBaseKind =
+  | "comparison"
+  | "head"
+  | "merge-base"
+  | "parent-pin";
+/**
+ * Supported values.
+ */
+export const DiffBaseComparison = "comparison";
+export const DiffBaseHead = "head";
+export const DiffBaseMergeBase = "merge-base";
+export const DiffBaseParentPin = "parent-pin";
+
 export type ErrorCode =
   | "BAD_REQUEST"
   | "UNKNOWN_HARNESS"
@@ -1684,8 +1697,9 @@ export interface DiffResp {
   repositories: GitRepositoryStatus[];
 }
 
-/** DiffIndexFileStat describes a committed file without its patch body. */
+/** DiffIndexFileStat describes a changed file without its patch body. */
 export interface DiffIndexFileStat {
+  originalPath?: string;
   path: string;
   linesAdded: number /* int */;
   linesDeleted: number /* int */;
@@ -1731,6 +1745,10 @@ export interface DiffIndexRepository {
   upstream?: string;
   ahead: number /* int */;
   behind: number /* int */;
+  /** Files compares DiffBase to the current worktree, including untracked files. */
+  files: DiffIndexFileStat[];
+  diffBase: string;
+  diffBaseKind: DiffBaseKind;
   commits: DiffIndexCommit[];
   uncommitted: DiffIndexFileStatus[];
 }
@@ -1740,7 +1758,7 @@ export interface TaskDiffIndexResp {
   repositories: DiffIndexRepository[];
 }
 
-/** FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file. */
+/** FileDiffResp contains one selected patch body for the file and range endpoints. */
 export interface FileDiffResp {
   diff: string;
 }

@@ -1362,8 +1362,9 @@ type DiffResp struct {
 	Repositories []GitRepositoryStatus `json:"repositories"`
 }
 
-// DiffIndexFileStat describes a committed file without its patch body.
+// DiffIndexFileStat describes a changed file without its patch body.
 type DiffIndexFileStat struct {
+	OriginalPath string `json:"originalPath,omitempty"`
 	Path         string `json:"path"`
 	LinesAdded   int    `json:"linesAdded"`
 	LinesDeleted int    `json:"linesDeleted"`
@@ -1397,6 +1398,17 @@ type DiffIndexFileStatus struct {
 	NewSize int64 `json:"newSize"`
 }
 
+// DiffBaseKind identifies the comparison underlying the combined review files.
+type DiffBaseKind string
+
+// DiffBaseKind values describe a merge base, parent Gitlink, unrelated comparison tip, or HEAD.
+const (
+	DiffBaseComparison DiffBaseKind = "comparison"
+	DiffBaseHead       DiffBaseKind = "head"
+	DiffBaseMergeBase  DiffBaseKind = "merge-base"
+	DiffBaseParentPin  DiffBaseKind = "parent-pin"
+)
+
 // DiffIndexRepository describes one repository in a diff index.
 type DiffIndexRepository struct {
 	// Repository indexes the task's mapped repositories, independently of response ordering.
@@ -1409,8 +1421,12 @@ type DiffIndexRepository struct {
 	Ahead     int    `json:"ahead"`
 	Behind    int    `json:"behind"`
 
-	Commits     []DiffIndexCommit     `json:"commits"`
-	Uncommitted []DiffIndexFileStatus `json:"uncommitted"`
+	// Files compares DiffBase to the current worktree, including untracked files.
+	Files        []DiffIndexFileStat   `json:"files"`
+	DiffBase     string                `json:"diffBase"`
+	DiffBaseKind DiffBaseKind          `json:"diffBaseKind"`
+	Commits      []DiffIndexCommit     `json:"commits"`
+	Uncommitted  []DiffIndexFileStatus `json:"uncommitted"`
 }
 
 // TaskDiffIndexResp is the response for GET /api/caic/v1/tasks/{id}/diff/index.
@@ -1418,7 +1434,7 @@ type TaskDiffIndexResp struct {
 	Repositories []DiffIndexRepository `json:"repositories"`
 }
 
-// FileDiffReq selects one committed or uncommitted file patch.
+// FileDiffReq selects a committed file or HEAD-to-worktree file patch.
 type FileDiffReq struct {
 	Submodule    string
 	Repository   int
@@ -1428,7 +1444,7 @@ type FileDiffReq struct {
 }
 
 // Validate checks that the file patch selector is well formed.
-func (r FileDiffReq) Validate() error {
+func (r *FileDiffReq) Validate() error {
 	// fs.ValidPath rejects rooted, empty, "." and ".." elements; "." alone names
 	// the mapped root, which an empty Submodule selects. Backslashes are not
 	// separators in Git paths but are on Windows hosts.
@@ -1450,7 +1466,28 @@ func (r FileDiffReq) Validate() error {
 	return nil
 }
 
-// FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file.
+// RangeDiffReq selects an immutable-base-to-worktree patch, including untracked files.
+type RangeDiffReq struct {
+	Submodule    string
+	Repository   int
+	Base         string
+	Path         string
+	OriginalPath string
+}
+
+// Validate checks the complete range selector before any runtime access.
+func (r *RangeDiffReq) Validate() error {
+	selector := FileDiffReq{Repository: r.Repository, Submodule: r.Submodule, Path: r.Path, OriginalPath: r.OriginalPath}
+	if err := selector.Validate(); err != nil {
+		return err
+	}
+	if !isFullGitObjectID(r.Base) {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "base must be a full object ID"}
+	}
+	return nil
+}
+
+// FileDiffResp contains one selected patch body for the file and range endpoints.
 type FileDiffResp struct {
 	Diff string `json:"diff"`
 }

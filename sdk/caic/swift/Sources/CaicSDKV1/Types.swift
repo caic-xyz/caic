@@ -156,6 +156,29 @@ public struct CheckStatus: Codable, Equatable, Hashable {
     }
 }
 
+public struct DiffBaseKind: Codable, Equatable, Hashable {
+    public let value: String
+
+    public init(_ value: String) { self.value = value }
+
+    public static let DiffBaseComparison = DiffBaseKind("comparison")
+    public static let DiffBaseHead = DiffBaseKind("head")
+    public static let DiffBaseMergeBase = DiffBaseKind("merge-base")
+    public static let DiffBaseParentPin = DiffBaseKind("parent-pin")
+
+    public static func other(_ value: String) -> DiffBaseKind { DiffBaseKind(value) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = try c.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(value)
+    }
+}
+
 public struct ErrorCode: Codable, Equatable, Hashable {
     public let value: String
 
@@ -3427,8 +3450,9 @@ public struct DiffResp: Codable {
     }
 }
 
-/// DiffIndexFileStat describes a committed file without its patch body.
+/// DiffIndexFileStat describes a changed file without its patch body.
 public struct DiffIndexFileStat: Codable {
+    public let originalPath: String?
     public let path: String
     public let linesAdded: Int
     public let linesDeleted: Int
@@ -3437,7 +3461,8 @@ public struct DiffIndexFileStat: Codable {
     /// NewSize is the binary post-image byte size, or -1 for text files.
     public let newSize: Int
 
-    public init(path: String, linesAdded: Int, linesDeleted: Int, oldSize: Int, newSize: Int) {
+    public init(originalPath: String? = nil, path: String, linesAdded: Int, linesDeleted: Int, oldSize: Int, newSize: Int) {
+        self.originalPath = originalPath
         self.path = path
         self.linesAdded = linesAdded
         self.linesDeleted = linesDeleted
@@ -3502,10 +3527,14 @@ public struct DiffIndexRepository: Codable {
     public let upstream: String?
     public let ahead: Int
     public let behind: Int
+    /// Files compares DiffBase to the current worktree, including untracked files.
+    public let files: [DiffIndexFileStat]
+    public let diffBase: String
+    public let diffBaseKind: DiffBaseKind
     public let commits: [DiffIndexCommit]
     public let uncommitted: [DiffIndexFileStatus]
 
-    public init(repository: Int, submodule: String, name: String, branch: String, upstream: String? = nil, ahead: Int, behind: Int, commits: [DiffIndexCommit], uncommitted: [DiffIndexFileStatus]) {
+    public init(repository: Int, submodule: String, name: String, branch: String, upstream: String? = nil, ahead: Int, behind: Int, files: [DiffIndexFileStat], diffBase: String, diffBaseKind: DiffBaseKind, commits: [DiffIndexCommit], uncommitted: [DiffIndexFileStatus]) {
         self.repository = repository
         self.submodule = submodule
         self.name = name
@@ -3513,6 +3542,9 @@ public struct DiffIndexRepository: Codable {
         self.upstream = upstream
         self.ahead = ahead
         self.behind = behind
+        self.files = files
+        self.diffBase = diffBase
+        self.diffBaseKind = diffBaseKind
         self.commits = commits
         self.uncommitted = uncommitted
     }
@@ -3527,7 +3559,7 @@ public struct TaskDiffIndexResp: Codable {
     }
 }
 
-/// FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file.
+/// FileDiffResp contains one selected patch body for the file and range endpoints.
 public struct FileDiffResp: Codable {
     public let diff: String
 

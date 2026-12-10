@@ -493,8 +493,8 @@ test("turn completion refreshes the diff and preserves task-card agreement", asy
   });
   const assertAgreement = async () => {
     await expect(summary).toBeVisible();
-    await expect(diff.getByRole("heading", { name: "Commits ahead (1)" })).toBeVisible();
-    await expect(diff.getByRole("heading", { name: "Uncommitted changes (1)" })).toBeVisible();
+    await expect(diff.getByText("2 changed files", { exact: true })).toBeVisible();
+    await expect(diff.getByText("working tree", { exact: true })).toBeVisible();
     const committed = diff.getByRole("button", { name: "cmd/caic/main.go", exact: true });
     const uncommitted = diff.getByRole("button", { name: "frontend/src/App.tsx", exact: true });
     await expect(committed).toContainText("+8");

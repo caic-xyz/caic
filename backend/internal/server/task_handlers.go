@@ -400,23 +400,42 @@ func (h *taskHandlers) handleGetDiffIndex(w http.ResponseWriter, r *http.Request
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
-func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request) {
+// fileDiffTarget resolves the task/repository and rejects the other endpoint's selector.
+func (h *taskHandlers) fileDiffTarget(r *http.Request, incompatible string) (*taskmgr.Entry, int, error) {
 	entry, err := h.getTask(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	repository, err := strconv.Atoi(r.URL.Query().Get("repository"))
+	if err != nil {
+		return nil, 0, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repository must be an integer"}
+	}
+	if r.URL.Query().Has(incompatible) {
+		return nil, 0, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: incompatible + " is not supported by this endpoint"}
+	}
+	return entry, repository, nil
+}
+
+func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request) {
+	entry, repository, err := h.fileDiffTarget(r, "base")
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
 	}
-	repository, err := strconv.Atoi(r.URL.Query().Get("repository"))
+	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v1.FileDiffReq{
+		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Commit: r.URL.Query().Get("commit"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
+	})
+	writeJSONResponse(r.Context(), w, resp, err)
+}
+
+func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request) {
+	entry, repository, err := h.fileDiffTarget(r, "commit")
 	if err != nil {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repository must be an integer"})
+		writeError(r.Context(), w, err)
 		return
 	}
-	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v1.FileDiffReq{
-		Repository:   repository,
-		Submodule:    r.URL.Query().Get("submodule"),
-		Commit:       r.URL.Query().Get("commit"),
-		Path:         r.URL.Query().Get("path"),
-		OriginalPath: r.URL.Query().Get("originalPath"),
+	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, v1.RangeDiffReq{
+		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Base: r.URL.Query().Get("base"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
 	})
 	writeJSONResponse(r.Context(), w, resp, err)
 }
@@ -560,6 +579,7 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("GET /tasks/{id}/diff", h.handleGetDiff)
 	m.HandleFunc("GET /tasks/{id}/diff/index", h.handleGetDiffIndex)
 	m.HandleFunc("GET /tasks/{id}/diff/file", h.handleGetFileDiff)
+	m.HandleFunc("GET /tasks/{id}/diff/range", h.handleGetRangeDiff)
 	m.HandleFunc("GET /tasks/{id}/attachments/{record}/{message}/{image}", h.handleTaskAttachment)
 	m.HandleFunc("GET /tasks/{id}/raw", h.handleTaskRaw)
 	m.HandleFunc("GET /tasks/{id}/repo-status", h.handleTaskRepoStatus)

@@ -881,7 +881,7 @@ describe("App task-list SSE recovery", () => {
     await waitFor(() => expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1));
     fireEvent.click(link);
     await waitFor(() => expect(history.get()).toBe("/task/@prefetched+prefetched/diff"));
-    expect(await screen.findByText("Repository changes")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Word wrap" })).toBeInTheDocument();
     expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1);
     taskDiffCache.evictTask("prefetched");
   });

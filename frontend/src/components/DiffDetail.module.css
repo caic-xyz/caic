@@ -1,4 +1,4 @@
-/* Styles for the workspace repository status and unified diff view. */
+/* Repository diffs and commit history use the full pane width with compact repository navigation. */
 
 .container {
   display: flex;
@@ -17,75 +17,103 @@
   white-space: nowrap;
 }
 
-.headerRepo {
-  color: var(--color-link);
-}
-
 .fileList {
   flex: 1;
+  min-width: 0;
   min-height: 0;
-  padding: 0.75rem;
+  container-type: inline-size;
   overflow: auto;
   font-size: 0.85rem;
   background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
+  border-top: 1px solid var(--color-border);
 }
 
-.statusList {
+.selectionControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: end;
+  padding: 0.65rem 0.5rem;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.repositoryPicker {
   display: grid;
-  gap: 1rem;
+  flex: 1 1 12rem;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-secondary);
+}
+
+.repositoryPicker select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0.25rem;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--color-text-primary);
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.comparisonModes {
+  display: flex;
+  gap: 0.2rem;
+  align-items: stretch;
+}
+
+.comparisonModes a {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.comparisonModes a[aria-current="page"] {
+  font-weight: 600;
+  color: var(--color-link);
+  border-bottom-color: var(--color-link);
 }
 
 .repoStatus {
-  padding: 0.75rem;
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
+  min-width: 0;
 }
 
-.repoHeading {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  align-items: baseline;
-  min-width: 0;
-  font-weight: 600;
-}
-
-.branchName,
-.upstreamName {
-  min-width: 0;
-  font-family: monospace;
-  font-size: 0.8rem;
+.comparison {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.55rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
   overflow-wrap: anywhere;
 }
 
-.branchArrow {
-  color: var(--color-text-muted);
+.comparison strong {
+  color: var(--color-text-primary);
 }
 
-.upstreamName {
-  color: var(--color-text-secondary);
-}
-
-.divergence {
-  margin-top: 0.2rem;
-  font-size: 0.75rem;
-  color: var(--color-text-tertiary);
-}
-
-.statusGroup {
-  margin-top: 0.9rem;
-}
-
+.filesHeading,
 .statusGroup h2 {
-  margin: 0 0 0.4rem;
+  padding: 0.4rem 0.5rem;
+  margin: 0;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.statusGroup {
+  margin-top: 0.75rem;
 }
 
 .commitList,
@@ -94,42 +122,7 @@
 }
 
 .commit {
-  display: grid;
-  grid-template-columns: 1.1rem minmax(0, 1fr);
   min-width: 0;
-}
-
-.commitGraph {
-  position: relative;
-  display: flex;
-  justify-content: center;
-}
-
-.commitGraph::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  content: "";
-  border-left: 2px solid var(--color-commit-graph);
-}
-
-.commit:first-child .commitGraph::before {
-  top: 0.65rem;
-}
-
-.commit:last-child .commitGraph::before {
-  bottom: calc(100% - 0.65rem);
-}
-
-.commitGraph > span {
-  z-index: 1;
-  width: 0.55rem;
-  height: 0.55rem;
-  margin-top: 0.39rem;
-  background: var(--color-bg-elevated);
-  border: 2px solid var(--color-commit-graph);
-  border-radius: 50%;
 }
 
 .commitHeading {
@@ -138,7 +131,7 @@
   gap: 0.55rem;
   align-items: baseline;
   min-width: 0;
-  padding: 0.15rem 0 0.25rem;
+  padding: 0.5rem;
   font-family: monospace;
 }
 
@@ -167,10 +160,9 @@
 }
 
 .commitStat {
-  grid-column: 2;
   margin: 0 0 0.55rem;
   font-family: monospace;
-  font-size: 0.72rem;
+  font-size: 0.85rem;
   line-height: 1.45;
   color: var(--color-text-tertiary);
 }
@@ -180,20 +172,29 @@
 }
 
 .fileChangeButton {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-  align-items: baseline;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 0.65rem minmax(0, 1fr) auto;
+  gap: 0.2rem 0.4rem;
+  align-items: center;
   width: 100%;
   min-width: 0;
-  padding: 0.15rem 0.2rem;
+  min-height: 2.5rem;
+  padding: 0.5rem;
   font: inherit;
-  color: inherit;
+  color: var(--color-text-primary);
   text-align: left;
   cursor: pointer;
-  background: transparent;
+  background: var(--color-bg-surface);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-bottom: 1px solid var(--color-border-light);
+}
+
+.fileChangeButton[aria-expanded="true"] {
+  background: var(--color-bg-hover);
+  border-bottom-color: var(--color-border);
 }
 
 .fileChangeButton:hover {
@@ -218,13 +219,13 @@
 }
 
 .commitSummary {
-  margin-top: 0.15rem;
+  padding: 0.25rem 0.5rem;
   color: var(--color-text-muted);
 }
 
 .uncommittedFileChange {
   font-family: monospace;
-  font-size: 0.78rem;
+  font-size: 0.85rem;
 }
 
 .originalPath {
@@ -238,13 +239,14 @@
 
 .fileDiff {
   min-width: 0;
-  margin: 0.2rem 0 0.5rem 1.3rem;
-  font-size: 0.78rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
 }
 
 .statusBadges {
   display: flex;
-  flex-shrink: 0;
+  grid-row: 2;
+  grid-column: 2 / 4;
   gap: 0.25rem;
 }
 
@@ -258,9 +260,10 @@
 }
 
 .cleanState {
+  padding: 0.5rem;
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
 }
 
 .collapseIndicator {
@@ -273,6 +276,8 @@
 .fileCounts {
   display: inline-flex;
   flex-shrink: 0;
+  grid-row: 1;
+  grid-column: 3;
   gap: 0.3em;
   white-space: nowrap;
 }
@@ -287,26 +292,30 @@
 
 .sizes {
   flex-shrink: 0;
+  grid-row: 1;
+  grid-column: 3;
   font-style: italic;
   color: var(--color-diff-size);
 }
 
 .diffLoading {
-  padding: 0.25rem 0;
+  padding: 0.5rem;
   font-size: 0.75rem;
   color: var(--color-text-muted);
 }
 
 .diffError {
-  padding: 0.25rem 0;
+  padding: 0.5rem;
   font-size: 0.75rem;
   color: var(--color-error);
 }
 
 .fileDiffError {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
+  padding: 0.5rem;
   color: var(--color-error);
 }
 
@@ -320,27 +329,51 @@
   border-radius: var(--radius-sm);
 }
 
+.retryError button {
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  color: var(--color-link);
+  cursor: pointer;
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
 .fileDiffError button:hover {
   background: var(--color-bg-hover);
 }
 
-/* Mobile: <=768px */
-@media (width <= 768px) {
-  .fileList {
-    border-right: none;
-    border-left: none;
-    border-radius: 0;
+.fileChangeButton[aria-expanded="true"] .fileChangePath {
+  align-items: start;
+  white-space: normal;
+}
+
+.fileChangeButton[aria-expanded="true"] .pathValue {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container (width < 24rem) {
+  .selectionControls {
+    gap: 0.4rem;
   }
 
-  .repoHeading {
-    flex-wrap: wrap;
-  }
-
-  .headerRepo {
+  .repositoryPicker {
     flex-basis: 100%;
   }
 
   .commitSubject {
     flex-basis: 100%;
   }
+}
+
+.comparisonModes a:hover {
+  background: var(--color-bg-hover);
+}
+
+.retryError {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
 }

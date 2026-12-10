@@ -466,7 +466,7 @@ func (w *Checkout) DiffContent(ctx context.Context, log *slog.Logger, runtimes *
 }
 
 // FileDiff returns one committed or uncommitted file patch from a task repository.
-func (w *Checkout) FileDiff(ctx context.Context, runtimes *runtime.Router, target GitTarget, repoIdx int, submodule, commit, path, originalPath string) (string, error) {
+func (w *Checkout) FileDiff(ctx context.Context, runtimes *runtime.Router, target GitTarget, repoIdx int, submodule, commit, path, originalPath, base string) (string, error) {
 	id, repos, err := w.queryRuntime(target)
 	if err != nil {
 		return "", err
@@ -478,7 +478,7 @@ func (w *Checkout) FileDiff(ctx context.Context, runtimes *runtime.Router, targe
 	defer cancel()
 	w.branchMu.Lock()
 	defer w.branchMu.Unlock()
-	return runtimes.FileDiff(ctx, id, repoIdx, submodule, commit, path, originalPath)
+	return runtimes.FileDiff(ctx, id, repoIdx, submodule, commit, path, originalPath, base)
 }
 
 // RepositoryStatuses reads branch, upstream commits, and working-tree status

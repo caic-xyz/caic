@@ -1,4 +1,4 @@
-// Diff parsing and moved-block annotation for unified diffs.
+// Unified diff parsing, moved-block annotation, and review line locations.
 
 export interface FileDiff {
   path: string;
@@ -336,4 +336,35 @@ function countAlnum(text: string): number {
     }
   }
   return count;
+}
+
+// NumberedDiffLine keeps old/new locations separate from annotation so compact
+// conversation diffs do not pay for review-only location bookkeeping.
+export interface NumberedDiffLine {
+  line: DiffLine;
+  oldLine: number | null;
+  newLine: number | null;
+}
+
+/** Locate unified hunks without counting metadata or the no-newline sentinel. */
+export function numberDiffLines(lines: DiffLine[]): NumberedDiffLine[] {
+  let oldLine: number | null = null;
+  let newLine: number | null = null;
+  return lines.map((line) => {
+    if (line.kind === "hunk") {
+      const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line.text);
+      oldLine = hunk ? Number(hunk[1]) : null;
+      newLine = hunk ? Number(hunk[2]) : null;
+      return { line, oldLine: null, newLine: null };
+    }
+    if (line.kind === "header") oldLine = newLine = null;
+    const deleted = line.kind === "deleted" || line.kind === "movedDeleted";
+    const added = line.kind === "added" || line.kind === "movedAdded";
+    const context = line.kind === "context" && line.text.startsWith(" ");
+    const old = deleted || context ? oldLine : null;
+    const current = added || context ? newLine : null;
+    if (old !== null) oldLine = old + 1;
+    if (current !== null) newLine = current + 1;
+    return { line, oldLine: old, newLine: current };
+  });
 }

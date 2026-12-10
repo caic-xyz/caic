@@ -93,7 +93,7 @@ export default function TaskWorkspace(props: { children?: JSX.Element }) {
             <TaskRouteContext.Provider value={route}>
               <TaskTimelineProvider taskId={route.id()}>
                 <div
-                  class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && view.subview() === "view" ? styles.documentFullscreen : ""}`}
+                  class={`${styles.workspace} ${mode() === "fullscreen" ? styles.fullscreen : ""} ${mode() === "fullscreen" && view.subview() === "view" ? styles.documentFullscreen : ""} ${mode() === "fullscreen" && view.subview() === "diff" ? styles.diffFullscreen : ""}`}
 
                   data-testid="task-workspace"
                 >

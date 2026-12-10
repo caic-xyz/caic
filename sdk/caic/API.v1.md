@@ -79,6 +79,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v1/tasks/{id}/handoff` | Builds an editable handoff prompt for continuing a task in a fresh agent session. |  | `TaskHandoffResp` |
 | GET | `/api/caic/v1/tasks/{id}/diff` | Returns repository status and the unified diff for a task's branch. |  | `DiffResp` |
 | GET | `/api/caic/v1/tasks/{id}/diff/index` | Returns repository and changed-file metadata without loading patch bodies. |  | `TaskDiffIndexResp` |
+| GET | `/api/caic/v1/tasks/{id}/diff/range` | Returns one lazy file patch from an immutable base to the current worktree, including untracked files. |  | `FileDiffResp` |
 | GET | `/api/caic/v1/tasks/{id}/diff/file` | Returns one committed or uncommitted file patch. |  | `FileDiffResp` |
 | GET | `/api/caic/v1/tasks/{id}/repo-status` | Returns compact Git state for every repository mapped to a task. |  | `TaskRepoStatusResp` |
 | GET | `/api/caic/v1/tasks/{id}/tool/{toolUseID}` | Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. |  | `TaskToolInputResp` |
@@ -191,6 +192,17 @@ CheckStatus is the status of a CI check run.
 | `queued` |  |
 | `in_progress` |  |
 | `completed` |  |
+
+### DiffBaseKind
+
+DiffBaseKind identifies the comparison underlying the combined review files.
+
+| Value | Description |
+|-------|-------------|
+| `comparison` |  |
+| `head` |  |
+| `merge-base` |  |
+| `parent-pin` |  |
 
 ### ErrorCode
 
@@ -1734,10 +1746,11 @@ DiffResp is the response for GET /api/caic/v1/tasks/{id}/diff.
 
 ### DiffIndexFileStat
 
-DiffIndexFileStat describes a committed file without its patch body.
+DiffIndexFileStat describes a changed file without its patch body.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
+| `originalPath` | `string` |  |  |
 | `path` | `string` |  | yes |
 | `linesAdded` | `int` |  | yes |
 | `linesDeleted` | `int` |  | yes |
@@ -1785,6 +1798,9 @@ DiffIndexRepository describes one repository in a diff index.
 | `upstream` | `string` |  |  |
 | `ahead` | `int` |  | yes |
 | `behind` | `int` |  | yes |
+| `files` | `DiffIndexFileStat[]` | Files compares DiffBase to the current worktree, including untracked files. | yes |
+| `diffBase` | `string` |  | yes |
+| `diffBaseKind` | `DiffBaseKind` |  | yes |
 | `commits` | `DiffIndexCommit[]` |  | yes |
 | `uncommitted` | `DiffIndexFileStatus[]` |  | yes |
 
@@ -1798,7 +1814,7 @@ TaskDiffIndexResp is the response for GET /api/caic/v1/tasks/{id}/diff/index.
 
 ### FileDiffResp
 
-FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file.
+FileDiffResp contains one selected patch body for the file and range endpoints.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|

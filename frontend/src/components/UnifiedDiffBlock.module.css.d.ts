@@ -14,5 +14,6 @@ declare const classes: {
   readonly "lineMovedDeleted": string;
   readonly "lineMovedDeletedAlt": string;
   readonly "lineWrap": string;
+  readonly "numbered": string;
 };
 export default classes;

@@ -1166,6 +1166,7 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 			stat := make([]v1.DiffIndexFileStat, len(commit.Stat))
 			for k, file := range commit.Stat {
 				stat[k] = v1.DiffIndexFileStat{
+					OriginalPath: file.OriginalPath,
 					Path:         file.Path,
 					LinesAdded:   file.LinesAdded,
 					LinesDeleted: file.LinesDeleted,
@@ -1195,33 +1196,52 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 				NewSize:        apiconv.BinarySize(file.Binary, file.NewSize),
 			}
 		}
+		files := make([]v1.DiffIndexFileStat, len(status.DiffStat))
+		for j, file := range status.DiffStat {
+			files[j] = v1.DiffIndexFileStat{Path: file.Path, OriginalPath: file.OriginalPath, LinesAdded: file.LinesAdded, LinesDeleted: file.LinesDeleted, OldSize: apiconv.BinarySize(file.Binary, file.OldSize), NewSize: apiconv.BinarySize(file.Binary, file.NewSize)}
+		}
 		repositories[i] = v1.DiffIndexRepository{
-			Repository:  view.Repository,
-			Submodule:   view.Submodule,
-			Name:        view.Name,
-			Branch:      status.Branch,
-			Upstream:    status.Upstream,
-			Ahead:       status.Ahead,
-			Behind:      status.Behind,
-			Commits:     commits,
-			Uncommitted: uncommitted,
+			Files:        files,
+			DiffBase:     status.DiffBase,
+			DiffBaseKind: v1.DiffBaseKind(status.DiffBaseKind),
+			Repository:   view.Repository,
+			Submodule:    view.Submodule,
+			Name:         view.Name,
+			Branch:       status.Branch,
+			Upstream:     status.Upstream,
+			Ahead:        status.Ahead,
+			Behind:       status.Behind,
+			Commits:      commits,
+			Uncommitted:  uncommitted,
 		}
 	}
 	return &v1.TaskDiffIndexResp{Repositories: repositories}, nil
 }
 
 func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, req v1.FileDiffReq) (*v1.FileDiffResp, error) {
-	defer trace.StartRegion(ctx, "task.diff.file").End()
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
+	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, req.Commit, "", req.Path, req.OriginalPath)
+}
+
+func (s *taskService) taskRangeDiff(ctx context.Context, entry *taskmgr.Entry, req v1.RangeDiffReq) (*v1.FileDiffResp, error) {
+	if err := req.Validate(); err != nil {
+		return nil, err
+	}
+	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, "", req.Base, req.Path, req.OriginalPath)
+}
+
+func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, repository int, submodule, commit, base, filePath, originalPath string) (*v1.FileDiffResp, error) {
+	defer trace.StartRegion(ctx, "task.diff.file").End()
+
 	t := entry.Task()
 	if t.RuntimeInstanceID() == "" {
 		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
 	}
 	repos := t.ReposSnapshot()
-	if req.Repository >= len(repos) {
-		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("repository %d out of range", req.Repository)}
+	if repository >= len(repos) {
+		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("repository %d out of range", repository)}
 	}
 	primaryName := ""
 	if primary := t.Primary(); primary != nil {
@@ -1231,7 +1251,7 @@ func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, re
 	if !ok {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "unknown repo"}
 	}
-	diff, err := checkout.FileDiff(ctx, s.runtimes, t.GitTarget(), req.Repository, req.Submodule, req.Commit, req.Path, req.OriginalPath)
+	diff, err := checkout.FileDiff(ctx, s.runtimes, t.GitTarget(), repository, submodule, commit, filePath, originalPath, base)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 	}
@@ -1275,7 +1295,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 		for j, commit := range status.Commits {
 			stat := make(v1.DiffStat, len(commit.Stat))
 			for k, file := range commit.Stat {
-				fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, commit.SHA, file.Path, "")
+				fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, commit.SHA, file.Path, "", "")
 				if err != nil {
 					return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 				}
@@ -1299,7 +1319,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 		}
 		uncommitted := make([]v1.GitFileStatus, len(status.Uncommitted))
 		for j, file := range status.Uncommitted {
-			fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, "", file.Path, file.OriginalPath)
+			fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, "", file.Path, file.OriginalPath, "")
 			if err != nil {
 				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 			}

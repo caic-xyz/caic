@@ -259,6 +259,44 @@ object CheckStatusSerializer : KSerializer<CheckStatus> {
     }
 }
 
+@Serializable(with = DiffBaseKindSerializer::class)
+sealed interface DiffBaseKind {
+    val value: String
+    @Serializable
+    data object DiffBaseComparison : DiffBaseKind {
+        override val value = "comparison"
+    }
+    @Serializable
+    data object DiffBaseHead : DiffBaseKind {
+        override val value = "head"
+    }
+    @Serializable
+    data object DiffBaseMergeBase : DiffBaseKind {
+        override val value = "merge-base"
+    }
+    @Serializable
+    data object DiffBaseParentPin : DiffBaseKind {
+        override val value = "parent-pin"
+    }
+    @Serializable
+    data class Other(override val value: String) : DiffBaseKind
+}
+
+object DiffBaseKindSerializer : KSerializer<DiffBaseKind> {
+    override val descriptor = PrimitiveSerialDescriptor("DiffBaseKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: DiffBaseKind) = encoder.encodeString(value.value)
+    override fun deserialize(decoder: Decoder): DiffBaseKind {
+        val v = decoder.decodeString()
+        return when (v) {
+            "comparison" -> DiffBaseKind.DiffBaseComparison
+            "head" -> DiffBaseKind.DiffBaseHead
+            "merge-base" -> DiffBaseKind.DiffBaseMergeBase
+            "parent-pin" -> DiffBaseKind.DiffBaseParentPin
+            else -> DiffBaseKind.Other(v)
+        }
+    }
+}
+
 @Serializable(with = ErrorCodeSerializer::class)
 sealed interface ErrorCode {
     val value: String
@@ -2873,9 +2911,10 @@ data class GitRepositoryStatus(
 @Serializable
 data class DiffResp(val diff: String, val repositories: List<GitRepositoryStatus>)
 
-/** DiffIndexFileStat describes a committed file without its patch body. */
+/** DiffIndexFileStat describes a changed file without its patch body. */
 @Serializable
 data class DiffIndexFileStat(
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val originalPath: String? = null,
     val path: String,
     val linesAdded: Int,
     val linesDeleted: Int,
@@ -2924,6 +2963,10 @@ data class DiffIndexRepository(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upstream: String? = null,
     val ahead: Int,
     val behind: Int,
+    /** Files compares DiffBase to the current worktree, including untracked files. */
+    val files: List<DiffIndexFileStat>,
+    val diffBase: String,
+    val diffBaseKind: DiffBaseKind,
     val commits: List<DiffIndexCommit>,
     val uncommitted: List<DiffIndexFileStatus>,
 )
@@ -2932,7 +2975,7 @@ data class DiffIndexRepository(
 @Serializable
 data class TaskDiffIndexResp(val repositories: List<DiffIndexRepository>)
 
-/** FileDiffResp is the response for GET /api/caic/v1/tasks/{id}/diff/file. */
+/** FileDiffResp contains one selected patch body for the file and range endpoints. */
 @Serializable
 data class FileDiffResp(val diff: String)
 

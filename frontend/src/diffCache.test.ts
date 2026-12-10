@@ -39,6 +39,21 @@ describe("DiffCache", () => {
     vi.restoreAllMocks();
   });
 
+  it("separates combined bases from each other and from HEAD patches, then refreshes mutable ranges", async () => {
+    loadIndex.mockResolvedValue(emptyIndex());
+    loadPatch.mockResolvedValue({ diff: "patch" });
+    await cache.loadIndex("task-1");
+    const first = { ...selector("task-1", ""), base: "a".repeat(40) };
+    const second = { ...first, base: "b".repeat(40) };
+    await cache.loadPatch(first);
+    await cache.loadPatch(first);
+    await cache.loadPatch(second);
+    expect(loadPatch).toHaveBeenCalledTimes(2);
+    cache.invalidate("task-1");
+    await cache.loadPatch(second);
+    expect(loadPatch).toHaveBeenCalledTimes(3);
+  });
+
   it("drops cached data and ignores a prior account's late index response", async () => {
     const oldRequest = Promise.withResolvers<TaskDiffIndexResp>();
     const newRequest = Promise.withResolvers<TaskDiffIndexResp>();
@@ -94,6 +109,9 @@ describe("DiffCache", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "repo",
           branch: "main",
           ahead: 0,
@@ -227,6 +245,9 @@ describe("DiffCache", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "obsolete",
           branch: "main",
           ahead: 0,
@@ -256,6 +277,9 @@ describe("DiffCache", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "index-metadata-".repeat(3),
           branch: "main",
           ahead: 0,
@@ -288,6 +312,9 @@ describe("DiffCache", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "oversized-metadata-".repeat(20),
           branch: "main",
           ahead: 0,
@@ -333,6 +360,9 @@ describe("DiffCache", () => {
         {
           repository: 0,
           submodule: "",
+          files: [],
+          diffBase: "0123456789abcdef0123456789abcdef01234567",
+          diffBaseKind: "merge-base",
           name: "oversized-metadata-".repeat(20),
           branch: "main",
           ahead: 0,

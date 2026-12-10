@@ -1153,12 +1153,12 @@ func TestBackend(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, test := range []struct{ module, commit, path, want string }{{"lib with space", f.childCommit, "tracked.txt", "+committed child content"}, {"lib with space/nested", "", "new.txt", "+untracked child line"}} {
-			patch, err := f.backend.FileDiff(t.Context(), "docker:ctr", 0, test.module, test.commit, test.path, "")
+			patch, err := f.backend.FileDiff(t.Context(), "docker:ctr", 0, test.module, test.commit, test.path, "", "")
 			if err != nil || !strings.Contains(patch, test.want) {
 				t.Fatalf("patch %s: %q, %v", test.module, patch, err)
 			}
 		}
-		if _, err := f.backend.FileDiff(t.Context(), "docker:ctr", 0, "../outside", "", "tracked.txt", ""); err == nil {
+		if _, err := f.backend.FileDiff(t.Context(), "docker:ctr", 0, "../outside", "", "tracked.txt", "", ""); err == nil {
 			t.Fatal("uninitialized child accepted")
 		}
 	})
@@ -1265,15 +1265,28 @@ func TestBackend(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				wantRootBase, wantChildBase, wantNestedBase := rootBase, childBase, nestedBase
+				if tc.publish {
+					wantRootBase, wantChildBase, wantNestedBase = rootTip, childTip, nestedTip
+				}
 				for _, status := range []runtime.RepositoryStatus{full, compact, turn[0].Status} {
+					if status.DiffBase != wantRootBase || status.DiffBaseKind != runtime.DiffBaseMergeBase {
+						t.Fatalf("root baseline: %s (%s), want merge base %s", status.DiffBase, status.DiffBaseKind, wantRootBase)
+					}
 					if len(status.Submodules) != 2 {
 						t.Fatalf("submodules: %+v", status.Submodules)
 					}
 					got := status.Submodules[1].Status
+					if got.DiffBase != wantNestedBase || got.DiffBaseKind != runtime.DiffBaseParentPin {
+						t.Fatalf("nested baseline: %s (%s), want parent pin %s", got.DiffBase, got.DiffBaseKind, wantNestedBase)
+					}
 					if got.Upstream != "parent pin" || got.Ahead != tc.ahead || got.Behind != tc.behind || !slices.Equal(got.DiffStat, tc.want) {
 						t.Fatalf("nested status: %+v", got)
 					}
 					direct := status.Submodules[0].Status
+					if direct.DiffBase != wantChildBase || direct.DiffBaseKind != runtime.DiffBaseParentPin {
+						t.Fatalf("child baseline: %s (%s), want parent pin %s", direct.DiffBase, direct.DiffBaseKind, wantChildBase)
+					}
 					var wantDirect []runtime.GitFileStat
 					if tc.patchLine != "" {
 						wantDirect = []runtime.GitFileStat{{Path: "nested", LinesAdded: 1, LinesDeleted: 1}}

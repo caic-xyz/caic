@@ -106,7 +106,7 @@ func TestParseGitStatus(t *testing.T) {
 					AuthoredDate: "2026-09-01",
 					Stat: []runtime.GitFileStat{
 						{Path: "frontend/view.tsx", LinesAdded: 2, LinesDeleted: 2},
-						{Path: "frontend/new.tsx", LinesAdded: 1, LinesDeleted: 1},
+						{OriginalPath: "frontend/old.tsx", Path: "frontend/new.tsx", LinesAdded: 1, LinesDeleted: 1},
 					},
 				},
 			},
@@ -118,7 +118,7 @@ func TestParseGitStatus(t *testing.T) {
 				{Path: "assets/photo.jpg", WorktreeStatus: "M", Binary: true, OldSize: 400, NewSize: 500},
 			},
 		}
-		if !reflect.DeepEqual(got.RepositoryStatus, want) {
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("parseGitStatus() = %#v, want %#v", got, want)
 		}
 	})
@@ -126,19 +126,21 @@ func TestParseGitStatus(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		for name, out := range map[string]string{
-			"missing marker":    "# branch.head main\x00",
-			"bad divergence":    "# branch.ab ahead\x00" + gitLogMarker + "\x00",
-			"bad comparison":    gitDivergenceMarker + "ahead\x00" + gitLogMarker + "\x00",
-			"bad worktree stat": gitWorktreeStatMarker + "\x00words\x00" + gitLogMarker + "\x00",
-			"bad ordinary":      "1 M. short\x00" + gitLogMarker + "\x00",
-			"bad rename":        "2 R. short\x00" + gitLogMarker + "\x00",
-			"bad unmerged":      "u UU short\x00" + gitLogMarker + "\x00",
-			"unknown record":    "x surprise\x00" + gitLogMarker + "\x00",
-			"incomplete commit": gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha",
-			"bad numstat":       gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x00words",
-			"bad rename stat":   gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x001\t1\t",
-			"bad additions":     gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x00many\t1\tfile",
-			"bad deletions":     gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x001\tmany\tfile",
+			"missing marker":        "# branch.head main\x00",
+			"empty baseline kind":   gitDiffBaseKindMarker + "\x00" + gitLogMarker + "\x00",
+			"unknown baseline kind": gitDiffBaseKindMarker + "unknown\x00" + gitLogMarker + "\x00",
+			"bad divergence":        "# branch.ab ahead\x00" + gitLogMarker + "\x00",
+			"bad comparison":        gitDivergenceMarker + "ahead\x00" + gitLogMarker + "\x00",
+			"bad worktree stat":     gitWorktreeStatMarker + "\x00words\x00" + gitLogMarker + "\x00",
+			"bad ordinary":          "1 M. short\x00" + gitLogMarker + "\x00",
+			"bad rename":            "2 R. short\x00" + gitLogMarker + "\x00",
+			"bad unmerged":          "u UU short\x00" + gitLogMarker + "\x00",
+			"unknown record":        "x surprise\x00" + gitLogMarker + "\x00",
+			"incomplete commit":     gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha",
+			"bad numstat":           gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x00words",
+			"bad rename stat":       gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x001\t1\t",
+			"bad additions":         gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x00many\t1\tfile",
+			"bad deletions":         gitLogMarker + "\x00" + gitAheadCommitMarker + "\x00sha\x002026-09-01\x00\x00subject\x001\tmany\tfile",
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
@@ -190,7 +192,7 @@ func TestParseCompactGitStatus(t *testing.T) {
 			DiffStat: []runtime.GitFileStat{
 				{Path: "src/status.go", LinesAdded: 14, LinesDeleted: 1},
 				{Path: "assets/logo.png", Binary: true, OldSize: 100, NewSize: 250},
-				{Path: "src/new.tsx", LinesAdded: 1, LinesDeleted: 1},
+				{OriginalPath: "src/old.tsx", Path: "src/new.tsx", LinesAdded: 1, LinesDeleted: 1},
 			},
 			Uncommitted: []runtime.GitFileStatus{
 				{Path: "src/working.go", WorktreeStatus: "M"},
@@ -198,7 +200,7 @@ func TestParseCompactGitStatus(t *testing.T) {
 				{Path: "notes/new.txt", IndexStatus: "?", WorktreeStatus: "?"},
 			},
 		}
-		if !reflect.DeepEqual(got.RepositoryStatus, want) {
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("parseCompactGitStatus() = %#v, want %#v", got, want)
 		}
 	})
@@ -206,15 +208,17 @@ func TestParseCompactGitStatus(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		for name, out := range map[string]string{
-			"bad comparison": gitDivergenceMarker + "ahead\x00" + gitTotalStatMarker + "\x00" + gitWorktreeStatMarker + "\x00",
-			"bad total stat": gitTotalStatMarker + "\x00words\x00" + gitWorktreeStatMarker + "\x00",
-			"bad additions":  gitTotalStatMarker + "\x00many\t1\tfile\x00" + gitWorktreeStatMarker + "\x00",
-			"bad deletions":  gitTotalStatMarker + "\x001\tmany\tfile\x00" + gitWorktreeStatMarker + "\x00",
-			"bad ordinary":   "1 M. short\x00" + gitWorktreeStatMarker + "\x00",
-			"bad rename":     "2 R. short\x00" + gitWorktreeStatMarker + "\x00",
-			"bad unmerged":   "u UU short\x00" + gitWorktreeStatMarker + "\x00",
-			"bad operation":  gitOperationMarker + "\x00bogus\x00" + gitWorktreeStatMarker + "\x00",
-			"unknown record": "x surprise\x00" + gitWorktreeStatMarker + "\x00",
+			"bad comparison":        gitDivergenceMarker + "ahead\x00" + gitTotalStatMarker + "\x00" + gitWorktreeStatMarker + "\x00",
+			"empty baseline kind":   gitDiffBaseKindMarker + "\x00" + gitWorktreeStatMarker + "\x00",
+			"unknown baseline kind": gitDiffBaseKindMarker + "unknown\x00" + gitWorktreeStatMarker + "\x00",
+			"bad total stat":        gitTotalStatMarker + "\x00words\x00" + gitWorktreeStatMarker + "\x00",
+			"bad additions":         gitTotalStatMarker + "\x00many\t1\tfile\x00" + gitWorktreeStatMarker + "\x00",
+			"bad deletions":         gitTotalStatMarker + "\x001\tmany\tfile\x00" + gitWorktreeStatMarker + "\x00",
+			"bad ordinary":          "1 M. short\x00" + gitWorktreeStatMarker + "\x00",
+			"bad rename":            "2 R. short\x00" + gitWorktreeStatMarker + "\x00",
+			"bad unmerged":          "u UU short\x00" + gitWorktreeStatMarker + "\x00",
+			"bad operation":         gitOperationMarker + "\x00bogus\x00" + gitWorktreeStatMarker + "\x00",
+			"unknown record":        "x surprise\x00" + gitWorktreeStatMarker + "\x00",
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
@@ -368,7 +372,7 @@ func TestCompactGitStatusReport(t *testing.T) {
 		}
 	})
 
-	t.Run("unresolvable comparison reports pending file stats", func(t *testing.T) {
+	t.Run("unresolvable comparison uses HEAD for working changes", func(t *testing.T) {
 		t.Parallel()
 		dir := initStatusRepo(t)
 		runTestGit(t, dir, "checkout", "-b", "caic-42")
@@ -392,6 +396,9 @@ func TestCompactGitStatusReport(t *testing.T) {
 		}
 		if len(status.DiffStat) != 1 || status.DiffStat[0].Path != "tracked.txt" || status.DiffStat[0].LinesAdded != 1 || status.DiffStat[0].LinesDeleted != 1 {
 			t.Errorf("pending diff stat = %+v", status.DiffStat)
+		}
+		if status.DiffBaseKind != "head" || status.DiffBase != runTestGitOutput(t, dir, "rev-parse", "HEAD") {
+			t.Errorf("baseline = %+v, want HEAD", status)
 		}
 		if len(status.Uncommitted) != 1 {
 			t.Errorf("uncommitted = %+v", status.Uncommitted)
@@ -568,7 +575,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 	for _, probe := range []struct {
 		name    string
 		command func(*gitProbe) string
-		parse   func(string) (gitStatus, error)
+		parse   func(string) (runtime.RepositoryStatus, error)
 	}{
 		{name: "compact", command: (*gitProbe).compactStatus, parse: parseCompactGitStatus},
 		{name: "normal", command: (*gitProbe).fullStatus, parse: parseGitStatus},
@@ -579,6 +586,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 				t.Run(state, func(t *testing.T) {
 					t.Parallel()
 					dir := initStatusRepo(t)
+					base := runTestGitOutput(t, dir, "rev-parse", "HEAD")
 					runTestGit(t, dir, "branch", "feature")
 					if err := os.WriteFile(filepath.Join(dir, "upstream.txt"), []byte("upstream only\n"), 0o600); err != nil {
 						t.Fatal(err)
@@ -624,6 +632,9 @@ func TestGitStatusMergeBase(t *testing.T) {
 					if status.Upstream != "origin/main" || status.Ahead != ahead || status.Behind != 1 {
 						t.Errorf("branch status = %+v, want origin/main +%d -1", status, ahead)
 					}
+					if status.DiffBase != base || status.DiffBaseKind != runtime.DiffBaseMergeBase {
+						t.Errorf("baseline = %s (%s), want merge base %s", status.DiffBase, status.DiffBaseKind, base)
+					}
 					if !slices.Equal(status.DiffStat, want) {
 						t.Errorf("diff stat = %+v, want %+v", status.DiffStat, want)
 					}
@@ -654,6 +665,7 @@ func TestGitStatusMergeBase(t *testing.T) {
 				}
 				runTestGit(t, dir, "add", "unwanted.txt")
 				runTestGit(t, dir, "commit", "-m", "unwanted file")
+				comparison := runTestGitOutput(t, dir, "rev-parse", "HEAD")
 				runTestGit(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
 				runTestGit(t, dir, "checkout", "--orphan", "unrelated")
 				runTestGit(t, dir, "rm", "-f", "unwanted.txt")
@@ -678,6 +690,9 @@ func TestGitStatusMergeBase(t *testing.T) {
 				}
 				if status.Upstream != "origin/main" || status.Ahead != 1 || status.Behind != 2 {
 					t.Errorf("branch status = %+v, want origin/main +1 -2", status)
+				}
+				if status.DiffBase != comparison || status.DiffBaseKind != runtime.DiffBaseComparison {
+					t.Errorf("baseline = %s (%s), want comparison tip %s", status.DiffBase, status.DiffBaseKind, comparison)
 				}
 			})
 			t.Run("merge-base error", func(t *testing.T) {
@@ -704,7 +719,7 @@ func TestFullGitStatusReport(t *testing.T) {
 		if !strings.HasPrefix(cmd, `cd '/work/repo'"'"'s copy'`) {
 			t.Errorf("fullStatus() does not safely quote repo: %q", cmd)
 		}
-		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison_commit...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git add -N", "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
+		for _, fragment := range []string{"git status --porcelain=v2", "@{upstream}", "upstream/trunk", "$comparison_commit...HEAD", "--left-right", "--date-order", "--decorate=short", "%as", "%D", "GIT_OPTIONAL_LOCKS=0", "git --literal-pathspecs add -N", `git diff "$diff_base" --raw --numstat --stat -z --ignore-submodules=none`, "git diff HEAD --numstat --stat -z", gitComparisonMarker, gitDiffBaseMarker, gitDiffBaseKindMarker, gitDivergenceMarker, gitOperationMarker, gitTotalStatMarker, gitWorktreeStatMarker, gitLogMarker, gitCommitMarker} {
 			if !strings.Contains(cmd, fragment) {
 				t.Errorf("fullStatus() missing %q", fragment)
 			}
@@ -925,6 +940,58 @@ fi`)
 
 func TestGitFileDiffCommand(t *testing.T) {
 	t.Parallel()
+
+	t.Run("combined base includes committed and working changes lazily", func(t *testing.T) {
+		t.Parallel()
+		dir := initFileDiffRepo(t)
+		base := runTestGitOutput(t, dir, "rev-parse", "HEAD")
+		for _, content := range []string{"committed once\n", "committed twice\n"} {
+			if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			runTestGit(t, dir, "commit", "-am", "edit")
+		}
+		if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("current worktree\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("untracked\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd, err := gitFileDiffCommand(dir, "", "tracked.txt", "", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := runFileDiffCommand(t, cmd)
+		want := "@@ -1 +1 @@\n-base\n+current worktree\n"
+		_, hunk, ok := strings.Cut(out, "@@ -1")
+		if !ok || "@@ -1"+hunk != want {
+			t.Fatalf("combined patch = %q", out)
+		}
+		cmd, err = gitFileDiffCommand(dir, "", "new.txt", "", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = runFileDiffCommand(t, cmd)
+		if !strings.HasSuffix(out, "@@ -0,0 +1 @@\n+untracked\n") {
+			t.Fatalf("untracked patch = %q", out)
+		}
+	})
+	t.Run("combined rename preserves source and destination", func(t *testing.T) {
+		t.Parallel()
+		dir := initFileDiffRepo(t)
+		base := runTestGitOutput(t, dir, "rev-parse", "HEAD")
+		runTestGit(t, dir, "mv", "tracked.txt", "moved.txt")
+		runTestGit(t, dir, "commit", "-m", "rename")
+		cmd, err := gitFileDiffCommand(dir, "", "moved.txt", "tracked.txt", base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := runFileDiffCommand(t, cmd)
+		want := "diff --git a/tracked.txt b/moved.txt\nsimilarity index 100%\nrename from tracked.txt\nrename to moved.txt\n"
+		if got != want {
+			t.Fatalf("rename = %q, want %q", got, want)
+		}
+	})
 	t.Run("normalizes configurable output", func(t *testing.T) {
 		t.Parallel()
 		dir := initFileDiffRepo(t)
@@ -937,7 +1004,7 @@ func TestGitFileDiffCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		cmd, err := gitFileDiffCommand(dir, "", "tracked.txt", "")
+		cmd, err := gitFileDiffCommand(dir, "", "tracked.txt", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -967,7 +1034,7 @@ func TestGitFileDiffCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		cmd, err := gitFileDiffCommand(dir, commit, "tracked.txt", "")
+		cmd, err := gitFileDiffCommand(dir, commit, "tracked.txt", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1040,7 +1107,7 @@ func TestGitFileDiffCommand(t *testing.T) {
 			{path: "untracked.txt", added: "+new"},
 		}
 		for _, tc := range cases {
-			cmd, err := gitFileDiffCommand(dir, "", tc.path, "")
+			cmd, err := gitFileDiffCommand(dir, "", tc.path, "", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1057,7 +1124,7 @@ func TestGitFileDiffCommand(t *testing.T) {
 		t.Parallel()
 		dir := initFileDiffRepo(t)
 		runTestGit(t, dir, "mv", "tracked.txt", "moved.txt")
-		cmd, err := gitFileDiffCommand(dir, "", "moved.txt", "tracked.txt")
+		cmd, err := gitFileDiffCommand(dir, "", "moved.txt", "tracked.txt", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1075,17 +1142,17 @@ func TestGitFileDiffCommand(t *testing.T) {
 
 	t.Run("invalid input", func(t *testing.T) {
 		t.Parallel()
-		if _, err := gitFileDiffCommand("/repo", "", "", ""); err == nil {
+		if _, err := gitFileDiffCommand("/repo", "", "", "", ""); err == nil {
 			t.Fatal("empty path succeeded")
 		}
-		if _, err := gitFileDiffCommand("/repo", "--all", "file.txt", ""); err == nil {
+		if _, err := gitFileDiffCommand("/repo", "--all", "file.txt", "", ""); err == nil {
 			t.Fatal("invalid commit succeeded")
 		}
 	})
 }
 
 func assertFileDiffContains(t *testing.T, dir, commit, path string, want ...string) {
-	cmd, err := gitFileDiffCommand(dir, commit, path, "")
+	cmd, err := gitFileDiffCommand(dir, commit, path, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ export interface FileDiffSelector {
   repository: string;
   submodule: string;
   commit: string;
+  base?: string;
   path: string;
   originalPath: string;
 }
@@ -332,6 +333,7 @@ function patchKey(selector: FileDiffSelector): string {
     selector.repository,
     selector.submodule,
     selector.commit,
+    selector.base ?? "",
     selector.path,
     selector.originalPath,
   ].join("\0");
@@ -347,14 +349,23 @@ export const taskDiffCache = new DiffCache({
   maxPatchCharacters: 1_000_000,
   maxRetainedBytes: 16 << 20,
   loadPatch: (selector) =>
-    api.getTaskFileDiff(
-      selector.taskId,
-      selector.repository,
-      selector.submodule,
-      selector.commit,
-      selector.path,
-      selector.originalPath,
-    ),
+    selector.base
+      ? api.getTaskRangeDiff(
+          selector.taskId,
+          selector.repository,
+          selector.submodule,
+          selector.base,
+          selector.path,
+          selector.originalPath,
+        )
+      : api.getTaskFileDiff(
+          selector.taskId,
+          selector.repository,
+          selector.submodule,
+          selector.commit,
+          selector.path,
+          selector.originalPath,
+        ),
 });
 
 export const prefetchTaskDiff = (taskId: string) => taskDiffCache.loadIndex(taskId);

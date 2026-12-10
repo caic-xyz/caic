@@ -22,8 +22,9 @@ const (
 	gitAheadCommitMarker  = gitCommitMarker + ">"
 	gitBehindCommitMarker = gitCommitMarker + "<"
 	gitComparisonMarker   = "# caic.branch.upstream "
-	gitDivergenceMarker   = "# caic.branch.ab "
 	gitDiffBaseMarker     = "# caic.diff.base "
+	gitDiffBaseKindMarker = "# caic.diff.base-kind "
+	gitDivergenceMarker   = "# caic.branch.ab "
 	gitOperationMarker    = "caic-git-operation"
 	gitTotalStatMarker    = "caic-git-total-stat"
 	gitWorktreeStatMarker = "caic-git-worktree-stat"
@@ -90,16 +91,16 @@ func (p *gitProbe) selectBase() string {
 		`remote_heads=$(git for-each-ref --format='%(refname)' refs/remotes) && ` +
 		`for candidate in refs/remotes/origin/HEAD $remote_heads; do ` +
 		`case "$candidate" in */HEAD) if comparison_commit=$(git rev-parse --verify --quiet "$candidate^{commit}"); then comparison=$candidate; break; fi ;; esac; done; fi && ` +
-		`diff_base=$comparison_commit && ` +
-		`if [ -z "$diff_base" ]; then diff_base=$(git rev-parse --verify --quiet HEAD) || diff_base=; ` +
-		`elif [ -z "$pin" ]; then ` +
-		`if merge_base=$(git merge-base "$comparison_commit" HEAD); then diff_base=$merge_base; ` +
+		`diff_base=$comparison_commit && diff_base_kind=comparison && ` +
+		`if [ -z "$diff_base" ]; then diff_base_kind=head; diff_base=$(git rev-parse --verify --quiet HEAD) || diff_base=; ` +
+		`elif [ -n "$pin" ]; then diff_base_kind=parent-pin; else ` +
+		`if merge_base=$(git merge-base "$comparison_commit" HEAD); then diff_base=$merge_base; diff_base_kind=merge-base; ` +
 		`else merge_base_status=$?; [ "$merge_base_status" -eq 1 ] || exit "$merge_base_status"; fi; fi`
 }
 
 func (p *gitProbe) statusHeader() string {
 	return p.selectBase() + ` && git status --porcelain=v2 --branch -z --untracked-files=all && ` +
-		`printf '` + gitDiffBaseMarker + `%s\0' "$diff_base" && ` +
+		`printf '` + gitDiffBaseMarker + `%s\0` + gitDiffBaseKindMarker + `%s\0' "$diff_base" "$diff_base_kind" && ` +
 		`if [ -n "$comparison" ]; then ` +
 		`divergence=$(git rev-list --left-right --count "$comparison_commit...HEAD") && ` +
 		`printf '` + gitComparisonMarker + `%s\0` + gitDivergenceMarker + `%s\0' "$comparison" "$divergence"; ` +
@@ -202,12 +203,15 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
 }
 
-func gitFileDiffCommand(repo, commit, p, originalPath string) (string, error) {
+func gitFileDiffCommand(repo, commit, p, originalPath, base string) (string, error) {
 	if p == "" {
 		return "", errors.New("git file diff path is required")
 	}
 	if commit != "" && !isGitObjectID(commit) {
 		return "", errors.New("git file diff commit must be a full object ID")
+	}
+	if base != "" && (!isGitObjectID(base) || commit != "") {
+		return "", errors.New("git diff base must be a full object ID, without a commit selector")
 	}
 	commands := []string{
 		"cd " + shellQuote(repo),
@@ -218,7 +222,10 @@ func gitFileDiffCommand(repo, commit, p, originalPath string) (string, error) {
 		if originalPath != "" && originalPath != p {
 			pathspec = shellQuote(originalPath) + " " + pathspec
 		}
-		commands = append(commands, untrackedDiffSetup(), "untracked_diff "+gitPatchCommand("diff")+" HEAD -- "+pathspec)
+		if base == "" {
+			base = "HEAD"
+		}
+		commands = append(commands, untrackedDiffSetup(), "untracked_diff "+gitPatchCommand("diff")+" "+shellQuote(base)+" -- "+pathspec)
 	} else {
 		commands = append(commands, gitPatchCommand("show")+" --format= --diff-merges=first-parent --follow "+shellQuote(commit)+" -- "+shellQuote(p))
 	}
@@ -239,7 +246,7 @@ func patchArgs(patch runtime.DiffPatch) []string {
 }
 
 func gitPatchCommand(subcommand string) string {
-	return "git -c core.quotePath=true -c diff.mnemonicPrefix=false -c diff.noprefix=false " + subcommand +
+	return "git --literal-pathspecs -c core.quotePath=true -c diff.mnemonicPrefix=false -c diff.noprefix=false " + subcommand +
 		" --patch --diff-algorithm=myers --no-indent-heuristic --unified=3 --inter-hunk-context=0" +
 		" --src-prefix=a/ --dst-prefix=b/ --output-indicator-new=+ --output-indicator-old=-" +
 		" --output-indicator-context=" + shellQuote(" ") +
@@ -261,14 +268,6 @@ func isGitObjectID(s string) bool {
 	return true
 }
 
-// gitStatus carries the parsed repository status and the commit used for its
-// worktree diff. The backend uses the commit when probing child repositories.
-type gitStatus struct {
-	runtime.RepositoryStatus
-
-	base string
-}
-
 func parseDiffBase(s string) (string, error) {
 	if s != "" && !isGitObjectID(s) {
 		return "", fmt.Errorf("invalid Git diff base %q", s)
@@ -276,8 +275,8 @@ func parseDiffBase(s string) (string, error) {
 	return s, nil
 }
 
-func parseGitStatus(out string) (gitStatus, error) {
-	var status gitStatus
+func parseGitStatus(out string) (runtime.RepositoryStatus, error) {
+	var status runtime.RepositoryStatus
 	records := strings.Split(out, "\x00")
 	logStart := -1
 	for i := 0; i < len(records); {
@@ -287,29 +286,29 @@ func parseGitStatus(out string) (gitStatus, error) {
 			break
 		}
 		if record == gitWorktreeStatMarker {
-			consumed, err := parseGitWorktreeStats(&status.RepositoryStatus, records[i+1:])
+			consumed, err := parseGitWorktreeStats(&status, records[i+1:])
 			if err != nil {
-				return gitStatus{}, err
+				return runtime.RepositoryStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		if record == gitTotalStatMarker {
-			consumed, err := parseGitTotalStats(&status.RepositoryStatus, records[i+1:])
+			consumed, err := parseGitTotalStats(&status, records[i+1:])
 			if err != nil {
-				return gitStatus{}, err
+				return runtime.RepositoryStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		consumed, err := parseGitStatusRecord(&status, records[i:])
 		if err != nil {
-			return gitStatus{}, err
+			return runtime.RepositoryStatus{}, err
 		}
 		i += consumed
 	}
 	if logStart == -1 {
-		return gitStatus{}, errors.New("git status output is missing log marker")
+		return runtime.RepositoryStatus{}, errors.New("git status output is missing log marker")
 	}
 	for i := logStart; i < len(records); {
 		if records[i] == "" {
@@ -317,10 +316,10 @@ func parseGitStatus(out string) (gitStatus, error) {
 			continue
 		}
 		if records[i] != gitAheadCommitMarker && records[i] != gitBehindCommitMarker {
-			return gitStatus{}, fmt.Errorf("unknown git log record %q", records[i])
+			return runtime.RepositoryStatus{}, fmt.Errorf("unknown git log record %q", records[i])
 		}
 		if i+5 >= len(records) {
-			return gitStatus{}, errors.New("incomplete git commit record")
+			return runtime.RepositoryStatus{}, errors.New("incomplete git commit record")
 		}
 		commit := runtime.GitCommit{
 			SHA:          records[i+1],
@@ -341,7 +340,7 @@ func parseGitStatus(out string) (gitStatus, error) {
 				// git log --numstat --stat appends a --stat block after each
 				// commit's numstat records; attach its binary sizes by position.
 				if !attachGitStatSizes(commit.Stat, records[i]) {
-					return gitStatus{}, err
+					return runtime.RepositoryStatus{}, err
 				}
 				i++
 				continue
@@ -357,24 +356,24 @@ func parseGitStatus(out string) (gitStatus, error) {
 // parseCompactGitStatus parses the compact status report: status records,
 // comparison divergence, operation, and the branch-diff numstat section. It
 // has no per-file worktree stats and no commit-log section.
-func parseCompactGitStatus(out string) (gitStatus, error) {
-	var status gitStatus
+func parseCompactGitStatus(out string) (runtime.RepositoryStatus, error) {
+	var status runtime.RepositoryStatus
 	records := strings.Split(out, "\x00")
 	for i := 0; i < len(records); {
 		if records[i] == gitWorktreeStatMarker {
 			break // the compact report ends after the numstat section
 		}
 		if records[i] == gitTotalStatMarker {
-			consumed, err := parseGitTotalStats(&status.RepositoryStatus, records[i+1:])
+			consumed, err := parseGitTotalStats(&status, records[i+1:])
 			if err != nil {
-				return gitStatus{}, err
+				return runtime.RepositoryStatus{}, err
 			}
 			i += consumed + 1
 			continue
 		}
 		consumed, err := parseGitStatusRecord(&status, records[i:])
 		if err != nil {
-			return gitStatus{}, err
+			return runtime.RepositoryStatus{}, err
 		}
 		i += consumed
 	}
@@ -404,7 +403,7 @@ func untrackedDiffSetup() string {
 		# An untracked nested repository is reported as a directory and has no
 		# file contents to diff.
 		if [ -d "$path" ]; then continue; fi
-		if ! GIT_INDEX_FILE="$tmp_index" git add -N -- "$path" 2> "$add_errors"; then
+		if ! GIT_INDEX_FILE="$tmp_index" git --literal-pathspecs add -N -- "$path" 2> "$add_errors"; then
 			if [ ! -e "$path" ] && [ ! -L "$path" ]; then continue; fi
 			cat "$add_errors" >&2
 			return 1
@@ -573,16 +572,18 @@ func parseGitNumstatRecord(records []string) (runtime.GitFileStat, int, error) {
 		return runtime.GitFileStat{}, 0, fmt.Errorf("parse git numstat record %q", record)
 	}
 	p := fields[2]
+	originalPath := ""
 	consumed := 1
 	if p == "" {
 		if len(records) < 3 {
 			return runtime.GitFileStat{}, 0, fmt.Errorf("parse renamed git numstat record %q", record)
 		}
+		originalPath = records[1]
 		p = records[2]
 		consumed = 3
 	}
 	if fields[0] == "-" && fields[1] == "-" {
-		return runtime.GitFileStat{Path: p, Binary: true}, consumed, nil
+		return runtime.GitFileStat{OriginalPath: originalPath, Path: p, Binary: true}, consumed, nil
 	}
 	added, err := strconv.Atoi(fields[0])
 	if err != nil {
@@ -592,10 +593,10 @@ func parseGitNumstatRecord(records []string) (runtime.GitFileStat, int, error) {
 	if err != nil {
 		return runtime.GitFileStat{}, 0, fmt.Errorf("parse git deletions %q: %w", fields[1], err)
 	}
-	return runtime.GitFileStat{Path: p, LinesAdded: added, LinesDeleted: deleted}, consumed, nil
+	return runtime.GitFileStat{OriginalPath: originalPath, Path: p, LinesAdded: added, LinesDeleted: deleted}, consumed, nil
 }
 
-func parseGitStatusRecord(status *gitStatus, records []string) (int, error) {
+func parseGitStatusRecord(status *runtime.RepositoryStatus, records []string) (int, error) {
 	record := records[0]
 	switch {
 	case strings.HasPrefix(record, "# branch.head "):
@@ -615,7 +616,15 @@ func parseGitStatusRecord(status *gitStatus, records []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		status.base = base
+		status.DiffBase = base
+	case strings.HasPrefix(record, gitDiffBaseKindMarker):
+		kind := runtime.DiffBaseKind(strings.TrimPrefix(record, gitDiffBaseKindMarker))
+		switch kind {
+		case runtime.DiffBaseComparison, runtime.DiffBaseHead, runtime.DiffBaseMergeBase, runtime.DiffBaseParentPin:
+			status.DiffBaseKind = kind
+		default:
+			return 0, fmt.Errorf("unknown git diff base kind %q", kind)
+		}
 	case strings.HasPrefix(record, gitComparisonMarker):
 		status.Upstream = strings.TrimPrefix(record, gitComparisonMarker)
 	case strings.HasPrefix(record, gitDivergenceMarker):
@@ -699,24 +708,24 @@ func (p *gitProbe) turnStatus(from, to string) (string, error) {
 	return cmd + " && " + guard, nil
 }
 
-func parseTurnGit(out string) (gitStatus, []runtime.GitFileStat, error) {
+func parseTurnGit(out string) (runtime.RepositoryStatus, []runtime.GitFileStat, error) {
 	header, delta, found := strings.Cut(out, "\x00caic-git-turn-stat\x00")
 	if !found {
-		return gitStatus{}, nil, errors.New("missing turn stat section")
+		return runtime.RepositoryStatus{}, nil, errors.New("missing turn stat section")
 	}
 	status, err := parseCompactGitStatus(header)
 	if err != nil {
-		return gitStatus{}, nil, err
+		return runtime.RepositoryStatus{}, nil, err
 	}
 	availability, body, found := strings.Cut(delta, "\x00")
 	if !found {
-		return gitStatus{}, nil, errors.New("missing turn stat availability")
+		return runtime.RepositoryStatus{}, nil, errors.New("missing turn stat availability")
 	}
 	if availability == "unavailable" {
 		return status, nil, nil
 	}
 	if availability != "available" {
-		return gitStatus{}, nil, errors.New("invalid turn stat availability")
+		return runtime.RepositoryStatus{}, nil, errors.New("invalid turn stat availability")
 	}
 	stats, _, err := parseGitNumstats(strings.Split(body, "\x00"), "caic-end-of-turn")
 	if err == nil && stats == nil {
