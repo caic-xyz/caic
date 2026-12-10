@@ -79,4 +79,21 @@ func TestClaudeCodeFetcher(t *testing.T) {
 			t.Errorf("balance utilization = %v, want 2.5%% / 100", quota.Balance.Utilization)
 		}
 	})
+
+	t.Run("MissingUtilization", func(t *testing.T) {
+		t.Parallel()
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"five_hour":{"resets_at":"2026-10-01T22:30:00Z"},"seven_day":{"utilization":null}}`))
+		}))
+		t.Cleanup(server.Close)
+		f := &ClaudeCodeFetcher{
+			baseFetcher: newBaseFetcher(agent.QuotaProviderClaudeCode, AuthKindOAuth, ""),
+			client:      &http.Client{Transport: redirectTransport{server.URL}},
+			token:       "oat-test",
+		}
+		if q := f.Get(t.Context()); q == nil || len(q.RateLimits) != 0 {
+			t.Fatalf("quota = %#v, want a snapshot without measured windows", q)
+		}
+	})
 }

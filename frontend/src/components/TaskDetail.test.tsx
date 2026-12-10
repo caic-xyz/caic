@@ -119,7 +119,6 @@ const baseProps = {
   remoteURL: "https://github.com/org/my-repo",
   branch: "feature-branch",
   baseBranch: "main",
-  harness: "claude",
   stoppedDiskUsedBytes: -1,
   now: Date.parse("2026-07-08T12:00:00Z"),
   repoStates: pushedRepoStates,
@@ -927,26 +926,52 @@ describe("TaskDetail", () => {
     expect(progress?.textContent).not.toContain("Child todo");
   });
 
-  it("moves an identified answer into the Done card when the successful result repeats it", async () => {
-    const source = { threadID: "parent", rootThreadID: "parent", turnID: "turn", itemID: "answer" };
+  it("keeps a Codex answer and attaches late output to the original tool call", async () => {
+    const source = { threadID: "parent", rootThreadID: "parent", turnID: "turn" };
+    const answer = { ...source, itemID: "answer" };
     let send: ((message: EventMessage) => void) | undefined;
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       send = (message) => emit(handlers, message);
-      emit(handlers, { kind: "textDelta", ts: 1000, source, textDelta: { text: "Finished." } });
+      emit(handlers, {
+        kind: "toolUse",
+        ts: 500,
+        source,
+        toolUse: { toolUseID: "verify", name: "Bash", input: { command: "make test" } },
+      });
+      emit(handlers, { kind: "textDelta", ts: 1000, source: answer, textDelta: { text: "Tests are running." } });
       return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
     });
     await renderTaskDetail();
-    expect(screen.getByTestId("stream-message")).toHaveTextContent("Finished.");
-    send?.({ kind: "text", ts: 2000, source, text: { text: "Finished." } });
+    expect(screen.getByText("Tests are running.").closest('[data-testid="stream-message"]')).toBeInTheDocument();
+    send?.({ kind: "text", ts: 2000, source: answer, text: { text: "Tests are running." } });
     const completion = resultEvent(3000);
     if (!completion.result) throw new Error("Missing result payload");
-    completion.result.result = "Finished.";
+    completion.source = source;
+    completion.result.result = "Tests are running.";
+    completion.result.pendingToolUseIDs = ["verify"];
+    completion.result.finalWithPendingTools = true;
     send?.(completion);
     const done = await screen.findByText("Done");
-    const answers = screen.getAllByText("Finished.");
+    const answers = screen.getAllByText("Tests are running.");
     expect(answers).toHaveLength(1);
     expect(done.closest("[data-raw-scope]")).toContainElement(answers[0] ?? null);
-    expect(screen.queryByTestId("stream-message")).not.toBeInTheDocument();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByText("0/1 tools: Bash"));
+    const call = toolRow("verify");
+    const summary = call.querySelector("summary");
+    assert.ok(summary);
+    await user.click(summary);
+    send?.({
+      kind: "toolOutputDelta",
+      ts: 4000,
+      source,
+      toolOutputDelta: { toolUseID: "verify", delta: "Tests passed." },
+    });
+    send?.({ kind: "toolResult", ts: 4500, source, toolResult: { toolUseID: "verify", duration: 4 } });
+    expect(await within(call).findByText("Tests passed.")).toBeInTheDocument();
+    expect(toolRow("verify")).toBe(call);
+    expect(within(call).getByTestId("tool-duration")).toBeInTheDocument();
   });
 
   it("omits empty session metadata without leaving extra separators", async () => {
@@ -1577,7 +1602,7 @@ describe("TaskDetail", () => {
       } as unknown as EventSource;
     });
 
-    const { getAllByText, getByText } = await renderTaskDetail({ harness: "codex" });
+    const { getAllByText, getByText } = await renderTaskDetail();
 
     expect(getAllByText("100ms")).toHaveLength(1);
     expect(getAllByText("/workspace/main.go")).toHaveLength(2);
@@ -1848,7 +1873,7 @@ describe("TaskDetail", () => {
       } as unknown as EventSource;
     });
 
-    const { getAllByLabelText } = await renderTaskDetail({ harness: "codex" });
+    const { getAllByLabelText } = await renderTaskDetail();
 
     const timings = getAllByLabelText("Timing details");
     expect(timings).toHaveLength(2);
@@ -1918,7 +1943,7 @@ describe("TaskDetail", () => {
     expect(getByText("Provider request failed.")).toBeInTheDocument();
   });
 
-  it("hides the result card when a command continues in the background", async () => {
+  it("hides a non-final result while a command continues", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       emit(handlers, { kind: "textDelta", ts: 1_000, textDelta: { text: "Tests are running." } });
       emit(handlers, { kind: "text", ts: 1_500, text: { text: "Tests are running." } });
@@ -1937,7 +1962,6 @@ describe("TaskDetail", () => {
     const { getAllByText, queryByText } = await renderTaskDetail();
 
     expect(getAllByText("Tests are running.")).toHaveLength(1);
-    expect(queryByText("Work continued in background")).not.toBeInTheDocument();
     expect(queryByText("Done")).not.toBeInTheDocument();
   });
 
@@ -3405,7 +3429,7 @@ for (const { harness, start, finish } of unfinishedToolGroups) {
       for (const message of start) send(message);
       return { close: vi.fn() } as unknown as EventSource;
     });
-    const view = await renderTaskDetail({ taskId: `${harness}-group-timing`, harness });
+    const view = await renderTaskDetail({ taskId: `${harness}-group-timing` });
     try {
       // The group's timing sits beside its disclosure, outside the rows.
       const groupTiming = (summary: RegExp) => {

@@ -672,6 +672,9 @@ type ResultMessage struct {
 	// PendingToolUseIDs identifies root tool calls that survive this response.
 	// It is derived from native records and uses the result's tool scope.
 	PendingToolUseIDs []string `json:"-"`
+	// FinalWithPendingTools reports that the result completes the reply while
+	// the listed calls continue independently.
+	FinalWithPendingTools bool `json:"-"`
 }
 
 // Type implements Message.
@@ -1166,6 +1169,7 @@ type RateLimitMessage struct {
 	QuotaProvider   QuotaProvider   `json:"quota_provider"`    // Canonical usage-provider ID that matches ProviderQuota.Provider; empty when the harness cannot identify it.
 	QuotaLabel      string          `json:"quota_label"`       // Human-readable canonical provider label.
 	QuotaWindow     string          `json:"quota_window"`      // Canonical provider window ID; empty when unknown.
+	QuotaPool       string          `json:"-"`                 // Native pool when it differs from the host account's shared windows.
 }
 
 // Type implements Message.

@@ -807,6 +807,7 @@ export function validateEventResult(raw: ValidatorInput): EventResult {
     numTurns: asNumber(obj["numTurns"], "EventResult.numTurns"),
     usage: validateEventUsage(obj["usage"]),
     ...(Object.prototype.hasOwnProperty.call(obj, "pendingToolUseIDs") ? { pendingToolUseIDs: validateArray(obj["pendingToolUseIDs"], "EventResult.pendingToolUseIDs", (v) => asString(v, "EventResult.pendingToolUseIDs[element]")) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "finalWithPendingTools") ? { finalWithPendingTools: asBoolean(obj["finalWithPendingTools"], "EventResult.finalWithPendingTools") } : {}),
   };
 }
 

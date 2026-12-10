@@ -310,6 +310,14 @@ func (t *Task) RuntimeConnectionTarget() runtime.ConnectionTarget {
 	return t.runtimeConnection
 }
 
+// RuntimeIdentity reads the current instance and its connection target in one
+// snapshot.
+func (t *Task) RuntimeIdentity() (runtime.ID, runtime.ConnectionTarget) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.runtimeInstanceID, t.runtimeConnection
+}
+
 // SetRuntimeConnectionInfo records runtime instance metadata and agent connection details.
 func (t *Task) SetRuntimeConnectionInfo(id runtime.ID, target runtime.ConnectionTarget, tailscaleFQDN string, vncPort int) {
 	t.mu.Lock()
@@ -481,21 +489,40 @@ func (t *Task) ExpireQuotaBlock(now time.Time) bool {
 	return true
 }
 
-// ApplyQuotaReset clears rejected windows that a newer provider snapshot shows
-// were reset. Other windows can still block the task.
-func (t *Task) ApplyQuotaReset(q *usage.ProviderQuota, now time.Time) bool {
+// CanProbeRuntimeQuota reports whether an active Codex rolling window can be
+// matched to an account snapshot from its runtime.
+func (t *Task) CanProbeRuntimeQuota(now time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.stateLocked() != task.StateOutOfQuota {
+	for key := range t.rateLimits {
+		if key.provider != agent.QuotaProviderCodex || key.scope != "" {
+			continue
+		}
+		limit := t.rateLimits[key]
+		if limit.Status == agent.RateLimitStatusRejected && limit.ResetsAt.After(now) &&
+			(limit.RateLimitType == "primary" || limit.RateLimitType == "secondary") {
+			return true
+		}
+	}
+	return false
+}
+
+// ApplyQuotaReset clears rejected windows that a newer provider snapshot shows
+// were reset. Other windows can still block the task.
+// A nonzero instance ID limits a runtime quota read to the probed instance.
+func (t *Task) ApplyQuotaReset(q *usage.ProviderQuota, now time.Time, instanceID runtime.ID, target runtime.ConnectionTarget) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.stateLocked() != task.StateOutOfQuota || instanceID != "" && (t.runtimeInstanceID != instanceID || t.runtimeConnection != target) {
 		return false
 	}
 	changed := false
 	for key := range t.rateLimits {
-		if key.provider != q.Provider {
+		if key.provider != q.Provider || key.scope != "" {
 			continue
 		}
 		limit := t.rateLimits[key]
-		if limit.Status == agent.RateLimitStatusRejected && q.ConfirmsReset(key.window, limit.ObservedAt, limit.ResetsAt, now) {
+		if limit.Status == agent.RateLimitStatusRejected && q.ConfirmsReset(key.window, limit.RateLimitType, limit.ObservedAt, limit.ResetsAt, now) {
 			delete(t.rateLimits, key)
 			changed = true
 		}
@@ -876,12 +903,14 @@ type RateLimit struct {
 	QuotaProvider   agent.QuotaProvider // Canonical usage-provider ID matching ProviderQuota.Provider.
 	QuotaLabel      string
 	QuotaWindow     string
+	QuotaPool       string
 	ObservedAt      time.Time
 }
 
 type quotaWindowKey struct {
 	provider agent.QuotaProvider
 	window   string
+	scope    string
 }
 
 // Snapshot returns a consistent read of all volatile fields under the mutex.
@@ -2461,6 +2490,7 @@ func rateLimitFromMessage(m *agent.RateLimitMessage, observedAt time.Time) RateL
 		QuotaProvider:  m.QuotaProvider,
 		QuotaLabel:     m.QuotaLabel,
 		QuotaWindow:    m.QuotaWindow,
+		QuotaPool:      m.QuotaPool,
 		ObservedAt:     observedAt,
 	}
 	rateLimit.ResetsAt = m.ResetsAt
@@ -2501,7 +2531,7 @@ func rateLimitKey(rateLimit *RateLimit) quotaWindowKey {
 	if window == "" {
 		window = rateLimit.RateLimitType
 	}
-	return quotaWindowKey{provider: rateLimit.QuotaProvider, window: window}
+	return quotaWindowKey{provider: rateLimit.QuotaProvider, window: window, scope: rateLimit.QuotaPool}
 }
 
 func activeRateLimit(rateLimits map[quotaWindowKey]RateLimit, now time.Time) RateLimit {

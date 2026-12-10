@@ -620,11 +620,14 @@ def emit_lifecycle_turn(turns: int) -> None:
 def emit_quota_recovery_turn(turns: int) -> None:
     """Emit an active quota block for the guided recovery e2e flow."""
     emit_text("The current harness cannot continue until its quota resets.")
+    # Match the fake Usage fetcher's two-hour reset horizon for the 5h window.
+    # A reset earlier than that snapshot would look like a previous period.
+    reset_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 2 * 3600))
     emit(
         {
             "type": "rate_limit",
             "status": "rejected",
-            "resets_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + 3600)),
+            "resets_at": reset_at,
             "rate_limit_type": "five_hour",
             "utilization": 1,
             "quota_provider": "claudecode",

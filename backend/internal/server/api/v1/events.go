@@ -246,6 +246,8 @@ type EventResult struct {
 	Usage        EventUsage `json:"usage"`
 	// PendingToolUseIDs identifies calls in this result's scope still running at the prompt response.
 	PendingToolUseIDs []string `json:"pendingToolUseIDs,omitempty"`
+	// FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently.
+	FinalWithPendingTools bool `json:"finalWithPendingTools,omitzero"`
 }
 
 // EventCost is one completed turn's reported or API-equivalent estimated cost.

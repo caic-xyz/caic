@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/maruel/genai/providers/codex"
@@ -82,15 +81,8 @@ func TestFetchModels(t *testing.T) {
 `
 		var stdin bytes.Buffer
 		records := &appServerReader{scanner: bufio.NewScanner(strings.NewReader(responses))}
-		var nextID atomic.Int64
-		models, err := fetchModelsFromAppServer(t.Context(), records, &nextID, func(v any) error {
-			data, err := marshalInput(v)
-			if err != nil {
-				return err
-			}
-			_, err = stdin.Write(data)
-			return err
-		})
+		client := appServerClient{input: &stdin, records: records}
+		models, err := client.fetchModels(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,15 +114,8 @@ func TestFetchModels(t *testing.T) {
 `
 		var stdin bytes.Buffer
 		records := &appServerReader{scanner: bufio.NewScanner(strings.NewReader(responses))}
-		var nextID atomic.Int64
-		models, err := fetchModelsFromAppServer(t.Context(), records, &nextID, func(v any) error {
-			data, err := marshalInput(v)
-			if err != nil {
-				return err
-			}
-			_, err = stdin.Write(data)
-			return err
-		})
+		client := appServerClient{input: &stdin, records: records}
+		models, err := client.fetchModels(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,8 +145,8 @@ func TestFetchModels(t *testing.T) {
 {"id":3,"result":{"data":[],"nextCursor":"same"}}
 `
 		records := &appServerReader{scanner: bufio.NewScanner(strings.NewReader(responses))}
-		var nextID atomic.Int64
-		if _, err := fetchModelsFromAppServer(t.Context(), records, &nextID, func(any) error { return nil }); err == nil || !strings.Contains(err.Error(), "repeated cursor") {
+		client := appServerClient{input: io.Discard, records: records}
+		if _, err := client.fetchModels(t.Context()); err == nil || !strings.Contains(err.Error(), "repeated cursor") {
 			t.Fatalf("fetchModelsFromAppServer error = %v, want repeated cursor", err)
 		}
 	})

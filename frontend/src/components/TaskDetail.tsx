@@ -182,7 +182,6 @@ interface Props {
   forgePR?: number;
   ciStatus?: CIStatus;
   ciChecks?: ForgeCheck[];
-  harness: string;
   costUSD?: number;
   costKnown?: boolean;
   costComplete?: boolean;
@@ -2683,7 +2682,10 @@ function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: His
       </Match>
       <Match
         when={
-          props.ev.result && (props.ev.result.isError || !(props.ev.result.pendingToolUseIDs?.length ?? 0))
+          props.ev.result &&
+          (props.ev.result.isError ||
+            props.ev.result.finalWithPendingTools ||
+            !props.ev.result.pendingToolUseIDs?.length)
             ? props.ev.result
             : undefined
         }

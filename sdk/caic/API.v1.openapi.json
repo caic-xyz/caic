@@ -4959,6 +4959,10 @@
             "format": "double",
             "description": "Seconds."
           },
+          "finalWithPendingTools": {
+            "type": "boolean",
+            "description": "FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently."
+          },
           "isError": {
             "type": "boolean"
           },

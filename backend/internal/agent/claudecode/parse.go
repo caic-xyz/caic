@@ -260,6 +260,7 @@ func parseMessageWithTracker(line []byte, wt *WidgetTracker) (msgs []agent.Messa
 			QuotaProvider:   agent.QuotaProviderClaudeCode,
 			QuotaLabel:      "Claude Code",
 			QuotaWindow:     canonicalQuotaWindow(info.RateLimitType),
+			QuotaPool:       quotaPool(info.RateLimitType),
 		}}, record, nil
 	case claudecode.OutputControlRequest:
 		msgs, err := parseControlRequest(line, &record)
@@ -320,6 +321,15 @@ func canonicalQuotaWindow(rateLimitType claudecode.RateLimitType) string {
 		return "overage"
 	default:
 		return string(rateLimitType)
+	}
+}
+
+func quotaPool(window claudecode.RateLimitType) string {
+	switch window {
+	case "", claudecode.RateLimitFiveHour, claudecode.RateLimitSevenDay, claudecode.RateLimitOverage:
+		return ""
+	default:
+		return string(window)
 	}
 }
 

@@ -1579,9 +1579,9 @@ else:
 				r := newTestAgentRuntime(t, newTestCheckout(t, "", tc.dir, nil), "", nil)
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				tk.Repos = tc.repos
-				got := r.runtimeDir(tk)
+				got := r.WorkingDirectory(tk)
 				if got != tc.want {
-					t.Errorf("runtimeDir(%q) = %q, want %q", tc.dir, got, tc.want)
+					t.Errorf("WorkingDirectory(%q) = %q, want %q", tc.dir, got, tc.want)
 				}
 			}
 		})

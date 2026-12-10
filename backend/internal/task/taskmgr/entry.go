@@ -30,7 +30,7 @@ type entryTerminal struct {
 
 // Entry is a single registered task plus its mutable lifecycle state.
 //
-// Concurrency: task, lifecycle, and historyInMemory are immutable after
+// Concurrency: task, lifecycle, and the history provenance fields are immutable after
 // registration. LogPath manages its own synchronization. The terminal state is
 // an immutable snapshot published through term; see entryTerminal. pendingInput,
 // loadedTask, monitorBranch, and cleanupOnce are guarded by mu and must only be
@@ -47,6 +47,10 @@ type Entry struct {
 	// New and adopted tasks keep their active timeline in Task. Restored cold
 	// tasks leave it empty and read rare history requests from loadedTask.
 	historyInMemory bool
+
+	// Host-based recovery requires launch settings from this manager.
+	// A restored or adopted task can retain a different runtime environment.
+	retainedHistory bool
 
 	// Terminal state of the current incarnation, published as an immutable
 	// snapshot; see entryTerminal.

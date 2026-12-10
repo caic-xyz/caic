@@ -1272,6 +1272,7 @@ func TestParseMessage(t *testing.T) {
 			utilization float64
 			resetsAt    int64
 			quotaWindow string
+			quotaPool   string
 		}{
 			{
 				name:        "SessionWindow",
@@ -1286,6 +1287,7 @@ func TestParseMessage(t *testing.T) {
 				utilization: 0.4,
 				resetsAt:    1788490800,
 				quotaWindow: "7d",
+				quotaPool:   "seven_day_opus",
 			},
 			{
 				// A model-specific window with no entry of its own must not borrow
@@ -1294,6 +1296,7 @@ func TestParseMessage(t *testing.T) {
 				line:        `{"type":"rate_limit_event","uuid":"u1","session_id":"s1","rate_limit_info":{"status":"allowed_warning","rateLimitType":"seven_day_opus","surpassedThreshold":0.8,"unifiedWindows":{"five_hour":{"utilization":0.1,"resetsAt":1788359400},"seven_day":{"utilization":0.2,"resetsAt":1788490800}}}}`,
 				utilization: -1, // -1 marks an unreported utilization.
 				quotaWindow: "7d",
+				quotaPool:   "seven_day_opus",
 			},
 		}
 		for _, tt := range tests {
@@ -1322,6 +1325,9 @@ func TestParseMessage(t *testing.T) {
 				}
 				if rl.QuotaWindow != tt.quotaWindow {
 					t.Errorf("quota_window = %q, want %q", rl.QuotaWindow, tt.quotaWindow)
+				}
+				if rl.QuotaPool != tt.quotaPool {
+					t.Errorf("quota pool = %q, want %q", rl.QuotaPool, tt.quotaPool)
 				}
 			})
 		}

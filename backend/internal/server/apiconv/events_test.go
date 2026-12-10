@@ -702,6 +702,21 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 		})
 
+		t.Run("pending command preserves the result fallback", func(t *testing.T) {
+			t.Parallel()
+			tracker := NewToolTimingTracker("", harness.Codex, "", nil)
+			tracker.ConvertMessage(2, 0, &agent.TextMessage{Text: "Tests are running."}, time.Time{})
+			events := tracker.ConvertMessage(2, 0, &agent.ResultMessage{
+				Subtype: "result", FinalWithPendingTools: true, PendingToolUseIDs: []string{"verify"},
+			}, time.Time{})
+			if len(events) != 1 || events[0].Result == nil {
+				t.Fatalf("missing result event in %v", events)
+			}
+			if result := events[0].Result; result.Result != "Tests are running." || !result.FinalWithPendingTools || !slices.Equal(result.PendingToolUseIDs, []string{"verify"}) {
+				t.Errorf("result = %+v, want final answer and pending command", result)
+			}
+		})
+
 		t.Run("turn ended without a result", func(t *testing.T) {
 			t.Parallel()
 			// results lists the result events each sequence projects, as their

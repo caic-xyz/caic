@@ -279,20 +279,7 @@ func parseAccountRateLimitsUpdated(params jsontext.Value) ([]agent.Message, erro
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("account/rateLimits/updated params: %w", err)
 	}
-	return codexRateLimitMessages(&p.RateLimits.RateLimitSnapshot, p.RateLimits.SpendControlReached), nil
-}
-
-// codexRateLimitsUpdatedNotification preserves whether a sparse notification
-// explicitly set spendControlReached. The upstream DTO uses bool, which cannot
-// distinguish a false recovery update from an omitted field.
-type codexRateLimitsUpdatedNotification struct {
-	RateLimits codexRateLimitSnapshot `json:"rateLimits"`
-}
-
-type codexRateLimitSnapshot struct {
-	codex.RateLimitSnapshot
-
-	SpendControlReached *bool `json:"spendControlReached"`
+	return codexRateLimitMessages(&p.RateLimits), nil
 }
 
 func parseThreadGoalUpdated(params jsontext.Value) ([]agent.Message, error) {
@@ -303,7 +290,7 @@ func parseThreadGoalUpdated(params jsontext.Value) ([]agent.Message, error) {
 	if p.Goal.Status != codex.ThreadGoalStatusUsageLimited {
 		return nil, nil
 	}
-	m := newCodexRateLimitMessage(agent.RateLimitStatusRejected, "thread_goal", "thread_goal", 1, time.Time{})
+	m := newCodexRateLimitMessage(agent.RateLimitStatusRejected, "thread_goal", "thread_goal", "", 1, time.Time{})
 	m.Source.ThreadID = p.ThreadID
 	if p.TurnID != nil {
 		m.Source.TurnID = *p.TurnID
@@ -311,35 +298,40 @@ func parseThreadGoalUpdated(params jsontext.Value) ([]agent.Message, error) {
 	return []agent.Message{m}, nil
 }
 
-func codexRateLimitMessages(s *codex.RateLimitSnapshot, spendControlReached *bool) []agent.Message {
+func codexRateLimitMessages(s *quotaAccountSnapshot) []agent.Message {
 	msgs := make([]agent.Message, 0, 4)
-	if s.Primary != nil {
-		msgs = append(msgs, codexWindowRateLimitMessage(s.Primary, "primary", "5h"))
+	var pool string
+	if s.LimitID != "" && s.LimitID != "codex" {
+		pool = s.LimitID
 	}
-	if s.Secondary != nil {
-		msgs = append(msgs, codexWindowRateLimitMessage(s.Secondary, "secondary", "7d"))
+	if s.Primary != nil && s.Primary.UsedPercent != nil {
+		msgs = append(msgs, codexWindowRateLimitMessage(s.Primary, "primary", "5h", pool))
+	}
+	if s.Secondary != nil && s.Secondary.UsedPercent != nil {
+		msgs = append(msgs, codexWindowRateLimitMessage(s.Secondary, "secondary", "7d", pool))
 	}
 	if s.IndividualLimit != nil {
 		usedPercent := 100 - s.IndividualLimit.RemainingPercent
 		status := codexRateLimitStatus(usedPercent)
-		if spendControlReached != nil && *spendControlReached {
+		if s.SpendControlReached != nil && *s.SpendControlReached {
 			status = agent.RateLimitStatusRejected
 		}
 		msgs = append(msgs, newCodexRateLimitMessage(
 			status,
 			"individual",
 			"individual",
+			pool,
 			codexUtilization(usedPercent),
 			codexResetTime(s.IndividualLimit.ResetsAt),
 		))
-	} else if spendControlReached != nil {
+	} else if s.SpendControlReached != nil {
 		status := agent.RateLimitStatusAllowed
 		utilization := 0.0
-		if *spendControlReached {
+		if *s.SpendControlReached {
 			status = agent.RateLimitStatusRejected
 			utilization = 1
 		}
-		msgs = append(msgs, newCodexRateLimitMessage(status, "individual", "individual", utilization, time.Time{}))
+		msgs = append(msgs, newCodexRateLimitMessage(status, "individual", "individual", pool, utilization, time.Time{}))
 	}
 
 	switch s.RateLimitReachedType {
@@ -377,22 +369,24 @@ func codexRateLimitMessages(s *codex.RateLimitSnapshot, spendControlReached *boo
 		agent.RateLimitStatusRejected,
 		string(s.RateLimitReachedType),
 		window,
+		pool,
 		1,
 		time.Time{},
 	))
 }
 
-func codexWindowRateLimitMessage(w *codex.RateLimitWindow, rateLimitType, fallbackWindow string) *agent.RateLimitMessage {
+func codexWindowRateLimitMessage(w *quotaAccountWindow, rateLimitType, fallbackWindow, pool string) *agent.RateLimitMessage {
 	return newCodexRateLimitMessage(
-		codexRateLimitStatus(w.UsedPercent),
+		codexRateLimitStatus(*w.UsedPercent),
 		rateLimitType,
 		codexQuotaWindow(w.WindowDurationMins, fallbackWindow),
-		codexUtilization(w.UsedPercent),
+		pool,
+		codexUtilization(*w.UsedPercent),
 		codexResetTime(w.ResetsAt),
 	)
 }
 
-func newCodexRateLimitMessage(status agent.RateLimitStatus, rateLimitType, window string, utilization float64, resetsAt time.Time) *agent.RateLimitMessage {
+func newCodexRateLimitMessage(status agent.RateLimitStatus, rateLimitType, window, pool string, utilization float64, resetsAt time.Time) *agent.RateLimitMessage {
 	return &agent.RateLimitMessage{
 		Status:        status,
 		ResetsAt:      resetsAt,
@@ -401,6 +395,7 @@ func newCodexRateLimitMessage(status agent.RateLimitStatus, rateLimitType, windo
 		QuotaProvider: agent.QuotaProviderCodex,
 		QuotaLabel:    "Codex",
 		QuotaWindow:   window,
+		QuotaPool:     pool,
 	}
 }
 

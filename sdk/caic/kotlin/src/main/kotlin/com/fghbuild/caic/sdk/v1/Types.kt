@@ -3435,6 +3435,8 @@ data class EventResult(
     val usage: EventUsage,
     /** PendingToolUseIDs identifies calls in this result's scope still running at the prompt response. */
     @SerialName("pendingToolUseIDs") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val pendingToolUseIDs: List<String>? = null,
+    /** FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val finalWithPendingTools: Boolean? = null,
 )
 
 /** EventSystem is a harness or caic system event that clients present. */

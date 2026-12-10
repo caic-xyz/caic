@@ -852,6 +852,28 @@ func TestParseMessage(t *testing.T) {
 			t.Errorf("Result = %q, want %q", rm.Result, "out of quota")
 		}
 	})
+	t.Run("AccountRateLimitUsagePresence", func(t *testing.T) {
+		t.Parallel()
+		const sparse = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"windowDurationMins":300},"secondary":{"usedPercent":null,"windowDurationMins":10080}}}}`
+		msgs, err := parseTestMessage([]byte(sparse))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(msgs) != 0 {
+			t.Fatalf("unreported usage produced %d messages, want none", len(msgs))
+		}
+		const unused = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"windowDurationMins":300},"secondary":{"usedPercent":0,"windowDurationMins":10080}}}}`
+		msgs, err = parseTestMessage([]byte(unused))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(msgs) != 1 {
+			t.Fatalf("messages = %d, want one reported window", len(msgs))
+		}
+		if rl, ok := msgs[0].(*agent.RateLimitMessage); !ok || rl.QuotaWindow != "7d" || rl.Utilization != 0 {
+			t.Fatalf("message = %+v, want a measured 0%% weekly window", msgs[0])
+		}
+	})
 	t.Run("AccountRateLimitsUpdated", func(t *testing.T) {
 		t.Parallel()
 		const input = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1735689720.5},"secondary":{"usedPercent":85,"windowDurationMins":10080,"resetsAt":1736294520},"rateLimitReachedType":"rate_limit_reached"}}}`
@@ -1074,6 +1096,53 @@ func TestParseMessage(t *testing.T) {
 }
 
 func TestWireFormat(t *testing.T) {
+	t.Run("CommandsFinishAfterTurn", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			status string
+			failed bool
+		}{
+			{status: "completed"},
+			{status: "failed", failed: true},
+			{status: "interrupted", failed: true},
+		} {
+			t.Run(tc.status, func(t *testing.T) {
+				t.Parallel()
+				w := New("", nil).NewWire()
+				parse := func(line string) []agent.Message {
+					msgs, err := w.ParseOutput([]byte(line))
+					if err != nil {
+						t.Fatal(err)
+					}
+					return msgs
+				}
+				parse(`{"method":"thread/started","params":{"thread":{"id":"root"}}}`)
+				parse(`{"method":"item/started","params":{"threadId":"root","turnId":"t1","item":{"id":"late","type":"commandExecution","command":"echo ok"}}}`)
+				parse(`{"method":"item/started","params":{"threadId":"root","turnId":"earlier","item":{"id":"other-turn","type":"commandExecution","command":"true"}}}`)
+				msgs := parse(fmt.Sprintf(`{"method":"turn/completed","params":{"threadId":"root","turn":{"id":"t1","status":%q}}}`, tc.status))
+				if len(msgs) == 0 {
+					t.Fatal("missing turn result")
+				}
+				result, ok := msgs[0].(*agent.ResultMessage)
+				if !ok || result.IsError != tc.failed || !result.FinalWithPendingTools || !slices.Equal(result.PendingToolUseIDs, []string{"late"}) {
+					t.Fatalf("got %+v, want final result with IsError=%t and pending tool late", msgs[0], tc.failed)
+				}
+				parse(`{"method":"turn/started","params":{"threadId":"root","turn":{"id":"t2"}}}`)
+				msgs = parse(`{"method":"item/completed","params":{"threadId":"root","turnId":"t1","item":{"id":"late","type":"commandExecution","status":"completed","exitCode":0,"aggregatedOutput":"ok\n"}}}`)
+				if len(msgs) < 2 {
+					t.Fatalf("want late output and result, got %v", msgs)
+				}
+				output, ok := msgs[0].(*agent.ToolOutputDeltaMessage)
+				if !ok || output.ToolUseID != "late" || output.Delta != "ok\n" || output.Source.TurnID != "t1" {
+					t.Errorf("got %+v, want late output for the original command", msgs[0])
+				}
+				toolResult, ok := msgs[1].(*agent.ToolResultMessage)
+				if !ok || toolResult.ToolUseID != "late" || toolResult.Error != "" || toolResult.Source.TurnID != "t1" {
+					t.Errorf("got %+v, want successful completion of the original command", msgs[1])
+				}
+			})
+		}
+	})
 	t.Run("CommandsFinishAfterUsageLimit", func(t *testing.T) {
 		t.Parallel()
 		w := New("", nil).NewWire()
@@ -1106,8 +1175,8 @@ func TestWireFormat(t *testing.T) {
 					t.Fatalf("step %d: no error result in %v", i, msgs)
 				}
 				r, ok := msgs[j].(*agent.ResultMessage)
-				if !ok || !r.IsError || !slices.Equal(r.PendingToolUseIDs, step.pending) {
-					t.Fatalf("step %d: got %+v, want error result with pending tools %v", i, msgs[j], step.pending)
+				if !ok || !r.IsError || !r.FinalWithPendingTools || !slices.Equal(r.PendingToolUseIDs, step.pending) {
+					t.Fatalf("step %d: got %+v, want final error result with pending tools %v", i, msgs[j], step.pending)
 				}
 			}
 			if step.output != "" {

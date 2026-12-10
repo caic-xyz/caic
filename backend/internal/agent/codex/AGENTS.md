@@ -45,11 +45,6 @@ the latest window of each type and rejects the most used ones before the error's
 result. `testdata/evidence/usage-limit-exceeded-v3.jsonl` is minimized from two
 of those logs.
 
-Command output and completion can arrive after both quota failure
-notifications. Each result includes the running command IDs for its own
-thread and turn so the transcript can route the late events to the
-original calls.
-
 ## Settled stream trimming
 
 `item/completed` repeats an `agentMessage`'s full `text`, a `reasoning`
@@ -156,6 +151,12 @@ https://github.com/openai/codex/blob/rust-v0.169.0/codex-rs/core/src/unified_exe
 `native_subagent.go` maps a root or child command that outlives its turn to
 a background command, keyed by thread and item. caic opts out of
 `item/commandExecution/terminalInteraction`, so no log contains one.
+Each root result includes the running command IDs for its own thread and
+turn so late output and completion go to their original tool calls. This
+also covers results emitted by fatal error notifications, including both
+notifications for the same quota refusal.
+The adapter marks these results final because command completion does not
+start another reply.
 
 A root `turn/started` reports a turn start (`TurnStartedMessage`); a
 compaction is a turn too. `codex.go` drops a child thread's start, which

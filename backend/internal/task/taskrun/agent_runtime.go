@@ -266,7 +266,7 @@ func (r *AgentRuntime) Start(ctx context.Context, t *Task, resolvedGitHubToken s
 	opts := &agent.Options{
 		Logger:                r.Log,
 		Target:                target,
-		Dir:                   r.runtimeDir(t),
+		Dir:                   r.WorkingDirectory(t),
 		Model:                 t.RequestedModel,
 		Effort:                t.RequestedEffort,
 		AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit,
@@ -847,6 +847,23 @@ func (r *AgentRuntime) FinishSession(ctx context.Context, t *Task, h *SessionHan
 	return true, errors.Join(joinErr, appendErr, closeErr)
 }
 
+// TODO(2026-07-01): remove the [filepath.Base] fallback once all pre-ContainerPath
+// runtime instances have cycled out.
+
+// WorkingDirectory returns the working directory path inside a runtime instance.
+// Uses the task's primary repo ContainerPath when available; otherwise falls back
+// to computing it from the checkout's Dir basename (legacy). Returns /home/user
+// for no-repo checkouts.
+func (r *AgentRuntime) WorkingDirectory(t *Task) string {
+	if p := t.Primary(); p != nil && p.ContainerPath != "" {
+		return md.ResolveContainerPath(p.ContainerPath)
+	}
+	if r.Checkout == nil {
+		return "/home/user"
+	}
+	return "/home/user/src/" + filepath.Base(r.Checkout.Dir)
+}
+
 // checkUnmodifiedBranches probes a reachable instance after graceful agent
 // shutdown. It also records a previously unobserved diff while it is readable.
 func (r *AgentRuntime) checkUnmodifiedBranches(ctx context.Context, t *Task, log *slog.Logger) ([]repo.UnmodifiedBranch, error) {
@@ -911,7 +928,7 @@ func (r *AgentRuntime) reviveRun(t *Task, run *Run) (*SessionHandle, error) {
 	}
 	t.SetVNCPort(r.Runtimes.VNCPort(ctx, id))
 	t.Transition(task.StateStarting)
-	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.runtimeDir(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records, ProbeStartup: true}
+	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.WorkingDirectory(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, ResumeSessionID: t.GetSessionID(), Records: run.records, ProbeStartup: true}
 	if err := r.configureTaskMCP(t, opts); err != nil {
 		return nil, r.finishReviveFailure(ctx, t, err, run)
 	}
@@ -1189,7 +1206,7 @@ func (r *AgentRuntime) startSessionWithRun(t *Task, prompt agent.Prompt, run *Ru
 	if err := r.recordCommitBaseline(ctx, run.records, t.RuntimeInstanceID()); err != nil {
 		return nil, err
 	}
-	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.runtimeDir(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, InitialPrompt: prompt, Records: run.records}
+	opts := &agent.Options{Logger: r.Log, Target: t.RuntimeConnectionTarget(), Dir: r.WorkingDirectory(t), Model: t.RequestedModel, Effort: t.RequestedEffort, AutoCompactTokenLimit: t.RequestedAutoCompactTokenLimit, CompactionBudget: t.RequestedCompactionBudget, InitialPrompt: prompt, Records: run.records}
 	if err := r.configureTaskMCP(t, opts); err != nil {
 		return nil, err
 	}
@@ -1280,23 +1297,6 @@ func (r *AgentRuntime) recordCommitBaseline(ctx context.Context, records *agent.
 		return nil
 	}
 	return records.AppendMessage(ctx, agent.NewTurnCommitSnapshotMessage(commits, true, nil))
-}
-
-// runtimeDir returns the working directory path inside a runtime instance.
-// Uses the task's primary repo ContainerPath when available; otherwise falls back
-// to computing it from the checkout's Dir basename (legacy). Returns /home/user
-// for no-repo checkouts.
-//
-// TODO(2026-07-01): remove the filepath.Base fallback once all pre-ContainerPath
-// runtime instances have cycled out.
-func (r *AgentRuntime) runtimeDir(t *Task) string {
-	if p := t.Primary(); p != nil && p.ContainerPath != "" {
-		return md.ResolveContainerPath(p.ContainerPath)
-	}
-	if r.Checkout == nil {
-		return "/home/user"
-	}
-	return "/home/user/src/" + filepath.Base(r.Checkout.Dir)
 }
 
 func (r *AgentRuntime) beginRun(ctx context.Context, t *Task, reopen, warm bool) (*Run, error) {

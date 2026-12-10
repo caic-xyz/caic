@@ -23,6 +23,7 @@ import (
 	"iter"
 	"log/slog"
 	"maps"
+	posixpath "path"
 	"path/filepath"
 	"runtime/trace"
 	"slices"
@@ -356,11 +357,7 @@ func (m *Manager) Start(scoper TaskMCPScoper) error {
 		m.background.Go(func() { watchCPUThrottle(m.serverCtx, m, *m.cpuThrottle) })
 	}
 	m.background.Go(func() { m.watchInputQueue(m.serverCtx) })
-	for _, f := range m.quotaFetchers {
-		if f.Provider() == agent.QuotaProviderCodex && m.usesHostCodexQuota() {
-			m.background.Go(func() { m.watchCodexQuota(m.serverCtx, f) })
-		}
-	}
+	m.background.Go(func() { m.watchProviderQuota(m.serverCtx) })
 	m.background.Go(func() { m.watchResourcePolls(m.serverCtx, diskUsagePoll) })
 	if err != nil {
 		return fmt.Errorf("watch runtime events: %w", err)
@@ -368,10 +365,10 @@ func (m *Manager) Start(scoper TaskMCPScoper) error {
 	return nil
 }
 
-// ApplyProviderQuota reconciles Codex tasks against the host account's latest
-// usage snapshot and wakes the normal prompt queue on a state change.
+// ApplyProviderQuota reconciles tasks that share the host account against its
+// latest usage snapshot and wakes the normal prompt queue on a state change.
 func (m *Manager) ApplyProviderQuota(q *quotausage.ProviderQuota) {
-	if q.Provider != agent.QuotaProviderCodex || !m.usesHostCodexQuota() {
+	if q.AuthKind != quotausage.AuthKindOAuth || hostQuotaSources[q.Provider].harness == "" {
 		return
 	}
 	now := time.Now()
@@ -380,7 +377,7 @@ func (m *Manager) ApplyProviderQuota(q *quotausage.ProviderQuota) {
 	defer m.mu.Unlock()
 	for id, e := range m.tasks {
 		t := e.Task()
-		if t.ApplyQuotaReset(q, now) {
+		if !e.retainedHistory && m.usesHostQuota(t, q.Provider) && t.ApplyQuotaReset(q, now, "", runtime.ConnectionTarget{}) {
 			m.taskChangedLocked(id)
 		}
 	}
@@ -396,6 +393,7 @@ func (m *Manager) NewEntry(t *taskrun.Task, lt *taskhistory.LoadedTask) *Entry {
 		task:            t,
 		loadedTask:      lt,
 		historyInMemory: lt == nil,
+		retainedHistory: lt != nil,
 		historyGate:     make(chan struct{}, 1),
 	}
 	e.term.Store(&entryTerminal{done: make(chan struct{})})
@@ -2175,24 +2173,66 @@ func (m *Manager) retireRateLimitWatcher(t *taskrun.Task) {
 	}
 }
 
-// usesHostCodexQuota checks for configured credentials that may supersede
-// the default Codex home mounted by the runtime.
-func (m *Manager) usesHostCodexQuota() bool {
-	for _, env := range m.harnessEnv[string(harness.Codex)] {
+type hostQuotaSource struct {
+	harness   harness.Name
+	dir       string
+	overrides []string
+}
+
+// hostQuotaSources lists the default OAuth credential mounts the usage
+// fetchers share with tasks, and environment settings that can override them.
+var hostQuotaSources = map[agent.QuotaProvider]hostQuotaSource{
+	agent.QuotaProviderClaudeCode: {
+		harness: harness.Claude,
+		dir:     "/home/user/.claude",
+		overrides: []string{
+			"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_CUSTOM_HEADERS",
+			"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_USE_VERTEX",
+			"CLAUDE_CONFIG_DIR", "HOME",
+		},
+	},
+	agent.QuotaProviderCodex: {
+		harness:   harness.Codex,
+		dir:       "/home/user/.codex",
+		overrides: []string{"CODEX_HOME", "CODEX_API_KEY", "OPENAI_API_KEY", "OPENAI_BASE_URL", "HOME"},
+	},
+}
+
+// usesHostQuota checks whether recorded mounts and configured settings match
+// the default host account. A restored task also needs account evidence from
+// its actual runtime before an early reset can unblock it.
+func (m *Manager) usesHostQuota(t *taskrun.Task, provider agent.QuotaProvider) bool {
+	source, ok := hostQuotaSources[provider]
+	if !ok || t.Harness != source.harness {
+		return false
+	}
+	for _, env := range m.harnessEnv[string(t.Harness)] {
 		name, value, _ := strings.Cut(env, "=")
-		switch name {
-		case "CODEX_HOME", "CODEX_API_KEY", "OPENAI_API_KEY":
-			if value != "" {
-				return false
-			}
+		if value != "" && slices.Contains(source.overrides, name) {
+			return false
+		}
+	}
+	for _, mount := range t.Mounts {
+		if mountOverlapsQuotaHome(mount.ContainerPath, source.dir) {
+			return false
+		}
+	}
+	for _, mount := range t.CacheMounts {
+		if mountOverlapsQuotaHome(mount.ContainerPath, source.dir) {
+			return false
 		}
 	}
 	return true
 }
 
-// watchCodexQuota refreshes quota while Codex tasks are blocked, including
-// when no client is connected to Usage. The fetcher shares its cache with Usage.
-func (m *Manager) watchCodexQuota(ctx context.Context, f quotausage.ProviderFetcher) {
+func mountOverlapsQuotaHome(target, dir string) bool {
+	target = posixpath.Clean(target)
+	return target == "/" || target == dir || strings.HasPrefix(dir, target+"/") || strings.HasPrefix(target, dir+"/")
+}
+
+// watchProviderQuota refreshes quota while a task is blocked, even when no
+// client is connected to Usage. Host fetchers share their cache with Usage.
+func (m *Manager) watchProviderQuota(ctx context.Context) {
 	ticker := time.NewTicker(quotausage.CacheTTL)
 	defer ticker.Stop()
 	for {
@@ -2200,17 +2240,60 @@ func (m *Manager) watchCodexQuota(ctx context.Context, f quotausage.ProviderFetc
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			for _, e := range m.Entries() {
-				t := e.Task()
-				if t.Harness != harness.Codex || t.GetState() != task.StateOutOfQuota {
+			entries := m.Entries()
+			for _, f := range m.quotaFetchers {
+				if f.AuthKind() != quotausage.AuthKindOAuth {
 					continue
 				}
-				if q := f.Get(ctx); q != nil {
-					m.ApplyProviderQuota(q)
+				for _, e := range entries {
+					t := e.Task()
+					if t.GetState() == task.StateOutOfQuota && m.usesHostQuota(t, f.Provider()) {
+						if q := f.Get(ctx); q != nil {
+							m.ApplyProviderQuota(q)
+						}
+						break
+					}
 				}
-				break
+			}
+			for _, e := range entries {
+				if ctx.Err() != nil {
+					return
+				}
+				m.refreshRuntimeQuota(ctx, e)
 			}
 		}
+	}
+}
+
+func (m *Manager) refreshRuntimeQuota(ctx context.Context, e *Entry) {
+	t := e.Task()
+	if t.GetState() != task.StateOutOfQuota {
+		return
+	}
+	backend := m.Backends[t.Harness]
+	reader, ok := backend.(quotausage.RuntimeQuotaReader)
+	if !ok {
+		return
+	}
+	provider := backend.QuotaProvider()
+	if !e.retainedHistory && m.usesHostQuota(t, provider) || !t.CanProbeRuntimeQuota(time.Now()) {
+		return
+	}
+	id, target := t.RuntimeIdentity()
+	if id == "" || target.SSHHost == "" {
+		return
+	}
+	q, err := reader.ReadRuntimeQuota(ctx, target, e.Lifecycle.agentRuntime.WorkingDirectory(t))
+	if err != nil {
+		// A dedicated runtime may use an API key, an older harness, or a
+		// provider that cannot report account quota. Its scheduled reset remains.
+		m.log.DebugContext(ctx, "task quota probe unavailable", "task", t.ID)
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.tasks[t.ID] == e && t.ApplyQuotaReset(q, time.Now(), id, target) {
+		m.taskChangedLocked(t.ID)
 	}
 }
 
@@ -2228,7 +2311,7 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 		rateLimits, end := t.RateLimitsSince(next)
 		changed := live && len(rateLimits) > 0
 		for i := range rateLimits {
-			if m.recordRateLimitMessage(&rateLimits[i]) {
+			if m.recordRateLimitMessage(t, &rateLimits[i]) {
 				changed = true
 			}
 		}
@@ -2284,7 +2367,11 @@ func (m *Manager) watchRateLimitEventsLocked(t *taskrun.Task) {
 	})
 }
 
-func (m *Manager) recordRateLimitMessage(rateLimit *taskrun.RateLimit) bool {
+func (m *Manager) recordRateLimitMessage(t *taskrun.Task, rateLimit *taskrun.RateLimit) bool {
+	provider := rateLimit.QuotaProvider
+	if hostQuotaSources[provider].harness != "" && (!m.usesHostQuota(t, provider) || rateLimit.QuotaPool != "") {
+		return false
+	}
 	// A status-only event must not replace the provider's real value with 0%; a
 	// rejected status already implies a full window.
 	if rateLimit.Utilization < 0 && rateLimit.Status != agent.RateLimitStatusRejected {

@@ -247,18 +247,34 @@ func newTestManager(t testing.TB, cfg Config) *Manager { //nolint:gocritic // Co
 	return m
 }
 
-type codexResetFetcher struct{}
+type subscriptionResetFetcher struct {
+	provider agent.QuotaProvider
+}
 
-func (*codexResetFetcher) Provider() agent.QuotaProvider { return agent.QuotaProviderCodex }
-func (*codexResetFetcher) Label() string                 { return "Codex" }
-func (*codexResetFetcher) AuthKind() quotausage.AuthKind { return quotausage.AuthKindOAuth }
-func (*codexResetFetcher) UsageURL() string              { return "" }
+func (f *subscriptionResetFetcher) Provider() agent.QuotaProvider { return f.provider }
+func (f *subscriptionResetFetcher) Label() string                 { return f.provider.String() }
+func (*subscriptionResetFetcher) AuthKind() quotausage.AuthKind   { return quotausage.AuthKindOAuth }
+func (*subscriptionResetFetcher) UsageURL() string                { return "" }
 
-func (*codexResetFetcher) Get(context.Context) *quotausage.ProviderQuota {
+func (f *subscriptionResetFetcher) Get(context.Context) *quotausage.ProviderQuota {
 	return &quotausage.ProviderQuota{
-		Provider: agent.QuotaProviderCodex, AuthKind: quotausage.AuthKindOAuth, FetchedAt: time.Now(),
-		RateLimits: []quotausage.QuotaRateLimit{{Window: "7d", Utilization: 0}},
+		Provider: f.provider, AuthKind: quotausage.AuthKindOAuth, FetchedAt: time.Now(),
+		RateLimits: []quotausage.QuotaRateLimit{{Window: "7d"}},
 	}
+}
+
+type perRuntimeQuotaBackend struct {
+	agenttest.FakeBackend
+}
+
+func (*perRuntimeQuotaBackend) ReadRuntimeQuota(_ context.Context, target runtime.ConnectionTarget, _ string) (*quotausage.ProviderQuota, error) {
+	q := &quotausage.ProviderQuota{
+		Provider: agent.QuotaProviderCodex, AuthKind: quotausage.AuthKindOAuth, FetchedAt: time.Now(),
+	}
+	if target.SSHHost == "available" {
+		q.RateLimits = append(q.RateLimits, quotausage.QuotaRateLimit{Window: "7d", NativeWindow: "secondary"})
+	}
+	return q, nil
 }
 
 // recordTestTaskLog constructs the durable history owned by a registered fixture.
@@ -967,7 +983,8 @@ func TestNew(t *testing.T) {
 		if len(m.harnessEnv[string(harness.Codex)]) != 1 || m.harnessEnv[string(harness.Codex)][0] != "CODEX_HOME=/tmp/codex" {
 			t.Fatalf("HarnessEnv = %#v, want configured codex env", m.harnessEnv)
 		}
-		if m.usesHostCodexQuota() {
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "")
+		if m.usesHostQuota(tk, agent.QuotaProviderCodex) {
 			t.Fatal("Codex with a separate home must not use the host usage snapshot for recovery")
 		}
 		if len(m.Backends) == 0 {
@@ -1979,7 +1996,7 @@ func TestManager(t *testing.T) {
 	t.Run("PollsCodexQuotaWithoutUsageClient", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			m := newTestManager(t, Config{ServerCtx: t.Context(), QuotaFetchers: []quotausage.ProviderFetcher{&codexResetFetcher{}}})
+			m := newTestManager(t, Config{ServerCtx: t.Context(), QuotaFetchers: []quotausage.ProviderFetcher{&subscriptionResetFetcher{provider: agent.QuotaProviderCodex}}})
 			t.Cleanup(func() {
 				if err := m.Close(); err != nil {
 					t.Error(err)
@@ -2005,6 +2022,159 @@ func TestManager(t *testing.T) {
 				t.Fatalf("state after polling an early reset = %s, want waiting", got)
 			}
 		})
+	})
+
+	t.Run("PollsSharedClaudeQuotaWithoutUsageClient", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			m := newTestManager(t, Config{ServerCtx: t.Context(), QuotaFetchers: []quotausage.ProviderFetcher{&subscriptionResetFetcher{provider: agent.QuotaProviderClaudeCode}}})
+			t.Cleanup(func() {
+				if err := m.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := m.Start(&fakeTaskMCPScoper{}); err != nil {
+				t.Fatal(err)
+			}
+			resetAt := time.Now().Add(time.Hour)
+			for _, tc := range []struct {
+				nativeWindows []string
+				mounts        []runtime.Mount
+				retained      bool
+				wantOverlay   bool
+				want          task.State
+			}{
+				{nativeWindows: []string{"seven_day"}, wantOverlay: true, want: task.StateWaiting},
+				{nativeWindows: []string{"seven_day"}, retained: true, wantOverlay: true, want: task.StateOutOfQuota},
+				{nativeWindows: []string{"seven_day_sonnet"}, want: task.StateOutOfQuota},
+				{nativeWindows: []string{"seven_day_sonnet", "seven_day"}, wantOverlay: true, want: task.StateOutOfQuota},
+				{nativeWindows: []string{"seven_day"}, mounts: []runtime.Mount{{ContainerPath: "/home/user/.claude"}}, want: task.StateOutOfQuota},
+			} {
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "")
+				tk.Mounts = tc.mounts
+				messages := make([]agent.TimedMessage, 0, len(tc.nativeWindows))
+				for _, nativeWindow := range tc.nativeWindows {
+					m := &agent.RateLimitMessage{
+						Status: agent.RateLimitStatusRejected, QuotaProvider: agent.QuotaProviderClaudeCode,
+						QuotaWindow: "7d", RateLimitType: nativeWindow, ResetsAt: resetAt,
+					}
+					if nativeWindow == "seven_day_sonnet" {
+						m.QuotaPool = "seven_day_sonnet"
+					}
+					messages = append(messages, agent.TimedMessage{Message: m, ProducerTime: time.Now()})
+				}
+				tk.SeedTimelineParts(nil, messages, nil)
+				taskruntest.SetState(tk, task.StateWaiting)
+				var history *taskhistory.LoadedTask
+				if tc.retained {
+					history = &taskhistory.LoadedTask{}
+				}
+				m.Insert(tk.ID, m.NewEntry(tk, history))
+				if got := tk.GetState(); got != task.StateOutOfQuota {
+					t.Fatalf("initial state = %s, want out_of_quota", got)
+				}
+				if got := m.QuotaTracker.Merge(nil, time.Now()); (len(got) != 0) != tc.wantOverlay {
+					t.Fatalf("initial host quota overlay for %v with mounts %v = %#v, want overlay %t", tc.nativeWindows, tc.mounts, got, tc.wantOverlay)
+				}
+				time.Sleep(quotausage.CacheTTL)
+				synctest.Wait()
+				if got := tk.GetState(); got != tc.want {
+					t.Fatalf("%v with retained=%t and mounts %v has state %s, want %s", tc.nativeWindows, tc.retained, tc.mounts, got, tc.want)
+				}
+			}
+		})
+	})
+
+	t.Run("PollsUnverifiedCodexRuntimeQuota", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			b := &perRuntimeQuotaBackend{}
+			b.QuotaProviderID = agent.QuotaProviderCodex
+			m := newTestManager(t, Config{
+				ServerCtx: t.Context(),
+				Backends:  agent.Backends{harness.Codex: b},
+			})
+			t.Cleanup(func() {
+				if err := m.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := m.Start(&fakeTaskMCPScoper{}); err != nil {
+				t.Fatal(err)
+			}
+			tasks := make([]*taskrun.Task, 0, 2)
+			for _, host := range []string{"available", "other"} {
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "")
+				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", runtime.InstanceID(host)), runtime.ConnectionTarget{SSHHost: host}, "", 0)
+				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.RateLimitMessage{
+					Status: agent.RateLimitStatusRejected, QuotaProvider: agent.QuotaProviderCodex,
+					QuotaWindow: "7d", RateLimitType: "secondary", ResetsAt: time.Now().Add(time.Hour),
+				}}), nil)
+				taskruntest.SetState(tk, task.StateWaiting)
+				var history *taskhistory.LoadedTask
+				if host == "available" {
+					// This instance may have been launched with an alternate
+					// account before changing server configuration.
+					history = &taskhistory.LoadedTask{}
+				} else {
+					tk.Mounts = []runtime.Mount{{ContainerPath: "/home/user/.codex"}}
+				}
+				m.Insert(tk.ID, m.NewEntry(tk, history))
+				tasks = append(tasks, tk)
+			}
+			time.Sleep(time.Minute)
+			m.ApplyProviderQuota(&quotausage.ProviderQuota{
+				Provider: agent.QuotaProviderCodex, AuthKind: quotausage.AuthKindOAuth, FetchedAt: time.Now(),
+				RateLimits: []quotausage.QuotaRateLimit{{Window: "7d"}},
+			})
+			for _, tk := range tasks {
+				if got := tk.GetState(); got != task.StateOutOfQuota {
+					t.Fatalf("host quota left separate task in %s, want out_of_quota", got)
+				}
+			}
+			time.Sleep(quotausage.CacheTTL - time.Minute)
+			synctest.Wait()
+			if got := tasks[0].GetState(); got != task.StateWaiting {
+				t.Fatalf("available runtime state = %s, want waiting", got)
+			}
+			if got := tasks[1].GetState(); got != task.StateOutOfQuota {
+				t.Fatalf("other account state = %s, want out_of_quota", got)
+			}
+		})
+	})
+
+	t.Run("ScopedCodexQuotaUsesScheduledReset", func(t *testing.T) {
+		t.Parallel()
+		m := newTestManager(t, Config{ServerCtx: t.Context()})
+		now := time.Now()
+		resetAt := now.Add(time.Hour).Truncate(time.Second)
+		wire := codex.New("", nil).NewWire()
+		line := fmt.Appendf(nil, `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex_model","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":%d},"rateLimitReachedType":"rate_limit_reached"}}}`, resetAt.Unix())
+		messages, err := wire.ParseOutput(line)
+		if err != nil || len(messages) != 1 {
+			t.Fatalf("parsed messages = %v, %v, want one quota refusal", messages, err)
+		}
+		limit, ok := messages[0].(*agent.RateLimitMessage)
+		if !ok || limit.QuotaPool != "codex_model" || limit.RateLimitType != "primary" {
+			t.Fatalf("parsed quota = %+v, want model pool and original native type", messages[0])
+		}
+		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Codex, "")
+		tk.SeedTimelineParts(nil, []agent.TimedMessage{{ProducerTime: now, Message: limit}}, nil)
+		taskruntest.SetState(tk, task.StateWaiting)
+		m.Insert(tk.ID, m.NewEntry(tk, nil))
+		if tk.CanProbeRuntimeQuota(now) {
+			t.Fatal("model-specific window is eligible for an ordinary account probe")
+		}
+		m.ApplyProviderQuota(&quotausage.ProviderQuota{
+			Provider: agent.QuotaProviderCodex, AuthKind: quotausage.AuthKindOAuth, FetchedAt: now.Add(time.Second),
+			RateLimits: []quotausage.QuotaRateLimit{{Window: "5h"}},
+		})
+		if got := tk.GetState(); got != task.StateOutOfQuota {
+			t.Fatalf("state after shared quota recovery = %s, want out_of_quota", got)
+		}
+		if !tk.ExpireQuotaBlock(resetAt) || tk.GetState() != task.StateWaiting {
+			t.Fatalf("state at scheduled reset = %s, want waiting", tk.GetState())
+		}
 	})
 
 	t.Run("EarlyResetRearmsRemainingWindow", func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
 const (
@@ -50,12 +51,20 @@ type ProviderFetcher interface {
 	Get(ctx context.Context) *ProviderQuota
 }
 
+// RuntimeQuotaReader is an optional harness capability that reads the active
+// account in the task's runtime without using caic's host credentials. A
+// successful read returns a snapshot for the harness's quota provider.
+type RuntimeQuotaReader interface {
+	ReadRuntimeQuota(ctx context.Context, target runtime.ConnectionTarget, dir string) (*ProviderQuota, error)
+}
+
 // QuotaRateLimit is a rate-limit window reported by a provider.
 type QuotaRateLimit struct {
-	Label       string // Optional display label; the API defaults it to Window.
-	Window      string
-	Utilization float64 // Fraction of the window used in [0, 1].
-	ResetsAt    time.Time
+	NativeWindow string // Optional native window identifier when the provider reports one.
+	Label        string // Optional display label; the API defaults it to Window.
+	Window       string
+	Utilization  float64 // Fraction of the window used in [0, 1].
+	ResetsAt     time.Time
 }
 
 // UnassessedQuotaWindow retains a reported bucket whose utilization is unknown.
@@ -106,12 +115,12 @@ type ProviderQuota struct {
 // refusal for the same window. An unused allowance may have no new schedule
 // yet. With usage already recorded, require a new period beyond reset-time
 // rounding differences before discarding the refusal.
-func (q *ProviderQuota) ConfirmsReset(window string, rejectedAt, resetsAt, now time.Time) bool {
+func (q *ProviderQuota) ConfirmsReset(window, nativeWindow string, rejectedAt, resetsAt, now time.Time) bool {
 	if q.FetchError || q.blocked || !q.FetchedAt.After(rejectedAt) || !resetsAt.After(now) {
 		return false
 	}
 	for _, w := range q.RateLimits {
-		if w.Window == window && (w.Utilization == 0 ||
+		if w.Window == window && (w.NativeWindow == "" || w.NativeWindow == nativeWindow) && (w.Utilization == 0 ||
 			w.Utilization > 0 && w.Utilization < 1 && w.ResetsAt.After(resetsAt.Add(time.Minute))) {
 			return true
 		}
@@ -141,12 +150,12 @@ type quotaKey struct {
 // tasks. It is safe for concurrent use by task event dispatch and HTTP reads.
 type Tracker struct {
 	mu      sync.Mutex
-	updates map[quotaKey]TaskQuotaUpdate
+	updates map[quotaKey]*TaskQuotaUpdate
 }
 
 // NewTracker creates an empty task quota tracker.
 func NewTracker() *Tracker {
-	return &Tracker{updates: make(map[quotaKey]TaskQuotaUpdate)}
+	return &Tracker{updates: make(map[quotaKey]*TaskQuotaUpdate)}
 }
 
 // Apply records the latest value for a provider window. A rejection wins
@@ -175,7 +184,7 @@ func (t *Tracker) Apply(update *TaskQuotaUpdate) bool {
 			}
 		}
 	}
-	t.updates[key] = normalized
+	t.updates[key] = &normalized
 	return true
 }
 
@@ -192,7 +201,7 @@ func (t *Tracker) ApplyProviderQuota(q *ProviderQuota, now time.Time) {
 	defer t.mu.Unlock()
 	for key, update := range t.updates {
 		if key.provider == q.Provider && update.Status == agent.RateLimitStatusRejected &&
-			q.ConfirmsReset(key.window, update.ObservedAt, update.ResetsAt, now) {
+			q.ConfirmsReset(key.window, "", update.ObservedAt, update.ResetsAt, now) {
 			delete(t.updates, key)
 		}
 	}
@@ -242,7 +251,7 @@ func (t *Tracker) activeUpdates(now time.Time) []TaskQuotaUpdate {
 		if update.ResetsAt.IsZero() && !update.ObservedAt.Add(taskQuotaUnknownResetTTL).After(now) {
 			continue
 		}
-		updates = append(updates, update)
+		updates = append(updates, *update)
 	}
 	slices.SortFunc(updates, func(a, b TaskQuotaUpdate) int {
 		if diff := cmp.Compare(a.Provider, b.Provider); diff != 0 {

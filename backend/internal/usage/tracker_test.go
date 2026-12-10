@@ -219,7 +219,7 @@ func TestProviderQuota(t *testing.T) {
 				if q.FetchedAt.IsZero() {
 					q.FetchedAt = now
 				}
-				if got := q.ConfirmsReset("7d", refused, reset, now); got != tc.want {
+				if got := q.ConfirmsReset("7d", "", refused, reset, now); got != tc.want {
 					t.Errorf("ConfirmsReset = %t, want %t", got, tc.want)
 				}
 			})

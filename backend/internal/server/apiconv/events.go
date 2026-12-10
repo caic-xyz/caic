@@ -355,7 +355,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if !m.Source.IsChild() {
 			apiMs = tt.cost.TurnAPIMs
 		}
-		if result == "" && !m.Source.IsChild() && len(m.PendingToolUseIDs) == 0 {
+		if result == "" && !m.Source.IsChild() && (len(m.PendingToolUseIDs) == 0 || m.FinalWithPendingTools) {
 			result = tt.window.Value()
 		}
 		tt.window.Update(m)
@@ -367,16 +367,17 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			Kind: v1.EventKindResult,
 			Ts:   ts,
 			Result: &v1.EventResult{
-				PendingToolUseIDs: m.PendingToolUseIDs,
-				Cost:              cost,
-				Subtype:           m.Subtype,
-				IsError:           m.IsError,
-				Result:            result,
-				DiffStat:          DiffStat(m.DiffStat),
-				TotalCostUSD:      m.TotalCostUSD,
-				Duration:          nativeDuration.Seconds(),
-				DurationAPI:       float64(apiMs) / 1e3,
-				NumTurns:          m.NumTurns,
+				FinalWithPendingTools: m.FinalWithPendingTools,
+				PendingToolUseIDs:     m.PendingToolUseIDs,
+				Cost:                  cost,
+				Subtype:               m.Subtype,
+				IsError:               m.IsError,
+				Result:                result,
+				DiffStat:              DiffStat(m.DiffStat),
+				TotalCostUSD:          m.TotalCostUSD,
+				Duration:              nativeDuration.Seconds(),
+				DurationAPI:           float64(apiMs) / 1e3,
+				NumTurns:              m.NumTurns,
 				Usage: v1.EventUsage{
 					InputTokens:              m.Usage.InputTokens,
 					OutputTokens:             m.Usage.OutputTokens,

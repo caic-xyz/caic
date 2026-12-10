@@ -38,7 +38,6 @@ export default function TaskDetailPage() {
               forgePR={t()?.forgePR}
               ciStatus={t()?.ciStatus}
               ciChecks={t()?.ciChecks}
-              harness={t()?.harness ?? ""}
               costUSD={t()?.costUSD}
               costKnown={t()?.costKnown}
               costComplete={t()?.costComplete}

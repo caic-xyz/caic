@@ -4650,8 +4650,10 @@ public struct EventResult: Codable {
     public let usage: EventUsage
     /// PendingToolUseIDs identifies calls in this result's scope still running at the prompt response.
     public let pendingToolUseIDs: [String]?
+    /// FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently.
+    public let finalWithPendingTools: Bool?
 
-    public init(cost: EventCost? = nil, subtype: String, isError: Bool, result: String, diffStat: DiffStat? = nil, totalCostUSD: Double, duration: Double, durationAPI: Double, numTurns: Int, usage: EventUsage, pendingToolUseIDs: [String]? = nil) {
+    public init(cost: EventCost? = nil, subtype: String, isError: Bool, result: String, diffStat: DiffStat? = nil, totalCostUSD: Double, duration: Double, durationAPI: Double, numTurns: Int, usage: EventUsage, pendingToolUseIDs: [String]? = nil, finalWithPendingTools: Bool? = nil) {
         self.cost = cost
         self.subtype = subtype
         self.isError = isError
@@ -4663,6 +4665,7 @@ public struct EventResult: Codable {
         self.numTurns = numTurns
         self.usage = usage
         self.pendingToolUseIDs = pendingToolUseIDs
+        self.finalWithPendingTools = finalWithPendingTools
     }
 }
 

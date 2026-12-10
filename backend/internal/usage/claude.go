@@ -28,8 +28,8 @@ type anthropicUsagePayload struct {
 }
 
 type anthropicUsageWindow struct {
-	Utilization float64 `json:"utilization"`
-	ResetsAt    string  `json:"resets_at"`
+	Utilization *float64 `json:"utilization"`
+	ResetsAt    string   `json:"resets_at"`
 }
 
 type anthropicExtraUsage struct {
@@ -125,19 +125,19 @@ func (f *ClaudeCodeFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 
 	out := f.quota()
-	if raw.FiveHour != nil {
+	if raw.FiveHour != nil && raw.FiveHour.Utilization != nil {
 		t, _ := time.Parse(time.RFC3339, raw.FiveHour.ResetsAt)
 		out.RateLimits = append(out.RateLimits, QuotaRateLimit{
 			Window:      "5h",
-			Utilization: raw.FiveHour.Utilization / 100,
+			Utilization: *raw.FiveHour.Utilization / 100,
 			ResetsAt:    t,
 		})
 	}
-	if raw.SevenDay != nil {
+	if raw.SevenDay != nil && raw.SevenDay.Utilization != nil {
 		t, _ := time.Parse(time.RFC3339, raw.SevenDay.ResetsAt)
 		out.RateLimits = append(out.RateLimits, QuotaRateLimit{
 			Window:      "7d",
-			Utilization: raw.SevenDay.Utilization / 100,
+			Utilization: *raw.SevenDay.Utilization / 100,
 			ResetsAt:    t,
 		})
 	}

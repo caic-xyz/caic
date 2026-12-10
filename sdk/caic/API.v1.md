@@ -2413,6 +2413,7 @@ EventResult reports the end of an agent turn.
 | `numTurns` | `int` |  | yes |
 | `usage` | `EventUsage` |  | yes |
 | `pendingToolUseIDs` | `string[]` | PendingToolUseIDs identifies calls in this result's scope still running at the prompt response. |  |
+| `finalWithPendingTools` | `boolean` | FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently. |  |
 
 ### EventSystem
 

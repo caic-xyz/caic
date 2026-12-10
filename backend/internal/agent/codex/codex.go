@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+	"github.com/caic-xyz/caic/backend/internal/usage"
 
 	"github.com/maruel/genai/providers/codex"
 
@@ -156,59 +158,6 @@ func (*Backend) FetchModelInventory(ctx context.Context, target runtime.Connecti
 	return newModelInventory(models), nil
 }
 
-func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraEnv []string) ([]codex.ModelInfo, error) {
-	if target.SSHHost == "" {
-		return nil, errors.New("agent connection target missing SSH host")
-	}
-	var args []string
-	if len(extraEnv) > 0 {
-		args = append([]string{"env"}, extraEnv...)
-	}
-	args = append(args, codexAppServerArgs(0)...)
-
-	cmd := agent.SSHCommand(ctx, target, args...)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, fmt.Errorf("stdin pipe: %w", err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, fmt.Errorf("stdout pipe: %w", err)
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("start codex app-server: %w", err)
-	}
-	stopRead := agent.InterruptReadOnCancel(ctx, stdout)
-
-	nextID := atomic.Int64{}
-	records := &appServerReader{scanner: bufio.NewScanner(stdout)}
-	records.scanner.Buffer(make([]byte, 64<<10), 32<<20)
-	models, err := fetchModelsFromAppServer(ctx, records, &nextID, func(v any) error {
-		data, err := marshalInput(v)
-		if err != nil {
-			return err
-		}
-		n, err := stdin.Write(data)
-		if err == nil && n != len(data) {
-			err = io.ErrShortWrite
-		}
-		return err
-	})
-	stopRead()
-	_ = stdin.Close()
-	_ = cmd.Process.Kill()
-	_ = cmd.Wait()
-	if err != nil {
-		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return nil, fmt.Errorf("codex model/list: %w (stderr: %s)", err, msg)
-		}
-		return nil, fmt.Errorf("codex model/list: %w", err)
-	}
-	return models, nil
-}
-
 // AttachRelay connects after the owning record processor has replayed history.
 func (*Backend) AttachRelay(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	return agent.AttachRelaySession(ctx, opts, nil)
@@ -223,6 +172,92 @@ func (*Backend) NewWire() agent.WireFormat {
 // NewMetadataParser creates independent directional session/accounting state.
 func (*Backend) NewMetadataParser() agent.MessageParser {
 	return &metadataParser{wire: &wireFormat{nativeSubagents: nativeSubagents{spawns: make(map[string]agent.NativeSubagent)}}}
+}
+
+// ReadRuntimeQuota implements [usage.RuntimeQuotaReader].
+func (*Backend) ReadRuntimeQuota(ctx context.Context, target runtime.ConnectionTarget, dir string) (*usage.ProviderQuota, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	// Let the task's SSH environment select its real OAuth home. The account
+	// RPC can otherwise return OAuth quota even when an API key or gateway is
+	// supplying the model requests.
+	script := `test -z "${CODEX_API_KEY:-}${OPENAI_API_KEY:-}${OPENAI_BASE_URL:-}" || exit 0; cd -- ` +
+		agent.ShellQuote(dir) + " && exec " + agent.ShellJoin(codexAppServerArgs(0))
+	probe, err := startAppServerProbe(ctx, runtime.SSHScript(ctx, target, script))
+	if err != nil {
+		return nil, err
+	}
+	defer probe.close()
+	return probe.client.readRuntimeQuota(ctx, dir)
+}
+
+func fetchModelInfo(ctx context.Context, target runtime.ConnectionTarget, extraEnv []string) ([]codex.ModelInfo, error) {
+	if target.SSHHost == "" {
+		return nil, errors.New("agent connection target missing SSH host")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var args []string
+	if len(extraEnv) > 0 {
+		args = append([]string{"env"}, extraEnv...)
+	}
+	args = append(args, codexAppServerArgs(0)...)
+
+	cmd := agent.SSHCommand(ctx, target, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	probe, err := startAppServerProbe(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+	models, err := probe.client.fetchModels(ctx)
+	probe.close()
+	if err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("codex model/list: %w (stderr: %s)", err, msg)
+		}
+		return nil, fmt.Errorf("codex model/list: %w", err)
+	}
+	return models, nil
+}
+
+// appServerProbe owns a disposable Codex connection for read-only requests.
+type appServerProbe struct {
+	cmd      *exec.Cmd
+	stdin    io.WriteCloser
+	stopRead func()
+	client   appServerClient
+}
+
+func startAppServerProbe(ctx context.Context, cmd *exec.Cmd) (*appServerProbe, error) {
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, fmt.Errorf("stdin pipe: %w", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		_ = stdin.Close()
+		return nil, fmt.Errorf("stdout pipe: %w", err)
+	}
+	if err := cmd.Start(); err != nil {
+		_ = stdin.Close()
+		_ = stdout.Close()
+		return nil, fmt.Errorf("start codex app-server: %w", err)
+	}
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 64<<10), 32<<20)
+	return &appServerProbe{
+		cmd: cmd, stdin: stdin, stopRead: agent.InterruptReadOnCancel(ctx, stdout),
+		client: appServerClient{input: stdin, records: &appServerReader{scanner: scanner}},
+	}, nil
+}
+
+func (p *appServerProbe) close() {
+	p.stopRead()
+	_ = p.stdin.Close()
+	_ = p.cmd.Process.Kill()
+	_ = p.cmd.Wait()
 }
 
 var (
@@ -305,16 +340,16 @@ func handshake(ctx context.Context, stdin io.Writer, stdout *bufio.Reader, close
 	stopRead := agent.InterruptReadOnCancel(ctx, closer)
 	defer stopRead()
 
-	var nextID atomic.Int64
 	records := agent.NewRelayRecordReader(ctx, stdout, opts.Records)
+	client := appServerClient{input: stdin, records: records, recorder: opts.Records}
 
-	models, err := fetchModelsFromAppServer(ctx, records, &nextID, func(v any) error { return writeJSONInput(ctx, stdin, v, opts.Records) })
+	models, err := client.fetchModels(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// 4. Send thread/start or thread/resume.
-	var threadReq codex.JSONRPCRequest
+	method := codex.RequestThreadStart
+	var params any = codex.ThreadStartParams{Model: opts.Model}
 	if opts.ResumeSessionID != "" {
 		// thread/resume loads persisted local thread history from CODEX_HOME
 		// (default ~/.codex). The ID alone cannot recover missing history.
@@ -322,40 +357,20 @@ func handshake(ctx context.Context, stdin io.Writer, stdout *bufio.Reader, close
 		// also be accessible. This resumes the local app-server, not a cloud task.
 		// https://developers.openai.com/codex/app-server/
 		// https://developers.openai.com/codex/config-advanced/
-		params, err := marshalParams(codex.ThreadResumeParams{ThreadID: opts.ResumeSessionID, Model: opts.Model})
-		if err != nil {
-			return nil, nil, fmt.Errorf("marshal thread/resume params: %w", err)
-		}
-		threadReq = codex.JSONRPCRequest{
-			JSONRPC: "2.0",
-			ID:      nextID.Add(1),
-			Method:  codex.RequestThreadResume,
-			Params:  params,
-		}
-	} else {
-		params, err := marshalParams(codex.ThreadStartParams{Model: opts.Model})
-		if err != nil {
-			return nil, nil, fmt.Errorf("marshal thread/start params: %w", err)
-		}
-		threadReq = codex.JSONRPCRequest{
-			JSONRPC: "2.0",
-			ID:      nextID.Add(1),
-			Method:  codex.RequestThreadStart,
-			Params:  params,
-		}
+		method = codex.RequestThreadResume
+		params = codex.ThreadResumeParams{ThreadID: opts.ResumeSessionID, Model: opts.Model}
 	}
-	if err := writeJSONInput(ctx, stdin, threadReq, opts.Records); err != nil {
-		return nil, nil, fmt.Errorf("write thread/start: %w", err)
-	}
-
-	// Read thread/start response — contains the thread info.
-	resp, err := readJSONRPCResponse(ctx, records, threadReq.ID)
+	raw, err := marshalParams(params)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read thread/start response: %w", err)
+		return nil, nil, fmt.Errorf("marshal %s params: %w", method, err)
+	}
+	response, err := client.call(ctx, method, raw)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// Extract thread ID from the response result.
-	result, err := threadResponseMetadata(resp.Result)
+	result, err := threadResponseMetadata(response)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parse thread/start result: %w", err)
 	}
@@ -389,7 +404,7 @@ type wireFormat struct {
 	threadTurnStarted map[string]bool         // usage before a thread's first turn is its saved baseline
 	streamedOutput    map[streamItem]struct{} // Commands whose output arrived as outputDelta.
 	// quotaWindows holds the latest account window with a reset time, by
-	// RateLimitType; see rejectQuota.
+	// pool and native window; see rejectQuota.
 	quotaWindows map[string]agent.RateLimitMessage
 }
 
@@ -802,11 +817,10 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 				out = append(out, &agent.SystemMessage{Source: rm.Source, MessageType: "system", Subtype: agent.SystemSubtypeError, Detail: rm.Result})
 				continue
 			}
-			// Both quota failure notifications can precede command output and
-			// completion. Keep those commands attached to their original turn.
-			if record.usageLimitExceeded {
-				rm.PendingToolUseIDs = w.backgroundCommands.pendingToolUseIDs(rm.Source.ThreadID, rm.Source.TurnID)
-			}
+			// Commands can outlive the turn. Keep their output and completion
+			// attached to their original tool calls.
+			rm.PendingToolUseIDs = w.backgroundCommands.pendingToolUseIDs(rm.Source.ThreadID, rm.Source.TurnID)
+			rm.FinalWithPendingTools = len(rm.PendingToolUseIDs) != 0
 			w.mu.Lock()
 			rm.Usage = w.totalUsage
 			w.totalUsage = agent.Usage{}
@@ -837,7 +851,7 @@ func (w *wireFormat) rejectQuota(record *decodedItem, msgs []agent.Message) []ag
 			if w.quotaWindows == nil {
 				w.quotaWindows = make(map[string]agent.RateLimitMessage)
 			}
-			w.quotaWindows[rl.RateLimitType] = *rl
+			w.quotaWindows[rl.QuotaPool+"/"+rl.RateLimitType] = *rl
 		}
 	}
 	// The fatal error notification owns the quota block. The following
@@ -1043,10 +1057,53 @@ func (w *wireFormat) rootThreadID() string {
 	return w.threadID
 }
 
-func fetchModelsFromAppServer(ctx context.Context, records recordReader, nextID *atomic.Int64, write func(any) error) ([]codex.ModelInfo, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+// appServerClient owns one sequential JSON-RPC request stream. Live sessions
+// record requests before sending them. Disposable probes write directly.
+type appServerClient struct {
+	input    io.Writer
+	records  recordReader
+	recorder *agent.Records
+	nextID   int64
+}
 
+func (c *appServerClient) fetchModels(ctx context.Context) ([]codex.ModelInfo, error) {
+	if err := c.initialize(ctx); err != nil {
+		return nil, err
+	}
+
+	// Fetch every model list page so the UI offers only valid model IDs.
+	var models []codex.ModelInfo
+	seenCursors := map[string]struct{}{}
+	for cursor := ""; ; {
+		mlParams, err := marshalParams(codex.ModelListParams{Cursor: cursor})
+		if err != nil {
+			return nil, fmt.Errorf("marshal model/list params: %w", err)
+		}
+		result, err := c.call(ctx, codex.RequestModelList, mlParams)
+		if err != nil {
+			return nil, err
+		}
+		var mlResult codex.ModelListResponse
+		if err := json.Unmarshal(result, &mlResult); err != nil {
+			return nil, fmt.Errorf("parse model/list result: %w", err)
+		}
+		for i := range mlResult.Data {
+			if mlResult.Data[i].ID != "" {
+				models = append(models, mlResult.Data[i])
+			}
+		}
+		if mlResult.NextCursor == "" {
+			return models, nil
+		}
+		if _, ok := seenCursors[mlResult.NextCursor]; ok {
+			return nil, fmt.Errorf("model/list repeated cursor %q", mlResult.NextCursor)
+		}
+		seenCursors[mlResult.NextCursor] = struct{}{}
+		cursor = mlResult.NextCursor
+	}
+}
+
+func (c *appServerClient) initialize(ctx context.Context) error {
 	initParams, err := marshalParams(codex.InitializeParams{
 		ClientInfo: codex.ClientInfo{Name: "caic", Title: "caic", Version: "1.0.0"},
 		Capabilities: codex.Capabilities{
@@ -1076,65 +1133,112 @@ func fetchModelsFromAppServer(ctx context.Context, records recordReader, nextID 
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("marshal initialize params: %w", err)
+		return fmt.Errorf("marshal initialize params: %w", err)
 	}
-	initReq := codex.JSONRPCRequest{
-		JSONRPC: "2.0",
-		ID:      nextID.Add(1),
-		Method:  codex.RequestInitialize,
-		Params:  initParams,
+	if _, err := c.call(ctx, codex.RequestInitialize, initParams); err != nil {
+		return err
 	}
-	if err := write(initReq); err != nil {
-		return nil, fmt.Errorf("write initialize: %w", err)
+	if err := c.write(ctx, codex.JSONRPCNotification{JSONRPC: "2.0", Method: "initialized"}); err != nil {
+		return fmt.Errorf("write initialized: %w", err)
+	}
+	return nil
+}
+
+func (c *appServerClient) call(ctx context.Context, method codex.RequestMethod, params jsontext.Value) (jsontext.Value, error) {
+	c.nextID++
+	req := codex.JSONRPCRequest{JSONRPC: "2.0", ID: c.nextID, Method: method, Params: params}
+	if err := c.write(ctx, req); err != nil {
+		return nil, fmt.Errorf("write %s: %w", method, err)
+	}
+	resp, err := readJSONRPCResponse(ctx, c.records, req.ID)
+	if err != nil {
+		return nil, fmt.Errorf("read %s response: %w", method, err)
+	}
+	if resp.Result == nil {
+		return nil, fmt.Errorf("%s response missing result", method)
+	}
+	return resp.Result, nil
+}
+
+func (c *appServerClient) write(ctx context.Context, msg any) error {
+	data, err := marshalInput(msg)
+	if err != nil {
+		return err
+	}
+	if c.recorder != nil {
+		return c.recorder.WriteInput(ctx, c.input, data)
+	}
+	n, err := c.input.Write(data)
+	if err == nil && n != len(data) {
+		return io.ErrShortWrite
+	}
+	return err
+}
+
+func (c *appServerClient) readRuntimeQuota(ctx context.Context, dir string) (*usage.ProviderQuota, error) {
+	if err := c.initialize(ctx); err != nil {
+		return nil, err
+	}
+	configParams, err := marshalParams(quotaConfigParams{CWD: dir})
+	if err != nil {
+		return nil, fmt.Errorf("marshal config/read params: %w", err)
+	}
+	raw, err := c.call(ctx, requestConfigRead, configParams)
+	if err != nil {
+		return nil, err
+	}
+	var cfg quotaConfigResponse
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return nil, fmt.Errorf("decode config/read: %w", err)
+	}
+	if cfg.Config == nil || cfg.Config.ModelProvider != "" && cfg.Config.ModelProvider != "openai" ||
+		(cfg.Config.ChatGPTBaseURL != "" && strings.TrimSuffix(cfg.Config.ChatGPTBaseURL, "/") != "https://chatgpt.com/backend-api") || cfg.Config.OpenAIBaseURL != "" {
+		return nil, errRuntimeQuotaUnavailable
 	}
 
-	// Read initialize response.
-	if _, err := readJSONRPCResponse(ctx, records, initReq.ID); err != nil {
-		return nil, fmt.Errorf("read initialize response: %w", err)
+	fetchedAt := time.Now()
+	params := jsontext.Value(`{"excludeResetCreditDetails":true}`)
+	raw, err = c.call(ctx, requestAccountRateLimits, params)
+	if err != nil {
+		return nil, err
 	}
-
-	// 2. Send initialized notification.
-	if err := write(codex.JSONRPCNotification{JSONRPC: "2.0", Method: "initialized"}); err != nil {
-		return nil, fmt.Errorf("write initialized: %w", err)
+	var account quotaAccountResponse
+	if err := json.Unmarshal(raw, &account); err != nil {
+		return nil, fmt.Errorf("decode account/rateLimits/read: %w", err)
 	}
-
-	// 3. Fetch every model list page so the UI offers only valid model IDs.
-	var models []codex.ModelInfo
-	seenCursors := map[string]struct{}{}
-	for cursor := ""; ; {
-		mlParams, err := marshalParams(codex.ModelListParams{Cursor: cursor})
-		if err != nil {
-			return nil, fmt.Errorf("marshal model/list params: %w", err)
-		}
-		request := codex.JSONRPCRequest{JSONRPC: "2.0", ID: nextID.Add(1), Method: codex.RequestModelList, Params: mlParams}
-		if err := write(request); err != nil {
-			return nil, fmt.Errorf("write model/list: %w", err)
-		}
-		mlResp, err := readJSONRPCResponse(ctx, records, request.ID)
-		if err != nil {
-			return nil, fmt.Errorf("read model/list response: %w", err)
-		}
-		if mlResp.Result == nil {
-			return nil, errors.New("model/list response missing result")
-		}
-		var mlResult codex.ModelListResponse
-		if err := json.Unmarshal(mlResp.Result, &mlResult); err != nil {
-			return nil, fmt.Errorf("parse model/list result: %w", err)
-		}
-		for i := range mlResult.Data {
-			if mlResult.Data[i].ID != "" {
-				models = append(models, mlResult.Data[i])
-			}
-		}
-		if mlResult.NextCursor == "" {
-			return models, nil
-		}
-		if _, ok := seenCursors[mlResult.NextCursor]; ok {
-			return nil, fmt.Errorf("model/list repeated cursor %q", mlResult.NextCursor)
-		}
-		seenCursors[mlResult.NextCursor] = struct{}{}
-		cursor = mlResult.NextCursor
+	if !account.OrdinaryUsageAllowed || account.AccountID == "" {
+		return nil, errRuntimeQuotaUnavailable
 	}
+	bucket, ok := account.RateLimitsByLimitID["codex"]
+	if !ok {
+		bucket = account.RateLimits
+		ok = bucket.LimitID == "codex"
+	}
+	if !ok || bucket.LimitID != "" && bucket.LimitID != "codex" ||
+		bucket.SpendControlReached != nil && *bucket.SpendControlReached || bucket.RateLimitReachedType != "" {
+		return nil, errRuntimeQuotaUnavailable
+	}
+	q := &usage.ProviderQuota{
+		Provider:  agent.QuotaProviderCodex,
+		AuthKind:  usage.AuthKindOAuth,
+		FetchedAt: fetchedAt,
+	}
+	for _, name := range []string{"primary", "secondary"} {
+		window := bucket.Primary
+		if name == "secondary" {
+			window = bucket.Secondary
+		}
+		if window == nil || window.UsedPercent == nil || window.WindowDurationMins <= 0 {
+			continue
+		}
+		q.RateLimits = append(q.RateLimits, usage.QuotaRateLimit{
+			NativeWindow: name,
+			Window:       codexQuotaWindow(window.WindowDurationMins, ""),
+			Utilization:  float64(*window.UsedPercent) / 100,
+			ResetsAt:     codexResetTime(window.ResetsAt),
+		})
+	}
+	return q, nil
 }
 
 // marshalParams marshals v into a jsontext.Value for use as JSONRPCRequest.Params.
@@ -1144,15 +1248,6 @@ func marshalParams(v any) (jsontext.Value, error) {
 		return nil, err
 	}
 	return jsontext.Value(b), nil
-}
-
-// writeJSONInput commits one complete command before writing it to the transport.
-func writeJSONInput(ctx context.Context, w io.Writer, v any, records *agent.Records) error {
-	data, err := marshalInput(v)
-	if err != nil {
-		return err
-	}
-	return records.WriteInput(ctx, w, data)
 }
 
 // recordReader reads either direct app-server output or relay-framed output.
