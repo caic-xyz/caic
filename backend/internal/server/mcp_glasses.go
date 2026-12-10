@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -23,19 +24,16 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 )
 
-// glassesTextTaskLimit bounds the tasks on one text card. The client lays text
-// out and pages it, so the display does not set this bound.
-const glassesTextTaskLimit = 8
-
-// glassesMinRows is the fewest rows of an image card: a heading, a detail, and
-// a note. A display that fits fewer gets text.
+// glassesMinRows is the fewest rows a status card needs: a heading, a detail,
+// and a note. A display that fits fewer gets text, which the client pages.
 const glassesMinRows = 3
 
-// The text size of an image card is the card's shorter side over
-// glassesTextDivisor, but no smaller than glassesMinTextPx, and a rectangle's
-// margin is glassesMarginScale times the text size. Go Mode sizes its own
-// glasses images so (android/gomode/.../glasses/GlassesImageLayout.kt), so
-// caic's cards read alike on one display.
+// The text size of a card is the card's shorter side over glassesTextDivisor,
+// but no smaller than glassesMinTextPx, and a rectangle's margin is
+// glassesMarginScale times the text size. gomode.Display declares no physical
+// size, so this copies how the Go Mode client sizes its own glasses images
+// (android/gomode/.../glasses/GlassesImageLayout.kt), and caic's cards read
+// alike on one display.
 const (
 	glassesTextDivisor = 16
 	glassesMinTextPx   = 24
@@ -45,9 +43,6 @@ const (
 // glassesTools lists the tools that draw on glasses; they are listed only
 // while the request declares a display.
 var glassesTools = []string{"task_show_on_glasses", "tasks_show_on_glasses"}
-
-// glassesNoteMaxRunes bounds the note of a status card sent as text.
-const glassesNoteMaxRunes = 600
 
 // glassesMaxSide bounds each side of a card in pixels. The client declares the
 // display size, and gomode.Display.Validate bounds it only below, so a card
@@ -61,9 +56,7 @@ type glassesTaskPage struct {
 	keys    []mcpTaskKey
 	inputs  []gomode.Input
 	display *gomode.Display
-	layout  *glassesLayout // Nil for text cards.
-	// limit is the number of tasks on a page: a row each on an image card.
-	limit int
+	layout  *glassesLayout
 }
 
 func newGlassesTaskPage(d *gomode.Display, keys []mcpTaskKey, cursor mcpschema.TaskGlassesCursor, inputs []gomode.Input) (glassesTaskPage, error) {
@@ -71,16 +64,12 @@ func newGlassesTaskPage(d *gomode.Display, keys []mcpTaskKey, cursor mcpschema.T
 	if err != nil {
 		return glassesTaskPage{}, err
 	}
-	p := glassesTaskPage{cursor: cursor, keys: keys, inputs: inputs, display: d, layout: l, limit: glassesTextTaskLimit}
-	if l != nil {
-		p.limit = l.rows
-	}
-	return p, nil
+	return glassesTaskPage{cursor: cursor, keys: keys, inputs: inputs, display: d, layout: l}, nil
 }
 
-// shown is the number of tasks the page shows.
+// shown is the number of tasks the page shows: a row each.
 func (p *glassesTaskPage) shown() int {
-	return min(len(p.keys)-p.cursor.Start, p.limit)
+	return min(len(p.keys)-p.cursor.Start, p.layout.rows)
 }
 
 func (p *glassesTaskPage) target() mcp.MetaObject {
@@ -101,19 +90,19 @@ func (p *glassesTaskPage) target() mcp.MetaObject {
 // step returns the page movement permitted by the display, declared inputs,
 // and list bounds. Text swipes stay available for local scroll.
 func (p *glassesTaskPage) step(in gomode.Input) int {
-	if !slices.Contains(p.inputs, in) || (p.layout == nil && (in == gomode.InputUp || in == gomode.InputDown)) {
+	if !slices.Contains(p.inputs, in) || (!p.layout.images && (in == gomode.InputUp || in == gomode.InputDown)) {
 		return 0
 	}
 	switch in {
 	case gomode.InputDown, gomode.InputYes:
-		if len(p.keys)-p.cursor.Start > p.limit {
-			return p.limit
+		if len(p.keys)-p.cursor.Start > p.layout.rows {
+			return p.layout.rows
 		}
 	case gomode.InputNo, gomode.InputUp:
 		// The previous page starts at the first task when the page size
 		// changed since the first page, as when another display connected.
 		if p.cursor.Start > 0 {
-			return -min(p.cursor.Start, p.limit)
+			return -min(p.cursor.Start, p.layout.rows)
 		}
 	}
 	return 0
@@ -122,7 +111,7 @@ func (p *glassesTaskPage) step(in gomode.Input) int {
 // card draws an image where the display fits legible PNG rows, or text that
 // the client lays out and pages.
 func (p *glassesTaskPage) card(tasks []mcpschema.TaskSummary) (mcp.ContentBlock, error) {
-	if p.layout == nil {
+	if !p.layout.images {
 		return mcp.GlassesText(glassesTasksText(tasks)), nil
 	}
 	return mcp.GlassesImage(p.display, p.layout.drawTasks(tasks))
@@ -268,22 +257,20 @@ func (s *glassesTaskStatus) card(d *gomode.Display) (mcp.ContentBlock, error) {
 	if err != nil {
 		return mcp.ContentBlock{}, err
 	}
-	if l == nil {
-		return mcp.GlassesText(s.text()), nil
+	if !l.images {
+		return mcp.GlassesText(s.text(l)), nil
 	}
 	return mcp.GlassesImage(d, s.draw(l))
 }
 
-// text is the heading, the details, and the note cut to glassesNoteMaxRunes,
-// a line each.
-func (s *glassesTaskStatus) text() string {
-	lines := append([]string{s.heading}, s.details...)
-	if s.note != "" {
-		note := []rune(s.note)
-		if len(note) > glassesNoteMaxRunes {
-			note = append(note[:glassesNoteMaxRunes-1], '…')
-		}
-		lines = append(lines, string(note))
+// text is the heading, the details, and the note, a line each, as
+// [glassesTaskStatus.rows] fits them to one screen of l. The client wraps the
+// note again in its own font.
+func (s *glassesTaskStatus) text(l *glassesLayout) string {
+	details, note := s.rows(l)
+	lines := append([]string{s.heading}, details...)
+	if len(note) > 0 {
+		lines = append(lines, strings.Join(note, " "))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -294,10 +281,10 @@ func (s *glassesTaskStatus) draw(l *glassesLayout) *image.RGBA {
 	c := l.canvas()
 	details, note := s.rows(l)
 	y := l.area.Min.Y + (l.area.Dy()-(1+len(details)+len(note))*l.row)/2
-	c.dotted(y, glassesStateColor(s.state), s.heading)
+	c.dotted(y, l.dot(s.state), s.heading)
 	for _, line := range details {
 		y += l.row
-		c.line(y, glassesDimText, fitGlassesText(l.face, line, l.area.Dx()))
+		c.line(y, l.dim, fitGlassesText(l.face, line, l.area.Dx()))
 	}
 	for _, line := range note {
 		y += l.row
@@ -321,9 +308,6 @@ func (s *glassesTaskStatus) rows(l *glassesLayout) (details, note []string) {
 	return details[:min(len(details), below-rows)], wrapGlassesText(l.face, s.note, l.area.Dx(), rows)
 }
 
-// glassesDimText draws details below what needs reading first.
-var glassesDimText = image.NewUniform(color.RGBA{R: 0xa0, G: 0xa0, B: 0xa0, A: 0xff})
-
 // glassesDuration is d rounded down to its largest unit: 45s, 12m, 3h, or 2d.
 func glassesDuration(d time.Duration) string {
 	switch {
@@ -342,21 +326,26 @@ func glassesDuration(d time.Duration) string {
 // area that shows text whole: the square inscribed in a circle, or a
 // rectangle less a margin. The text size follows the display, as the
 // glassesTextDivisor rule sets it, and the area holds as many rows as fit.
+// A text card shows the same rows, estimated in caic's font.
 type glassesLayout struct {
 	width, height int
 	area          image.Rectangle
 	face          font.Face
 	// row is the row height and baseline the offset of the text baseline in
-	// a row, in pixels; rows is the number of rows in area.
+	// a row, in pixels; rows is the number of rows in area, at least one.
 	row, baseline, rows int
+	// images is set when the card is an image: the display draws PNG images
+	// and fits glassesMinRows rows.
+	images bool
+	// grey is set when the display shows more levels than black and white,
+	// so details can read dimmer than the text that needs reading first.
+	grey bool
+	// dim draws details.
+	dim image.Image
 }
 
-// newGlassesLayout lays out a card for d, or returns nil when d gets text: it
-// draws no PNG, or fewer than glassesMinRows rows fit.
+// newGlassesLayout lays out a card for d.
 func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
-	if !d.DrawsImages("image/png") {
-		return nil, nil //nolint:nilnil // A nil layout is the text card, not a failure.
-	}
 	f, err := glassesFont()
 	if err != nil {
 		return nil, err
@@ -369,19 +358,39 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 	}
 	var area image.Rectangle
 	if d.Shape == gomode.DisplayShapeCircle {
-		side := min(width, height) * 707 / 1000
+		half := int(float64(min(width, height)) / (2 * math.Sqrt2))
 		center := image.Pt(width/2, height/2)
-		area = image.Rectangle{Min: center.Sub(image.Pt(side/2, side/2)), Max: center.Add(image.Pt(side/2, side/2))}
+		area = image.Rectangle{Min: center.Sub(image.Pt(half, half)), Max: center.Add(image.Pt(half, half))}
 	} else {
 		area = image.Rect(0, 0, width, height).Inset(int(float64(size) * glassesMarginScale))
 	}
 	m := face.Metrics()
 	row := m.Height.Ceil()
-	rows := area.Dy() / row
-	if rows < glassesMinRows {
-		return nil, nil //nolint:nilnil // A nil layout is the text card, not a failure.
+	rows := max(1, area.Dy()/row)
+	l := &glassesLayout{
+		width: width, height: height, area: area, face: face,
+		row: row, baseline: (row + (m.Ascent - m.Descent).Round()) / 2, rows: rows,
+		images: d.DrawsImages("image/png") && rows >= glassesMinRows,
+		grey:   d.BitsPerPixel > 1,
+		dim:    image.White,
 	}
-	return &glassesLayout{width: width, height: height, area: area, face: face, row: row, baseline: (row + (m.Ascent - m.Descent).Round()) / 2, rows: rows}, nil
+	if l.grey {
+		// Midway between black and white reads as secondary yet stays
+		// clear of black once the client quantizes it to the display's
+		// levels.
+		l.dim = image.NewUniform(color.Gray{Y: 0xa0})
+	}
+	return l, nil
+}
+
+// dot is the colour of the state dot: glassesStateColor where the display
+// tells levels apart, and white on a black-and-white display, whose
+// quantization could turn a dark state colour black.
+func (l *glassesLayout) dot(state v1.TaskState) color.RGBA {
+	if !l.grey {
+		return color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	}
+	return glassesStateColor(state)
 }
 
 // drawTasks draws a row per task: a dot in the colour of its state, then its
@@ -394,7 +403,7 @@ func (l *glassesLayout) drawTasks(tasks []mcpschema.TaskSummary) *image.RGBA {
 	}
 	top := l.area.Min.Y + (l.area.Dy()-len(tasks)*l.row)/2
 	for i := range tasks {
-		c.dotted(top+i*l.row, glassesStateColor(v1.TaskState(tasks[i].State)), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
+		c.dotted(top+i*l.row, l.dot(v1.TaskState(tasks[i].State)), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
 	}
 	return c.img
 }

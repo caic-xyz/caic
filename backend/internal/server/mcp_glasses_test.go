@@ -1,4 +1,4 @@
-// Tests glasses task list and status cards, display selection, text wrapping, and authenticated paging over MCP.
+// Tests glasses cards, display selection, text wrapping, and MCP paging, and captures the documentation screenshots.
 
 package server
 
@@ -10,9 +10,12 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +26,8 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 	"golang.org/x/image/font"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
@@ -129,12 +134,16 @@ func TestTasksShowOnGlasses(t *testing.T) {
 			t.Fatalf("result = %+v, want %+v", res, want)
 		}
 	})
-	t.Run("a text card holds the first eight tasks", func(t *testing.T) {
+	t.Run("a text card holds the tasks that fit Even G2's rows", func(t *testing.T) {
 		t.Parallel()
-		states := slices.Repeat([]task.State{task.StateRunning}, glassesTextTaskLimit+1)
+		states := slices.Repeat([]task.State{task.StateRunning}, 20)
 		res := call(t, newTools(t, states...), g2DisplayJSON)
-		if res.IsError || res.Structured != (mcp.TextOutput{Result: "The glasses show tasks 1 to 8 of 9."}) {
-			t.Fatalf("result = %+v", res)
+		var shown int
+		if _, err := fmt.Sscanf(fmt.Sprint(res.Structured), "{The glasses show tasks 1 to %d of 20.}", &shown); err != nil || res.IsError || len(res.Content) != 1 {
+			t.Fatalf("result = %+v: %v", res, err)
+		}
+		if lines := strings.Count(res.Content[0].Text, "\n") + 1; shown < 2 || shown >= 20 || lines != shown {
+			t.Fatalf("summary says %d tasks, the card has %d lines; want a page of the rows that fit", shown, lines)
 		}
 	})
 	t.Run("a huge declared display gets a bounded card", func(t *testing.T) {
@@ -309,14 +318,19 @@ func TestGlassesTaskStatus(t *testing.T) {
 		"worked 2h · $1.50",
 		"Asks: Rename the flag? (Yes / No)",
 	}, "\n")
-	if got := s.text(); got != want {
+	// A large card fits every line.
+	big, err := newGlassesLayout(pngDisplay(1024, 1024, gomode.DisplayShapeRectangle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.text(big); got != want {
 		t.Fatalf("text = %q, want %q", got, want)
 	}
 	t.Run("a failure takes the note", func(t *testing.T) {
 		t.Parallel()
 		failed := v1.Task{Title: "Fix login", State: v1.TaskStateFailed, Error: "container exited"}
 		s := newGlassesTaskStatus(0, &failed, now)
-		if got := s.text(); got != "Fix login\nfailed\nError: container exited" {
+		if got := s.text(big); got != "Fix login\nfailed\nError: container exited" {
 			t.Fatalf("text = %q", got)
 		}
 	})
@@ -381,10 +395,30 @@ func TestGlassesLayout(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				if l, err := newGlassesLayout(d); l != nil || err != nil {
-					t.Fatalf("layout = %+v, %v; want text", l, err)
+				if l, err := newGlassesLayout(d); err != nil || l.images || l.rows < 1 {
+					t.Fatalf("layout = %+v, %v; want text of at least one row", l, err)
 				}
 			})
+		}
+	})
+	t.Run("colours follow the bit depth", func(t *testing.T) {
+		t.Parallel()
+		mono := pngDisplay(256, 256, gomode.DisplayShapeCircle)
+		mono.ColorSpace, mono.BitsPerPixel = gomode.DisplayColorSpaceLuminance, 1
+		l, err := newGlassesLayout(mono)
+		if err != nil {
+			t.Fatal(err)
+		}
+		white := color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+		if l.dot(v1.TaskStateFailed) != white || l.dim != image.White {
+			t.Fatalf("1-bit dot %v, dim %v; want white, which quantization keeps", l.dot(v1.TaskStateFailed), l.dim)
+		}
+		halo, err := newGlassesLayout(pngDisplay(256, 256, gomode.DisplayShapeCircle))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if halo.dot(v1.TaskStateFailed) == halo.dot(v1.TaskStateRunning) || halo.dim == image.White {
+			t.Fatal("a display with levels lost its state colours or dim details")
 		}
 	})
 }
@@ -410,6 +444,153 @@ func TestGlassesTaskPage(t *testing.T) {
 			t.Fatalf("page at 4 shows %d, steps up %d, down %d", p.shown(), p.step(gomode.InputUp), p.step(gomode.InputDown))
 		}
 	})
+}
+
+// TestGlassesScreenshots draws the task list and status cards on Halo and on
+// Even G2 with Faceclaw and stock firmware, through the production card
+// path, into CAIC_GLASSES_SCREENSHOTS, or into a temporary directory when it
+// is unset. make screenshots-update runs it twice, requires equal bytes, and
+// publishes e2e/screenshots/glasses.
+//
+// Halo shows the card as caic sends it. Even G2 shows the panel as Go Mode
+// drives it: each pixel's BT.601 luma rounded to one of 16 grey levels
+// (EvenG2Glasses.kt), each level a step from black to G2 green. Stock firmware
+// takes text, which the firmware lays out in its own font; the capture
+// draws it at the 20 px size Go Mode uses for it, in caic's font, wrapped at
+// the panel's width. GlassesAnimationCaptureTest.kt in Go Mode draws its own
+// glasses captures the same way.
+func TestGlassesScreenshots(t *testing.T) {
+	t.Parallel()
+	dir := os.Getenv("CAIC_GLASSES_SCREENSHOTS")
+	if dir == "" {
+		dir = t.TempDir()
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	tk := v1.Task{
+		Title: "Fix the flaky login test", State: v1.TaskStateAsking, StateUpdatedAt: apidto.FromTime(now.Add(-3 * time.Minute)),
+		Repos:    []v1.TaskRepo{{Name: "caic", Branch: "fix-login"}},
+		DiffStat: v1.DiffStat{{Path: "login_test.go", LinesAdded: 120, LinesDeleted: 34}},
+		ForgePR:  412, ForgePRState: v1.ForgePRStateOpen, CIStatus: v1.CIStatusFailure,
+		Duration: 760, CostUSD: 1.23, CostKnown: true,
+	}
+	status := newGlassesTaskStatus(3, &tk, now)
+	status.setMessage(&taskMessage{kind: taskMessageQuestion, text: "Should I retry the login test with a longer timeout or mark it as flaky?", options: []string{"Retry", "Mark flaky"}})
+	entries := []struct {
+		title string
+		state v1.TaskState
+	}{
+		{"Fix the flaky login test", v1.TaskStateAsking}, {"Add dark mode", v1.TaskStateRunning},
+		{"Speed up the CI cache", v1.TaskStateFailed}, {"Rename config keys", v1.TaskStateWaiting},
+		{"Glasses status card", v1.TaskStateRunning}, {"Bump dependencies", v1.TaskStateStopped},
+		{"Repack repositories nightly", v1.TaskStateRunning}, {"Trim task logs", v1.TaskStateHasPlan},
+		{"Document the voice gateway", v1.TaskStateCrashed}, {"Fix the e2e flake", v1.TaskStateRunning},
+		{"Audit OAuth grants", v1.TaskStateWaiting}, {"Shrink the bundle", v1.TaskStateRunning},
+		{"Cache model inventories", v1.TaskStatePending}, {"Retire the v1 cache", v1.TaskStatePurged},
+	}
+	tasks := make([]mcpschema.TaskSummary, len(entries))
+	for i, e := range entries {
+		tasks[i] = mcpschema.TaskSummary{TaskNumber: i + 1, Title: e.title, State: mcpschema.TaskState(e.state)}
+	}
+	halo := pngDisplay(256, 256, gomode.DisplayShapeCircle)
+	halo.BitsPerPixel = 4
+	faceclaw := &gomode.Display{Width: 640, Height: 480, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4, ImageTypes: []string{"image/png"}}
+	stock := &gomode.Display{Width: 576, Height: 288, Shape: gomode.DisplayShapeRectangle, ColorSpace: gomode.DisplayColorSpaceLuminance, BitsPerPixel: 4}
+	for _, sc := range []struct {
+		name    string
+		display *gomode.Display
+		g2      bool
+	}{{"halo", halo, false}, {"g2-faceclaw", faceclaw, true}, {"g2-stock", stock, true}} {
+		page, err := newGlassesTaskPage(sc.display, make([]mcpTaskKey, len(tasks)), mcpschema.TaskGlassesCursor{}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := page.card(tasks[:page.shown()])
+		if err != nil {
+			t.Fatal(err)
+		}
+		card, err := status.card(sc.display)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, block := range map[string]mcp.ContentBlock{sc.name + "-list.png": list, sc.name + "-status.png": card} {
+			img := glassesScreenshot(t, sc.display, &block)
+			if sc.g2 {
+				img = g2Panel(img)
+			}
+			f, err := root.Create(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(f, img); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// glassesScreenshot is block on d: its image, or its text in white at the
+// 20 px size Go Mode gives G2 stock-firmware text, wrapped at d's width.
+func glassesScreenshot(t *testing.T, d *gomode.Display, block *mcp.ContentBlock) image.Image {
+	if block.Type == mcp.ContentTypeImage {
+		data, err := base64.StdEncoding.DecodeString(block.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		img, err := png.Decode(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	f, err := glassesFont()
+	if err != nil {
+		t.Fatal(err)
+	}
+	face, err := opentype.NewFace(f, &opentype.FaceOptions{Size: 20, DPI: 72, Hinting: font.HintingFull})
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := image.NewRGBA(image.Rect(0, 0, d.Width, d.Height))
+	draw.Draw(img, img.Bounds(), image.Black, image.Point{}, draw.Src)
+	m := face.Metrics()
+	y := m.Ascent.Ceil()
+	for paragraph := range strings.SplitSeq(block.Text, "\n") {
+		for _, line := range wrapGlassesText(face, paragraph, d.Width, d.Height/m.Height.Ceil()) {
+			if y > d.Height {
+				return img
+			}
+			(&font.Drawer{Dst: img, Src: image.White, Face: face, Dot: fixed.P(0, y)}).DrawString(line)
+			y += m.Height.Ceil()
+		}
+	}
+	return img
+}
+
+// g2Panel is img as the Even G2 lenses show it: each pixel's BT.601 luma
+// rounded to one of 16 grey levels, each level a step from black to the
+// green that Go Mode's captures give the lenses at full level.
+func g2Panel(img image.Image) *image.RGBA {
+	const top = 15
+	b := img.Bounds()
+	out := image.NewRGBA(b)
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			r, g, bl, _ := img.At(x, y).RGBA()
+			luma := 299*(r>>8) + 587*(g>>8) + 114*(bl>>8)
+			level := (luma*top + 1000*255/2) / (1000 * 255)
+			//nolint:gosec // level is at most top, so each channel is at most its full-level value.
+			out.SetRGBA(x, y, color.RGBA{R: uint8(0x33 * level / top), G: uint8(0xff * level / top), B: uint8(0x66 * level / top), A: 0xff})
+		}
+	}
+	return out
 }
 
 func TestWrapGlassesText(t *testing.T) {

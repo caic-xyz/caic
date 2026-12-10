@@ -7,6 +7,12 @@ validated results under `screenshots/frontend/{desktop,mobile}/`. Each UI
 scene has `NAME-light.webp` and `NAME-dark.webp` files with the same viewport
 and prepared state. `desktop/task-widget.avif` is a single widget recording.
 
+The same target publishes `screenshots/glasses/DISPLAY-CARD.png`: the task
+list and status glasses cards on Halo and on Even G2 with Faceclaw and stock
+firmware. `TestGlassesScreenshots` in `backend/internal/server/mcp_glasses_test.go`
+draws them and documents how each display is simulated; both passes must
+match byte for byte.
+
 <!-- BEGIN FILE INDEX -->
 ## File Index
 

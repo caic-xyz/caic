@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Render and publish deterministic light and dark frontend documentation screenshots.
+"""Render and publish deterministic frontend light and dark and glasses card documentation screenshots.
 
 Renders twice, requires both passes to match, and publishes the first. The
-tracked images encode the development container's font stack, so publish them
-from that container."""
+tracked frontend images encode the development container's font stack, so
+publish them from that container. The glasses cards are drawn in Go with an
+embedded font, so both passes must match byte for byte."""
 
 import argparse
 import concurrent.futures
@@ -76,6 +77,11 @@ VISUAL_SEED = "caic-visual-v1"
 # live beside it instead of inside it: they have to survive a re-run to be
 # inspected.
 FAILURE_DIR = ROOT_DIR / "visual-screenshots-failures"
+GLASSES_DIR = ROOT_DIR / "e2e" / "screenshots" / "glasses"
+# TestGlassesScreenshots in backend/internal/server/mcp_glasses_test.go draws these.
+GLASSES_FILES = frozenset(
+    f"{display}-{card}.png" for display in ("g2-faceclaw", "g2-stock", "halo") for card in ("list", "status")
+)
 MAX_LUMA_DELTA = 2
 MAX_LUMA_ERROR_PER_MILLION_PIXELS = 20
 FRONTEND_SPECS = (
@@ -335,6 +341,48 @@ def publish_screenshots(source_dir: Path) -> None:
     )
 
 
+def render_glasses(output_dir: Path) -> None:
+    """Draw the glasses cards through the production card path into output_dir."""
+    output_dir.mkdir(parents=True)
+    subprocess.run(
+        ["go", "test", "-count=1", "-run", "^TestGlassesScreenshots$", "./backend/internal/server/"],
+        cwd=ROOT_DIR,
+        env={**os.environ, "CAIC_GLASSES_SCREENSHOTS": str(output_dir)},
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
+
+
+def validate_glasses_images(directory: Path) -> None:
+    """Validate the exact glasses card inventory."""
+    validate_images(directory, GLASSES_FILES, frozenset({".png"}), image_dimensions)
+
+
+def validate_previous_glasses_images(directory: Path) -> None:
+    """Allow recovery of an earlier glasses catalog with different card names."""
+    validate_images(directory, None, frozenset({".png"}), image_dimensions)
+
+
+def update_glasses(tmp_dir: Path) -> bool:
+    """Render the glasses cards twice and publish them when both passes are byte-identical."""
+    recover_images(ROOT_DIR, GLASSES_DIR, validate_previous_glasses_images)
+    first = tmp_dir / "glasses" / "first"
+    second = tmp_dir / "glasses" / "second"
+    print("Rendering glasses screenshots (passes 1/2 and 2/2)...")
+    render_glasses(first)
+    render_glasses(second)
+    names = sorted(path.name for path in first.iterdir())
+    differences = [name for name in names if (first / name).read_bytes() != (second / name).read_bytes()]
+    if differences:
+        print(f"glasses repeatability: {', '.join(differences)} differ", file=sys.stderr)
+        artifacts = preserve_failure("glasses", first, second)
+        print(f"Failed render artifacts: {artifacts}", file=sys.stderr)
+        return False
+    publish_images(first, ROOT_DIR, GLASSES_DIR, validate_glasses_images, validate_previous_glasses_images)
+    print("Updated glasses screenshots.")
+    return True
+
+
 def preserve_failure(platform: str, first: Path, second: Path) -> Path:
     """Preserve failed render passes in the ignored failure directory."""
     destination = FAILURE_DIR / platform
@@ -357,6 +405,8 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="caic-visual-") as tmp:
         tmp_dir = Path(tmp)
+        if not update_glasses(tmp_dir):
+            return 1
         binary = tmp_dir / "caic-fake"
         subprocess.run(
             ["go", "build", "-tags", "e2e", "-o", str(binary), "./backend/cmd/caic"], cwd=ROOT_DIR, check=True
@@ -376,7 +426,7 @@ def main() -> int:
         keep_published_equivalents(first, SCREENSHOT_DIR)
         publish_screenshots(first)
         print("Updated frontend screenshots.")
-    print(f"Frontend screenshots update: {time.monotonic() - started:.2f}s")
+    print(f"Screenshots update: {time.monotonic() - started:.2f}s")
     return 0
 
 

@@ -18,6 +18,9 @@
 /e2e/screenshots/.frontend-publish-*/
 /e2e/screenshots/.frontend.previous/
 /e2e/screenshots/.frontend.publish.lock
+/e2e/screenshots/.glasses-publish-*/
+/e2e/screenshots/.glasses.previous/
+/e2e/screenshots/.glasses.publish.lock
 /emulator*.log
 /go.work
 /go.work.sum
