@@ -8,6 +8,8 @@ import { expect, vi } from "@tests/expect";
 
 import type { EventStats, Task } from "@sdk/types.gen";
 
+import { deferFocus } from "../deferFocus";
+
 import TaskList, { type TaskListProps } from "./TaskList";
 import styles from "./TaskList.module.css";
 import levelStyles from "./TaskResourceIndicator.module.css";
@@ -313,6 +315,56 @@ describe("TaskList", () => {
     expect(repoOrder()).toEqual(["repo2", "repo10"]);
     expect(container.querySelector("[data-task-id='2']")).toBe(card);
     expect(card).toHaveFocus();
+  });
+
+  describe("focus lost to a live update", () => {
+    function renderFocusedList() {
+      const frames: FrameRequestCallback[] = [];
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+      const tasks = [task("1"), task("2")];
+      let updateTasks: (tasks: Task[]) => void = () => undefined;
+      const { container } = renderList(() => {
+        const [current, setCurrent] = createSignal(tasks);
+        updateTasks = setCurrent;
+        return <TaskList {...taskListProps([])} tasks={current} selectedId="1" />;
+      });
+      const card = (id: string) => {
+        const el = container.querySelector<HTMLElement>(`[data-task-id='${id}']`);
+        if (!el) throw new Error(`task card ${id} not rendered`);
+        return el;
+      };
+      const flushFrames = () => {
+        for (const callback of frames.splice(0)) callback(0);
+      };
+      card("1").focus();
+      flushFrames();
+      // The live update schedules the restore frame; the focused card then loses focus.
+      const loseFocus = () => {
+        updateTasks([{ ...task("1"), state: "stopping" }, task("2")]);
+        card("1").blur();
+        expect(document.activeElement).toBe(document.body);
+      };
+      return { card, flushFrames, loseFocus };
+    }
+
+    it("returns focus to the task's card", () => {
+      const { card, flushFrames, loseFocus } = renderFocusedList();
+
+      loseFocus();
+      flushFrames();
+
+      expect(card("1")).toHaveFocus();
+    });
+
+    it("yields to a pending focus transition scheduled after the update", () => {
+      const { card, flushFrames, loseFocus } = renderFocusedList();
+
+      loseFocus();
+      deferFocus(() => card("2"));
+      flushFrames();
+
+      expect(card("2")).toHaveFocus();
+    });
   });
 
   it("scrolls the summary bar to a newly selected task", async () => {

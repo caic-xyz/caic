@@ -9,6 +9,7 @@ import ArrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.sv
 
 import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 
+import { focusTransitionPending } from "../deferFocus";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
 
 import TaskCard from "./TaskCard";
@@ -262,7 +263,10 @@ export default function TaskList(props: TaskListProps) {
     void props.sidebarOpen();
     requestAnimationFrame(() => {
       updateScrollFade();
-      if (document.activeElement !== document.body || !lastFocusedTaskId) return;
+      // A live update that re-renders the focused card drops focus to the body;
+      // return it to that task's card unless an explicit transition, such as
+      // moving to the next alive task, is about to place focus.
+      if (document.activeElement !== document.body || !lastFocusedTaskId || focusTransitionPending()) return;
       taskCards()
         .find((card) => card.dataset.taskId === lastFocusedTaskId)
         ?.focus();

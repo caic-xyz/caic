@@ -333,7 +333,7 @@ interface FileDiffRowProps {
 function FileDiffRow(props: FileDiffRowProps) {
   let toggleButton: HTMLButtonElement | undefined;
   let retryButton: HTMLButtonElement | undefined;
-  let focusFrame: number | undefined;
+  let cancelFocus: (() => void) | undefined;
   const [diff, setDiff] = createSignal<string | null>(null);
   const [loadError, setLoadError] = createSignal<string | null>(null);
   const [loading, setLoading] = createSignal(false);
@@ -342,7 +342,7 @@ function FileDiffRow(props: FileDiffRowProps) {
   let disposed = false;
   onCleanup(() => {
     disposed = true;
-    if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
+    cancelFocus?.();
   });
   const pathLabel = () => (props.originalPath ? `${props.originalPath} → ${props.path}` : props.path);
 
@@ -365,9 +365,9 @@ function FileDiffRow(props: FileDiffRowProps) {
       const restoreToggleFocus = retryWasFocused || document.activeElement === retryButton;
       setLoadError(null);
       if (restoreToggleFocus) {
-        if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
-        focusFrame = deferFocus(() => {
-          focusFrame = undefined;
+        cancelFocus?.();
+        cancelFocus = deferFocus(() => {
+          cancelFocus = undefined;
           return !disposed && untrack(() => props.expanded) ? toggleButton : null;
         });
       }

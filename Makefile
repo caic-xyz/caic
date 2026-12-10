@@ -4,7 +4,7 @@
 .PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-update test test-e2e test-frontend test-smoke upgrade verify
 
 FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout --import ./frontend/tests/setup-dom.ts
-FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx"
+FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "frontend/tests/**/*.test.ts"
 
 help:
 	@echo 'caic - Manage multiple coding agents'

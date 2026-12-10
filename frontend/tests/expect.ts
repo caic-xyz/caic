@@ -38,10 +38,44 @@ const globalStubs = new Map<string, unknown>();
 
 let timersEnabled = false;
 
+const timerPairs = [
+  ["setTimeout", "clearTimeout"],
+  ["setInterval", "clearInterval"],
+  ["setImmediate", "clearImmediate"],
+] as const;
+type TimerFunction = (...args: unknown[]) => unknown;
+const timerGlobals = globalThis as unknown as Record<string, TimerFunction>;
+const realClears = new Map(timerPairs.map(([, clear]) => [clear, timerGlobals[clear]!]));
+
+// node:test's mock.timers.reset() drops pending fake timers but leaves each
+// handle's queue position set, and clearing such a handle in a later fake
+// session removes whichever live timer holds that position. Handles outlive
+// tests: jsdom 31 keeps the interval that drives its focus fixup until it
+// clears it. Each session therefore forwards only its own handles to the fake
+// clears and passes older handles to the real clears, where they are inert.
+const enableFakeTimers = (): void => {
+  nodeMock.timers.enable({ apis: ["setTimeout", "setInterval", "setImmediate", "Date"], now: Date.now() });
+  const sessionHandles = new WeakSet<object>();
+  for (const [set, clear] of timerPairs) {
+    const fakeSet = timerGlobals[set]!;
+    const fakeClear = timerGlobals[clear]!;
+    const realClear = realClears.get(clear)!;
+    timerGlobals[set] = (...args) => {
+      const handle = fakeSet(...args) as object;
+      sessionHandles.add(handle);
+      return handle;
+    };
+    timerGlobals[clear] = (handle) =>
+      handle !== null && typeof handle === "object" && sessionHandles.has(handle)
+        ? fakeClear(handle)
+        : realClear(handle);
+  }
+};
+
 const ensureTimers = (): void => {
   if (!timersEnabled) {
     // Start the faked clock at the real current time, like vitest's useFakeTimers.
-    nodeMock.timers.enable({ apis: ["setTimeout", "setInterval", "setImmediate", "Date"], now: Date.now() });
+    enableFakeTimers();
     timersEnabled = true;
   }
 };

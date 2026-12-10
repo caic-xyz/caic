@@ -1,18 +1,26 @@
-// Tests deferred focus transitions when focus is unchanged, dropped to body, or moved elsewhere.
+// Tests deferred focus transitions when focus is unchanged, dropped to body, or moved elsewhere, and their pending state.
 
 import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 
-import { deferFocus } from "./deferFocus";
+import { deferFocus, focusTransitionPending } from "./deferFocus";
 
 function captureFrames() {
-  const frames: FrameRequestCallback[] = [];
-  const spy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => frames.push(cb));
+  const frames = new Map<number, FrameRequestCallback>();
+  let nextFrame = 0;
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+    frames.set(++nextFrame, cb);
+    return nextFrame;
+  });
+  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((id) => {
+    frames.delete(id);
+  });
   return {
     flush: () => {
-      for (const cb of frames.splice(0)) cb(0);
+      const pending = [...frames.values()];
+      frames.clear();
+      for (const cb of pending) cb(0);
     },
-    restore: () => spy.mockRestore(),
   };
 }
 
@@ -60,6 +68,29 @@ describe("deferFocus", () => {
     other.focus();
     frames.flush();
     expect(other).toHaveFocus();
+  });
+
+  it("reports a transition as pending until its frame runs", () => {
+    const frames = captureFrames();
+    const target = document.createElement("button");
+    document.body.append(target);
+
+    deferFocus(() => target);
+    expect(focusTransitionPending()).toBe(true);
+    frames.flush();
+    expect(focusTransitionPending()).toBe(false);
+  });
+
+  it("neither focuses nor stays pending after cancellation", () => {
+    const frames = captureFrames();
+    const target = document.createElement("button");
+    document.body.append(target);
+
+    const cancel = deferFocus(() => target);
+    cancel();
+    expect(focusTransitionPending()).toBe(false);
+    frames.flush();
+    expect(target).not.toHaveFocus();
   });
 
   it("still runs real animation frames after a fake-timer test leaves one pending", async () => {
