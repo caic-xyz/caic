@@ -27,6 +27,7 @@
     "@solidjs/router": "1.0.0",
     "dompurify": "3.5.0",
     "marked": "18.4.0",
+    "morphdom": "2.7.8",
     "occt-import-js": "0.0.23",
     "pdfjs-dist": "6.5.438",
     "pele": "1.13.0",

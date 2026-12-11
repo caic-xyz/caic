@@ -40,6 +40,10 @@ test("FAKE_WIDGET renders a widget card with iframe", async ({ page, uniquePromp
   const slider = widgetFrame.getByRole("slider");
   await slider.press("ArrowRight");
   await expect(slider).toHaveValue("41");
+  // The shell carries the bundled morphdom and loads no script, so updates
+  // work offline.
+  expect(await iframe.getAttribute("srcdoc")).not.toMatch(/<script[^>]*\ssrc=/);
+  expect(await widgetBody.evaluate(() => "morphdom" in window)).toBe(true);
 
   // The same widget responds to the preference change without losing user input.
   const lightCanvas = await page.locator("body").evaluate((el) => getComputedStyle(el).backgroundColor);

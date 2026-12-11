@@ -7,7 +7,15 @@ import type { MessageGroup } from "../grouping";
 import FullscreenIcon from "@material-symbols/svg-400/outlined/fullscreen.svg?solid";
 import styles from "./WidgetCard.module.css";
 
-import widgetShellHTML from "./WidgetShell.html?raw";
+import morphdomSource from "morphdom/dist/morphdom-umd.min.js?raw";
+import shellTemplate from "./WidgetShell.html?raw";
+
+// The iframe's CSP admits no caic URL, so the shell inlines the bundled
+// morphdom; widgets then update without a CDN.
+const widgetShellHTML = shellTemplate.replace(
+  "<!-- morphdom: WidgetCard.tsx inlines the bundled package here. -->",
+  () => `<script>${morphdomSource}</script>`,
+);
 
 export default function WidgetCard(props: { group: MessageGroup }) {
   const [iframeHeight, setIframeHeight] = createSignal(400);
