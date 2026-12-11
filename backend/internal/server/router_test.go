@@ -213,6 +213,14 @@ func newTestTailscale(t testing.TB) *tailscale.Credential {
 	return tailscale.NewCredential(t.Context(), logtest.New(t), &tailscaletest.KeyStore{}, "", "", nil)
 }
 
+// stubHostResolver answers connectivity probes in tests. Its nil error keeps
+// tests on the online path without touching the real network.
+type stubHostResolver struct{}
+
+func (stubHostResolver) LookupHost(context.Context, string) ([]string, error) {
+	return nil, nil
+}
+
 func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testRouter {
 	checker, err := geoip.NewChecker(t.Context(), logtest.New(t), "0.0.0.0/0,::/0", "", "")
 	if err != nil {
@@ -246,6 +254,9 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
+	// Tests resolve connectivity probes through a stub so they stay off the
+	// real network; a nil error keeps the online path.
+	s.usageHandlers.resolver = stubHostResolver{}
 	return &testRouter{Router: s, taskMgr: taskMgr, logStore: logStore, checkouts: checkoutRegistry, repoStatus: repoStatus, prefs: prefs, forgeMgr: forgeManager}
 }
 

@@ -1,4 +1,5 @@
-// Serves usage snapshots and SSE updates, reconciling task quota blocks with provider reads.
+// Serves usage snapshots and SSE updates, reconciling task quota blocks with
+// provider reads and bounding reads when the host is offline.
 
 package server
 
@@ -29,6 +30,33 @@ type usageHandlers struct {
 	rollup       *usagedb.Store
 	fetchers     []usage.ProviderFetcher
 	quotaTracker *usage.Tracker
+	resolver     hostResolver
+
+	probeMu     sync.Mutex
+	probeAt     time.Time
+	probeOnline bool
+}
+
+// online reports whether the host likely has internet DNS. One lookup gates
+// provider reads: when it fails, buildResp caps the reads so an offline
+// snapshot returns without waiting for provider timeouts. The verdict is
+// cached because snapshot rebuilds are frequent.
+func (h *usageHandlers) online(ctx context.Context) bool {
+	h.probeMu.Lock()
+	cached := time.Since(h.probeAt) < connectivityProbeTTL
+	online := h.probeOnline
+	h.probeMu.Unlock()
+	if cached {
+		return online
+	}
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), connectivityProbeTimeout)
+	defer cancel()
+	_, err := h.resolver.LookupHost(probeCtx, connectivityProbeHost)
+	h.probeMu.Lock()
+	h.probeAt = time.Now()
+	h.probeOnline = err == nil
+	h.probeMu.Unlock()
+	return err == nil
 }
 
 // handleEvents streams usage snapshots as SSE. It reacts to task changes
@@ -147,6 +175,11 @@ func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 
 	resp := v1.UsageResp{Local: local}
 	detached := context.WithoutCancel(ctx)
+	if len(h.fetchers) > 0 && !h.online(detached) {
+		var cancel context.CancelFunc
+		detached, cancel = context.WithTimeout(detached, offlineReadTimeout)
+		defer cancel()
+	}
 	providerQuotas := make([]usage.ProviderQuota, 0, len(h.fetchers))
 	usageURLs := make(map[agent.QuotaProvider]string, len(h.fetchers))
 	quotas := make([]*usage.ProviderQuota, len(h.fetchers))
@@ -215,4 +248,23 @@ func (h *usageHandlers) routes() http.Handler {
 	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
 	m.HandleFunc("GET /usage/events", h.handleEvents)
 	return m
+}
+
+const (
+	// connectivityProbeTimeout bounds the DNS lookup that decides whether
+	// provider reads run at full length or under the offline cap.
+	connectivityProbeTimeout = 2 * time.Second
+	// connectivityProbeTTL holds the verdict across snapshot rebuilds,
+	// which every task change triggers.
+	connectivityProbeTTL = time.Minute
+	// offlineReadTimeout caps provider reads when the probe fails, so an
+	// offline snapshot does not wait for each provider's full timeout.
+	offlineReadTimeout = 2 * time.Second
+	// connectivityProbeHost resolves through the host's DNS when online.
+	connectivityProbeHost = "dns.google"
+)
+
+// hostResolver resolves a hostname to addresses, like net.Resolver.
+type hostResolver interface {
+	LookupHost(ctx context.Context, host string) ([]string, error)
 }

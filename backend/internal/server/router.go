@@ -280,7 +280,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			warnings:    d.Warnings,
 			taskSvc:     svc,
 		},
-		usageHandlers:    &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker},
+		usageHandlers:    &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker, resolver: net.DefaultResolver},
 		voiceGateway:     d.VoiceGateway,
 		voiceBridge:      d.VoiceBridge,
 		webFetchHandlers: webFetch,

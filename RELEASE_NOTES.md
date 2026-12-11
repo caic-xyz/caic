@@ -10,7 +10,7 @@
 
 ## Fixes
 
-- The app loads without waiting for provider usage readings. The initial page load used to wait for every provider usage fetch, so with a provider unreachable, such as without internet access, the page stayed blank for up to a minute. The server now reads providers concurrently, and the app shell renders before the first usage snapshot arrives; the usage badges fill in when the data does.
+- The app loads without waiting for provider usage readings. The initial page load used to wait for every provider usage fetch, so with a provider unreachable, such as without internet access, the page stayed blank for up to a minute. The server now reads providers concurrently, and when a DNS probe shows the host is offline it bounds those reads to a couple of seconds instead of waiting for each provider timeout. The app shell renders before the first usage snapshot arrives; the usage badges fill in when the data does.
 - HTML widgets update in place without network access. caic now bundles the morphdom library that applies widget updates, instead of loading it from cdn.jsdelivr.net.
 - A new task starts when `git fetch origin` fails, such as on a host without network access. It branches from the last fetched `origin/<base>`, or from the local base branch, and the server logs a warning. Task creation used to fail with `fetch: git fetch origin: …`.
 - Voice through the embedded voice gateway on a native llama.cpp realtime or OpenAI Realtime choice connects when the client shows reasoning. Setup failed with `unsupported llama.cpp realtime option genai.ReasoningOutput`; the session now connects without reasoning, which these backends do not produce.
