@@ -139,6 +139,8 @@ func (h *usageHandlers) handleGetDashboard(w http.ResponseWriter, r *http.Reques
 
 // buildResp assembles the full usage response: local task cost
 // aggregation plus per-provider quota data from each registered fetcher.
+// Provider reads run concurrently because each blocks on its own network
+// timeout; one slow provider must not delay the others.
 func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 	now := time.Now()
 	local := localUsage(h.taskMgr, now)
@@ -147,12 +149,24 @@ func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 	detached := context.WithoutCancel(ctx)
 	providerQuotas := make([]usage.ProviderQuota, 0, len(h.fetchers))
 	usageURLs := make(map[agent.QuotaProvider]string, len(h.fetchers))
-	for _, f := range h.fetchers {
-		if q := f.Get(detached); q != nil {
+	quotas := make([]*usage.ProviderQuota, len(h.fetchers))
+	var workers sync.WaitGroup
+	for i, f := range h.fetchers {
+		usageURLs[f.Provider()] = f.UsageURL()
+		workers.Go(func() {
+			if q := f.Get(detached); q != nil {
+				quotas[i] = q
+			}
+		})
+	}
+	workers.Wait()
+	// Apply in fetcher order so quota reconciliation and response order do
+	// not depend on goroutine completion.
+	for _, q := range quotas {
+		if q != nil {
 			h.taskMgr.ApplyProviderQuota(q)
 			providerQuotas = append(providerQuotas, *q)
 		}
-		usageURLs[f.Provider()] = f.UsageURL()
 	}
 	mergedQuotas := h.quotaTracker.Merge(providerQuotas, now)
 	for i := range mergedQuotas {

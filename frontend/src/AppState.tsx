@@ -846,12 +846,11 @@ function createAppStore() {
     dataLoaded = true;
     void (async () => {
       try {
-        const [data, prefs, h, config, usageData, cachesData, cacheSizesData] = await Promise.all([
+        const [data, prefs, h, config, cachesData, cacheSizesData] = await Promise.all([
           api.listRepos(),
           api.getPreferences().catch(() => null),
           api.listHarnesses().catch(() => [] as HarnessInfo[]),
           api.getConfig().catch(() => null),
-          api.getUsage().catch(() => null),
           api.listCaches().catch(() => null),
           api.getCacheSizes().catch(() => null),
         ]);
@@ -886,7 +885,6 @@ function createAppStore() {
         if (prefs?.settings?.baseImage) setSelectedImage(prefs.settings.baseImage);
         if (config) applyServerConfig(config);
         if (prefs?.settings) applySettings(prefs.settings);
-        if (usageData) setUsage(usageData);
       } finally {
         setInitializing(false);
       }
@@ -1220,6 +1218,13 @@ function createAppStore() {
         return source;
       },
     );
+
+    // The initial usage snapshot loads independently of the app shell: the
+    // server's provider reads can block, and the stream keeps usage fresh.
+    void api
+      .getUsage(lifetime.signal)
+      .then(setUsage)
+      .catch(() => {});
 
     function connectAll() {
       taskConnection.start();
