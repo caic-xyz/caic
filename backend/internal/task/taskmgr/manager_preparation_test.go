@@ -39,6 +39,13 @@ func preparationGitResult(t *testing.T, dir string, args ...string) (string, err
 	return strings.TrimSpace(string(out)), err
 }
 
+// removePreparationBase deletes dir's local and cached main, so allocation
+// there has no start point once its fetch fails.
+func removePreparationBase(t *testing.T, dir string) {
+	preparationGit(t, dir, "update-ref", "-d", "refs/heads/main")
+	preparationGit(t, dir, "update-ref", "-d", "refs/remotes/origin/main")
+}
+
 // gatePreparationFetch blocks the repository's real upload-pack until release.
 // FIFOs establish both ordering edges without polling Git process state.
 func gatePreparationFetch(t *testing.T, dir string, fail bool) (entered <-chan struct{}, releaseFetch func()) {
@@ -161,6 +168,7 @@ func runPreparationTests(t *testing.T) {
 		m := preparationManager(t, "a", "b", "c")
 		c, _ := m.Checkouts.Checkout("c")
 		preparationGit(t, c.Dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing"))
+		removePreparationBase(t, c.Dir)
 		e := preparationTask(t, m, "a", "b", "c")
 		if err := m.publishEntry(t.Context(), e, 1, false); err == nil {
 			t.Fatal("preparation unexpectedly succeeded")
@@ -199,6 +207,7 @@ func runPreparationTests(t *testing.T) {
 				b, _ := m.Checkouts.Checkout("b")
 				c, _ := m.Checkouts.Checkout("c")
 				ready, release := gatePreparationFetch(t, c.Dir, true)
+				removePreparationBase(t, c.Dir)
 				e := preparationTask(t, m, "a", "b", "c")
 				result := make(chan error, 1)
 				var wg sync.WaitGroup
@@ -225,7 +234,7 @@ func runPreparationTests(t *testing.T) {
 				}
 				release()
 				if err := <-result; err == nil {
-					t.Fatal("later fetch failure accepted")
+					t.Fatal("later allocation failure accepted")
 				}
 				if mode == "missing" {
 					if got := preparationGit(t, b.Dir, "for-each-ref", "--format=%(refname)", ref); got != "" {

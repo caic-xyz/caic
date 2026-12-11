@@ -1480,7 +1480,7 @@ func runPushGit(t *testing.T, root string, args ...string) string {
 func runAllocateBranchTests(t *testing.T) {
 	t.Parallel()
 	t.Run("valid", func(t *testing.T) {
-		for _, mode := range []string{"default", "local_override", "local_fallback", "preferred_collision"} {
+		for _, mode := range []string{"default", "local_override", "local_fallback", "preferred_collision", "unreachable_origin"} {
 			t.Run(mode, func(t *testing.T) {
 				t.Parallel()
 				root := initTestRepo(t)
@@ -1502,6 +1502,11 @@ func runAllocateBranchTests(t *testing.T) {
 				}
 				if mode == "preferred_collision" {
 					runGit(t, root, "branch", "caic-0")
+				}
+				if mode == "unreachable_origin" {
+					// Models a host without network access: the fetch fails and
+					// the cached origin/main is the start point.
+					runGit(t, root, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
 				}
 				want, err := g.RevParse(t.Context(), start)
 				if err != nil {

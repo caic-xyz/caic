@@ -607,19 +607,20 @@ func (w *Checkout) FetchAndCreateBranch(ctx context.Context, log *slog.Logger, t
 	log = log.With("repo", w.RelPath)
 	w.branchMu.Lock()
 	defer w.branchMu.Unlock()
-	gitCtx, gitCancel := context.WithTimeout(context.WithoutCancel(ctx), w.GitTimeout)
+	detached := context.WithoutCancel(ctx)
+	effectiveBase := w.effectiveBaseBranch(t)
+	if branch != effectiveBase {
+		w.fetchOrigin(detached, log)
+	}
+	gitCtx, gitCancel := context.WithTimeout(detached, w.GitTimeout)
 	defer gitCancel()
 	checkout := &git.Checkout{Root: w.Dir, Logger: log}
-	effectiveBase := w.effectiveBaseBranch(t)
 	if branch == effectiveBase {
 		if _, err := checkout.RevParse(gitCtx, "refs/heads/"+branch); err != nil {
 			return fmt.Errorf("adopt local branch: %w", err)
 		}
 		log.Info("adopting branch", "br", branch)
 		return nil
-	}
-	if err := checkout.Fetch(gitCtx); err != nil {
-		return fmt.Errorf("fetch: %w", err)
 	}
 	startPoint := "origin/" + effectiveBase
 	if t != nil && t.PrimaryBaseBranch() != "" {
@@ -854,6 +855,18 @@ func repositoryFiles(status *runtime.RepositoryStatus) ([]runtime.GitFileStat, [
 	return stats, pending
 }
 
+// fetchOrigin refreshes origin's tracking refs within its own GitTimeout. A
+// failed fetch, such as on a host without network access, keeps the cached
+// tracking refs: task setup branches from them or from the local base.
+func (w *Checkout) fetchOrigin(ctx context.Context, log *slog.Logger) {
+	fetchCtx, cancel := context.WithTimeout(ctx, w.GitTimeout)
+	defer cancel()
+	checkout := &git.Checkout{Root: w.Dir, Logger: log}
+	if err := checkout.Fetch(fetchCtx); err != nil {
+		log.WarnContext(ctx, "git fetch failed; branching from cached refs", "err", err)
+	}
+}
+
 // queryRuntime validates the captured target and resolves its primary host root.
 func (w *Checkout) queryRuntime(target GitTarget) (runtime.ID, []runtime.Repo, error) {
 	if target.InstanceID == "" {
@@ -870,13 +883,10 @@ func (w *Checkout) queryRuntime(target GitTarget) (runtime.ID, []runtime.Repo, e
 // the task branch. Must be called under branchMu.
 func (w *Checkout) allocateBranchLocked(ctx context.Context, log *slog.Logger, baseBranch, preferred string) (*AllocatedBranch, error) {
 	detached := context.WithoutCancel(ctx)
+	w.fetchOrigin(detached, log)
 	gitCtx, gitCancel := context.WithTimeout(detached, w.GitTimeout)
 	defer gitCancel()
 	checkout := &git.Checkout{Root: w.Dir, Logger: log}
-	// Fetch so that origin/<base> is up to date.
-	if err := checkout.Fetch(gitCtx); err != nil {
-		return nil, fmt.Errorf("fetch: %w", err)
-	}
 	effectiveBase := baseBranch
 	if effectiveBase == "" {
 		effectiveBase = w.BaseBranch
