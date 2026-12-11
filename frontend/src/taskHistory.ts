@@ -11,6 +11,7 @@ import type {
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
 import { isChildEvent } from "./grouping";
+import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
 import { api, streamSilenceLimitMs } from "./api";
 import { readHistoryBatches } from "./historyStream";
@@ -256,7 +257,7 @@ export function createTaskHistory(id: string): TaskHistory {
     }
   }
   function scheduleRetry(owner: HistoryAttempt) {
-    if (!current(owner) || !navigator.onLine) return;
+    if (!current(owner) || (!localServer && !navigator.onLine)) return;
     retire();
     owner.retryTimer = setTimeout(() => {
       owner.retryTimer = null;
@@ -299,7 +300,7 @@ export function createTaskHistory(id: string): TaskHistory {
   async function discover() {
     if (disposed) return;
     retire();
-    if (!navigator.onLine) {
+    if (!localServer && !navigator.onLine) {
       setLoading(false);
       return;
     }
@@ -420,6 +421,9 @@ export function createTaskHistory(id: string): TaskHistory {
     return { value, signal: AbortSignal.any([signal, publishedReads.signal]) };
   }
   const stopObserving = observeNetworkChanges(() => {
+    // Network events carry no information about a loopback server; its
+    // failures own their retry and watchdog.
+    if (localServer) return;
     if (navigator.onLine) void discover();
     else {
       retire();

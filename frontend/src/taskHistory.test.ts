@@ -78,7 +78,7 @@ describe("section history owner", () => {
       owner.dispose();
     }
   });
-  it("pauses offline and replaces an abandoned route without accepting its events", async (t) => {
+  it("keeps its stream through network events on a loopback origin", async (t) => {
     let online = true;
     t.mock.getter(navigator, "onLine", () => online);
     const network = Object.assign(new EventTarget(), { type: "wifi" });
@@ -89,24 +89,20 @@ describe("section history owner", () => {
     try {
       await loaded(owner);
       const first = defined(owner.connections[0]);
+      // A loopback server stays reachable regardless of the browser's
+      // network state, so network events leave the stream alone.
       online = false;
       window.dispatchEvent(new Event("offline"));
-      assert.equal(first.close.mock.calls.length, 1);
-      first.handlers.onMessage?.(text(2, "retired", 0));
-      assert.deepEqual(values(owner), ["retained"]);
-      assert.equal(owner.connections.length, 1);
-      online = true;
       network.type = "cellular";
       network.dispatchEvent(new Event("change"));
-      await loaded(owner);
-      assert.equal(owner.connections.length, 2);
-      network.dispatchEvent(new Event("change"));
-      assert.equal(owner.connections.length, 2);
+      online = true;
+      window.dispatchEvent(new Event("online"));
+      assert.equal(first.close.mock.calls.length, 0);
+      assert.equal(owner.connections.length, 1);
+      assert.deepEqual(values(owner), ["retained"]);
     } finally {
       owner.dispose();
     }
-    window.dispatchEvent(new Event("online"));
-    assert.equal(owner.connections.length, 2);
   });
   it("keeps as many resource samples as the server's ring retains", async () => {
     const events = [text(1, "first", 0)];

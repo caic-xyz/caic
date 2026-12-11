@@ -62,6 +62,7 @@ import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePat
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
+import { localServer } from "./localServer";
 import { availableUntilMs } from "./tailscaleKey";
 import { ImageDraftOwner, type DraftImage } from "./images";
 import { harnessLabel } from "./harnessLabels";
@@ -895,7 +896,8 @@ function createAppStore() {
   // Backoff: 500ms × 1.5 each failure, capped at 30s with ±25% jitter, reset on success.
   // On a confirmed missing session, stop retrying and clear account state.
   // On reconnect, check if the frontend was rebuilt and reload if so.
-  // Pauses reconnection while offline, and while hidden unless browser alerts can show.
+  // Pauses reconnection while hidden unless browser alerts can show, and while
+  // the browser is offline unless the server is a loopback origin.
   const [connected, setConnected] = createSignal(true);
   // Resource warnings retain the last observation; connection liveness is separate.
   const [serverHealth, setServerHealth] = createSignal<ServerHealth | null>(null);
@@ -929,7 +931,8 @@ function createAppStore() {
 
     // Both streams own a transport followed by one cancellable probe/retry.
     // Stream-specific snapshots and liveness stay with their callers. A stream
-    // pauses while offline, and while hidden unless runsHidden holds.
+    // pauses while hidden unless runsHidden holds, and while the browser is
+    // offline unless the server origin is a loopback address.
     function createConnection(runsHidden: () => boolean, open: (attempt: EventConnectionAttempt) => EventSource) {
       type State =
         | { kind: "stream"; controller: AbortController; source: EventSource | null }
@@ -946,7 +949,8 @@ function createAppStore() {
       };
       const connect = () => {
         stop();
-        if (lifetime.signal.aborted || (document.hidden && !runsHidden()) || !navigator.onLine) return;
+        if (lifetime.signal.aborted || (document.hidden && !runsHidden()) || (!localServer && !navigator.onLine))
+          return;
         const stream: Extract<State, { kind: "stream" }> = {
           kind: "stream",
           controller: new AbortController(),
@@ -1229,7 +1233,7 @@ function createAppStore() {
     function connectAll() {
       taskConnection.start();
       usageConnection.start();
-      if (!navigator.onLine || (document.hidden && !alertsWhileHidden())) setConnected(false);
+      if ((!localServer && !navigator.onLine) || (document.hidden && !alertsWhileHidden())) setConnected(false);
     }
 
     connectAll();

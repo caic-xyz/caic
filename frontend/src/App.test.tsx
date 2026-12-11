@@ -476,7 +476,7 @@ it("waits after tool registration for an authoritative initial snapshot, includi
   dispatchSSE({ kind: "upsert", upsert: makeTask() });
   networkOnline(false);
   networkOnline(true);
-  await waitFor(() => expect(taskEventSubscriptions).toBe(2));
+  await waitFor(() => expect(taskEventSubscriptions).toBe(3));
   dispatchSSE({ kind: "snapshot", snapshot: [], complete: false });
   expect(readiness).toHaveLength(preparedCount);
   view.unmount();
@@ -930,7 +930,7 @@ describe("App task-list SSE recovery", () => {
 
     networkOnline(false);
     networkOnline(true);
-    expect(api.globalTaskEvents).toHaveBeenCalledTimes(2);
+    expect(api.globalTaskEvents).toHaveBeenCalledTimes(3);
     const ready = [makeTask({ id: "live", state: "waiting" }), makeTask({ id: "gap", state: "waiting" })];
     dispatchSSE({ kind: "snapshot", snapshot: ready, complete: true });
     // A later snapshot of the same state is not a new transition.
@@ -2616,7 +2616,7 @@ describe("App repo chips: No repository", () => {
         await waitFor(() => expect(api.getConfig).toHaveBeenCalledTimes(2));
         networkOnline(false);
         networkOnline(true);
-        await waitFor(() => expect(taskEventSubscriptions).toBe(2));
+        await waitFor(() => expect(taskEventSubscriptions).toBe(3));
         dispatchOpen();
         await waitFor(() => expect(api.getConfig).toHaveBeenCalledTimes(3));
         current.resolve({ ...config, displayName: "Current config", voiceGateway: { mode: "embedded" } });
@@ -4450,7 +4450,7 @@ it("preserves offline drafts through partial restoration, ignores the old connec
     initialTaskSnapshot = null;
     networkOnline(false);
     networkOnline(true);
-    await waitFor(() => expect(taskEventSubscriptions).toBe(2));
+    await waitFor(() => expect(taskEventSubscriptions).toBe(3));
     fakeESListeners.forEach((listener) =>
       listener({ data: wireJSON({ kind: "snapshot", snapshot: [], complete: false }) }),
     );
@@ -4483,7 +4483,7 @@ it("rejects retired-connection REST recovery results after the replacement snaps
     await waitFor(() => expect(api.getTask).toHaveBeenCalledOnce());
     networkOnline(false);
     networkOnline(true);
-    await waitFor(() => expect(taskEventSubscriptions).toBe(2));
+    await waitFor(() => expect(taskEventSubscriptions).toBe(3));
     expect(api.getTask).toHaveBeenCalledOnce();
     dispatchSSE({ kind: "snapshot", snapshot: [], complete: true });
     await waitFor(() => expect(api.getTask).toHaveBeenCalledTimes(2));
@@ -4720,7 +4720,7 @@ it("replaces a silent usage stream after three announced periods without replaci
   }
 });
 
-it("keeps usage heartbeat traffic alive and retires its timer offline", async () => {
+it("keeps usage heartbeat traffic alive and restarts its stream offline", async () => {
   vi.useFakeTimers();
   const view = renderApp();
   try {
@@ -4735,9 +4735,12 @@ it("keeps usage heartbeat traffic alive and retires its timer offline", async ()
     expect(usage.close).not.toHaveBeenCalled();
     networkOnline(false);
     expect(usage.close).toHaveBeenCalledOnce();
+    // Offline no longer pauses the streams: the connection restarts, because
+    // the caic server may be local.
+    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
     handlers?.onHeartbeat?.(heartbeat);
     await vi.advanceTimersByTimeAsync(90_000);
-    expect(api.globalUsageEvents).toHaveBeenCalledTimes(1);
+    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
   } finally {
     view.unmount();
   }
@@ -4773,7 +4776,9 @@ for (const retirement of ["hidden", "offline", "dispose"] as const) {
     probe.resolve(new Response(null, { status: 404 }));
     await Promise.resolve();
     await Promise.resolve();
-    expect(taskEventSubscriptions).toBe(1);
+    // The offline retirement restarts the stream, because the caic server
+    // may be local; hidden and dispose stop without restarting.
+    expect(taskEventSubscriptions).toBe(retirement === "offline" ? 2 : 1);
     if (retirement !== "dispose") {
       expect(screen.queryByRole("link", { name: "Sign in with GitHub" })).not.toBeInTheDocument();
       view.unmount();
