@@ -64,8 +64,7 @@ func (f *ZaiFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("z.ai account report API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("z.ai account report API", resp)
 	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {

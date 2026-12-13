@@ -68,7 +68,7 @@ func TestClient(t *testing.T) {
 	})
 	t.Run("GetCheckRuns annotation retry", func(t *testing.T) {
 		t.Parallel()
-		for _, name := range []string{"timeout", "rate limit", "forbidden rate limit", "unavailable", "ordinary cancellation"} {
+		for _, name := range []string{"timeout", "rate limit", "long rate limit", "forbidden rate limit", "unavailable", "ordinary cancellation"} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				synctest.Test(t, func(t *testing.T) {
@@ -85,6 +85,10 @@ func TestClient(t *testing.T) {
 							case name == "rate limit" && n == 1:
 								resp.StatusCode = http.StatusTooManyRequests
 								resp.Header.Set("Retry-After", "1")
+								body = ""
+							case name == "long rate limit" && n == 1:
+								resp.StatusCode = http.StatusTooManyRequests
+								resp.Header.Set("Retry-After", "12")
 								body = ""
 							case name == "forbidden rate limit" && n == 1:
 								resp.StatusCode = http.StatusForbidden

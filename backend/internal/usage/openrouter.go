@@ -8,7 +8,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -124,8 +123,7 @@ func (f *OpenRouterFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("OpenRouter credits API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("OpenRouter credits API", resp)
 	}
 
 	// Decode into RawMessage first to handle potential shape variations.

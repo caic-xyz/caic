@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -115,8 +114,7 @@ func (f *ClaudeCodeFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("usage API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("usage API", resp)
 	}
 
 	var raw anthropicUsagePayload
@@ -209,7 +207,7 @@ func (f *ClaudeCodeFetcher) onCredentialsChanged() {
 	}
 	f.token = token
 	f.backoff = 0
-	f.errorAt = time.Time{}
+	f.retryAt = time.Time{}
 	f.cached = nil
 	f.fetchAt = time.Time{}
 	slog.Info("credentials updated, Claude Code token refreshed")

@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
@@ -68,8 +67,7 @@ func (f *DeepSeekFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("DeepSeek balance API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("DeepSeek balance API", resp)
 	}
 
 	var raw deepseekBalancePayload

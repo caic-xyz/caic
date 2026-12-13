@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -73,8 +72,7 @@ func (f *RunInfraFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("RunInfra credits API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("RunInfra credits API", resp)
 	}
 
 	var raw runInfraCreditsPayload

@@ -393,7 +393,8 @@ func (c *Client) runnerUnavailable(ctx context.Context, owner, repo string, jobI
 }
 
 // getAnnotationPage bounds the request, and retries a timeout or a short
-// rate-limit delay. The transport already retries HTTP 429 and gateway errors.
+// rate-limit delay. The transport already retries gateway errors and
+// HTTP 429, except when the requested delay exceeds its own budget.
 func (c *Client) getAnnotationPage(ctx context.Context, url string, page int, annotations *[]checkRunAnnotation) (bool, error) {
 	const timeout = 15 * time.Second
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -514,14 +515,11 @@ func newCheckPageStatusError(resp *http.Response) *checkPageStatusError {
 	e := &checkPageStatusError{code: resp.StatusCode}
 	// GitHub also uses 403 for rate limits. A regular permissions error has
 	// neither a retry hint nor an exhausted rate-limit window.
-	if e.code != http.StatusForbidden {
+	if e.code != http.StatusForbidden && e.code != http.StatusTooManyRequests {
 		return e
 	}
-	header := resp.Header.Get("Retry-After")
-	if seconds, err := strconv.ParseInt(header, 10, 32); err == nil && seconds >= 0 {
-		e.retryAt = time.Now().Add(time.Duration(seconds) * time.Second)
-	} else if at, err := http.ParseTime(header); err == nil {
-		e.retryAt = at
+	if delay, ok := roundtrippers.ParseRetryAfter(resp.Header); ok {
+		e.retryAt = time.Now().Add(delay)
 	} else if resp.Header.Get("X-Ratelimit-Remaining") == "0" {
 		if reset, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64); err == nil {
 			e.retryAt = time.Unix(reset, 0)

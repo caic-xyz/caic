@@ -5,13 +5,18 @@ package usage
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/maruel/roundtrippers"
 )
 
 const (
@@ -21,6 +26,9 @@ const (
 	// Exponential backoff parameters for fetch errors.
 	backoffMin = 5 * time.Minute
 	backoffMax = 1 * time.Hour
+
+	// retryAfterMin floors the delay a provider requests with Retry-After.
+	retryAfterMin = 1 * time.Minute
 
 	// Task updates without a provider reset are no longer authoritative after
 	// the normal provider refresh interval.
@@ -314,7 +322,7 @@ type baseFetcher struct {
 	cached  *ProviderQuota
 	fetchAt time.Time
 	backoff time.Duration
-	errorAt time.Time
+	retryAt time.Time // No fetch before this time, after an error.
 }
 
 // Provider returns the provider identifier.
@@ -350,30 +358,50 @@ func (b *baseFetcher) getIf(ctx context.Context, ok func() bool, fetch func(cont
 	if b.cached != nil && time.Since(b.fetchAt) < CacheTTL {
 		return b.cached
 	}
-	if b.backoff > 0 && time.Since(b.errorAt) < b.backoff {
+	if time.Now().Before(b.retryAt) {
 		return quotaWithFetchError(b.cached)
 	}
 	startedAt := time.Now()
 	resp, err := fetch(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to fetch "+b.label+" usage", "err", err)
-		b.errorAt = time.Now()
-		if b.backoff == 0 {
-			b.backoff = backoffMin
-		} else {
-			b.backoff *= 2
-			if b.backoff > backoffMax {
-				b.backoff = backoffMax
-			}
+		b.backoff = min(max(b.backoff*2, backoffMin), backoffMax)
+		delay := b.backoff
+		if status, ok := errors.AsType[*statusError](err); ok && status.hasRetryAfter {
+			// The provider knows when its limit resets, even past backoffMax.
+			delay = max(status.retryAfter, retryAfterMin)
 		}
+		b.retryAt = time.Now().Add(delay)
 		return quotaWithFetchError(b.cached)
 	}
 	b.backoff = 0
+	b.retryAt = time.Time{}
 	resp.FetchedAt = startedAt
 	resp.FetchError = false
 	b.cached = resp
 	b.fetchAt = resp.FetchedAt
 	return resp
+}
+
+// statusError is an unsuccessful HTTP response from a provider usage API.
+type statusError struct {
+	api  string
+	code int
+	body []byte
+
+	retryAfter    time.Duration
+	hasRetryAfter bool // Distinguishes a requested delay of zero from none.
+}
+
+func newStatusError(api string, resp *http.Response) *statusError {
+	e := &statusError{api: api, code: resp.StatusCode}
+	e.body, _ = io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	e.retryAfter, e.hasRetryAfter = roundtrippers.ParseRetryAfter(resp.Header)
+	return e
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("%s returned %d: %s", e.api, e.code, e.body)
 }
 
 func quotaWithFetchError(q *ProviderQuota) *ProviderQuota {

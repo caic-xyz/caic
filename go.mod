@@ -19,7 +19,7 @@ require (
 	github.com/maruel/apisdkgen v0.5.0
 	github.com/maruel/genai v0.12.2-0.20261210220304-8d784eccca5e
 	github.com/maruel/ksid v0.1.3
-	github.com/maruel/roundtrippers v0.5.1
+	github.com/maruel/roundtrippers v0.6.0
 	github.com/mattn/go-colorable v0.1.16
 	github.com/mattn/go-isatty v0.0.24
 	github.com/pb33f/ordered-map/v2 v2.3.2
@@ -162,7 +162,7 @@ require (
 	github.com/maratori/testpackage v1.1.2 // indirect
 	github.com/maruel/genaipy v0.3.0 // indirect
 	github.com/maruel/httpjson v0.5.3 // indirect
-	github.com/maruel/release v0.1.5 // indirect
+	github.com/maruel/release v0.1.6 // indirect
 	github.com/matoous/godox v1.1.0 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
 	github.com/mgechev/revive v1.17.1 // indirect

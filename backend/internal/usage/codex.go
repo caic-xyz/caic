@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -133,8 +132,7 @@ func (f *CodexFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("codex usage API returned %d: %s", resp.StatusCode, body)
+		return nil, newStatusError("codex usage API", resp)
 	}
 
 	var raw codexUsagePayload
@@ -248,7 +246,7 @@ func (f *CodexFetcher) onAuthChanged() {
 	f.token = token
 	f.accountID = accountID
 	f.backoff = 0
-	f.errorAt = time.Time{}
+	f.retryAt = time.Time{}
 	f.cached = nil
 	f.fetchAt = time.Time{}
 	slog.Info("Codex credentials updated, token refreshed")

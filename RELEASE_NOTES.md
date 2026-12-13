@@ -19,3 +19,7 @@
 - Pressing Escape to leave a full-screen document now returns keyboard focus to the **Full screen** button instead of the page.
 - The `bun`, `go-mod`, `npm`, `pip`, `pnpm`, and `uv` caches come from where the host's tools keep them, such as a custom `GOPATH`, `PNPM_HOME`, `.npmrc`, or `UV_CACHE_DIR`, instead of the default locations. macOS hosts now get their pnpm store. caic asks the tools at startup and once a day, so restart it to apply a changed location immediately. The tools must be on the `PATH` of the caic server; a cache whose tool is missing or fails keeps its default location.
 - A base image pull that makes no progress, such as when the container runtime cannot reach the registry, no longer blocks every later task launch and image build. With a local copy of the image, the pull stops after 5 minutes and the build uses that copy.
+- Provider usage polling waits as long as a rate-limited provider requests with `Retry-After`, with a one-minute minimum. It used to ignore the header and wait 5 minutes to 1 hour, so readings stayed stale too long or polling resumed too early.
+- GitHub and GitLab requests fail promptly when the forge asks for a retry delay over 10 seconds, instead of blocking for the whole delay.
+- GitHub and GitLab tokens are no longer sent to another domain when the forge redirects a request there.
+- A canceled GitHub or GitLab request no longer delays the requests queued after it.
