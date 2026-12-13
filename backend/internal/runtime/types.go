@@ -525,7 +525,8 @@ type PushSubmodule struct {
 type FetchedBranch struct {
 	// Submodule is relative to the mapped parent repository; empty for mapped roots.
 	Submodule string
-	// GitDir is the host module object store, including when its worktree is absent.
+	// GitDir is the host object store that received this commit, including when
+	// a submodule worktree is absent or a saved task checkout path has changed.
 	GitDir string
 	// RepositoryPath is the repository's absolute path inside the runtime.
 	RepositoryPath string

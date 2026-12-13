@@ -11,6 +11,7 @@
 
 ## Fixes
 
+- Pushes, diff refreshes and turn summaries keep working after a task's host branch is deleted, for example after its pull request merges. caic recreates the branch at its base without importing container work. A push whose runtime fetched into a different clone of the repository no longer fails with `read Git tree`.
 - The navbar no longer shows **Disconnected** on the same machine as the caic server when the browser reports no internet access. The task and usage streams now connect to a loopback origin even when `navigator.onLine` is false, because loopback does not depend on the browser's network state. A task conversation also loads and keeps its stream on a loopback origin instead of staying on "Waiting for agent output…". A remote server still pauses reconnection while the browser is offline.
 - The app loads without waiting for provider usage readings. The initial page load used to wait for every provider usage fetch, so with a provider unreachable, such as without internet access, the page stayed blank for up to a minute. The server now reads providers concurrently, and when a DNS probe shows the host is offline it bounds those reads to a couple of seconds instead of waiting for each provider timeout. The app shell renders before the first usage snapshot arrives; the usage badges fill in when the data does.
 - HTML widgets update in place without network access. caic now bundles the morphdom library that applies widget updates, instead of loading it from cdn.jsdelivr.net.

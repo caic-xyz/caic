@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -118,6 +119,63 @@ func newInitializedTestCheckoutWithLiveBranches(t *testing.T, dir string, liveBr
 	return checkout
 }
 
+// fetchedStoreFixture separates registered destination refs from runtime-fetched
+// objects. Neither host clone retains the runtime's local task branch.
+type fetchedStoreFixture struct {
+	checkout               *Checkout
+	target                 GitTarget
+	host, store, base, tip string
+	runtime                *recordingContainer
+}
+
+func newFetchedStoreFixture(t *testing.T) *fetchedStoreFixture {
+	host := initTestRepo(t)
+	base := runPushGit(t, host, "rev-parse", "HEAD")
+	store := t.TempDir()
+	runGit(t, host, "clone", host, store)
+	// Deliberately use a different remote name and URL than the registered host.
+	runGit(t, store, "remote", "rename", "origin", "container-origin")
+	runGit(t, store, "checkout", "-b", "work")
+	writePushFile(t, store, "task.txt", "task work\n", 0o600)
+	runGit(t, store, "add", "task.txt")
+	runGit(t, store, "-c", "user.name=Test", "-c", "user.email=test@test.com", "commit", "-m", "task work")
+	tip := runPushGit(t, store, "rev-parse", "HEAD")
+	runGit(t, store, "update-ref", "refs/remotes/ctr/work", tip)
+	runGit(t, store, "checkout", "main")
+	runGit(t, store, "branch", "-D", "work")
+	target := GitTarget{InstanceID: runtime.NewID("test-runtime", "ctr"), Repos: []runtime.Repo{{GitRoot: host, ContainerPath: "/repo", Branch: "work"}}}
+	sc := newRecordingContainer()
+	sc.FetchedBranches = []runtime.FetchedBranch{{RepositoryPath: "/repo", BranchName: "work", CommitHash: tip, GitDir: filepath.Join(store, ".git")}}
+	return &fetchedStoreFixture{checkout: newInitializedTestCheckout(t, host), target: target, host: host, store: store, base: base, tip: tip, runtime: sc}
+}
+
+// advanceHostUpstream leaves the saved default ref newer than the runtime's store.
+func advanceHostUpstream(t *testing.T, host string) {
+	other := t.TempDir()
+	runGit(t, host, "clone", runPushGit(t, host, "remote", "get-url", "origin"), other)
+	writePushFile(t, other, "upstream.txt", "upstream change\n", 0o600)
+	runGit(t, other, "add", "upstream.txt")
+	runGit(t, other, "-c", "user.name=Test", "-c", "user.email=test@test.com", "commit", "-m", "upstream change")
+	runGit(t, other, "push", "origin", "HEAD:main")
+	runGit(t, host, "fetch", "origin")
+}
+
+// hostRefState returns the FETCH_HEAD contents and every ref of a repository
+// except origin's remote-tracking refs, which a successful push updates.
+func hostRefState(t *testing.T, root string) string {
+	var refs []string
+	for line := range strings.Lines(runPushGit(t, root, "for-each-ref")) {
+		if !strings.Contains(line, "\trefs/remotes/origin/") {
+			refs = append(refs, line)
+		}
+	}
+	fetchHead, err := os.ReadFile(filepath.Join(runPushGit(t, root, "rev-parse", "--absolute-git-dir"), "FETCH_HEAD"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return strings.Join(refs, "") + "\nFETCH_HEAD:\n" + string(fetchHead)
+}
+
 func TestCheckout(t *testing.T) {
 	t.Parallel()
 	t.Run("AllocateBranch", runAllocateBranchTests)
@@ -183,6 +241,47 @@ func TestCheckout(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
+			t.Run("MissingHostBranch", func(t *testing.T) {
+				t.Parallel()
+				f := newFetchedStoreFixture(t)
+				_, destinations, err := f.checkout.ResolvePushDestinations(t.Context(), logtest.New(t), f.target, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				hostRefs := hostRefState(t, f.host)
+				if _, err := f.checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, f.runtime), f.target, destinations, PushOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				if got := runPushGit(t, f.host, "ls-remote", "origin", "refs/heads/main"); !strings.HasPrefix(got, f.tip+"\t") {
+					t.Fatalf("published tip = %s, want %s", got, f.tip)
+				}
+				for _, root := range []string{f.host, f.store} {
+					if got := runPushGit(t, root, "branch", "--list", "work"); got != "" {
+						t.Fatalf("Push created task branch in %s: %s", root, got)
+					}
+					if got := runPushGit(t, root, "rev-parse", "HEAD"); got != f.base {
+						t.Fatalf("publication moved host checkout in %s: %s", root, got)
+					}
+				}
+				if got := hostRefState(t, f.host); got != hostRefs {
+					t.Fatalf("commit import changed host refs:\n%s\nwant:\n%s", got, hostRefs)
+				}
+			})
+			t.Run("SeparateFetchStoreWithOlderUpstream", func(t *testing.T) {
+				t.Parallel()
+				f := newFetchedStoreFixture(t)
+				advanceHostUpstream(t, f.host)
+				_, destinations, err := f.checkout.ResolvePushDestinations(t.Context(), logtest.New(t), f.target, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.checkout.Push(t.Context(), logtest.New(t), newTestRuntime(t, f.runtime), f.target, destinations, PushOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				if got := runPushGit(t, f.host, "ls-remote", "origin", "refs/heads/work"); !strings.HasPrefix(got, f.tip+"\t") {
+					t.Fatalf("published task tip = %s, want %s", got, f.tip)
+				}
+			})
 			t.Run("PreservesCommits", func(t *testing.T) {
 				t.Parallel()
 				clone := initTestRepo(t)

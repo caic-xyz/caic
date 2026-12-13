@@ -291,10 +291,12 @@ func (w *Checkout) ResolvePushDestinations(ctx context.Context, log *slog.Logger
 // pinned commit, where the task's toolchain and dependencies live, and a
 // rejection aborts the push. The host then pushes the commit with --no-verify
 // straight from its repository, so no host hook or checkout is involved.
-// Successful pushes refresh the runtime's cached upstream refs. No host checkout
-// files or branches change. The returned statistics describe the pre-push diff,
-// and Updated reports whether any destination ref moved. A later failure may
-// leave earlier child or task refs published.
+// Successful pushes refresh the runtime's cached upstream refs. The runtime's
+// fetch and refresh may restore a missing mapped task branch at its base; Push
+// itself moves no host branch and changes no checkout file. The returned
+// statistics describe the pre-push diff, and Updated reports whether any
+// destination ref moved. A later failure may leave earlier child or task refs
+// published.
 //
 // Cancelling ctx stops the push at its current step, so a caller that must not
 // lose a push to a disconnecting client passes a detached context.
@@ -330,10 +332,17 @@ func (w *Checkout) Push(ctx context.Context, log *slog.Logger, runtimes *runtime
 		// or resolved paths for the same container repository.
 		path := md.ResolveContainerPath(repos[i].ContainerPath)
 		for _, b := range branches {
-			if md.ResolveContainerPath(b.RepositoryPath) == path && b.BranchName == repos[i].Branch {
-				commits[i] = b.CommitHash
-				break
+			if md.ResolveContainerPath(b.RepositoryPath) != path || b.BranchName != repos[i].Branch {
+				continue
 			}
+			commits[i] = b.CommitHash
+			importCtx, cancel := context.WithTimeout(ctx, w.GitTimeout)
+			err := importFetchedCommit(importCtx, log, &repos[i], &b)
+			cancel()
+			if err != nil {
+				return PushResult{}, err
+			}
+			break
 		}
 		if commits[i] == "" {
 			return PushResult{}, fmt.Errorf("fetch did not return commit for %s branch %s", repos[i].ContainerPath, repos[i].Branch)
@@ -877,6 +886,24 @@ func (w *Checkout) queryRuntime(target GitTarget) (runtime.ID, []runtime.Repo, e
 		repos[0].GitRoot = w.Dir
 	}
 	return target.InstanceID, repos, nil
+}
+
+// importFetchedCommit keeps the registered destination, comparison base and task
+// objects in one store. A runtime may fetch into another clone with different
+// remotes or older upstream refs; import its pinned objects without moving any
+// local branches, remote-tracking refs, FETCH_HEAD or checkout files.
+func importFetchedCommit(ctx context.Context, log *slog.Logger, repo *runtime.Repo, fetched *runtime.FetchedBranch) error {
+	if fetched.GitDir == "" {
+		return nil
+	}
+	g := hostRepository(repo, log)
+	if _, err := g.RunGit(ctx, "cat-file", "-e", fetched.CommitHash+"^{commit}"); err == nil {
+		return nil
+	}
+	if _, err := g.RunGit(ctx, "fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "--no-auto-maintenance", "--refmap=", "--", fetched.GitDir, fetched.CommitHash); err != nil {
+		return fmt.Errorf("import fetched commit for %s: %w", repo.ContainerPath, err)
+	}
+	return nil
 }
 
 // allocateBranchLocked fetches origin, resolves the start point, and creates

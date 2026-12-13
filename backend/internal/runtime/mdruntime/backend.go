@@ -552,6 +552,9 @@ type Backend struct {
 	pendingContainers map[string]mdContainer           // keyed by runtime instance name
 	vncPorts          map[string]int32                 // runtime instance name to host VNC port
 	labels            map[runtime.ID]map[string]string // keyed by qualified runtime instance ID
+
+	// Serializes host-branch restoration across Fetch, TurnSnapshot, RefreshRefs and Revive.
+	hostBranchMu sync.Mutex
 }
 
 // NewBackend creates a Backend wrapping the given md client.
@@ -862,11 +865,14 @@ func (b *Backend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []ru
 		r := &repos[i]
 		entry := &out[i]
 		entry.RepoIndex = i
+		if err := b.ensureHostBranches(ctx, repos[i:i+1], false); err != nil {
+			return nil, err
+		}
 		fetched, err := ct.FetchRecursive(ctx, &SlogWriter{Context: ctx, Logger: b.log, Phase: "turn-fetch"}, &SlogWriter{Context: ctx, Logger: b.log, Phase: "turn-fetch"}, i, &md.FetchOpts{})
 		if err != nil {
 			return nil, fmt.Errorf("fetch turn repository %s: %w", r.ContainerPath, err)
 		}
-		entry.Branches = appendFetchedBranches(entry.Branches, r.ContainerPath, &fetched)
+		entry.Branches = appendFetchedBranches(entry.Branches, r.ContainerPath, "", &fetched)
 		to := ""
 		for _, branch := range fetched.Branches {
 			if branch.BranchName == primaryBranch(r) {
@@ -991,11 +997,22 @@ func (b *Backend) Fetch(ctx context.Context, id runtime.ID, opts runtime.FetchOp
 	mdOpts := &md.FetchOpts{Provider: b.Provider, Commit: opts.Commit}
 	fetched := make([]runtime.FetchedBranch, 0, len(repos))
 	for i := range repos {
+		if err := b.ensureHostBranches(ctx, repos[i:i+1], false); err != nil {
+			return nil, err
+		}
 		snapshot, err := ct.FetchRecursive(ctx, &SlogWriter{Context: ctx, Logger: b.log, Phase: "fetch"}, &SlogWriter{Context: ctx, Logger: b.log, Phase: "fetch"}, i, mdOpts)
 		if err != nil {
 			return nil, err
 		}
-		fetched = appendFetchedBranches(fetched, repos[i].ContainerPath, &snapshot)
+		gitDir := ""
+		if len(snapshot.Branches) > 0 {
+			g := &git.Checkout{Root: repos[i].GitRoot, Logger: b.log}
+			gitDir, err = g.RunGit(ctx, "rev-parse", "--absolute-git-dir")
+			if err != nil {
+				return nil, fmt.Errorf("fetched repository metadata for %s: %w", repos[i].ContainerPath, err)
+			}
+		}
+		fetched = appendFetchedBranches(fetched, repos[i].ContainerPath, gitDir, &snapshot)
 	}
 	return fetched, nil
 }
@@ -1013,6 +1030,10 @@ func (b *Backend) RefreshRefs(ctx context.Context, id runtime.ID) error {
 	var errs []error
 	repos := ct.Repos()
 	for i := range repos {
+		if err := b.ensureHostBranches(ctx, repos[i:i+1], false); err != nil {
+			errs = append(errs, err)
+			continue
+		}
 		if err := ct.SyncDefaultBranch(ctx, i); err != nil {
 			errs = append(errs, fmt.Errorf("refresh upstream refs for %s: %w", repos[i].ContainerPath, err))
 		}
@@ -1078,48 +1099,8 @@ func (b *Backend) Revive(ctx context.Context, id runtime.ID) error {
 		return err
 	}
 	ctRepos := ct.Repos()
-	// Branch creation and upstream repair belong to the caller; md's Container
-	// requires mapped host branches with upstreams even when its checkout is
-	// preserved. Missing branches are recreated, including when their base
-	// branch was deleted too.
-	for i := range ctRepos {
-		r := &ctRepos[i]
-		g := &git.Checkout{Root: r.GitRoot, Logger: b.log}
-		for _, branch := range r.Branches {
-			exists, err := g.RefExists(ctx, "refs/heads/"+branch)
-			if err != nil {
-				return fmt.Errorf("check host branch %q in %s: %w", branch, r.GitRoot, err)
-			}
-			if exists {
-				configured := false
-				for _, key := range []string{"remote", "merge"} {
-					_, err := g.RunGit(ctx, "config", "--get", "branch."+branch+"."+key)
-					if err == nil {
-						configured = true
-						break
-					}
-					if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 {
-						return fmt.Errorf("read upstream for host branch %q in %s: %w", branch, r.GitRoot, err)
-					}
-				}
-				if configured {
-					continue
-				}
-			}
-			upstream, err := b.reviveUpstream(ctx, g, r)
-			if err != nil {
-				return err
-			}
-			if exists {
-				if _, err := g.RunGit(ctx, "branch", "--set-upstream-to="+upstream, branch); err != nil {
-					return fmt.Errorf("configure upstream for host branch %q in %s: %w", branch, r.GitRoot, err)
-				}
-				continue
-			}
-			if err := g.CreateBranch(ctx, branch, upstream, true); err != nil {
-				return fmt.Errorf("recreate host branch %q in %s: %w", branch, r.GitRoot, err)
-			}
-		}
+	if err := b.ensureHostBranches(ctx, ctRepos, true); err != nil {
+		return err
 	}
 	if len(ctRepos) > 0 {
 		b.log.InfoContext(ctx, "md revive", "ctr", name, "dir", ctRepos[0].GitRoot, "br", primaryBranch(&ctRepos[0]))
@@ -1698,8 +1679,9 @@ func (b *Backend) commandOutput(ctx context.Context, ct mdContainer, command str
 	return commandResult{Stdout: stdout.Bytes(), Stderr: stderr.Bytes()}, err
 }
 
-// appendFetchedBranches projects md's tree and root tips into runtime entries.
-func appendFetchedBranches(out []runtime.FetchedBranch, repoPath string, fetched *md.FetchedRepository) []runtime.FetchedBranch {
+// appendFetchedBranches projects immutable md tips with their available object
+// stores. Only publication fetches need the mapped root's host metadata.
+func appendFetchedBranches(out []runtime.FetchedBranch, repoPath, gitDir string, fetched *md.FetchedRepository) []runtime.FetchedBranch {
 	for modulePath, child := range fetched.Submodules.ParentFirst() {
 		out = append(out, runtime.FetchedBranch{
 			RepositoryPath: child.ContainerPath,
@@ -1712,6 +1694,7 @@ func appendFetchedBranches(out []runtime.FetchedBranch, repoPath string, fetched
 	for _, branch := range fetched.Branches {
 		out = append(out, runtime.FetchedBranch{
 			RepositoryPath: repoPath,
+			GitDir:         gitDir,
 			BranchName:     branch.BranchName,
 			CommitHash:     branch.CommitHash,
 		})
@@ -1970,12 +1953,64 @@ func (b *Backend) cachedLabel(id runtime.ID, key string) (string, bool) {
 	return labels[key], true
 }
 
-// reviveUpstream returns the remote-tracking ref that a recreated or
+// ensureHostBranches restores md's local mapping metadata without importing
+// container work into the host checkout. The container remains authoritative.
+// Revival also repairs upstream config on existing branches; ordinary reads
+// leave existing branches and their config alone.
+func (b *Backend) ensureHostBranches(ctx context.Context, repos []md.Repo, repairUpstream bool) error {
+	b.hostBranchMu.Lock()
+	defer b.hostBranchMu.Unlock()
+	for i := range repos {
+		r := &repos[i]
+		g := &git.Checkout{Root: r.GitRoot, Logger: b.log}
+		for _, branch := range r.Branches {
+			exists, err := g.RefExists(ctx, "refs/heads/"+branch)
+			if err != nil {
+				return fmt.Errorf("check host branch %q in %s: %w", branch, r.GitRoot, err)
+			}
+			if exists && !repairUpstream {
+				continue
+			}
+			if exists {
+				configured := false
+				for _, key := range []string{"remote", "merge"} {
+					_, err := g.RunGit(ctx, "config", "--get", "branch."+branch+"."+key)
+					if err == nil {
+						configured = true
+						break
+					}
+					if e, ok := errors.AsType[*exec.ExitError](err); !ok || e.ExitCode() != 1 {
+						return fmt.Errorf("read upstream for host branch %q in %s: %w", branch, r.GitRoot, err)
+					}
+				}
+				if configured {
+					continue
+				}
+			}
+			upstream, err := b.hostBranchUpstream(ctx, g, r)
+			if err != nil {
+				return err
+			}
+			if exists {
+				if _, err := g.RunGit(ctx, "branch", "--set-upstream-to="+upstream, branch); err != nil {
+					return fmt.Errorf("configure upstream for host branch %q in %s: %w", branch, r.GitRoot, err)
+				}
+				continue
+			}
+			if err := g.CreateBranch(ctx, branch, upstream, true); err != nil {
+				return fmt.Errorf("recreate host branch %q in %s: %w", branch, r.GitRoot, err)
+			}
+		}
+	}
+	return nil
+}
+
+// hostBranchUpstream returns the remote-tracking ref that a recreated or
 // unconfigured mapped host branch tracks: the recorded base branch, or the
 // remote's default branch when the base branch was deleted, e.g. after a merge.
 // The container preserves the task's commits, so the host branch only needs to
-// exist with an upstream for md to revive it.
-func (b *Backend) reviveUpstream(ctx context.Context, g *git.Checkout, r *md.Repo) (string, error) {
+// exist with an upstream for md's ref synchronization and revival.
+func (b *Backend) hostBranchUpstream(ctx context.Context, g *git.Checkout, r *md.Repo) (string, error) {
 	remote := r.DefaultRemote
 	if remote == "" {
 		var err error

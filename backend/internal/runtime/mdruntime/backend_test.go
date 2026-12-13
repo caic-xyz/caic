@@ -1215,7 +1215,7 @@ func TestBackend(t *testing.T) {
 		}
 
 		ct := &gitCommandContainer{fakeMDContainer{
-			repo: []md.Repo{{ContainerPath: root, Branches: []string{"main"}, DefaultRemote: "origin", DefaultBranch: "main"}},
+			repo: []md.Repo{{ContainerPath: root, GitRoot: root, Branches: []string{"main"}, DefaultRemote: "origin", DefaultBranch: "main"}},
 			modules: md.SubmoduleTree{{
 				GitlinkPath: childPath, ContainerPath: child, CommitHash: childTip,
 				Children: md.SubmoduleTree{{GitlinkPath: "nested", ContainerPath: nested, CommitHash: nestedTip}},
@@ -1325,6 +1325,14 @@ func TestBackend(t *testing.T) {
 
 	t.Run("RefreshRefs", func(t *testing.T) {
 		t.Parallel()
+		t.Run("missing host branch is restored at its base", func(t *testing.T) {
+			t.Parallel()
+			f := newMissingHostBranchFixture(t)
+			if err := f.backend.RefreshRefs(t.Context(), "docker:ctr"); err != nil {
+				t.Fatal(err)
+			}
+			f.assertRestored(t)
+		})
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			ctr := &fakeMDContainer{repo: []md.Repo{{ContainerPath: "/repo/one"}, {ContainerPath: "/repo/two"}}}
@@ -1353,9 +1361,24 @@ func TestBackend(t *testing.T) {
 
 	t.Run("Fetch", func(t *testing.T) {
 		t.Parallel()
+		t.Run("missing host branch is restored at its base", func(t *testing.T) {
+			t.Parallel()
+			f := newMissingHostBranchFixture(t)
+			got, err := f.backend.Fetch(t.Context(), "docker:ctr", runtime.FetchOpts{})
+			if err != nil || len(got) != 1 || got[0].CommitHash != f.tip || f.ctr.fetchOpts.Commit {
+				t.Fatalf("read-only fetch = %+v, %v; opts=%+v", got, err, f.ctr.fetchOpts)
+			}
+			if got[0].GitDir != filepath.Join(f.host, ".git") {
+				t.Fatalf("fetch object store = %q, want host Git metadata", got[0].GitDir)
+			}
+			f.assertRestored(t)
+		})
+		first, second := initStatusRepo(t), initStatusRepo(t)
+		runTestGit(t, first, "branch", "--track", "caic-7", "origin/main")
+		runTestGit(t, second, "branch", "--track", "caic-0", "origin/main")
 		ctr := &fakeMDContainer{repo: []md.Repo{
-			{GitRoot: "/home/user/src/caic", Branches: []string{"caic-7"}, ContainerPath: "/home/user/src/caic"},
-			{GitRoot: "/home/user/src/genai", Branches: []string{"caic-0"}, ContainerPath: "/home/user/src/genai"},
+			{GitRoot: first, Branches: []string{"caic-7"}, ContainerPath: "/home/user/src/caic"},
+			{GitRoot: second, Branches: []string{"caic-0"}, ContainerPath: "/home/user/src/genai"},
 		}, fetchResults: [][]md.FetchedBranch{
 			{{BranchName: "caic-7", CommitHash: "1111111"}},
 			{{BranchName: "caic-0", CommitHash: "2222222"}},
@@ -1367,8 +1390,8 @@ func TestBackend(t *testing.T) {
 			t.Fatalf("Fetch: %v", err)
 		}
 		wantFetched := []runtime.FetchedBranch{
-			{RepositoryPath: "/home/user/src/caic", BranchName: "caic-7", CommitHash: "1111111"},
-			{RepositoryPath: "/home/user/src/genai", BranchName: "caic-0", CommitHash: "2222222"},
+			{RepositoryPath: "/home/user/src/caic", BranchName: "caic-7", CommitHash: "1111111", GitDir: filepath.Join(first, ".git")},
+			{RepositoryPath: "/home/user/src/genai", BranchName: "caic-0", CommitHash: "2222222", GitDir: filepath.Join(second, ".git")},
 		}
 		if !reflect.DeepEqual(fetched, wantFetched) {
 			t.Errorf("Fetch result = %+v, want %+v", fetched, wantFetched)
@@ -2274,6 +2297,16 @@ func TestTurnSnapshotBackend(t *testing.T) {
 		}
 	})
 
+	t.Run("missing host branch is restored at its base", func(t *testing.T) {
+		t.Parallel()
+		f := newMissingHostBranchFixture(t)
+		measured, err := f.backend.TurnSnapshot(t.Context(), "docker:ctr", []runtime.FetchedBranch{{RepositoryPath: f.container, BranchName: "work", CommitHash: f.base}})
+		if err != nil || len(measured) != 1 || len(measured[0].Branches) != 1 || measured[0].Branches[0].CommitHash != f.tip {
+			t.Fatalf("turn snapshot = %+v, %v", measured, err)
+		}
+		f.assertRestored(t)
+	})
+
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		fetched := strings.Repeat("f", 40)
@@ -2296,6 +2329,55 @@ func TestTurnSnapshotBackend(t *testing.T) {
 			t.Fatal("turn snapshot committed pending work")
 		}
 	})
+}
+
+// missingHostBranchFixture maps a container branch with unpublished work to a
+// host repository that lacks the task branch, as after a merged pull request
+// deletes it.
+type missingHostBranchFixture struct {
+	backend                    *Backend
+	ctr                        *gitCommandContainer
+	host, container, base, tip string
+}
+
+func newMissingHostBranchFixture(t *testing.T) *missingHostBranchFixture {
+	host := initStatusRepo(t)
+	base := runTestGitOutput(t, host, "rev-parse", "HEAD")
+	container := t.TempDir()
+	runTestGit(t, host, "clone", "--no-hardlinks", host, container)
+	runTestGit(t, container, "config", "user.email", "caic@example.com")
+	runTestGit(t, container, "config", "user.name", "caic test")
+	runTestGit(t, container, "checkout", "-b", "work")
+	if err := os.WriteFile(filepath.Join(container, "tracked.txt"), []byte("container work\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runTestGit(t, container, "commit", "-am", "container change")
+	tip := runTestGitOutput(t, container, "rev-parse", "HEAD")
+	ctr := &gitCommandContainer{
+		repo:         []md.Repo{{GitRoot: host, ContainerPath: container, Branches: []string{"work"}, DefaultRemote: "origin", DefaultBranch: "main"}},
+		fetchResults: [][]md.FetchedBranch{{{BranchName: "work", CommitHash: tip}}},
+	}
+	return &missingHostBranchFixture{
+		backend: newTestBackend(t, &fakeMDClient{getResult: ctr}), ctr: ctr,
+		host: host, container: container, base: base, tip: tip,
+	}
+}
+
+// assertRestored checks that the host task branch tracks its base without
+// container work and that neither checkout moved.
+func (f *missingHostBranchFixture) assertRestored(t *testing.T) {
+	if got := runTestGitOutput(t, f.host, "rev-parse", "work"); got != f.base {
+		t.Fatalf("restored host branch = %s, want base %s", got, f.base)
+	}
+	if got := runTestGitOutput(t, f.host, "rev-parse", "work@{upstream}"); got != f.base {
+		t.Fatalf("host upstream = %s, want %s", got, f.base)
+	}
+	if got := runTestGitOutput(t, f.host, "rev-parse", "HEAD"); got != f.base {
+		t.Fatalf("host checkout moved: %s, want %s", got, f.base)
+	}
+	if got := runTestGitOutput(t, f.container, "rev-parse", "HEAD"); got != f.tip {
+		t.Fatalf("container work moved: %s, want %s", got, f.tip)
+	}
 }
 
 // TestMain isolates the package from the Git configuration of the host.
@@ -2371,7 +2453,7 @@ func newSubmoduleBackend(t *testing.T) *submoduleBackendFixture {
 	}
 	rootTip := runTestGitOutput(t, root, "rev-parse", "HEAD")
 	previous = append(previous, runtime.FetchedBranch{RepositoryPath: root, BranchName: "main", CommitHash: rootTip})
-	ct := &gitCommandContainer{repo: []md.Repo{{ContainerPath: root, Branches: []string{"main"}, DefaultRemote: "origin", DefaultBranch: "main"}}, modules: modules, fetchResults: [][]md.FetchedBranch{{{BranchName: "main", CommitHash: rootTip}}}}
+	ct := &gitCommandContainer{repo: []md.Repo{{GitRoot: initStatusRepo(t), ContainerPath: root, Branches: []string{"main"}, DefaultRemote: "origin", DefaultBranch: "main"}}, modules: modules, fetchResults: [][]md.FetchedBranch{{{BranchName: "main", CommitHash: rootTip}}}}
 	backend := newTestBackend(t, &fakeMDClient{getResult: ct})
 
 	return &submoduleBackendFixture{root: root, backend: backend, child: child, childCommit: parent.CommitHash, previous: previous, nested: nested}
