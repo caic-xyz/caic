@@ -752,6 +752,26 @@ func TestParseMessage(t *testing.T) {
 			t.Errorf("ToolResultMessage.ToolUseID = %q, want item_6", tr.ToolUseID)
 		}
 	})
+	t.Run("ItemCompletedWebSearchActions", func(t *testing.T) {
+		t.Parallel()
+		// Action shapes minimized from task logs: Codex reports page opens and
+		// finds as web searches.
+		for _, tc := range []struct {
+			action, name, input string
+		}{
+			{`{"type":"search","query":"go generics","queries":null}`, "WebSearch", `{"query":"go generics"}`},
+			{`{"type":"openPage","url":"https://example.com/a"}`, "WebFetch", `{"url":"https://example.com/a"}`},
+			{`{"type":"findInPage","url":"https://example.com/a","pattern":"make_latest"}`, "WebFetch", `{"pattern":"make_latest","url":"https://example.com/a"}`},
+		} {
+			msgs, err := parseTestMessage([]byte(`{"jsonrpc":"2.0","method":"item/completed","params":{"item":{"id":"ws","type":"webSearch","query":"q","action":` + tc.action + `},"threadId":"t1","turnId":"turn_1"}}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tu, ok := msgs[0].(*agent.ToolUseMessage); !ok || tu.Name != tc.name || string(tu.Input) != tc.input {
+				t.Errorf("%s: msgs[0] = %#v, want %s %s", tc.action, msgs[0], tc.name, tc.input)
+			}
+		}
+	})
 	t.Run("ItemUpdated", func(t *testing.T) {
 		t.Parallel()
 		const input = `{"jsonrpc":"2.0","method":"item/updated","params":{"item":{"id":"item_1","type":"commandExecution","aggregatedOutput":"partial..."},"threadId":"t1","turnId":"turn_1"}}`

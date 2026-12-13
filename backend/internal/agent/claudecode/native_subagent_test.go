@@ -782,40 +782,46 @@ func TestLiveTasks(t *testing.T) {
 	})
 }
 
-func TestTaskStopNamesStoppedItem(t *testing.T) {
+func TestBackgroundTargets(t *testing.T) {
 	t.Parallel()
-	// Minimized from a task log: TaskStop names the task ID that Claude Code
-	// gave the backgrounded command.
-	stop := func(id string) string {
-		return `{"type":"assistant","session_id":"6fe924d6-10b5-4c51-8d98-e50e07518c37","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_stop","name":"TaskStop","input":{"task_id":"` + id + `"}}]}}`
+	// Minimized from task logs: TaskStop names the task ID that Claude Code
+	// gave the backgrounded command, and SendMessage names a background agent
+	// by the same ID in to.
+	agentStarted := `{"type":"system","subtype":"task_started","task_type":"local_agent","task_id":"abd58f7d98f73be91","tool_use_id":"toolu_spawn","description":"Review","is_backgrounded":true,"session_id":"6fe924d6-10b5-4c51-8d98-e50e07518c37"}`
+	call := func(name, input string) string {
+		return `{"type":"assistant","session_id":"6fe924d6-10b5-4c51-8d98-e50e07518c37","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_call","name":"` + name + `","input":` + input + `}]}}`
 	}
 	for _, tc := range []struct {
-		name   string
-		taskID string
-		want   agent.ToolInputView
+		name string
+		line string
+		want string
 	}{
-		{"known command", "b3xwrrd6m", agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: "claude:shell:b3xwrrd6m"}},
-		{"unknown task", "zz", agent.ToolInputView{}},
+		{"stop known command", call("TaskStop", `{"task_id":"b3xwrrd6m"}`), "claude:shell:b3xwrrd6m"},
+		{"stop unknown task", call("TaskStop", `{"task_id":"zz"}`), ""},
+		{"message agent", call("SendMessage", `{"to":"abd58f7d98f73be91","message":"Fix it"}`), "claude:task:abd58f7d98f73be91"},
+		{"message teammate", call("SendMessage", `{"to":"reviewer","message":"Fix it"}`), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			wire := newWireFormat()
-			if _, err := wire.ParseOutput([]byte(backgroundStartedLint)); err != nil {
-				t.Fatal(err)
+			for _, line := range []string{backgroundStartedLint, agentStarted} {
+				if _, err := wire.ParseOutput([]byte(line)); err != nil {
+					t.Fatal(err)
+				}
 			}
-			msgs, err := wire.ParseOutput([]byte(stop(tc.taskID)))
+			msgs, err := wire.ParseOutput([]byte(tc.line))
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, msg := range msgs {
 				if use, ok := msg.(*agent.ToolUseMessage); ok {
-					if use.InputView.Kind != tc.want.Kind || use.InputView.BackgroundID != tc.want.BackgroundID || use.Detail != tc.taskID {
-						t.Fatalf("use = %#v, want view %#v and detail %q", use, tc.want, tc.taskID)
+					if use.InputView.BackgroundID != tc.want || (tc.want != "") != (use.InputView.Kind == agent.ToolInputBackgroundTarget) {
+						t.Fatalf("InputView = %#v, want target %q", use.InputView, tc.want)
 					}
 					return
 				}
 			}
-			t.Fatalf("msgs = %#v, want a TaskStop tool use", msgs)
+			t.Fatalf("msgs = %#v, want a tool use", msgs)
 		})
 	}
 }

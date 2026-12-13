@@ -337,9 +337,9 @@ const (
 	ToolInputFileChanges ToolInputViewKind = "fileChanges"
 	// ToolInputSubagents renders one or more spawned subagents.
 	ToolInputSubagents ToolInputViewKind = "subagents"
-	// ToolInputBackgroundStop names the background command or agent a call
-	// stops.
-	ToolInputBackgroundStop ToolInputViewKind = "backgroundStop"
+	// ToolInputBackgroundTarget names the background command or agent a call
+	// acts on: one it stops, messages, or waits for.
+	ToolInputBackgroundTarget ToolInputViewKind = "backgroundTarget"
 )
 
 // ToolInputView is a backend-normalized rendering model for known tool inputs.
@@ -348,7 +348,7 @@ type ToolInputView struct {
 	Files     []FileChange      `json:"files,omitzero"`
 	Subagents []SubagentSpawn   `json:"subagents,omitzero"`
 	// BackgroundID is the BackgroundCommand.ID or NativeSubagent.ID that a
-	// [ToolInputBackgroundStop] call stops.
+	// [ToolInputBackgroundTarget] call acts on.
 	BackgroundID string `json:"backgroundID,omitzero"`
 }
 

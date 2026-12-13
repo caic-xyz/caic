@@ -61,6 +61,13 @@ func toolDetail(name string, in map[string]jsontext.Value, view *agent.ToolInput
 	case agent.ToolAgent:
 		return field(in, "description")
 	case agent.ToolWebFetch:
+		// A find in the page names the text it looks for.
+		if pattern := field(in, "pattern"); pattern != "" {
+			if page := urlLabel(field(in, "url")); page != "" {
+				return pattern + " · " + page
+			}
+			return pattern
+		}
 		return urlLabel(field(in, "url"))
 	case agent.ToolWebSearch:
 		return field(in, "query")

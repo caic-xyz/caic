@@ -764,6 +764,11 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 		return nil, err
 	}
 	msgs = append(msgs, commands...)
+	if codex.Method(probe.Method) == codex.MethodItemStarted {
+		if err := w.nativeSubagents.labelWait(&record, msgs); err != nil {
+			return nil, err
+		}
+	}
 	native, err := w.nativeSubagents.parse(&record)
 	if err != nil {
 		return nil, err

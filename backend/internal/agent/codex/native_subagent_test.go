@@ -452,3 +452,41 @@ func TestBackgroundCommand(t *testing.T) {
 		}
 	})
 }
+
+func TestCodexWaitLabel(t *testing.T) {
+	t.Parallel()
+	// Codex names no receiver for wait; the label counts the subagents
+	// running when it starts. Minimized from task logs.
+	for _, tc := range []struct {
+		name   string
+		before [][]byte
+		detail string
+		target string
+	}{
+		{"none running", nil, "", ""},
+		{"one running", [][]byte{activityItemAt("started", "spawn1", "th1", "/root/review")}, "review", "codex:thread:th1"},
+		{"two running", [][]byte{activityItemAt("started", "spawn1", "th1", "/root/review"), activityItemAt("started", "spawn2", "th2", "/root/fix")}, "2 running agents", ""},
+		{"paused agent", [][]byte{activityItemAt("started", "spawn1", "th1", "/root/review"), threadStatusItem("th1", "idle")}, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wire := New("", nil).NewWire()
+			collectNative(t, wire, tc.before...)
+			msgs, err := wire.ParseOutput(collabItem("item/started", "wait", "wait1", nil, "", nil))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range msgs {
+				use, ok := m.(*agent.ToolUseMessage)
+				if !ok {
+					continue
+				}
+				if use.Detail != tc.detail || use.InputView.BackgroundID != tc.target {
+					t.Fatalf("use = %#v, want detail %q and target %q", use, tc.detail, tc.target)
+				}
+				return
+			}
+			t.Fatalf("msgs = %#v, want a wait tool use", msgs)
+		})
+	}
+}

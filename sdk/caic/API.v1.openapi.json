@@ -5468,9 +5468,9 @@
         "enum": [
           "fileChanges",
           "subagents",
-          "backgroundStop"
+          "backgroundTarget"
         ],
-        "description": "EventToolInputKind identifies a normalized tool input view.\n\n- `fileChanges`: EventToolInputFileChanges renders changed files as unified patches.\n- `subagents`: EventToolInputSubagents renders one or more spawned subagents.\n- `backgroundStop`: EventToolInputBackgroundStop names the background command or agent a call stops."
+        "description": "EventToolInputKind identifies a normalized tool input view.\n\n- `fileChanges`: EventToolInputFileChanges renders changed files as unified patches.\n- `subagents`: EventToolInputSubagents renders one or more spawned subagents.\n- `backgroundTarget`: EventToolInputBackgroundTarget names the background command or agent a call acts on: one it stops, messages, or waits for."
       },
       "EventToolInputView": {
         "type": "object",
@@ -5478,7 +5478,7 @@
         "properties": {
           "backgroundID": {
             "type": "string",
-            "description": "BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID\nthat an [EventToolInputBackgroundStop] call stops."
+            "description": "BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID\nthat an [EventToolInputBackgroundTarget] call acts on."
           },
           "files": {
             "type": "array",

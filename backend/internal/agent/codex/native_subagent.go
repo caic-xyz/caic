@@ -3,10 +3,12 @@
 package codex
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -159,6 +161,48 @@ func (n *nativeSubagents) parseTurnCompleted(ev *codex.TurnCompletedNotification
 	}
 	n.remember(ev.ThreadID, &s)
 	return n.timeline.Observe(&s)
+}
+
+// labelWait labels a starting wait call by the subagents it can wait on. Codex
+// names no receiver for wait, so the label counts the other subagents running
+// when it starts and links the one when there is a single one.
+func (n *nativeSubagents) labelWait(record *decodedItem, msgs []agent.Message) error {
+	if record.typ != codex.ItemTypeCollabAgentToolCall {
+		return nil
+	}
+	item := record.collaboration
+	if item == nil {
+		item = &codex.CollabAgentToolCallItem{}
+		if err := json.Unmarshal(record.raw, item); err != nil {
+			return err
+		}
+	}
+	if item.Tool != codex.CollabAgentToolWait {
+		return nil
+	}
+	sender := codexThreadIdentity(item.SenderThreadID)
+	var running []string
+	for id := range n.spawns {
+		if id != sender && n.spawns[id].Status == agent.NativeSubagentStatusRunning {
+			running = append(running, id)
+		}
+	}
+	if len(running) == 0 {
+		return nil
+	}
+	for _, m := range msgs {
+		use, ok := m.(*agent.ToolUseMessage)
+		if !ok || use.ToolUseID != item.ID {
+			continue
+		}
+		if len(running) == 1 {
+			use.Detail = cmp.Or(n.spawns[running[0]].Label, "1 running agent")
+			use.InputView = agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: running[0]}
+		} else {
+			use.Detail = strconv.Itoa(len(running)) + " running agents"
+		}
+	}
+	return nil
 }
 
 // parseCollabToolCall maps collaboration tool calls: a spawn with receiver

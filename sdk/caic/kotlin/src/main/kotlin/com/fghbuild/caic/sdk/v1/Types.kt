@@ -836,8 +836,8 @@ sealed interface EventToolInputKind {
         override val value = "subagents"
     }
     @Serializable
-    data object EventToolInputBackgroundStop : EventToolInputKind {
-        override val value = "backgroundStop"
+    data object EventToolInputBackgroundTarget : EventToolInputKind {
+        override val value = "backgroundTarget"
     }
     @Serializable
     data class Other(override val value: String) : EventToolInputKind
@@ -851,7 +851,7 @@ object EventToolInputKindSerializer : KSerializer<EventToolInputKind> {
         return when (v) {
             "fileChanges" -> EventToolInputKind.EventToolInputFileChanges
             "subagents" -> EventToolInputKind.EventToolInputSubagents
-            "backgroundStop" -> EventToolInputKind.EventToolInputBackgroundStop
+            "backgroundTarget" -> EventToolInputKind.EventToolInputBackgroundTarget
             else -> EventToolInputKind.Other(v)
         }
     }
@@ -3495,7 +3495,7 @@ data class EventToolInputView(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val subagents: List<EventSubagentSpawn>? = null,
     /**
      * BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
-     * that an [EventToolInputBackgroundStop] call stops.
+     * that an [EventToolInputBackgroundTarget] call acts on.
      */
     @SerialName("backgroundID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val backgroundID: String? = null,
 )

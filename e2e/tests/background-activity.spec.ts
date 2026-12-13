@@ -100,7 +100,11 @@ for (const width of [390, 1280]) {
             }
             if (mobile) {
               if (!reload) await page.screenshot({ path: testInfo.outputPath(`background-${name}-card-${width}.png`) });
-              await card.click();
+              // The background row is its own tooltip trigger and keeps the
+              // tap from opening the task. A click at the card's center can
+              // land on it as token counts and the title change the card's
+              // layout, so click the card's corner.
+              await card.click({ position: { x: 8, y: 8 } });
             }
             await expect(page).toHaveURL(new RegExp(`/task/@${id}`));
             await expect(prompt).toBeVisible();

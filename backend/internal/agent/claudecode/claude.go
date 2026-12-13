@@ -282,7 +282,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	}
 	msgs = append(msgs, native...)
 	msgs = append(msgs, w.backgroundCommands.parse(&record, msgs)...)
-	w.resolveStops(msgs)
+	w.resolveTargets(msgs)
 	msgs = w.turnQueue.parse(&record, subagent, msgs)
 	for i, message := range msgs {
 		if message.Provenance().IsZero() || record.harnessRecord {
@@ -582,16 +582,26 @@ func (*wireFormat) NewStreamTrim() agent.StreamTrim {
 	return &streamTrim{stopped: make(map[streamBlock]struct{})}
 }
 
-// resolveStops names the background command or subagent that each TaskStop
-// call stops. Claude Code addresses both by task ID; the wire knows which one
-// it has seen start.
-func (w *wireFormat) resolveStops(msgs []agent.Message) {
+// resolveTargets names the background command or subagent that each TaskStop
+// call stops and each SendMessage call messages. Claude Code addresses both by
+// task ID, in task_id and to; the wire knows which one it has seen start. A
+// SendMessage to a named teammate matches neither and stays unlinked.
+func (w *wireFormat) resolveTargets(msgs []agent.Message) {
 	for _, message := range msgs {
 		use, ok := message.(*agent.ToolUseMessage)
-		if !ok || use.Name != toolTaskStop {
+		if !ok {
 			continue
 		}
-		taskID, err := agent.JSONString(use.Input, "task_id")
+		var key string
+		switch use.Name {
+		case toolTaskStop:
+			key = "task_id"
+		case agent.ToolSendMessage:
+			key = "to"
+		default:
+			continue
+		}
+		taskID, err := agent.JSONString(use.Input, key)
 		if err != nil || taskID == "" {
 			continue
 		}
@@ -602,7 +612,7 @@ func (w *wireFormat) resolveStops(msgs []agent.Message) {
 				continue
 			}
 		}
-		use.InputView = agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: id}
+		use.InputView = agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: id}
 	}
 }
 

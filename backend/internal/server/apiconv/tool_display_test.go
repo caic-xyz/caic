@@ -35,6 +35,8 @@ func TestToolUseDisplay(t *testing.T) {
 		{agent.ToolAgent, `{"description":"Review the diff","prompt":"…"}`, agent.ToolInputView{}, "Review the diff"},
 		{agent.ToolWebFetch, `{"url":"https://docs.example.com/api/x/?y=1"}`, agent.ToolInputView{}, "docs.example.com/api/x"},
 		{agent.ToolWebSearch, `{"query":"q"}`, agent.ToolInputView{}, "q"},
+		{agent.ToolWebFetch, `{"url":"https://docs.github.com/en/rest/releases","pattern":"make_latest"}`, agent.ToolInputView{}, "make_latest · docs.github.com/en/rest/releases"},
+		{agent.ToolWebFetch, `{"url":"","pattern":"authkey"}`, agent.ToolInputView{}, "authkey"},
 		{agent.ToolSendMessage, `{"to":"ac14be70d49533dd9","summary":"Fix findings","message":"…"}`, agent.ToolInputView{}, "Fix findings"},
 		{agent.ToolSendMessage, `{"to":"9e7da504-22b2-4853-b77a-c2d3261fbdb4","message":"Fix it\nDetails"}`, agent.ToolInputView{}, "Fix it …"},
 		{agent.ToolSendMessage, `{"to":"reviewer","message":"Check this"}`, agent.ToolInputView{}, "→ reviewer · Check this"},
@@ -59,8 +61,8 @@ func TestToolUseDisplay(t *testing.T) {
 	})
 	t.Run("background stop", func(t *testing.T) {
 		t.Parallel()
-		_, view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundStop, BackgroundID: "claude:shell:b1"}})
-		if view.Kind != v1.EventToolInputBackgroundStop || view.BackgroundID != "claude:shell:b1" {
+		_, view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: "claude:shell:b1"}})
+		if view.Kind != v1.EventToolInputBackgroundTarget || view.BackgroundID != "claude:shell:b1" {
 			t.Errorf("view = %#v", view)
 		}
 	})

@@ -430,7 +430,7 @@ public struct EventToolInputKind: Codable, Equatable, Hashable {
 
     public static let EventToolInputFileChanges = EventToolInputKind("fileChanges")
     public static let EventToolInputSubagents = EventToolInputKind("subagents")
-    public static let EventToolInputBackgroundStop = EventToolInputKind("backgroundStop")
+    public static let EventToolInputBackgroundTarget = EventToolInputKind("backgroundTarget")
 
     public static func other(_ value: String) -> EventToolInputKind { EventToolInputKind(value) }
 
@@ -4545,7 +4545,7 @@ public struct EventToolInputView: Codable {
     public let files: [EventFileChange]?
     public let subagents: [EventSubagentSpawn]?
     /// BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
-    /// that an [EventToolInputBackgroundStop] call stops.
+    /// that an [EventToolInputBackgroundTarget] call acts on.
     public let backgroundID: String?
 
     public init(kind: EventToolInputKind, files: [EventFileChange]? = nil, subagents: [EventSubagentSpawn]? = nil, backgroundID: String? = nil) {

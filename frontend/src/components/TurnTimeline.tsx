@@ -8,7 +8,7 @@ import type { HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline } from "
 import { isChildEvent, toolIdentity } from "../grouping";
 import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
 import { isPathTool, trimPathPrefix } from "../formatting";
-import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
+import { useTaskStartDir, useTranscriptLinks } from "../TaskTimelineContext";
 import { nativeLinkKey, toolLinkKey, type TranscriptTarget } from "../transcriptLinks";
 import { boundTooltipText } from "../tooltipText";
 import Table from "./Table";
@@ -264,8 +264,7 @@ export default function TurnTimeline(props: {
   children: JSX.Element;
 }) {
   const links = useTranscriptLinks();
-  const taskTimeline = useTaskTimeline();
-  const startDir = () => taskTimeline.manifest()?.metadata?.initialInit?.message.init?.cwd ?? "";
+  const startDir = useTaskStartDir();
   const navigate = useNavigate();
   const start = () => props.timeline.startedAt.getTime();
   const running = () => !props.timeline.endedAt;

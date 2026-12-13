@@ -264,13 +264,13 @@ export const EventSystemSubtypeNotice = "notice";
 export type EventToolInputKind =
   | "fileChanges"
   | "subagents"
-  | "backgroundStop";
+  | "backgroundTarget";
 /**
  * Supported values.
  */
 export const EventToolInputFileChanges = "fileChanges";
 export const EventToolInputSubagents = "subagents";
-export const EventToolInputBackgroundStop = "backgroundStop";
+export const EventToolInputBackgroundTarget = "backgroundTarget";
 
 export type EventToolName =
   | "Agent"
@@ -2281,7 +2281,7 @@ export interface EventToolInputView {
   subagents?: EventSubagentSpawn[];
   /**
    * BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
-   * that an [EventToolInputBackgroundStop] call stops.
+   * that an [EventToolInputBackgroundTarget] call acts on.
    */
   backgroundID?: string;
 }

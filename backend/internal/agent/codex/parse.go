@@ -676,14 +676,11 @@ func parseItemCompleted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return nil, fmt.Errorf("item/completed webSearch: %w", err)
 		}
-		input, err := json.Marshal(map[string]string{"query": item.Query})
+		use, err := webSearchUse(&item)
 		if err != nil {
-			return nil, fmt.Errorf("marshal WebSearch input: %w", err)
+			return nil, err
 		}
-		return []agent.Message{
-			&agent.ToolUseMessage{ToolUseID: item.ID, Name: agent.ToolWebSearch, Input: input},
-			&agent.ToolResultMessage{ToolUseID: item.ID},
-		}, nil
+		return []agent.Message{use, &agent.ToolResultMessage{ToolUseID: item.ID}}, nil
 
 	case codex.ItemTypeImageGeneration:
 		var item codex.ImageGenerationItem
@@ -734,6 +731,32 @@ func toolNameForChanges(changes []codex.FileUpdateChange) string {
 		}
 	}
 	return agent.ToolEdit
+}
+
+// webSearchUse names a completed Codex web search by its action. Codex reports
+// opening a page and finding text in it as web searches whose query is the URL
+// or the pattern; those are page fetches, named WebFetch.
+func webSearchUse(item *codex.WebSearchItem) (*agent.ToolUseMessage, error) {
+	use := &agent.ToolUseMessage{ToolUseID: item.ID, Name: agent.ToolWebSearch}
+	in := map[string]string{"query": item.Query}
+	if a := item.Action; a != nil {
+		switch a.Type {
+		case codex.WebSearchActionTypeOpenPage:
+			use.Name = agent.ToolWebFetch
+			in = map[string]string{"url": cmp.Or(a.URL, item.Query)}
+		case codex.WebSearchActionTypeFindInPage:
+			use.Name = agent.ToolWebFetch
+			in = map[string]string{"url": a.URL, "pattern": a.Pattern}
+		case codex.WebSearchActionTypeSearch, codex.WebSearchActionTypeOther:
+			in = map[string]string{"query": cmp.Or(a.Query, item.Query, strings.Join(a.Queries, " · "))}
+		}
+	}
+	input, err := json.Marshal(in, json.Deterministic(true))
+	if err != nil {
+		return nil, fmt.Errorf("marshal web search input: %w", err)
+	}
+	use.Input = input
+	return use, nil
 }
 
 // commandDetail labels a command by the actions Codex parsed from it, such as

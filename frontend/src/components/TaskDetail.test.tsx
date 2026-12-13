@@ -3403,7 +3403,7 @@ it("links a TaskStop call to the background command it stopped", async () => {
           name: "TaskStop",
           detail: "b1",
           input: { task_id: "b1" },
-          inputView: { kind: "backgroundStop", backgroundID: "claude:shell:b1" },
+          inputView: { kind: "backgroundTarget", backgroundID: "claude:shell:b1" },
         },
       },
       { kind: "toolResult", ts: 2005, toolResult: { toolUseID: "stop-tool", duration: 0 } },

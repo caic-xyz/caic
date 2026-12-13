@@ -301,7 +301,6 @@ export interface ToolCall {
 // Turns are separated by "result" messages (end of a Claude Code query).
 export interface Turn {
   groups: MessageGroup[];
-  toolCount: number;
   // Duration of the turn in milliseconds (last event ts minus first event ts).
   durationMs: number;
   // The result event payload for this turn, if the turn has completed.
@@ -1171,7 +1170,6 @@ export class IncrementalMessageGrouper {
 export function groupTurns(groups: MessageGroup[]): Turn[] {
   const turns: Turn[] = [];
   let current: MessageGroup[] = [];
-  let toolCount = 0;
   let firstTs = 0;
   let lastTs = 0;
   let hasTs = false;
@@ -1184,9 +1182,8 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
   function flush() {
     if (current.length > 0) {
       const durationMs = resultDurationMs ?? Math.max(0, lastTs - firstTs);
-      turns.push({ groups: current, toolCount, durationMs, result: resultPayload });
+      turns.push({ groups: current, durationMs, result: resultPayload });
       current = [];
-      toolCount = 0;
       firstTs = 0;
       lastTs = 0;
       hasTs = false;
@@ -1203,7 +1200,6 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
       lastTs = Math.max(lastTs, range.end);
       hasTs = true;
     }
-    if (g.kind === "action") toolCount += g.toolCalls.length;
     for (const ev of g.events) {
       if (ev.ts > 0) {
         if (!hasTs) {

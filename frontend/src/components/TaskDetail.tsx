@@ -68,7 +68,7 @@ import { RootConversationProjection } from "../rootConversation";
 import type { DraftImage } from "../images";
 import { isTaskViewEscape, useTaskRoute, useTaskView } from "../taskView";
 import { taskPerformancePath } from "../taskPath";
-import { EventToolInputBackgroundStop, SyncTargetDefault } from "@sdk/types.gen";
+import { EventToolInputBackgroundTarget, SyncTargetDefault } from "@sdk/types.gen";
 
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
@@ -95,7 +95,7 @@ import { displayedAtRoot as historyRoot } from "../historyRouting";
 import { createHistoryDisclosure } from "../historyDisclosure";
 import { compareHistoryPosition, historyPositionKey } from "../historyPosition";
 import { createLiveDuration } from "../liveDuration";
-import { useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
+import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { createHistoryScroll } from "../historyScroll";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { inputImageViewURL, taskViewURL } from "../runtimePath";
@@ -1281,14 +1281,7 @@ export default function TaskDetail(props: Props) {
     );
   };
 
-  const startDir = createMemo(() => {
-    const fromInit = metadata()?.initialInit?.message.init?.cwd;
-    if (fromInit) return fromInit;
-    for (const ev of messages()) {
-      if (ev.init?.cwd) return ev.init.cwd;
-    }
-    return "";
-  });
+  const startDir = useTaskStartDir();
   const markdownTaskId = createMemo(() => props.taskId);
   return (
     <MarkdownTaskContext.Provider value={markdownTaskId}>
@@ -3195,19 +3188,20 @@ function ToolCallCard(props: {
     const label = props.call.use.detail ?? "";
     return pathTool() ? trimPathPrefix(label, startDir()) : label;
   };
-  // A TaskStop call links to the background command or agent it stopped.
+  // A call that stops, messages, or waits for a background command or agent
+  // links to it.
   const timeline = useTaskTimeline();
   const links = useTranscriptLinks();
-  const stopped = createMemo(() => {
+  const target = createMemo(() => {
     const view = props.call.use.inputView;
-    if (view?.kind !== EventToolInputBackgroundStop || !view.backgroundID) return null;
+    if (view?.kind !== EventToolInputBackgroundTarget || !view.backgroundID) return null;
     return backgroundItem(timeline.manifest()?.metadata, view.backgroundID);
   });
   // A label that replaces the command, such as its description, keeps the
   // command reachable on hover.
   const detailTitle = () => {
     if (pathTool()) return boundTooltipText(detail());
-    const item = stopped();
+    const item = target();
     if (item) return boundTooltipText(item.label);
     const command = effectiveInput().command;
     return typeof command === "string" && command.trim() !== detail() ? boundTooltipText(command) : undefined;
@@ -3278,7 +3272,7 @@ function ToolCallCard(props: {
                   <Show
                     when={elideDetailStart()}
                     fallback={
-                      <Show when={stopped()} fallback={detail()}>
+                      <Show when={target()} fallback={detail()}>
                         {(item) => (
                           <button
                             type="button"

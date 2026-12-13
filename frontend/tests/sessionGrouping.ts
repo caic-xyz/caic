@@ -100,7 +100,7 @@ export class SessionGrouper {
     let textCount = 0;
     let durationMs = 0;
     for (const turn of turns) {
-      toolCount += turn.toolCount;
+      toolCount += turn.groups.reduce((sum, group) => sum + (group.kind === "action" ? group.toolCalls.length : 0), 0);
       textCount += turn.groups.filter((group) => group.kind === "text" || group.resultReplacesText).length;
       durationMs += turn.durationMs;
     }

@@ -190,9 +190,9 @@ const (
 	EventToolInputFileChanges EventToolInputKind = "fileChanges"
 	// EventToolInputSubagents renders one or more spawned subagents.
 	EventToolInputSubagents EventToolInputKind = "subagents"
-	// EventToolInputBackgroundStop names the background command or agent a
-	// call stops.
-	EventToolInputBackgroundStop EventToolInputKind = "backgroundStop"
+	// EventToolInputBackgroundTarget names the background command or agent a
+	// call acts on: one it stops, messages, or waits for.
+	EventToolInputBackgroundTarget EventToolInputKind = "backgroundTarget"
 )
 
 // EventToolInputView is a backend-normalized rendering model for known tool
@@ -202,7 +202,7 @@ type EventToolInputView struct {
 	Files     []EventFileChange    `json:"files,omitzero"`
 	Subagents []EventSubagentSpawn `json:"subagents,omitzero"`
 	// BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
-	// that an [EventToolInputBackgroundStop] call stops.
+	// that an [EventToolInputBackgroundTarget] call acts on.
 	BackgroundID string `json:"backgroundID,omitzero"`
 }
 

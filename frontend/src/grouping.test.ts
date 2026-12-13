@@ -1087,9 +1087,9 @@ describe("groupTurns", () => {
     const turns = groupTurns(groups);
     expect(turns).toHaveLength(2);
     assert.ok(turns[0] !== undefined);
-    expect(turns[0].toolCount).toBe(1);
+    expect(turnSummary(turns[0])).toBe("Read");
     assert.ok(turns[1] !== undefined);
-    expect(turns[1].toolCount).toBe(0);
+    expect(turnSummary(turns[1])).toBe("no tool calls");
   });
 
   it("durationMs comes from result event duration", () => {
@@ -1170,8 +1170,8 @@ describe("groupTurns", () => {
 
   it("turnSummary counts tool calls by tool in first-use order", () => {
     const groups = groupMessages([toolUseEvent("t1", "Read"), toolUseEvent("t2", "Bash"), toolUseEvent("t3", "Read")]);
-    expect(turnSummary({ groups, toolCount: 3, durationMs: 5000 })).toBe("Read ×2, Bash");
-    expect(turnSummary({ groups: [], toolCount: 0, durationMs: 5000 })).toBe("no tool calls");
+    expect(turnSummary({ groups, durationMs: 5000 })).toBe("Read ×2, Bash");
+    expect(turnSummary({ groups: [], durationMs: 5000 })).toBe("no tool calls");
   });
 });
 

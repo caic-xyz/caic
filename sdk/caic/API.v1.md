@@ -350,7 +350,7 @@ EventToolInputKind identifies a normalized tool input view.
 |-------|-------------|
 | `fileChanges` | EventToolInputFileChanges renders changed files as unified patches. |
 | `subagents` | EventToolInputSubagents renders one or more spawned subagents. |
-| `backgroundStop` | EventToolInputBackgroundStop names the background command or agent a call stops. |
+| `backgroundTarget` | EventToolInputBackgroundTarget names the background command or agent a call acts on: one it stops, messages, or waits for. |
 
 ### EventToolName
 
@@ -2359,7 +2359,7 @@ inputs. It keeps harness-specific tool schemas out of clients.
 | `kind` | `EventToolInputKind` |  | yes |
 | `files` | `EventFileChange[]` |  |  |
 | `subagents` | `EventSubagentSpawn[]` |  |  |
-| `backgroundID` | `string` | BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID that an [EventToolInputBackgroundStop] call stops. |  |
+| `backgroundID` | `string` | BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID that an [EventToolInputBackgroundTarget] call acts on. |  |
 
 ### EventToolUse
 

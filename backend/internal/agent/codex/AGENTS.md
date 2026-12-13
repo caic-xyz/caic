@@ -96,7 +96,13 @@ delegation through two item types, both of which `native_subagent.go` maps:
   entries settle threads the session has already seen for `wait`, `sendInput`,
   `resumeAgent`, `closeAgent`, and similar calls. A `wait` with empty
   `receiverThreadIds` and empty `agentsStates`, which the recording also
-  contains, is not evidence of anything and produces no card.
+  contains, is not evidence of anything and produces no card. All 1,395 `wait`
+  calls in two weeks of local logs had empty receivers, so its label counts
+  the other subagents running when it starts and links the only one.
+- `webSearch` arrives only at completion. Its `action` says what it did:
+  `search` stays WebSearch; `openPage` and `findInPage`, 68 of 113 calls in
+  the same logs, carry a URL or pattern in `query` and become WebFetch with
+  `url` and `pattern` inputs.
 
 Neither item type names an agent role. Codex's `Thread` carries `agentRole`
 for an `AgentControl`-spawned sub-agent, but caic receives only the root
