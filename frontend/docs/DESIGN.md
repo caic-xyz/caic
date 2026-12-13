@@ -33,8 +33,8 @@ supports sustained work, not chatbot conversation or dashboard decoration.
 - Use visible labels when an icon would be ambiguous.
 - Keep desktop information compact, not cramped. Preserve readable content
   and comfortable touch targets on mobile.
-- Use system sans-serif for the interface and monospace for paths, code, and
-  identifiers.
+- Use system sans-serif for interface text, including file and directory paths.
+  Use monospace for code, command output, and identifiers such as commit SHAs.
 - Use motion to explain a change or acknowledge an action. Do not compete
   with agent output.
 

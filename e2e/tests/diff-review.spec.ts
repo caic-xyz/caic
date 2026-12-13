@@ -1,6 +1,6 @@
 // Browser review checks cover large patches, shifted locations, navigation, wrapping, and touch.
 import { toWire, wireJSON } from "../../frontend/tests/wire";
-// Opt-in timing/heap/captures: CAIC_DIFF_MEASUREMENTS=1 CAIC_E2E_VISUALS=1 make test-e2e SPEC="e2e/tests/diff-review.spec.ts --workers=1".
+// Opt-in timing/heap/captures: CAIC_DIFF_MEASUREMENTS=1 make test-e2e FILES="e2e/tests/diff-review.spec.ts --workers=1".
 // Measurement artifacts use per-test output paths; fake transport excludes SSH latency.
 import { writeFileSync } from "node:fs";
 import { ok } from "node:assert/strict";
@@ -148,6 +148,21 @@ for (const width of [320, 390, 1440]) {
     const pane = page.getByTestId("task-view-pane");
     const row = pane.getByRole("button", { name: largePath, exact: true });
     await expect(row).toBeVisible();
+    const collapsedRow = await row.boundingBox();
+    ok(collapsedRow);
+    const baseline = pane.getByRole("link", { name: sha.slice(0, 8) });
+    await expect(baseline).toHaveAttribute("href", `https://github.com/caic-xyz/caic/commit/${sha}`);
+    const counts = pane.getByRole("img", { name: "1 ahead, 1 behind" });
+    const branch = pane.getByText("caic-42", { exact: true });
+    const branchBox = await branch.boundingBox();
+    ok(branchBox);
+    for (const item of [counts, baseline]) {
+      const box = await item.boundingBox();
+      ok(box);
+      expect(Math.abs(box.y - branchBox.y)).toBeLessThan(4);
+    }
+    await expect(pane.getByRole("img", { name: "unstaged" })).toBeVisible();
+    await capture("diff-header-unstaged.png");
     const block = pane.locator("pre");
     const cdp = await page.context().newCDPSession(page);
     const paint = () =>
@@ -167,6 +182,9 @@ for (const width of [320, 390, 1440]) {
       await paint();
     };
     await open();
+    const expandedRow = await row.boundingBox();
+    ok(expandedRow);
+    expect(collapsedRow.height).toBeLessThan(expandedRow.height);
     const geometry = await block.evaluate((pre) => {
       const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
@@ -259,7 +277,7 @@ for (const width of [320, 390, 1440]) {
   });
 }
 
-test("repository, file, history and wrapping round-trip through navigation", async ({ page, api }) => {
+test("repository, file, history and wrapping round-trip through navigation", async ({ page, api }, testInfo) => {
   const id = await createTaskAPI(api, "FAKE_LIFECYCLE Compare repositories and keep review state");
   const original = await waitForTaskState(api, id, "waiting");
   const previousSHA = "c".repeat(40);
@@ -290,7 +308,10 @@ test("repository, file, history and wrapping round-trip through navigation", asy
   };
   const task: Task = {
     ...original,
-    repos: (index.repositories ?? []).map((repo) => ({ name: repo.name, branch: repo.branch })),
+    repos: [
+      { name: "caic-xyz/caic", branch: "caic-42", forge: "github", remoteURL: "https://github.com/caic-xyz/caic" },
+      { name: "maruel/gomode", branch: "caic-42", forge: "gitlab", remoteURL: "https://gitlab.com/maruel/gomode" },
+    ],
     repoStates: (index.repositories ?? []).map((repo) => ({
       repository: repo.repository,
       submodule: "",
@@ -372,6 +393,13 @@ test("repository, file, history and wrapping round-trip through navigation", asy
   await pane.getByRole("link", { name: "History", exact: true }).click();
   await expect(pane.getByRole("link", { name: "History", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(pane.getByRole("heading", { name: "Commits ahead (2)" })).toBeVisible();
+  await expect(pane.getByRole("link", { name: sha.slice(0, 8) })).toHaveAttribute(
+    "href",
+    `https://gitlab.com/maruel/gomode/-/commit/${sha}`,
+  );
+  await expect(pane.getByRole("img", { name: "clean" })).toBeVisible();
+  await expect(pane.getByRole("heading", { name: "Uncommitted changes (0)" })).toHaveCount(0);
+  if (measurements) await page.screenshot({ path: testInfo.outputPath("diff-header-clean.png") });
   await pane.getByRole("button", { name: "src/upstream.ts", exact: true }).click();
   await expect(pane.getByText("+reviewed", { exact: true })).toBeVisible();
   expect(new URL(requests.at(-1)!).searchParams.get("commit")).toBe(previousSHA);
@@ -431,6 +459,7 @@ for (const width of [320, 390]) {
     const id = await createTaskAPI(api, "FAKE_LIFECYCLE Review shifted working changes");
     await waitForTaskState(api, id, "waiting");
     const path = "src/shifted.go";
+    const branch = "feature/review-comparison-baseline-with-a-long-repository-branch-name";
     const context = " context before " + "wrapped context ".repeat(12);
     const shifted =
       "@@ -1,0 +1,10 @@\n" +
@@ -443,7 +472,7 @@ for (const width of [320, 390]) {
           repository: 0,
           submodule: "",
           name: "caic-xyz/caic",
-          branch: "working",
+          branch,
           ahead: 0,
           behind: 0,
           diffBase: sha,
@@ -460,7 +489,24 @@ for (const width of [320, 390]) {
     );
     await page.goto(`/task/@${id}/diff?wrap=1`);
     const pane = page.getByTestId("task-view-pane");
-    await expect(pane.getByText(/HEAD \(no comparison branch\)/)).toContainText("→ uncommitted changes");
+    await expect(pane.getByText(/^HEAD \(/)).toBeVisible();
+    await expect(pane.getByRole("img", { name: "unstaged" })).toBeVisible();
+    if (width === 320) {
+      const branchLabel = pane.getByText(branch, { exact: true });
+      const counts = pane.getByRole("img", { name: "0 ahead, 0 behind" });
+      await expect(branchLabel).toBeInViewport({ ratio: 1 });
+      await expect(counts).toBeInViewport({ ratio: 1 });
+      expect(
+        await branchLabel.evaluate(
+          (el) => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight),
+        ),
+      ).toBe(true);
+      const arrows = await counts
+        .locator("svg")
+        .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().y));
+      expect(arrows).toEqual([arrows[0], arrows[0]]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
     await pane.getByRole("button", { name: path, exact: true }).click();
     const block = pane.getByRole("region", { name: "File patch" });
     await expect

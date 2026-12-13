@@ -6,18 +6,33 @@ import { createStore, reconcile } from "solid-js/store";
 import ActionButton from "./ActionButton";
 import TaskViewHeader from "./TaskViewHeader";
 import WrapTextIcon from "@material-symbols/svg-400/outlined/wrap_text.svg?solid";
+import AheadIcon from "@material-symbols/svg-400/outlined/arrow_upward.svg?solid";
+import BehindIcon from "@material-symbols/svg-400/outlined/arrow_downward.svg?solid";
+import UnstagedIcon from "@material-symbols/svg-400/outlined/edit_note.svg?solid";
+import StagedIcon from "@material-symbols/svg-400/outlined/add_box.svg?solid";
+import MixedIcon from "@material-symbols/svg-400/outlined/difference.svg?solid";
+import CleanIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
-import type { DiffIndexCommit, DiffIndexFileStat, DiffIndexFileStatus, DiffIndexRepository } from "@sdk/types.gen";
+import type {
+  DiffIndexCommit,
+  DiffIndexFileStat,
+  DiffIndexFileStatus,
+  DiffIndexRepository,
+  TaskRepo,
+} from "@sdk/types.gen";
 
 import { deferFocus } from "../deferFocus";
 import { formatBytes } from "../formatting";
 import { taskDiffCache } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
+import NamedIcon from "./NamedIcon";
+import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 
 interface Props {
   taskId: string;
   taskPath: string;
+  taskRepos?: readonly TaskRepo[];
   onTaskRefreshError?: (taskId: string, err: unknown) => boolean;
 }
 
@@ -210,28 +225,26 @@ export default function DiffDetail(props: Props) {
         <Show when={!loading() && !error()}>
           <Show when={repositories.length > 0} fallback={<p class={styles.cleanState}>No repositories.</p>}>
             <div class={styles.selectionControls}>
-              <label class={styles.repositoryPicker}>
-                <span>Repository</span>
-                <select
-                  ref={repositorySelect}
-                  aria-label="Diff repository"
-                  value={selectedRepository()?.name ?? ""}
-                  onChange={(event) =>
-                    setQuery(
-                      { repository: event.currentTarget.value, file: undefined, commit: undefined },
-                      { replace: false, scroll: false },
-                    )
-                  }
-                >
-                  <For each={repositories}>
-                    {(repo) => (
-                      <option value={repo.name}>
-                        {repo.name} · {repo.files.length} {repo.files.length === 1 ? "file" : "files"}
-                      </option>
-                    )}
-                  </For>
-                </select>
-              </label>
+              <select
+                class={styles.repositoryPicker}
+                ref={repositorySelect}
+                aria-label="Diff repository"
+                value={selectedRepository()?.name ?? ""}
+                onChange={(event) =>
+                  setQuery(
+                    { repository: event.currentTarget.value, file: undefined, commit: undefined },
+                    { replace: false, scroll: false },
+                  )
+                }
+              >
+                <For each={repositories}>
+                  {(repo) => (
+                    <option value={repo.name}>
+                      {repo.name} · {repo.files.length} {repo.files.length === 1 ? "file" : "files"}
+                    </option>
+                  )}
+                </For>
+              </select>
               <nav class={styles.comparisonModes} aria-label="Diff comparison">
                 <a link href={comparisonURL("files")} aria-current={!history() ? "page" : undefined}>
                   Files
@@ -247,31 +260,36 @@ export default function DiffDetail(props: Props) {
               <Show when={repositoryIndex() === selectedIndex()}>
                 <section class={styles.repoStatus} aria-label={`Changes in ${repo.name}`}>
                   <div class={styles.comparison}>
-                    <div>
-                      <strong>{repo.branch || "detached HEAD"}</strong>
-                      <span>
-                        {" "}
-                        · {repo.ahead} ahead · {repo.behind} behind
+                    <strong>{repo.branch || "detached HEAD"}</strong>
+                    <span
+                      class={styles.divergence}
+                      role="img"
+                      aria-label={`${repo.ahead} ahead, ${repo.behind} behind`}
+                      title={`${repo.ahead} ahead, ${repo.behind} behind`}
+                    >
+                      <span classList={{ [styles.ahead]: repo.ahead > 0 }}>
+                        <AheadIcon aria-hidden="true" />
+                        {repo.ahead}
                       </span>
-                    </div>
-                    <div>
-                      <Show
-                        when={repo.diffBaseKind === "merge-base"}
-                        fallback={
-                          repo.diffBaseKind === "parent-pin"
-                            ? "Parent pin"
-                            : repo.diffBaseKind === "comparison"
-                              ? `Unrelated history: ${repo.upstream ?? "comparison"} tip`
-                              : "HEAD (no comparison branch)"
-                        }
-                      >
-                        Merge base with {repo.upstream === "refs/md/sync/HEAD" ? "last sync" : repo.upstream}
-                      </Show>{" "}
-                      <code title={repo.diffBase}>{repo.diffBase.slice(0, 8)}</code>
-                      {repo.diffBaseKind === "head"
-                        ? " → uncommitted changes"
-                        : " → worktree (includes uncommitted changes)"}
-                    </div>
+                      <span classList={{ [styles.behind]: repo.behind > 0 }}>
+                        <BehindIcon aria-hidden="true" />
+                        {repo.behind}
+                      </span>
+                    </span>
+                    <span class={styles.comparisonBase}>
+                      <span>
+                        {comparisonLabel(repo)}
+                        <Show when={repo.diffBase}>
+                          {" ("}
+                          <CommitSHA
+                            sha={repo.diffBase}
+                            url={upstreamCommitURL(repo, props.taskRepos, repo.diffBase)}
+                          />
+                          {")"}
+                        </Show>
+                      </span>
+                      <WorktreeState files={repo.uncommitted} />
+                    </span>
                   </div>
                   <Show when={!history()}>
                     <Show
@@ -336,7 +354,12 @@ export default function DiffDetail(props: Props) {
                                   {(commit) => (
                                     <article class={styles.commit}>
                                       <div class={styles.commitHeading}>
-                                        <code class={styles.commitSha}>{commit.sha.slice(0, 8)}</code>
+                                        <CommitSHA
+                                          sha={commit.sha}
+                                          url={
+                                            commit.behind ? upstreamCommitURL(repo, props.taskRepos, commit.sha) : null
+                                          }
+                                        />
                                         <Show when={commit.decorations}>
                                           <span class={styles.commitDecorations}>{commit.decorations}</span>
                                         </Show>
@@ -393,12 +416,9 @@ export default function DiffDetail(props: Props) {
                       )}
                     </For>
 
-                    <div class={styles.statusGroup}>
-                      <h2>Uncommitted changes ({repo.uncommitted.length})</h2>
-                      <Show
-                        when={repo.uncommitted.length > 0}
-                        fallback={<p class={styles.cleanState}>Working tree clean</p>}
-                      >
+                    <Show when={repo.uncommitted.length > 0}>
+                      <div class={styles.statusGroup}>
+                        <h2>Uncommitted changes ({repo.uncommitted.length})</h2>
                         <div class={styles.uncommittedList}>
                           <For each={repo.uncommitted}>
                             {(file) => {
@@ -432,8 +452,8 @@ export default function DiffDetail(props: Props) {
                             }}
                           </For>
                         </div>
-                      </Show>
-                    </div>
+                      </div>
+                    </Show>
                   </Show>
                 </section>
               </Show>
@@ -532,7 +552,7 @@ function FileDiffRow(props: FileDiffRowProps) {
   });
 
   return (
-    <div class={`${styles.fileChange} ${props.variant === "uncommitted" ? styles.uncommittedFileChange : ""}`}>
+    <div class={styles.fileChange}>
       <button
         type="button"
         class={styles.fileChangeButton}
@@ -743,6 +763,56 @@ function sizeLabel(oldSize: number, newSize: number): string {
   if (oldSize === 0) return formatBytes(newSize);
   if (newSize === 0) return formatBytes(oldSize);
   return `${formatBytes(oldSize)} → ${formatBytes(newSize)}`;
+}
+
+function CommitSHA(props: { sha: string; url: string | null }) {
+  return (
+    <code class={styles.commitSha} title={props.sha}>
+      <Show when={props.url} fallback={props.sha.slice(0, 8)}>
+        {(url) => (
+          <a href={url()} target="_blank" rel="noreferrer">
+            {props.sha.slice(0, 8)}
+          </a>
+        )}
+      </Show>
+    </code>
+  );
+}
+
+function upstreamCommitURL(
+  repo: ViewRepository,
+  taskRepos: readonly TaskRepo[] | undefined,
+  sha: string,
+): string | null {
+  if (repo.submodule || (repo.diffBaseKind !== "merge-base" && repo.diffBaseKind !== "comparison")) return null;
+  if (!repo.upstream || repo.upstream === "refs/md/sync/HEAD") return null;
+  const remote = taskRepos?.[repo.repository];
+  return forgeCommitURL(remote?.forge, remote?.remoteURL, sha);
+}
+
+function comparisonLabel(repo: ViewRepository): string {
+  if (repo.diffBaseKind === "parent-pin") return "Parent pin";
+  if (repo.diffBaseKind === "head") return "HEAD";
+  const ref = repo.upstream === "refs/md/sync/HEAD" ? "Last sync" : (repo.upstream ?? "Upstream");
+  return repo.diffBaseKind === "comparison" ? `${ref} tip` : ref;
+}
+
+function WorktreeState(props: { files: readonly ViewFileStatus[] }) {
+  const state = createMemo(() => {
+    const staged = props.files.some((file) => file.indexStatus && file.indexStatus !== "?");
+    const unstaged = props.files.some((file) => file.worktreeStatus);
+    if (staged && unstaged) return { icon: MixedIcon, label: "staged and unstaged" };
+    if (staged) return { icon: StagedIcon, label: "staged" };
+    if (unstaged) return { icon: UnstagedIcon, label: "unstaged" };
+    return { icon: CleanIcon, label: "clean" };
+  });
+  return (
+    <NamedIcon
+      icon={state().icon}
+      label={state().label}
+      class={state().icon === CleanIcon ? undefined : styles.dirty}
+    />
+  );
 }
 
 function gitStatusLabel(code: string): string {

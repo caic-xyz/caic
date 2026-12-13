@@ -212,7 +212,7 @@ describe("DiffDetail", () => {
     await userEvent.setup().click(within(childRegion).getByRole("button", { name: "committed.go" }));
     expect(await screen.findByText("+child content")).toBeInTheDocument();
     expect(within(childRegion).getByText("detached HEAD")).toBeInTheDocument();
-    expect(within(childRegion).getByText(/Merge base with last sync/)).toBeInTheDocument();
+    expect(within(childRegion).getByText(/^Last sync \(/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Diff repository" }), { target: { value: "caic" } });
     const rootRegion = await screen.findByRole("region", { name: "Changes in caic" });
     await userEvent.setup().click(within(rootRegion).getByRole("button", { name: "committed.go" }));
@@ -358,7 +358,7 @@ describe("DiffDetail", () => {
     expect(row).toHaveAttribute("aria-expanded", "true");
     resolveRefresh(refreshed);
 
-    expect(await screen.findByText(/1 ahead · 2 behind/)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "1 ahead, 2 behind" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "committed.go" })).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("+loaded")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "committed.go" })).toHaveFocus();
@@ -572,7 +572,7 @@ describe("DiffDetail", () => {
     const settled = taskDiffCache.loadPatch({ taskId, repository, submodule, commit, path, originalPath });
 
     taskDiffCache.invalidate("task-1");
-    expect(await screen.findByText(/1 ahead · 2 behind/)).toBeInTheDocument();
+    expect(await screen.findByRole("img", { name: "1 ahead, 2 behind" })).toBeInTheDocument();
     await userEvent.setup().click(row);
     expect(row).toHaveAttribute("aria-expanded", "false");
     resolveFirstPatch({ diff: "@@ -1 +1 @@\n-old\n+obsolete" });
@@ -646,6 +646,13 @@ describe("DiffDetail", () => {
                 },
               ],
             },
+            {
+              sha: "fedcba9876543210fedcba9876543210fedcba98",
+              authoredDate: "2026-09-02",
+              subject: "Upstream change",
+              behind: true,
+              stat: [],
+            },
           ],
           uncommitted: [
             {
@@ -684,10 +691,28 @@ describe("DiffDetail", () => {
           : "@@ -1 +1,2 @@\n-old working\n+new working\n+line",
     }));
 
-    renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
+    renderWithRouter(() => (
+      <DiffDetail
+        taskId="task-1"
+        taskPath="/task/task-1"
+        taskRepos={[
+          { name: "caic", branch: "caic-42", remoteURL: "https://github.com/caic-xyz/caic", forge: "github" },
+        ]}
+      />
+    ));
 
-    expect(await screen.findByText(/Merge base with origin\/main/)).toBeInTheDocument();
-    expect(screen.getByText(/2 ahead/)).toHaveTextContent("2 ahead · 1 behind");
+    const base = await screen.findByRole("link", { name: "01234567" });
+    expect(base.closest("span")).toHaveTextContent("origin/main (01234567)");
+    expect(screen.getByRole("link", { name: "01234567" })).toHaveAttribute(
+      "href",
+      "https://github.com/caic-xyz/caic/commit/0123456789abcdef0123456789abcdef01234567",
+    );
+    expect(screen.getByRole("link", { name: "fedcba98" })).toHaveAttribute(
+      "href",
+      "https://github.com/caic-xyz/caic/commit/fedcba9876543210fedcba9876543210fedcba98",
+    );
+    expect(screen.queryByRole("link", { name: "12345678" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "2 ahead, 1 behind" })).toBeInTheDocument();
     expect(screen.getByText("Commits ahead (2)")).toBeInTheDocument();
     assert.ok(styles.commitSha !== undefined);
     expect(screen.getByText("12345678")).toHaveClass(styles.commitSha);
@@ -699,6 +724,8 @@ describe("DiffDetail", () => {
     expect(screen.getByText("+10")).toHaveClass(styles.added);
     expect(screen.getAllByText("1 file changed")).toHaveLength(2);
     expect(screen.getByText("Uncommitted changes (3)")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "staged and unstaged" })).toBeInTheDocument();
+    expect(screen.queryByText("staged and unstaged")).not.toBeInTheDocument();
     expect(screen.getByText("staged: added")).toBeInTheDocument();
     expect(screen.getByText("untracked")).toBeInTheDocument();
     assert.ok(styles.added !== undefined);
@@ -765,6 +792,16 @@ describe("DiffDetail", () => {
     expect(screen.getByText("1.0 KiB → 4.0 KiB")).toBeInTheDocument();
   });
 
+  it("hides the uncommitted section when the worktree is clean", async () => {
+    const index = diffIndexFixture();
+    defined(defined(index.repositories)[0]).uncommitted = [];
+    getTaskDiffIndexMock.mockResolvedValueOnce(index);
+    renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
+    expect(await screen.findByText("Commits ahead (1)")).toBeInTheDocument();
+    expect(screen.queryByText(/Uncommitted changes/)).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "clean" })).toBeInTheDocument();
+  });
+
   it("retains complete long repository values", async () => {
     const branch = "feature/surface-complete-container-repository-status";
     const upstream = "origin/feature/with-a-very-long-upstream-branch-name";
@@ -819,7 +856,7 @@ describe("DiffDetail", () => {
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
 
     expect(await screen.findByText(branch)).toBeInTheDocument();
-    expect(screen.getByText(`Merge base with ${upstream}`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText((text) => text.startsWith(upstream + " ("))).toBeInTheDocument();
     expect(screen.getByText(subject)).toBeInTheDocument();
     const committedFile = screen.getByTitle(committedPath);
     expect(committedFile).toHaveAttribute("title", committedPath);

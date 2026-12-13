@@ -451,8 +451,8 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const comparison = page.getByRole("navigation", { name: "Diff comparison" });
   const primaryChanges = page.getByRole("region", { name: `Changes in ${detailRepo.name}` });
   await expect(primaryChanges.getByText(detailRepo.branch, { exact: true })).toBeVisible();
-  await expect(primaryChanges).toContainText("1 ahead · 0 behind");
-  await expect(primaryChanges).toContainText("Merge base with origin/main");
+  await expect(primaryChanges.getByRole("img", { name: "1 ahead, 0 behind" })).toBeVisible();
+  await expect(primaryChanges).toContainText("origin/main (");
   await expect(primaryChanges).toContainText("2 changed files");
   await comparison.getByRole("link", { name: "History", exact: true }).click();
   await expect(primaryChanges.getByRole("heading", { name: "Commits ahead (1)", exact: true })).toBeVisible();
@@ -460,7 +460,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   ok(secondaryRepo);
   await reviewRepository.selectOption(secondaryRepo.name);
   const secondaryChanges = page.getByRole("region", { name: `Changes in ${secondaryRepo.name}` });
-  await expect(secondaryChanges).toContainText("0 ahead · 1 behind");
+  await expect(secondaryChanges.getByRole("img", { name: "0 ahead, 1 behind" })).toBeVisible();
   await expect(secondaryChanges.getByRole("heading", { name: "Commits ahead (0)", exact: true })).toBeVisible();
   await reviewRepository.selectOption(detailRepo.name);
   await comparison.getByRole("link", { name: "Files", exact: true }).click();

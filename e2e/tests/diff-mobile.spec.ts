@@ -152,7 +152,7 @@ test("long diff paths use middle elision on mobile", async ({ page, api }) => {
   const displayedPath = row.getByTestId("diff-file-path");
   const added = row.getByText("+27");
   await expect(displayedPath).toBeVisible();
-  await expect(displayedPath).toHaveText("backend/…/oauth_handlers_test.go");
+  await expect(displayedPath).toHaveText(/^backend\/…\/(?:(?:server\/)?apiconv\/)?oauth_handlers_test\.go$/);
   await expect(row).toHaveAttribute("title", path);
 
   await expect.poll(async () => displayedPath.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("nowrap");
