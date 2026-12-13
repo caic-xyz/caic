@@ -1,4 +1,4 @@
-// Periodic well-known cache size snapshots for settings and diagnostics.
+// Well-known build-tool cache locations resolved from the host toolchains, and their periodic size snapshots.
 
 package server
 
@@ -21,42 +21,60 @@ import (
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
-const cacheSizeRefreshInterval = 24 * time.Hour
+const cacheRefreshInterval = 24 * time.Hour
 
-// CacheSizeStore holds periodic well-known cache size snapshots. It is
-// constructed and refreshed by internal/app; HTTP handlers only read snapshots.
-type CacheSizeStore struct {
-	mu    sync.RWMutex
-	home  string
-	sizes map[string]v1.CacheSize
+// CacheStore holds the well-known cache table and its sizes. Resolving the
+// table runs several host tools, so requests share one resolution that
+// [CacheStore.RefreshLoop] renews.
+type CacheStore struct {
+	log  *slog.Logger
+	home string
+
+	mu        sync.RWMutex
+	wellKnown map[string][]md.CacheMount // nil until first resolved; the map is never mutated once published.
+	sizes     map[string]v1.CacheSize
 }
 
-// NewCacheSizeStore creates an empty cache size store.
-func NewCacheSizeStore(log *slog.Logger) *CacheSizeStore {
+// NewCacheStore creates a store that resolves the cache table on first use.
+func NewCacheStore(log *slog.Logger) *CacheStore {
 	if log == nil {
 		panic("logger is required")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		log.Warn("cache size: cannot resolve user home", "err", err)
+		log.Warn("cannot resolve user home", "err", err)
 	}
-	return &CacheSizeStore{
-		home:  home,
-		sizes: make(map[string]v1.CacheSize, len(md.WellKnownCaches)),
-	}
+	return &CacheStore{log: log, home: home}
 }
 
-// Refresh recomputes the well-known cache size snapshot once.
-func (c *CacheSizeStore) Refresh(ctx context.Context) {
-	sizes := calculateWellKnownCacheSizes(ctx, c.home, md.WellKnownCaches)
+// WellKnown returns the well-known caches keyed by name. Callers must not
+// modify the result. It fails only when ctx is done before the first
+// resolution completes.
+func (c *CacheStore) WellKnown(ctx context.Context) (map[string][]md.CacheMount, error) {
+	c.mu.RLock()
+	wellKnown := c.wellKnown
+	c.mu.RUnlock()
+	if wellKnown != nil {
+		return wellKnown, nil
+	}
+	return c.resolve(ctx)
+}
+
+// Refresh resolves the cache table again and recomputes the size snapshot.
+func (c *CacheStore) Refresh(ctx context.Context) {
+	wellKnown, err := c.resolve(ctx)
+	if err != nil {
+		return
+	}
+	sizes := calculateWellKnownCacheSizes(ctx, c.home, wellKnown)
 
 	c.mu.Lock()
 	c.sizes = sizes
 	c.mu.Unlock()
 }
 
-// Snapshot returns the current well-known cache sizes, sorted by name.
-func (c *CacheSizeStore) Snapshot() []v1.CacheSize {
+// Sizes returns the current well-known cache sizes, sorted by name.
+func (c *CacheStore) Sizes() []v1.CacheSize {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
@@ -142,10 +160,10 @@ func directorySize(ctx context.Context, root string) (int64, error) {
 	return total, err
 }
 
-// RefreshLoop refreshes well-known cache sizes until ctx is cancelled. It is
+// RefreshLoop refreshes the cache table and sizes until ctx is cancelled. It is
 // owned by internal/app, which starts it as a background maintenance loop.
-func (c *CacheSizeStore) RefreshLoop(ctx context.Context) {
-	ticker := time.NewTicker(cacheSizeRefreshInterval)
+func (c *CacheStore) RefreshLoop(ctx context.Context) {
+	ticker := time.NewTicker(cacheRefreshInterval)
 	defer ticker.Stop()
 	for {
 		c.Refresh(ctx)
@@ -155,4 +173,21 @@ func (c *CacheSizeStore) RefreshLoop(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// resolve asks the host toolchains where they keep their caches and publishes
+// the table. A cache whose probe fails keeps its default path.
+func (c *CacheStore) resolve(ctx context.Context) (map[string][]md.CacheMount, error) {
+	wellKnown, err := md.WellKnownCaches(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			// A canceled probe says nothing about the host; do not publish its defaults.
+			return nil, err
+		}
+		c.log.WarnContext(ctx, "cache detection degraded", "err", err)
+	}
+	c.mu.Lock()
+	c.wellKnown = wellKnown
+	c.mu.Unlock()
+	return wellKnown, nil
 }

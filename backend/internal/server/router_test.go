@@ -245,7 +245,7 @@ func newTestRouter(t testing.TB, backends map[harness.Name]agent.Backend) *testR
 		IPGeoChecker:    checker,
 		ForgeMgr:        forgeManager,
 		Warnings:        NewWarningStore(taskMgr),
-		CacheSizes:      NewCacheSizeStore(logtest.New(t)),
+		Caches:          NewCacheStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),
@@ -285,7 +285,7 @@ func newTestRouterWithAuthHost(t testing.TB, authStore *auth.Store, refreshToken
 		IPGeoChecker:               checker,
 		ForgeMgr:                   forgeManager,
 		Warnings:                   NewWarningStore(taskMgr),
-		CacheSizes:                 NewCacheSizeStore(logtest.New(t)),
+		Caches:                     NewCacheStore(logtest.New(t)),
 		Metrics:                    metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:                newTestUsageRollup(t),
 		Tailscale:                  newTestTailscale(t),
@@ -330,7 +330,7 @@ func TestNew(t *testing.T) {
 			Preferences:     newTestPrefs(t),
 			ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
 			Warnings:        NewWarningStore(taskMgr),
-			CacheSizes:      NewCacheSizeStore(logtest.New(t)),
+			Caches:          NewCacheStore(logtest.New(t)),
 			Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 			UsageRollup:     newTestUsageRollup(t),
 			Tailscale:       newTestTailscale(t),
@@ -399,12 +399,12 @@ func TestNew(t *testing.T) {
 		}
 	})
 
-	t.Run("missing cache size store", func(t *testing.T) {
+	t.Run("missing cache store", func(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
-		d.CacheSizes = nil
-		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "cache size store is required" {
-			t.Fatalf("New() error = %v, want cache size store required", err)
+		d.Caches = nil
+		if _, err := New(t.Context(), logtest.New(t), d); err == nil || err.Error() != "cache store is required" {
+			t.Fatalf("New() error = %v, want cache store required", err)
 		}
 	})
 
@@ -752,7 +752,7 @@ func newCheckoutConstructionTestServer(t *testing.T, root string) checkoutConstr
 		Preferences:     prefs,
 		ForgeMgr:        forgemgr.New(logtest.New(t), "", "", nil, forgemgr.NoOAuthTokenSource()),
 		Warnings:        NewWarningStore(taskMgr),
-		CacheSizes:      NewCacheSizeStore(logtest.New(t)),
+		Caches:          NewCacheStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),

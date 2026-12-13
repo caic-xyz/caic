@@ -129,8 +129,8 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	if d.Warnings == nil {
 		return nil, errors.New("warning store is required")
 	}
-	if d.CacheSizes == nil {
-		return nil, errors.New("cache size store is required")
+	if d.Caches == nil {
+		return nil, errors.New("cache store is required")
 	}
 	if d.Metrics == nil {
 		return nil, errors.New("metrics store is required")
@@ -191,6 +191,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		workers:    workers,
 		taskMgr:    d.TaskMgr,
 		prefs:      d.Preferences,
+		caches:     d.Caches,
 		checkouts:  d.Checkouts,
 		forgeMgr:   d.ForgeMgr,
 		ciSvc:      d.CIService,
@@ -257,7 +258,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			checkoutRoot:    d.CheckoutRoot,
 			repoStatus:      d.RepoStatus,
 			taskMgr:         d.TaskMgr,
-			cacheSizes:      d.CacheSizes,
+			caches:          d.Caches,
 			metrics:         d.Metrics,
 			systemStats:     systemStats,
 			harnessModels:   d.HarnessModels,
@@ -718,7 +719,7 @@ type Dependencies struct {
 	CIService  *ci.Service
 	TaskClient taskCreator // creates tasks for manual CI repair
 	Warnings   *WarningStore
-	CacheSizes *CacheSizeStore
+	Caches     *CacheStore
 	// Metrics aggregates operation duration observations.
 	Metrics *metrics.Store
 	// HarnessModels refreshes coding-agent model inventories.

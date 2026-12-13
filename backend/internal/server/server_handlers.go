@@ -56,7 +56,7 @@ type serverHandlers struct {
 	checkoutRoot      string
 	repoStatus        *ci.RepoStatusStore
 	taskMgr           *taskmgr.Manager
-	cacheSizes        *CacheSizeStore
+	caches            *CacheStore
 	metrics           *metrics.Store
 	systemStats       *systemStats
 	harnessModels     *HarnessModels
@@ -240,7 +240,11 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 }
 
 func (h *serverHandlers) updatePreferences(ctx context.Context, req *v1.UpdatePreferencesReq) (*v1.PreferencesResp, error) {
-	if err := validatePreferenceSettings(&req.Settings); err != nil {
+	wellKnown, err := h.caches.WellKnown(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := validatePreferenceSettings(&req.Settings, wellKnown); err != nil {
 		return nil, err
 	}
 	if req.Settings.RuntimeName != "" {
@@ -299,7 +303,7 @@ type preferenceTokenBudget struct {
 }
 
 // validatePreferenceSettings verifies settings that require runtime-owned data.
-func validatePreferenceSettings(settings *v1.UserSettings) error {
+func validatePreferenceSettings(settings *v1.UserSettings, wellKnown map[string][]md.CacheMount) error {
 	for _, budget := range []preferenceTokenBudget{
 		{"harnesses.pi.reserveTokens", settings.Harnesses.Pi.ReserveTokens},
 		{"harnesses.pi.keepRecentTokens", settings.Harnesses.Pi.KeepRecentTokens},
@@ -317,7 +321,7 @@ func validatePreferenceSettings(settings *v1.UserSettings) error {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "harnesses.codex.autoCompactTokenLimit must be between 0 and 2147483647 tokens"}
 	}
 	for name := range settings.WellKnownCaches {
-		if _, ok := md.WellKnownCaches[name]; !ok {
+		if _, ok := wellKnown[name]; !ok {
 			return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownCache, Message: "unknown cache: " + name}
 		}
 	}
@@ -354,14 +358,14 @@ func runtimeSettingsFromAPI(settings map[string]v1.RuntimeSettings) map[string]p
 	return result
 }
 
-func cacheMountsFromSettings(settings *preferences.Settings) ([]caicruntime.CacheMount, error) {
+func cacheMountsFromSettings(settings *preferences.Settings, wellKnown map[string][]md.CacheMount) ([]caicruntime.CacheMount, error) {
 	var caches []caicruntime.CacheMount
-	names := slices.Sorted(maps.Keys(md.WellKnownCaches))
+	names := slices.Sorted(maps.Keys(wellKnown))
 	for _, name := range names {
 		if !settings.WellKnownCaches[name] {
 			continue
 		}
-		for _, c := range md.WellKnownCaches[name] {
+		for _, c := range wellKnown[name] {
 			caches = append(caches, caicruntime.CacheMount{
 				Name:          c.Name,
 				Description:   c.Description,
@@ -521,7 +525,11 @@ func nonNilSlice[T any](values []T) []T {
 	return values
 }
 
-func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.WellKnownCachesResp, error) {
+func (h *serverHandlers) listCaches(ctx context.Context, _ *api.EmptyReq) (*v1.WellKnownCachesResp, error) {
+	caches, err := h.caches.WellKnown(ctx)
+	if err != nil {
+		return nil, err
+	}
 	harnessMounts := make([]string, 0, len(md.HarnessMounts))
 	for _, hp := range md.HarnessMounts {
 		for _, p := range hp.HomePaths {
@@ -531,8 +539,8 @@ func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.Wel
 	slices.Sort(harnessMounts)
 	harnessMounts = slices.Compact(harnessMounts)
 
-	wellKnown := make([]v1.WellKnownCache, 0, len(md.WellKnownCaches))
-	for name, mounts := range md.WellKnownCaches {
+	wellKnown := make([]v1.WellKnownCache, 0, len(caches))
+	for name, mounts := range caches {
 		containerPaths := make([]string, len(mounts))
 		for i, m := range mounts {
 			containerPaths[i] = m.ContainerPath
@@ -554,7 +562,7 @@ func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.Wel
 }
 
 func (h *serverHandlers) getCacheSizes(_ context.Context, _ *api.EmptyReq) (*v1.CacheSizesResp, error) {
-	return &v1.CacheSizesResp{WellKnown: h.cacheSizes.Snapshot()}, nil
+	return &v1.CacheSizesResp{WellKnown: h.caches.Sizes()}, nil
 }
 
 func (h *serverHandlers) getSystemStats(_ context.Context, _ *api.EmptyReq) (*v1.SystemStatsResp, error) {

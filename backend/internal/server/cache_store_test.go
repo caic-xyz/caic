@@ -1,8 +1,10 @@
-// Tests for well-known cache size snapshots.
+// Tests for the shared well-known cache table and its size snapshots.
 
 package server
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,10 +12,41 @@ import (
 	"testing"
 
 	"github.com/caic-xyz/md"
+	"github.com/google/go-cmp/cmp"
 
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
+
+func TestCacheStore(t *testing.T) {
+	t.Parallel()
+	t.Run("WellKnown", func(t *testing.T) {
+		t.Parallel()
+		c := NewCacheStore(logtest.New(t))
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := c.WellKnown(canceled); !errors.Is(err, context.Canceled) {
+			t.Fatalf("WellKnown(canceled) error = %v, want context.Canceled", err)
+		}
+		// The canceled request must not leave its default paths behind.
+		want, err := c.WellKnown(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := want["go-mod"][0].HostPath; !filepath.IsAbs(p) {
+			t.Errorf("go-mod host path = %q, want the path the go tool reports", p)
+		}
+		// A resolved table is served without running the host tools again.
+		got, err := c.WellKnown(canceled)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("second WellKnown mismatch (-want +got):\n%s", diff)
+		}
+	})
+}
 
 func TestRefreshCacheSizes(t *testing.T) {
 	t.Parallel()
@@ -67,12 +100,12 @@ func TestRefreshCacheSizes(t *testing.T) {
 
 	t.Run("valid_handler_returns_snapshot", func(t *testing.T) {
 		t.Parallel()
-		store := &CacheSizeStore{
+		store := &CacheStore{
 			sizes: map[string]v1.CacheSize{
 				"npm": {Name: "npm", SizeBytes: 12},
 			},
 		}
-		h := &serverHandlers{cacheSizes: store}
+		h := &serverHandlers{caches: store}
 
 		resp, err := h.getCacheSizes(t.Context(), &api.EmptyReq{})
 		if err != nil {

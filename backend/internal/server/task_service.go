@@ -74,6 +74,7 @@ type taskService struct {
 	log       *slog.Logger
 	taskMgr   *taskmgr.Manager
 	prefs     *preferences.Store
+	caches    *CacheStore
 	checkouts *repo.Registry
 	forgeMgr  *forgemgr.Manager
 	ciSvc     *ci.Service
@@ -655,7 +656,11 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 		runtimeName = s.runtimes.Runtimes[0].Name()
 	}
 	runtimeSettings := prefs.Settings.RuntimeSettings[string(runtimeName)]
-	cacheMounts, err := cacheMountsFromSettings(&prefs.Settings)
+	wellKnown, err := s.caches.WellKnown(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cacheMounts, err := cacheMountsFromSettings(&prefs.Settings, wellKnown)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to resolve the cache mappings", Cause: err}
 	}

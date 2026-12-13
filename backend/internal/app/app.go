@@ -347,14 +347,14 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	for _, rt := range mdRuntimes {
 		imageClients[string(rt.backend.Name())] = rt.client
 	}
+	caches := server.NewCacheStore(log.With("cmp", "caches"))
 	imageRefresh := &server.ImageRefresh{
 		Log: log.With("cmp", "image-refresh"), Clients: imageClients,
-		Prefs: prefsStore,
+		Prefs: prefsStore, Caches: caches,
 	}
 
 	// Long-lived forge automation, owned by app and routed to by the HTTP layer.
 	warnings := server.NewWarningStore(taskMgr)
-	cacheSizes := server.NewCacheSizeStore(log.With("cmp", "cache-sizes"))
 	botClient := &botClient{log: log.With("cmp", "bot"), checkouts: checkoutRegistry, taskMgr: taskMgr, forgeMgr: forgeManager, prefs: prefsStore}
 	ciAdapter := &ciAdapter{
 		checkouts:   checkoutRegistry,
@@ -423,7 +423,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		CIService:                  ciService,
 		TaskClient:                 botClient,
 		Warnings:                   warnings,
-		CacheSizes:                 cacheSizes,
+		Caches:                     caches,
 		Metrics:                    metricsStore,
 		HarnessModels:              harnessModels,
 		ImageRefresh:               imageRefresh,
@@ -619,7 +619,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 			_, tk := trace.NewTask(ctx, "refresh-cache-sizes")
 			defer tk.End()
 			trace.Log(ctx, "startup", "refresh-cache-sizes: begin")
-			cacheSizes.RefreshLoop(ctx)
+			caches.RefreshLoop(ctx)
 			return nil
 		},
 		func(ctx context.Context) error {

@@ -497,7 +497,7 @@ func minimalRouter(t *testing.T) *testRouter {
 		ForgeMgr:        fm,
 		CIService:       ciService,
 		Warnings:        NewWarningStore(taskMgr),
-		CacheSizes:      NewCacheSizeStore(logtest.New(t)),
+		Caches:          NewCacheStore(logtest.New(t)),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     newTestUsageRollup(t),
 		Tailscale:       newTestTailscale(t),

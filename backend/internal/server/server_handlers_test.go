@@ -419,7 +419,7 @@ func TestSettingsMountsResolveContainerPaths(t *testing.T) {
 			CacheMappings: []preferences.CacheMapping{{HostPath: "~/.cache/tool", Enabled: true}},
 			CustomMounts:  []preferences.MountMapping{{HostPath: "~/.claude", Enabled: true}},
 		}
-		caches, err := cacheMountsFromSettings(settings)
+		caches, err := cacheMountsFromSettings(settings, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -437,7 +437,7 @@ func TestSettingsMountsResolveContainerPaths(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 		settings := &preferences.Settings{CacheMappings: []preferences.CacheMapping{{HostPath: "cache", ContainerPath: "/cache", Enabled: true}}}
-		if _, err := cacheMountsFromSettings(settings); err == nil || !strings.Contains(err.Error(), "host path must be absolute or home-relative") {
+		if _, err := cacheMountsFromSettings(settings, nil); err == nil || !strings.Contains(err.Error(), "host path must be absolute or home-relative") {
 			t.Fatalf("cacheMountsFromSettings() error = %v, want invalid host path", err)
 		}
 		settings = &preferences.Settings{CustomMounts: []preferences.MountMapping{{HostPath: "cache", ContainerPath: "/cache", Enabled: true}}}
@@ -493,7 +493,7 @@ func TestValidatePreferenceSettings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := validatePreferenceSettings(&tc.settings)
+			err := validatePreferenceSettings(&tc.settings, nil)
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok {
 				t.Fatalf("error = %T, want *api.Error", err)

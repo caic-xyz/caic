@@ -227,7 +227,7 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 		IPGeoChecker:    checker,
 		ForgeMgr:        forgemgr.New(slog.New(slog.NewTextHandler(os.Stderr, nil)), "", "", nil, forgemgr.NoOAuthTokenSource()),
 		Warnings:        server.NewWarningStore(taskMgr),
-		CacheSizes:      server.NewCacheSizeStore(slog.New(slog.NewTextHandler(os.Stderr, nil))),
+		Caches:          server.NewCacheStore(slog.New(slog.NewTextHandler(os.Stderr, nil))),
 		Metrics:         metrics.NewStore(metrics.Resource{ServiceName: "caic"}),
 		UsageRollup:     usageRollup,
 		AuthStore:       store,

@@ -31,6 +31,7 @@ type ImageRefresh struct {
 	Log     *slog.Logger
 	Clients map[string]ImageWarmer
 	Prefs   *preferences.Store
+	Caches  *CacheStore
 
 	workers  sync.WaitGroup
 	mu       sync.Mutex
@@ -60,7 +61,11 @@ func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v1.Im
 	if client == nil {
 		return v1.ImageRefreshStatus{}, fmt.Errorf("container runtime %q is unavailable", runtime)
 	}
-	caches, err := cacheMountsFromSettings(&p.Settings)
+	wellKnown, err := r.Caches.WellKnown(ctx)
+	if err != nil {
+		return v1.ImageRefreshStatus{}, err
+	}
+	caches, err := cacheMountsFromSettings(&p.Settings, wellKnown)
 	if err != nil {
 		return v1.ImageRefreshStatus{}, err
 	}
