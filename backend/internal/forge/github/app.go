@@ -229,12 +229,19 @@ type cachedToken struct {
 
 // jwtTransport injects a freshly-generated RS256 JWT into every request's
 // Authorization header. Placed inside Retry so each attempt gets a fresh token.
+//
+// It refuses any request outside https://api.github.com. [http.Client] sends
+// redirected requests through it too, and the token must not reach another
+// origin.
 type jwtTransport struct {
 	app  *AppClient
 	next http.RoundTripper
 }
 
 func (t *jwtTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "https" || req.URL.Host != "api.github.com" {
+		return nil, fmt.Errorf("github app: refusing to authenticate to %s://%s", req.URL.Scheme, req.URL.Host)
+	}
 	jwt, err := t.app.generateJWT()
 	if err != nil {
 		return nil, err
