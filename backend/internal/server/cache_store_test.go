@@ -19,8 +19,7 @@ import (
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 )
 
-func TestCacheStore(t *testing.T) {
-	t.Parallel()
+func TestCacheStore(t *testing.T) { //nolint:tparallel // a subtest uses t.Setenv, which cannot run under a parallel parent.
 	t.Run("WellKnown", func(t *testing.T) {
 		t.Parallel()
 		c := NewCacheStore(logtest.New(t))
@@ -44,6 +43,22 @@ func TestCacheStore(t *testing.T) {
 		}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("second WellKnown mismatch (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("failed lookup keeps the last location", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("GOMODCACHE", dir)
+		c := NewCacheStore(logtest.New(t))
+		if _, err := c.resolve(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("GOTOOLCHAIN", "invalid") // Makes every go command fail.
+		got, err := c.resolve(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := got["go-mod"][0].HostPath; p != filepath.ToSlash(dir) {
+			t.Errorf("go-mod host path = %q, want the last resolved %q", p, dir)
 		}
 	})
 }

@@ -493,7 +493,7 @@ func TestValidatePreferenceSettings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := validatePreferenceSettings(&tc.settings, nil)
+			err := validatePreferenceSettings(&tc.settings)
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok {
 				t.Fatalf("error = %T, want *api.Error", err)

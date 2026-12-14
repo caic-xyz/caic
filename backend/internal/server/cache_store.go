@@ -176,18 +176,35 @@ func (c *CacheStore) RefreshLoop(ctx context.Context) {
 }
 
 // resolve asks the host toolchains where they keep their caches and publishes
-// the table. A cache whose probe fails keeps its default path.
+// the table. A cache whose lookup fails keeps its last resolved location, or
+// its default one, so a transient failure does not change the image key.
 func (c *CacheStore) resolve(ctx context.Context) (map[string][]md.CacheMount, error) {
-	wellKnown, err := md.WellKnownCaches(ctx)
-	if err != nil {
-		if ctx.Err() != nil {
-			// A canceled probe says nothing about the host; do not publish its defaults.
-			return nil, err
-		}
-		c.log.WarnContext(ctx, "cache detection degraded", "err", err)
+	caches := md.WellKnownCaches()
+	mounts := make([][]md.CacheMount, len(caches))
+	errs := make([]error, len(caches))
+	var wg sync.WaitGroup
+	for i := range caches {
+		wg.Go(func() { mounts[i], errs[i] = caches[i].Resolve(ctx) })
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		// A canceled lookup says nothing about the host; do not publish its defaults.
+		return nil, err
 	}
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	wellKnown := make(map[string][]md.CacheMount, len(caches))
+	for i := range caches {
+		name := caches[i].Name
+		wellKnown[name] = mounts[i]
+		if errs[i] == nil {
+			continue
+		}
+		if last, ok := c.wellKnown[name]; ok {
+			wellKnown[name] = last
+		}
+		c.log.WarnContext(ctx, "cannot locate the cache", "cache", name, "using", wellKnown[name][0].HostPath, "err", errs[i])
+	}
 	c.wellKnown = wellKnown
-	c.mu.Unlock()
 	return wellKnown, nil
 }

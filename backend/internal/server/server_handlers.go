@@ -240,11 +240,7 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 }
 
 func (h *serverHandlers) updatePreferences(ctx context.Context, req *v1.UpdatePreferencesReq) (*v1.PreferencesResp, error) {
-	wellKnown, err := h.caches.WellKnown(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := validatePreferenceSettings(&req.Settings, wellKnown); err != nil {
+	if err := validatePreferenceSettings(&req.Settings); err != nil {
 		return nil, err
 	}
 	if req.Settings.RuntimeName != "" {
@@ -303,7 +299,7 @@ type preferenceTokenBudget struct {
 }
 
 // validatePreferenceSettings verifies settings that require runtime-owned data.
-func validatePreferenceSettings(settings *v1.UserSettings, wellKnown map[string][]md.CacheMount) error {
+func validatePreferenceSettings(settings *v1.UserSettings) error {
 	for _, budget := range []preferenceTokenBudget{
 		{"harnesses.pi.reserveTokens", settings.Harnesses.Pi.ReserveTokens},
 		{"harnesses.pi.keepRecentTokens", settings.Harnesses.Pi.KeepRecentTokens},
@@ -320,8 +316,9 @@ func validatePreferenceSettings(settings *v1.UserSettings, wellKnown map[string]
 	if n := settings.Harnesses.Codex.AutoCompactTokenLimit; n < 0 || n > 2147483647 {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "harnesses.codex.autoCompactTokenLimit must be between 0 and 2147483647 tokens"}
 	}
+	wellKnown := md.WellKnownCaches()
 	for name := range settings.WellKnownCaches {
-		if _, ok := wellKnown[name]; !ok {
+		if !slices.ContainsFunc(wellKnown, func(c md.WellKnownCache) bool { return c.Name == name }) {
 			return &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownCache, Message: "unknown cache: " + name}
 		}
 	}
@@ -525,11 +522,7 @@ func nonNilSlice[T any](values []T) []T {
 	return values
 }
 
-func (h *serverHandlers) listCaches(ctx context.Context, _ *api.EmptyReq) (*v1.WellKnownCachesResp, error) {
-	caches, err := h.caches.WellKnown(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.WellKnownCachesResp, error) {
 	harnessMounts := make([]string, 0, len(md.HarnessMounts))
 	for _, hp := range md.HarnessMounts {
 		for _, p := range hp.HomePaths {
@@ -539,21 +532,12 @@ func (h *serverHandlers) listCaches(ctx context.Context, _ *api.EmptyReq) (*v1.W
 	slices.Sort(harnessMounts)
 	harnessMounts = slices.Compact(harnessMounts)
 
-	wellKnown := make([]v1.WellKnownCache, 0, len(caches))
-	for name, mounts := range caches {
-		containerPaths := make([]string, len(mounts))
-		for i, m := range mounts {
-			containerPaths[i] = m.ContainerPath
-		}
-		wellKnown = append(wellKnown, v1.WellKnownCache{
-			Name:        name,
-			Description: mounts[0].Description,
-			Mounts:      containerPaths,
-		})
+	caches := md.WellKnownCaches()
+	wellKnown := make([]v1.WellKnownCache, len(caches))
+	for i := range caches {
+		c := &caches[i]
+		wellKnown[i] = v1.WellKnownCache{Name: c.Name, Description: c.Description, Mounts: c.ContainerPaths()}
 	}
-	slices.SortFunc(wellKnown, func(a, b v1.WellKnownCache) int {
-		return strings.Compare(a.Name, b.Name)
-	})
 
 	return &v1.WellKnownCachesResp{
 		HarnessMounts: harnessMounts,
