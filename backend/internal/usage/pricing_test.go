@@ -613,7 +613,7 @@ func TestPricer(t *testing.T) {
 			_, _ = w.Write([]byte(openRouterModelsPayload))
 		}))
 		t.Cleanup(server.Close)
-		p := NewPricer([]ProviderFetcher{stubOpenRouterFetcher(t, server)})
+		p := NewPricer([]ProviderFetcher{stubOpenRouterFetcher(server)})
 
 		price, ok := p.ModelPrice("openrouter/z-ai/glm-5.3-flash", time.Now())
 		if !ok {
@@ -648,7 +648,7 @@ func TestPricer(t *testing.T) {
 			w.WriteHeader(http.StatusInternalServerError)
 		}))
 		t.Cleanup(server.Close)
-		p := NewPricer([]ProviderFetcher{stubOpenRouterFetcher(t, server)})
+		p := NewPricer([]ProviderFetcher{stubOpenRouterFetcher(server)})
 
 		price, ok := p.ModelPrice("openrouter/z-ai/glm-5.3-flash", time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC))
 		if !ok {

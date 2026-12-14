@@ -8,6 +8,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -15,13 +16,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/maruel/genai"
 	"github.com/maruel/genai/providers/openrouter"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-const openRouterCreditsURL = "https://openrouter.ai/api/v1/credits" //nolint:gosec // URL, not a credential
+const (
+	openRouterCreditsURL = "https://openrouter.ai/api/v1/credits" //nolint:gosec // URL, not a credential
+	openRouterModelsURL  = "https://openrouter.ai/api/v1/models"
+)
 
 // openRouterPricingTTL is how long fetched OpenRouter prices stay fresh.
 // OpenRouter adjusts prices occasionally, so refresh periodically.
@@ -45,42 +48,27 @@ type openRouterCreditsData struct {
 type OpenRouterFetcher struct {
 	baseFetcher
 
-	client *http.Client
-	models *openrouter.Client // Model listing client for pricing.
-	apiKey string
+	client        *http.Client
+	pricingClient *http.Client // The model listing is larger, so it has a longer timeout.
+	apiKey        string
 
 	pricingMu        sync.Mutex
 	prices           map[string]ModelPrice
 	pricingFetchedAt time.Time
-	pricingBackoff   time.Duration
-	pricingErrorAt   time.Time
+	pricingBackoff   fetchBackoff
 }
 
 // NewOpenRouterFetcher creates a fetcher. Returns nil when apiKey is empty.
-func NewOpenRouterFetcher(ctx context.Context, apiKey string) *OpenRouterFetcher {
+func NewOpenRouterFetcher(apiKey string) *OpenRouterFetcher {
 	if apiKey == "" {
 		return nil
 	}
-	f := &OpenRouterFetcher{
-		baseFetcher: newBaseFetcher(agent.QuotaProviderOpenRouter, AuthKindAPIKey, "https://openrouter.ai/settings/credits"),
-		client:      &http.Client{Timeout: 10 * time.Second},
-		apiKey:      apiKey,
+	return &OpenRouterFetcher{
+		baseFetcher:   newBaseFetcher(agent.QuotaProviderOpenRouter, AuthKindAPIKey, "https://openrouter.ai/settings/credits"),
+		client:        &http.Client{Timeout: 10 * time.Second},
+		pricingClient: &http.Client{Timeout: openRouterPricingFetchTimeout},
+		apiKey:        apiKey,
 	}
-	models, err := openrouter.New(ctx, genai.ProviderOptionAPIKey(apiKey))
-	if err != nil {
-		slog.WarnContext(ctx, "openrouter model pricing client unavailable", "err", err)
-	} else {
-		f.models = models
-	}
-	return f
-}
-
-// Close releases the model listing client after all fetcher calls finish.
-func (f *OpenRouterFetcher) Close() error {
-	if f.models != nil {
-		return f.models.Close()
-	}
-	return nil
 }
 
 // Get returns the cached credit balance.
@@ -100,7 +88,7 @@ func (f *OpenRouterFetcher) ModelPrice(modelID string, _ time.Time) (ModelPrice,
 	f.pricingMu.Lock()
 	defer f.pricingMu.Unlock()
 	if f.prices == nil || time.Since(f.pricingFetchedAt) >= openRouterPricingTTL {
-		if f.pricingBackoff == 0 || time.Since(f.pricingErrorAt) >= f.pricingBackoff {
+		if f.pricingBackoff.ready() {
 			f.refreshPricing()
 		}
 	}
@@ -109,15 +97,7 @@ func (f *OpenRouterFetcher) ModelPrice(modelID string, _ time.Time) (ModelPrice,
 }
 
 func (f *OpenRouterFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, openRouterCreditsURL, http.NoBody)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Authorization", "Bearer "+f.apiKey)
-	req.Header.Set("User-Agent", "caic")
-
-	resp, err := f.client.Do(req)
+	resp, err := f.getAPI(ctx, f.client, openRouterCreditsURL)
 	if err != nil {
 		return nil, err
 	}
@@ -148,23 +128,29 @@ func (f *OpenRouterFetcher) fetch(ctx context.Context) (*ProviderQuota, error) {
 	return nil, fmt.Errorf("unrecognized OpenRouter credits response shape: %s", string(raw))
 }
 
+// getAPI sends an authenticated GET request. The caller closes the response body.
+func (f *OpenRouterFetcher) getAPI(ctx context.Context, c *http.Client, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+f.apiKey)
+	req.Header.Set("User-Agent", "caic")
+	return c.Do(req)
+}
+
 // refreshPricing fetches the model price table, backing off after failures.
 // The caller holds f.pricingMu.
 func (f *OpenRouterFetcher) refreshPricing() {
-	ctx, cancel := context.WithTimeout(context.Background(), openRouterPricingFetchTimeout)
-	defer cancel()
+	ctx := context.Background()
 	prices, err := f.fetchPricing(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to fetch OpenRouter model pricing", "err", err)
-		f.pricingErrorAt = time.Now()
-		if f.pricingBackoff == 0 {
-			f.pricingBackoff = backoffMin
-		} else {
-			f.pricingBackoff = min(f.pricingBackoff*2, backoffMax)
-		}
+		f.pricingBackoff.fail(err)
 		return
 	}
-	f.pricingBackoff = 0
+	f.pricingBackoff = fetchBackoff{}
 	f.prices = prices
 	f.pricingFetchedAt = time.Now()
 }
@@ -173,22 +159,24 @@ func (f *OpenRouterFetcher) refreshPricing() {
 // USD prices to per-million-token ModelPrice values. The caller holds
 // f.pricingMu.
 func (f *OpenRouterFetcher) fetchPricing(ctx context.Context) (map[string]ModelPrice, error) {
-	if f.models == nil {
-		return nil, errors.New("openrouter pricing client unavailable")
-	}
-	models, err := f.models.ListModels(ctx)
+	resp, err := f.getAPI(ctx, f.pricingClient, openRouterModelsURL)
 	if err != nil {
 		return nil, err
 	}
-	if len(models) == 0 {
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, newStatusError("OpenRouter models API", resp)
+	}
+	var models openrouter.ModelsResponse
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 64<<20), &models); err != nil {
+		return nil, fmt.Errorf("decode OpenRouter models: %w", err)
+	}
+	if len(models.Data) == 0 {
 		return nil, errors.New("openrouter model listing is empty")
 	}
-	prices := make(map[string]ModelPrice, len(models))
-	for _, model := range models {
-		m, ok := model.(*openrouter.Model)
-		if !ok {
-			continue
-		}
+	prices := make(map[string]ModelPrice, len(models.Data))
+	for i := range models.Data {
+		m := &models.Data[i]
 		price, ok := f.modelPrice(m)
 		if !ok {
 			continue

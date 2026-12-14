@@ -59,14 +59,14 @@ func TestBaseFetcher(t *testing.T) {
 					s := &rateLimitedTransport{retryAfter: line.retryAfter}
 					f.client.Transport = s
 					f.Get(t.Context())
-					if got := time.Until(f.retryAt); got != line.want {
+					if got := time.Until(f.backoff.retryAt); got != line.want {
 						t.Fatalf("next fetch in %s, want %s", got, line.want)
 					}
 					f.Get(t.Context())
 					if s.requests != 1 {
 						t.Fatalf("sent %d requests before the delay elapsed, want 1", s.requests)
 					}
-					f.retryAt = time.Now()
+					f.backoff.retryAt = time.Now()
 					f.Get(t.Context())
 					if s.requests != 2 {
 						t.Fatalf("sent %d requests once the delay elapsed, want 2", s.requests)

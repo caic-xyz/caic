@@ -206,8 +206,7 @@ func (f *ClaudeCodeFetcher) onCredentialsChanged() {
 		return
 	}
 	f.token = token
-	f.backoff = 0
-	f.retryAt = time.Time{}
+	f.backoff = fetchBackoff{}
 	f.cached = nil
 	f.fetchAt = time.Time{}
 	slog.Info("credentials updated, Claude Code token refreshed")

@@ -245,8 +245,7 @@ func (f *CodexFetcher) onAuthChanged() {
 	}
 	f.token = token
 	f.accountID = accountID
-	f.backoff = 0
-	f.retryAt = time.Time{}
+	f.backoff = fetchBackoff{}
 	f.cached = nil
 	f.fetchAt = time.Time{}
 	slog.Info("Codex credentials updated, token refreshed")

@@ -321,8 +321,7 @@ type baseFetcher struct {
 	mu      sync.Mutex
 	cached  *ProviderQuota
 	fetchAt time.Time
-	backoff time.Duration
-	retryAt time.Time // No fetch before this time, after an error.
+	backoff fetchBackoff
 }
 
 // Provider returns the provider identifier.
@@ -358,29 +357,44 @@ func (b *baseFetcher) getIf(ctx context.Context, ok func() bool, fetch func(cont
 	if b.cached != nil && time.Since(b.fetchAt) < CacheTTL {
 		return b.cached
 	}
-	if time.Now().Before(b.retryAt) {
+	if !b.backoff.ready() {
 		return quotaWithFetchError(b.cached)
 	}
 	startedAt := time.Now()
 	resp, err := fetch(ctx)
 	if err != nil {
 		slog.WarnContext(ctx, "failed to fetch "+b.label+" usage", "err", err)
-		b.backoff = min(max(b.backoff*2, backoffMin), backoffMax)
-		delay := b.backoff
-		if status, ok := errors.AsType[*statusError](err); ok && status.hasRetryAfter {
-			// The provider knows when its limit resets, even past backoffMax.
-			delay = max(status.retryAfter, retryAfterMin)
-		}
-		b.retryAt = time.Now().Add(delay)
+		b.backoff.fail(err)
 		return quotaWithFetchError(b.cached)
 	}
-	b.backoff = 0
-	b.retryAt = time.Time{}
+	b.backoff = fetchBackoff{}
 	resp.FetchedAt = startedAt
 	resp.FetchError = false
 	b.cached = resp
 	b.fetchAt = resp.FetchedAt
 	return resp
+}
+
+// fetchBackoff schedules the next fetch after consecutive failures. The zero value allows a fetch immediately.
+type fetchBackoff struct {
+	delay   time.Duration
+	retryAt time.Time
+}
+
+// ready reports whether a fetch is allowed.
+func (b *fetchBackoff) ready() bool {
+	return !time.Now().Before(b.retryAt)
+}
+
+// fail delays the next fetch exponentially, or for as long as the provider requests.
+func (b *fetchBackoff) fail(err error) {
+	b.delay = min(max(b.delay*2, backoffMin), backoffMax)
+	delay := b.delay
+	if status, ok := errors.AsType[*statusError](err); ok && status.hasRetryAfter {
+		// The provider knows when its limit resets, even past backoffMax.
+		delay = max(status.retryAfter, retryAfterMin)
+	}
+	b.retryAt = time.Now().Add(delay)
 }
 
 // statusError is an unsuccessful HTTP response from a provider usage API.

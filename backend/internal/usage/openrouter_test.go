@@ -7,12 +7,8 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"testing/synctest"
 	"time"
-
-	"github.com/maruel/genai"
-	"github.com/maruel/genai/providers/openrouter"
-
-	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
 const openRouterModelsPayload = `{"data":[
@@ -20,8 +16,8 @@ const openRouterModelsPayload = `{"data":[
 	{"id":"mistralai/mistral-small","pricing":{"prompt":"0.0000001","completion":"0.0000003"}}
 ]}`
 
-// redirectTransport rewrites every request to the stub server, so the genai
-// client's fixed OpenRouter URL can be served by httptest.
+// redirectTransport rewrites every request to the stub server, so a fixed
+// provider URL can be served by httptest.
 type redirectTransport struct{ url string }
 
 func (t redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -34,24 +30,9 @@ func (t redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 
 // stubOpenRouterFetcher builds a fetcher whose pricing requests are
 // redirected to server.
-func stubOpenRouterFetcher(t *testing.T, server *httptest.Server) *OpenRouterFetcher {
-	models, err := openrouter.New(t.Context(),
-		genai.ProviderOptionAPIKey("test-key"),
-		genai.ProviderOptionTransportWrapper(func(rt http.RoundTripper) http.RoundTripper {
-			return redirectTransport{server.URL}
-		}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &OpenRouterFetcher{
-		baseFetcher: newBaseFetcher(agent.QuotaProviderOpenRouter, AuthKindAPIKey, ""),
-		models:      models,
-	}
-	t.Cleanup(func() {
-		if err := f.Close(); err != nil {
-			t.Errorf("Close() = %v", err)
-		}
-	})
+func stubOpenRouterFetcher(server *httptest.Server) *OpenRouterFetcher {
+	f := NewOpenRouterFetcher("test-key")
+	f.pricingClient.Transport = redirectTransport{server.URL}
 	return f
 }
 
@@ -67,7 +48,7 @@ func TestOpenRouterFetcher(t *testing.T) {
 				_, _ = w.Write([]byte(openRouterModelsPayload))
 			}))
 			t.Cleanup(server.Close)
-			f := stubOpenRouterFetcher(t, server)
+			f := stubOpenRouterFetcher(server)
 
 			price, ok := f.ModelPrice("z-ai/glm-5.3-flash", time.Now())
 			if !ok {
@@ -86,6 +67,25 @@ func TestOpenRouterFetcher(t *testing.T) {
 				t.Errorf("models endpoint hit %d times, want 1 (cached)", hits)
 			}
 		})
+		t.Run("RetryAfter", func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				f := NewOpenRouterFetcher("test-key")
+				s := &rateLimitedTransport{retryAfter: "7200"}
+				f.pricingClient.Transport = s
+				for range 2 {
+					if _, ok := f.ModelPrice("z-ai/glm-5.3-flash", time.Now()); ok {
+						t.Fatal("priced a model despite the rate limit")
+					}
+				}
+				if s.requests != 1 {
+					t.Errorf("sent %d requests before the delay elapsed, want 1", s.requests)
+				}
+				if got := time.Until(f.pricingBackoff.retryAt); got != 2*time.Hour {
+					t.Errorf("next fetch in %s, want 2h", got)
+				}
+			})
+		})
 		t.Run("FetchErrorBackoff", func(t *testing.T) {
 			t.Parallel()
 			var hits int
@@ -94,7 +94,7 @@ func TestOpenRouterFetcher(t *testing.T) {
 				w.WriteHeader(http.StatusInternalServerError)
 			}))
 			t.Cleanup(server.Close)
-			f := stubOpenRouterFetcher(t, server)
+			f := stubOpenRouterFetcher(server)
 
 			if _, ok := f.ModelPrice("z-ai/glm-5.3-flash", time.Now()); ok {
 				t.Error("priced a model despite fetch failure")
