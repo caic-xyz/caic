@@ -87,14 +87,12 @@ for (const width of [390, 1280]) {
                   await page.mouse.move(0, 843);
                   await row.hover();
                   await expect(tooltip).toBeVisible();
-                  await page.mouse.move(0, 843);
-                  await expect(tooltip).toBeHidden();
-                  await row.hover();
                 }
-                // Preserve focus when dismissing the open tooltip. Focusing its
-                // trigger can scroll the card list and dismiss the tooltip first.
-                await expect(tooltip).toBeVisible();
-                await page.keyboard.press("Escape");
+                // Tasks from parallel tests reorder the list, which moves the
+                // row from under the pointer and closes the tooltip. Escape
+                // would then close the task, so desktop dismisses by pointer.
+                if (mobile) await page.keyboard.press("Escape");
+                else await page.mouse.move(0, 843);
                 await expect(tooltip).toBeHidden();
               }
             }

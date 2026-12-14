@@ -1,8 +1,8 @@
-// Tests tooltip hover dismissal, scroll dismissal scope, and bounded agent-supplied text.
+// Tests tooltip hover and Escape dismissal, scroll dismissal scope, and bounded agent-supplied text.
 
 import { it } from "node:test";
 import { fireEvent, render, screen } from "@solidjs/testing-library";
-import { expect } from "@tests/expect";
+import { expect, vi } from "@tests/expect";
 
 import Tooltip from "./Tooltip";
 
@@ -18,6 +18,23 @@ it("closes as soon as the pointer leaves the trigger for the popup", () => {
   fireEvent.mouseLeave(trigger);
   fireEvent.mouseEnter(popup);
   expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+});
+
+it("consumes the Escape that dismisses it and no other", (t) => {
+  render(() => (
+    <Tooltip text="Exact value">
+      <span>value</span>
+    </Tooltip>
+  ));
+  const pageEscapes = vi.fn();
+  document.addEventListener("keydown", pageEscapes);
+  t.after(() => document.removeEventListener("keydown", pageEscapes));
+  fireEvent.mouseEnter(screen.getByRole("button", { name: "value" }));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  expect(pageEscapes).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(pageEscapes).toHaveBeenCalledTimes(1);
 });
 
 it("stays open while unrelated content scrolls and closes when its trigger scrolls", () => {
