@@ -22,5 +22,7 @@
 - A base image pull that makes no progress, such as when the container runtime cannot reach the registry, no longer blocks every later task launch and image build. With a local copy of the image, the pull stops after 5 minutes and the build uses that copy.
 - Provider usage and OpenRouter price polling wait as long as a rate-limited provider requests with `Retry-After`, with a one-minute minimum. They used to ignore the header and wait 5 minutes to 1 hour, so readings stayed stale too long or polling resumed too early.
 - GitHub and GitLab requests fail promptly when the forge asks for a retry delay over 10 seconds, instead of blocking for the whole delay.
-- GitHub and GitLab tokens are no longer sent to another domain when the forge redirects a request there.
+- GitHub and GitLab tokens, and the API keys of model providers, are no longer sent to another scheme, host, or port when a request is redirected there. If a model's `server` in `voice-choices.toml` is an `http://` URL that redirects to `https://`, set the `https://` URL.
+- caic retries the download of GitHub and OpenAI IP ranges for `allow_origins` when it returns HTTP 403, then uses its cached ranges. It gave up on the first 403, which could block GitHub webhooks when nothing was cached. While the 403 persists, a server without fresh cached ranges starts up to 10 seconds later per origin.
+- A model provider request fails at once when the provider's `Retry-After` exceeds the 60-second retry budget or the request deadline, instead of blocking first.
 - A canceled GitHub or GitLab request no longer delays the requests queued after it.
