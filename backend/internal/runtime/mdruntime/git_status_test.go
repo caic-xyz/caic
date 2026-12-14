@@ -1196,8 +1196,13 @@ func runTestGit(t testing.TB, dir string, args ...string) {
 
 // initStatusRepo creates a repository that a status probe can inspect: one
 // commit on main tracking origin/main, matching a container's primary branch.
+// initStatusRepo returns a repository at the symlink-free path that Git
+// reports. macOS places temporary directories behind the /var symlink.
 func initStatusRepo(t testing.TB) string {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	initStatusRepoAt(t, dir)
 	return dir
 }
