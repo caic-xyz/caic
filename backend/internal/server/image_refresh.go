@@ -21,6 +21,11 @@ import (
 
 var errImageRefreshBusy = errors.New("another image refresh is already running")
 
+// scheduledWarmupTimeout bounds one scheduled image warmup. A warmup holds
+// md's build lock, so every task launch waits behind it. The bound matches the
+// task start budget, which covers the same pull and build.
+const scheduledWarmupTimeout = time.Hour
+
 // ImageWarmer builds a specialized image without launching a container.
 type ImageWarmer interface {
 	Warmup(ctx context.Context, stdout, stderr io.Writer, opts *md.WarmupOpts) (bool, error)
@@ -138,28 +143,19 @@ func (r *ImageRefresh) Run(ctx context.Context) error {
 }
 
 // RunScheduled checks configured images at startup and at each interval for
-// every available runtime. Each runtime runs independently and shares the same
-// build coordination as user-requested refreshes.
-func (r *ImageRefresh) RunScheduled(ctx context.Context, interval time.Duration) error {
+// every available runtime until ctx ends. Each runtime runs independently and
+// shares the same build coordination as user-requested refreshes. A failed or
+// timed-out warmup is logged and retried at the next interval; it never stops
+// the schedule.
+func (r *ImageRefresh) RunScheduled(ctx context.Context, interval time.Duration) {
 	var wg sync.WaitGroup
-	errCh := make(chan error, len(r.Clients))
 	for runtime := range r.Clients {
-		wg.Go(func() {
-			if err := r.runScheduledRuntime(ctx, runtime, interval); err != nil {
-				errCh <- err
-			}
-		})
+		wg.Go(func() { r.runScheduledRuntime(ctx, runtime, interval) })
 	}
 	wg.Wait()
-	close(errCh)
-	var errs []error
-	for err := range errCh {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
 }
 
-func (r *ImageRefresh) runScheduledRuntime(ctx context.Context, runtime string, interval time.Duration) error {
+func (r *ImageRefresh) runScheduledRuntime(ctx context.Context, runtime string, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -169,21 +165,18 @@ func (r *ImageRefresh) runScheduledRuntime(ctx context.Context, runtime string, 
 				images = append(images, img)
 			}
 		}
-		if err := r.warmScheduledImages(ctx, runtime, images); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
+		r.warmScheduledImages(ctx, runtime, images)
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
-			return nil
+			return
 		}
 	}
 }
 
-func (r *ImageRefresh) warmScheduledImages(ctx context.Context, runtime string, images []preferences.ContainerImage) error {
+// warmScheduledImages warms each image in turn, giving each up to
+// scheduledWarmupTimeout. One image's failure does not skip the others.
+func (r *ImageRefresh) warmScheduledImages(ctx context.Context, runtime string, images []preferences.ContainerImage) {
 	for {
 		r.mu.Lock()
 		if active, ok := r.running[runtime]; ok {
@@ -192,7 +185,7 @@ func (r *ImageRefresh) warmScheduledImages(ctx context.Context, runtime string, 
 			case <-active.done:
 				continue
 			case <-ctx.Done():
-				return nil
+				return
 			}
 		}
 		if r.running == nil {
@@ -202,20 +195,20 @@ func (r *ImageRefresh) warmScheduledImages(ctx context.Context, runtime string, 
 		r.running[runtime] = run
 		r.mu.Unlock()
 
-		var buildErr error
 		for _, img := range images {
 			if ctx.Err() != nil {
 				break
 			}
 			w := &mdruntime.SlogWriter{Context: ctx, Logger: r.Log, Phase: "warmup"}
-			built, err := r.Clients[runtime].Warmup(ctx, w, w, &md.WarmupOpts{
+			warmCtx, cancel := context.WithTimeout(ctx, scheduledWarmupTimeout)
+			built, err := r.Clients[runtime].Warmup(warmCtx, w, w, &md.WarmupOpts{
 				BaseImage: img.BaseImage, Platform: img.Platform, Quiet: true,
 			})
-			if err != nil {
-				buildErr = fmt.Errorf("warmup image %s platform %s on %s: %w", img.BaseImage, img.Platform, runtime, err)
-				break
-			}
-			if built {
+			cancel()
+			switch {
+			case err != nil && ctx.Err() == nil:
+				r.Log.ErrorContext(ctx, "scheduled image warmup failed", "image", img.BaseImage, "platform", img.Platform, "runtime", runtime, "err", err)
+			case built:
 				r.Log.InfoContext(ctx, "image built", "image", img.BaseImage, "platform", img.Platform, "runtime", runtime)
 			}
 		}
@@ -223,7 +216,7 @@ func (r *ImageRefresh) warmScheduledImages(ctx context.Context, runtime string, 
 		delete(r.running, runtime)
 		close(run.done)
 		r.mu.Unlock()
-		return buildErr
+		return
 	}
 }
 

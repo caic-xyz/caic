@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/md"
@@ -109,7 +110,10 @@ func TestImageRefresh(t *testing.T) {
 		}
 		group, runCtx := errgroup.WithContext(ctx)
 		t.Cleanup(func() { cancel(); _ = group.Wait() })
-		group.Go(func() error { return scheduler.RunScheduled(runCtx, time.Hour) })
+		group.Go(func() error {
+			scheduler.RunScheduled(runCtx, time.Hour)
+			return nil
+		})
 		for _, ch := range []<-chan md.WarmupOpts{docker.opts, podman.opts} {
 			select {
 			case opts := <-ch:
@@ -132,6 +136,41 @@ func TestImageRefresh(t *testing.T) {
 		if err := group.Wait(); err != nil {
 			t.Errorf("RunScheduled after cancellation = %v", err)
 		}
+	})
+	t.Run("stalled_warmup_keeps_schedule", func(t *testing.T) {
+		t.Parallel()
+		// Minimized from a host whose runtime could not reach the registry: the
+		// warmup's base image pull never returned.
+		synctest.Test(t, func(t *testing.T) {
+			prefs, err := preferences.Open(filepath.Join(t.TempDir(), "preferences.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			warmer := &imageWarmerFake{opts: make(chan md.WarmupOpts, 1), release: make(chan error)}
+			scheduler := &ImageRefresh{
+				Log: logtest.New(t), Prefs: prefs, Caches: NewCacheStore(logtest.New(t)),
+				Clients: map[string]ImageWarmer{"docker": warmer},
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				scheduler.RunScheduled(ctx, 2*scheduledWarmupTimeout)
+				close(done)
+			}()
+			start := time.Now()
+			<-warmer.opts
+			synctest.Wait()
+			if got := time.Since(start); got != 0 {
+				t.Fatalf("first warmup started after %s, want at once", got)
+			}
+			// The stalled warmup times out; the next interval warms again.
+			<-warmer.opts
+			if got := time.Since(start); got != 2*scheduledWarmupTimeout {
+				t.Errorf("second warmup started after %s, want %s", got, 2*scheduledWarmupTimeout)
+			}
+			cancel()
+			<-done
+		})
 	})
 }
 

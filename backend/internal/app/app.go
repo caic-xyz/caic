@@ -595,7 +595,8 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 			_, tk := trace.NewTask(ctx, "warmup-images")
 			defer tk.End()
 			trace.Log(ctx, "startup", "warmup-images: begin")
-			return imageRefresh.RunScheduled(ctx, warmupInterval)
+			imageRefresh.RunScheduled(ctx, warmupInterval)
+			return nil
 		})
 	}
 	if cfg.Runtime.ImagePruneSchedule != nil {
