@@ -48,7 +48,7 @@ func (e sentinelError) Is(target error) bool { return target == e.sentinel }
 func (e sentinelError) Unwrap() error { return e.err }
 
 // KeyStore persists what an administrator saves: the token, where an empty
-// secret removes it, and the node tags, where none means DefaultTag.
+// secret removes it, and the node tags, where none means [DefaultTag].
 // Credential serializes calls.
 type KeyStore interface {
 	SaveTailscaleAPIKey(secret string) error
@@ -118,7 +118,7 @@ func (c *Credential) APIKey() string {
 }
 
 // Tags returns the node tags of new tasks: the saved ones, otherwise
-// DefaultTag. Runtimes pass them to md with APIKey, so md's own default never
+// [DefaultTag]. Runtimes pass them to md with APIKey, so md's own default never
 // applies.
 func (c *Credential) Tags() []string {
 	c.mu.Lock()
@@ -130,8 +130,8 @@ func (c *Credential) Tags() []string {
 }
 
 // SaveTags persists the node tags of new tasks. It trims each tag and drops
-// empty and repeated ones; no tag restores DefaultTag. A tag
-// Tailscale rejects wraps ErrInvalidTags and leaves the tags unchanged. The
+// empty and repeated ones; no tag restores [DefaultTag]. A tag
+// Tailscale rejects wraps [ErrInvalidTags] and leaves the tags unchanged. The
 // token's owner must also own each tag, which Tailscale checks only when md
 // mints an auth key.
 func (c *Credential) SaveTags(ctx context.Context, tags []string) error {
@@ -179,7 +179,7 @@ func (c *Credential) Status(ctx context.Context) Status {
 }
 
 // Save verifies secret with the Tailscale API, persists it, and makes it the
-// active token. A secret that fails verification wraps ErrUnusableKey and
+// active token. A secret that fails verification wraps [ErrUnusableKey] and
 // leaves the active token unchanged.
 func (c *Credential) Save(ctx context.Context, secret string) error {
 	k := newAPIKey(c.log, c.client, secret)

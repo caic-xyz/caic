@@ -5,7 +5,7 @@ package api
 import "github.com/maruel/apisdkgen/apidto"
 
 // ErrorCode is a machine-readable error identifier. Handlers report errors as
-// *Error; clients receive ErrorResponse.
+// *Error; clients receive [ErrorResponse].
 type ErrorCode string
 
 // Error is a caic API error.

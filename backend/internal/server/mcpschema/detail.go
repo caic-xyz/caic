@@ -41,7 +41,7 @@ type TaskDetail struct {
 // BackgroundKind classifies running background work.
 type BackgroundKind string
 
-// Background work kinds; see TaskBackground.
+// Background work kinds; see [TaskBackground].
 const (
 	BackgroundKindAgent   BackgroundKind = "agent"
 	BackgroundKindCommand BackgroundKind = "command"
@@ -99,7 +99,7 @@ type SystemStats struct {
 	Error   string         `json:"error,omitempty"`
 }
 
-// SystemSample is one host measurement of SystemStats.
+// SystemSample is one host measurement of [SystemStats].
 type SystemSample struct {
 	Time      time.Time  `json:"time"`
 	CPUs      []CPUUsage `json:"cpus"`

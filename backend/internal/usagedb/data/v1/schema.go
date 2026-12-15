@@ -9,7 +9,7 @@ import (
 )
 
 // Storage is the schema specification of the daily usage files; each JSON
-// Lines row is a UsageRow or a QuotaRow.
+// Lines row is a [UsageRow] or a [QuotaRow].
 //
 // Immutable.
 var Storage = apispec.Storage{

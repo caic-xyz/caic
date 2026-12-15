@@ -59,7 +59,7 @@ const maxFailurePromptBytes = 256 << 10
 const repairWrapperBytes = 8 << 10
 
 // FailurePrompt owns an agent-facing CI failure summary and its repair wrappers.
-// Its private text is constructed only by FailureSummary, which reserves space
+// Its private text is constructed only by [FailureSummary], which reserves space
 // for bounded repair metadata so direct and wrapped prompts fit 256 KiB.
 type FailurePrompt struct{ text string }
 

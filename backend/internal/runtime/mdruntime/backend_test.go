@@ -975,6 +975,7 @@ func TestBackend(t *testing.T) {
 	})
 
 	t.Run("Launch", func(t *testing.T) {
+		t.Parallel()
 		t.Run("tag mirroring", func(t *testing.T) {
 			t.Parallel()
 			for _, tc := range []struct {
@@ -1417,6 +1418,7 @@ func TestBackend(t *testing.T) {
 	})
 
 	t.Run("Connect", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			ctr := &fakeMDContainer{name: "ctr-x", connectRes: &md.StartResult{TailscaleFQDN: "host.ts.net"}}
@@ -1768,6 +1770,7 @@ func TestBackend(t *testing.T) {
 	})
 
 	t.Run("VNCPort", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid cached", func(t *testing.T) {
 			t.Parallel()
 			b := newTestBackend(t, &fakeMDClient{})

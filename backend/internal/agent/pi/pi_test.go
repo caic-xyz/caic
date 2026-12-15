@@ -549,7 +549,7 @@ func TestBackend(t *testing.T) {
 		})
 	})
 
-	t.Run("NewWire", func(t *testing.T) {
+	t.Run("NewWire", func(t *testing.T) { //nolint:paralleltest // Backend cases share the process environment.
 		msgUpdateWithAccumulatedMessage := `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"hello"},"message":{"role":"assistant","content":[{"type":"text","text":"ignored accumulated text"}]}}`
 		// Regression: replay (relay output during adoption, and on-disk logs) uses
 		// NewWire("").ParseOutput. It must use the stateful wire format so agent_end

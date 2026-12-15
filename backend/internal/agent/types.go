@@ -274,7 +274,7 @@ func (m *ToolUseMessage) Type() string { return "tool_use" }
 // reads keep their ordinary tool presentation.
 //
 // A reported read counts the invocation at its timestamp, whatever its
-// outcome and whichever agent made it; SkillLoadMessage reports what entered
+// outcome and whichever agent made it; [SkillLoadMessage] reports what entered
 // the main agent's context.
 //
 // Its JSON encoding is derived from harness records on replay; keep JSON
@@ -307,7 +307,7 @@ func (m *SkillReadMessage) Type() string { return "skill_read" }
 // timeline entry.
 //
 // A harness-reported load (Claude Code's Skill tool) is emitted confirmed. An
-// inferred load carries SourceToolUseID and is confirmed by SkillReadTracker
+// inferred load carries SourceToolUseID and is confirmed by [SkillReadTracker]
 // when the file-opening tool succeeds; an inferred read without a source tool
 // yields no load because nothing can confirm it.
 //
@@ -347,7 +347,7 @@ type ToolInputView struct {
 	Kind      ToolInputViewKind `json:"kind"`
 	Files     []FileChange      `json:"files,omitzero"`
 	Subagents []SubagentSpawn   `json:"subagents,omitzero"`
-	// BackgroundID is the BackgroundCommand.ID or NativeSubagent.ID that a
+	// BackgroundID is the [BackgroundCommand.ID] or [NativeSubagent.ID] that a
 	// [ToolInputBackgroundTarget] call acts on.
 	BackgroundID string `json:"backgroundID,omitzero"`
 }
@@ -554,8 +554,8 @@ type TodoItem struct {
 // (typically single-digit). The bulk of the input context lands in cache
 // fields.
 //
-// Adapters mark whether UsageMessage contributes additional tokens and whether
-// ResultMessage repeats a context snapshot already covered by those reports.
+// Adapters mark whether [UsageMessage] contributes additional tokens and whether
+// [ResultMessage] repeats a context snapshot already covered by those reports.
 //
 // ReasoningOutputTokens is a subset of OutputTokens used for extended thinking
 // (Claude) or reasoning summaries (Codex). Zero when the harness does not report it.
@@ -828,7 +828,7 @@ func (m *NativeSubagentMessage) Type() string { return "native_subagent" }
 // BackgroundCommandStatus describes the lifecycle state a harness actually
 // reported for a detached shell command. The vocabulary is deliberately
 // minimal: a shell command runs, settles, or loses its observable host; it has
-// none of NativeSubagentStatus's resumable semantics.
+// none of [NativeSubagentStatus]'s resumable semantics.
 type BackgroundCommandStatus string
 
 // Terminal reports whether the status ends a background-command lifecycle.
@@ -902,8 +902,8 @@ func (m *BackgroundCommandMessage) Type() string { return "background_command" }
 // started by the harness itself, without user input, is one too. An adapter
 // emits it before a lifecycle update that causes the turn, so a consumer never
 // sees that update settle the task while the turn is pending. A root turn ends
-// at the next root ResultMessage that does not set TurnContinues, or at a
-// TurnEndedMessage. An accepted root prompt also starts a turn;
+// at the next root [ResultMessage] that does not set TurnContinues, or at a
+// [TurnEndedMessage]. An accepted root prompt also starts a turn;
 // ACP has no other boundary. It is derived from native records and is not part
 // of the transcript.
 type TurnStartedMessage struct {
@@ -914,8 +914,8 @@ type TurnStartedMessage struct {
 func (m *TurnStartedMessage) Type() string { return "turn_started" }
 
 // TurnEndedMessage reports that the harness ended a root turn whose results
-// set ResultMessage.TurnContinues, such as Pi agent_settled after its last run,
-// or a turn that a TurnStartedMessage opened and no result ends, such as an
+// set [ResultMessage.TurnContinues], such as Pi agent_settled after its last run,
+// or a turn that a [TurnStartedMessage] opened and no result ends, such as an
 // Antigravity step run without a prompt. It is derived from native records.
 // The transcript shows the end of a turn without a result as one.
 type TurnEndedMessage struct {
@@ -935,7 +935,7 @@ func (m *TurnEndedMessage) Type() string { return "turn_ended" }
 type BackgroundRetiredMessage struct {
 	v4.MessageProvenance
 
-	// ID is the card's NativeSubagent.ID or BackgroundCommand.ID.
+	// ID is the card's [NativeSubagent.ID] or [BackgroundCommand.ID].
 	ID string `json:"id"`
 }
 
@@ -949,7 +949,7 @@ const MaxWidgetHTMLBytes = 256 * 1024 // 256 KB
 
 // WidgetToolNames is the set of tool names that produce HTML widgets.
 // Each harness parser checks this set to decide whether a tool_use block
-// should emit WidgetMessage instead of ToolUseMessage.
+// should emit [WidgetMessage] instead of [ToolUseMessage].
 var WidgetToolNames = map[string]struct{}{
 	"show_widget":              {}, // Direct tool name.
 	"mcp__widget__show_widget": {}, // MCP-prefixed (server "widget", tool "show_widget").
@@ -967,8 +967,8 @@ type WidgetMessage struct {
 	HTML      string `json:"html"`
 }
 
-// NewWidgetMessage creates a WidgetMessage from raw tool input JSON. It
-// extracts the title and widget_code fields and enforces MaxWidgetHTMLBytes.
+// NewWidgetMessage creates a [WidgetMessage] from raw tool input JSON. It
+// extracts the title and widget_code fields and enforces [MaxWidgetHTMLBytes].
 // Shared by all backend parsers.
 func NewWidgetMessage(toolUseID string, input jsontext.Value) *WidgetMessage {
 	var w widgetInput
@@ -997,7 +997,7 @@ type widgetInput struct {
 
 // WidgetDeltaMessage is a streaming fragment of widget HTML, emitted as the
 // agent generates the widget code. Clients accumulate deltas for progressive
-// rendering; the final WidgetMessage replaces them.
+// rendering; the final [WidgetMessage] replaces them.
 type WidgetDeltaMessage struct {
 	v4.MessageProvenance
 
@@ -1300,7 +1300,7 @@ const LogVersion = 4
 
 // LogVersionV3 is the previous physical task-log format, still read. Its
 // header stored started_at as an RFC 3339 string; its records match
-// LogVersion.
+// [LogVersion].
 const LogVersionV3 = 3
 
 // MetaMessage is written as the first line of a JSONL log file. It captures

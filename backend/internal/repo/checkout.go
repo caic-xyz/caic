@@ -103,7 +103,7 @@ func parseBinaryStatSizes(line string) (oldSize, newSize int64, ok bool) {
 }
 
 // LiveBranchesByRoot groups the branch names of instances by their repo's
-// GitRoot, for use as the liveBranches argument to NewCheckout/DiscoverCheckout.
+// GitRoot, for use as the liveBranches argument to [NewCheckout]/DiscoverCheckout.
 func LiveBranchesByRoot(instances []runtime.Instance) map[string][]string {
 	byRoot := make(map[string][]string)
 	for i := range instances {
@@ -177,7 +177,7 @@ func NewCheckout(ctx context.Context, log *slog.Logger, dir, baseBranch string, 
 // DiscoverCheckout reads a local checkout's git configuration. The returned
 // checkout has an unregistered repository identity when it has a remote.
 // liveBranches are branch names taken from currently running containers
-// mapped to dir; see NewCheckout.
+// mapped to dir; see [NewCheckout].
 func DiscoverCheckout(ctx context.Context, log *slog.Logger, dir string, liveBranches []string) (*Checkout, error) {
 	gitCheckout := &git.Checkout{Root: dir, Logger: log}
 	remoteName, err := gitCheckout.DefaultRemote(ctx)
@@ -1150,7 +1150,7 @@ type PushOptions struct {
 	Force         bool
 
 	// HookOutput receives each destination's pre-push hook output as it is
-	// produced. It may be nil. See [runtime.Repository].RunPrePush.
+	// produced. It may be nil. See [runtime.Repository.RunPrePush].
 	HookOutput io.Writer
 }
 

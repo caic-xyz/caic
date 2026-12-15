@@ -160,7 +160,7 @@ func (s *ExitStatus) Observe(msg agent.Message) bool {
 // diff stat, unmapped repository scans, native subagent updates, background command updates and
 // retirements, raw relay lines, pending user actions, metadata updates, log output, push activity, stripped env) never
 // clear it; a ResultMessage clears it only when the turn succeeded; every
-// other message starts a new turn. Ordered folds use ExitStatus to defer this
+// other message starts a new turn. Ordered folds use [ExitStatus] to defer this
 // interpretation for input attempts whose delivery is not yet established.
 func ClearsExitError(msg agent.Message) bool {
 	if msg.Provenance().IsChild() || agent.IsSessionMetadataUpdate(msg) {

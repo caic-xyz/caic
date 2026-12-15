@@ -9,7 +9,7 @@ import (
 )
 
 // Storage is the schema specification of the task-log control records, one
-// per JSON Lines row. Agent and input records are NativeRecord frames and are
+// per JSON Lines row. Agent and input records are [NativeRecord] frames and are
 // not a root: their msg is verbatim harness JSON that no schema describes, and
 // a hand-written codec writes them. The taskslog prefix reader tests pin their
 // byte format instead.

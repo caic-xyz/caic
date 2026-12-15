@@ -6,7 +6,7 @@ package agent
 // parser maps its native tools onto these names and their input keys, and
 // clients key labels and views on them. A tool with no canonical counterpart,
 // such as an MCP tool, keeps its native name; its parser supplies
-// ToolUseMessage.Detail when the input alone does not label it.
+// [ToolUseMessage.Detail] when the input alone does not label it.
 //
 // v1.EventToolName mirrors these values for API clients.
 const (

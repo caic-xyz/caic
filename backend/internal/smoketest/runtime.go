@@ -334,7 +334,7 @@ var UnmappedFixture = []runtime.UnmappedRepo{
 }
 
 // UnmappedRepos implements [runtime.Repository]. Instances report none unless
-// FixtureDir enables UnmappedFixture for their primary branch.
+// FixtureDir enables [UnmappedFixture] for their primary branch.
 func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
 	b.mu.Lock()
 	repos := b.repos[id]

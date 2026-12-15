@@ -10,7 +10,7 @@ import (
 )
 
 // RollupSink consumes task messages for the cross-task usage rollup. Tasks
-// always carry a non-nil sink: taskrun.NewTask defaults to DiscardRollup and the task
+// always carry a non-nil sink: taskrun.NewTask defaults to [DiscardRollup] and the task
 // manager replaces it with the wired implementation.
 type RollupSink interface {
 	// Observe records one translated rollup event. Called with the task
@@ -31,14 +31,14 @@ type RollupSink interface {
 // replaces it with the real sink at construction.
 type DiscardRollup struct{}
 
-// Observe implements RollupSink by discarding the event.
+// Observe implements [RollupSink] by discarding the event.
 func (DiscardRollup) Observe(usagedb.TaskMeta, *usagedb.Event) {}
 
-// ObserveQuota implements RollupSink by discarding the change.
+// ObserveQuota implements [RollupSink] by discarding the change.
 func (DiscardRollup) ObserveQuota(*usagedb.QuotaChange) {}
 
-// Discard implements RollupSink by discarding the purge notification.
+// Discard implements [RollupSink] by discarding the purge notification.
 func (DiscardRollup) Discard(usagedb.TaskMeta) {}
 
-// Close implements RollupSink with no resources to release.
+// Close implements [RollupSink] with no resources to release.
 func (DiscardRollup) Close() error { return nil }

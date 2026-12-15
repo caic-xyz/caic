@@ -82,7 +82,7 @@ type CheckRun struct {
 }
 
 // Check is a fully-qualified check run that includes the repository owner and
-// name, suitable for storage and cross-repo lookups. Use CheckFromRun to
+// name, suitable for storage and cross-repo lookups. Use [CheckFromRun] to
 // construct from a forge API response.
 type Check struct {
 	Name        string
@@ -98,7 +98,7 @@ type Check struct {
 	CompletedAt time.Time
 }
 
-// CheckFromRun creates a Check from a CheckRun and the repository coordinates.
+// CheckFromRun creates a Check from a [CheckRun] and the repository coordinates.
 func CheckFromRun(owner, repo string, r *CheckRun) Check {
 	return Check{
 		Name:        r.Name,

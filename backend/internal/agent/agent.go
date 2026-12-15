@@ -141,7 +141,7 @@ type mcpRelayEnvelope struct {
 }
 
 // WireFormat defines the wire protocol for a backend's stdin/stdout
-// communication. Implementations must pair prompt encoding and MessageParser
+// communication. Implementations must pair prompt encoding and [MessageParser]
 // for the same protocol.
 type WireFormat interface {
 	MessageParser
@@ -167,7 +167,7 @@ type timedParser interface {
 	SetProducerTime(at time.Time)
 }
 
-// RequestedEffort is an optional interface for WireFormat implementations that
+// RequestedEffort is an optional interface for [WireFormat] implementations that
 // encode the requested reasoning effort into their outgoing requests.
 type RequestedEffort interface {
 	SetRequestedEffort(effort string)
@@ -182,14 +182,14 @@ func ApplyRequestedEffort(wire WireFormat, effort string) WireFormat {
 	return wire
 }
 
-// CompactCommand is an optional interface for WireFormat implementations that
+// CompactCommand is an optional interface for [WireFormat] implementations that
 // support context compaction. Encoding errors reject the request before recording
 // or writing native input; the connection remains usable for subsequent requests.
 type CompactCommand interface {
 	EncodeCompact(instructions string) ([]byte, error)
 }
 
-// StreamTrimmer is an optional MessageParser extension for providers whose
+// StreamTrimmer is an optional [MessageParser] extension for providers whose
 // native output repeats streamed increments in a later final record. A settled
 // log, which no relay reconciles and no session resumes, elides the increments.
 type StreamTrimmer interface {
@@ -666,7 +666,7 @@ func NewSession(ctx context.Context, cmd *exec.Cmd, c Conn, stdout io.ReadCloser
 	return s
 }
 
-// StartRelay is a convenience that calls PrepareRelay, creates a default Conn,
+// StartRelay is a convenience that calls [PrepareRelay], creates a default Conn,
 // and sends the initial prompt.
 func StartRelay(ctx context.Context, opts *Options, agentArgs []string) (*Session, error) {
 	rp, err := PrepareRelay(ctx, opts, nil, agentArgs)
@@ -676,7 +676,7 @@ func StartRelay(ctx context.Context, opts *Options, agentArgs []string) (*Sessio
 	return StartSession(ctx, rp, NewConn(ctx, opts.Logger, rp.Stdin, opts.Records, nil), opts)
 }
 
-// StartSession creates a Session from a RelayProcess and Conn, sends the
+// StartSession creates a Session from a [RelayProcess] and Conn, sends the
 // initial prompt if present, and returns the session.
 func StartSession(ctx context.Context, rp *RelayProcess, c Conn, opts *Options) (*Session, error) {
 	sshHost := opts.Target.SSHHost
@@ -1038,7 +1038,7 @@ func StopRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 }
 
 // CleanRelayState removes the relay state directory in the container so that
-// a subsequent StartRelay begins with a clean output.jsonl. Used by fork to
+// a subsequent [StartRelay] begins with a clean output.jsonl. Used by fork to
 // prevent the source task's message history from leaking into the forked task.
 func CleanRelayState(ctx context.Context, target runtime.ConnectionTarget) error {
 	return SSHCommand(ctx, target, "rm", "-rf", RelayDir).Run()

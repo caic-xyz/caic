@@ -20,7 +20,7 @@ func (e *ImportError) Error() string { return e.Err.Error() }
 // Unwrap exposes the underlying restoration errors.
 func (e *ImportError) Unwrap() error { return e.Err }
 
-// Code identifies a specific task-manager error within its broader ErrorKind.
+// Code identifies a specific task-manager error within its broader [ErrorKind].
 type Code string
 
 const (
@@ -34,20 +34,21 @@ const (
 	CodeUnknownRuntime Code = "UNKNOWN_RUNTIME"
 )
 
-// ErrNoSession is a sentinel reported by Manager.SendInput when the task has no
-// active agent session to forward input to.
+// ErrNoSession is a sentinel reported by [Lifecycle.SendInput] when the task has
+// no active agent session to forward input to.
 //
-// The returned *NoSessionError wraps the underlying task.SendInput diagnostic
-// and, when recovery was attempted, the reconnect failure.
+// The returned [*NoSessionError] wraps the [taskrun.ErrNoActiveSession] error
+// of [taskrun.Task.SendInput] and, when recovery was attempted, the reconnect
+// failure.
 var ErrNoSession = errors.New("no active session")
 
 // errSyncCancelled is the cancellation cause of a sync stopped by CancelSync.
 var errSyncCancelled = errors.New("sync cancelled")
 
-// NoSessionError wraps the underlying task.SendInput error when there is no
+// NoSessionError wraps the [taskrun.Task.SendInput] error when there is no
 // active agent session.
 type NoSessionError struct {
-	Err          error // underlying task.SendInput diagnostic error
+	Err          error // [taskrun.Task.SendInput] error
 	ReconnectErr error // reconnect failure, if recovery was attempted
 }
 
@@ -67,7 +68,7 @@ func (e *NoSessionError) Unwrap() []error {
 	return []error{e.Err, e.ReconnectErr}
 }
 
-// Is reports a match against the ErrNoSession sentinel.
+// Is reports a match against the [ErrNoSession] sentinel.
 func (e *NoSessionError) Is(target error) bool {
 	return target == ErrNoSession
 }

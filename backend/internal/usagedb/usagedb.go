@@ -7,7 +7,7 @@
 // publish neutral historical rows into missing day files, and a cost pass can
 // fill missing amounts in existing files. Dashboard reads never scan task logs.
 //
-// Callers translate source records into Event, QuotaChange, or data.UsageRow values
+// Callers translate source records into Event, [QuotaChange], or data.UsageRow values
 // before passing them here, keeping this package independent of those sources.
 package usagedb
 
@@ -93,7 +93,7 @@ type ModelRollup struct {
 }
 
 // HarnessRollup is one harness's aggregated usage within a day, mirroring
-// ModelRollup plus the harness-by-model cross product so a harness filter can
+// [ModelRollup] plus the harness-by-model cross product so a harness filter can
 // still list the models used under it.
 type HarnessRollup struct {
 	Tokens         usagedbv1.TokenBuckets

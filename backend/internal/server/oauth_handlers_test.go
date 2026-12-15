@@ -123,6 +123,7 @@ func testMCPOAuthSigningKeyPEM(t testing.TB) []byte {
 func TestOAuthServer(t *testing.T) {
 	t.Parallel()
 	t.Run("token lifecycle", func(t *testing.T) {
+		t.Parallel()
 		t.Run("refresh token and grant list survive server restart", func(t *testing.T) {
 			t.Parallel()
 			s, _, user, registered := newMCPOAuthLifecycleRouter(t)

@@ -866,6 +866,7 @@ func TestCloneRepo(t *testing.T) {
 	})
 
 	t.Run("path conflicts have a retryable error code", func(t *testing.T) {
+		t.Parallel()
 		tests := []struct {
 			name  string
 			setup func(*testing.T, *testRouter, string)

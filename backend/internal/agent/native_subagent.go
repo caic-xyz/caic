@@ -162,7 +162,7 @@ func (t *NativeSubagentTimeline) Observe(s *NativeSubagent) []Message {
 }
 
 // BackgroundCommandTimeline folds background-command observations into one
-// stable card per harness identity. It deliberately mirrors NativeSubagentTimeline
+// stable card per harness identity. It deliberately mirrors [NativeSubagentTimeline]
 // instead of generalizing it: a shell command has no resumable semantics or scope.
 type BackgroundCommandTimeline struct {
 	byID  map[string]BackgroundCommand

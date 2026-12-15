@@ -1,10 +1,10 @@
 // Package v1 defines SSE event types and API data transfer objects for the caic API.
 // Types are generated into TypeScript, Kotlin, and Swift via apisdkgen.
 //
-// EventMessage is the backend-neutral SSE contract consumed by the frontend
+// [EventMessage] is the backend-neutral SSE contract consumed by the frontend
 // via immutable history chunks and the live history stream.
 // Every agent harness (Claude, Codex, …) produces these events through its
-// converter. EventInit includes a Harness field so the client knows which
+// converter. [EventInit] includes a Harness field so the client knows which
 // backend produced the stream.
 package v1
 
@@ -147,7 +147,7 @@ type EventTextDelta struct {
 // EventToolUse is emitted when the assistant invokes a tool.
 type EventToolUse struct {
 	ToolUseID      string             `json:"toolUseID"`
-	Name           string             `json:"name"` // An EventToolName, or the native name of a tool without one.
+	Name           string             `json:"name"` // An [EventToolName], or the native name of a tool without one.
 	Input          jsontext.Value     `json:"input"`
 	Detail         string             `json:"detail,omitempty"`        // Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
 	InputView      EventToolInputView `json:"inputView,omitzero"`      // Backend-normalized structured input for tool-card rendering.
@@ -155,7 +155,7 @@ type EventToolUse struct {
 	Background     bool               `json:"background,omitzero"`     // True when the tool runs in the background (Bash/Agent run_in_background).
 }
 
-// EventToolName lists the well-known values of EventToolUse.Name: every
+// EventToolName lists the well-known values of [EventToolUse.Name]: every
 // harness reports its tools that have a counterpart under these names, with
 // Claude Code's input keys. Other tools, such as MCP tools, keep their native
 // name; their Detail labels them.
@@ -201,7 +201,7 @@ type EventToolInputView struct {
 	Kind      EventToolInputKind   `json:"kind"`
 	Files     []EventFileChange    `json:"files,omitzero"`
 	Subagents []EventSubagentSpawn `json:"subagents,omitzero"`
-	// BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID
+	// BackgroundID is the [HistoryBackgroundCommand.ID] or [HistoryActivity.ID]
 	// that an [EventToolInputBackgroundTarget] call acts on.
 	BackgroundID string `json:"backgroundID,omitzero"`
 }
@@ -407,7 +407,7 @@ type EventThinkingDelta struct {
 
 // EventSubagentStart is emitted when a subagent task begins. It is the legacy
 // harness-agnostic shape: no current parser produces it, and clients should
-// render EventNativeSubagent instead. It stays in the v1 event union and the
+// render [EventNativeSubagent] instead. It stays in the v1 event union and the
 // generated SDKs so existing clients that switch on these kinds keep compiling.
 type EventSubagentStart struct {
 	TaskID      string `json:"taskID"`
@@ -416,7 +416,7 @@ type EventSubagentStart struct {
 
 // EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
 // It is the legacy harness-agnostic shape: no current parser produces it, and
-// clients should render EventNativeSubagent instead. It stays in the v1 event
+// clients should render [EventNativeSubagent] instead. It stays in the v1 event
 // union and the generated SDKs so existing clients that switch on these kinds
 // keep compiling.
 type EventSubagentEnd struct {
@@ -539,7 +539,7 @@ type EventBackgroundCommand struct {
 
 // EventBackgroundRetired reports that the harness stopped listing a running
 // native subagent or background command without reporting its outcome. ID
-// matches EventNativeSubagent.ID or EventBackgroundCommand.ID. A running card
+// matches [EventNativeSubagent.ID] or [EventBackgroundCommand.ID]. A running card
 // with that ID becomes unknown; other cards are unchanged.
 type EventBackgroundRetired struct {
 	ID string `json:"id"`

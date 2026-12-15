@@ -9,7 +9,7 @@ import (
 )
 
 // Storage is the schema specification of the daily metrics files: a
-// FileHeader line followed by one Record per JSON Lines row.
+// [FileHeader] line followed by one Record per JSON Lines row.
 //
 // Immutable.
 var Storage = apispec.Storage{

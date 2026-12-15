@@ -88,4 +88,26 @@ func TestAppClient(t *testing.T) {
 			}
 		})
 	})
+	t.Run("idle connections", func(t *testing.T) {
+		t.Parallel()
+		tr := &idleTransport{}
+		a, err := NewAppClient(1, keyPEM, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.jwtHTTPClient.CloseIdleConnections()
+		if !tr.closed {
+			t.Error("idle connections stay open")
+		}
+	})
+}
+
+type idleTransport struct {
+	http.RoundTripper
+
+	closed bool
+}
+
+func (i *idleTransport) CloseIdleConnections() {
+	i.closed = true
 }

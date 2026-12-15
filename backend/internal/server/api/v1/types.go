@@ -428,7 +428,7 @@ type TaskPlan struct {
 
 // InputImage identifies a prompt attachment's original, thumbnail, and preview.
 // To submit images, use multipart/form-data with a first "request" part holding
-// the JSON request. Each Prompt.Images URL is "cid:image-N" referencing the
+// the JSON request. Each [Prompt.Images] URL is "cid:image-N" referencing the
 // subsequent binary part named "image-N", in zero-based image order. Text-only
 // requests use JSON. Responses contain immutable task-owned download URLs.
 type InputImage struct {
@@ -865,7 +865,7 @@ type ForkTaskReq struct {
 	Model       string     `json:"model,omitempty"`      // Override model; empty means inherit from source.
 	Effort      string     `json:"effort,omitempty"`     // Override thinking effort; empty means inherit from source.
 	ExtraRepos  []RepoSpec `json:"extraRepos,omitempty"` // Additional repos to map into the fork.
-	Tailscale   *bool      `json:"tailscale,omitzero"`   // Override Tailscale; nil means inherit from source. Enabling it requires Config.TailscaleAvailable.
+	Tailscale   *bool      `json:"tailscale,omitzero"`   // Override Tailscale; nil means inherit from source. Enabling it requires [Config.TailscaleAvailable].
 	USB         *bool      `json:"usb,omitzero"`         // Override USB; nil means inherit from source.
 	Display     *bool      `json:"display,omitzero"`     // Override virtual display; nil means inherit from source.
 	Sudo        *bool      `json:"sudo,omitzero"`        // Override sudo; nil means inherit from source.
@@ -1173,7 +1173,7 @@ type UsageDashboardModel struct {
 }
 
 // UsageDashboardHarness is one coding harness's totals within a UTC day,
-// mirroring UsageDashboardModel plus the harness-by-model cross product so a
+// mirroring [UsageDashboardModel] plus the harness-by-model cross product so a
 // harness filter can still list the models used under it.
 type UsageDashboardHarness struct {
 	Harness        string                     `json:"harness"`
@@ -1281,7 +1281,7 @@ type GitFileStatus struct {
 // GitOperation identifies an in-progress Git operation in a task repository.
 type GitOperation string
 
-// GitOperation values identify supported in-progress Git operations.
+// [GitOperation] values identify supported in-progress Git operations.
 const (
 	GitOperationRebase     GitOperation = "rebase"
 	GitOperationMerge      GitOperation = "merge"
@@ -1401,7 +1401,7 @@ type DiffIndexFileStatus struct {
 // DiffBaseKind identifies the comparison underlying the combined review files.
 type DiffBaseKind string
 
-// DiffBaseKind values describe a merge base, parent Gitlink, unrelated comparison tip, or HEAD.
+// [DiffBaseKind] values describe a merge base, parent Gitlink, unrelated comparison tip, or HEAD.
 const (
 	DiffBaseComparison DiffBaseKind = "comparison"
 	DiffBaseHead       DiffBaseKind = "head"

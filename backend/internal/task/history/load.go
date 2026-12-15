@@ -99,7 +99,7 @@ type LoadedTask struct {
 	RequestedCompactionBudget      agent.CompactionBudget
 	RequestedAutoCompactTokenLimit int          // Captured launch threshold from the log header.
 	RequestedEffort                string       // User-requested reasoning effort.
-	LogSize                        int64        // Byte size of the log file on disk; populated by Store.Load.
+	LogSize                        int64        // Byte size of the log file on disk; populated when a [Store] loads the log.
 	DiffCreated                    bool         // True if any non-empty diff was recorded in the log; sticky across the run.
 	LastTrailer                    *task.Result // Completion result parsed from the log trailer at load time; a snapshot of the last recorded run, never live state.
 	OpenSync                       string       // Sync ID of the last sync_activity start with no end record; empty when every sync ended. Not cached.

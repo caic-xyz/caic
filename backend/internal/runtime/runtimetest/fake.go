@@ -15,7 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// InstanceStatus is the lifecycle state FakeBackend tracks per instance.
+// InstanceStatus is the lifecycle state [FakeBackend] tracks per instance.
 type InstanceStatus int
 
 // String returns the lowercase status name for readable test diagnostics.
@@ -44,7 +44,7 @@ const (
 	StatusPurged
 )
 
-// SignalDelivery is the most recent signal a FakeBackend delivered to an instance.
+// SignalDelivery is the most recent signal a [FakeBackend] delivered to an instance.
 type SignalDelivery struct {
 	PID    int
 	Signal string
@@ -368,7 +368,7 @@ func (f *FakeBackend) normalizeID(id runtime.ID) runtime.ID {
 var _ runtime.Lifecycle = (*FakeBackend)(nil)
 var _ runtime.Repository = (*FakeBackend)(nil)
 
-// RepositorySpy records repository reads around FakeBackend. Configure it before use.
+// RepositorySpy records repository reads around [FakeBackend]. Configure it before use.
 type RepositorySpy struct {
 	*FakeBackend
 

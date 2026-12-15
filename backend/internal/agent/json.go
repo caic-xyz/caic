@@ -21,7 +21,7 @@ type JSONRPCEnvelope struct {
 }
 
 // ParseJSONRPCEnvelope scans the outer fields once, borrowing payloads rather
-// than decoding them into RawMessage copies.
+// than decoding them into [RawMessage] copies.
 func ParseJSONRPCEnvelope(line []byte) (JSONRPCEnvelope, error) {
 	var env JSONRPCEnvelope
 	err := jsonparser.ObjectEach(line, func(key, value []byte, kind jsonparser.ValueType, end int) error {

@@ -13,14 +13,14 @@ type HistoryPosition struct {
 }
 
 // HistoryEvent is an immutable normalized output; the identity is scoped to the
-// projection version and timeline generation supplied by HistoryBootstrap.
+// projection version and timeline generation supplied by [HistoryBootstrap].
 type HistoryEvent struct {
 	RecordID uint64       `json:"recordID"`
 	Index    uint32       `json:"index"`
 	Message  EventMessage `json:"message"`
 }
 
-// HistoryBootstrap identifies the raw prefix captured with a HistoryManifest.
+// HistoryBootstrap identifies the raw prefix captured with a [HistoryManifest].
 // ResourceBase scopes immutable resources to the account, projection version,
 // and task generation. Generation changes on server restart/task replacement;
 // a stale reference returns 409 and requires manifest rediscovery.
@@ -99,7 +99,7 @@ type HistorySlice struct {
 // HistorySection describes one root context. Only the final section is current.
 // Boundary and EndBoundary contain init/system metadata, never transcript text.
 // DurationMS sums the context's turn durations; AskMS is the part of it that
-// its turns only waited for the user's answers, as in HistoryTurn.
+// its turns only waited for the user's answers, as in [HistoryTurn].
 type HistorySection struct {
 	ID            string           `json:"id"`
 	Body          *HistorySlice    `json:"body,omitzero"`
@@ -158,13 +158,13 @@ type HistoryTurn struct {
 
 // HistoryRunningTurn is the root turn in progress: a root prompt or root
 // activity started it, and no root result has ended it yet. Number is one past
-// the last completed HistoryTurn, and StartedAt follows the HistoryTurn rules,
+// the last completed [HistoryTurn], and StartedAt follows the [HistoryTurn] rules,
 // so the turn keeps both when it completes. SectionID is the context it runs
 // in; compaction can move it to a later one. A turn stops running when the
 // harness process exits without ending it: the turn does not complete, and a
 // later root prompt or activity resumes it from the same start. AskMS is the
 // time the turn has only waited for the user's answers so far, as in
-// HistoryTurn. AskingSince is when the current such wait started, absent when
+// [HistoryTurn]. AskingSince is when the current such wait started, absent when
 // no question is open or other work runs; AskMS excludes that wait.
 type HistoryRunningTurn struct {
 	Number      int         `json:"number"`
@@ -205,13 +205,13 @@ const (
 // The identity locates the span's transcript item. A tool span has Source and
 // ToolUseID, which scope the call as tool cards do. A command span has
 // CommandID, plus the Source and ToolUseID of the call that launched it. A
-// subagent span has ActivityID, a HistoryActivity ID; a tool or command span by
+// subagent span has ActivityID, a [HistoryActivity] ID; a tool or command span by
 // a child actor names its owning activity there when known. A model span has
 // only times.
 //
 // Label is the tool name, subagent label, or command label; Detail is the tool
 // card's short detail. Status is completed, failed, or interrupted for a tool;
-// subagents and commands use their HistoryActivity and HistoryBackgroundCommand
+// subagents and commands use their [HistoryActivity] and [HistoryBackgroundCommand]
 // status values.
 type HistoryTurnSpan struct {
 	Kind       HistoryTurnSpanKind `json:"kind"`
@@ -288,7 +288,7 @@ type HistoryTurnTool struct {
 
 // HistoryTurnTimeline places one root turn's work on one time axis of
 // DurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match
-// its HistoryTurn's StartedAt and At. For the HistoryRunningTurn, EndedAt is absent and the axis
+// its [HistoryTurn]'s StartedAt and At. For the [HistoryRunningTurn], EndedAt is absent and the axis
 // ends at the later of the server's clock and the turn's latest observation
 // when the server derived the timeline; open spans and model time then grow
 // with each request. It includes tool calls
@@ -378,8 +378,8 @@ type HistoryBackgroundCommand struct {
 	EndedAt    apidto.Time        `json:"endedAt,omitzero"`
 	ExitCode   *int               `json:"exitCode,omitzero"`
 	OutputRef  string             `json:"outputRef,omitempty"`
-	Watch      bool               `json:"watch,omitzero"`      // See EventBackgroundCommand.Watch.
-	WakesAgent bool               `json:"wakesAgent,omitzero"` // See EventBackgroundCommand.WakesAgent.
+	Watch      bool               `json:"watch,omitzero"`      // See [EventBackgroundCommand.Watch].
+	WakesAgent bool               `json:"wakesAgent,omitzero"` // See [EventBackgroundCommand.WakesAgent].
 }
 
 // HistoryRoute is one authoritative delegation relation or namespace observation.

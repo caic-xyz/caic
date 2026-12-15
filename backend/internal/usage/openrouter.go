@@ -76,7 +76,7 @@ func (f *OpenRouterFetcher) Get(ctx context.Context) *ProviderQuota {
 	return f.get(ctx, f.fetch)
 }
 
-// ModelPrice implements ModelPricer with OpenRouter's live per-model pricing,
+// ModelPrice implements [ModelPricer] with OpenRouter's live per-model pricing,
 // refreshed at openRouterPricingTTL. modelID is an OpenRouter model ID such
 // as "z-ai/glm-5.3-flash"; a ":variant" suffix is ignored. The prices are
 // current, so at is unused.

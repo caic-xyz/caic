@@ -24,7 +24,7 @@ const foldCheckFullReplayLimit = 500
 // with more boundaries replays an evenly spaced subset.
 const foldCheckBoundaryReplays = 200
 
-// FoldCheck counts the root messages CheckFold compared.
+// FoldCheck counts the root messages [CheckFold] compared.
 type FoldCheck struct {
 	Points     int // Root messages fed through live ingestion.
 	Replays    int // Points also replayed the way adoption does.

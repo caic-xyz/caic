@@ -240,6 +240,7 @@ func TestLifecycle(t *testing.T) {
 		})
 	}
 	t.Run("QueueInput", func(t *testing.T) {
+		t.Parallel()
 		t.Run("append_is_immutable_durable_and_rejects_stale_edits", func(t *testing.T) {
 			t.Parallel()
 			store := taskslog.NewStore(t.TempDir())
@@ -462,6 +463,7 @@ func TestLifecycle(t *testing.T) {
 		})
 	})
 	t.Run("finishPurge", func(t *testing.T) {
+		t.Parallel()
 		t.Run("waits_for_the_operation_that_owns_the_incarnation", func(t *testing.T) {
 			t.Parallel()
 			fake := &runtimetest.FakeBackend{}

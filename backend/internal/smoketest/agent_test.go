@@ -15,9 +15,11 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
+//nolint:tparallel // t.Setenv forbids t.Parallel at the top level; the subtests still run in parallel.
 func TestFakeBackend(t *testing.T) {
 	t.Setenv("CAIC_E2E_VISUALS", "1")
 	t.Run("Start", func(t *testing.T) {
+		t.Parallel()
 		for _, tc := range []struct {
 			harness harness.Name
 			model   string
@@ -84,6 +86,7 @@ func TestFakeBackend(t *testing.T) {
 		}
 	})
 	t.Run("CaptureRunning", func(t *testing.T) {
+		t.Parallel()
 		for _, shutdown := range []string{"stop", "eof"} {
 			t.Run(shutdown, func(t *testing.T) {
 				t.Parallel()

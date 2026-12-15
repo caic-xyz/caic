@@ -845,7 +845,7 @@ type BackgroundCounts struct {
 // BackgroundKind classifies one running background item.
 type BackgroundKind string
 
-// Background item kinds, matching the BackgroundCounts fields.
+// Background item kinds, matching the [BackgroundCounts] fields.
 const (
 	BackgroundKindAgent   BackgroundKind = "agent"
 	BackgroundKindCommand BackgroundKind = "command"
@@ -1238,14 +1238,14 @@ func isDeltaFinal(message agent.Message) bool {
 	}
 }
 
-// AttachSession stores the SessionHandle under the mutex.
+// AttachSession stores the [SessionHandle] under the mutex.
 func (t *Task) AttachSession(h *SessionHandle) {
 	t.mu.Lock()
 	t.handle = h
 	t.mu.Unlock()
 }
 
-// DetachSession atomically removes and returns the current SessionHandle,
+// DetachSession atomically removes and returns the current [SessionHandle],
 // or nil if no session is attached. The caller must not hold t.mu.
 func (t *Task) DetachSession() *SessionHandle {
 	t.mu.Lock()
@@ -1527,7 +1527,7 @@ var ErrInitialPromptNotAccepted = errors.New("task startup did not accept its in
 // SendInput sends a user message to the running agent.
 //
 // Returns an error if no session is active. The error includes the task state
-// and a SessionStatus so the caller can diagnose why the session is missing
+// and a [SessionStatus] so the caller can diagnose why the session is missing
 // (e.g. relay died vs. never connected). The session watcher now handles
 // dead-session detection proactively, so SendInput no longer does lazy
 // cleanup.

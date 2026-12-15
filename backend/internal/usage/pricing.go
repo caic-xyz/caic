@@ -342,7 +342,7 @@ type Pricer struct {
 }
 
 // NewPricer creates a model pricer from the registered provider fetchers.
-// Fetchers may implement ModelPricer to supply live per-model pricing; the
+// Fetchers may implement [ModelPricer] to supply live per-model pricing; the
 // rest of the resolution uses the embedded schedules.
 func NewPricer(fetchers []ProviderFetcher) *Pricer {
 	p := &Pricer{fetchers: make(map[agent.QuotaProvider]ModelPricer, len(fetchers))}
@@ -354,7 +354,7 @@ func NewPricer(fetchers []ProviderFetcher) *Pricer {
 	return p
 }
 
-// ModelPrice implements ModelPricer.
+// ModelPrice implements [ModelPricer].
 func (p *Pricer) ModelPrice(modelID string, at time.Time) (ModelPrice, bool) {
 	lower := strings.ToLower(modelID)
 	// Fetcher-supplied pricing wins: it reflects what the provider actually

@@ -114,7 +114,9 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 }
 
 func TestVoiceTokenHandler(t *testing.T) {
+	t.Parallel()
 	t.Run("error", func(t *testing.T) {
+		t.Parallel()
 		t.Run("no user", func(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()

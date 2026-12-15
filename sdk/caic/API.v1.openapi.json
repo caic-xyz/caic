@@ -4577,7 +4577,7 @@
       },
       "EventBackgroundRetired": {
         "type": "object",
-        "description": "EventBackgroundRetired reports that the harness stopped listing a running\nnative subagent or background command without reporting its outcome. ID\nmatches EventNativeSubagent.ID or EventBackgroundCommand.ID. A running card\nwith that ID becomes unknown; other cards are unchanged.",
+        "description": "EventBackgroundRetired reports that the harness stopped listing a running\nnative subagent or background command without reporting its outcome. ID\nmatches [EventNativeSubagent.ID] or [EventBackgroundCommand.ID]. A running card\nwith that ID becomes unknown; other cards are unchanged.",
         "properties": {
           "id": {
             "type": "string"
@@ -5238,7 +5238,7 @@
       },
       "EventSubagentEnd": {
         "type": "object",
-        "description": "EventSubagentEnd is emitted when a subagent task completes, fails, or stops.\nIt is the legacy harness-agnostic shape: no current parser produces it, and\nclients should render EventNativeSubagent instead. It stays in the v1 event\nunion and the generated SDKs so existing clients that switch on these kinds\nkeep compiling.",
+        "description": "EventSubagentEnd is emitted when a subagent task completes, fails, or stops.\nIt is the legacy harness-agnostic shape: no current parser produces it, and\nclients should render [EventNativeSubagent] instead. It stays in the v1 event\nunion and the generated SDKs so existing clients that switch on these kinds\nkeep compiling.",
         "properties": {
           "status": {
             "type": "string",
@@ -5277,7 +5277,7 @@
       },
       "EventSubagentStart": {
         "type": "object",
-        "description": "EventSubagentStart is emitted when a subagent task begins. It is the legacy\nharness-agnostic shape: no current parser produces it, and clients should\nrender EventNativeSubagent instead. It stays in the v1 event union and the\ngenerated SDKs so existing clients that switch on these kinds keep compiling.",
+        "description": "EventSubagentStart is emitted when a subagent task begins. It is the legacy\nharness-agnostic shape: no current parser produces it, and clients should\nrender [EventNativeSubagent] instead. It stays in the v1 event union and the\ngenerated SDKs so existing clients that switch on these kinds keep compiling.",
         "properties": {
           "description": {
             "type": "string"
@@ -5478,7 +5478,7 @@
         "properties": {
           "backgroundID": {
             "type": "string",
-            "description": "BackgroundID is the HistoryBackgroundCommand.ID or HistoryActivity.ID\nthat an [EventToolInputBackgroundTarget] call acts on."
+            "description": "BackgroundID is the [HistoryBackgroundCommand.ID] or [HistoryActivity.ID]\nthat an [EventToolInputBackgroundTarget] call acts on."
           },
           "files": {
             "type": "array",
@@ -5521,7 +5521,7 @@
           "WebSearch",
           "Write"
         ],
-        "description": "EventToolName lists the well-known values of EventToolUse.Name: every\nharness reports its tools that have a counterpart under these names, with\nClaude Code's input keys. Other tools, such as MCP tools, keep their native\nname; their Detail labels them."
+        "description": "EventToolName lists the well-known values of [EventToolUse.Name]: every\nharness reports its tools that have a counterpart under these names, with\nClaude Code's input keys. Other tools, such as MCP tools, keep their native\nname; their Detail labels them."
       },
       "EventToolOutputDelta": {
         "type": "object",
@@ -5596,7 +5596,7 @@
           },
           "name": {
             "type": "string",
-            "description": "An EventToolName, or the native name of a tool without one."
+            "description": "An [EventToolName], or the native name of a tool without one."
           },
           "toolUseID": {
             "type": "string"
@@ -5829,7 +5829,7 @@
           },
           "tailscale": {
             "type": "boolean",
-            "description": "Override Tailscale; nil means inherit from source. Enabling it requires Config.TailscaleAvailable."
+            "description": "Override Tailscale; nil means inherit from source. Enabling it requires [Config.TailscaleAvailable]."
           },
           "usb": {
             "type": "boolean",
@@ -6248,11 +6248,11 @@
           },
           "wakesAgent": {
             "type": "boolean",
-            "description": "See EventBackgroundCommand.WakesAgent."
+            "description": "See [EventBackgroundCommand.WakesAgent]."
           },
           "watch": {
             "type": "boolean",
-            "description": "See EventBackgroundCommand.Watch."
+            "description": "See [EventBackgroundCommand.Watch]."
           }
         },
         "required": [
@@ -6262,7 +6262,7 @@
       },
       "HistoryBootstrap": {
         "type": "object",
-        "description": "HistoryBootstrap identifies the raw prefix captured with a HistoryManifest.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart/task replacement;\na stale reference returns 409 and requires manifest rediscovery.\nRecordsPerChunk defines fixed raw-record page alignment for section slices.",
+        "description": "HistoryBootstrap identifies the raw prefix captured with a [HistoryManifest].\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart/task replacement;\na stale reference returns 409 and requires manifest rediscovery.\nRecordsPerChunk defines fixed raw-record page alignment for section slices.",
         "properties": {
           "cursor": {
             "type": "string"
@@ -6317,7 +6317,7 @@
       },
       "HistoryEvent": {
         "type": "object",
-        "description": "HistoryEvent is an immutable normalized output; the identity is scoped to the\nprojection version and timeline generation supplied by HistoryBootstrap.",
+        "description": "HistoryEvent is an immutable normalized output; the identity is scoped to the\nprojection version and timeline generation supplied by [HistoryBootstrap].",
         "properties": {
           "index": {
             "type": "integer",
@@ -6485,7 +6485,7 @@
       },
       "HistoryRunningTurn": {
         "type": "object",
-        "description": "HistoryRunningTurn is the root turn in progress: a root prompt or root\nactivity started it, and no root result has ended it yet. Number is one past\nthe last completed HistoryTurn, and StartedAt follows the HistoryTurn rules,\nso the turn keeps both when it completes. SectionID is the context it runs\nin; compaction can move it to a later one. A turn stops running when the\nharness process exits without ending it: the turn does not complete, and a\nlater root prompt or activity resumes it from the same start. AskMS is the\ntime the turn has only waited for the user's answers so far, as in\nHistoryTurn. AskingSince is when the current such wait started, absent when\nno question is open or other work runs; AskMS excludes that wait.",
+        "description": "HistoryRunningTurn is the root turn in progress: a root prompt or root\nactivity started it, and no root result has ended it yet. Number is one past\nthe last completed [HistoryTurn], and StartedAt follows the [HistoryTurn] rules,\nso the turn keeps both when it completes. SectionID is the context it runs\nin; compaction can move it to a later one. A turn stops running when the\nharness process exits without ending it: the turn does not complete, and a\nlater root prompt or activity resumes it from the same start. AskMS is the\ntime the turn has only waited for the user's answers so far, as in\n[HistoryTurn]. AskingSince is when the current such wait started, absent when\nno question is open or other work runs; AskMS excludes that wait.",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -6515,7 +6515,7 @@
       },
       "HistorySection": {
         "type": "object",
-        "description": "HistorySection describes one root context. Only the final section is current.\nBoundary and EndBoundary contain init/system metadata, never transcript text.\nDurationMS sums the context's turn durations; AskMS is the part of it that\nits turns only waited for the user's answers, as in HistoryTurn.",
+        "description": "HistorySection describes one root context. Only the final section is current.\nBoundary and EndBoundary contain init/system metadata, never transcript text.\nDurationMS sums the context's turn durations; AskMS is the part of it that\nits turns only waited for the user's answers, as in [HistoryTurn].",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -6864,7 +6864,7 @@
       },
       "HistoryTurnSpan": {
         "type": "object",
-        "description": "HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the\nturn start. EndMS is absent when the span has no observed end: a tool call\nstill open when the turn ended or still running, a subagent or command whose\nStatus is running or unknown, or the provisional model span of a running\nturn. A subagent or command can end after the turn: EndMS then exceeds the\nturn duration.\n\nThe identity locates the span's transcript item. A tool span has Source and\nToolUseID, which scope the call as tool cards do. A command span has\nCommandID, plus the Source and ToolUseID of the call that launched it. A\nsubagent span has ActivityID, a HistoryActivity ID; a tool or command span by\na child actor names its owning activity there when known. A model span has\nonly times.\n\nLabel is the tool name, subagent label, or command label; Detail is the tool\ncard's short detail. Status is completed, failed, or interrupted for a tool;\nsubagents and commands use their HistoryActivity and HistoryBackgroundCommand\nstatus values.",
+        "description": "HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the\nturn start. EndMS is absent when the span has no observed end: a tool call\nstill open when the turn ended or still running, a subagent or command whose\nStatus is running or unknown, or the provisional model span of a running\nturn. A subagent or command can end after the turn: EndMS then exceeds the\nturn duration.\n\nThe identity locates the span's transcript item. A tool span has Source and\nToolUseID, which scope the call as tool cards do. A command span has\nCommandID, plus the Source and ToolUseID of the call that launched it. A\nsubagent span has ActivityID, a [HistoryActivity] ID; a tool or command span by\na child actor names its owning activity there when known. A model span has\nonly times.\n\nLabel is the tool name, subagent label, or command label; Detail is the tool\ncard's short detail. Status is completed, failed, or interrupted for a tool;\nsubagents and commands use their [HistoryActivity] and [HistoryBackgroundCommand]\nstatus values.",
         "properties": {
           "activityID": {
             "type": "string"
@@ -6917,7 +6917,7 @@
       },
       "HistoryTurnTimeline": {
         "type": "object",
-        "description": "HistoryTurnTimeline places one root turn's work on one time axis of\nDurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match\nits HistoryTurn's StartedAt and At. For the HistoryRunningTurn, EndedAt is absent and the axis\nends at the later of the server's clock and the turn's latest observation\nwhen the server derived the timeline; open spans and model time then grow\nwith each request. It includes tool calls\nthat start in the turn, from the root agent and from child actors, and the\nsubagents and detached commands that start in it, including those that\noutlive it. Model spans fill the turn time outside root tool calls; ModelMS\nis their exact total. Background work and child calls run beside the root\nagent, so they do not reduce model time.\n\nSpans holds at most 500 spans sorted by start: the longest ones, with spans\nlacking an end kept first. Omitted counts the shorter spans left out, per\nkind. The server derives the timeline from its own history index, so archived\ncontext sections need no transcript download. Durations within the turn count\nup to the axis end.\n\nCalls holds at most 500 API calls sorted by Number: those with the most\ntokens. OmittedCalls sums the rest. Calls is empty when the harness reports\nusage only per turn. Unattributed sums the root agent's usage reports that\ncover no single call, such as cumulative deltas spanning several requests\nafter a missed event; they are not priced per call. Tools sums every tool\ncall in the turn by name, longest total first, including calls that Spans\nomits.",
+        "description": "HistoryTurnTimeline places one root turn's work on one time axis of\nDurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match\nits [HistoryTurn]'s StartedAt and At. For the [HistoryRunningTurn], EndedAt is absent and the axis\nends at the later of the server's clock and the turn's latest observation\nwhen the server derived the timeline; open spans and model time then grow\nwith each request. It includes tool calls\nthat start in the turn, from the root agent and from child actors, and the\nsubagents and detached commands that start in it, including those that\noutlive it. Model spans fill the turn time outside root tool calls; ModelMS\nis their exact total. Background work and child calls run beside the root\nagent, so they do not reduce model time.\n\nSpans holds at most 500 spans sorted by start: the longest ones, with spans\nlacking an end kept first. Omitted counts the shorter spans left out, per\nkind. The server derives the timeline from its own history index, so archived\ncontext sections need no transcript download. Durations within the turn count\nup to the axis end.\n\nCalls holds at most 500 API calls sorted by Number: those with the most\ntokens. OmittedCalls sums the rest. Calls is empty when the harness reports\nusage only per turn. Unattributed sums the root agent's usage reports that\ncover no single call, such as cumulative deltas spanning several requests\nafter a missed event; they are not priced per call. Tools sums every tool\ncall in the turn by name, longest total first, including calls that Spans\nomits.",
         "properties": {
           "calls": {
             "type": "array",
@@ -7100,7 +7100,7 @@
       },
       "InputImage": {
         "type": "object",
-        "description": "InputImage identifies a prompt attachment's original, thumbnail, and preview.\nTo submit images, use multipart/form-data with a first \"request\" part holding\nthe JSON request. Each Prompt.Images URL is \"cid:image-N\" referencing the\nsubsequent binary part named \"image-N\", in zero-based image order. Text-only\nrequests use JSON. Responses contain immutable task-owned download URLs.",
+        "description": "InputImage identifies a prompt attachment's original, thumbnail, and preview.\nTo submit images, use multipart/form-data with a first \"request\" part holding\nthe JSON request. Each [Prompt.Images] URL is \"cid:image-N\" referencing the\nsubsequent binary part named \"image-N\", in zero-based image order. Text-only\nrequests use JSON. Responses contain immutable task-owned download URLs.",
         "properties": {
           "previewURL": {
             "type": "string",
@@ -9704,7 +9704,7 @@
       },
       "UsageDashboardHarness": {
         "type": "object",
-        "description": "UsageDashboardHarness is one coding harness's totals within a UTC day,\nmirroring UsageDashboardModel plus the harness-by-model cross product so a\nharness filter can still list the models used under it.",
+        "description": "UsageDashboardHarness is one coding harness's totals within a UTC day,\nmirroring [UsageDashboardModel] plus the harness-by-model cross product so a\nharness filter can still list the models used under it.",
         "properties": {
           "apiMs": {
             "type": "integer",

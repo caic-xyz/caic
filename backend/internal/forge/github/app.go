@@ -36,7 +36,7 @@ type AppClient struct {
 	tokenCache    map[int64]cachedToken // keyed by installation ID
 }
 
-// NewAppClient parses a PEM-encoded RSA private key and returns an AppClient.
+// NewAppClient parses a PEM-encoded RSA private key and returns an [AppClient].
 // Both PKCS8 and PKCS1 key formats are supported.
 func NewAppClient(appID int64, privateKeyPEM []byte, transport http.RoundTripper) (*AppClient, error) {
 	block, _ := pem.Decode(privateKeyPEM)
@@ -249,4 +249,9 @@ func (t *jwtTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req2 := req.Clone(req.Context())
 	req2.Header.Set("Authorization", "Bearer "+jwt)
 	return t.next.RoundTrip(req2)
+}
+
+// Unwrap lets the roundtrippers above reach the idle connections.
+func (t *jwtTransport) Unwrap() http.RoundTripper {
+	return t.next
 }

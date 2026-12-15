@@ -1331,6 +1331,7 @@ func TestManager(t *testing.T) {
 		}
 	})
 	t.Run("drainInputQueue", func(t *testing.T) {
+		t.Parallel()
 		t.Run("restart_edit_and_deliver", func(t *testing.T) {
 			t.Parallel()
 			store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
@@ -1672,6 +1673,7 @@ func TestManager(t *testing.T) {
 	})
 
 	t.Run("Start", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid_scopes_enabled_task", func(t *testing.T) {
 			t.Parallel()
 			info := &runtimetest.FakeInfo{Events: make(chan runtime.Event)}
@@ -5429,6 +5431,7 @@ func TestManager(t *testing.T) {
 		})
 	})
 	t.Run("watchSession", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid_session_error_crashes_and_stops_instance", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, harness.Claude, "")

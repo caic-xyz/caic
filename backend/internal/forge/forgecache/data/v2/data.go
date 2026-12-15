@@ -9,7 +9,7 @@ const Version = 2
 // CheckRunStatus is the persisted CI discriminator.
 type CheckRunStatus string
 
-// Persisted CheckRunStatus values.
+// Persisted [CheckRunStatus] values.
 const (
 	CheckRunStatusCompleted  CheckRunStatus = "completed"
 	CheckRunStatusInProgress CheckRunStatus = "in_progress"
@@ -19,7 +19,7 @@ const (
 // CheckRunConclusion is the persisted CI discriminator.
 type CheckRunConclusion string
 
-// Persisted CheckRunConclusion values.
+// Persisted [CheckRunConclusion] values.
 const (
 	CheckRunConclusionActionRequired    CheckRunConclusion = "action_required"
 	CheckRunConclusionCancelled         CheckRunConclusion = "cancelled"
@@ -35,7 +35,7 @@ const (
 // CIStatus is the persisted CI discriminator.
 type CIStatus string
 
-// Persisted CIStatus values.
+// Persisted [CIStatus] values.
 const (
 	CIStatusFailure    CIStatus = "failure"
 	CIStatusNone       CIStatus = ""

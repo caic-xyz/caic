@@ -182,7 +182,7 @@ func (r *AgentRuntime) StartSession(ctx context.Context, t *Task, prompt agent.P
 }
 
 // RestartSession closes the current agent session and starts a fresh one in
-// the same instance with a new prompt. Returns the new SessionHandle so the
+// the same instance with a new prompt. Returns the new [SessionHandle] so the
 // caller can start a session watcher.
 func (r *AgentRuntime) RestartSession(ctx context.Context, t *Task, prompt agent.Prompt) (*SessionHandle, error) {
 	return r.replaceSession(ctx, t, prompt, replaceSessionRestart)
@@ -196,7 +196,7 @@ func (r *AgentRuntime) ClearContextSession(ctx context.Context, t *Task) (*Sessi
 }
 
 // Start performs branch/instance setup, starts the agent session, and sends
-// the initial prompt. Returns the SessionHandle so the caller can start a
+// the initial prompt. Returns the [SessionHandle] so the caller can start a
 // session watcher.
 //
 // Sequence:

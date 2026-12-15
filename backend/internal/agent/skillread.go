@@ -359,7 +359,7 @@ func InferredSkillReadFromPath(p, sourceID string) []Message {
 }
 
 // InferredSkillReadsFromCommand returns the messages for each skill a shell
-// command opens, as InferredSkillReadFromPath does for one path. Relative
+// command opens, as [InferredSkillReadFromPath] does for one path. Relative
 // operands resolve against cwd; unresolved paths retain only the skill name.
 func InferredSkillReadsFromCommand(cmd, cwd, sourceID string) []Message {
 	files := SkillsFromCommand(cmd, cwd)
@@ -434,7 +434,7 @@ type SkillToolTracker struct {
 }
 
 // Observe reports whether a generic tool message belongs to reported skill
-// machinery. A SkillReadMessage must precede the generic invocation. Results
+// machinery. A [SkillReadMessage] must precede the generic invocation. Results
 // release that identity, and turn boundaries discard uncompleted invocations.
 func (t *SkillToolTracker) Observe(msg Message) bool {
 	var id string

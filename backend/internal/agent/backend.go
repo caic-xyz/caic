@@ -207,11 +207,11 @@ func InterruptReadOnCancel(ctx context.Context, stream io.Closer) func() {
 // Base provides default implementations for metadata-only Backend methods.
 // Embed it in backend-specific types to inherit the boilerplate. Each backend
 // must implement Start and AttachRelay itself using the package-level helpers
-// (StartRelay, AttachRelaySession). Base is registered once per process and
+// ([StartRelay], [AttachRelaySession]). Base is registered once per process and
 // shared across every concurrent task for its harness (see backends.Default),
-// so ModelInventory/SetModelInventory guard the inventory with a mutex: a
+// so [ModelInventory]/SetModelInventory guard the inventory with a mutex: a
 // background refresh (SetModelInventory) and concurrent request handlers
-// (ModelInventory) can run at the same time. ModelInventory itself is treated
+// ([ModelInventory]) can run at the same time. [ModelInventory] itself is treated
 // as immutable once set, so the mutex only needs to guard a pointer swap, not
 // the read.
 type Base struct {

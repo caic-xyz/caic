@@ -793,7 +793,7 @@ func (m *Manager) SetTaskMonitorBranch(entry *Entry, branch string) {
 }
 
 // ImportInstances registers preexisting runtime instances as tasks. Failures
-// return an ImportError counting affected instances alongside successful entries.
+// return an [ImportError] counting affected instances alongside successful entries.
 func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Instance, allLogs []*taskhistory.LoadedTask) ([]*Entry, error) {
 	defer m.completeRuntimeImport(ctx)
 	if instances == nil {
@@ -1102,7 +1102,7 @@ func (m *Manager) LastAgentMessage(ctx context.Context, entry *Entry) (agent.Mes
 }
 
 // ToolInput resolves the recorded input of one tool invocation. A zero query
-// source accepts any owner but reports ErrToolUseAmbiguous instead of guessing,
+// source accepts any owner but reports [ErrToolUseAmbiguous] instead of guessing,
 // and a cold task retains a bounded number of answers so revisiting a tool does
 // not decode its whole log again.
 func (m *Manager) ToolInput(ctx context.Context, entry *Entry, query *ToolInputQuery) (*agent.ToolUseMessage, error) {

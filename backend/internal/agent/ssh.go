@@ -23,7 +23,7 @@ func WriteFile(ctx context.Context, target runtime.ConnectionTarget, filePath st
 	return deployFiles(ctx, target, path.Dir(filePath), []deployFile{{name: path.Base(filePath), mode: mode, data: data}})
 }
 
-// ShellJoin quotes each argument with ShellQuote and joins them with spaces.
+// ShellJoin quotes each argument with [ShellQuote] and joins them with spaces.
 func ShellJoin(argv []string) string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {

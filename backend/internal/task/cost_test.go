@@ -30,6 +30,7 @@ func TestCostTracker(t *testing.T) {
 		"gpt-6-luna": {InputPerMTok: 0.1},
 	}
 	t.Run("Observe", func(t *testing.T) {
+		t.Parallel()
 		t.Run("NativeReportReplacesEstimate", func(t *testing.T) {
 			t.Parallel()
 			c := CostTracker{Harness: harness.Claude, Model: "gpt-6-sol"}

@@ -13,7 +13,7 @@ type ContextMeter struct {
 }
 
 // Observe folds one record. priorSessionID is the root session before msg, as
-// SessionMetadata tracks it. A new session, a compaction, or a context clear
+// [SessionMetadata] tracks it. A new session, a compaction, or a context clear
 // discards native occupancy; a boundary that reports its resulting size
 // becomes the API snapshot. A usage record replaces the API snapshot unless it
 // reports only native occupancy: no token class and not one API call.
@@ -60,7 +60,7 @@ func (c *ContextMeter) Tokens() int {
 	return c.API.InputTokens + c.API.CacheCreationInputTokens + c.API.CacheReadInputTokens
 }
 
-// ContextChange is what one record did to a ContextMeter.
+// ContextChange is what one record did to a [ContextMeter].
 type ContextChange uint8
 
 const (

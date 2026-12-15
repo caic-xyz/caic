@@ -7,7 +7,7 @@ type InputMessage struct {
 	Message InputUserMessage `json:"message,omitzero"`
 }
 
-// InputUserMessage carries the content blocks of an InputMessage.
+// InputUserMessage carries the content blocks of an [InputMessage].
 type InputUserMessage struct {
 	Content []ContentBlock `json:"content,omitzero"`
 }

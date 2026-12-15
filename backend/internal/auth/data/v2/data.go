@@ -6,7 +6,7 @@ import "github.com/maruel/apisdkgen/apidto"
 // Version is the version field value of every file in this schema.
 const Version = 2
 
-// Role is a persisted application role. An absent role means RoleMember.
+// Role is a persisted application role. An absent role means [RoleMember].
 type Role string
 
 // Persisted application roles.

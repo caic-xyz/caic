@@ -150,6 +150,7 @@ func TestRepoWatcher(t *testing.T) {
 	})
 
 	t.Run("poll", func(t *testing.T) {
+		t.Parallel()
 		for _, rootIsRepo := range []bool{false, true} {
 			name := "repository_below_root"
 			if rootIsRepo {

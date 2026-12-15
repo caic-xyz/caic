@@ -108,7 +108,7 @@ type Repo struct {
 // RepositoryOperation identifies an in-progress Git operation in a repository.
 type RepositoryOperation string
 
-// RepositoryOperation values identify supported in-progress Git operations.
+// [RepositoryOperation] values identify supported in-progress Git operations.
 const (
 	RepositoryOperationRebase     RepositoryOperation = "rebase"
 	RepositoryOperationMerge      RepositoryOperation = "merge"

@@ -11,7 +11,7 @@ import (
 )
 
 // Time is a Unix millisecond timestamp that encodes as a plain int64.
-// Zero means unknown; guard zero [time.Time] values before calling NewTime.
+// Zero means unknown; guard zero [time.Time] values before calling [NewTime].
 type Time int64
 
 // NewTime returns t as a Time. Callers should avoid passing the zero

@@ -971,6 +971,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 	})
 
 	t.Run("Cancel", func(t *testing.T) {
+		t.Parallel()
 		t.Run("error_rejects_new_host_admission", func(t *testing.T) {
 			t.Parallel()
 			for _, mode := range []string{"active", "settled"} {
@@ -1014,6 +1015,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 		})
 	})
 	t.Run("RecordLifecycleIntent", func(t *testing.T) {
+		t.Parallel()
 		t.Run("valid/starting_session_with_folded_prompt", func(t *testing.T) {
 			t.Parallel()
 			// Start and Restart fold the initial prompt before the session goes
@@ -1176,6 +1178,7 @@ else:
 		}
 	})
 	t.Run("Sessions", func(t *testing.T) {
+		t.Parallel()
 		t.Run("Reconnect", func(t *testing.T) {
 			t.Parallel()
 			t.Run("error_stateful_missing_session_id", func(t *testing.T) {
@@ -1909,6 +1912,7 @@ else:
 			})
 
 			t.Run("EmitDiffStatBranch", func(t *testing.T) {
+				t.Parallel()
 				probe := []v4.RepoState{{RepoIndex: 0, Branch: "caic-1", ChangedFiles: 3, LinesAdded: 10, LinesDeleted: 4}}
 
 				newRuntime := func(t *testing.T, backend testRuntimeBackend) *AgentRuntime {
