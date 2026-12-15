@@ -157,8 +157,11 @@ declare const classes: {
   readonly "toolSummaryMain": string;
   readonly "turnDuration": string;
   readonly "turnIcon": string;
+  readonly "turnPromptText": string;
+  readonly "turnSeparator": string;
   readonly "turnSummaryText": string;
   readonly "turnToggle": string;
+  readonly "turnToolCounts": string;
   readonly "userInputImage": string;
   readonly "userInputImageLink": string;
   readonly "userInputImages": string;

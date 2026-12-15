@@ -3272,6 +3272,26 @@ it("settles background work on its archived tool row across equal-time compactio
   );
 });
 
+it("leads a collapsed turn with its prompt and drops it once expanded", async () => {
+  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+    for (const message of [
+      { kind: "userInput", ts: 1000, userInput: { text: "Fix the\nlogin bug" } },
+      { kind: "toolUse", ts: 1100, toolUse: { toolUseID: "read-tool", name: "Read", input: {} } },
+      { kind: "toolResult", ts: 1200, toolResult: { toolUseID: "read-tool", duration: 0.1 } },
+      resultEvent(1300),
+      { kind: "userInput", ts: 2000, userInput: { text: "Add tests" } },
+      resultEvent(2100),
+    ] satisfies EventMessage[])
+      emit(handlers, message);
+    return { close: vi.fn() } as unknown as EventSource;
+  });
+  await renderTaskDetail({ taskId: "turn-prompt", taskState: "waiting" });
+  const toggle = await screen.findByRole("button", { name: "Turn Fix the login bug Read" });
+  expect(within(toggle).getByText("Fix the login bug")).toHaveAttribute("title", "Fix the login bug");
+  await userEvent.setup().click(toggle);
+  expect(await screen.findByRole("button", { name: "Turn Read" })).toBeInTheDocument();
+});
+
 it("marks a call the server interrupted as finished without an error", async () => {
   taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
     for (const message of [

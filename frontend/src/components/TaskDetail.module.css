@@ -956,6 +956,28 @@ a.ciStatus:hover {
   margin-right: 0.3em;
 }
 
+/* The prompt takes the width the tool counts leave; the counts keep up to half the row. */
+.turnPromptText {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turnSeparator {
+  flex-shrink: 0;
+  margin: 0 0.4em;
+}
+
+.turnToolCounts {
+  flex: 0 0 auto;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .turnSummaryText {
   min-width: 0;
   overflow: hidden;

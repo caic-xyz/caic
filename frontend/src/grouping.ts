@@ -1310,6 +1310,18 @@ export function toolCallDurationMs(call: ToolCall, durations: ReadonlyMap<string
   return durations.get(call.use.toolUseID) ?? null;
 }
 
+// turnPrompt is the turn's first user prompt with whitespace runs collapsed, an
+// image count for an image-only prompt, or null when no prompt started the turn.
+export function turnPrompt(turn: Turn): string | null {
+  const input = turn.groups.find((group) => group.kind === "userInput")?.events[0]?.userInput;
+  if (!input) return null;
+  const text = input.text.replace(/\s+/g, " ").trim();
+  if (text) return text;
+  const images = input.images?.length ?? 0;
+  if (images === 0) return null;
+  return images === 1 ? "1 image" : `${images} images`;
+}
+
 export function turnSummary(turn: Turn): string {
   const calls = turn.groups.flatMap((group) => (group.kind === "action" ? group.toolCalls : []));
   return calls.length ? toolCountSummary(calls) : "no tool calls";

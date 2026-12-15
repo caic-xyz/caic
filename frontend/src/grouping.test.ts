@@ -14,6 +14,7 @@ import {
   messageIdentity,
   groupMessages,
   groupTurns,
+  turnPrompt,
   turnSummary,
   toolCallDurationMs,
   toolCallDurations,
@@ -1166,6 +1167,19 @@ describe("groupTurns", () => {
     expect(turns[0].durationMs).toBe(1000); // 1.0s → 1000ms
     assert.ok(turns[1] !== undefined);
     expect(turns[1].durationMs).toBe(3000); // 3.0s → 3000ms
+  });
+
+  it("turnPrompt flattens the prompt and falls back to its image count", () => {
+    const turn = (events: EventMessage[]) => ({ groups: groupMessages(events), durationMs: 0 });
+    expect(turnPrompt(turn([{ kind: "userInput", ts: 1, userInput: { text: "  Fix\n\n  the bug " } }]))).toBe(
+      "Fix the bug",
+    );
+    const images = [
+      { url: "a", previewURL: "a" },
+      { url: "b", previewURL: "b" },
+    ];
+    expect(turnPrompt(turn([{ kind: "userInput", ts: 1, userInput: { text: " ", images } }]))).toBe("2 images");
+    expect(turnPrompt(turn([toolUseEvent("t1", "Read")]))).toBeNull();
   });
 
   it("turnSummary counts tool calls by tool in first-use order", () => {
