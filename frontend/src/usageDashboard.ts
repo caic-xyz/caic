@@ -206,7 +206,7 @@ function tokenTotal(tokens: UsageDashboardTokens): number {
 }
 
 function counts(entries: readonly UsageDashboardCount[]): UsageDashboardCount[] {
-  return [...entries].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return [...entries].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, navigator.language));
 }
 
 function newToolEntry(name: string): UsageToolEntry {
@@ -235,7 +235,7 @@ function usageToolMedianMs(buckets: ReadonlyMap<number, number>): number | null 
 }
 
 function leaderboard(entries: Map<string, UsageLeaderboardEntry>): UsageLeaderboardEntry[] {
-  return [...entries.values()].sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  return [...entries.values()].sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name, navigator.language));
 }
 
 function addLeaderboard(
@@ -413,7 +413,7 @@ export function summarizeUsageDays(
       cacheHitRate: usageCacheHitRate(harnessTokens.get(entry.name) ?? emptyTokens()),
     })),
     tools: [...tools.values()].sort(
-      (a, b) => b.durationMs - a.durationMs || b.calls - a.calls || a.name.localeCompare(b.name),
+      (a, b) => b.durationMs - a.durationMs || b.calls - a.calls || a.name.localeCompare(b.name, navigator.language),
     ),
     repos: counts([...repos].map(([name, count]) => ({ name, count }))),
   };

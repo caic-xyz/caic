@@ -46,7 +46,8 @@ export interface TaskListProps {
   getTaskNumber: (id: string) => number | undefined;
 }
 
-const naturalCompare = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const naturalCompare = (a: string, b: string) =>
+  a.localeCompare(b, navigator.language, { numeric: true, sensitivity: "base" });
 
 // Sort by length first (longer = larger numeric value), then lexicographically.
 // Plain lexicographic comparison fails across different lengths: "B" > "1A" in

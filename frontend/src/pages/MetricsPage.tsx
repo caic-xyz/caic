@@ -83,7 +83,7 @@ export default function MetricsPage() {
   };
   const since = () => {
     const value = metrics()?.since;
-    return value ? `Recording since ${value.toLocaleString()}.` : "";
+    return value ? `Recording since ${value.toLocaleString(navigator.language)}.` : "";
   };
   const meta = () => [identity(), since()].filter(Boolean).join(" ");
 

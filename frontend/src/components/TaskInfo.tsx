@@ -26,7 +26,7 @@ function value(v: string | number | boolean | undefined): string {
 }
 
 function formatTime(date?: Date): string {
-  return date ? date.toLocaleString() : "—";
+  return date ? date.toLocaleString(navigator.language) : "—";
 }
 
 function boolText(v?: boolean): string {
@@ -38,7 +38,7 @@ function readOnlyText(v?: boolean): string {
 }
 
 function compareText(a?: string, b?: string): number {
-  return (a || "").localeCompare(b || "", undefined, { numeric: true, sensitivity: "base" });
+  return (a || "").localeCompare(b || "", navigator.language, { numeric: true, sensitivity: "base" });
 }
 
 function sortedRepos(repos?: TaskInfoRepo[]): TaskInfoRepo[] | undefined {

@@ -32,6 +32,7 @@ export function contextEndDetail(section: HistorySection): string {
   if (system?.subtype !== "compact_boundary") return label;
   const before = system.contextTokensBefore ?? 0;
   const after = system.contextTokensAfter ?? 0;
-  if (before > 0 && after > 0) return `${label} · ${before.toLocaleString()} → ${after.toLocaleString()} tokens`;
-  return before > 0 ? `${label} · from ${before.toLocaleString()} tokens` : label;
+  if (before > 0 && after > 0)
+    return `${label} · ${before.toLocaleString(navigator.language)} → ${after.toLocaleString(navigator.language)} tokens`;
+  return before > 0 ? `${label} · from ${before.toLocaleString(navigator.language)} tokens` : label;
 }

@@ -104,10 +104,10 @@ export default function TimingIcon(props: Props) {
     if (hasWait) lines.push(`User wait: ${formatTimingDuration(waitMs)}`);
     if (lines.length === 0) return props.showZero ? "Timing unavailable" : "";
     if (start !== null) {
-      lines.push(`${hasRange ? "Started" : "At"}: ${new Date(start).toLocaleString()}`);
+      lines.push(`${hasRange ? "Started" : "At"}: ${new Date(start).toLocaleString(navigator.language)}`);
     }
     if (hasRange && end !== null && !props.running) {
-      lines.push(`Finished: ${new Date(end).toLocaleString()}`);
+      lines.push(`Finished: ${new Date(end).toLocaleString(navigator.language)}`);
     }
     return lines.join("\n");
   });

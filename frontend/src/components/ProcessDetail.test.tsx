@@ -77,7 +77,9 @@ describe("ProcessDetail", () => {
     expect(name.closest("td")).toBe(name.closest("tr")?.firstElementChild);
     expect(screen.getByText(process.command)).toBeInTheDocument();
     const date = new Date(process.startedAt);
-    expect(screen.getByTitle(date.toLocaleString())).toHaveTextContent(date.toLocaleTimeString());
+    expect(screen.getByTitle(date.toLocaleString(navigator.language))).toHaveTextContent(
+      date.toLocaleTimeString(navigator.language),
+    );
   });
 
   it("keeps dates for every row when any process started before today", async () => {
@@ -91,7 +93,7 @@ describe("ProcessDetail", () => {
 
     await screen.findByText("sleep", { exact: true });
     for (const process of [today, older]) {
-      const timestamp = new Date(process.startedAt).toLocaleString();
+      const timestamp = new Date(process.startedAt).toLocaleString(navigator.language);
       expect(screen.getByTitle(timestamp)).toHaveTextContent(timestamp);
     }
   });

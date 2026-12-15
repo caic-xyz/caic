@@ -182,12 +182,12 @@ export default function ContextDetail(props: {
     turns().map((turn) => [
       String(turn.number),
       formatExactSeconds(turnTimeMs(turn)),
-      turn.contextTokens ? turn.contextTokens.toLocaleString() : "Unknown",
-      turn.usage.contextWindow ? turn.usage.contextWindow.toLocaleString() : "Unknown",
-      turn.usage.inputTokens.toLocaleString(),
-      turn.usage.cacheCreationInputTokens.toLocaleString(),
-      turn.usage.cacheReadInputTokens.toLocaleString(),
-      turn.usage.outputTokens.toLocaleString(),
+      turn.contextTokens ? turn.contextTokens.toLocaleString(navigator.language) : "Unknown",
+      turn.usage.contextWindow ? turn.usage.contextWindow.toLocaleString(navigator.language) : "Unknown",
+      turn.usage.inputTokens.toLocaleString(navigator.language),
+      turn.usage.cacheCreationInputTokens.toLocaleString(navigator.language),
+      turn.usage.cacheReadInputTokens.toLocaleString(navigator.language),
+      turn.usage.outputTokens.toLocaleString(navigator.language),
       costText(turn),
     ]);
   const growthSummary = () => {
@@ -305,15 +305,15 @@ export default function ContextDetail(props: {
             {row("Turn time", formatExactSeconds(totals().durationMs), false)}
             {row("API time", formatExactSeconds(totals().apiMs), false)}
             {row("Time awaiting user", formatExactSeconds(totals().waitMs), false)}
-            {row("Messages", props.section.textCount.toLocaleString(), false)}
-            {row("Tool calls", props.section.toolCount.toLocaleString(), false)}
-            {row("New input tokens", totals().inputTokens.toLocaleString(), false)}
-            {row("Cache write tokens", totals().cacheWriteTokens.toLocaleString(), false)}
-            {row("Cache read tokens", totals().cacheReadTokens.toLocaleString(), false)}
-            {row("Output tokens", totals().outputTokens.toLocaleString(), false)}
+            {row("Messages", props.section.textCount.toLocaleString(navigator.language), false)}
+            {row("Tool calls", props.section.toolCount.toLocaleString(navigator.language), false)}
+            {row("New input tokens", totals().inputTokens.toLocaleString(navigator.language), false)}
+            {row("Cache write tokens", totals().cacheWriteTokens.toLocaleString(navigator.language), false)}
+            {row("Cache read tokens", totals().cacheReadTokens.toLocaleString(navigator.language), false)}
+            {row("Output tokens", totals().outputTokens.toLocaleString(navigator.language), false)}
             {row(
               "Thinking tokens",
-              totals().reasoningTokens > 0 ? totals().reasoningTokens.toLocaleString() : "—",
+              totals().reasoningTokens > 0 ? totals().reasoningTokens.toLocaleString(navigator.language) : "—",
               false,
             )}
             {row(

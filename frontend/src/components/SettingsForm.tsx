@@ -202,13 +202,13 @@ export default function SettingsForm(props: SettingsFormProps) {
     if (size.error) return "error";
     return formatBytes(size.sizeBytes ?? 0);
   };
-  const formatDate = (value?: Date): string => (value ? value.toLocaleString() : "Never");
+  const formatDate = (value?: Date): string => (value ? value.toLocaleString(navigator.language) : "Never");
   const caches = createMemo(() =>
     [...props.wellKnownCachesList()].sort((a, b) => {
       const firstPath = (mounts: string[]) => mounts.map(containerSortPath).sort()[0] ?? "";
       const left = firstPath(a.mounts ?? []);
       const right = firstPath(b.mounts ?? []);
-      return left < right ? -1 : left > right ? 1 : a.name.localeCompare(b.name);
+      return left < right ? -1 : left > right ? 1 : a.name.localeCompare(b.name, navigator.language);
     }),
   );
 
@@ -505,7 +505,9 @@ export default function SettingsForm(props: SettingsFormProps) {
                         <span class={styles.cacheName}>{cache.name}</span>
                         <span class={styles.cachePath}>
                           {[...(cache.mounts ?? [])]
-                            .sort((a, b) => containerSortPath(a).localeCompare(containerSortPath(b)))
+                            .sort((a, b) =>
+                              containerSortPath(a).localeCompare(containerSortPath(b), navigator.language),
+                            )
                             .map((path) => path.replace(/^\/home\/user(?=\/|$)/, "~"))
                             .join(" · ")}
                         </span>

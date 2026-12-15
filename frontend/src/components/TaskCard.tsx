@@ -581,7 +581,7 @@ export default function TaskCard(props: TaskCardProps) {
                 <>
                   {" · "}
                   <Tooltip
-                    text={`${props.rateLimit?.window} quota resets at ${props.rateLimit?.resetsAt?.toLocaleString() ?? ""}`}
+                    text={`${props.rateLimit?.window} quota resets at ${props.rateLimit?.resetsAt?.toLocaleString(navigator.language) ?? ""}`}
                   >
                     <span class={styles.quotaCountdown} data-testid="quota-countdown">
                       resets in {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now())}

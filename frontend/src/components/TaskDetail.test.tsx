@@ -2617,7 +2617,7 @@ describe("streamed conversation", () => {
     });
     vi.advanceTimersByTime(100);
 
-    const resetTime = new Date("2026-07-08T16:26:40Z").toLocaleTimeString();
+    const resetTime = new Date("2026-07-08T16:26:40Z").toLocaleTimeString(navigator.language);
     expect(document.body.textContent).toContain(`5h quota reached; using extra usage · resets at ${resetTime}`);
     expect(document.body.textContent).not.toContain("monthly");
   });
@@ -2642,7 +2642,7 @@ describe("streamed conversation", () => {
     });
     vi.advanceTimersByTime(100);
 
-    const resetTime = new Date("2026-07-10T13:00:00Z").toLocaleTimeString();
+    const resetTime = new Date("2026-07-10T13:00:00Z").toLocaleTimeString(navigator.language);
     expect(document.body.textContent).toContain(`resets in 2 days at ${resetTime}`);
   });
 
@@ -2667,7 +2667,7 @@ describe("streamed conversation", () => {
     });
     vi.advanceTimersByTime(100);
 
-    const resetTime = new Date("2026-07-09T13:00:00Z").toLocaleTimeString();
+    const resetTime = new Date("2026-07-09T13:00:00Z").toLocaleTimeString(navigator.language);
     expect(document.body.textContent).toContain("⚠️ 89% of 5h quota used");
     expect(document.body.textContent).toContain(`resets tomorrow at ${resetTime}`);
   });

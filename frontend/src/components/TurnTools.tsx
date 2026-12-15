@@ -49,7 +49,7 @@ export default function TurnTools(props: { tools: readonly ToolTime[] }) {
                     {tool.name}
                     <span class={styles.bar} style={{ "--share": tool.durationMs / longest() }} />
                   </th>
-                  <td>{tool.calls.toLocaleString()}</td>
+                  <td>{tool.calls.toLocaleString(navigator.language)}</td>
                   <td>{formatExactSeconds(tool.durationMs)}</td>
                   <Show when={showLongest()}>
                     <td>{formatExactSeconds(tool.longestMs ?? 0)}</td>

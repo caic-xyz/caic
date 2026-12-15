@@ -94,7 +94,7 @@ export default function CadViewer(props: Props) {
         }
       }
       if (value.indexedRecords !== null && value.indexedRecords !== undefined) {
-        details.push(`${value.indexedRecords.toLocaleString()} records indexed`);
+        details.push(`${value.indexedRecords.toLocaleString(navigator.language)} records indexed`);
       } else if (value.decodedBytes !== undefined) {
         details.push(`${formatBytes(value.decodedBytes)} decoded`);
       }
@@ -103,7 +103,7 @@ export default function CadViewer(props: Props) {
     if (value.total !== null && value.total > 0 && value.completed !== null) {
       if (value.stage === "parse")
         return value.parseStep === "geometry"
-          ? `${value.completed.toLocaleString()} / ${value.total.toLocaleString()} faces`
+          ? `${value.completed.toLocaleString(navigator.language)} / ${value.total.toLocaleString(navigator.language)} faces`
           : `${(value.completed / 1024 / 1024).toFixed(1)} / ${(value.total / 1024 / 1024).toFixed(1)} MiB`;
       return `${Math.floor((value.completed / value.total) * 100)}%`;
     }
@@ -267,7 +267,7 @@ export default function CadViewer(props: Props) {
                 class={styles.badge}
                 title={`Dimensions: ${info.dimensions.x} × ${info.dimensions.y} × ${info.dimensions.z}`}
               >
-                {info.triangleCount.toLocaleString()} triangles
+                {info.triangleCount.toLocaleString(navigator.language)} triangles
               </span>
             )}
           </Show>

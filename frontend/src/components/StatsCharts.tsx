@@ -81,7 +81,7 @@ function byteScaleMax(data: readonly ResourceDatum[]): number {
 }
 
 function formatExactSampleTime(ts: number): string {
-  return new Date(ts).toLocaleString();
+  return new Date(ts).toLocaleString(navigator.language);
 }
 
 function cpuThrottleBands(data: readonly ResourceDatum[], periods: readonly CPUThrottlePeriod[]): CPUThrottleBand[] {

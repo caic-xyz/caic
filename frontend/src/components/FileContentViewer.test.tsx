@@ -205,7 +205,7 @@ describe("FileContentViewer", () => {
     expect(screen.getByText("1.5 KiB")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "summary.json" })).toHaveAttribute(
       "title",
-      "summary.json, modified " + new Date("2026-11-03T12:00:00.000Z").toLocaleString(),
+      "summary.json, modified " + new Date("2026-11-03T12:00:00.000Z").toLocaleString(navigator.language),
     );
     expect(screen.queryByRole("link", { name: "raw file" })).not.toBeInTheDocument();
   });

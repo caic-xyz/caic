@@ -121,7 +121,7 @@ const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
 /** formatRemaining describes how far expiresAt is from now, such as "in 23 days" or "2 hours ago". */
 export function formatRemaining(expiresAt: number, now: number): string {
   const delta = expiresAt - now;
-  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+  const rtf = new Intl.RelativeTimeFormat(navigator.language, { numeric: "auto" });
   for (const [unit, ms] of units) {
     // Two of a unit before switching to it keeps "in 36 hours" more precise than "in 2 days".
     if (Math.abs(delta) >= 2 * ms || unit === "minute") return rtf.format(Math.trunc(delta / ms), unit);

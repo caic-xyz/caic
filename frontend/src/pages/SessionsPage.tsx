@@ -97,9 +97,9 @@ export default function SessionsPage() {
                     </h2>
                     <p>{session.userAgent || "Unknown browser"}</p>
                     <p>
-                      {session.ip} · Signed in {session.createdAt.toLocaleString()}
+                      {session.ip} · Signed in {session.createdAt.toLocaleString(navigator.language)}
                     </p>
-                    <p>Expires {session.expiresAt.toLocaleString()}</p>
+                    <p>Expires {session.expiresAt.toLocaleString(navigator.language)}</p>
                   </div>
                   <Button
                     variant="red"

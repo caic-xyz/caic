@@ -122,14 +122,14 @@ export default function TurnCalls(props: {
       String(call.number),
       actor(call),
       formatExactSeconds(call.atMs),
-      call.inputTokens.toLocaleString(),
-      call.cacheCreationInputTokens.toLocaleString(),
-      call.cacheReadInputTokens.toLocaleString(),
-      call.outputTokens.toLocaleString(),
-      call.reasoningOutputTokens.toLocaleString(),
+      call.inputTokens.toLocaleString(navigator.language),
+      call.cacheCreationInputTokens.toLocaleString(navigator.language),
+      call.cacheReadInputTokens.toLocaleString(navigator.language),
+      call.outputTokens.toLocaleString(navigator.language),
+      call.reasoningOutputTokens.toLocaleString(navigator.language),
       call.contextWindow
-        ? `${inputOf(call).toLocaleString()} / ${call.contextWindow.toLocaleString()}`
-        : inputOf(call).toLocaleString(),
+        ? `${inputOf(call).toLocaleString(navigator.language)} / ${call.contextWindow.toLocaleString(navigator.language)}`
+        : inputOf(call).toLocaleString(navigator.language),
       costText(call),
     ]),
   );
@@ -232,7 +232,7 @@ export default function TurnCalls(props: {
                   <li
                     class={styles.column}
                     classList={{ [styles.child]: isChildEvent(call) }}
-                    title={`Call ${call.number} · ${actor(call)} · at ${formatExactSeconds(call.atMs)} · input ${inputOf(call).toLocaleString()} · output ${call.outputTokens.toLocaleString()}`}
+                    title={`Call ${call.number} · ${actor(call)} · at ${formatExactSeconds(call.atMs)} · input ${inputOf(call).toLocaleString(navigator.language)} · output ${call.outputTokens.toLocaleString(navigator.language)}`}
                     data-testid="turn-call"
                   >
                     <div class={styles.context}>

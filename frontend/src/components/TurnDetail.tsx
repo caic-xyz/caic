@@ -145,16 +145,22 @@ export default function TurnDetail(props: {
         {row("Turn time", exactDuration(turnTimeMs(turn)), false)}
         {(turn.askMs ?? 0) > 0 ? row("Awaiting your answers", exactDuration(turn.askMs ?? 0), false) : null}
         {row("API time", exactDuration(turn.durationAPIMs), false)}
-        {row("New input tokens", usage.inputTokens.toLocaleString(), false)}
-        {row("Cache write tokens", usage.cacheCreationInputTokens.toLocaleString(), false)}
-        {row("Cache read tokens", usage.cacheReadInputTokens.toLocaleString(), false)}
-        {row("Output tokens", usage.outputTokens.toLocaleString(), false)}
+        {row("New input tokens", usage.inputTokens.toLocaleString(navigator.language), false)}
+        {row("Cache write tokens", usage.cacheCreationInputTokens.toLocaleString(navigator.language), false)}
+        {row("Cache read tokens", usage.cacheReadInputTokens.toLocaleString(navigator.language), false)}
+        {row("Output tokens", usage.outputTokens.toLocaleString(navigator.language), false)}
         {row(
           "Thinking tokens",
-          (usage.reasoningOutputTokens ?? 0) > 0 ? (usage.reasoningOutputTokens ?? 0).toLocaleString() : "—",
+          (usage.reasoningOutputTokens ?? 0) > 0
+            ? (usage.reasoningOutputTokens ?? 0).toLocaleString(navigator.language)
+            : "—",
           false,
         )}
-        {row("Context at end", turn.contextTokens ? `${turn.contextTokens.toLocaleString()} tokens` : "Unknown", false)}
+        {row(
+          "Context at end",
+          turn.contextTokens ? `${turn.contextTokens.toLocaleString(navigator.language)} tokens` : "Unknown",
+          false,
+        )}
         {row("Cost", turn.cost ? `$${formatMoney(turn.cost.usd, 4)}` : "Unavailable", props.costUpdating)}
         {turn.cost
           ? row(

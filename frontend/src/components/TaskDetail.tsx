@@ -2602,12 +2602,12 @@ function RateLimitBanner(props: { ev: EventMessage; now: number }) {
     const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / dayMS;
     const days = localDay(d) - localDay(now);
     if (days === 1) {
-      return ` · resets tomorrow at ${d.toLocaleTimeString()}`;
+      return ` · resets tomorrow at ${d.toLocaleTimeString(navigator.language)}`;
     }
     if (days > 1) {
-      return ` · resets in ${days} days at ${d.toLocaleTimeString()}`;
+      return ` · resets in ${days} days at ${d.toLocaleTimeString(navigator.language)}`;
     }
-    return ` · resets at ${d.toLocaleTimeString()}`;
+    return ` · resets at ${d.toLocaleTimeString(navigator.language)}`;
   };
   const rejectedLabel = () => {
     const r = rl();
@@ -2924,7 +2924,7 @@ function ToolMessageGroup(props: {
   );
 }
 
-const thinkingSentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
+const thinkingSentences = new Intl.Segmenter(navigator.language, { granularity: "sentence" });
 
 // Renders a thinking group, collapsed by default like a ToolCallCard.
 function ThinkingCard(props: { events: EventMessage[]; text?: string }) {

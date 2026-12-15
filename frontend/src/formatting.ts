@@ -142,7 +142,7 @@ export function formatByteRatio(used: number, total: number): string {
 }
 
 export function formatTime(date: Date): string {
-  return date.toLocaleString();
+  return date.toLocaleString(navigator.language);
 }
 
 // Formats an elapsed duration given in milliseconds.

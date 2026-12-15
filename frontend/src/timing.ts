@@ -120,7 +120,7 @@ function isVisualTimelineEvent(event: EventMessage): boolean {
 // column of them aligns and compares; text alternatives use it for exact values.
 // Digit grouping keeps hours of seconds readable.
 export function formatExactSeconds(ms: number): string {
-  return `${(ms / 1000).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} s`;
+  return `${(ms / 1000).toLocaleString(navigator.language, { minimumFractionDigits: 3, maximumFractionDigits: 3 })} s`;
 }
 
 // durationTickStep is the round step that divides a duration axis into at

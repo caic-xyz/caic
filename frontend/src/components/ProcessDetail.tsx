@@ -267,7 +267,9 @@ function ProcessRow(props: RowProps) {
       <td>{formatBytes(props.node.rssBytes)}</td>
       <td>{formatElapsed(props.node.cpuTime * 1000)}</td>
       <td title={formatTime(props.node.startedAt)}>
-        {props.todayOnly ? props.node.startedAt.toLocaleTimeString() : formatTime(props.node.startedAt)}
+        {props.todayOnly
+          ? props.node.startedAt.toLocaleTimeString(navigator.language)
+          : formatTime(props.node.startedAt)}
       </td>
       <td>{formatElapsed(props.now() - props.node.startedAt.getTime())}</td>
       <td>
@@ -378,7 +380,7 @@ export default function ProcessDetail(props: Props) {
       </TaskViewHeader>
       <Show when={!loading() && !error() && total() > 0}>
         <div class={styles.toolbar}>
-          <span class={styles.processCount}>{total().toLocaleString()} processes</span>
+          <span class={styles.processCount}>{total().toLocaleString(navigator.language)} processes</span>
           <button class={styles.toolbarBtn} onClick={expandAll}>
             Expand all
           </button>
