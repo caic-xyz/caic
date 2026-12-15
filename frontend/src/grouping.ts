@@ -29,6 +29,9 @@ export interface MessageGroup {
   ask?: EventAsk;
   // For "ask" groups: the user's submitted answer (from the following userInput).
   answerText?: string;
+  // For "ask" groups: the answer arrived after the turn's result, so it opens
+  // the next turn the way a prompt does.
+  answerOpensTurn?: boolean;
   // For "widget" groups: accumulated HTML and metadata.
   widgetToolUseID?: string;
   widgetTitle?: string;
@@ -305,6 +308,9 @@ export interface Turn {
   durationMs: number;
   // The result event payload for this turn, if the turn has completed.
   result?: EventResult;
+  // The answer to the previous turn's question that started this turn, or null
+  // when a prompt or nothing did.
+  openingAnswer: string | null;
 }
 
 // Returns true if ev starts a new session.
@@ -521,6 +527,7 @@ function groupMessagesAfter(
         // unanswered ask group. The agent emits a result event after
         // AskUserQuestion, so the ask group is typically not the last group.
         let askGroup: MessageGroup | undefined;
+        let crossedResult = false;
         for (let i = groups.length - 1; i >= 0; i--) {
           const g = groups[i];
           if (!g) throw new Error("Missing message group");
@@ -529,9 +536,11 @@ function groupMessagesAfter(
             break;
           }
           if (g.kind !== "other") break; // stop at non-other boundaries
+          crossedResult ||= g.events.some((e) => e.kind === "result" && !isChildEvent(e));
         }
         if (askGroup) {
           askGroup.answerText = ev.userInput?.text;
+          askGroup.answerOpensTurn = crossedResult;
           askGroup.events.push(ev);
         } else {
           groups.push({ kind: "userInput", events: [ev], toolCalls: [] });
@@ -1178,11 +1187,14 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
   // ResultMessage.DurationMs is per-invocation (not cumulative), use directly.
   let resultDurationMs: number | undefined;
   let resultPayload: EventResult | undefined;
+  let openingAnswer: string | null = null;
 
   function flush() {
     if (current.length > 0) {
       const durationMs = resultDurationMs ?? Math.max(0, lastTs - firstTs);
-      turns.push({ groups: current, durationMs, result: resultPayload });
+      turns.push({ groups: current, durationMs, result: resultPayload, openingAnswer });
+      const answered = current.findLast((group) => group.kind === "ask" && group.answerOpensTurn);
+      openingAnswer = answered?.answerText ?? null;
       current = [];
       firstTs = 0;
       lastTs = 0;
@@ -1227,41 +1239,38 @@ export function groupTurns(groups: MessageGroup[]): Turn[] {
   return turns;
 }
 
-// Flat display item for the message list.
+// Flat display item for the message list. A "turn" item is a past turn's
+// toggle row; an expanded turn's groups follow it as indented "group" items.
 export type MsgItem =
   | { kind: "sessionBoundary"; event: EventMessage; key: string }
-  | { kind: "elided"; turn: Turn; key: string }
-  | { kind: "expandedHeader"; turn: Turn; turnKey: string; key: string }
+  | { kind: "turn"; turn: Turn; expanded: boolean; key: string }
   | { kind: "group"; group: MessageGroup; isLive: boolean; key: string; indent?: "turn" };
+
+// turnKey identifies the index-th turn of a session for expansion state and
+// row anchors: "<sessionKey>:turn:<index>:<firstEventTs>". Callers that read
+// the start time back take the last ":"-separated field.
+export function turnKey(sessionKey: string, index: number, turn: Turn): string {
+  return `${sessionKey}:turn:${index}:${turn.groups[0]?.events[0]?.ts ?? ""}`;
+}
 
 // Builds flat items for a list of turns within a session.
 // All turns in this list are collapsible (caller handles the live turn separately).
 export function buildTurnItems(turns: Turn[], expandedTurnKeys: ReadonlySet<string>, sessionKey: string): MsgItem[] {
   const items: MsgItem[] = [];
   for (const [i, turn] of turns.entries()) {
-    const turnKey = `${sessionKey}:turn:${i}:${turn.groups[0]?.events[0]?.ts ?? ""}`;
-    if (expandedTurnKeys.has(turnKey)) {
-      items.push({
-        kind: "expandedHeader",
-        turn,
-        turnKey,
-        key: `hdr:${turnKey}`,
-      });
+    const key = turnKey(sessionKey, i, turn);
+    const expanded = expandedTurnKeys.has(key);
+    items.push({ kind: "turn", turn, expanded, key });
+    if (expanded) {
       for (const [j, group] of turn.groups.entries()) {
         items.push({
           kind: "group",
           group,
           isLive: false,
-          key: group.messageKey ? `message:${group.messageKey}` : `${turnKey}-g${j}`,
+          key: group.messageKey ? `message:${group.messageKey}` : `${key}-g${j}`,
           indent: "turn",
         });
       }
-    } else {
-      items.push({
-        kind: "elided",
-        turn,
-        key: turnKey,
-      });
     }
   }
   return items;
@@ -1310,16 +1319,23 @@ export function toolCallDurationMs(call: ToolCall, durations: ReadonlyMap<string
   return durations.get(call.use.toolUseID) ?? null;
 }
 
-// turnPrompt is the turn's first user prompt with whitespace runs collapsed, an
-// image count for an image-only prompt, or null when no prompt started the turn.
+// turnPrompt is the input that started the turn on one line: the first user
+// prompt, an image count for an image-only prompt, or the answer to the
+// previous turn's question. It is null when no input started the turn.
 export function turnPrompt(turn: Turn): string | null {
   const input = turn.groups.find((group) => group.kind === "userInput")?.events[0]?.userInput;
-  if (!input) return null;
-  const text = input.text.replace(/\s+/g, " ").trim();
-  if (text) return text;
-  const images = input.images?.length ?? 0;
-  if (images === 0) return null;
-  return images === 1 ? "1 image" : `${images} images`;
+  if (input) {
+    const text = oneLine(input.text);
+    if (text) return text;
+    const images = input.images?.length ?? 0;
+    if (images > 0) return images === 1 ? "1 image" : `${images} images`;
+  }
+  const answer = oneLine(turn.openingAnswer ?? "");
+  return answer ? `Answer: ${answer}` : null;
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
 
 export function turnSummary(turn: Turn): string {

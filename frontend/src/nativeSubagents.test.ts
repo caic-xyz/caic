@@ -356,11 +356,13 @@ function group(key: string, ts: number): MsgItem {
 
 function elidedTurn(key: string, ts: number): MsgItem {
   return {
-    kind: "elided",
+    kind: "turn",
     key,
+    expanded: false,
     turn: {
       groups: [{ kind: "text", events: [{ kind: "text", ts, text: { text: "content" } }], toolCalls: [] }],
       durationMs: 0,
+      openingAnswer: null,
     },
   };
 }

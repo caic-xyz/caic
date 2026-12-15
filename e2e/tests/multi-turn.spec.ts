@@ -2,7 +2,8 @@
 import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
 
 test("follow-up input streams a new turn and preserves timed history", async ({ page, api, uniquePrompt }) => {
-  const id = await createTaskAPI(api, uniquePrompt("FAKE_DEMO timing propagation"));
+  const prompt = uniquePrompt("FAKE_DEMO timing propagation");
+  const id = await createTaskAPI(api, prompt);
   const initial = await waitForTaskState(api, id, "waiting");
 
   await page.goto(`/task/@${id}`);
@@ -15,7 +16,7 @@ test("follow-up input streams a new turn and preserves timed history", async ({ 
   await expect(page.getByTestId("task-message-area")).toContainText("A SQL query walks into a bar");
   const task = await waitForTaskState(api, id, "waiting");
   expect(task.numTurns).toBeGreaterThan(initial.numTurns);
-  const collapsed = page.getByRole("button", { name: "Turn Read, Edit ×2, Bash" });
+  const collapsed = page.getByRole("button", { name: `Turn ${prompt} Read, Edit ×2, Bash` });
   await expect(collapsed).toBeVisible();
   await expect(collapsed.locator("..").getByRole("link", { name: "Turn 1 performance, 0:02" })).toHaveAttribute(
     "href",

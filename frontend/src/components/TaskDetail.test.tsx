@@ -3287,9 +3287,35 @@ it("leads a collapsed turn with its prompt and drops it once expanded", async ()
   });
   await renderTaskDetail({ taskId: "turn-prompt", taskState: "waiting" });
   const toggle = await screen.findByRole("button", { name: "Turn Fix the login bug Read" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
   expect(within(toggle).getByText("Fix the login bug")).toHaveAttribute("title", "Fix the login bug");
   await userEvent.setup().click(toggle);
-  expect(await screen.findByRole("button", { name: "Turn Read" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Turn Read" })).toHaveAttribute("aria-expanded", "true");
+});
+
+it("leads a turn that an answer started with that answer", async () => {
+  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+    for (const message of [
+      {
+        kind: "ask",
+        ts: 1000,
+        ask: { toolUseID: "ask-1", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
+      },
+      resultEvent(1100),
+      { kind: "userInput", ts: 2000, userInput: { text: "B" } },
+      { kind: "text", ts: 2100, text: { text: "Doing B" } },
+      resultEvent(2200),
+      { kind: "userInput", ts: 3000, userInput: { text: "Thanks" } },
+      resultEvent(3100),
+    ] satisfies EventMessage[])
+      emit(handlers, message);
+    return { close: vi.fn() } as unknown as EventSource;
+  });
+  await renderTaskDetail({ taskId: "turn-answer", taskState: "waiting" });
+  expect(await screen.findByRole("button", { name: "Turn Answer: B no tool calls" })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
 });
 
 it("marks a call the server interrupted as finished without an error", async () => {

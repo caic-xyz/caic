@@ -215,16 +215,15 @@ function turnEndTs(turn: Turn): number {
 }
 
 // itemAnchorTs is the timestamp through which an item already represents
-// transcript content. Headers only introduce the content that follows them, so
-// they never anchor a card.
+// transcript content. An expanded turn's row only introduces the groups that
+// follow it, so it never anchors a card.
 function itemAnchorTs(item: MsgItem): number | null {
   switch (item.kind) {
     case "group":
       return groupEndTs(item.group);
-    case "elided":
-      return turnEndTs(item.turn);
+    case "turn":
+      return item.expanded ? null : turnEndTs(item.turn);
     case "sessionBoundary":
-    case "expandedHeader":
       return null;
   }
 }

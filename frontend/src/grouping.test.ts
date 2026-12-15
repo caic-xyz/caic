@@ -14,6 +14,7 @@ import {
   messageIdentity,
   groupMessages,
   groupTurns,
+  turnKey,
   turnPrompt,
   turnSummary,
   toolCallDurationMs,
@@ -1170,7 +1171,11 @@ describe("groupTurns", () => {
   });
 
   it("turnPrompt flattens the prompt and falls back to its image count", () => {
-    const turn = (events: EventMessage[]) => ({ groups: groupMessages(events), durationMs: 0 });
+    const turn = (events: EventMessage[]) => {
+      const [first] = groupTurns(groupMessages(events));
+      assert.ok(first !== undefined);
+      return first;
+    };
     expect(turnPrompt(turn([{ kind: "userInput", ts: 1, userInput: { text: "  Fix\n\n  the bug " } }]))).toBe(
       "Fix the bug",
     );
@@ -1182,10 +1187,26 @@ describe("groupTurns", () => {
     expect(turnPrompt(turn([toolUseEvent("t1", "Read")]))).toBeNull();
   });
 
+  it("turnPrompt names the answer that opened a turn after the question's result", () => {
+    const ask = (id: string, ts: number): EventMessage => ({
+      kind: "ask",
+      ts,
+      ask: { toolUseID: id, questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
+    });
+    const answer = (ts: number): EventMessage => ({ kind: "userInput", ts, userInput: { text: "Option\nA" } });
+    const turns = groupTurns(
+      groupMessages([ask("ask_1", 1), resultEvent(), answer(3), textDeltaEvent("Doing A"), resultEvent()]),
+    );
+    expect(turns.map(turnPrompt)).toEqual([null, "Answer: Option A"]);
+    // An answer before the turn's result stays within the asking turn.
+    const within = groupTurns(groupMessages([ask("ask_2", 1), answer(2), textDeltaEvent("Doing A"), resultEvent()]));
+    expect(within.map(turnPrompt)).toEqual([null]);
+  });
+
   it("turnSummary counts tool calls by tool in first-use order", () => {
     const groups = groupMessages([toolUseEvent("t1", "Read"), toolUseEvent("t2", "Bash"), toolUseEvent("t3", "Read")]);
-    expect(turnSummary({ groups, durationMs: 5000 })).toBe("Read ×2, Bash");
-    expect(turnSummary({ groups: [], durationMs: 5000 })).toBe("no tool calls");
+    expect(turnSummary({ groups, durationMs: 5000, openingAnswer: null })).toBe("Read ×2, Bash");
+    expect(turnSummary({ groups: [], durationMs: 5000, openingAnswer: null })).toBe("no tool calls");
   });
 });
 
@@ -1229,17 +1250,16 @@ describe("buildTurnItems", () => {
     const turns = groupTurns(groupMessages(events));
     const items = buildTurnItems(turns, new Set(), "session:0:");
     expect(items).toHaveLength(2);
-    expect(items.every((i) => i.kind === "elided")).toBe(true);
+    expect(items.every((i) => i.kind === "turn" && !i.expanded)).toBe(true);
   });
 
   it("expanded turn emits header + group items", () => {
     const events: EventMessage[] = [textDeltaEvent("text"), resultEvent()];
     const turns = groupTurns(groupMessages(events));
     assert.ok(turns[0] !== undefined);
-    const turnKey = `session:0::turn:0:${turns[0].groups[0]?.events[0]?.ts ?? ""}`;
-    const items = buildTurnItems(turns, new Set([turnKey]), "session:0:");
+    const items = buildTurnItems(turns, new Set([turnKey("session:0", 0, turns[0])]), "session:0");
     assert.ok(items[0] !== undefined);
-    expect(items[0].kind).toBe("expandedHeader");
+    expect(items[0]).toMatchObject({ kind: "turn", expanded: true });
     assert.ok(items[1] !== undefined);
     expect(items[1].kind).toBe("group");
   });
@@ -1282,15 +1302,14 @@ describe("buildTurnItems", () => {
   });
 
   it("expanded turn items include the sessionKey in their key prefix", () => {
-    // Expanded turn groups use keys like "hdr:<turnKey>" and "<turnKey>-g0".
-    // The turnKey itself must embed the sessionKey to avoid collisions when
-    // two sessions have turns at index 0 with the same first-event ts.
+    // The turn key must embed the sessionKey to avoid collisions when two
+    // sessions have turns at index 0 with the same first-event ts.
     const events: EventMessage[] = [textDeltaEvent("text"), resultEvent()];
     const turns = groupTurns(groupMessages(events));
-    const sessionKey = "session:1:";
+    const sessionKey = "session:1";
     assert.ok(turns[0] !== undefined);
-    const turnKey = `${sessionKey}turn:0:${turns[0].groups[0]?.events[0]?.ts ?? ""}`;
-    const items = buildTurnItems(turns, new Set([turnKey]), sessionKey);
+    const items = buildTurnItems(turns, new Set([turnKey(sessionKey, 0, turns[0])]), sessionKey);
+    expect(items.length).toBeGreaterThan(1);
     for (const item of items) {
       expect(item.key).toContain("session:1:");
     }

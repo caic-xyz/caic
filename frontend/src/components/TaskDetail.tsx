@@ -86,6 +86,7 @@ import {
   toolCallDurationMs,
   toolCallDurations,
   toolCountSummary,
+  turnKey,
   turnPrompt,
   turnSummary,
   type MsgItem,
@@ -161,8 +162,7 @@ import { idleTaskStates } from "../taskStates";
 export const detailsOpenState = new Map<string, boolean>();
 
 // Per-task expansion state for collapsed past turns and sessions.
-// Turn keys: "<sessionKey>:turn:<firstEventTs>".
-// Session keys: "session:<firstEventTs>".
+// Turn keys come from turnKey; session keys are "session:<sectionID>".
 const expandedTurnsByTask = new Map<string, Set<string>>();
 const expandedSessionsByTask = new Map<string, Set<string>>();
 
@@ -1133,7 +1133,8 @@ export default function TaskDetail(props: Props) {
     const findTarget = () => (selector ? root.querySelector<HTMLElement>(selector) : null);
     const turn = completedTurnItems().find(
       (entry) =>
-        entry.kind === "elided" &&
+        entry.kind === "turn" &&
+        !entry.expanded &&
         (toolKey !== null
           ? entry.turn.groups.some((group) =>
               group.toolCalls.some((call) => toolIdentity(call.source, call.use.toolUseID) === toolKey),
@@ -1171,8 +1172,8 @@ export default function TaskDetail(props: Props) {
         land(owner);
         if (owner instanceof HTMLDetailsElement) owner.open = true;
       } else {
-        const turnKey = (turnRow.dataset.anchorKey ?? "").slice(turnAnchor("").length);
-        if (!expandedTurnKeys().has(turnKey)) toggleTurn(turnKey);
+        const key = (turnRow.dataset.anchorKey ?? "").slice(turnAnchor("").length);
+        if (!expandedTurnKeys().has(key)) toggleTurn(key);
       }
       const call = await wait(findTarget);
       if (call) land(call, true);
@@ -1211,13 +1212,7 @@ export default function TaskDetail(props: Props) {
             .next().value;
     const row = rows.find((item) => item.key === key);
     const anchor =
-      row?.kind === "group"
-        ? groupAnchor(row.group)
-        : row?.kind === "elided"
-          ? turnAnchor(row.key)
-          : row?.kind === "expandedHeader"
-            ? turnAnchor(row.turnKey)
-            : undefined;
+      row?.kind === "group" ? groupAnchor(row.group) : row?.kind === "turn" ? turnAnchor(row.key) : undefined;
     return anchorRow(root, anchor ?? null);
   };
 
@@ -1694,10 +1689,8 @@ export default function TaskDetail(props: Props) {
                     item().kind === "sessionBoundary"
                       ? (item() as Extract<MsgItem, { kind: "sessionBoundary" }>)
                       : null;
-                  const elided = () =>
-                    item().kind === "elided" ? (item() as Extract<MsgItem, { kind: "elided" }>) : null;
-                  const expHdr = () =>
-                    item().kind === "expandedHeader" ? (item() as Extract<MsgItem, { kind: "expandedHeader" }>) : null;
+                  const turnItem = () =>
+                    item().kind === "turn" ? (item() as Extract<MsgItem, { kind: "turn" }>) : null;
                   const grpItem = () =>
                     item().kind === "group" ? (item() as Extract<MsgItem, { kind: "group" }>) : null;
                   return (
@@ -1729,55 +1722,16 @@ export default function TaskDetail(props: Props) {
                           />
                         )}
                       </Match>
-                      {/* Collapsed past turn: single clickable row. */}
-                      <Match when={elided()} keyed>
-                        {(e) => (
-                          <div class={styles.elidedTurn} data-anchor-key={turnAnchor(e.key)}>
-                            <button
-                              type="button"
-                              class={styles.turnToggle}
-                              onClick={(ev) => anchoredToggleTurn(ev, e.key)}
-                            >
-                              <TurnLabel turn={e.turn} expanded={false} />
-                            </button>
-                            <Show
-                              when={turnTiming(e.turn)}
-                              fallback={
-                                <Duration class={styles.turnDuration}>
-                                  {formatTotalDuration(e.turn.durationMs)}
-                                </Duration>
-                              }
-                            >
-                              {(turn) => <TurnDurationLink turn={turn()} />}
-                            </Show>
-                          </div>
-                        )}
-                      </Match>
-                      {/* Expanded past turn header: click to collapse. */}
-                      <Match when={expHdr()} keyed>
-                        {(h) => (
-                          <div
-                            class={`${styles.elidedTurn} ${styles.elidedTurnExpanded}`}
-                            data-anchor-key={turnAnchor(h.turnKey)}
-                          >
-                            <button
-                              type="button"
-                              class={styles.turnToggle}
-                              onClick={(ev) => anchoredToggleTurn(ev, h.turnKey)}
-                            >
-                              <TurnLabel turn={h.turn} expanded />
-                            </button>
-                            <Show
-                              when={turnTiming(h.turn)}
-                              fallback={
-                                <Duration class={styles.turnDuration}>
-                                  {formatTotalDuration(h.turn.durationMs)}
-                                </Duration>
-                              }
-                            >
-                              {(turn) => <TurnDurationLink turn={turn()} />}
-                            </Show>
-                          </div>
+                      {/* Past turn: toggle row; an expanded turn's groups follow as items. */}
+                      <Match when={turnItem()} keyed>
+                        {(t) => (
+                          <TurnRow
+                            turn={t.turn}
+                            turnKey={t.key}
+                            expanded={t.expanded}
+                            timing={turnTiming(t.turn)}
+                            onToggle={(event) => anchoredToggleTurn(event, t.key)}
+                          />
                         )}
                       </Match>
                       {/* Message group: non-keyed to preserve iframe state in WidgetCard. The
@@ -2192,7 +2146,7 @@ function ArchivedSessionBody(props: {
       </Show>
       <For each={turns()}>
         {(turn, index) => {
-          const key = () => `session:${props.section.id}:turn:${index()}:${turn.groups[0]?.events[0]?.ts ?? ""}`;
+          const key = () => turnKey(`session:${props.section.id}`, index(), turn);
           const expanded = () => props.expandedTurns.has(key());
           const fact = () => {
             const event = turn.groups
@@ -2205,25 +2159,13 @@ function ArchivedSessionBody(props: {
           };
           return (
             <>
-              <div
-                class={`${styles.elidedTurn}${expanded() ? ` ${styles.elidedTurnExpanded}` : ""}`}
-                data-anchor-key={turnAnchor(key())}
-              >
-                <button
-                  type="button"
-                  class={styles.turnToggle}
-                  aria-expanded={expanded()}
-                  onClick={(event) => props.onToggleTurn(event, key())}
-                >
-                  <TurnLabel turn={turn} expanded={expanded()} />
-                </button>
-                <Show
-                  when={fact()}
-                  fallback={<Duration class={styles.turnDuration}>{formatTotalDuration(turn.durationMs)}</Duration>}
-                >
-                  {(value) => <TurnDurationLink turn={value()} />}
-                </Show>
-              </div>
+              <TurnRow
+                turn={turn}
+                turnKey={key()}
+                expanded={expanded()}
+                timing={fact()}
+                onToggle={(event) => props.onToggleTurn(event, key())}
+              />
               <Show when={expanded()}>
                 <div class={styles.indentTurn}>
                   {props.renderGroups(
@@ -2454,32 +2396,55 @@ function compactTokenSummary(before: number | undefined, after: number | undefin
 const REVEAL_TIMEOUT_MS = 10_000;
 
 // turnCovers reports whether a loaded turn's events span at, in epoch ms.
-// TurnLabel marks a collapsible turn row and counts its tool calls by tool. A
-// collapsed row leads with the prompt that started the turn; an expanded row
-// omits it because the prompt renders below it.
-function TurnLabel(props: { turn: Turn; expanded: boolean }) {
+// TurnRow toggles a past turn and counts its tool calls by tool. A collapsed
+// row leads with the input that started the turn; an expanded row omits it
+// because that input renders below it. The duration links to the turn's
+// Performance view when the server reported the turn.
+function TurnRow(props: {
+  turn: Turn;
+  turnKey: string;
+  expanded: boolean;
+  timing: HistoryTurn | null | undefined;
+  onToggle: (event: MouseEvent) => void;
+}) {
   const summary = () => turnSummary(props.turn);
   const prompt = () => (props.expanded ? null : turnPrompt(props.turn));
   return (
-    <>
-      <NamedIcon icon={TurnIcon} label="Turn" class={styles.turnIcon} />
-      {/* The flex row drops these spaces from layout; they separate the words of the button's name. */}{" "}
-      <Show when={prompt()}>
-        {(text) => (
-          <>
-            <span class={styles.turnPromptText} title={boundTooltipText(text())}>
-              {text()}
-            </span>{" "}
-            <span class={styles.turnSeparator} aria-hidden="true">
-              ·
-            </span>{" "}
-          </>
-        )}
+    <div
+      class={`${styles.elidedTurn}${props.expanded ? ` ${styles.elidedTurnExpanded}` : ""}`}
+      data-anchor-key={turnAnchor(props.turnKey)}
+    >
+      <button
+        type="button"
+        class={styles.turnToggle}
+        aria-expanded={props.expanded}
+        onClick={(event) => props.onToggle(event)}
+      >
+        <NamedIcon icon={TurnIcon} label="Turn" class={styles.turnIcon} />
+        {/* The flex row drops these spaces from layout; they separate the words of the button's name. */}{" "}
+        <Show when={prompt()}>
+          {(text) => (
+            <>
+              <span class={styles.turnPromptText} title={boundTooltipText(text())}>
+                {text()}
+              </span>{" "}
+              <span class={styles.turnSeparator} aria-hidden="true">
+                ·
+              </span>{" "}
+            </>
+          )}
+        </Show>
+        <span class={styles.turnToolCounts} title={boundTooltipText(summary())}>
+          {summary()}
+        </span>
+      </button>
+      <Show
+        when={props.timing}
+        fallback={<Duration class={styles.turnDuration}>{formatTotalDuration(props.turn.durationMs)}</Duration>}
+      >
+        {(timing) => <TurnDurationLink turn={timing()} />}
       </Show>
-      <span class={styles.turnToolCounts} title={boundTooltipText(summary())}>
-        {summary()}
-      </span>
-    </>
+    </div>
   );
 }
 
