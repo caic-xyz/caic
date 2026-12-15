@@ -127,6 +127,11 @@ Object.defineProperty(dom.window, "cancelAnimationFrame", {
 
 // jsdom does not implement window.matchMedia; stub it so components that call
 // it (e.g. for touch-device detection) don't throw in tests.
+// TODO(2026-12-21): bump jsdom to 31.3.0 and delete this stub. jsdom 31.1.0
+// added window.matchMedia(), but pnpm-workspace.yaml's minimumReleaseAge blocks
+// it until 2026-12-18 (31.3.0 until 2026-12-21). The stub always reports
+// matches: false; check that tests relying on that still pass with the real
+// implementation, which evaluates queries against a 1024x768 screen.
 const matchMediaStub = (query: string) => ({
   matches: false,
   media: query,
