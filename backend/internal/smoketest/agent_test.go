@@ -15,9 +15,8 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
-//nolint:tparallel // t.Setenv forbids t.Parallel at the top level; the subtests still run in parallel.
 func TestFakeBackend(t *testing.T) {
-	t.Setenv("CAIC_E2E_VISUALS", "1")
+	t.Parallel()
 	t.Run("Start", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
@@ -42,6 +41,7 @@ func TestFakeBackend(t *testing.T) {
 					t.Parallel()
 					b := NewFakeBackend()
 					b.HarnessID = tc.harness
+					b.VisualFixtures = true
 					ch := make(chan agent.TimedMessage, 8)
 					records, err := agent.NewRecords(context.WithoutCancel(t.Context()), b.NewWire(), agent.DiscardLogSink{}, &agenttest.RecordHandler{Messages: ch})
 					if err != nil {
@@ -94,6 +94,7 @@ func TestFakeBackend(t *testing.T) {
 				t.Cleanup(cancel)
 				b := NewFakeBackend()
 				b.HarnessID = harness.Antigravity
+				b.VisualFixtures = true
 				ch := make(chan agent.TimedMessage, 32)
 				records, err := agent.NewRecords(context.WithoutCancel(ctx), b.NewWire(), agent.DiscardLogSink{}, &agenttest.RecordHandler{Messages: ch})
 				if err != nil {

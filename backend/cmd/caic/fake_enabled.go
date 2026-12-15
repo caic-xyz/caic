@@ -62,8 +62,9 @@ func fakeAgentBackends() agent.Backends {
 	dsh.Compact = false
 	fakes[harness.Dsh] = &fakeModelBackend{FakeBackend: dsh}
 	if os.Getenv(visualFixturesEnv) == "1" {
-		for h, b := range fakes {
-			b.SetModelInventory(smoketest.VisualModelInventory(h))
+		for _, b := range []*smoketest.FakeBackend{claude, agy, codex, pi, opencode, dsh} {
+			b.VisualFixtures = true
+			b.SetModelInventory(smoketest.VisualModelInventory(b.Harness()))
 		}
 	}
 	return fakes

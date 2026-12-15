@@ -29,6 +29,10 @@ type FakeBackend struct {
 	// metadata instead of the fixture's, to replay a recorded session. The fake
 	// agent's own output does not parse then.
 	Parser agent.Backend
+	// VisualFixtures makes the fake agent emit the deterministic content of the
+	// visual captures, and default to the first model of
+	// [VisualModelInventory] when the options name none.
+	VisualFixtures bool
 }
 
 // NewFakeBackend creates a Claude-compatible fake backend for smoke and e2e testing.
@@ -61,10 +65,16 @@ func (*FakeBackend) ParseOutput(line []byte) ([]agent.Message, error) {
 func (b *FakeBackend) Start(ctx context.Context, opts *agent.Options) (*agent.Session, error) {
 	cmd := exec.CommandContext(ctx, "python3", "-u", "-c", string(fakeScript)) //nolint:gosec // fakeScript is an embedded constant
 	model := opts.Model
-	if model == "" && os.Getenv("CAIC_E2E_VISUALS") == "1" {
-		model = VisualModelInventory(b.Harness()).Models[0].ID
+	visual := ""
+	if b.VisualFixtures {
+		visual = "1"
+		if model == "" {
+			model = VisualModelInventory(b.Harness()).Models[0].ID
+		}
 	}
-	cmd.Env = append(os.Environ(), "CAIC_FAKE_MODEL="+model, "CAIC_FAKE_EFFORT="+opts.Effort, "CAIC_FAKE_HARNESS="+string(b.Harness()))
+	// The last value of a variable wins, so the field overrides the
+	// inherited environment.
+	cmd.Env = append(os.Environ(), "CAIC_E2E_VISUALS="+visual, "CAIC_FAKE_MODEL="+model, "CAIC_FAKE_EFFORT="+opts.Effort, "CAIC_FAKE_HARNESS="+string(b.Harness()))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
