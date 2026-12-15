@@ -210,46 +210,25 @@ func (c *Client) GetJobLog(ctx context.Context, owner, repo string, jobID int64,
 	if err != nil {
 		return "", err
 	}
-	// Don't auto-follow the redirect: the GitHub API returns 302 to a pre-signed
-	// blob storage URL, and our transport injects Authorization on every request.
-	// Sending the GitHub token to Azure's pre-signed URL causes a 403.
-	noFollow := *c.HTTPClient
-	noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := noFollow.Do(req)
+	// GitHub answers with a redirect to pre-signed blob storage. The transport
+	// sends the token only to the API's origin, and blob storage rejects a
+	// request that carries it.
+	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
 		return "", err
 	}
-	if err := resp.Body.Close(); err != nil {
-		return "", err
-	}
-	if resp.StatusCode != http.StatusFound {
-		return "", fmt.Errorf("github get job log: expected redirect, got status %d", resp.StatusCode)
-	}
-	location := resp.Header.Get("Location")
-	if location == "" {
-		return "", errors.New("github get job log: redirect has no Location header")
-	}
-	// Fetch the pre-signed URL without any auth headers.
-	blobReq, err := http.NewRequestWithContext(ctx, http.MethodGet, location, http.NoBody)
-	if err != nil {
-		return "", err
-	}
-	blobResp, err := http.DefaultClient.Do(blobReq)
-	if err != nil {
-		return "", err
-	}
-	defer func() { err = errors.Join(err, blobResp.Body.Close()) }()
-	if blobResp.StatusCode != http.StatusOK {
-		data, readErr := io.ReadAll(io.LimitReader(blobResp.Body, 4096))
+	defer func() { err = errors.Join(err, resp.Body.Close()) }()
+	if resp.StatusCode != http.StatusOK {
+		data, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		if readErr != nil {
 			return "", readErr
 		}
-		return "", fmt.Errorf("github get job log: status %d: %s", blobResp.StatusCode, data)
+		return "", fmt.Errorf("github get job log: status %d: %s", resp.StatusCode, data)
 	}
 	if failingOnly {
-		return forge.ReadLogExcerpt(ctx, blobResp.Body, true)
+		return forge.ReadLogExcerpt(ctx, resp.Body, true)
 	}
-	return forge.ReadLog(blobResp.Body)
+	return forge.ReadLog(resp.Body)
 }
 
 // GetJobLabels returns the job labels for a GitHub Actions job by fetching

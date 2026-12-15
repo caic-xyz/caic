@@ -275,10 +275,15 @@ func ciBenchmarkSource(b *testing.B, size int64) (forge.Forge, forgecache.Result
 	return client, forgecache.Result{Status: forge.CIStatusFailure, Checks: checks}
 }
 
+// ciLogRedirect answers GitHub API requests with a redirect to url, like the
+// job log endpoint does, and sends the others to url's server.
 type ciLogRedirect struct{ url string }
 
-func (tr ciLogRedirect) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": []string{tr.url}}, Body: http.NoBody}, nil
+func (tr ciLogRedirect) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "api.github.com" {
+		return &http.Response{StatusCode: http.StatusFound, Header: http.Header{"Location": []string{tr.url}}, Body: http.NoBody, Request: req}, nil
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
 
 type ciProvider struct {
