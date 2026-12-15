@@ -194,10 +194,10 @@ func TestPricer(t *testing.T) {
 			{"gpt-5.3-codex", 0.539},
 			{"gpt-5.6-cyber", 3.825},
 			{"gpt-5.6-luna", 0.1218},
-			{"gpt-5.6-sol", 2.43},
+			{"gpt-5.6-sol", 3.045},
 			{"gpt-5.6-terra", 1.218},
 			{"gpt-6-sol", 1.215},
-			{"gpt-daybreak-blue-latest", 2.43},
+			{"gpt-daybreak-blue-latest", 3.045},
 			{"gpt-daybreak-red-latest", 3.825},
 		} {
 			p, ok := NewPricer(nil).ModelPrice(tc.model, time.Now())
@@ -207,6 +207,22 @@ func TestPricer(t *testing.T) {
 			got := p.RequestCost(agent.Usage{InputTokens: 300_000, OutputTokens: 1_000})
 			if math.Abs(got-tc.want) > 1e-9 {
 				t.Errorf("%s request cost = %v, want %v", tc.model, got, tc.want)
+			}
+		}
+	})
+	t.Run("Sol56Increase", func(t *testing.T) {
+		t.Parallel()
+		p := NewPricer(nil)
+		for _, tc := range []struct {
+			at   time.Time
+			want float64
+		}{
+			{time.Date(2026, 12, 13, 23, 59, 59, 0, time.UTC), 4},
+			{time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC), 5},
+		} {
+			got, ok := p.ModelPrice("gpt-5.6-sol", tc.at)
+			if !ok || got.InputPerMTok != tc.want {
+				t.Errorf("gpt-5.6-sol at %v input = %v (priced %t), want %v", tc.at, got.InputPerMTok, ok, tc.want)
 			}
 		}
 	})
@@ -382,6 +398,8 @@ func TestPricer(t *testing.T) {
 			{"zai/glm-5.3-flash", ModelPrice{InputPerMTok: 0.15, CachedInputPerMTok: 0.03, OutputPerMTok: 0.50}},
 			{"zai-coding-plan/glm-5.3-flash", ModelPrice{InputPerMTok: 0.15, CachedInputPerMTok: 0.03, OutputPerMTok: 0.50}},
 			{"zai/glm-5.3", ModelPrice{InputPerMTok: 1.4, CachedInputPerMTok: 0.26, OutputPerMTok: 4.4}},
+			{"zai/glm-5.3-flashx-legal", ModelPrice{InputPerMTok: 0.37, CachedInputPerMTok: 0.075, OutputPerMTok: 1.25}},
+			{"zai/glm-5.4", ModelPrice{InputPerMTok: 1.4, CachedInputPerMTok: 0.26, OutputPerMTok: 4.4}},
 			{"zai/glm-4.7-flash", ModelPrice{}},
 		}
 		for _, tc := range tests {
@@ -548,12 +566,13 @@ func TestPricer(t *testing.T) {
 			t.Errorf("hinted price = %+v/%v, want %+v", got, ok, want)
 		}
 		// Daybreak aliases price at the model they currently point to.
-		got, ok = p.ModelPrice("gpt-daybreak-blue-latest", time.Now())
+		now := time.Now()
+		got, ok = p.ModelPrice("gpt-daybreak-blue-latest", now)
 		if !ok {
 			t.Fatal("daybreak blue not priced")
 		}
-		if want := (ModelPrice{InputPerMTok: 4.0, CachedInputPerMTok: 0.40, CacheWritePerMTok: 5.0, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 10.0}}, OutputPerMTok: 20.0, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}); !reflect.DeepEqual(got, want) {
-			t.Errorf("daybreak blue price = %+v, want %+v", got, want)
+		if want, _ := p.ModelPrice("gpt-5.6-sol", now); !reflect.DeepEqual(got, want) {
+			t.Errorf("daybreak blue price = %+v, want gpt-5.6-sol %+v", got, want)
 		}
 	})
 	t.Run("NewModelPrices", func(t *testing.T) {
@@ -570,6 +589,7 @@ func TestPricer(t *testing.T) {
 			{agent.QuotaProviderAnthropic, "claude-opus-5-5", ModelPrice{InputPerMTok: 4, CachedInputPerMTok: 0.2, CacheWritePerMTok: 5, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 3600, PerMTok: 8}}, OutputPerMTok: 20}},
 			{agent.QuotaProviderCodex, "gpt-6.2-astra", ModelPrice{InputPerMTok: 8, CachedInputPerMTok: 0.4, CacheWritePerMTok: 10, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 20}}, OutputPerMTok: 40, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},
 			{agent.QuotaProviderCodex, "gpt-6.2-sol", ModelPrice{InputPerMTok: 2, CachedInputPerMTok: 0.1, CacheWritePerMTok: 2.5, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 5}}, OutputPerMTok: 10, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},
+			{agent.QuotaProviderCodex, "gpt-6.3-astra", ModelPrice{InputPerMTok: 8, CachedInputPerMTok: 0.4, CacheWritePerMTok: 10, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 20}}, OutputPerMTok: 40, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},
 			{agent.QuotaProviderCodex, "gpt-6-astra", ModelPrice{InputPerMTok: 10, CachedInputPerMTok: 1, CacheWritePerMTok: 12.5, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 25.0}}, OutputPerMTok: 50, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},
 			{agent.QuotaProviderCodex, "gpt-6-luna", ModelPrice{InputPerMTok: 0.1, CachedInputPerMTok: 0.01, CacheWritePerMTok: 0.125, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 0.25}}, OutputPerMTok: 0.5, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},
 			{agent.QuotaProviderCodex, "gpt-6-sol", ModelPrice{InputPerMTok: 2, CachedInputPerMTok: 0.2, CacheWritePerMTok: 2.5, CacheWritePrices: []CacheWritePrice{{TTLSeconds: 43200, PerMTok: 5}}, OutputPerMTok: 10, LongContext: LongContextPrice{InputTokensAbove: 272000, InputMultiplier: 2, OutputMultiplier: 1.5}}},

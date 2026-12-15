@@ -503,6 +503,7 @@ type pricingProvider struct {
 	Provider  string                     `json:"provider"`
 	Source    string                     `json:"source"`
 	Retrieved string                     `json:"retrieved"`
+	Note      string                     `json:"note,omitempty"` // Maintainer comment; not used for pricing.
 	Holidays  []string                   `json:"holidays"`
 	Windows   map[string][]pricingWindow `json:"windows"`
 	Models    []pricingModel             `json:"models"`
@@ -677,6 +678,7 @@ func validatePricingSource(source, retrieved string) error {
 // model's provider, and Price is nil when the entry omits it.
 type pricingTier struct {
 	EffectiveFrom string      `json:"effective_from"`
+	Note          string      `json:"note,omitempty"` // Maintainer comment; not used for pricing.
 	Windows       string      `json:"windows"`
 	Price         *ModelPrice `json:"price"`
 }

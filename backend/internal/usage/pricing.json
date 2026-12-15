@@ -520,13 +520,12 @@
     },
     {
       "provider": "gemini",
-      "source": "https://ai.google.dev/gemini-api/docs/pricing",
-      "retrieved": "2026-11-03",
+      "source": "https://aistudio.google.com/docs/pricing",
+      "retrieved": "2026-12-14",
+      "note": "Prices only Gemini 3.8 and later; older models are intentionally unpriced.",
       "models": [
         {
           "id": "gemini-4-argon",
-          "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-4-argon",
-          "retrieved": "2026-11-03",
           "tiers": [
             {
               "price": {
@@ -547,8 +546,6 @@
         },
         {
           "id": "gemini-4-carbon",
-          "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-4-carbon",
-          "retrieved": "2026-11-22",
           "tiers": [
             {
               "price": {
@@ -569,8 +566,6 @@
         },
         {
           "id": "gemini-4-hydrogen",
-          "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-4-hydrogen",
-          "retrieved": "2026-11-22",
           "tiers": [
             {
               "price": {
@@ -583,8 +578,6 @@
         },
         {
           "id": "gemini-4-neon",
-          "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-4-neon",
-          "retrieved": "2026-11-22",
           "tiers": [
             {
               "price": {
@@ -597,8 +590,6 @@
         },
         {
           "id": "gemini-3.8-flash",
-          "source": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash",
-          "retrieved": "2026-11-03",
           "tiers": [
             {
               "price": {
@@ -709,7 +700,7 @@
         {
           "id": "gpt-5.6-sol",
           "source": "https://developers.openai.com/api/docs/models/gpt-5.6-sol",
-          "retrieved": "2026-10-27",
+          "retrieved": "2026-12-14",
           "tiers": [
             {
               "price": {
@@ -723,6 +714,27 @@
                   }
                 ],
                 "output_per_mtok": 20.0,
+                "long_context": {
+                  "input_tokens_above": 272000,
+                  "input_multiplier": 2.0,
+                  "output_multiplier": 1.5
+                }
+              }
+            },
+            {
+              "effective_from": "2026-12-14",
+              "note": "The increase is unannounced: the 2026-10-27 page showed the previous price and the 2026-12-14 page the new one, without a date. 2026-12-14 is when it was observed, not the effective date.",
+              "price": {
+                "input_per_mtok": 5.0,
+                "cached_input_per_mtok": 0.5,
+                "cache_write_per_mtok": 6.25,
+                "cache_write_prices": [
+                  {
+                    "ttl_seconds": 43200,
+                    "per_mtok": 12.5
+                  }
+                ],
+                "output_per_mtok": 30.0,
                 "long_context": {
                   "input_tokens_above": 272000,
                   "input_multiplier": 2.0,
@@ -863,6 +875,32 @@
           ]
         },
         {
+          "id": "gpt-6.3-astra",
+          "source": "https://developers.openai.com/api/docs/models/gpt-6.3-astra",
+          "retrieved": "2026-12-14",
+          "tiers": [
+            {
+              "price": {
+                "input_per_mtok": 8.0,
+                "cached_input_per_mtok": 0.4,
+                "cache_write_per_mtok": 10.0,
+                "cache_write_prices": [
+                  {
+                    "ttl_seconds": 43200,
+                    "per_mtok": 20.0
+                  }
+                ],
+                "output_per_mtok": 40.0,
+                "long_context": {
+                  "input_tokens_above": 272000,
+                  "input_multiplier": 2.0,
+                  "output_multiplier": 1.5
+                }
+              }
+            }
+          ]
+        },
+        {
           "id": "gpt-6-astra",
           "source": "https://developers.openai.com/api/docs/models/gpt-6-astra",
           "retrieved": "2026-10-27",
@@ -980,6 +1018,20 @@
       "source": "https://docs.z.ai/guides/overview/pricing",
       "retrieved": "2026-09-21",
       "models": [
+        {
+          "id": "glm-5.4",
+          "source": "https://docs.z.ai/guides/overview/pricing",
+          "retrieved": "2026-12-14",
+          "tiers": [
+            {
+              "price": {
+                "input_per_mtok": 1.4,
+                "cached_input_per_mtok": 0.26,
+                "output_per_mtok": 4.4
+              }
+            }
+          ]
+        },
         {
           "id": "glm-5.3-flash",
           "source": "https://docs.z.ai/guides/overview/pricing",
