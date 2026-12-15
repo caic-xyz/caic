@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
-import { JSDOM } from "jsdom";
+import { JSDOM, VirtualConsole } from "jsdom";
 import { afterEach } from "node:test";
 
 declare global {
@@ -22,9 +22,16 @@ declare global {
 // tests) sees jsdom's Event, matching vitest's jsdom environment.
 await import("@tests/expect");
 
+// Drop jsdom's "Not implemented" reports (navigation, scrollBy): tests do not
+// depend on those browser features, and each report would print to stderr.
+const virtualConsole = new VirtualConsole().forwardTo(console, { jsdomErrors: "none" });
+virtualConsole.on("jsdomError", (error: Error & { type?: string }) => {
+  if (error.type !== "not-implemented") console.error(error);
+});
 const dom = new JSDOM('<!doctype html><html><body id="root"></body></html>', {
   url: "http://localhost:3000/",
   pretendToBeVisual: true,
+  virtualConsole,
 });
 
 const globals = dom.window as unknown as Record<string, unknown>;

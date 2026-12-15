@@ -3,7 +3,8 @@
 .DEFAULT_GOAL := help
 .PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-update test test-e2e test-frontend test-smoke upgrade verify
 
-FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout --import ./frontend/tests/setup-dom.ts
+QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout
+FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
 FRONTEND_TEST_FILES = "frontend/src/**/*.test.ts" "frontend/src/**/*.test.tsx" "frontend/tests/**/*.test.ts"
 
 help:
@@ -114,7 +115,7 @@ test: frontend-deps
 	@./scripts/run-concurrently.sh \
 		go,frontend,python \
 		'go test -coverprofile=coverage.out ./...' \
-		'pnpm exec tsx --test e2e/browser.test.ts && pnpm exec node --test scripts/css_module_types.test.mjs scripts/startup_budget.test.mjs && $(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(FRONTEND_TEST_FILES)' \
+		'pnpm exec tsx --test $(QUIET_TEST_REPORTER) e2e/browser.test.ts && pnpm exec node --test $(QUIET_TEST_REPORTER) scripts/css_module_types.test.mjs scripts/startup_budget.test.mjs && $(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(FRONTEND_TEST_FILES)' \
 		'uv run --locked python scripts/run_python_tests.py'
 
 # Frontend unit tests without coverage or the build-script checks. FILES limits
