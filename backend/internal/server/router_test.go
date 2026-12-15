@@ -2726,7 +2726,7 @@ func TestBuildHandler(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, resource := range raw.Result.Resources {
-					if strings.HasPrefix(resource.URI, "caic://tasks") || resource.URI == "caic://catalog" || resource.URI == "gomode://notifications" {
+					if strings.HasPrefix(resource.URI, "caic://tasks") || resource.URI == "caic://catalog" || resource.URI == "gomode://notifications" || resource.URI == gomode.WidgetResourceURI {
 						t.Fatalf("resource %q is visible without %s", resource.URI, mcpScopeTasksRead)
 					}
 				}

@@ -5,6 +5,7 @@ package server
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"iter"
 	"net/url"
@@ -136,6 +137,14 @@ func (m *mcpResources) ReadResource(ctx context.Context, params *mcp.ResourcesRe
 	case uri == "gomode://notifications":
 		notifications := m.notifications.notifications(ctx, m.taskSvc, m.taskSvc.focusedTaskIDString(ctx))
 		return m.resourceJSON(ctx, uri, encodeMCPResource(mcpNotificationsInLocation(notifications, mcpRequestLocation(&params.Meta))))
+	case uri == gomode.WidgetResourceURI:
+		icons := newGlassesWidgetIcons(&params.Meta)
+		widget, err := icons.widget(m.taskSvc.taskListSnapshot(ctx))
+		if err != nil {
+			return mcp.ResourcesReadResult{}, err
+		}
+		data, err := json.Marshal(&widget)
+		return m.resourceJSON(ctx, uri, mcpResourceJSON{data: data, err: err})
 	case strings.HasPrefix(uri, "caic://repos/"):
 		name, err := url.PathUnescape(strings.TrimPrefix(uri, "caic://repos/"))
 		if err != nil {
@@ -298,6 +307,9 @@ func (m *mcpResources) subscriptionSources(ctx context.Context, filter mcp.Subsc
 			sources.focusResourceURIs = append(sources.focusResourceURIs, uri)
 			sources.usagePolling = true
 			sources.usageResourceURIs = append(sources.usageResourceURIs, uri)
+		case uri == gomode.WidgetResourceURI:
+			sources.taskVersion, sources.taskC = m.taskSvc.taskMgr.ChangeSnapshot()
+			sources.taskUpdateURIs = append(sources.taskUpdateURIs, uri)
 		default:
 			return subscriptionSources{}, mcp.ErrInvalidParams("unsupported resource subscription: %s", uri)
 		}
@@ -446,7 +458,7 @@ func (m *mcpResources) authorizeResource(ctx context.Context, uri string) (strin
 	if uri == "caic://system/health" {
 		required = mcpScopeServerAdmin
 	}
-	if uri == "caic://catalog" || uri == "gomode://notifications" || uri == "caic://conversation/context" {
+	if uri == "caic://catalog" || uri == "gomode://notifications" || uri == gomode.WidgetResourceURI || uri == "caic://conversation/context" {
 		required = mcpScopeTasksRead
 	}
 	if !mcpHasScope(ctx, required) {
@@ -487,7 +499,9 @@ func (s *subscriptionSources) taskUpdate(ctx context.Context, registry *mcpResou
 	}
 	var uris []string
 	for _, uri := range s.taskUpdateURIs {
-		if change.Resync || (uri == "caic://catalog" && change.Summary) || (uri == "gomode://notifications" && change.Notifications) || (uri == "caic://conversation/context" && change.Removed && registry.taskSvc.focusedTaskIDString(ctx) == change.TaskID.String()) {
+		// The widget's counts change only with a task's state, its addition, or
+		// its removal, each of which sets Summary.
+		if change.Resync || ((uri == "caic://catalog" || uri == gomode.WidgetResourceURI) && change.Summary) || (uri == "gomode://notifications" && change.Notifications) || (uri == "caic://conversation/context" && change.Removed && registry.taskSvc.focusedTaskIDString(ctx) == change.TaskID.String()) {
 			uris = append(uris, uri)
 		}
 	}

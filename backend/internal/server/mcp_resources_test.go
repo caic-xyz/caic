@@ -1,12 +1,17 @@
-// Tests MCP resource visibility, limits, subscriptions, and system health.
+// Tests MCP resource visibility, limits, subscriptions, system health, and the glasses widget.
 
 package server
 
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"slices"
 	"strings"
 	"sync"
@@ -27,7 +32,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
+	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
+	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
 )
 
@@ -294,6 +301,169 @@ func TestMCPResources(t *testing.T) {
 			if len(svc.focusSubscribers) != 0 {
 				t.Fatalf("focus subscribers after cancellation=%d", len(svc.focusSubscribers))
 			}
+		})
+	})
+	t.Run("Widget", func(t *testing.T) {
+		t.Parallel()
+		owner := func(ctx context.Context) context.Context {
+			return newMCPPrincipalContext(auth.NewContext(ctx, &auth.User{ID: "owner"}), &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeTasksRead}})
+		}
+		// read returns the served widget and its raw text after checking it
+		// against the contract.
+		read := func(t *testing.T, reg mcp.Registry, meta mcp.RequestMeta) (gomode.Widget, string) {
+			res, err := reg.ReadResource(owner(t.Context()), &mcp.ResourcesReadParams{URI: gomode.WidgetResourceURI, Meta: meta})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(res.Contents) != 1 || res.Contents[0].MimeType != "application/json" {
+				t.Fatalf("contents = %+v", res.Contents)
+			}
+			var w gomode.Widget
+			if err := json.Unmarshal([]byte(res.Contents[0].Text), &w); err != nil {
+				t.Fatal(err)
+			}
+			if err := w.Validate(); err != nil {
+				t.Fatalf("served widget is invalid: %v", err)
+			}
+			return w, res.Contents[0].Text
+		}
+		addTask := func(t *testing.T, s *testRouter, ownerID string, state task.State) *taskrun.Task {
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: string(state)}, harness.Claude)
+			tk.OwnerID = ownerID
+			taskruntest.SetState(tk, state)
+			insertTestTask(s, tk.ID, tk)
+			return tk
+		}
+		// icon decodes item's icon. A dot is opaque at its centre, a ring
+		// clear.
+		icon := func(t *testing.T, item *gomode.WidgetItem) image.Image {
+			b, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(item.Icon, gomode.WidgetIconPrefix))
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(bytes.NewReader(b))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return img
+		}
+		centreAlpha := func(img image.Image) uint32 {
+			r := img.Bounds()
+			_, _, _, a := img.At((r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2).RGBA()
+			return a
+		}
+		t.Run("counts", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			for _, state := range []task.State{task.StateWaiting, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StatePending, task.StateFailed, task.StateCrashed, task.StateStopped} {
+				addTask(t, s, "owner", state)
+			}
+			// Another account's tasks are not counted.
+			addTask(t, s, "foreign", task.StateWaiting)
+			addTask(t, s, "foreign", task.StateRunning)
+			w, _ := read(t, s.mcpHandlers.protocol.Registry, mcp.RequestMeta{})
+			if len(w.Items) != 2 || w.Items[0].Text != "3" || w.Items[1].Text != "2" {
+				t.Fatalf("items = %+v, want 3 waiting then 2 working", w.Items)
+			}
+			dot, ring := icon(t, &w.Items[0]), icon(t, &w.Items[1])
+			if centreAlpha(dot) == 0 || centreAlpha(ring) != 0 {
+				t.Fatalf("centre alpha dot %d, ring %d; want a dot then a ring", centreAlpha(dot), centreAlpha(ring))
+			}
+		})
+		t.Run("display", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			addTask(t, s, "owner", task.StateAsking)
+			display := `{"width":640,"height":400,"shape":"rectangle","colorSpace":"luminance","bitsPerPixel":1,"imageTypes":["image/png"],"textSize":20}`
+			meta := mcp.RequestMeta{ClientCapabilities: mcp.ClientCapabilities{Extensions: map[string]jsontext.Value{gomode.DisplayExtension: jsontext.Value(display)}}}
+			w, _ := read(t, s.mcpHandlers.protocol.Registry, meta)
+			if len(w.Items) != 1 {
+				t.Fatalf("items = %+v", w.Items)
+			}
+			img := icon(t, &w.Items[0])
+			r := img.Bounds()
+			if r.Dy() != 20 {
+				t.Fatalf("icon height %d, want the display's text size 20", r.Dy())
+			}
+			if c := color.RGBAModel.Convert(img.At((r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2)); c != (color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}) {
+				t.Fatalf("1-bit dot colour %v, want white", c)
+			}
+		})
+		t.Run("display/largeText", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			addTask(t, s, "owner", task.StateRunning)
+			// Text larger than an icon may be: read checks the icon stays
+			// within the contract's bounds.
+			display := `{"width":640,"height":400,"shape":"rectangle","colorSpace":"rgb","bitsPerPixel":24,"imageTypes":["image/png"],"textSize":80}`
+			meta := mcp.RequestMeta{ClientCapabilities: mcp.ClientCapabilities{Extensions: map[string]jsontext.Value{gomode.DisplayExtension: jsontext.Value(display)}}}
+			if w, _ := read(t, s.mcpHandlers.protocol.Registry, meta); len(w.Items) != 1 {
+				t.Fatalf("items = %+v", w.Items)
+			}
+		})
+		t.Run("zero", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			reg := s.mcpHandlers.protocol.Registry
+			addTask(t, s, "owner", task.StateStopped)
+			if _, text := read(t, reg, mcp.RequestMeta{}); text != `{"items":[]}` {
+				t.Fatalf("no waiting or working task = %s, want an empty list", text)
+			}
+			addTask(t, s, "owner", task.StateRunning)
+			w, _ := read(t, reg, mcp.RequestMeta{})
+			if len(w.Items) != 1 || w.Items[0].Text != "1" || centreAlpha(icon(t, &w.Items[0])) != 0 {
+				t.Fatalf("items = %+v, want the working count alone", w.Items)
+			}
+		})
+		t.Run("scope", func(t *testing.T) {
+			t.Parallel()
+			s := newTestRouter(t, nil)
+			ctx := newMCPPrincipalContext(auth.NewContext(t.Context(), &auth.User{ID: "owner"}), &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeRead}})
+			if _, err := s.mcpHandlers.protocol.Registry.ReadResource(ctx, &mcp.ResourcesReadParams{URI: gomode.WidgetResourceURI}); err == nil {
+				t.Fatalf("read without %s succeeded", mcpScopeTasksRead)
+			}
+		})
+		t.Run("SubscribeResourceUpdates", func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				s := newTestRouter(t, nil)
+				tk := addTask(t, s, "owner", task.StateRunning)
+				reg, ok := s.mcpHandlers.protocol.Registry.(mcp.SubscriptionRegistry)
+				if !ok {
+					t.Fatalf("registry=%T", s.mcpHandlers.protocol.Registry)
+				}
+				ctx, cancel := context.WithCancel(owner(t.Context()))
+				var workers sync.WaitGroup
+				t.Cleanup(func() { cancel(); workers.Wait() })
+				seq, err := reg.SubscribeResourceUpdates(ctx, &mcp.SubscriptionsListenParams{Notifications: mcp.SubscriptionFilter{ResourceSubscriptions: []string{gomode.WidgetResourceURI}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				updates := make(chan mcp.ResourceUpdate, 1)
+				workers.Go(func() {
+					for update, err := range seq {
+						if err != nil {
+							t.Error(err)
+							return
+						}
+						if len(update.ResourceURIs) != 0 {
+							updates <- update
+						}
+					}
+				})
+				synctest.Wait()
+				taskruntest.SetState(tk, task.StateWaiting)
+				s.taskMgr.NotifyTaskUpdate(tk.ID)
+				synctest.Wait()
+				select {
+				case update := <-updates:
+					if !slices.Equal(update.ResourceURIs, []string{gomode.WidgetResourceURI}) {
+						t.Fatalf("update = %+v", update)
+					}
+				default:
+					t.Fatal("state change did not update the widget")
+				}
+			})
 		})
 	})
 	t.Run("collection resources are represented by tools and individual resources", func(t *testing.T) {

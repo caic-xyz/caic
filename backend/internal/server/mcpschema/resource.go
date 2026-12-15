@@ -4,8 +4,10 @@ package mcpschema
 
 import "time"
 
-// ResourcePayload is implemented by every MCP resource payload type, so the
-// compiler keeps resource reads on mcpschema types.
+// ResourcePayload is implemented by every caic-owned MCP resource payload
+// type, so the compiler keeps resource reads on mcpschema types. Go Mode
+// contract types, such as gomode.Widget for gomode://widget, are the
+// exception: they cannot implement it and are encoded directly.
 type ResourcePayload interface{ resourcePayload() }
 
 // Task is the caic://tasks/{id} resource: what a model needs to follow a task.

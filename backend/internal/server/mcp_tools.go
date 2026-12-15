@@ -1320,6 +1320,7 @@ func mcpStaticResources() []mcp.ResourceDescriptor {
 		{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: "caic://conversation/context", Name: "context", Title: "Conversation context", Description: "Authorized caic conversation state", MimeType: "application/json"},
 		{Meta: mcp.MetaObject{gomode.ModelContextMetaKey: true}, URI: "caic://catalog", Name: "items", Title: "Items", Description: "Generic service item status for native clients", MimeType: "application/json"},
 		{URI: "gomode://notifications", Name: "notifications", Title: "Notifications", Description: "Service notifications for native clients", MimeType: "application/json"},
+		{URI: gomode.WidgetResourceURI, Name: "widget", Title: "Glasses widget", Description: "Counts of tasks waiting for the user and working, beside the glasses clock", MimeType: "application/json"},
 	}
 }
 

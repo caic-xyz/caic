@@ -1,4 +1,5 @@
-// Package mcpschema holds every MCP tool and resource payload type.
+// Package mcpschema holds every caic-owned MCP tool and resource payload type.
+// Go Mode contract types, such as gomode.Widget, are served directly instead.
 // No type here references the server/api/v1 DTO package, directly or through a field, an embedded struct, or an element; MCP tools and resources convert at their boundary.
 
 package mcpschema

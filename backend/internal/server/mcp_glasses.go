@@ -1,14 +1,18 @@
-// Draws glasses cards: task list pages with page navigation, and one task's status overview.
+// Draws glasses cards: task list pages with page navigation, one task's status overview, and the task counts widget.
 
 package server
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -331,6 +335,8 @@ func glassesDuration(d time.Duration) string {
 // scaled with the card, and the area holds as many rows as fit.
 // A text card shows the same rows, estimated in caic's font.
 type glassesLayout struct {
+	glassesInk
+
 	width, height int
 	area          image.Rectangle
 	face          font.Face
@@ -340,12 +346,6 @@ type glassesLayout struct {
 	// images is set when the card is an image: the display draws PNG images
 	// and fits glassesMinRows rows.
 	images bool
-	// grey is set when the display shows more levels than black and white,
-	// so details can read dimmer than the text that needs reading first.
-	grey bool
-	// colour is set when the display shows colours, so state marks take
-	// their state's colour.
-	colour bool
 	// dim draws details.
 	dim image.Image
 }
@@ -381,10 +381,9 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 	l := &glassesLayout{
 		width: width, height: height, area: area, face: face,
 		row: row, baseline: (row + (m.Ascent - m.Descent).Round()) / 2, rows: rows,
-		images: d.DrawsImages("image/png") && rows >= glassesMinRows,
-		grey:   d.BitsPerPixel > 1,
-		colour: d.ColorSpace == gomode.DisplayColorSpaceRGB && d.BitsPerPixel > 1,
-		dim:    image.White,
+		images:     d.DrawsImages("image/png") && rows >= glassesMinRows,
+		glassesInk: newGlassesInk(d),
+		dim:        image.White,
 	}
 	if l.grey {
 		// Midway between black and white reads as secondary yet stays
@@ -393,28 +392,6 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 		l.dim = image.NewUniform(color.Gray{Y: 0xa0})
 	}
 	return l, nil
-}
-
-// markColour is the colour of a state mark. A colour display gets
-// glassesStateColor. A grey display shows urgency as brightness: full when the
-// task needs the user or failed, less while it works, dim when it stopped. A
-// 1-bit display gets white, which quantization keeps.
-func (l *glassesLayout) markColour(state v2.TaskState) color.RGBA {
-	switch {
-	case l.colour:
-		return glassesStateColor(state)
-	case !l.grey:
-		return color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-	}
-	y := uint8(0xff)
-	switch taskAttentionOf(state) {
-	case taskAttentionWorking:
-		y = 0xb0
-	case taskAttentionStopped:
-		y = 0x60
-	case taskAttentionInput, taskAttentionQuota, taskAttentionFailed:
-	}
-	return color.RGBA{R: y, G: y, B: y, A: 0xff}
 }
 
 // drawTasks draws a row per task: a dot in the colour of its state, then its
@@ -437,6 +414,45 @@ func (l *glassesLayout) canvas() glassesCanvas {
 	img := image.NewRGBA(image.Rect(0, 0, l.width, l.height))
 	draw.Draw(img, img.Bounds(), image.Black, image.Point{}, draw.Src)
 	return glassesCanvas{glassesLayout: l, img: img}
+}
+
+// glassesInk is the range of colours a display shows.
+type glassesInk struct {
+	// grey is set when the display shows more levels than black and white,
+	// so details can read dimmer than the text that needs reading first.
+	grey bool
+	// colour is set when the display shows colours, so state marks take
+	// their state's colour.
+	colour bool
+}
+
+func newGlassesInk(d *gomode.Display) glassesInk {
+	return glassesInk{
+		grey:   d.BitsPerPixel > 1,
+		colour: d.ColorSpace == gomode.DisplayColorSpaceRGB && d.BitsPerPixel > 1,
+	}
+}
+
+// markColour is the colour of a state mark. A colour display gets
+// glassesStateColor. A grey display shows urgency as brightness: full when the
+// task needs the user or failed, less while it works, dim when it stopped. A
+// 1-bit display gets white, which quantization keeps.
+func (k *glassesInk) markColour(state v2.TaskState) color.RGBA {
+	switch {
+	case k.colour:
+		return glassesStateColor(state)
+	case !k.grey:
+		return color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	}
+	y := uint8(0xff)
+	switch taskAttentionOf(state) {
+	case taskAttentionWorking:
+		y = 0xb0
+	case taskAttentionStopped:
+		y = 0x60
+	case taskAttentionInput, taskAttentionQuota, taskAttentionFailed:
+	}
+	return color.RGBA{R: y, G: y, B: y, A: 0xff}
 }
 
 // glassesCanvas draws on one card in the rows of its layout.
@@ -484,6 +500,81 @@ func glassesStateColor(state v2.TaskState) color.RGBA {
 	default:
 		return color.RGBA{R: 0x80, G: 0x80, B: 0x80, A: 0xff}
 	}
+}
+
+// glassesWidgetIconHeight is the height of a widget icon, in pixels, for a
+// client that declares no display text size. The client scales each icon to
+// its clock's height, so this only sets the detail it scales from.
+const glassesWidgetIconHeight = 32
+
+// glassesWidgetIcons draws the icons of the gomode.WidgetResourceURI widget
+// for one client's display.
+type glassesWidgetIcons struct {
+	ink glassesInk
+	// height is the icon height in pixels: the display's text size, since the
+	// client scales icons to its clock's text size.
+	height int
+}
+
+// newGlassesWidgetIcons sizes and colours icons for the display the request
+// declares, or in full colour at glassesWidgetIconHeight when it declares
+// none or one that is not valid.
+func newGlassesWidgetIcons(m *mcp.RequestMeta) glassesWidgetIcons {
+	w := glassesWidgetIcons{ink: glassesInk{grey: true, colour: true}, height: glassesWidgetIconHeight}
+	d, ok, err := mcp.ClientDisplay(m)
+	if !ok || err != nil {
+		return w
+	}
+	w.ink = newGlassesInk(&d)
+	if d.TextSize > 0 {
+		w.height = min(d.TextSize, gomode.MaxWidgetIconSide)
+	}
+	return w
+}
+
+// widget counts the tasks that wait for the user, then the tasks that work,
+// each after the mark a task list card draws for them. A count of zero shows
+// no item; Halo's clock has room for one item, so the tasks that need the
+// user come first.
+func (w *glassesWidgetIcons) widget(tasks []v2.Task) (gomode.Widget, error) {
+	var out gomode.Widget
+	for _, state := range []v2.TaskState{v2.TaskStateWaiting, v2.TaskStateRunning} {
+		a := taskAttentionOf(state)
+		n := 0
+		for i := range tasks {
+			if taskAttentionOf(tasks[i].State) == a {
+				n++
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		icon, err := w.icon(state)
+		if err != nil {
+			return gomode.Widget{}, err
+		}
+		out.Items = append(out.Items, gomode.WidgetItem{Icon: icon, Text: strconv.Itoa(n)})
+	}
+	if err := out.Validate(); err != nil {
+		return gomode.Widget{}, err
+	}
+	return out, nil
+}
+
+// icon is the mark of state as a PNG data URI: as wide as the mark and as tall
+// as the text, so the mark keeps the size it has beside a card row's text,
+// about 3/5 of the text size, and the client's gap alone separates it from
+// the count. The rest is transparent.
+func (w *glassesWidgetIcons) icon(state v2.TaskState) (string, error) {
+	side := max(1, w.height*3/5)
+	img := image.NewRGBA(image.Rect(0, 0, side, w.height))
+	top := (w.height - side) / 2
+	drawGlassesMark(img, image.Rect(0, top, side, top+side), taskAttentionOf(state), w.ink.markColour(state))
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		return "", err
+	}
+	return gomode.WidgetIconPrefix + base64.StdEncoding.EncodeToString(b.Bytes()), nil
 }
 
 // fitGlassesText cuts text at a rune and ends it with an ellipsis when it is
