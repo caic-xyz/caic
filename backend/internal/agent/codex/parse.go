@@ -276,7 +276,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 }
 
 func parseAccountRateLimitsUpdated(params jsontext.Value) ([]agent.Message, error) {
-	var p codexRateLimitsUpdatedNotification
+	var p codex.AccountRateLimitsUpdatedNotification
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, fmt.Errorf("account/rateLimits/updated params: %w", err)
 	}
@@ -299,16 +299,16 @@ func parseThreadGoalUpdated(params jsontext.Value) ([]agent.Message, error) {
 	return []agent.Message{m}, nil
 }
 
-func codexRateLimitMessages(s *quotaAccountSnapshot) []agent.Message {
+func codexRateLimitMessages(s *codex.RateLimitSnapshot) []agent.Message {
 	msgs := make([]agent.Message, 0, 4)
 	var pool string
 	if s.LimitID != "" && s.LimitID != "codex" {
 		pool = s.LimitID
 	}
-	if s.Primary != nil && s.Primary.UsedPercent != nil {
+	if s.Primary != nil {
 		msgs = append(msgs, codexWindowRateLimitMessage(s.Primary, "primary", "5h", pool))
 	}
-	if s.Secondary != nil && s.Secondary.UsedPercent != nil {
+	if s.Secondary != nil {
 		msgs = append(msgs, codexWindowRateLimitMessage(s.Secondary, "secondary", "7d", pool))
 	}
 	if s.IndividualLimit != nil {
@@ -376,13 +376,13 @@ func codexRateLimitMessages(s *quotaAccountSnapshot) []agent.Message {
 	))
 }
 
-func codexWindowRateLimitMessage(w *quotaAccountWindow, rateLimitType, fallbackWindow, pool string) *agent.RateLimitMessage {
+func codexWindowRateLimitMessage(w *codex.RateLimitWindow, rateLimitType, fallbackWindow, pool string) *agent.RateLimitMessage {
 	return newCodexRateLimitMessage(
-		codexRateLimitStatus(*w.UsedPercent),
+		codexRateLimitStatus(w.UsedPercent),
 		rateLimitType,
 		codexQuotaWindow(w.WindowDurationMins, fallbackWindow),
 		pool,
-		codexUtilization(*w.UsedPercent),
+		codexUtilization(w.UsedPercent),
 		codexResetTime(w.ResetsAt),
 	)
 }

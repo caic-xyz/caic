@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/maruel/genai/acp"
+	"github.com/maruel/genai/providers/antigravity"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
@@ -32,25 +33,6 @@ var inputKeys = map[string]string{
 	"Target":      "oldString",
 	"toolSummary": "description",
 }
-
-// agy's native tool names.
-const (
-	editFile = "edit_file"
-	// invokeSubagent is agy's delegation tool. Its call completes once agy has
-	// spawned the asynchronous child; see AGENTS.md.
-	invokeSubagent  = "invoke_subagent"
-	listResources   = "list_resources"
-	manageSubagents = "manage_subagents"
-	manageTask      = "manage_task"
-	readFile        = "read_file"
-	// runCommand is agy's shell tool. A call still running after its
-	// WaitMsBeforeAsync continues in the background; see AGENTS.md.
-	runCommand  = "run_command"
-	sendMessage = "send_message"
-	// updateSteps replaces agy's plan; caic reports it as a todo list.
-	updateSteps = "update_steps"
-	writeFile   = "write_file"
-)
 
 // exitCode matches the exit status agy reports in a run_command output.
 var exitCode = regexp.MustCompile(`Command exited with code (-?\d+)\.`)
@@ -96,9 +78,9 @@ func (t *tools) Parse(sid string, prompted bool, tool *acp.ToolCallUpdateUpdate,
 	}
 	switch {
 	case tool == nil:
-	case tool.Name == invokeSubagent:
+	case tool.Name == antigravity.ToolInvokeSubagent:
 		messages = t.delegate(tool, messages)
-	case tool.Name == updateSteps:
+	case tool.Name == antigravity.ToolUpdateSteps:
 		messages = plan(sid, tool, messages)
 	case detached >= 0:
 		wakes := t.detached[detached].WakesAgent
@@ -196,7 +178,7 @@ func (t *tools) project(sid string, tool *acp.ToolCallUpdateUpdate, messages []a
 		break
 	}
 	if tool.Status == acp.StatusCompleted {
-		if output := agentacp.ToolOutput(tool); output != "" {
+		if output := agentacp.ToolOutput(tool, rawOutput); output != "" {
 			// The output precedes the result, which follows the ToolUseMessage
 			// when the announcement itself completes the call.
 			i := slices.IndexFunc(messages, func(m agent.Message) bool {
@@ -217,11 +199,11 @@ func (t *tools) project(sid string, tool *acp.ToolCallUpdateUpdate, messages []a
 // titles a file tool "File <path>" for reads, edits, and writes alike, and
 // every other agy tool "Run <name>", so agy's own name is the reliable one.
 var canonicalToolNames = map[string]string{
-	editFile:    agent.ToolEdit,
-	readFile:    agent.ToolRead,
-	runCommand:  agent.ToolBash,
-	sendMessage: agent.ToolSendMessage,
-	writeFile:   agent.ToolWrite,
+	antigravity.ToolEditFile:    agent.ToolEdit,
+	antigravity.ToolReadFile:    agent.ToolRead,
+	antigravity.ToolRunCommand:  agent.ToolBash,
+	antigravity.ToolSendMessage: agent.ToolSendMessage,
+	antigravity.ToolWriteFile:   agent.ToolWrite,
 }
 
 // toolName names a call by agy's native tool name; other agy tools keep that
@@ -266,23 +248,20 @@ func readLines(input jsontext.Value) (jsontext.Value, error) {
 // input names no target under a generic key.
 func toolDetail(name string, raw jsontext.Value) string {
 	switch name {
-	case manageTask, manageSubagents:
-		// An action, such as kill or list, and the task or conversations it
-		// targets.
-		action, _ := agent.JSONString(raw, "Action")
-		target, _ := agent.JSONString(raw, "TaskId")
-		if target == "" {
-			if ids, err := agent.JSONField(raw, "ConversationIds"); err == nil && ids != nil {
-				var list []string
-				if json.Unmarshal(ids, &list) == nil {
-					target = strings.Join(list, ", ")
-				}
-			}
-		}
-		return strings.TrimSpace(action + " " + target)
-	case listResources:
-		server, _ := agent.JSONString(raw, "ServerName")
-		return server
+	case antigravity.ToolManageTask:
+		// An action, such as kill or status, and the task it targets.
+		var in antigravity.ManageTaskInput
+		_ = json.Unmarshal(raw, &in)
+		return strings.TrimSpace(in.Action + " " + in.TaskID)
+	case antigravity.ToolManageSubagents:
+		// An action, such as kill or list, and the conversations it targets.
+		var in antigravity.ManageSubagentsInput
+		_ = json.Unmarshal(raw, &in)
+		return strings.TrimSpace(in.Action + " " + strings.Join(in.ConversationIDs, ", "))
+	case antigravity.ToolListResources:
+		var in antigravity.ListResourcesInput
+		_ = json.Unmarshal(raw, &in)
+		return in.ServerName
 	}
 	return ""
 }
@@ -294,22 +273,17 @@ func plan(sid string, tool *acp.ToolCallUpdateUpdate, messages []agent.Message) 
 	if tool.Status != acp.StatusInProgress && tool.Status != "" {
 		return messages
 	}
-	raw, err := agent.JSONField(tool.RawInput, "steps")
-	if err != nil || raw == nil {
+	var in antigravity.UpdateStepsInput
+	if json.Unmarshal(tool.RawInput, &in) != nil || in.Steps == nil {
 		return messages
 	}
-	var steps []jsontext.Value
-	if json.Unmarshal(raw, &steps) != nil {
-		return messages
-	}
-	todos := make([]agent.TodoItem, 0, len(steps))
-	for _, step := range steps {
-		title, _ := agent.JSONString(step, "title")
-		status, _ := agent.JSONString(step, "status")
-		if status == "done" {
+	todos := make([]agent.TodoItem, 0, len(in.Steps))
+	for _, step := range in.Steps {
+		status := string(step.Status)
+		if step.Status == antigravity.PlanStepDone {
 			status = "completed"
 		}
-		todos = append(todos, agent.TodoItem{Content: title, Status: status})
+		todos = append(todos, agent.TodoItem{Content: step.Title, Status: status})
 	}
 	m := &agent.TodoMessage{ToolUseID: tool.ToolCallID, Todos: todos}
 	m.Provenance().ThreadID = sid
@@ -324,25 +298,17 @@ func editsInputView(input jsontext.Value) agent.ToolInputView {
 	if err != nil || p == "" {
 		return agent.ToolInputView{}
 	}
-	raw, err := agent.JSONField(input, "Edits")
-	if err != nil || raw == nil {
+	// canonicalInput renamed Path to filePath; Edits keeps agy's keys.
+	var in antigravity.EditFileInput
+	if json.Unmarshal(input, &in) != nil || in.Edits == nil {
 		return agent.ToolInputView{}
 	}
-	var edits []jsontext.Value
-	if json.Unmarshal(raw, &edits) != nil {
-		return agent.ToolInputView{}
-	}
-	replacements := make([]agent.TextReplacement, 0, len(edits))
-	for _, edit := range edits {
-		target, err := agent.JSONString(edit, "Target")
-		if err != nil || target == "" {
+	replacements := make([]agent.TextReplacement, 0, len(in.Edits))
+	for _, edit := range in.Edits {
+		if edit.Target == "" {
 			return agent.ToolInputView{}
 		}
-		replacement, err := agent.JSONString(edit, "Replacement")
-		if err != nil {
-			return agent.ToolInputView{}
-		}
-		replacements = append(replacements, agent.TextReplacement{OldText: target, NewText: replacement})
+		replacements = append(replacements, agent.TextReplacement{OldText: edit.Target, NewText: edit.Replacement})
 	}
 	return agent.FileChangesInputViewFromReplacements(p, replacements)
 }
@@ -353,7 +319,7 @@ func (t *tools) trackCommand(sid string, tool *acp.ToolCallUpdateUpdate) {
 		return
 	}
 	i := slices.IndexFunc(t.commands, func(c commandCall) bool { return c.sessionID == sid && c.ToolUseID == tool.ToolCallID })
-	if i < 0 && tool.Name != runCommand {
+	if i < 0 && tool.Name != antigravity.ToolRunCommand {
 		return
 	}
 	switch {
@@ -362,10 +328,7 @@ func (t *tools) trackCommand(sid string, tool *acp.ToolCallUpdateUpdate) {
 			t.commands = slices.Delete(t.commands, i, i+1)
 		}
 	case i < 0 && tool.Status == acp.StatusInProgress:
-		var in struct {
-			CommandLine string `json:"CommandLine"`
-			IsDaemon    bool   `json:"IsDaemon"`
-		}
+		var in antigravity.RunCommandInput
 		// A malformed input still identifies the command by its call.
 		_ = json.Unmarshal(tool.RawInput, &in)
 		t.commands = append(t.commands, commandCall{sessionID: sid,
@@ -394,13 +357,12 @@ func (t *tools) settleDetached(i int, tool *acp.ToolCallUpdateUpdate, messages [
 	call := t.detached[i]
 	c := commandCall{sessionID: call.sessionID, ID: call.ID, Status: status}
 	t.detached = slices.Delete(t.detached, i, i+1)
-	output := agentacp.ToolOutput(tool)
-	if raw, err := agent.JSONField(tool.RawOutput, "exit_code"); err == nil && len(raw) > 0 {
-		// Keep the terminal status even if the optional exit code is malformed.
-		var code *int
-		if json.Unmarshal(raw, &code) == nil {
-			c.ExitCode = code
-		}
+	output := agentacp.ToolOutput(tool, rawOutput)
+	// Keep the terminal status even if the optional exit code is malformed.
+	var raw antigravity.ToolRawOutput
+	if json.Unmarshal(tool.RawOutput, &raw) == nil && raw.ExitCode != nil {
+		code := int(*raw.ExitCode)
+		c.ExitCode = &code
 	}
 	if c.ExitCode == nil {
 		if m := exitCode.FindStringSubmatch(output); m != nil {
@@ -500,11 +462,7 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 		s = t.running[i]
 		t.running = slices.Delete(t.running, i, i+1)
 	default:
-		var in struct {
-			Prompt   string `json:"Prompt"`
-			Role     string `json:"Role"`
-			TypeName string `json:"TypeName"`
-		}
+		var in antigravity.InvokeSubagentInput
 		// A malformed input still identifies the delegation by its call.
 		_ = json.Unmarshal(tool.RawInput, &in)
 		s = agent.NativeSubagent{
@@ -528,6 +486,14 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 }
 
 func newTools() agentacp.ToolParser { return &tools{} }
+
+// rawOutput decodes agy's tool rawOutput. agy sends none for a failed call.
+func rawOutput(raw jsontext.Value) (output, failure string) {
+	var o antigravity.ToolRawOutput
+	// Malformed output falls back to content blocks.
+	_ = json.Unmarshal(raw, &o)
+	return o.Output, ""
+}
 
 // canonicalInput renames agy argument keys; other keys and values stay.
 func canonicalInput(raw jsontext.Value) (jsontext.Value, error) {

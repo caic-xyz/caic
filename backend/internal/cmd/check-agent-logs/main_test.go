@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,8 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/klauspost/compress/zstd"
+	claudedto "github.com/maruel/genai/providers/claudecode"
+
+	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 )
 
 func TestRun(t *testing.T) {
@@ -678,6 +681,27 @@ func TestCheckPi(t *testing.T) {
 			t.Fatalf("checkPi error = %v, want strict replacement content error", err)
 		}
 	})
+	t.Run("response data", func(t *testing.T) {
+		t.Parallel()
+		for _, valid := range []string{
+			`{"type":"response","command":"prompt","success":true,"data":{"disposition":"started"}}`,
+			`{"type":"response","command":"get_messages","success":true,"data":{"messages":[{"role":"assistant","content":[{"type":"text","text":"hello"}]}]}}`,
+			`{"type":"response","command":"abort","success":true}`,
+			`{"type":"response","command":"get_state","success":false,"error":"busy"}`,
+		} {
+			if _, err := checkPi([]byte(valid)); err != nil {
+				t.Fatalf("checkPi(%s) error = %v", valid, err)
+			}
+		}
+		invalid := []byte(`{"type":"response","command":"get_entries","success":true,"data":{"entries":[{"type":"message","id":"e","parentId":null,"timestamp":"t","label":null,"content":[{"type":"text","text":"hello","unexpected":true}]}],"leafId":null}}`)
+		if _, err := checkPi(invalid); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+			t.Fatalf("checkPi error = %v, want strict response content error", err)
+		}
+		untyped := []byte(`{"type":"response","command":"future","success":true,"data":{}}`)
+		if _, err := checkPi(untyped); err == nil || !strings.Contains(err.Error(), "pi.NewResponseData") {
+			t.Fatalf("checkPi error = %v, want untyped response data error", err)
+		}
+	})
 	t.Run("opaque tool arguments", func(t *testing.T) {
 		t.Parallel()
 		data := []byte(`{"type":"tool_execution_start","toolCallId":"call","toolName":"tool","args":{"content":[{"unexpected":true}]}}`)
@@ -1087,6 +1111,32 @@ func TestCheckDSH(t *testing.T) {
 		finding := checkMessage("dsh.jsonl", 2, "dsh", []byte(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"persisted","cwd":"/workspace","unexpected":true}}`), true, newOpenCodeRequests())
 		if finding == nil || !strings.Contains(finding.String(), `unknown object member name "unexpected"`) || !strings.Contains(finding.String(), "acp/dto.go") {
 			t.Fatalf("finding = %v, want strict ACP field diagnostic", finding)
+		}
+	})
+}
+
+func TestClaudeControlRequests(t *testing.T) {
+	t.Parallel()
+	const request = `{"type":"control_request","request_id":"r1","request":{"subtype":"initialize"}}`
+	const response = `{"type":"control_response","response":{"subtype":"success","request_id":"r1","response":{"commands":[],"agents":[],"output_style":"default","available_output_styles":[],"models":[],"account":{}%s}}}`
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		c := claudeControlRequests{subtypes: map[string]claudedto.ControlSubtype{}}
+		if _, err := c.observe([]byte(request), true); err != nil {
+			t.Fatal(err)
+		}
+		if dto, err := c.observe(fmt.Appendf(nil, response, ""), false); err != nil || dto != "*claudecode.ControlInitializeResponse" {
+			t.Fatalf("observe = %q, %v", dto, err)
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		c := claudeControlRequests{subtypes: map[string]claudedto.ControlSubtype{}}
+		if _, err := c.observe([]byte(request), true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := c.observe(fmt.Appendf(nil, response, `,"unexpected":true`), false); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+			t.Fatalf("observe error = %v, want strict initialize response error", err)
 		}
 	})
 }

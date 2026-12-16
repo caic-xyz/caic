@@ -11,47 +11,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-// The installed pi-subagents extension owns these fields, not core Pi RPC.
-// See the version-pinned extension references in AGENTS.md. An async tool end
-// acknowledges dispatch; only completions (or synchronous results) settle work.
-type subagentDetails struct {
-	Mode        string               `json:"mode"`
-	RunID       string               `json:"runId"`
-	AsyncID     string               `json:"asyncId"`
-	Background  bool                 `json:"background"`
-	Stopped     bool                 `json:"stopped"`
-	Results     []subagentResult     `json:"results"`
-	Completions []subagentCompletion `json:"completions"`
-}
-
-type subagentResult struct {
-	ExitCode      *int                   `json:"exitCode"`
-	Success       *bool                  `json:"success"`
-	Interrupted   bool                   `json:"interrupted"`
-	Stopped       bool                   `json:"stopped"`
-	FinalOutput   string                 `json:"finalOutput"`
-	Error         string                 `json:"error"`
-	OutputState   string                 `json:"outputState"`
-	ArtifactPaths *subagentArtifactPaths `json:"artifactPaths"`
-}
-
-// subagentArtifactPaths is where the extension writes a run's output. The
-// extension keeps the output text in its artifact files and its wait result
-// content only summarises the run, so an asynchronous completion can reference
-// the artifact but not quote it.
-type subagentArtifactPaths struct {
-	OutputPath string `json:"outputPath"`
-}
-
-type subagentCompletion struct {
-	RunID   string           `json:"runId"`
-	Agent   string           `json:"agent"`
-	Mode    string           `json:"mode"`
-	State   string           `json:"state"`
-	Success *bool            `json:"success"`
-	Results []subagentResult `json:"results"`
-}
-
 // nativeSubagents folds the extension's delegation evidence into canonical
 // lifecycles.
 //
@@ -127,7 +86,7 @@ func (n *nativeSubagents) parseEnd(ev *pi.ToolExecEndEvent) ([]agent.Message, er
 	if ev.ToolName != subagentToolName && ev.ToolName != "subagent_wait" && ev.ToolName != "bg_wait" {
 		return nil, nil
 	}
-	var d subagentDetails
+	var d pi.SubagentDetails
 	if len(ev.Result.Details) > 0 {
 		if err := json.Unmarshal(ev.Result.Details, &d); err != nil {
 			return nil, err
@@ -162,7 +121,7 @@ func (n *nativeSubagents) parseEnd(ev *pi.ToolExecEndEvent) ([]agent.Message, er
 			s = spawned
 			s.ID = subagentRunIdentity(c.RunID, "")
 		}
-		if c.Mode == "single" {
+		if c.Mode == pi.SubagentRunSingle {
 			// A single run's agent names its definition; a workflow's names the
 			// orchestration.
 			s.Kind = c.Agent
@@ -176,50 +135,25 @@ func (n *nativeSubagents) parseEnd(ev *pi.ToolExecEndEvent) ([]agent.Message, er
 	return out, nil
 }
 
-// asyncWidgetKey is the installed pi-subagents extension's widget key for its
-// detached-run status snapshot. The extension owns this payload; core Pi RPC
-// has no typed event for it. See AGENTS.md.
-const (
-	asyncWidgetKey    = "subagent-async"
-	asyncWidgetPrefix = "PI_SUBAGENT_ASYNC_JSON:"
-	asyncSnapshotKind = "pi-subagents.async-status-snapshot"
-)
-
-// asyncSnapshot is the subset of the extension's async-status snapshot caic
-// consumes: each detached run's identity, kind, label, and reported state.
-type asyncSnapshot struct {
-	Kind string             `json:"kind"`
-	Runs []asyncSnapshotRun `json:"runs"`
-}
-
-type asyncSnapshotRun struct {
-	ID string `json:"id"`
-	// Kind is "subagent" for a single run, whose label is its agent name, or
-	// "workflow" for an orchestration, whose label lists its steps' agents.
-	Kind  string `json:"kind"`
-	Label string `json:"label"`
-	State string `json:"state"`
-}
-
 // parseExtensionUI folds the extension's async-status widget. The extension
 // re-publishes the full detached-run set on every change, so this settles a run
 // whose completion never arrived through a subagent_wait or bg_wait call, and
 // restores cards for runs that started before the retained history.
 func (n *nativeSubagents) parseExtensionUI(ev *pi.ExtensionUIRequest) ([]agent.Message, error) {
-	if ev.Method != pi.UIMethodSetWidget || ev.WidgetKey != asyncWidgetKey {
+	if ev.Method != pi.UIMethodSetWidget || ev.WidgetKey != pi.SubagentAsyncWidgetKey {
 		return nil, nil
 	}
 	var out []agent.Message
 	for _, line := range ev.WidgetLines {
-		payload, ok := strings.CutPrefix(line, asyncWidgetPrefix)
+		payload, ok := strings.CutPrefix(line, pi.SubagentAsyncWidgetPrefix)
 		if !ok {
 			continue
 		}
-		var snap asyncSnapshot
+		var snap pi.SubagentAsyncSnapshot
 		if err := json.Unmarshal([]byte(payload), &snap); err != nil {
 			return nil, err
 		}
-		if snap.Kind != asyncSnapshotKind {
+		if snap.Kind != pi.SubagentAsyncSnapshotKind {
 			continue
 		}
 		for i := range snap.Runs {
@@ -233,7 +167,7 @@ func (n *nativeSubagents) parseExtensionUI(ev *pi.ExtensionUIRequest) ([]agent.M
 				Status:     asyncSnapshotStatus(run.State),
 				Background: true,
 			}
-			if run.Kind == "subagent" {
+			if run.Kind == pi.SubagentAsyncSubagent {
 				s.Kind = run.Label
 			}
 			out = append(out, n.timeline.Observe(&s)...)
@@ -255,14 +189,11 @@ func subagentRunIdentity(runID, toolCallID string) string {
 // structured error when it failed, and otherwise a reference to the artifact that
 // holds the output when the extension reported one. It never invents output text:
 // the extension's own type documents that the output stays in the artifact files.
-func completionResult(results []subagentResult) string {
+func completionResult(results []pi.SubagentWaitChildRun) string {
 	var errors, outputs []string
 	for _, r := range results {
 		if r.Error != "" {
 			errors = append(errors, r.Error)
-		}
-		if r.FinalOutput != "" {
-			outputs = append(outputs, r.FinalOutput)
 		}
 		if r.ArtifactPaths != nil && r.ArtifactPaths.OutputPath != "" {
 			outputs = append(outputs, "Output file: "+r.ArtifactPaths.OutputPath)
@@ -276,9 +207,9 @@ func completionResult(results []subagentResult) string {
 
 // subagentRunMode reports whether a completion describes a subagent
 // orchestration run rather than an unrelated background job.
-func subagentRunMode(mode string) bool {
+func subagentRunMode(mode pi.SubagentRunMode) bool {
 	switch mode {
-	case "single", "parallel", "chain", "workflow":
+	case pi.SubagentRunSingle, pi.SubagentRunParallel, pi.SubagentRunChain, pi.SubagentRunWorkflow:
 		return true
 	default:
 		return false
@@ -289,10 +220,17 @@ func subagentRunMode(mode string) bool {
 // lifecycle. States the extension reports as aggregate (workflow steps) stay
 // aggregate: a paused run is resumable and therefore not terminal, and an
 // unrecognised state stays unknown instead of being invented.
-func completionStatus(state string, success *bool, results []subagentResult) agent.NativeSubagentStatus {
+func completionStatus(state pi.SubagentRunState, success *bool, results []pi.SubagentWaitChildRun) agent.NativeSubagentStatus {
 	switch state {
-	case "complete", "completed", "succeeded":
-		return resultStatus(results, success != nil && !*success, false)
+	case pi.SubagentRunComplete, "completed", "succeeded":
+		failed := success != nil && !*success
+		for _, r := range results {
+			failed = failed || (r.Success != nil && !*r.Success)
+		}
+		if failed {
+			return agent.NativeSubagentStatusFailed
+		}
+		return agent.NativeSubagentStatusCompleted
 	default:
 		if status, ok := runStateStatus(state); ok {
 			return status
@@ -303,18 +241,20 @@ func completionStatus(state string, success *bool, results []subagentResult) age
 
 // runStateStatus maps the extension's non-completion run-state vocabulary onto
 // the canonical lifecycle. It reports ok=false for a state that is not
-// lifecycle evidence.
-func runStateStatus(state string) (agent.NativeSubagentStatus, bool) {
+// lifecycle evidence. The untyped literals are older extension versions'
+// vocabulary.
+func runStateStatus(state pi.SubagentRunState) (agent.NativeSubagentStatus, bool) {
 	switch state {
-	case "failed", "error", "errored":
+	case pi.SubagentRunFailed, pi.SubagentRunPartial, pi.SubagentRunRejected, "error", "errored":
+		// partial finished with failed children; rejected never ran.
 		return agent.NativeSubagentStatusFailed, true
-	case "interrupted", "stopped", "cancelled", "canceled":
+	case pi.SubagentRunStopped, "interrupted", "cancelled", "canceled":
 		return agent.NativeSubagentStatusInterrupted, true
-	case "paused":
+	case pi.SubagentRunPaused:
 		return agent.NativeSubagentStatusPaused, true
-	case "running":
+	case pi.SubagentRunRunning:
 		return agent.NativeSubagentStatusRunning, true
-	case "queued", "pending":
+	case pi.SubagentRunQueued, "pending":
 		// The extension reported a run that is not executing yet: it proves the
 		// run exists but not that it is active.
 		return agent.NativeSubagentStatusUnknown, true
@@ -326,9 +266,9 @@ func runStateStatus(state string) (agent.NativeSubagentStatus, bool) {
 // asyncSnapshotStatus maps the extension's snapshot run state onto the canonical
 // lifecycle. The snapshot carries no failure detail, so a terminal run settles
 // the card without inventing a result; that stays a wait completion's job.
-func asyncSnapshotStatus(state string) agent.NativeSubagentStatus {
+func asyncSnapshotStatus(state pi.SubagentRunState) agent.NativeSubagentStatus {
 	switch state {
-	case "complete", "completed", "succeeded":
+	case pi.SubagentRunComplete, "completed", "succeeded":
 		return agent.NativeSubagentStatusCompleted
 	default:
 		if status, ok := runStateStatus(state); ok {
@@ -338,10 +278,11 @@ func asyncSnapshotStatus(state string) agent.NativeSubagentStatus {
 	}
 }
 
-func resultStatus(results []subagentResult, failed, stopped bool) agent.NativeSubagentStatus {
+// resultStatus maps a synchronous call's child runs to the canonical lifecycle.
+func resultStatus(results []pi.SubagentResult, failed, stopped bool) agent.NativeSubagentStatus {
 	for _, r := range results {
 		stopped = stopped || r.Interrupted || r.Stopped
-		failed = failed || (r.ExitCode != nil && *r.ExitCode != 0) || (r.Success != nil && !*r.Success)
+		failed = failed || r.ExitCode != 0
 	}
 	if stopped {
 		return agent.NativeSubagentStatusInterrupted

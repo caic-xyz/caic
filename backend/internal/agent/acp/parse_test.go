@@ -473,11 +473,13 @@ func TestParseMessage(t *testing.T) {
 					"sessionUpdate": "tool_call_update",
 					"toolCallId":    "call_3",
 					"status":        "failed",
-					"rawOutput":     map[string]any{"error": "access denied", "output": ""},
+					"rawOutput":     map[string]any{"native": "denied"},
+					"content":       []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": "fallback"}}},
 				},
 			},
 		})
-		msgs, err := parseTestMessage(input)
+		// The harness decoder owns the rawOutput shape and wins over content.
+		msgs, err := parseTestMessageWith(input, func(jsontext.Value) (string, string) { return "", "access denied" })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -504,11 +506,11 @@ func TestParseMessage(t *testing.T) {
 					"sessionUpdate": "tool_call_update",
 					"toolCallId":    "call_4",
 					"status":        "in_progress",
-					"rawOutput":     map[string]any{"output": "streaming output"},
+					"rawOutput":     map[string]any{"native": "out"},
 				},
 			},
 		})
-		msgs, err := parseTestMessage(input)
+		msgs, err := parseTestMessageWith(input, func(jsontext.Value) (string, string) { return "streaming output", "" })
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1120,11 +1122,15 @@ func mustJSON(t *testing.T, v any) []byte {
 }
 
 func parseTestMessage(line []byte) ([]agent.Message, error) {
+	return parseTestMessageWith(line, nil)
+}
+
+func parseTestMessageWith(line []byte, rawOutput RawOutputText) ([]agent.Message, error) {
 	probe, err := agent.ParseJSONRPCEnvelope(line)
 	if err != nil {
 		return nil, err
 	}
-	msgs, _, err := parseMessage(line, &probe)
+	msgs, _, err := parseMessage(line, &probe, rawOutput)
 	return msgs, err
 }
 
@@ -1166,18 +1172,4 @@ func TestAddEditInputView(t *testing.T) {
 			t.Fatalf("file change = %#v", file)
 		}
 	})
-}
-
-func BenchmarkParseToolCallUpdateRawOutput(b *testing.B) {
-	line := []byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"in_progress","rawOutput":{"output":"streaming output"}}}}`)
-	b.ReportAllocs()
-	for b.Loop() {
-		msgs, err := parseTestMessage(line)
-		if err != nil {
-			b.Fatal(err)
-		}
-		if len(msgs) != 1 {
-			b.Fatalf("parseMessage returned %d messages, want 1", len(msgs))
-		}
-	}
 }

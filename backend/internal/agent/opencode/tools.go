@@ -10,6 +10,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
 	"github.com/maruel/genai/acp"
+	"github.com/maruel/genai/providers/opencode"
 )
 
 type tools struct{ native nativeSubagents }
@@ -40,23 +41,27 @@ func newTools() agentacp.ToolParser {
 	return &tools{native: nativeSubagents{tasks: make(map[string]agent.NativeSubagent), taskTools: make(map[string]struct{})}}
 }
 
+// rawOutput decodes OpenCode's tool rawOutput.
+func rawOutput(raw jsontext.Value) (output, failure string) {
+	var o opencode.ToolRawOutput
+	// Malformed output falls back to content blocks.
+	_ = json.Unmarshal(raw, &o)
+	return o.Output, o.Error
+}
+
 // inferredSkillReads reports the skills an OpenCode tool call opens as files.
 // OpenCode has no Skill tool; it scans ~/.claude, ~/.agents, and its own
 // config directories, then the model opens the file it wants.
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case agent.ToolRead:
-		var in struct {
-			FilePath string `json:"filePath"`
-		}
+		var in opencode.ReadToolInput
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.FilePath, sourceID)
 	case agent.ToolBash:
-		var in struct {
-			Command string `json:"command"`
-		}
+		var in opencode.BashToolInput
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}

@@ -888,9 +888,7 @@ func fetchModels(ctx context.Context, target runtime.ConnectionTarget, extraEnv 
 		if !resp.Success {
 			return nil, fmt.Errorf("get_available_models: %s", resp.Error)
 		}
-		var payload struct {
-			Models []pi.Model `json:"models"`
-		}
+		var payload pi.ModelsData
 		if err := json.Unmarshal(resp.Data, &payload); err != nil {
 			return nil, fmt.Errorf("parse models: %w", err)
 		}

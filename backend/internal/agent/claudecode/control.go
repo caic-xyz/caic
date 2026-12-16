@@ -342,7 +342,7 @@ func (c *startupConn) AcknowledgesStartup(m agent.Message) bool {
 	if !ok || raw.MessageType != string(claudecode.OutputControlResponse) {
 		return false
 	}
-	var reply claudecode.InputControlResponseMsg
+	var reply claudecode.OutputControlResponseMsg
 	return json.Unmarshal(raw.Raw, &reply) == nil && reply.Response.RequestID == c.requestID && reply.Response.Subtype == claudecode.ControlResponseSuccess
 }
 

@@ -260,6 +260,8 @@ func (p *appServerProbe) close() {
 	_ = p.cmd.Wait()
 }
 
+var errRuntimeQuotaUnavailable = errors.New("no matching Codex subscription quota")
+
 var (
 	_ agent.Backend          = (*Backend)(nil)
 	_ agent.ModelFetcher     = (*Backend)(nil)
@@ -1184,34 +1186,37 @@ func (c *appServerClient) readRuntimeQuota(ctx context.Context, dir string) (*us
 	if err := c.initialize(ctx); err != nil {
 		return nil, err
 	}
-	configParams, err := marshalParams(quotaConfigParams{CWD: dir})
+	configParams, err := marshalParams(codex.ConfigReadParams{CWD: dir})
 	if err != nil {
 		return nil, fmt.Errorf("marshal config/read params: %w", err)
 	}
-	raw, err := c.call(ctx, requestConfigRead, configParams)
+	raw, err := c.call(ctx, codex.RequestConfigRead, configParams)
 	if err != nil {
 		return nil, err
 	}
-	var cfg quotaConfigResponse
+	var cfg codex.ConfigReadResponse
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("decode config/read: %w", err)
 	}
-	if cfg.Config == nil || cfg.Config.ModelProvider != "" && cfg.Config.ModelProvider != "openai" ||
+	if cfg.Config.ModelProvider != "" && cfg.Config.ModelProvider != "openai" ||
 		(cfg.Config.ChatGPTBaseURL != "" && strings.TrimSuffix(cfg.Config.ChatGPTBaseURL, "/") != "https://chatgpt.com/backend-api") || cfg.Config.OpenAIBaseURL != "" {
 		return nil, errRuntimeQuotaUnavailable
 	}
 
 	fetchedAt := time.Now()
-	params := jsontext.Value(`{"excludeResetCreditDetails":true}`)
-	raw, err = c.call(ctx, requestAccountRateLimits, params)
+	params, err := marshalParams(codex.GetAccountRateLimitsParams{ExcludeResetCreditDetails: true})
+	if err != nil {
+		return nil, fmt.Errorf("marshal account/rateLimits/read params: %w", err)
+	}
+	raw, err = c.call(ctx, codex.RequestAccountRateLimitsRead, params)
 	if err != nil {
 		return nil, err
 	}
-	var account quotaAccountResponse
+	var account codex.GetAccountRateLimitsResponse
 	if err := json.Unmarshal(raw, &account); err != nil {
 		return nil, fmt.Errorf("decode account/rateLimits/read: %w", err)
 	}
-	if !account.OrdinaryUsageAllowed || account.AccountID == "" {
+	if account.OrdinaryUsageAllowed == nil || !*account.OrdinaryUsageAllowed || account.AccountID == "" {
 		return nil, errRuntimeQuotaUnavailable
 	}
 	bucket, ok := account.RateLimitsByLimitID["codex"]
@@ -1233,13 +1238,13 @@ func (c *appServerClient) readRuntimeQuota(ctx context.Context, dir string) (*us
 		if name == "secondary" {
 			window = bucket.Secondary
 		}
-		if window == nil || window.UsedPercent == nil || window.WindowDurationMins <= 0 {
+		if window == nil || window.WindowDurationMins <= 0 {
 			continue
 		}
 		q.RateLimits = append(q.RateLimits, usage.QuotaRateLimit{
 			NativeWindow: name,
 			Window:       codexQuotaWindow(window.WindowDurationMins, ""),
-			Utilization:  float64(*window.UsedPercent) / 100,
+			Utilization:  float64(window.UsedPercent) / 100,
 			ResetsAt:     codexResetTime(window.ResetsAt),
 		})
 	}

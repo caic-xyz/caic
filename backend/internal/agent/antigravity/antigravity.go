@@ -44,6 +44,7 @@ func New(cacheDir string, envVars []string) *Backend {
 		EffortID:   antigravity.ConfigOptionEffort,
 		Images:     true,
 		NewTools:   newTools,
+		RawOutput:  rawOutput,
 		// agy's advertised "compact" command summarizes the conversation
 		// and ends the turn; testdata/compact.jsonl records it. Text after
 		// it is a prompt agy answers after compacting, not summary

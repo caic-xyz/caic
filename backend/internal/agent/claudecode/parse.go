@@ -654,17 +654,13 @@ func toolDetail(name string, input jsontext.Value) string {
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case agent.ToolRead:
-		var in struct {
-			FilePath string `json:"file_path"`
-		}
+		var in claudecode.ReadInput
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.FilePath, sourceID)
 	case agent.ToolBash:
-		var in struct {
-			Command string `json:"command"`
-		}
+		var in claudecode.BashInput
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}
@@ -673,18 +669,12 @@ func inferredSkillReads(name string, input jsontext.Value, sourceID string) []ag
 	return nil
 }
 
-// skillInput is the Skill tool's input schema.
-type skillInput struct {
-	Skill string `json:"skill"`
-	Args  string `json:"args"`
-}
-
 // skillReadFromClaude converts a Skill tool_use block into a SkillReadMessage.
 // A block whose input names no skill still yields a message so the wire layer
 // can track its ID and suppress the paired tool result; the wire layer drops
 // such skill-less reads from the timeline.
 func skillReadFromClaude(b *claudecode.OutputContentBlock) []agent.Message {
-	var in skillInput
+	var in claudecode.SkillInput
 	if raw, err := rawObject(b.Input); err == nil && len(raw) > 0 {
 		_ = json.Unmarshal(raw, &in)
 	}

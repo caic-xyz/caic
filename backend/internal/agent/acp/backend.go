@@ -567,7 +567,7 @@ func (w *wireFormat) parseOutputRecord(line []byte) ([]agent.Message, error) {
 		return []agent.Message{&agent.RawMessage{MessageType: "jsonrpc_response", Raw: append([]byte(nil), line...)}}, nil
 	}
 
-	msgs, toolCall, err := parseMessage(line, &probe)
+	msgs, toolCall, err := parseMessage(line, &probe, w.config.RawOutput)
 	if err != nil {
 		return nil, err
 	}

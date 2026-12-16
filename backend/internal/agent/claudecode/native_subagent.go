@@ -87,12 +87,7 @@ func (n *nativeSubagents) parseToolUses(messages []agent.Message, sessionID stri
 		if use.Name != agent.ToolAgent {
 			continue
 		}
-		var input struct {
-			Description     string `json:"description"`
-			Prompt          string `json:"prompt"`
-			SubagentType    string `json:"subagent_type"`
-			RunInBackground bool   `json:"run_in_background"`
-		}
+		var input claudecode.AgentInput
 		if err := json.Unmarshal(use.Input, &input); err != nil {
 			return err
 		}

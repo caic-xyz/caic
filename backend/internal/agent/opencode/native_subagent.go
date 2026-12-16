@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/maruel/genai/acp"
+	"github.com/maruel/genai/providers/opencode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	agentacp "github.com/caic-xyz/caic/backend/internal/agent/acp"
@@ -30,7 +31,7 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 	}
 	// v1.18.31 acp/tool.ts preserves the raw task title on initial events,
 	// followed by the task schema. A normalized name such as Agent is not proof.
-	if toolCall.Title == "task" && toolCall.Kind == acp.KindThink {
+	if toolCall.Title == opencode.ToolTask && toolCall.Kind == acp.KindThink {
 		n.taskTools[toolCall.ToolCallID] = struct{}{}
 	}
 	_, knownTask := n.taskTools[toolCall.ToolCallID]
@@ -42,11 +43,7 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 		if _, task := n.taskTools[toolCall.ToolCallID]; !task {
 			return nil, nil
 		}
-		var input struct {
-			Prompt       string `json:"prompt"`
-			Description  string `json:"description"`
-			SubagentType string `json:"subagent_type"`
-		}
+		var input opencode.TaskToolInput
 		if len(toolCall.RawInput) == 0 {
 			return nil, nil
 		}
@@ -67,10 +64,10 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 		s.Status = agent.NativeSubagentStatusRunning
 	case acp.StatusCompleted:
 		s.Status = agent.NativeSubagentStatusCompleted
-		s.Result = taskResultText(agentacp.ToolOutput(toolCall))
+		s.Result = taskResultText(agentacp.ToolOutput(toolCall, rawOutput))
 	case acp.StatusFailed:
 		s.Status = agent.NativeSubagentStatusFailed
-		s.Result = agentacp.ToolError(toolCall)
+		s.Result = agentacp.ToolError(toolCall, rawOutput)
 	}
 	return n.timeline.Observe(&s), nil
 }

@@ -4,7 +4,6 @@
 package pi
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -373,17 +372,13 @@ func parseToolExecStart(line []byte) ([]agent.Message, *pi.ToolExecStartEvent, e
 func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case agent.ToolRead:
-		var in struct {
-			Path string `json:"path"`
-		}
+		var in pi.ReadToolArgs
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}
 		return agent.InferredSkillReadFromPath(in.Path, sourceID)
 	case agent.ToolBash:
-		var in struct {
-			Command string `json:"command"`
-		}
+		var in pi.BashToolArgs
 		if err := json.Unmarshal(input, &in); err != nil {
 			return nil
 		}
@@ -523,16 +518,9 @@ func parseSubagentArgs(raw jsontext.Value) subagentInfo {
 	}
 	// workflowScript is the installed extension's current orchestration shape.
 	// Legacy parallel and chain arguments were removed from the public tool, but
-	// historical logs still replay through the shapes below. The byte probe keeps
-	// ordinary single spawns from paying for a second unmarshal; a false positive
-	// cannot fabricate a workflow because the decoded field stays empty.
-	if bytes.Contains(raw, []byte(`"workflowScript"`)) {
-		var workflow struct {
-			WorkflowScript string `json:"workflowScript"`
-		}
-		if json.Unmarshal(raw, &workflow) == nil && workflow.WorkflowScript != "" {
-			return subagentInfo{Kind: "workflow"}
-		}
+	// historical logs still replay through the shapes below.
+	if args.WorkflowScript != "" {
+		return subagentInfo{Kind: "workflow"}
 	}
 	spawns := subagentSpawns(&args)
 	switch {

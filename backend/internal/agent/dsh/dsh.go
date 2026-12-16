@@ -202,7 +202,7 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 			// TODO: Attach the child's final message once dsh exposes it
 			// through ACP. The parent receives the child result internally, so
 			// the journal keeps only the child's name, label, and prompt.
-			if name, ok := startedSubagentName(agentacp.ToolOutput(tool)); ok {
+			if name, ok := startedSubagentName(agentacp.ToolOutput(tool, nil)); ok {
 				s := agent.NativeSubagent{
 					ToolUseID: tool.ToolCallID,
 					Scope:     agent.NativeSubagentScopeAgent,
@@ -249,19 +249,16 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 					// can suppress the tool without changing analytics or its outcome.
 					messages = slices.Insert(messages, i, insert...)
 				}
-			case strings.EqualFold(use.Name, "subagent"):
+			case strings.EqualFold(use.Name, genaidsh.ToolSubagent):
 				// The native subagent tool names the delegated task and returns
 				// the child's name on completion. Wait for that name before
 				// projecting a native card; the generic tool call is machinery.
-				var in struct {
-					Description string `json:"description"`
-					Prompt      string `json:"prompt"`
-				}
+				var in genaidsh.SubagentToolInput
 				if err := json.Unmarshal(tool.RawInput, &in); err == nil {
 					p.subagents[tool.ToolCallID] = subagentCall{label: in.Description, prompt: in.Prompt}
 				}
 				return agentacp.DropToolMessages(messages, tool.ToolCallID), nil
-			case strings.EqualFold(use.Name, "wait_agent"):
+			case strings.EqualFold(use.Name, genaidsh.ToolWaitAgent):
 				// wait_agent blocks until the caller's inbox has input, such as a
 				// child's completion notice, and returns only whether it timed
 				// out. It names no child and settles no card, so it is machinery
@@ -275,7 +272,7 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 		}
 	}
 	if tool.Status == acp.StatusCompleted {
-		if output := agentacp.ToolOutput(tool); output != "" {
+		if output := agentacp.ToolOutput(tool, nil); output != "" {
 			messages = append([]agent.Message{&agent.ToolOutputDeltaMessage{ToolUseID: tool.ToolCallID, Delta: output}}, messages...)
 		}
 	}

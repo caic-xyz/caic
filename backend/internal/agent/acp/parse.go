@@ -32,7 +32,7 @@ import (
 //   - UserInputMessage     — user_message_chunk
 //   - SystemMessage        — current_mode_update as a mode notice
 //   - RawMessage           — unrecognised wire types (preserved verbatim)
-func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
+func parseMessage(line []byte, probe *agent.JSONRPCEnvelope, rawOutput RawOutputText) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
 	// JSON-RPC response (has "id").
 	if probe.ID != nil && probe.Method == "" {
 		return []agent.Message{&agent.RawMessage{MessageType: "jsonrpc_response", Raw: append([]byte(nil), line...)}}, nil, nil
@@ -43,7 +43,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, *
 
 	switch msg.Method {
 	case acp.MethodSessionUpdate:
-		msgs, toolCall, err := parseSessionUpdate(msg.Params, line)
+		msgs, toolCall, err := parseSessionUpdate(msg.Params, line, rawOutput)
 		return msgs, toolCall, err
 
 	case acp.MethodSessionRequestPermission:
@@ -57,7 +57,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, *
 }
 
 // parseSessionUpdate dispatches on the sessionUpdate discriminator.
-func parseSessionUpdate(params jsontext.Value, line []byte) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
+func parseSessionUpdate(params jsontext.Value, line []byte, rawOutput RawOutputText) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
 	update, err := agent.JSONField(params, "update")
 	if err != nil {
 		return nil, nil, fmt.Errorf("session/update params: %w", err)
@@ -101,9 +101,9 @@ func parseSessionUpdate(params jsontext.Value, line []byte) ([]agent.Message, *a
 		}
 		var msgs []agent.Message
 		if acp.UpdateType(typ) == acp.UpdateToolCall {
-			msgs = parseToolCall(&u)
+			msgs = parseToolCall(&u, rawOutput)
 		} else {
-			msgs = parseToolCallUpdate(&u)
+			msgs = parseToolCallUpdate(&u, rawOutput)
 		}
 		return msgs, &u, nil
 
@@ -135,7 +135,7 @@ func parseSessionUpdate(params jsontext.Value, line []byte) ([]agent.Message, *a
 
 // parseToolCall handles tool_call session updates (initial tool announcement),
 // rendering the update its caller decoded.
-func parseToolCall(u *acp.ToolCallUpdateUpdate) []agent.Message {
+func parseToolCall(u *acp.ToolCallUpdateUpdate, rawOutput RawOutputText) []agent.Message {
 	// Check for widget tool.
 	if _, ok := agent.WidgetToolNames[u.Title]; ok {
 		return []agent.Message{agent.NewWidgetMessage(u.ToolCallID, u.RawInput)}
@@ -150,7 +150,7 @@ func parseToolCall(u *acp.ToolCallUpdateUpdate) []agent.Message {
 	msgs := []agent.Message{use}
 	// An announcement can carry a terminal status; no update follows it.
 	if u.Status == acp.StatusCompleted || u.Status == acp.StatusFailed {
-		msgs = append(msgs, parseToolCallUpdate(u)...)
+		msgs = append(msgs, parseToolCallUpdate(u, rawOutput)...)
 	}
 	return msgs
 }
@@ -162,12 +162,12 @@ func parseToolCall(u *acp.ToolCallUpdateUpdate) []agent.Message {
 // with the real tool input. This is necessary because the initial tool_call
 // notification has an empty rawInput ({}); the actual arguments only arrive
 // in the tool_call_update.
-func parseToolCallUpdate(u *acp.ToolCallUpdateUpdate) []agent.Message {
+func parseToolCallUpdate(u *acp.ToolCallUpdateUpdate, rawOutput RawOutputText) []agent.Message {
 	switch u.Status {
 	case acp.StatusCompleted:
 		return []agent.Message{&agent.ToolResultMessage{ToolUseID: u.ToolCallID}}
 	case acp.StatusFailed:
-		errMsg := ToolError(u)
+		errMsg := ToolError(u, rawOutput)
 		return []agent.Message{&agent.ToolResultMessage{ToolUseID: u.ToolCallID, Error: errMsg}}
 	case acp.StatusInProgress:
 		var msgs []agent.Message
@@ -183,7 +183,7 @@ func parseToolCallUpdate(u *acp.ToolCallUpdateUpdate) []agent.Message {
 			msgs = append(msgs, use)
 		}
 		// Also emit output delta if content is available.
-		if delta := ToolOutput(u); delta != "" {
+		if delta := ToolOutput(u, rawOutput); delta != "" {
 			msgs = append(msgs, &agent.ToolOutputDeltaMessage{
 				ToolUseID: u.ToolCallID,
 				Delta:     delta,
@@ -219,16 +219,17 @@ func parseEditInput(raw jsontext.Value) (string, []agent.TextReplacement, bool) 
 	}}, true
 }
 
-type toolCallRawOutput struct {
-	Error  string `json:"error"`
-	Output string `json:"output"`
-}
+// RawOutputText decodes a harness's rawOutput, which ACP leaves agent-defined,
+// into a settled call's output or failure text.
+type RawOutputText func(raw jsontext.Value) (output, failure string)
 
-// ToolError returns the native structured error or textual failure content.
-func ToolError(u *acp.ToolCallUpdateUpdate) string {
-	raw := decodeToolCallRawOutput(u.RawOutput)
-	if raw.Error != "" {
-		return raw.Error
+// ToolError returns the failure text rawOutput reports, else the first text
+// content block. A nil rawOutput reads content only.
+func ToolError(u *acp.ToolCallUpdateUpdate, rawOutput RawOutputText) string {
+	if rawOutput != nil && len(u.RawOutput) > 0 {
+		if _, failure := rawOutput(u.RawOutput); failure != "" {
+			return failure
+		}
 	}
 	for i := range u.Content {
 		if u.Content[i].Type == acp.ToolCallContentBlock && u.Content[i].Content.Text != "" {
@@ -255,11 +256,13 @@ func DropToolMessages(messages []agent.Message, toolUseID string) []agent.Messag
 	})
 }
 
-// ToolOutput returns native structured output or textual tool content.
-func ToolOutput(u *acp.ToolCallUpdateUpdate) string {
-	raw := decodeToolCallRawOutput(u.RawOutput)
-	if raw.Output != "" {
-		return raw.Output
+// ToolOutput returns the output rawOutput reports, else the first text content
+// block. A nil rawOutput reads content only.
+func ToolOutput(u *acp.ToolCallUpdateUpdate, rawOutput RawOutputText) string {
+	if rawOutput != nil && len(u.RawOutput) > 0 {
+		if output, _ := rawOutput(u.RawOutput); output != "" {
+			return output
+		}
 	}
 	for i := range u.Content {
 		if u.Content[i].Type == acp.ToolCallContentBlock && u.Content[i].Content.Text != "" {
@@ -267,12 +270,6 @@ func ToolOutput(u *acp.ToolCallUpdateUpdate) string {
 		}
 	}
 	return ""
-}
-
-func decodeToolCallRawOutput(data jsontext.Value) toolCallRawOutput {
-	var raw toolCallRawOutput
-	_ = json.Unmarshal(data, &raw)
-	return raw
 }
 
 // parsePlanUpdate converts a plan update to a TodoMessage.

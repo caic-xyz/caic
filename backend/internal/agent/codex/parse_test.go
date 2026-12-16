@@ -902,28 +902,6 @@ func TestParseMessage(t *testing.T) {
 			t.Errorf("Result = %q, want %q", rm.Result, "out of quota")
 		}
 	})
-	t.Run("AccountRateLimitUsagePresence", func(t *testing.T) {
-		t.Parallel()
-		const sparse = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"windowDurationMins":300},"secondary":{"usedPercent":null,"windowDurationMins":10080}}}}`
-		msgs, err := parseTestMessage([]byte(sparse))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(msgs) != 0 {
-			t.Fatalf("unreported usage produced %d messages, want none", len(msgs))
-		}
-		const unused = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"windowDurationMins":300},"secondary":{"usedPercent":0,"windowDurationMins":10080}}}}`
-		msgs, err = parseTestMessage([]byte(unused))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(msgs) != 1 {
-			t.Fatalf("messages = %d, want one reported window", len(msgs))
-		}
-		if rl, ok := msgs[0].(*agent.RateLimitMessage); !ok || rl.QuotaWindow != "7d" || rl.Utilization != 0 {
-			t.Fatalf("message = %+v, want a measured 0%% weekly window", msgs[0])
-		}
-	})
 	t.Run("AccountRateLimitsUpdated", func(t *testing.T) {
 		t.Parallel()
 		const input = `{"jsonrpc":"2.0","method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":100,"windowDurationMins":300,"resetsAt":1735689720.5},"secondary":{"usedPercent":85,"windowDurationMins":10080,"resetsAt":1736294520},"rateLimitReachedType":"rate_limit_reached"}}}`

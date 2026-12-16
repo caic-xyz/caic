@@ -6,6 +6,8 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	"github.com/maruel/genai/providers/pi"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
@@ -17,34 +19,53 @@ func TestSubagentCompletionStatus(t *testing.T) {
 	t.Parallel()
 	failed := false
 	succeeded := true
-	exitZero := 0
-	exitOne := 1
 	for _, test := range []struct {
 		name string
-		c    subagentCompletion
+		c    pi.SubagentWaitCompletion
 		want agent.NativeSubagentStatus
 	}{
-		{"complete", subagentCompletion{State: "complete", Success: &succeeded}, agent.NativeSubagentStatusCompleted},
-		{"completed without success flag", subagentCompletion{State: "completed"}, agent.NativeSubagentStatusCompleted},
-		{"complete with aggregate failure", subagentCompletion{State: "complete", Success: &failed}, agent.NativeSubagentStatusFailed},
-		{"child failure", subagentCompletion{State: "complete", Success: &succeeded, Results: []subagentResult{{Success: &failed}}}, agent.NativeSubagentStatusFailed},
-		{"child exit code", subagentCompletion{State: "complete", Success: &succeeded, Results: []subagentResult{{ExitCode: &exitOne}}}, agent.NativeSubagentStatusFailed},
-		{"child exit zero", subagentCompletion{State: "complete", Success: &succeeded, Results: []subagentResult{{ExitCode: &exitZero}}}, agent.NativeSubagentStatusCompleted},
-		{"child interruption", subagentCompletion{State: "complete", Success: &succeeded, Results: []subagentResult{{Interrupted: true}}}, agent.NativeSubagentStatusInterrupted},
-		{"failed", subagentCompletion{State: "failed"}, agent.NativeSubagentStatusFailed},
-		{"errored", subagentCompletion{State: "errored"}, agent.NativeSubagentStatusFailed},
-		{"stopped", subagentCompletion{State: "stopped"}, agent.NativeSubagentStatusInterrupted},
-		{"cancelled", subagentCompletion{State: "cancelled"}, agent.NativeSubagentStatusInterrupted},
-		{"paused", subagentCompletion{State: "paused"}, agent.NativeSubagentStatusPaused},
-		{"running", subagentCompletion{State: "running"}, agent.NativeSubagentStatusRunning},
-		{"queued", subagentCompletion{State: "queued"}, agent.NativeSubagentStatusUnknown},
-		{"pending", subagentCompletion{State: "pending"}, agent.NativeSubagentStatusUnknown},
-		{"unrecognized", subagentCompletion{State: "reticulating"}, agent.NativeSubagentStatusUnknown},
+		{"complete", pi.SubagentWaitCompletion{State: "complete", Success: &succeeded}, agent.NativeSubagentStatusCompleted},
+		{"completed without success flag", pi.SubagentWaitCompletion{State: "completed"}, agent.NativeSubagentStatusCompleted},
+		{"complete with aggregate failure", pi.SubagentWaitCompletion{State: "complete", Success: &failed}, agent.NativeSubagentStatusFailed},
+		{"child failure", pi.SubagentWaitCompletion{State: "complete", Success: &succeeded, Results: []pi.SubagentWaitChildRun{{Success: &failed}}}, agent.NativeSubagentStatusFailed},
+		{"failed", pi.SubagentWaitCompletion{State: "failed"}, agent.NativeSubagentStatusFailed},
+		{"errored", pi.SubagentWaitCompletion{State: "errored"}, agent.NativeSubagentStatusFailed},
+		{"partial", pi.SubagentWaitCompletion{State: pi.SubagentRunPartial}, agent.NativeSubagentStatusFailed},
+		{"rejected", pi.SubagentWaitCompletion{State: pi.SubagentRunRejected}, agent.NativeSubagentStatusFailed},
+		{"stopped", pi.SubagentWaitCompletion{State: "stopped"}, agent.NativeSubagentStatusInterrupted},
+		{"cancelled", pi.SubagentWaitCompletion{State: "cancelled"}, agent.NativeSubagentStatusInterrupted},
+		{"paused", pi.SubagentWaitCompletion{State: "paused"}, agent.NativeSubagentStatusPaused},
+		{"running", pi.SubagentWaitCompletion{State: "running"}, agent.NativeSubagentStatusRunning},
+		{"queued", pi.SubagentWaitCompletion{State: "queued"}, agent.NativeSubagentStatusUnknown},
+		{"pending", pi.SubagentWaitCompletion{State: "pending"}, agent.NativeSubagentStatusUnknown},
+		{"unrecognized", pi.SubagentWaitCompletion{State: "reticulating"}, agent.NativeSubagentStatusUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			if got := completionStatus(test.c.State, test.c.Success, test.c.Results); got != test.want {
 				t.Fatalf("completionStatus(%+v) = %q, want %q", test.c, got, test.want)
+			}
+		})
+	}
+}
+
+// TestSubagentResultStatus pins how a synchronous call's child runs settle the
+// card: an interruption wins over a failure, and any nonzero exit fails it.
+func TestSubagentResultStatus(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name    string
+		results []pi.SubagentResult
+		want    agent.NativeSubagentStatus
+	}{
+		{"exit zero", []pi.SubagentResult{{ExitCode: 0}}, agent.NativeSubagentStatusCompleted},
+		{"exit code", []pi.SubagentResult{{ExitCode: 0}, {ExitCode: 1}}, agent.NativeSubagentStatusFailed},
+		{"interruption", []pi.SubagentResult{{ExitCode: 1}, {Interrupted: true}}, agent.NativeSubagentStatusInterrupted},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			if got := resultStatus(test.results, false, false); got != test.want {
+				t.Fatalf("resultStatus = %q, want %q", got, test.want)
 			}
 		})
 	}
@@ -87,14 +108,13 @@ func TestSubagentCompletionResult(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
 		name    string
-		results []subagentResult
+		results []pi.SubagentWaitChildRun
 		want    string
 	}{
-		{"artifact reference", []subagentResult{{OutputState: "present", ArtifactPaths: &subagentArtifactPaths{OutputPath: "/workspace/out.md"}}}, "Output file: /workspace/out.md"},
-		{"structured error wins", []subagentResult{{Error: "child crashed", ArtifactPaths: &subagentArtifactPaths{OutputPath: "/workspace/out.md"}}}, "child crashed"},
-		{"multiple errors", []subagentResult{{Error: "one"}, {Error: "two"}}, "one\n\ntwo"},
-		{"inline output from a synchronous run", []subagentResult{{FinalOutput: "the joke"}}, "the joke"},
-		{"nothing reported", []subagentResult{{OutputState: "missing"}}, ""},
+		{"artifact reference", []pi.SubagentWaitChildRun{{OutputState: "present", ArtifactPaths: &pi.SubagentArtifactPaths{OutputPath: "/workspace/out.md"}}}, "Output file: /workspace/out.md"},
+		{"structured error wins", []pi.SubagentWaitChildRun{{Error: "child crashed", ArtifactPaths: &pi.SubagentArtifactPaths{OutputPath: "/workspace/out.md"}}}, "child crashed"},
+		{"multiple errors", []pi.SubagentWaitChildRun{{Error: "one"}, {Error: "two"}}, "one\n\ntwo"},
+		{"nothing reported", []pi.SubagentWaitChildRun{{OutputState: pi.SubagentOutputAbsent}}, ""},
 		{"no children", nil, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -112,8 +132,8 @@ func TestSubagentCompletionResult(t *testing.T) {
 // is still settled, and a run only seen there becomes a detached card.
 func TestSubagentAsyncSnapshotSettlesRun(t *testing.T) {
 	t.Parallel()
-	widget := func(runs ...asyncSnapshotRun) []byte {
-		payload, err := json.Marshal(asyncSnapshot{Kind: asyncSnapshotKind, Runs: runs})
+	widget := func(runs ...pi.SubagentAsyncRunNode) []byte {
+		payload, err := json.Marshal(pi.SubagentAsyncSnapshot{Kind: pi.SubagentAsyncSnapshotKind, Runs: runs})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,8 +141,8 @@ func TestSubagentAsyncSnapshotSettlesRun(t *testing.T) {
 			"type":        "extension_ui_request",
 			"id":          "widget-1",
 			"method":      "setWidget",
-			"widgetKey":   asyncWidgetKey,
-			"widgetLines": []string{asyncWidgetPrefix + string(payload)},
+			"widgetKey":   pi.SubagentAsyncWidgetKey,
+			"widgetLines": []string{pi.SubagentAsyncWidgetPrefix + string(payload)},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -148,7 +168,7 @@ func TestSubagentAsyncSnapshotSettlesRun(t *testing.T) {
 	if len(started) != 1 || started[0].Status != agent.NativeSubagentStatusRunning || !started[0].Background {
 		t.Fatalf("started = %#v, want one detached running card", started)
 	}
-	settled := feed(widget(asyncSnapshotRun{ID: "test-run", Kind: "workflow", Label: "scout", State: "complete"}))
+	settled := feed(widget(pi.SubagentAsyncRunNode{ID: "test-run", Kind: "workflow", Label: "scout", State: "complete"}))
 	if len(settled) != 1 || settled[0].Status != agent.NativeSubagentStatusCompleted || !settled[0].Background {
 		t.Fatalf("settled = %#v, want the same detached card completed", settled)
 	}
@@ -160,7 +180,7 @@ func TestSubagentAsyncSnapshotSettlesRun(t *testing.T) {
 		t.Fatalf("identity = %q, want the dispatched %q", settled[0].ID, started[0].ID)
 	}
 	// A run observed only through the snapshot is still detached evidence.
-	fresh := feed(widget(asyncSnapshotRun{ID: "other-run", Kind: "subagent", Label: "worker", State: "running"}))
+	fresh := feed(widget(pi.SubagentAsyncRunNode{ID: "other-run", Kind: "subagent", Label: "worker", State: "running"}))
 	if len(fresh) != 1 || fresh[0].Status != agent.NativeSubagentStatusRunning || !fresh[0].Background {
 		t.Fatalf("fresh = %#v, want one detached running card", fresh)
 	}

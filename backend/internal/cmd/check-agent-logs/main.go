@@ -417,7 +417,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 		}
 	}
 
-	checker := &messageChecker{path: path, harness: harnessID, line: 1, openCodeRequests: newOpenCodeRequests(), claudeTools: claudeBackgroundTools{names: make(map[claudeToolKey]string)}}
+	checker := &messageChecker{path: path, harness: harnessID, line: 1, openCodeRequests: newOpenCodeRequests(), claudeTools: claudeBackgroundTools{names: make(map[claudeToolKey]string)}, claudeControls: claudeControlRequests{subtypes: make(map[string]claudedto.ControlSubtype)}}
 	parser, err := agent.NewLogRecordParser(checker)
 	if err != nil {
 		return fileCheck{}, fmt.Errorf("create task-log parser: %w", err)
@@ -525,6 +525,7 @@ type messageChecker struct {
 	line             int
 	openCodeRequests *openCodeRequests
 	claudeTools      claudeBackgroundTools
+	claudeControls   claudeControlRequests
 	findings         []finding
 }
 
@@ -537,6 +538,11 @@ func (c *messageChecker) ParseOutput(message []byte) ([]agent.Message, error) {
 func (c *messageChecker) check(message []byte, input bool) ([]agent.Message, error) {
 	if f := checkMessage(c.path, c.line, c.harness, message, input, c.openCodeRequests); f != nil {
 		c.findings = append(c.findings, *f)
+	}
+	if c.harness == "claude" {
+		if dto, err := c.claudeControls.observe(message, input); err != nil {
+			c.findings = append(c.findings, finding{path: c.path, line: c.line, harness: c.harness, dto: dto, err: err})
+		}
 	}
 	if c.harness == "claude" && !input {
 		if err := c.claudeTools.observe(message); err != nil {
@@ -637,6 +643,47 @@ func (z *zstdLog) Close() error {
 	return z.file.Close()
 }
 
+// claudeControlRequests types Claude Code's control_response payloads by the
+// subtype of the host control_request that shares its request ID.
+type claudeControlRequests struct {
+	subtypes map[string]claudedto.ControlSubtype // request ID → subtype
+}
+
+// observe records a host control request or strictly decodes the payload of
+// Claude Code's response to one. The envelope check reports malformed records.
+func (c *claudeControlRequests) observe(message []byte, input bool) (string, error) {
+	typ, _ := agent.JSONString(message, "type")
+	if input {
+		if claudedto.InputType(typ) != claudedto.InputControlRequest {
+			return "", nil
+		}
+		var req claudedto.InputControlRequestMsg
+		if json.Unmarshal(message, &req) != nil {
+			return "", nil //nolint:nilerr // The envelope check reports it.
+		}
+		if subtype, err := agent.JSONString(req.Request, "subtype"); err == nil {
+			c.subtypes[req.RequestID] = claudedto.ControlSubtype(subtype)
+		}
+		return "", nil
+	}
+	if claudedto.OutputType(typ) != claudedto.OutputControlResponse {
+		return "", nil
+	}
+	var resp claudedto.OutputControlResponseMsg
+	if json.Unmarshal(message, &resp) != nil || isEmptyJSON(resp.Response.Response) {
+		return "", nil //nolint:nilerr // The envelope check reports it.
+	}
+	subtype, ok := c.subtypes[resp.Response.RequestID]
+	if !ok {
+		return "", nil
+	}
+	dst := claudedto.NewControlResponse(subtype)
+	if dst == nil {
+		return "", nil
+	}
+	return fmt.Sprintf("%T", dst), strictDecode(resp.Response.Response, dst)
+}
+
 func checkClaudeInput(data []byte) (string, error) {
 	t, err := agent.JSONString(data, "type")
 	if err != nil {
@@ -727,7 +774,15 @@ func checkPi(data []byte) (string, error) {
 	if err := strictDecode(data, dst); err != nil {
 		return dto, err
 	}
-	return dto, validatePiStrictContentBlocks(probe.Type, data)
+	resp, ok := dst.(*pidto.Response)
+	if !ok || !resp.Success || isEmptyJSON(resp.Data) {
+		return dto, nil
+	}
+	payload := pidto.NewResponseData(resp.Command)
+	if payload == nil {
+		return dto, fmt.Errorf("unrecognized Pi response data for command %q; add its DTO to pi.NewResponseData", resp.Command)
+	}
+	return fmt.Sprintf("%T", payload), strictDecode(resp.Data, payload)
 }
 
 func checkPiInput(data []byte) (string, error) {

@@ -26,6 +26,9 @@ type Config struct {
 	CompactPrompt string
 	// Models translates native routes; nil leaves model IDs unchanged.
 	Models ModelCodec
+	// RawOutput decodes the harness's tool rawOutput; nil reads tool output and
+	// failures from content blocks only.
+	RawOutput RawOutputText
 	// NewTools creates fresh per-wire native evidence state; nil adds no evidence.
 	NewTools func() ToolParser
 	// Permissions answers native permission requests; nil leaves requests raw.
