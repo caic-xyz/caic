@@ -2141,7 +2141,7 @@ public struct BotFixCIReq: Codable {
 
 /// InputImage identifies a prompt attachment's original, thumbnail, and preview.
 /// To submit images, use multipart/form-data with a first "request" part holding
-/// the JSON request. Each [Prompt.Images] URL is "cid:image-N" referencing the
+/// the JSON request. Each `Prompt.Images` URL is "cid:image-N" referencing the
 /// subsequent binary part named "image-N", in zero-based image order. Text-only
 /// requests use JSON. Responses contain immutable task-owned download URLs.
 public struct InputImage: Codable {
@@ -3330,7 +3330,7 @@ public struct ForkTaskReq: Codable {
     public let effort: String?
     /// Additional repos to map into the fork.
     public let extraRepos: [RepoSpec]?
-    /// Override Tailscale; nil means inherit from source. Enabling it requires [Config.TailscaleAvailable].
+    /// Override Tailscale; nil means inherit from source. Enabling it requires `Config.TailscaleAvailable`.
     public let tailscale: Bool?
     /// Override USB; nil means inherit from source.
     public let usb: Bool?
@@ -4283,7 +4283,7 @@ public struct UsageDashboardModel: Codable {
 }
 
 /// UsageDashboardHarness is one coding harness's totals within a UTC day,
-/// mirroring [UsageDashboardModel] plus the harness-by-model cross product so a
+/// mirroring `UsageDashboardModel` plus the harness-by-model cross product so a
 /// harness filter can still list the models used under it.
 public struct UsageDashboardHarness: Codable {
     public let harness: String
@@ -4396,7 +4396,7 @@ public struct WebFetchResp: Codable {
     }
 }
 
-/// HistoryBootstrap identifies the raw prefix captured with a [HistoryManifest].
+/// HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.
 /// ResourceBase scopes immutable resources to the account, projection version,
 /// and task generation. Generation changes on server restart/task replacement;
 /// a stale reference returns 409 and requires manifest rediscovery.
@@ -4544,8 +4544,8 @@ public struct EventToolInputView: Codable {
     public let kind: EventToolInputKind
     public let files: [EventFileChange]?
     public let subagents: [EventSubagentSpawn]?
-    /// BackgroundID is the [HistoryBackgroundCommand.ID] or [HistoryActivity.ID]
-    /// that an [EventToolInputBackgroundTarget] call acts on.
+    /// BackgroundID is the `HistoryBackgroundCommand.ID` or `HistoryActivity.ID`
+    /// that an `EventToolInputBackgroundTarget` call acts on.
     public let backgroundID: String?
 
     public init(kind: EventToolInputKind, files: [EventFileChange]? = nil, subagents: [EventSubagentSpawn]? = nil, backgroundID: String? = nil) {
@@ -4559,7 +4559,7 @@ public struct EventToolInputView: Codable {
 /// EventToolUse is emitted when the assistant invokes a tool.
 public struct EventToolUse: Codable {
     public let toolUseID: String
-    /// An [EventToolName], or the native name of a tool without one.
+    /// An `EventToolName`, or the native name of a tool without one.
     public let name: String
     public let input: JSONValue?
     /// Label for the collapsed tool call: what it acts on, or why. A path tool's detail starts with its path.
@@ -4826,7 +4826,7 @@ public struct EventThinkingDelta: Codable {
 
 /// EventSubagentStart is emitted when a subagent task begins. It is the legacy
 /// harness-agnostic shape: no current parser produces it, and clients should
-/// render [EventNativeSubagent] instead. It stays in the v1 event union and the
+/// render `EventNativeSubagent` instead. It stays in the v1 event union and the
 /// generated SDKs so existing clients that switch on these kinds keep compiling.
 public struct EventSubagentStart: Codable {
     public let taskID: String
@@ -4840,7 +4840,7 @@ public struct EventSubagentStart: Codable {
 
 /// EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
 /// It is the legacy harness-agnostic shape: no current parser produces it, and
-/// clients should render [EventNativeSubagent] instead. It stays in the v1 event
+/// clients should render `EventNativeSubagent` instead. It stays in the v1 event
 /// union and the generated SDKs so existing clients that switch on these kinds
 /// keep compiling.
 public struct EventSubagentEnd: Codable {
@@ -4925,7 +4925,7 @@ public struct EventBackgroundCommand: Codable {
 
 /// EventBackgroundRetired reports that the harness stopped listing a running
 /// native subagent or background command without reporting its outcome. ID
-/// matches [EventNativeSubagent.ID] or [EventBackgroundCommand.ID]. A running card
+/// matches `EventNativeSubagent.ID` or `EventBackgroundCommand.ID`. A running card
 /// with that ID becomes unknown; other cards are unchanged.
 public struct EventBackgroundRetired: Codable {
     public let id: String
@@ -5209,7 +5209,7 @@ public struct EventMessage: Codable {
 }
 
 /// HistoryEvent is an immutable normalized output; the identity is scoped to the
-/// projection version and timeline generation supplied by [HistoryBootstrap].
+/// projection version and timeline generation supplied by `HistoryBootstrap`.
 public struct HistoryEvent: Codable {
     public let recordID: Int
     public let index: Int
@@ -5225,7 +5225,7 @@ public struct HistoryEvent: Codable {
 /// HistorySection describes one root context. Only the final section is current.
 /// Boundary and EndBoundary contain init/system metadata, never transcript text.
 /// DurationMS sums the context's turn durations; AskMS is the part of it that
-/// its turns only waited for the user's answers, as in [HistoryTurn].
+/// its turns only waited for the user's answers, as in `HistoryTurn`.
 public struct HistorySection: Codable {
     public let id: String
     public let body: HistorySlice?
@@ -5394,13 +5394,13 @@ public struct HistoryTurn: Codable {
 
 /// HistoryRunningTurn is the root turn in progress: a root prompt or root
 /// activity started it, and no root result has ended it yet. Number is one past
-/// the last completed [HistoryTurn], and StartedAt follows the [HistoryTurn] rules,
+/// the last completed `HistoryTurn`, and StartedAt follows the `HistoryTurn` rules,
 /// so the turn keeps both when it completes. SectionID is the context it runs
 /// in; compaction can move it to a later one. A turn stops running when the
 /// harness process exits without ending it: the turn does not complete, and a
 /// later root prompt or activity resumes it from the same start. AskMS is the
 /// time the turn has only waited for the user's answers so far, as in
-/// [HistoryTurn]. AskingSince is when the current such wait started, absent when
+/// `HistoryTurn`. AskingSince is when the current such wait started, absent when
 /// no question is open or other work runs; AskMS excludes that wait.
 public struct HistoryRunningTurn: Codable {
     public let number: Int
@@ -5585,9 +5585,9 @@ public struct HistoryBackgroundCommand: Codable {
     public let endedAt: Date?
     public let exitCode: Int?
     public let outputRef: String?
-    /// See [EventBackgroundCommand.Watch].
+    /// See `EventBackgroundCommand.Watch`.
     public let watch: Bool?
-    /// See [EventBackgroundCommand.WakesAgent].
+    /// See `EventBackgroundCommand.WakesAgent`.
     public let wakesAgent: Bool?
 
     private enum CodingKeys: String, CodingKey {
@@ -5780,13 +5780,13 @@ public struct HistoryTurnEstimate: Codable {
 /// The identity locates the span's transcript item. A tool span has Source and
 /// ToolUseID, which scope the call as tool cards do. A command span has
 /// CommandID, plus the Source and ToolUseID of the call that launched it. A
-/// subagent span has ActivityID, a [HistoryActivity] ID; a tool or command span by
+/// subagent span has ActivityID, a `HistoryActivity` ID; a tool or command span by
 /// a child actor names its owning activity there when known. A model span has
 /// only times.
 ///
 /// Label is the tool name, subagent label, or command label; Detail is the tool
 /// card's short detail. Status is completed, failed, or interrupted for a tool;
-/// subagents and commands use their [HistoryActivity] and [HistoryBackgroundCommand]
+/// subagents and commands use their `HistoryActivity` and `HistoryBackgroundCommand`
 /// status values.
 public struct HistoryTurnSpan: Codable {
     public let kind: HistoryTurnSpanKind
@@ -5927,7 +5927,7 @@ public struct HistoryTurnTool: Codable {
 
 /// HistoryTurnTimeline places one root turn's work on one time axis of
 /// DurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match
-/// its [HistoryTurn]'s StartedAt and At. For the [HistoryRunningTurn], EndedAt is absent and the axis
+/// its `HistoryTurn`'s StartedAt and At. For the `HistoryRunningTurn`, EndedAt is absent and the axis
 /// ends at the later of the server's clock and the turn's latest observation
 /// when the server derived the timeline; open spans and model time then grow
 /// with each request. It includes tool calls

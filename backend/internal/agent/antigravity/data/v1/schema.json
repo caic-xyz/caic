@@ -71,7 +71,7 @@
     },
     "InputUserMessage": {
       "type": "object",
-      "description": "InputUserMessage carries the content blocks of an [InputMessage].",
+      "description": "InputUserMessage carries the content blocks of an `InputMessage`.",
       "properties": {
         "content": {
           "type": [
