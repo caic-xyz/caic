@@ -3718,3 +3718,56 @@ describe("push timeline", () => {
     await waitFor(() => expect(screen.queryByText(/^sync failed:/)).not.toBeInTheDocument());
   });
 });
+
+it("renders cached /end pages before /0 resolves and completes a split turn cleanly", async () => {
+  const events: HistoryEvent[] = [
+    { recordID: 1, index: 0, message: { kind: "userInput", ts: 1, userInput: { text: "first prompt" } } },
+    { recordID: 2, index: 0, message: { kind: "text", ts: 2, text: { text: "first answer" } } },
+    { recordID: 3, index: 0, message: resultEvent(3) },
+    { recordID: 4, index: 0, message: { kind: "userInput", ts: 4, userInput: { text: "second prompt" } } },
+    {
+      recordID: 5,
+      index: 0,
+      message: { kind: "textDelta", ts: 5, textDelta: { text: "| A | B | C |\n| - | - | - |\n| 1 | 159 |" } },
+    },
+    { recordID: 257, index: 0, message: { kind: "textDelta", ts: 6, textDelta: { text: " 42 |\n" } } },
+    {
+      recordID: 258,
+      index: 0,
+      message: { kind: "text", ts: 7, text: { text: "| A | B | C |\n| - | - | - |\n| 1 | 159 | 42 |\n" } },
+    },
+    { recordID: 259, index: 0, message: resultEvent(8) },
+  ];
+  const tail = Promise.withResolvers<Response>();
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.includes("/slice/257/")) return tail.promise;
+    return fixtureHistoryResponse(url, events, "");
+  });
+  window.history.replaceState(null, "", "/task/@abc+test-task");
+  const view = render(() => (
+    <Router>
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="progressive-split">
+            <TaskDetail {...baseProps} taskId="progressive-split" />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
+    </Router>
+  ));
+  try {
+    const area = screen.getByTestId("task-message-area");
+    await waitFor(() => expect(area).toHaveTextContent("159"));
+    expect(area).toHaveAttribute("aria-busy", "true");
+    expect(area).toHaveTextContent("first answer");
+    tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/259/0", events, ""));
+    await waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    expect(area).toHaveTextContent("42");
+    expect(area).not.toHaveTextContent("first answer");
+    expect(area).toHaveTextContent("first prompt");
+  } finally {
+    view.unmount();
+    fetchMock.mockRestore();
+  }
+});

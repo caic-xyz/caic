@@ -877,3 +877,307 @@ it("keeps offline disclosures usable through their published resource", async (t
     owner.dispose();
   }
 });
+
+it("publishes the manifest and resolved /end pages before the tail slice completes", async () => {
+  const events = [text(1, "cached page", 0), text(257, "tail page", 0)];
+  const value = historyManifest(events, "");
+  const owner = fixture(events, value);
+  const original = defined(fetchMock.getMockImplementation());
+  const tail = Promise.withResolvers<Response>();
+  let tailRequested = false;
+  fetchMock.mockImplementation((input, init) => {
+    if (String(input).endsWith("/slice/257/0/257/0")) {
+      tailRequested = true;
+      return tail.promise;
+    }
+    return original(input, init);
+  });
+  try {
+    for (let i = 0; (!tailRequested || owner.messages().length === 0) && i < 20; i++) await yieldToTasks();
+    assert.equal(tailRequested, true);
+    assert.equal(owner.loading(), true);
+    assert.equal(owner.manifest()?.bootstrap.through, 257);
+    assert.equal(owner.through(), 257);
+    assert.deepEqual(values(owner), ["cached page"]);
+    assert.deepEqual(owner.position(defined(owner.messages()[0])), { recordID: 1, index: 0 });
+    const initial = owner.messages();
+    const beforeEpoch = owner.epoch();
+    tail.resolve(historyResponse([defined(events[1])]));
+    await loaded(owner);
+    assert.equal(owner.loading(), false);
+    assert.equal(owner.messages(), initial);
+    assert.equal(owner.epoch(), beforeEpoch);
+    assert.deepEqual(values(owner), ["cached page", "tail page"]);
+    assert.deepEqual(owner.position(defined(owner.messages()[1])), { recordID: 257, index: 0 });
+  } finally {
+    owner.dispose();
+  }
+});
+
+it("aborts sibling pages and surfaces the failing page error instead of AbortError", async () => {
+  const events = [text(1, "first page", 0), text(257, "failing tail", 0)];
+  const value = historyManifest(events, "");
+  const owner = fixture(events, value);
+  const original = defined(fetchMock.getMockImplementation());
+  let firstSignal: AbortSignal | null = null;
+  fetchMock.mockImplementation((input, init) => {
+    const url = String(input);
+    if (url.endsWith("/slice/1/0/256/end")) {
+      firstSignal = init?.signal ?? null;
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+          once: true,
+        });
+      });
+    }
+    if (url.endsWith("/slice/257/0/257/0")) return Promise.resolve(new Response("boom", { status: 500 }));
+    return original(input, init);
+  });
+  try {
+    for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
+    assert.equal(owner.loading(), false);
+    assert.equal((firstSignal as AbortSignal | null)?.aborted, true);
+    assert.equal(owner.error(), "History request failed (500)");
+  } finally {
+    owner.dispose();
+  }
+});
+
+function permutations(valuesList: readonly number[]): number[][] {
+  if (valuesList.length <= 1) return [[...valuesList]];
+  const result: number[][] = [];
+  for (let i = 0; i < valuesList.length; i++) {
+    const head = defined(valuesList[i]);
+    const rest = [...valuesList.slice(0, i), ...valuesList.slice(i + 1)];
+    for (const tail of permutations(rest)) result.push([head, ...tail]);
+  }
+  return result;
+}
+
+it("publishes contiguous prefixes in order across all 24 completion orders of a 4-page batch", async () => {
+  const events = Array.from({ length: 4 }, (_, index) => text(index * 256 + 1, String(index), 0));
+  const value = historyManifest(events, "");
+  for (const order of permutations([0, 1, 2, 3])) {
+    const owner = fixture(events, value);
+    const original = defined(fetchMock.getMockImplementation());
+    const gates = Array.from({ length: 4 }, () => Promise.withResolvers<Response>());
+    let requested = 0;
+    fetchMock.mockImplementation((input, init) => {
+      const first = String(input).match(/\/slice\/(\d+)\//)?.[1];
+      if (!first) return original(input, init);
+      const index = Math.floor((Number(first) - 1) / 256);
+      requested++;
+      return defined(gates[index]).promise;
+    });
+    try {
+      for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
+      assert.equal(requested, 4);
+      assert.equal(owner.manifest()?.bootstrap.through, 769);
+      assert.equal(owner.loading(), true);
+      assert.deepEqual(values(owner), []);
+      const initial = owner.messages();
+      const beforeEpoch = owner.epoch();
+      const resolved = new Set<number>();
+      let contiguous = 0;
+      for (const pageIndex of order) {
+        defined(gates[pageIndex]).resolve(historyResponse([defined(events[pageIndex])]));
+        resolved.add(pageIndex);
+        while (resolved.has(contiguous)) contiguous++;
+        for (let i = 0; owner.messages().length < contiguous && i < 20; i++) await yieldToTasks();
+        assert.deepEqual(
+          values(owner),
+          Array.from({ length: contiguous }, (_, index) => String(index)),
+          `order ${order.join(",")} after page ${pageIndex}`,
+        );
+        if (contiguous < 4) assert.equal(owner.loading(), true);
+      }
+      await loaded(owner);
+      assert.equal(owner.loading(), false);
+      assert.equal(owner.messages(), initial);
+      assert.equal(owner.epoch(), beforeEpoch);
+      assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+      for (let i = 0; i < 4; i++) {
+        assert.deepEqual(owner.position(defined(owner.messages()[i])), {
+          recordID: i * 256 + 1,
+          index: 0,
+        });
+      }
+    } finally {
+      owner.dispose();
+    }
+  }
+});
+
+it("recovers cleanly when any page slot fails after earlier pages streamed", async () => {
+  const events = Array.from({ length: 4 }, (_, index) => text(index * 256 + 1, String(index), 0));
+  const value = historyManifest(events, "");
+  for (const failIndex of [0, 1, 2, 3]) {
+    const owner = fixture(events, value);
+    const original = defined(fetchMock.getMockImplementation());
+    const gates = Array.from({ length: 4 }, () => Promise.withResolvers<Response>());
+    const signals: (AbortSignal | null)[] = [null, null, null, null];
+    let requested = 0;
+    let failing = true;
+    fetchMock.mockImplementation((input, init) => {
+      const first = String(input).match(/\/slice\/(\d+)\//)?.[1];
+      if (!first || !failing) return original(input, init);
+      const index = Math.floor((Number(first) - 1) / 256);
+      signals[index] = init?.signal ?? null;
+      requested++;
+      if (index > failIndex) {
+        return new Promise<Response>((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {
+            once: true,
+          });
+        });
+      }
+      return defined(gates[index]).promise;
+    });
+    try {
+      for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
+      for (let i = 0; i < failIndex; i++) defined(gates[i]).resolve(historyResponse([defined(events[i])]));
+      for (let i = 0; owner.messages().length < failIndex && i < 20; i++) await yieldToTasks();
+      const streamedPrefix = [...owner.messages()];
+      const beforeEpoch = owner.epoch();
+      defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
+      for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
+      assert.equal(owner.loading(), false);
+      assert.equal(owner.error(), "History request failed (500)");
+      for (let i = failIndex + 1; i < 4; i++) assert.equal(signals[i]?.aborted, true);
+      assert.deepEqual(
+        values(owner),
+        Array.from({ length: failIndex }, (_, index) => String(index)),
+      );
+      failing = false;
+      owner.retry();
+      await loaded(owner);
+      assert.equal(owner.error(), null);
+      assert.equal(owner.epoch(), beforeEpoch);
+      assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+      for (let i = 0; i < failIndex; i++) assert.equal(owner.messages()[i], streamedPrefix[i]);
+    } finally {
+      owner.dispose();
+    }
+  }
+});
+
+it("handles live output, compaction, and generation reset arriving between /end and /0", async () => {
+  // 1. Live output + same-section manifest between /end and /0 must append after /0 without duplication.
+  {
+    vi.useFakeTimers();
+    const events = [text(1, "cached", 0), text(257, "tail", 0)];
+    const value = historyManifest(events, "");
+    const owner = fixture(events, value);
+    const original = defined(fetchMock.getMockImplementation());
+    const tail = Promise.withResolvers<Response>();
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).endsWith("/slice/257/0/257/0")) return tail.promise;
+      return original(input, init);
+    });
+    try {
+      for (let i = 0; owner.messages().length === 0 && i < 20; i++) await yieldToTasks();
+      assert.deepEqual(values(owner), ["cached"]);
+      const stream = defined(owner.connections[0]).handlers;
+      stream.onMessage(text(258, "live", 0));
+      const updated = structuredClone(value);
+      updated.bootstrap.through = 258;
+      stream.onManifest?.(updated);
+      vi.advanceTimersByTime(100);
+      assert.deepEqual(values(owner), ["cached"]);
+      tail.resolve(historyResponse([defined(events[1])]));
+      await loaded(owner);
+      assert.deepEqual(values(owner), ["cached", "tail", "live"]);
+    } finally {
+      owner.dispose();
+      vi.useRealTimers();
+    }
+  }
+
+  // 2. Compaction boundary + new-section manifest between /end and /0 must abort /0 and replace cleanly.
+  {
+    const events = [text(1, "old cached", 0), text(257, "old tail", 0)];
+    const value = historyManifest(events, "");
+    const owner = fixture(events, value);
+    const original = defined(fetchMock.getMockImplementation());
+    let tailSignal: AbortSignal | null = null;
+    fetchMock.mockImplementation((input, init) => {
+      if (String(input).endsWith("/slice/257/0/257/0")) {
+        tailSignal = init?.signal ?? null;
+        return new Promise<Response>(() => {});
+      }
+      return original(input, init);
+    });
+    try {
+      for (let i = 0; (owner.messages().length === 0 || !tailSignal) && i < 20; i++) await yieldToTasks();
+      assert.deepEqual(values(owner), ["old cached"]);
+      const beforeEpoch = owner.epoch();
+      const boundary: HistoryEvent = {
+        recordID: 258,
+        index: 0,
+        message: { kind: "system", ts: 258, system: { subtype: "compact_boundary" } },
+      };
+      const nextEvent = text(259, "new context", 0);
+      events.push(boundary, nextEvent);
+      const next = structuredClone(value);
+      next.bootstrap.through = 259;
+      defined(next.sections).push({
+        id: "2",
+        body: { first: boundary, last: nextEvent },
+        boundary,
+        turnCount: 1,
+        textCount: 1,
+        toolCount: 0,
+        durationMs: 1,
+        skills: [],
+      });
+      const stream = defined(owner.connections[0]).handlers;
+      stream.onMessage(boundary);
+      stream.onMessage(nextEvent);
+      stream.onManifest?.(next);
+      await loaded(owner);
+      assert.equal((tailSignal as AbortSignal | null)?.aborted, true);
+      assert.ok(owner.epoch() > beforeEpoch);
+      assert.deepEqual(values(owner), ["new context"]);
+    } finally {
+      owner.dispose();
+    }
+  }
+
+  // 3. Generation reset between /end and /0 must abort /0 and replace with the new generation.
+  {
+    const events = [text(1, "gen1 cached", 0), text(257, "gen1 tail", 0)];
+    const value = historyManifest(events, "");
+    const replacementEvents = [text(1, "gen2 body", 0)];
+    const replacement = historyManifest(replacementEvents, "");
+    replacement.bootstrap.generation = "gen2";
+    replacement.bootstrap.resourceBase = "/history/owner/3/gen2";
+    const owner = fixture(events, value);
+    const original = defined(fetchMock.getMockImplementation());
+    let tailSignal: AbortSignal | null = null;
+    let reset = false;
+    fetchMock.mockImplementation((input, init) => {
+      const url = String(input);
+      if (reset) {
+        if (url.endsWith("/manifest")) return Promise.resolve(wireResponse(replacement));
+        return Promise.resolve(historyResponse(replacementEvents));
+      }
+      if (url.endsWith("/slice/257/0/257/0")) {
+        tailSignal = init?.signal ?? null;
+        return new Promise<Response>(() => {});
+      }
+      return original(input, init);
+    });
+    try {
+      for (let i = 0; (owner.messages().length === 0 || !tailSignal) && i < 20; i++) await yieldToTasks();
+      assert.deepEqual(values(owner), ["gen1 cached"]);
+      reset = true;
+      defined(owner.connections[0]).handlers.onReset?.({ manifestURL: "/api/caic/v1/tasks/task/history/manifest" });
+      await loaded(owner);
+      assert.equal((tailSignal as AbortSignal | null)?.aborted, true);
+      assert.equal(owner.manifest()?.bootstrap.generation, "gen2");
+      assert.deepEqual(values(owner), ["gen2 body"]);
+    } finally {
+      owner.dispose();
+    }
+  }
+});

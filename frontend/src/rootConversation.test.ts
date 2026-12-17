@@ -136,4 +136,55 @@ describe("one current root context", () => {
     projection.clear();
     assert.deepEqual(next, { turns: [], groups: [] });
   });
+  it("matches one-shot grouping across every progressive chunk split boundary", () => {
+    const identified = { threadID: "thread-1", turnID: "turn-2", itemID: "item-1" };
+    const events: EventMessage[] = [
+      { kind: "userInput", ts: 1, userInput: { text: "turn 1" } },
+      { kind: "thinkingDelta", ts: 2, thinkingDelta: { text: "plan " } },
+      { kind: "thinking", ts: 3, thinking: { text: "plan step" } },
+      { kind: "textDelta", ts: 4, textDelta: { text: "ans " } },
+      text("ans 1", 5),
+      result(6),
+      { kind: "userInput", ts: 7, userInput: { text: "turn 2" } },
+      text("Short answer:", 8),
+      {
+        kind: "toolUse",
+        ts: 9,
+        toolUse: { toolUseID: "t1", name: "Bash", input: { command: "ls" }, inputTruncated: false, background: false },
+      },
+      { kind: "toolOutputDelta", ts: 10, toolOutputDelta: { toolUseID: "t1", delta: "a\n" } },
+      { kind: "toolResult", ts: 11, toolResult: { toolUseID: "t1", duration: 0.01, error: "" } },
+      {
+        kind: "toolUse",
+        ts: 12,
+        toolUse: { toolUseID: "t2", name: "Bash", input: { command: "pwd" }, inputTruncated: false, background: false },
+      },
+      { kind: "toolResult", ts: 13, toolResult: { toolUseID: "t2", duration: 0.01, error: "" } },
+      { kind: "textDelta", ts: 14, textDelta: { text: "| A | B | C |\n| - | - | - |\n| 1 | 159 |" } },
+      { kind: "textDelta", ts: 15, textDelta: { text: " 42 |\n" } },
+      text("| A | B | C |\n| - | - | - |\n| 1 | 159 | 42 |\n", 16),
+      { kind: "textDelta", ts: 17, source: identified, textDelta: { text: "tail " } },
+      { kind: "text", ts: 18, source: identified, text: { text: "tail note" } },
+      result(19),
+    ];
+    const expected = new RootConversationProjection().derive(events, () => true, false);
+    for (let split = 1; split < events.length; split++) {
+      const projection = new RootConversationProjection();
+      const loaded = events.slice(0, split);
+      projection.derive(loaded, () => true, false);
+      loaded.push(...events.slice(split));
+      const actual = projection.derive(loaded, () => true, false);
+      assert.deepEqual(actual, expected, `2-way split at ${split}`);
+    }
+    for (const step of [1, 2, 3, 5]) {
+      const projection = new RootConversationProjection();
+      const loaded: EventMessage[] = [];
+      let actual = projection.derive(loaded, () => true, false);
+      for (let i = 0; i < events.length; i += step) {
+        loaded.push(...events.slice(i, i + step));
+        actual = projection.derive(loaded, () => true, false);
+      }
+      assert.deepEqual(actual, expected, `step size ${step}`);
+    }
+  });
 });

@@ -30,3 +30,4 @@
 - A model provider request fails at once when the provider's `Retry-After` exceeds the 60-second retry budget or the request deadline, instead of blocking first.
 - A canceled GitHub or GitLab request no longer delays the requests queued after it.
 - A failed scheduled image warmup no longer stops the caic server. caic logs the failure and tries again at the next interval. A scheduled warmup that runs longer than an hour is cancelled.
+- Task details render the manifest and browser-cached history pages on initial load without waiting for the uncached tail slice to finish.

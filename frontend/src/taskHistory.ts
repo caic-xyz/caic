@@ -90,7 +90,12 @@ export function createTaskHistory(id: string): TaskHistory {
       for (const event of outputs) events.push(event);
     return events;
   }
-  async function sectionBody(value: HistoryManifest, section: HistorySection, signal: AbortSignal) {
+  async function sectionBody(
+    value: HistoryManifest,
+    section: HistorySection,
+    signal: AbortSignal,
+    onPage: ((page: HistoryEvent[]) => void) | null,
+  ) {
     const events: HistoryEvent[] = [];
     if (!section.body) return events;
     const body = section.body;
@@ -112,15 +117,31 @@ export function createTaskHistory(id: string): TaskHistory {
           );
           first = last + 1;
         }
-        for (const page of await Promise.all(requests))
-          for (const event of page) {
-            if (compareHistoryPosition(event, body.first) < 0 || compareHistoryPosition(event, body.last) > 0)
-              throw new Error("History output is outside its requested section");
-            const previous = events.at(-1);
-            if (previous && compareHistoryPosition(event, previous) <= 0)
-              throw new Error("History outputs are out of order");
-            events.push(event);
+        // Fail fast if any sibling request rejects while earlier pages are still awaited,
+        // and preserve its error instead of the abort it triggers.
+        const failure: { error: Error | null } = { error: null };
+        for (const request of requests)
+          request.catch((err: unknown) => {
+            failure.error ??= err instanceof Error ? err : new Error(String(err));
+            group.abort();
+          });
+        try {
+          for (const request of requests) {
+            const page = await request;
+            for (const event of page) {
+              if (compareHistoryPosition(event, body.first) < 0 || compareHistoryPosition(event, body.last) > 0)
+                throw new Error("History output is outside its requested section");
+              const previous = events.at(-1);
+              if (previous && compareHistoryPosition(event, previous) <= 0)
+                throw new Error("History outputs are out of order");
+              events.push(event);
+            }
+            if (onPage && page.length > 0) onPage(page);
           }
+        } catch (err) {
+          if (failure.error) throw failure.error;
+          throw err;
+        }
       } finally {
         group.abort();
       }
@@ -201,8 +222,38 @@ export function createTaskHistory(id: string): TaskHistory {
     owner.bootstrap = reading;
     const signal = AbortSignal.any([owner.controller.signal, reading.controller.signal]);
     const section = value.sections?.at(-1);
+    // Initial load renders the manifest and contiguous resolved pages immediately
+    // so disk-cached /end slices paint before the uncached tail slice finishes.
+    // Rediscovery keeps the published snapshot intact until the replacement commits.
+    const progressive = untrack(manifest) === null;
+    let streamed = false;
+    if (progressive && !awaitingBoundary(owner))
+      batch(() => {
+        setManifest(owner.manifest ?? value);
+        setResources(owner.incomingStats ?? emptyStats);
+        setThrough(owner.observedThrough);
+      });
     try {
-      const events = section ? await sectionBody(value, section, signal) : [];
+      const events = section
+        ? await sectionBody(
+            value,
+            section,
+            signal,
+            progressive
+              ? (page) => {
+                  if (!current(owner) || owner.bootstrap !== reading || awaitingBoundary(owner)) return;
+                  streamed = true;
+                  setMessages((existing) => {
+                    for (const event of page) {
+                      positions.set(event.message, { recordID: event.recordID, index: event.index });
+                      existing.push(event.message);
+                    }
+                    return existing;
+                  });
+                }
+              : null,
+          )
+        : [];
       signal.throwIfAborted();
       if (!current(owner) || owner.bootstrap !== reading) return;
       if (awaitingBoundary(owner)) {
@@ -213,18 +264,21 @@ export function createTaskHistory(id: string): TaskHistory {
       const published = untrack(manifest);
       const sameScope = published?.bootstrap.resourceBase === value.bootstrap.resourceBase;
       const sameContext = sameScope && published?.sections?.at(-1)?.id === section?.id;
-      const retained = new Map<string, EventMessage>();
-      if (sameContext)
-        for (const message of previous) {
-          const position = positions.get(message);
-          if (position) retained.set(`${position.recordID}:${position.index}`, message);
+      let decoded: EventMessage[] | null = null;
+      if (!streamed) {
+        const retained = new Map<string, EventMessage>();
+        if (sameContext)
+          for (const message of previous) {
+            const position = positions.get(message);
+            if (position) retained.set(`${position.recordID}:${position.index}`, message);
+          }
+        positions = new WeakMap();
+        decoded = [];
+        for (const event of events) {
+          const message = retained.get(`${event.recordID}:${event.index}`) ?? event.message;
+          positions.set(message, { recordID: event.recordID, index: event.index });
+          decoded.push(message);
         }
-      positions = new WeakMap();
-      const decoded: EventMessage[] = [];
-      for (const event of events) {
-        const message = retained.get(`${event.recordID}:${event.index}`) ?? event.message;
-        positions.set(message, { recordID: event.recordID, index: event.index });
-        decoded.push(message);
       }
       owner.pending = owner.pending.filter((event) => event.recordID > value.bootstrap.through);
       owner.bootstrap = { kind: "live" };
@@ -234,15 +288,16 @@ export function createTaskHistory(id: string): TaskHistory {
       }
       batch(() => {
         if (
-          !sameContext ||
-          decoded.length < previous.length ||
-          previous.some((message, index) => decoded[index] !== message)
+          decoded &&
+          (!sameContext ||
+            decoded.length < previous.length ||
+            previous.some((message, index) => decoded[index] !== message))
         )
           setEpoch((revision) => revision + 1);
         setManifest(owner.manifest ?? value);
         setResources(owner.incomingStats ?? (sameScope ? untrack(resources) : emptyStats));
         setThrough(owner.observedThrough);
-        setMessages(decoded);
+        if (decoded) setMessages(decoded);
         publish(owner);
         setLoading(false);
         setError(null);
@@ -458,7 +513,7 @@ export function createTaskHistory(id: string): TaskHistory {
     position: (message) => positions.get(message) ?? null,
     readSection: (section, request) => {
       const { value, signal } = capture(request);
-      return sectionBody(value, section, signal);
+      return sectionBody(value, section, signal, null);
     },
     readSetup: (request) => {
       const { value, signal } = capture(request);
