@@ -2,7 +2,7 @@
 import { ok } from "node:assert/strict";
 import type { Locator, Page } from "@playwright/test";
 import type { Config } from "../../sdk/caic/ts/v2/types.gen";
-import { test, expect, waitForTaskState, createTaskAPI, resizeViewport } from "../helpers";
+import { test, expect, waitForTaskState, createTaskAPI, resizeViewport, API_PREFIX } from "../helpers";
 import { toWire } from "../../frontend/tests/wire";
 
 test("create task, verify streaming text and result, then purge", async ({ page, api, uniquePrompt }) => {
@@ -233,7 +233,7 @@ test("session resume preserves opaque IDs and feature choices on desktop and mob
   await test.step("submission sends the trimmed opaque ID and retained choices", async () => {
     const prompt = uniquePrompt("Continue the existing session");
     await page.getByTestId("prompt-input").fill(prompt);
-    const request = page.waitForRequest((req) => req.method() === "POST" && req.url().endsWith("/api/caic/v2/tasks"));
+    const request = page.waitForRequest((req) => req.method() === "POST" && req.url().endsWith(`${API_PREFIX}/tasks`));
     await page.getByTestId("submit-task").click();
     const body = (await request).postDataJSON();
     expect(body).toMatchObject({ resumeSessionID: sessionID, runtimeName });

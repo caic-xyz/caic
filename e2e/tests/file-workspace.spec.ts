@@ -1,6 +1,6 @@
 // Browser coverage for persistent task/document panes, viewport full screen, history, and CAD identity.
 import { type Page } from "@playwright/test";
-import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, apiRoute } from "../helpers";
 import { createPaintedBambu3mfFixture } from "../../frontend/tests/cad-fixture";
 import { toWire } from "../../frontend/tests/wire";
 
@@ -109,7 +109,7 @@ for (const width of [390, 1000, 1440]) {
     await resizeViewport(page, { width, height: 900 });
     const config = await api.getConfig();
     config.voiceGateway = { mode: "embedded", url: "/" };
-    await page.route("**/api/caic/v2/server/config", (route) => route.fulfill({ json: toWire(config) }));
+    await page.route(apiRoute("/server/config"), (route) => route.fulfill({ json: toWire(config) }));
     await page.route("**/.well-known/gomode.json", (route) =>
       route.fulfill({
         json: {

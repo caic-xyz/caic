@@ -1,5 +1,5 @@
 // Browser coverage for document audio/video autoplay, responsive native controls, failures, and cleanup.
-import { test, expect, closeView, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, closeView, createTaskAPI, waitForTaskState, resizeViewport, API_PREFIX } from "../helpers";
 import { createWebmFixture } from "../../frontend/tests/media-fixture";
 
 // Five seconds of mono PCM silence, with a standard WAV header.
@@ -79,7 +79,7 @@ for (const width of [390, 1280]) {
         await expect(page.getByRole("alert")).toContainText(`Unable to play this ${kind} file`);
         await expect(page.getByRole("link", { name: "raw file" })).toHaveAttribute(
           "href",
-          `/api/caic/v2/tasks/${id}/raw?path=${encodeURIComponent(broken)}`,
+          `${API_PREFIX}/tasks/${id}/raw?path=${encodeURIComponent(broken)}`,
         );
         await closeView(page, width);
       });

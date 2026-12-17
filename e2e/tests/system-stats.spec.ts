@@ -2,7 +2,7 @@
 
 import { createServer, type ServerResponse } from "node:http";
 import type { Route } from "@playwright/test";
-import { expect, pauseClockNow, resizeViewport, test } from "../helpers";
+import { expect, pauseClockNow, resizeViewport, test, apiRoute } from "../helpers";
 import type { ServerHealth, SystemStatsResp, TaskListEvent } from "../../sdk/caic/ts/v2/types.gen";
 import { toWire, wireJSON } from "../../frontend/tests/wire";
 
@@ -85,10 +85,10 @@ for (const width of [390, 1280]) {
     let holdNext = false;
     let pending: Route | null = null;
     try {
-      await page.route("**/api/caic/v2/tasks/events", (route) =>
+      await page.route(apiRoute("/tasks/events"), (route) =>
         route.fulfill({ status: 307, headers: { location: stream } }),
       );
-      await page.route("**/api/caic/v2/server/system-stats", async (route) => {
+      await page.route(apiRoute("/server/system-stats"), async (route) => {
         requests++;
         if (holdNext) {
           holdNext = false;

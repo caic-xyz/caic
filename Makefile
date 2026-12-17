@@ -80,16 +80,18 @@ lint-variants: custom-gcl
 	@./custom-gcl run --show-stats=false --build-tags e2e ./...
 	@GOOS=windows ./custom-gcl run --show-stats=false ./...
 
-# Order matters: stylelint fixes feed the generated CSS Module declarations,
-# which eslint type-checks TSX against, and the index and architecture refresh
-# runs last so it matches the fixed tree.
-fix: custom-gcl frontend-deps generate-sdks
+# Order matters: Go lint/fmt runs before SDK generation so generated contracts
+# reflect the formatted Go source; stylelint fixes feed the generated CSS Module
+# declarations, which eslint type-checks TSX against; and the index and
+# architecture refresh runs last so it matches the fixed tree.
+fix: custom-gcl frontend-deps
 	@go mod tidy
 	@# The plugin fixes only within a file; the standalone fixer also moves code
 	@# across files. It runs the version .custom-gcl.yml pins.
 	@go run github.com/maruel/methodfilecheck/cmd/methodfilecheck@$$(awk '/maruel\/methodfilecheck$$/ {getline; print $$2}' .custom-gcl.yml) -fix ./...
 	@./custom-gcl run --show-stats=false ./... --fix
 	@go tool golangci-lint fmt
+	@$(MAKE) --no-print-directory generate-sdks
 	@pnpm exec stylelint --fix "frontend/src/**/*.css"
 	@pnpm exec node scripts/css_module_types.mjs --source-path frontend/src --write
 	@pnpm exec eslint . --fix

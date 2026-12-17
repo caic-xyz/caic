@@ -4,6 +4,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -17,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/andybalholm/brotli"
 	"github.com/klauspost/compress/gzip"
@@ -45,6 +48,8 @@ type assetHandler struct {
 
 	// cache maps "path\x00encoding" → *transcodeEntry for transcoded assets.
 	cache sync.Map
+	// etags maps clean asset path → weak content-hash ETag for revalidation.
+	etags sync.Map
 }
 
 func (s *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +76,11 @@ func (s *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fast path: serve .br directly.
 	if enc == "br" {
+		if !strings.HasPrefix(clean, "assets/") {
+			if tag := s.etag(clean); tag != "" {
+				w.Header().Set("ETag", tag)
+			}
+		}
 		serveBrotli(w, r, s.dist, clean, ct)
 		return
 	}
@@ -85,11 +95,30 @@ func (s *assetHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if enc != "identity" {
 		w.Header().Set("Content-Encoding", enc)
 	}
-	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.Header().Set("Vary", "Accept-Encoding")
 	setStaticCacheControl(w, clean)
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data) //nolint:gosec // data from embedded FS, not user input
+	if !strings.HasPrefix(clean, "assets/") {
+		if tag := s.etag(clean); tag != "" {
+			w.Header().Set("ETag", tag)
+		}
+	}
+	http.ServeContent(w, r, clean, time.Time{}, bytes.NewReader(data))
+}
+
+func (s *assetHandler) etag(clean string) string {
+	if cached, ok := s.etags.Load(clean); ok {
+		if value, ok := cached.(string); ok {
+			return value
+		}
+	}
+	data, err := fs.ReadFile(s.dist, clean+".br")
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	tag := `W/"` + hex.EncodeToString(sum[:8]) + `"`
+	s.etags.Store(clean, tag)
+	return tag
 }
 
 // rootAssetNames returns the names of the precompressed root-level files in

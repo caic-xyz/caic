@@ -2,7 +2,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v2/types.gen";
-import { installDeviceLoginAuthBridge, resizeViewport } from "../helpers";
+import { installDeviceLoginAuthBridge, resizeViewport, API_PREFIX } from "../helpers";
 
 const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
 if (!origin) throw new Error("Missing configured device-login test origin");
@@ -107,7 +107,7 @@ test("device sign-in requires explicit browser approval and updates native ident
       const mcpResult = await mcp.json();
       expect(mcpResult.result.isError).not.toBe(true);
       expect(mcpResult.result.structuredContent.taskID).toBeTruthy();
-      const created = await display.request.post("/api/caic/v2/tasks", {
+      const created = await display.request.post(`${API_PREFIX}/tasks`, {
         data: { initialPrompt: { text: "FAKE_DEVICE_REST normal device permissions" }, harness: "claude" },
       });
       expect(created.status()).toBe(200);
@@ -136,7 +136,7 @@ test("session management revokes another device while retaining local loading an
     const body: { sessions: { id: string; current: boolean; source: string }[] } = await response.json();
     const device = body.sessions.find((s) => s.current);
     expect(device?.source).toBe("device");
-    expect((await display.request.post("/api/caic/v2/tasks", { data: {} })).status()).toBe(400);
+    expect((await display.request.post(`${API_PREFIX}/tasks`, { data: {} })).status()).toBe(400);
     if (!device) throw new Error("Missing current device session");
     const csrf = await approver.request.post(`/auth/sessions/${device.id}/revoke`);
     expect(csrf.status()).toBe(403);

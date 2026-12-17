@@ -177,6 +177,34 @@ func TestAssetHandler(t *testing.T) {
 			t.Errorf("Content-Encoding = %q, want %q", got, "br")
 		}
 	})
+
+	t.Run("RootAssetETag304", func(t *testing.T) {
+		t.Parallel()
+		for _, accept := range []string{"br", "identity"} {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/favicon.svg", http.NoBody)
+			req.Header.Set("Accept-Encoding", accept)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("accept %q: status = %d, want 200", accept, w.Code)
+			}
+			etag := w.Header().Get("ETag")
+			if !strings.HasPrefix(etag, `W/"`) {
+				t.Fatalf("accept %q: ETag = %q, want weak ETag", accept, etag)
+			}
+			cond := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/favicon.svg", http.NoBody)
+			cond.Header.Set("Accept-Encoding", accept)
+			cond.Header.Set("If-None-Match", etag)
+			w2 := httptest.NewRecorder()
+			h.ServeHTTP(w2, cond)
+			if w2.Code != http.StatusNotModified {
+				t.Errorf("accept %q: conditional status = %d, want 304", accept, w2.Code)
+			}
+			if w2.Body.Len() != 0 {
+				t.Errorf("accept %q: 304 body length = %d, want 0", accept, w2.Body.Len())
+			}
+		}
+	})
 }
 
 func TestRootAssetNames(t *testing.T) {

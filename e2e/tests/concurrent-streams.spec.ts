@@ -3,7 +3,7 @@ import { ok } from "node:assert/strict";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
 import { once } from "node:events";
 
-import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, API_PREFIX } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`concurrent messages remain readable and stable at ${width}px`, async ({
@@ -168,7 +168,7 @@ for (const width of [390, 1280]) {
       await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS_RECONNECT" } });
       const markers = ["child-a missed output", "child-b missed output", "parent missed output"];
       const observed = await fetch(
-        `${testInfo.project.use.baseURL}/api/caic/v2/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`,
+        `${testInfo.project.use.baseURL}${API_PREFIX}/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`,
         { signal: AbortSignal.timeout(10000) },
       );
       expect(observed.ok).toBe(true);

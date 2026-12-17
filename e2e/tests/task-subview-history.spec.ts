@@ -1,5 +1,5 @@
 // Browser coverage for persistent task views, shared history, and full screen on mobile and desktop.
-import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, apiRoute } from "../helpers";
 import { toWire } from "../../frontend/tests/wire";
 
 for (const width of [390, 1280]) {
@@ -148,7 +148,7 @@ for (const width of [390, 1280]) {
       const id = await createTaskAPI(api, uniquePrompt("Check task subview navigation"));
       const task = await waitForTaskState(api, id, "waiting");
       if (subview === "vnc") {
-        await page.route(`**/api/caic/v2/tasks/${id}`, (route) =>
+        await page.route(apiRoute(`/tasks/${id}`), (route) =>
           route.fulfill({ json: toWire({ ...task, runtime: { ...task.runtime, vncPort: 5900 } }) }),
         );
       }

@@ -1,7 +1,7 @@
 // Browser coverage for task resource levels, throttle status, charts, and live crosshair readings.
 
 import { createServer, type ServerResponse } from "node:http";
-import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, apiRoute } from "../helpers";
 import type { EventStats } from "../../sdk/caic/ts/v2/types.gen";
 import { validateEventStats, validateHistoryStats, validateTaskListEvent } from "../../sdk/caic/ts/v2/validate.gen";
 import { toWire, wireJSON } from "../../frontend/tests/wire";
@@ -49,10 +49,10 @@ test("task status updates show and clear throttling while resource samples stay 
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Task fixture server did not start");
-    await page.route("**/api/caic/v2/tasks/events", (route) =>
+    await page.route(apiRoute("/tasks/events"), (route) =>
       route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
     );
-    await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, (route) =>
+    await page.route(apiRoute(`/tasks/${id}/history/events?*`), (route) =>
       route.fulfill({
         contentType: "text/event-stream",
         body: `event: statsSnapshot\ndata: ${wireJSON(validateHistoryStats({ samples: [sample], retained: 60 }))}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`,
@@ -147,7 +147,7 @@ test("task CPU charts retain measured usage and configured scales through metada
     blockWrite: 0,
     diskUsed: -1,
   });
-  await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, (route) =>
+  await page.route(apiRoute(`/tasks/${id}/history/events?*`), (route) =>
     route.fulfill({
       contentType: "text/event-stream",
       body: `event: statsSnapshot\ndata: ${wireJSON(validateHistoryStats({ samples: [stats], retained: 60 }))}\n\nevent: checkpoint\ndata: ${wireJSON({ cursor: "fixture", through })}\n\n`,
@@ -213,7 +213,7 @@ test("task Disk shows the first poll outcome without moving the chart slot", asy
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Stats fixture server did not start");
-    await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, (route) =>
+    await page.route(apiRoute(`/tasks/${id}/history/events?*`), (route) =>
       route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
     );
     await page.goto(`/task/@${id}/perf`);
@@ -310,7 +310,7 @@ for (const history of ["clustered", "live"] as const) {
       await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("Stats fixture server did not start");
-      await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, (route) =>
+      await page.route(apiRoute(`/tasks/${id}/history/events?*`), (route) =>
         route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
       );
 

@@ -1,5 +1,5 @@
 // Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
-import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, API_PREFIX } from "../helpers";
 
 for (const width of [390, 1280]) {
   for (const source of ["file", "attachment"]) {
@@ -84,7 +84,7 @@ for (const width of [390, 1280]) {
         }
         await pane.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();
         if (source === "attachment")
-          await expect(image).toHaveAttribute("src", `/api/caic/v2/tasks/${id}/attachments/${location}`);
+          await expect(image).toHaveAttribute("src", `${API_PREFIX}/tasks/${id}/attachments/${location}`);
         await expect(image).toHaveJSProperty("clientWidth", imageWidth);
         await expect(image).toHaveJSProperty("clientHeight", imageHeight);
         // Scroll the image's viewport, keeping overflow inside the document pane.

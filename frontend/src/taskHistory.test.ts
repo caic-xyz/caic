@@ -878,15 +878,48 @@ it("keeps offline disclosures usable through their published resource", async (t
   }
 });
 
-it("publishes the manifest and resolved /end pages before the tail slice completes", async () => {
-  const events = [text(1, "cached page", 0), text(257, "tail page", 0)];
+function completedResult(recordID: number, index = 0): HistoryEvent {
+  return {
+    recordID,
+    index,
+    message: {
+      kind: "result",
+      ts: recordID,
+      result: {
+        subtype: "success",
+        isError: false,
+        result: "",
+        duration: 1,
+        durationAPI: 1,
+        numTurns: 1,
+        totalCostUSD: 0,
+        usage: {
+          inputTokens: 1,
+          outputTokens: 1,
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+          reportedModel: "m",
+        },
+      },
+    },
+  };
+}
+
+it("publishes the manifest and completed turns from /end while holding split trailing turns until /0 completes", async () => {
+  const events = [
+    text(1, "cached turn", 0),
+    completedResult(2, 0),
+    text(3, "split prefix", 0),
+    text(257, "tail turn", 0),
+    completedResult(258, 0),
+  ];
   const value = historyManifest(events, "");
   const owner = fixture(events, value);
   const original = defined(fetchMock.getMockImplementation());
   const tail = Promise.withResolvers<Response>();
   let tailRequested = false;
   fetchMock.mockImplementation((input, init) => {
-    if (String(input).endsWith("/slice/257/0/257/0")) {
+    if (String(input).endsWith("/slice/257/0/258/0")) {
       tailRequested = true;
       return tail.promise;
     }
@@ -896,19 +929,21 @@ it("publishes the manifest and resolved /end pages before the tail slice complet
     for (let i = 0; (!tailRequested || owner.messages().length === 0) && i < 20; i++) await yieldToTasks();
     assert.equal(tailRequested, true);
     assert.equal(owner.loading(), true);
-    assert.equal(owner.manifest()?.bootstrap.through, 257);
-    assert.equal(owner.through(), 257);
-    assert.deepEqual(values(owner), ["cached page"]);
+    assert.equal(owner.manifest()?.bootstrap.through, 258);
+    assert.equal(owner.through(), 258);
+    // Completed turn from /end streams immediately; trailing partial turn ("split prefix") waits for /0.
+    assert.deepEqual(values(owner), ["cached turn"]);
+    assert.equal(owner.messages().length, 2);
     assert.deepEqual(owner.position(defined(owner.messages()[0])), { recordID: 1, index: 0 });
     const initial = owner.messages();
     const beforeEpoch = owner.epoch();
-    tail.resolve(historyResponse([defined(events[1])]));
+    tail.resolve(historyResponse([defined(events[3]), defined(events[4])]));
     await loaded(owner);
     assert.equal(owner.loading(), false);
     assert.equal(owner.messages(), initial);
     assert.equal(owner.epoch(), beforeEpoch);
-    assert.deepEqual(values(owner), ["cached page", "tail page"]);
-    assert.deepEqual(owner.position(defined(owner.messages()[1])), { recordID: 257, index: 0 });
+    assert.deepEqual(values(owner), ["cached turn", "split prefix", "tail turn"]);
+    assert.deepEqual(owner.position(defined(owner.messages()[3])), { recordID: 257, index: 0 });
   } finally {
     owner.dispose();
   }
@@ -955,7 +990,11 @@ function permutations(valuesList: readonly number[]): number[][] {
 }
 
 it("publishes contiguous prefixes in order across all 24 completion orders of a 4-page batch", async () => {
-  const events = Array.from({ length: 4 }, (_, index) => text(index * 256 + 1, String(index), 0));
+  const pageEvents = Array.from({ length: 4 }, (_, index) => [
+    text(index * 256 + 1, String(index), 0),
+    completedResult(index * 256 + 2, 0),
+  ]);
+  const events = pageEvents.flat();
   const value = historyManifest(events, "");
   for (const order of permutations([0, 1, 2, 3])) {
     const owner = fixture(events, value);
@@ -972,7 +1011,7 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
     try {
       for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
       assert.equal(requested, 4);
-      assert.equal(owner.manifest()?.bootstrap.through, 769);
+      assert.equal(owner.manifest()?.bootstrap.through, 770);
       assert.equal(owner.loading(), true);
       assert.deepEqual(values(owner), []);
       const initial = owner.messages();
@@ -980,10 +1019,10 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
       const resolved = new Set<number>();
       let contiguous = 0;
       for (const pageIndex of order) {
-        defined(gates[pageIndex]).resolve(historyResponse([defined(events[pageIndex])]));
+        defined(gates[pageIndex]).resolve(historyResponse(defined(pageEvents[pageIndex])));
         resolved.add(pageIndex);
         while (resolved.has(contiguous)) contiguous++;
-        for (let i = 0; owner.messages().length < contiguous && i < 20; i++) await yieldToTasks();
+        for (let i = 0; owner.messages().length < contiguous * 2 && i < 20; i++) await yieldToTasks();
         assert.deepEqual(
           values(owner),
           Array.from({ length: contiguous }, (_, index) => String(index)),
@@ -997,7 +1036,7 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
       assert.equal(owner.epoch(), beforeEpoch);
       assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
       for (let i = 0; i < 4; i++) {
-        assert.deepEqual(owner.position(defined(owner.messages()[i])), {
+        assert.deepEqual(owner.position(defined(owner.messages()[i * 2])), {
           recordID: i * 256 + 1,
           index: 0,
         });
@@ -1009,7 +1048,11 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
 });
 
 it("recovers cleanly when any page slot fails after earlier pages streamed", async () => {
-  const events = Array.from({ length: 4 }, (_, index) => text(index * 256 + 1, String(index), 0));
+  const pageEvents = Array.from({ length: 4 }, (_, index) => [
+    text(index * 256 + 1, String(index), 0),
+    completedResult(index * 256 + 2, 0),
+  ]);
+  const events = pageEvents.flat();
   const value = historyManifest(events, "");
   for (const failIndex of [0, 1, 2, 3]) {
     const owner = fixture(events, value);
@@ -1035,8 +1078,8 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
     });
     try {
       for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
-      for (let i = 0; i < failIndex; i++) defined(gates[i]).resolve(historyResponse([defined(events[i])]));
-      for (let i = 0; owner.messages().length < failIndex && i < 20; i++) await yieldToTasks();
+      for (let i = 0; i < failIndex; i++) defined(gates[i]).resolve(historyResponse(defined(pageEvents[i])));
+      for (let i = 0; owner.messages().length < failIndex * 2 && i < 20; i++) await yieldToTasks();
       const streamedPrefix = [...owner.messages()];
       const beforeEpoch = owner.epoch();
       defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
@@ -1054,7 +1097,7 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
       assert.equal(owner.error(), null);
       assert.equal(owner.epoch(), beforeEpoch);
       assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
-      for (let i = 0; i < failIndex; i++) assert.equal(owner.messages()[i], streamedPrefix[i]);
+      for (let i = 0; i < failIndex * 2; i++) assert.equal(owner.messages()[i], streamedPrefix[i]);
     } finally {
       owner.dispose();
     }
@@ -1065,26 +1108,26 @@ it("handles live output, compaction, and generation reset arriving between /end 
   // 1. Live output + same-section manifest between /end and /0 must append after /0 without duplication.
   {
     vi.useFakeTimers();
-    const events = [text(1, "cached", 0), text(257, "tail", 0)];
+    const events = [text(1, "cached", 0), completedResult(2, 0), text(257, "tail", 0), completedResult(258, 0)];
     const value = historyManifest(events, "");
     const owner = fixture(events, value);
     const original = defined(fetchMock.getMockImplementation());
     const tail = Promise.withResolvers<Response>();
     fetchMock.mockImplementation((input, init) => {
-      if (String(input).endsWith("/slice/257/0/257/0")) return tail.promise;
+      if (String(input).endsWith("/slice/257/0/258/0")) return tail.promise;
       return original(input, init);
     });
     try {
       for (let i = 0; owner.messages().length === 0 && i < 20; i++) await yieldToTasks();
       assert.deepEqual(values(owner), ["cached"]);
       const stream = defined(owner.connections[0]).handlers;
-      stream.onMessage(text(258, "live", 0));
+      stream.onMessage(text(259, "live", 0));
       const updated = structuredClone(value);
-      updated.bootstrap.through = 258;
+      updated.bootstrap.through = 259;
       stream.onManifest?.(updated);
       vi.advanceTimersByTime(100);
       assert.deepEqual(values(owner), ["cached"]);
-      tail.resolve(historyResponse([defined(events[1])]));
+      tail.resolve(historyResponse([defined(events[2]), defined(events[3])]));
       await loaded(owner);
       assert.deepEqual(values(owner), ["cached", "tail", "live"]);
     } finally {
@@ -1095,13 +1138,13 @@ it("handles live output, compaction, and generation reset arriving between /end 
 
   // 2. Compaction boundary + new-section manifest between /end and /0 must abort /0 and replace cleanly.
   {
-    const events = [text(1, "old cached", 0), text(257, "old tail", 0)];
+    const events = [text(1, "old cached", 0), completedResult(2, 0), text(257, "old tail", 0), completedResult(258, 0)];
     const value = historyManifest(events, "");
     const owner = fixture(events, value);
     const original = defined(fetchMock.getMockImplementation());
     let tailSignal: AbortSignal | null = null;
     fetchMock.mockImplementation((input, init) => {
-      if (String(input).endsWith("/slice/257/0/257/0")) {
+      if (String(input).endsWith("/slice/257/0/258/0")) {
         tailSignal = init?.signal ?? null;
         return new Promise<Response>(() => {});
       }
@@ -1112,14 +1155,14 @@ it("handles live output, compaction, and generation reset arriving between /end 
       assert.deepEqual(values(owner), ["old cached"]);
       const beforeEpoch = owner.epoch();
       const boundary: HistoryEvent = {
-        recordID: 258,
+        recordID: 259,
         index: 0,
-        message: { kind: "system", ts: 258, system: { subtype: "compact_boundary" } },
+        message: { kind: "system", ts: 259, system: { subtype: "compact_boundary" } },
       };
-      const nextEvent = text(259, "new context", 0);
+      const nextEvent = text(260, "new context", 0);
       events.push(boundary, nextEvent);
       const next = structuredClone(value);
-      next.bootstrap.through = 259;
+      next.bootstrap.through = 260;
       defined(next.sections).push({
         id: "2",
         body: { first: boundary, last: nextEvent },
@@ -1145,7 +1188,12 @@ it("handles live output, compaction, and generation reset arriving between /end 
 
   // 3. Generation reset between /end and /0 must abort /0 and replace with the new generation.
   {
-    const events = [text(1, "gen1 cached", 0), text(257, "gen1 tail", 0)];
+    const events = [
+      text(1, "gen1 cached", 0),
+      completedResult(2, 0),
+      text(257, "gen1 tail", 0),
+      completedResult(258, 0),
+    ];
     const value = historyManifest(events, "");
     const replacementEvents = [text(1, "gen2 body", 0)];
     const replacement = historyManifest(replacementEvents, "");
@@ -1161,7 +1209,7 @@ it("handles live output, compaction, and generation reset arriving between /end 
         if (url.endsWith("/manifest")) return Promise.resolve(wireResponse(replacement));
         return Promise.resolve(historyResponse(replacementEvents));
       }
-      if (url.endsWith("/slice/257/0/257/0")) {
+      if (url.endsWith("/slice/257/0/258/0")) {
         tailSignal = init?.signal ?? null;
         return new Promise<Response>(() => {});
       }

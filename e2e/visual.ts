@@ -1,4 +1,5 @@
 // Deterministic browser setup and paired appearance captures for documentation screenshots.
+import { API_PREFIX, apiRoute } from "./helpers";
 import { expect, type Page, type Route } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "path";
@@ -61,7 +62,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   };
   // Freeze demonstration inputs at the API seam. The product keeps its real
   // corners, icons, timing controls, and full native-activity content.
-  await page.route("**/api/caic/v2/server/cache-sizes", (route) =>
+  await page.route(apiRoute("/server/cache-sizes"), (route) =>
     route.fulfill({
       json: {
         wellKnown: [
@@ -72,19 +73,19 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       },
     }),
   );
-  await page.route("**/api/caic/v2/server/config", async (route) => {
+  await page.route(apiRoute("/server/config"), async (route) => {
     const client = createApiClient((url, init) => fetch(new URL(url, route.request().url()), init));
     const config = await client.getConfig();
     config.runtimes = [{ name: "md" }];
     if (voice) config.voiceGateway = { mode: "embedded" };
     await route.fulfill({ json: toWire(config) });
   });
-  await page.route("**/api/caic/v2/server/runtimes/*/image/refresh", (route) => {
+  await page.route(apiRoute("/server/runtimes/*/image/refresh"), (route) => {
     const status: ImageRefreshStatus = { state: "succeeded" };
     return route.fulfill({ json: status });
   });
-  await page.route("**/api/caic/v2/usage/dashboard", (route) => route.fulfill({ json: toWire(usageHistory()) }));
-  await page.route("**/api/caic/v2/server/system-stats", (route) => route.fulfill({ json: toWire(systemStats()) }));
+  await page.route(apiRoute("/usage/dashboard"), (route) => route.fulfill({ json: toWire(usageHistory()) }));
+  await page.route(apiRoute("/server/system-stats"), (route) => route.fulfill({ json: toWire(systemStats()) }));
   const historyResponse = async (route: Route) => {
     const response = await route.fetch();
     if (!response.ok()) throw new Error(`Visual history fetch failed: ${response.status()}`);
@@ -145,16 +146,16 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     });
     await route.fulfill({ contentType: "application/json", body: historyArray(events) });
   };
-  await page.route("**/api/caic/v2/tasks/*/history/manifest", historyResponse);
-  await page.route("**/api/caic/v2/tasks/*/history/**/slice/*/*/*/*", historyResponse);
-  await page.route("**/api/caic/v2/tasks/*/history/**/setup/*", historyResponse);
-  await page.route("**/api/caic/v2/tasks/*/history/**/activity/*/*?*", historyResponse);
+  await page.route(apiRoute("/tasks/*/history/manifest"), historyResponse);
+  await page.route(apiRoute("/tasks/*/history/**/slice/*/*/*/*"), historyResponse);
+  await page.route(apiRoute("/tasks/*/history/**/setup/*"), historyResponse);
+  await page.route(apiRoute("/tasks/*/history/**/activity/*/*?*"), historyResponse);
   // A turn timeline holds its spans and calls as offsets from the turn start.
   // Move that start as the manifest moves the turn, so the turn's resource
   // lanes read the fixture samples on the same clock. Trim the prompt delay
   // that visualTurnLengthMs excludes from the start of the axis: it varies
   // between runs and would shift every span.
-  await page.route("**/api/caic/v2/tasks/*/history/turns/*?*", async (route) => {
+  await page.route(apiRoute("/tasks/*/history/turns/*?*"), async (route) => {
     const url = new URL(route.request().url());
     const match = /\/tasks\/([^/]+)\/history\/turns\/(\d+)$/.exec(url.pathname);
     const id = match?.[1];
@@ -190,11 +191,12 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   // The health events are replaced too: the server samples the real host, so a
   // capture would record whichever CPU level the machine happened to report.
   const fixtures = {
+    apiPrefix: API_PREFIX,
     samples: toWire(resourceHistory()) as Wire<EventStats[]>,
     health: toWire(serverHealth()) as Wire<ServerHealth>,
     stride: visualRecordStrideMs,
   };
-  await page.addInitScript(({ samples, health, stride }) => {
+  await page.addInitScript(({ apiPrefix, samples, health, stride }) => {
     type Lifecycle = { recordID: number; index: number; id: string; status: string };
     type History = {
       taskStart: number;
@@ -290,7 +292,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       constructor(url: string | URL, options?: EventSourceInit) {
         super(url, options);
         const pathname = new URL(url, location.href).pathname;
-        if (pathname === "/api/caic/v2/tasks/events") {
+        if (pathname === `${apiPrefix}/tasks/events`) {
           this.addEventListener("message", (event) => {
             const value = JSON.parse(event.data) as { kind?: string; health?: unknown };
             if (value.kind !== "health") return;
@@ -299,7 +301,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
           });
           return;
         }
-        const task = /^\/api\/caic\/v2\/tasks\/([^/]+)\/history\/events$/.exec(pathname);
+        const task = new RegExp(`^${apiPrefix}/tasks/([^/]+)/history/events$`).exec(pathname);
         const id = task?.[1];
         if (!id) return;
         this.addEventListener("message", (event) => {

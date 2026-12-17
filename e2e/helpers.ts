@@ -10,6 +10,14 @@ import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
 import type { HistoryBootstrap, PreferencesResp, Task } from "../sdk/caic/ts/v2/types.gen";
 
+/** Shared versioned HTTP API prefix for browser route mocks and assertions. */
+export const API_PREFIX = "/api/caic/v2";
+
+/** Returns a Playwright glob pattern matching an API route under API_PREFIX. */
+export function apiRoute(suffix: string): string {
+  return `**${API_PREFIX}${suffix}`;
+}
+
 // Record the host auth bridge used by device-login journeys and acknowledge native access.
 export async function installDeviceLoginAuthBridge(context: BrowserContext, eventKey: string) {
   await context.addInitScript((storageKey) => {
@@ -186,7 +194,7 @@ export const test = base.extend<{
   taskPreferences: [{ repositories: [], harness: "claude", models: {}, efforts: {} }, { option: true }],
   page: async ({ page, taskPreferences }, use) => {
     if (taskPreferences) {
-      await page.route("**/api/caic/v2/server/preferences", async (route) => {
+      await page.route(apiRoute("/server/preferences"), async (route) => {
         if (route.request().method() !== "GET") {
           await route.continue();
           return;

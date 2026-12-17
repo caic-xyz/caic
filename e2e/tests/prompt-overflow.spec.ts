@@ -1,6 +1,6 @@
 // Browser regressions for long prompts staying within the task form and conversation viewport.
 
-import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, apiRoute } from "../helpers";
 
 for (const width of [390, 1280]) {
   test(`long recorded prompt stays in the conversation viewport at ${width}px`, async ({ page, api, uniquePrompt }) => {
@@ -10,7 +10,7 @@ for (const width of [390, 1280]) {
     const prompt = uniquePrompt("Long prompt") + " Describe the change and its expected behavior.".repeat(250);
     const id = await createTaskAPI(api, prompt);
     await waitForTaskState(api, id, "waiting");
-    const manifestURL = `**/api/caic/v2/tasks/${id}/history/manifest`;
+    const manifestURL = apiRoute(`/tasks/${id}/history/manifest`);
     const release = Promise.withResolvers<void>();
     let requested = false;
     // Keep the recorded prompt visible before the history manifest arrives.
@@ -54,7 +54,7 @@ for (const width of [390, 1280]) {
 
 test("long new-task prompt keeps the task list below the editor", async ({ page }) => {
   await resizeViewport(page, { width: 769, height: 800 });
-  await page.route("**/api/caic/v2/server/repos", async (route) => {
+  await page.route(apiRoute("/server/repos"), async (route) => {
     const response = await route.fetch();
     const repos = (await response.json()) as { path: string }[];
     const extra = Array.from({ length: 7 }, (_, i) => ({ ...repos[0], path: `/repos/project-${i}` }));

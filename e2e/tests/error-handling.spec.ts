@@ -1,5 +1,5 @@
 // Browser coverage for mobile warning details, not-found pages, and connection recovery.
-import { test, expect, resizeViewport } from "../helpers";
+import { test, expect, resizeViewport, apiRoute } from "../helpers";
 import type { UserResp, Warning } from "../../sdk/caic/ts/v2/types.gen";
 import { validateTaskListEvent } from "../../sdk/caic/ts/v2/validate.gen";
 
@@ -29,7 +29,7 @@ test("categorized CI alerts stay quiet on replay and expose details on mobile", 
       } satisfies UserResp,
     }),
   );
-  await page.route("**/api/caic/v2/tasks/events", async (route) => {
+  await page.route(apiRoute("/tasks/events"), async (route) => {
     requests++;
     const event = validateTaskListEvent({ kind: "warning", warning: episode });
     await route.fulfill({

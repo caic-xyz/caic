@@ -1,6 +1,6 @@
 // End-to-end coverage for the cross-task usage dashboard and mobile containment.
 
-import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, apiRoute } from "../helpers";
 import { usageHistory } from "../visual-fixtures";
 import type { UsageDashboardCost } from "../../sdk/caic/ts/v2/types.gen";
 
@@ -106,7 +106,7 @@ test("usage cost distinguishes native zero, estimates, and unknown coverage", as
     entry.compactions = 299;
   }
   dashboard.days[0]?.tools?.push({ name: "mcp__plugin_example_server__search_every_indexed_document", count: 1 });
-  await page.route("**/api/caic/v2/usage/dashboard", (route) => route.fulfill({ json: dashboard }));
+  await page.route(apiRoute("/usage/dashboard"), (route) => route.fulfill({ json: dashboard }));
   await page.goto("/monitoring?range=all");
   const costHeading = page.getByRole("heading", { name: "Cost per day" }).locator("..").locator("strong");
   await expect(costHeading).toHaveText("≥ $2994.07");

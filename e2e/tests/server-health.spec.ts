@@ -4,7 +4,7 @@ import { createServer, type ServerResponse } from "node:http";
 import type { Locator } from "@playwright/test";
 import type { ServerHealth, StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
-import { expect, pauseClockNow, resizeViewport, test } from "../helpers";
+import { expect, pauseClockNow, resizeViewport, test, apiRoute } from "../helpers";
 
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
@@ -57,10 +57,10 @@ for (const width of [320, 390, 1280]) {
       for (const client of clients) send(client, { kind: "health", health });
     };
     try {
-      await page.route("**/api/caic/v2/tasks/events", (route) =>
+      await page.route(apiRoute("/tasks/events"), (route) =>
         route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
       );
-      await page.route("**/api/caic/v2/usage/events", (route) =>
+      await page.route(apiRoute("/usage/events"), (route) =>
         route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/usage` } }),
       );
       await page.goto("/");

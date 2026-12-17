@@ -3758,14 +3758,52 @@ it("renders cached /end pages before /0 resolves and completes a split turn clea
   ));
   try {
     const area = screen.getByTestId("task-message-area");
-    await waitFor(() => expect(area).toHaveTextContent("159"));
+    await waitFor(() => expect(area).toHaveTextContent("first answer"));
     expect(area).toHaveAttribute("aria-busy", "true");
-    expect(area).toHaveTextContent("first answer");
+    // The split trailing turn ("159") is held back until /0 completes so no partial table paints.
+    expect(area).not.toHaveTextContent("159");
     tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/259/0", events, ""));
     await waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    expect(area).toHaveTextContent("159");
     expect(area).toHaveTextContent("42");
     expect(area).not.toHaveTextContent("first answer");
     expect(area).toHaveTextContent("first prompt");
+  } finally {
+    view.unmount();
+    fetchMock.mockRestore();
+  }
+});
+
+it("shows a history error notice with retry when loading fails", async () => {
+  const events: HistoryEvent[] = [
+    { recordID: 1, index: 0, message: { kind: "text", ts: 1, text: { text: "recovered" } } },
+    { recordID: 2, index: 0, message: resultEvent(2) },
+  ];
+  let fail = true;
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (fail && url.includes("/slice/")) return new Response("boom", { status: 500 });
+    return fixtureHistoryResponse(url, events, "");
+  });
+  window.history.replaceState(null, "", "/task/@abc+test-task");
+  const view = render(() => (
+    <Router>
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="history-error-test">
+            <TaskDetail {...baseProps} taskId="history-error-test" />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
+    </Router>
+  ));
+  try {
+    const notice = await screen.findByTestId("history-error");
+    expect(notice).toHaveTextContent("History request failed (500)");
+    fail = false;
+    await userEvent.setup().click(screen.getByTestId("history-retry"));
+    await waitFor(() => expect(screen.queryByTestId("history-error")).not.toBeInTheDocument());
+    expect(screen.getByTestId("task-message-area")).toHaveTextContent("recovered");
   } finally {
     view.unmount();
     fetchMock.mockRestore();

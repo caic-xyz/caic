@@ -1,5 +1,5 @@
 // Browser coverage for exact native SSE cursors and live handoff through gated history bootstrap.
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, API_PREFIX } from "../helpers";
 import type { HistoryEvent } from "../../sdk/caic/ts/v2/types.gen";
 
 declare global {
@@ -15,10 +15,10 @@ test("native raw SSE resumes after bootstrap without replaying its prefix", asyn
   const b = (await api.getHistoryManifest(id)).bootstrap;
   await page.goto("/");
   await page.evaluate(
-    ({ id, cursor }) => {
+    ({ id, cursor, apiPrefix }) => {
       const state = { records: [] as number[], kinds: [] as string[], checkpoint: "", errors: [] as string[] };
       window.historyHTTPState = state;
-      const source = new EventSource(`/api/caic/v2/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`);
+      const source = new EventSource(`${apiPrefix}/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`);
       source.onmessage = (event: MessageEvent<string>) => {
         const message = JSON.parse(event.data) as HistoryEvent;
         state.records.push(message.recordID);
@@ -32,7 +32,7 @@ test("native raw SSE resumes after bootstrap without replaying its prefix", asyn
       });
       window.addEventListener("pagehide", () => source.close(), { once: true });
     },
-    { id, cursor: b.cursor },
+    { id, cursor: b.cursor, apiPrefix: API_PREFIX },
   );
   const state = () =>
     page.evaluate(() => {

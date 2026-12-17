@@ -2,7 +2,7 @@
 // Heap measurements: CI=1 CAIC_E2E_BENCHMARKS=1 make test-e2e FILES=e2e/tests/diff-retention.spec.ts.
 // Run against each production build separately; reported CDP usedSize is measured heap, not the cache's conservative payload estimate.
 
-import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, API_PREFIX } from "../helpers";
 import type { FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v2/types.gen";
 
 function patch(seed: number, size: number): string {
@@ -30,7 +30,7 @@ for (const workload of [
     await waitForTaskState(api, id, "waiting");
     const paths = Array.from({ length: workload.files }, (_, index) => `retention-${index}.txt`);
     await page.route(
-      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
+      (url) => url.pathname === `${API_PREFIX}/tasks/${id}/diff/index`,
       async (route) => {
         await route.fulfill({
           json: {
@@ -61,7 +61,7 @@ for (const workload of [
       },
     );
     await page.route(
-      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/range`,
+      (url) => url.pathname === `${API_PREFIX}/tasks/${id}/diff/range`,
       async (route) => {
         const path = new URL(route.request().url()).searchParams.get("path");
         const index = paths.indexOf(path ?? "");
@@ -105,7 +105,7 @@ for (const width of [390, 1280]) {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(
-      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
+      (url) => url.pathname === `${API_PREFIX}/tasks/${id}/diff/index`,
       async (route) => {
         await route.fulfill({
           json: {
@@ -136,7 +136,7 @@ for (const width of [390, 1280]) {
       },
     );
     await page.route(
-      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/range`,
+      (url) => url.pathname === `${API_PREFIX}/tasks/${id}/diff/range`,
       async (route) => {
         requests++;
         await route.fulfill({ json: { diff: patch(requests, 1_100_000) } satisfies FileDiffResp });

@@ -1793,6 +1793,17 @@ export default function TaskDetail(props: Props) {
               </Show>
             </div>
           </div>
+          <Show when={timeline.error()} keyed>
+            {(historyError) => (
+              <section class={styles.taskError} role="alert" data-testid="history-error">
+                <h4 class={styles.taskErrorTitle}>History unavailable</h4>
+                <pre class={styles.taskErrorText}>{historyError}</pre>
+                <Button type="button" onClick={() => timeline.retry()} data-testid="history-retry">
+                  Retry
+                </Button>
+              </section>
+            )}
+          </Show>
 
           <ProgressPanel todos={metadata()?.todo?.todos ?? []} />
           <Show when={props.pendingInput}>

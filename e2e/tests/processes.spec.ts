@@ -2,7 +2,7 @@
 
 import type { ProcessInfo } from "../../sdk/caic/ts/v2/types.gen";
 import { toWire } from "../../frontend/tests/wire";
-import { createTaskAPI, expect, resizeViewport, test } from "../helpers";
+import { createTaskAPI, expect, resizeViewport, test, apiRoute } from "../helpers";
 
 test("process tree keeps actions aligned and commands readable at desktop and mobile widths", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Inspect process layout");
@@ -31,7 +31,7 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
     cpuTime: 0,
     startedAt,
   }));
-  await page.route(`**/api/caic/v2/processes/${id}`, (route) => route.fulfill({ json: toWire({ processes }) }));
+  await page.route(apiRoute(`/processes/${id}`), (route) => route.fulfill({ json: toWire({ processes }) }));
   await resizeViewport(page, { width: 2400, height: 1000 });
   await page.goto(`/task/@${id}/processes`);
   const rows = page.getByRole("row");

@@ -222,11 +222,24 @@ export function createTaskHistory(id: string): TaskHistory {
     owner.bootstrap = reading;
     const signal = AbortSignal.any([owner.controller.signal, reading.controller.signal]);
     const section = value.sections?.at(-1);
-    // Initial load renders the manifest and contiguous resolved pages immediately
-    // so disk-cached /end slices paint before the uncached tail slice finishes.
+    // Initial load renders the manifest and completed turns from contiguous
+    // resolved pages immediately so disk-cached /end slices paint before the
+    // uncached tail slice finishes, without showing a split trailing turn mid-output.
     // Rediscovery keeps the published snapshot intact until the replacement commits.
     const progressive = untrack(manifest) === null;
     let streamed = false;
+    const held: HistoryEvent[] = [];
+    const appendEvents = (batchEvents: readonly HistoryEvent[]) => {
+      if (batchEvents.length === 0) return;
+      streamed = true;
+      setMessages((existing) => {
+        for (const event of batchEvents) {
+          positions.set(event.message, { recordID: event.recordID, index: event.index });
+          existing.push(event.message);
+        }
+        return existing;
+      });
+    };
     if (progressive && !awaitingBoundary(owner))
       batch(() => {
         setManifest(owner.manifest ?? value);
@@ -242,14 +255,16 @@ export function createTaskHistory(id: string): TaskHistory {
             progressive
               ? (page) => {
                   if (!current(owner) || owner.bootstrap !== reading || awaitingBoundary(owner)) return;
-                  streamed = true;
-                  setMessages((existing) => {
-                    for (const event of page) {
-                      positions.set(event.message, { recordID: event.recordID, index: event.index });
-                      existing.push(event.message);
+                  for (const event of page) held.push(event);
+                  let lastResult = -1;
+                  for (let i = held.length - 1; i >= 0; i--) {
+                    const candidate = held[i];
+                    if (candidate && candidate.message.kind === "result" && !isChildEvent(candidate.message)) {
+                      lastResult = i;
+                      break;
                     }
-                    return existing;
-                  });
+                  }
+                  if (lastResult >= 0) appendEvents(held.splice(0, lastResult + 1));
                 }
               : null,
           )
@@ -298,6 +313,7 @@ export function createTaskHistory(id: string): TaskHistory {
         setResources(owner.incomingStats ?? (sameScope ? untrack(resources) : emptyStats));
         setThrough(owner.observedThrough);
         if (decoded) setMessages(decoded);
+        else if (held.length > 0) appendEvents(held.splice(0));
         publish(owner);
         setLoading(false);
         setError(null);

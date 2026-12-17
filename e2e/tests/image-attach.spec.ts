@@ -1,7 +1,7 @@
 // E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
 import { ok } from "node:assert/strict";
 import { validateTask } from "../../sdk/caic/ts/v2/validate.gen";
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, waitForTaskState, API_PREFIX, apiRoute } from "../helpers";
 
 // Minimal 1×1 transparent PNG encoded as base64, used as a lightweight test fixture
 // when we need valid image bytes to send via the API.
@@ -269,7 +269,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
   await chooser.setInputFiles({ ...pngFile, name: "second.png" });
   await expect(thumbnail).toHaveCount(2);
   const requests: import("../../sdk/caic/ts/v2/types.gen").CreateTaskReq[] = [];
-  await page.route("**/api/caic/v2/tasks", async (route) => {
+  await page.route(apiRoute("/tasks"), async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
       return;
@@ -305,7 +305,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
   await expect(thumbnail).toHaveCount(2);
   const createdResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/caic/v2/tasks") &&
+      response.url().endsWith(`${API_PREFIX}/tasks`) &&
       response.request().method() === "POST" &&
       response.status() === 200,
   );
@@ -374,7 +374,7 @@ test("UI: unavailable attachment policy keeps text-only task creation working", 
   await page.getByTestId("prompt-input").fill(uniquePrompt("text-only-no-image-policy"));
   const createdResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/caic/v2/tasks") &&
+      response.url().endsWith(`${API_PREFIX}/tasks`) &&
       response.request().method() === "POST" &&
       response.status() === 200,
   );

@@ -1,7 +1,7 @@
 // Browser coverage for compact quota tags, provider logos, and offline logo caching.
 
 import type { UsageResp } from "../../sdk/caic/ts/v2/types.gen";
-import { test, expect } from "../helpers";
+import { test, expect, apiRoute } from "../helpers";
 
 test("compact Antigravity badges load the logo and keep provider logos available offline", async ({
   page,
@@ -25,8 +25,8 @@ test("compact Antigravity badges load the logo and keep provider logos available
       },
     ],
   };
-  await page.route("**/api/caic/v2/usage", (route) => route.fulfill({ json: usage }));
-  await page.route("**/api/caic/v2/usage/events", (route) =>
+  await page.route(apiRoute("/usage"), (route) => route.fulfill({ json: usage }));
+  await page.route(apiRoute("/usage/events"), (route) =>
     route.fulfill({
       contentType: "text/event-stream",
       body: `data: ${JSON.stringify(usage)}\n\n`,

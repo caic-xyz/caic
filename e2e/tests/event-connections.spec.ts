@@ -3,7 +3,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import type { StreamHeartbeat, TaskListEvent, UsageResp } from "../../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
-import { expect, pauseClockNow, test } from "../helpers";
+import { expect, pauseClockNow, test, apiRoute } from "../helpers";
 
 const heartbeat: StreamHeartbeat = { time: new Date("2026-01-01T00:00:00Z"), period: 15 };
 
@@ -38,10 +38,10 @@ test("usage reconnects without replacing the task stream or its draft", async ({
   if (!address || typeof address === "string") throw new Error("Stream fixture did not start");
   const origin = `http://127.0.0.1:${address.port}`;
   try {
-    await page.route("**/api/caic/v2/tasks/events", (route) =>
+    await page.route(apiRoute("/tasks/events"), (route) =>
       route.fulfill({ status: 307, headers: { location: `${origin}/tasks` } }),
     );
-    await page.route("**/api/caic/v2/usage/events", (route) =>
+    await page.route(apiRoute("/usage/events"), (route) =>
       route.fulfill({ status: 307, headers: { location: `${origin}/usage` } }),
     );
     await page.goto("/");
