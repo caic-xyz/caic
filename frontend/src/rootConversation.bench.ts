@@ -1,7 +1,8 @@
-// Benchmarks root conversation activation and updates after large child-heavy histories.
+// Benchmarks root conversation activation, turn updates, and anchor indexing after large histories.
 import type { EventMessage } from "@sdk/types.gen";
 import { bench } from "@tests/bench";
-import { isChildEvent } from "./grouping";
+import { buildTurnItems, isChildEvent, type MsgItem } from "./grouping";
+import { assignAnchorsFromIndex, buildAnchorIndex } from "./nativeSubagents";
 import { RootConversationProjection } from "./rootConversation";
 
 const messages: EventMessage[] = [];
@@ -99,6 +100,36 @@ bench(
     const projection = new RootConversationProjection();
     projection.derive(initial, keep, false);
     for (const prefix of flushes) projection.derive(prefix, keep, false);
+  },
+  { time: 500, warmupTime: 100 },
+);
+
+const anchorTurns = new RootConversationProjection().derive(completions.at(-1) ?? initial, keep, false).turns;
+const completedItems = buildTurnItems(anchorTurns, new Set<string>(), "session:1");
+const liveAnchorBatches: MsgItem[][] = Array.from({ length: 200 }, (_, i) => [
+  {
+    kind: "group",
+    group: {
+      kind: "text",
+      events: [{ kind: "textDelta", ts: clock + i, textDelta: { text: "live " } }],
+      toolCalls: [],
+    },
+    isLive: true,
+    key: "g:0",
+  },
+]);
+const anchorActivities = Array.from({ length: 20 }, (_, i) => ({
+  id: `agent-${i}`,
+  anchorTs: Math.floor(((i + 1) * clock) / 20),
+}));
+bench(
+  "anchor indexing (50 completed turns, 200 live ticks, 20 activities)",
+  () => {
+    const base = buildAnchorIndex(completedItems, null);
+    for (const liveItems of liveAnchorBatches) {
+      const index = buildAnchorIndex(liveItems, base);
+      assignAnchorsFromIndex(index, anchorActivities);
+    }
   },
   { time: 500, warmupTime: 100 },
 );

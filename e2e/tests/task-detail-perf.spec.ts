@@ -1,0 +1,668 @@
+// Browser DOM-churn regression gates and CDP benchmarks for task-detail history loading and live streaming.
+// Run benchmarks: CI=1 CAIC_E2E_BENCHMARKS=1 make test-e2e FILES=e2e/tests/task-detail-perf.spec.ts ROUNDS=5.
+
+import { API_PREFIX, createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import type { HistoryActivity, HistoryEvent, HistoryManifest, HistoryTurn } from "../../sdk/caic/ts/v2/types.gen";
+import { validateHistoryEvent, validateHistoryManifest } from "../../sdk/caic/ts/v2/validate.gen";
+
+interface DomPerfMetrics {
+  mutationCallbacks: number;
+  turnRowsAdded: number;
+  turnRowsRemoved: number;
+  topLevelRemoved: number;
+  longTaskCount: number;
+  maxLongTaskMs: number;
+}
+
+declare global {
+  interface Window {
+    __taskDetailPerf?: {
+      metrics: () => DomPerfMetrics;
+      reset: () => void;
+      emitHistoryMessage: (event: unknown) => void;
+      savedTurnButtons: HTMLButtonElement[];
+    };
+  }
+}
+
+interface SyntheticHistory {
+  manifestWire: Record<string, unknown>;
+  slices: Map<string, string>;
+  lastRecordID: number;
+  lastTs: number;
+}
+
+const RECORDS_PER_CHUNK = 256;
+
+// Build a deterministic multi-slice history fixture whose wire payloads pass
+// the generated v2 validators so schema drift fails the test immediately.
+function buildMultiSliceHistory(
+  taskId: string,
+  turnCount: number,
+  sliceCount: number,
+  activityCount: number,
+): SyntheticHistory {
+  const generation = `perf-${turnCount}-${sliceCount}`;
+  const resourceBase = `${API_PREFIX}/tasks/${taskId}/history/owner/3/${generation}`;
+  const eventsByChunk = Array.from({ length: sliceCount }, () => [] as Record<string, unknown>[]);
+  const wireTurns: Record<string, unknown>[] = [];
+  const baseUnixSec = 1_770_000_000;
+  let tsMs = baseUnixSec * 1000;
+  let lastRecordID = 0;
+
+  for (let t = 0; t < turnCount; t++) {
+    const chunk = Math.min(sliceCount - 1, Math.floor((t * sliceCount) / turnCount));
+    const bucket = eventsByChunk[chunk];
+    if (!bucket) throw new Error("Missing slice bucket");
+    const baseRecordID = chunk * RECORDS_PER_CHUNK + 1 + bucket.length;
+    const turnNumber = t + 1;
+    const startedSec = tsMs / 1000;
+    const promptRecordID = baseRecordID;
+    const thinkRecordID = baseRecordID + 1;
+    const toolUseRecordID = baseRecordID + 2;
+    const toolResultRecordID = baseRecordID + 3;
+    const textRecordID = baseRecordID + 4;
+    const resultRecordID = baseRecordID + 5;
+    const toolID = `tool-${turnNumber}`;
+
+    const turnEvents: Record<string, unknown>[] = [
+      {
+        recordID: promptRecordID,
+        index: 0,
+        message: { kind: "userInput", ts: tsMs, userInput: { text: `Prompt for turn ${turnNumber}` } },
+      },
+      {
+        recordID: thinkRecordID,
+        index: 0,
+        message: { kind: "thinking", ts: tsMs + 100, thinking: { text: `Evaluating step ${turnNumber}` } },
+      },
+      {
+        recordID: toolUseRecordID,
+        index: 0,
+        message: {
+          kind: "toolUse",
+          ts: tsMs + 200,
+          toolUse: {
+            toolUseID: toolID,
+            name: "Read",
+            input: { file_path: `src/mod${turnNumber}.ts` },
+            detail: `src/mod${turnNumber}.ts`,
+          },
+        },
+      },
+      {
+        recordID: toolResultRecordID,
+        index: 0,
+        message: {
+          kind: "toolResult",
+          ts: tsMs + 300,
+          toolResult: { toolUseID: toolID, duration: 0.1, error: "" },
+        },
+      },
+      {
+        recordID: textRecordID,
+        index: 0,
+        message: {
+          kind: "text",
+          ts: tsMs + 400,
+          text: {
+            text: `### Turn ${turnNumber} answer\n\n- Verified slice ${chunk + 1}\n- Updated module \`mod${turnNumber}.ts\`\n\n\`\`\`ts\nexport const turn = ${turnNumber};\n\`\`\`\n`,
+          },
+        },
+      },
+      {
+        recordID: resultRecordID,
+        index: 0,
+        message: {
+          kind: "result",
+          ts: tsMs + 500,
+          result: {
+            subtype: "success",
+            isError: false,
+            result: "",
+            duration: 0.5,
+            durationAPI: 0.4,
+            numTurns: 1,
+            totalCostUSD: 0.001,
+            usage: {
+              inputTokens: 100,
+              outputTokens: 50,
+              cacheCreationInputTokens: 0,
+              cacheReadInputTokens: 0,
+              reportedModel: "test-model",
+            },
+          },
+        },
+      },
+    ];
+    for (const ev of turnEvents) {
+      validateHistoryEvent(ev);
+      bucket.push(ev);
+    }
+    const turnWire: Record<string, unknown> = {
+      recordID: resultRecordID,
+      index: 0,
+      number: turnNumber,
+      sectionID: "1",
+      startedAt: startedSec,
+      at: (tsMs + 500) / 1000,
+      model: "test-model",
+      durationMs: 500,
+      durationAPIMs: 400,
+      usage: {
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        reportedModel: "test-model",
+      },
+    } satisfies Record<
+      keyof Pick<
+        HistoryTurn,
+        | "recordID"
+        | "index"
+        | "number"
+        | "sectionID"
+        | "startedAt"
+        | "at"
+        | "model"
+        | "durationMs"
+        | "durationAPIMs"
+        | "usage"
+      >,
+      unknown
+    >;
+    wireTurns.push(turnWire);
+    lastRecordID = resultRecordID;
+    tsMs += 1000;
+  }
+
+  const activities: Record<string, unknown>[] = [];
+  for (let a = 0; a < activityCount; a++) {
+    const atTurn = Math.min(wireTurns.length - 1, Math.floor(((a + 1) * wireTurns.length) / (activityCount + 1)));
+    const anchorSec = Number(wireTurns[atTurn]?.at ?? baseUnixSec);
+    const activity: Record<string, unknown> = {
+      id: `agent-${a + 1}`,
+      scope: "subagent",
+      label: `Helper ${a + 1}`,
+      sectionID: "1",
+      status: "completed",
+      startedAt: anchorSec - 0.3,
+      endedAt: anchorSec,
+      anchorAt: anchorSec,
+      first: { recordID: 1, index: 0 },
+      bodyThrough: lastRecordID,
+      ownershipThrough: lastRecordID,
+    } satisfies Record<
+      keyof Pick<
+        HistoryActivity,
+        | "id"
+        | "scope"
+        | "label"
+        | "sectionID"
+        | "status"
+        | "startedAt"
+        | "endedAt"
+        | "anchorAt"
+        | "first"
+        | "bodyThrough"
+        | "ownershipThrough"
+      >,
+      unknown
+    >;
+    activities.push(activity);
+  }
+
+  const manifestWire: Record<string, unknown> = {
+    bootstrap: {
+      projectionVersion: "3",
+      generation,
+      scope: "owner",
+      recordsPerChunk: RECORDS_PER_CHUNK,
+      through: lastRecordID,
+      cursor: `${generation}:${lastRecordID}:end`,
+      resourceBase,
+    },
+    sections: [
+      {
+        id: "1",
+        body: { first: { recordID: 1, index: 0 }, last: { recordID: lastRecordID, index: 0 } },
+        turnCount,
+        textCount: turnCount,
+        toolCount: turnCount,
+        durationMs: turnCount * 500,
+        skills: [],
+      },
+    ],
+    metadata: {
+      hasInitialPrompt: true,
+      routingRevision: 0,
+      routing: [],
+      turns: wireTurns,
+      tools: [],
+      activities,
+      backgroundCommands: [],
+    },
+  } satisfies Record<keyof HistoryManifest, unknown>;
+  validateHistoryManifest(manifestWire);
+
+  const slices = new Map<string, string>();
+  for (let chunk = 0; chunk < sliceCount; chunk++) {
+    const first = chunk * RECORDS_PER_CHUNK + 1;
+    const isLast = chunk === sliceCount - 1;
+    const last = isLast ? lastRecordID : (chunk + 1) * RECORDS_PER_CHUNK;
+    const lastIndex = isLast ? "0" : "end";
+    const bucket = eventsByChunk[chunk] ?? [];
+    const lines = bucket.map((ev, idx) => `${idx === 0 ? "" : ","}${JSON.stringify(ev)}`);
+    slices.set(`${resourceBase}/slice/${first}/0/${last}/${lastIndex}`, `[\n${lines.join("\n")}\n]\n`);
+  }
+
+  return { manifestWire, slices, lastRecordID, lastTs: tsMs };
+}
+
+async function installPerfHarness(page: import("@playwright/test").Page, taskId: string) {
+  await page.addInitScript((id) => {
+    const metrics: DomPerfMetrics = {
+      mutationCallbacks: 0,
+      turnRowsAdded: 0,
+      turnRowsRemoved: 0,
+      topLevelRemoved: 0,
+      longTaskCount: 0,
+      maxLongTaskMs: 0,
+    };
+
+    const countTurnRows = (nodes: NodeList): number => {
+      let count = 0;
+      for (const node of nodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('[data-anchor-key^="turn:"]')) count++;
+        count += node.querySelectorAll('[data-anchor-key^="turn:"]').length;
+      }
+      return count;
+    };
+
+    let attached = false;
+    const attach = () => {
+      if (attached) return;
+      const content = document.querySelector('[data-testid="task-message-area"] > div');
+      if (!content) return;
+      attached = true;
+      const observer = new MutationObserver((records) => {
+        metrics.mutationCallbacks++;
+        for (const record of records) {
+          if (record.type !== "childList") continue;
+          metrics.turnRowsAdded += countTurnRows(record.addedNodes);
+          metrics.turnRowsRemoved += countTurnRows(record.removedNodes);
+          if (record.target === content) {
+            for (const removed of record.removedNodes) {
+              if (removed instanceof Element && !removed.matches('p, section[aria-labelledby="task-prompt-title"]'))
+                metrics.topLevelRemoved++;
+            }
+          }
+        }
+      });
+      observer.observe(content, { childList: true, subtree: true, characterData: true });
+    };
+
+    const rootObserver = new MutationObserver(() => {
+      attach();
+      if (attached) rootObserver.disconnect();
+    });
+    rootObserver.observe(document, { childList: true, subtree: true });
+
+    if (typeof PerformanceObserver === "function") {
+      try {
+        const longTaskObserver = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            metrics.longTaskCount++;
+            if (entry.duration > metrics.maxLongTaskMs) metrics.maxLongTaskMs = entry.duration;
+          }
+        });
+        longTaskObserver.observe({ type: "longtask", buffered: true });
+      } catch {
+        // Ignore if longtask observation is unavailable in this environment.
+      }
+    }
+
+    // Intercept only this task's history SSE stream so synthetic manifests do
+    // not collide with real fake-backend generations and live deltas can be
+    // injected deterministically through the real EventSource client path.
+    const NativeEventSource = window.EventSource;
+    let activeStream: EventTarget | null = null;
+    class ControlledHistoryEventSource extends EventTarget {
+      readonly CONNECTING = 0;
+      readonly OPEN = 1;
+      readonly CLOSED = 2;
+      readyState = 1;
+      url: string;
+      withCredentials = false;
+      onopen: ((ev: Event) => unknown) | null = null;
+      onmessage: ((ev: MessageEvent<string>) => unknown) | null = null;
+      onerror: ((ev: Event) => unknown) | null = null;
+      constructor(url: string) {
+        super();
+        this.url = url;
+        queueMicrotask(() => {
+          const heartbeat = new MessageEvent("heartbeat", {
+            data: JSON.stringify({ time: Date.now() / 1000, period: 15 }),
+          });
+          this.dispatchEvent(heartbeat);
+        });
+      }
+      close() {
+        this.readyState = this.CLOSED;
+        if (activeStream === this) activeStream = null;
+      }
+    }
+    const PatchedEventSource = class extends NativeEventSource {
+      constructor(url: string | URL, init?: EventSourceInit) {
+        if (String(url).includes(`/tasks/${id}/history/events`)) {
+          const stream = new ControlledHistoryEventSource(String(url));
+          activeStream = stream;
+          return stream as unknown as EventSource;
+        }
+        super(url, init);
+      }
+    };
+    window.EventSource = PatchedEventSource;
+
+    window.__taskDetailPerf = {
+      metrics: () => ({ ...metrics }),
+      reset: () => {
+        metrics.mutationCallbacks = 0;
+        metrics.turnRowsAdded = 0;
+        metrics.turnRowsRemoved = 0;
+        metrics.topLevelRemoved = 0;
+        metrics.longTaskCount = 0;
+        metrics.maxLongTaskMs = 0;
+      },
+      emitHistoryMessage: (event: unknown) => {
+        if (!activeStream) throw new Error("History EventSource is not connected");
+        activeStream.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
+      },
+      savedTurnButtons: [],
+    };
+  }, taskId);
+}
+
+test("fast multi-slice initial load commits in one DOM flush without throwaway turns", async ({ api, page }) => {
+  const id = await createTaskAPI(api, "fast multi-slice perf gate");
+  await waitForTaskState(api, id, "waiting");
+  const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await installPerfHarness(page, id);
+
+  let sliceRequests = 0;
+  let inFlight = 0;
+  let maxInFlight = 0;
+  await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
+    await route.fulfill({ json: fixture.manifestWire });
+  });
+  await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body = fixture.slices.get(pathname);
+    expect(body, `unexpected slice ${pathname}`).toBeDefined();
+    sliceRequests++;
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+    } finally {
+      inFlight--;
+    }
+  });
+
+  await page.goto(`/task/@${id}`);
+  const area = page.getByTestId("task-message-area");
+  await expect(area).toHaveAttribute("aria-busy", "false");
+  await expect(area).toContainText("Turn 24 answer");
+
+  const metrics = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+  expect(metrics).toBeDefined();
+  expect(sliceRequests).toBe(8);
+  expect(maxInFlight).toBe(4);
+  expect(metrics?.turnRowsAdded).toBe(23);
+  expect(metrics?.turnRowsRemoved).toBe(0);
+  expect(metrics?.topLevelRemoved).toBe(0);
+  expect(metrics?.mutationCallbacks).toBeLessThanOrEqual(2);
+});
+
+test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM nodes on completion", async ({
+  api,
+  page,
+}) => {
+  const id = await createTaskAPI(api, "slow tail progressive perf gate");
+  await waitForTaskState(api, id, "waiting");
+  const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await installPerfHarness(page, id);
+
+  const tailKey = [...fixture.slices.keys()].at(-1);
+  if (!tailKey) throw new Error("Missing tail slice");
+  let releaseTail: () => void = () => {};
+  const tailGate = new Promise<void>((resolve) => {
+    releaseTail = resolve;
+  });
+
+  await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
+    await route.fulfill({ json: fixture.manifestWire });
+  });
+  await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body = fixture.slices.get(pathname);
+    expect(body, `unexpected slice ${pathname}`).toBeDefined();
+    if (pathname === tailKey) await tailGate;
+    await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+  });
+
+  try {
+    await page.goto(`/task/@${id}`);
+    const area = page.getByTestId("task-message-area");
+    // Cached /end slices flush at 1s while the tail slice is still gated.
+    await expect(page.getByRole("button", { name: /Prompt for turn 1\b/ })).toBeVisible();
+    await expect(area).toHaveAttribute("aria-busy", "true");
+    // Intermediate turns stay collapsed so no throwaway turn expands before /0 finishes.
+    await expect(area).not.toContainText("Turn 21 answer");
+    await page.evaluate(() => {
+      const btn = document.querySelector<HTMLButtonElement>('[data-anchor-key^="turn:"] button');
+      if (!btn || !window.__taskDetailPerf) throw new Error("Missing TurnRow button");
+      window.__taskDetailPerf.savedTurnButtons = [btn];
+    });
+
+    releaseTail();
+    await expect(area).toHaveAttribute("aria-busy", "false");
+    await expect(area).toContainText("Turn 24 answer");
+
+    const check = await page.evaluate(() => {
+      const saved = window.__taskDetailPerf?.savedTurnButtons[0];
+      const current = document.querySelector<HTMLButtonElement>('[data-anchor-key^="turn:"] button');
+      return {
+        preserved: Boolean(saved && saved.isConnected && saved === current),
+        metrics: window.__taskDetailPerf?.metrics(),
+      };
+    });
+    expect(check.preserved).toBe(true);
+    expect(check.metrics?.turnRowsRemoved).toBe(0);
+    expect(check.metrics?.topLevelRemoved).toBe(0);
+    expect(check.metrics?.turnRowsAdded).toBe(23);
+  } finally {
+    releaseTail();
+  }
+});
+
+test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nodes untouched", async ({
+  api,
+  page,
+}) => {
+  const id = await createTaskAPI(api, "live streaming and toggle stability gate");
+  await waitForTaskState(api, id, "waiting");
+  const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await installPerfHarness(page, id);
+
+  await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
+    await route.fulfill({ json: fixture.manifestWire });
+  });
+  await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body = fixture.slices.get(pathname);
+    expect(body, `unexpected slice ${pathname}`).toBeDefined();
+    await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+  });
+
+  await page.goto(`/task/@${id}`);
+  const area = page.getByTestId("task-message-area");
+  await expect(area).toHaveAttribute("aria-busy", "false");
+  await expect(area).toContainText("Turn 24 answer");
+
+  const initialCount = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-anchor-key^="turn:"] button')];
+    if (!window.__taskDetailPerf) throw new Error("Perf harness missing");
+    window.__taskDetailPerf.savedTurnButtons = buttons;
+    window.__taskDetailPerf.reset();
+    return buttons.length;
+  });
+  expect(initialCount).toBe(23);
+
+  // Deliver 5 live streaming flushes through the real SSE path.
+  let recordID = fixture.lastRecordID;
+  let ts = fixture.lastTs;
+  for (let chunk = 1; chunk <= 5; chunk++) {
+    recordID++;
+    ts += 100;
+    const ev: HistoryEvent = {
+      recordID,
+      index: 0,
+      message: {
+        kind: "textDelta",
+        ts,
+        source: { threadID: "root", turnID: "live", itemID: "stream" },
+        textDelta: { text: `live-delta-${chunk} ` },
+      },
+    };
+    validateHistoryEvent(ev);
+    await page.evaluate((payload) => window.__taskDetailPerf?.emitHistoryMessage(payload), ev);
+    await expect(area).toContainText(`live-delta-${chunk}`);
+  }
+
+  const streamCheck = await page.evaluate(() => ({
+    allConnected: window.__taskDetailPerf?.savedTurnButtons.every((button) => button.isConnected) ?? false,
+    metrics: window.__taskDetailPerf?.metrics(),
+  }));
+  expect(streamCheck.allConnected).toBe(true);
+  expect(streamCheck.metrics?.turnRowsAdded).toBe(0);
+  expect(streamCheck.metrics?.turnRowsRemoved).toBe(0);
+
+  // Toggling one past turn keeps every TurnRow button mounted in place.
+  await page.evaluate(() => window.__taskDetailPerf?.reset());
+  await page.getByRole("button", { name: /Prompt for turn 1\b/ }).click();
+  await expect(area).toContainText("Turn 1 answer");
+
+  const toggleCheck = await page.evaluate(() => ({
+    allConnected: window.__taskDetailPerf?.savedTurnButtons.every((button) => button.isConnected) ?? false,
+    metrics: window.__taskDetailPerf?.metrics(),
+  }));
+  expect(toggleCheck.allConnected).toBe(true);
+  expect(toggleCheck.metrics?.turnRowsAdded).toBe(0);
+  expect(toggleCheck.metrics?.turnRowsRemoved).toBe(0);
+});
+
+test(
+  "benchmark multi-slice task detail loading and live streaming",
+  { tag: "@benchmark" },
+  async ({ api, page }, testInfo) => {
+    const id = await createTaskAPI(api, "task detail load benchmark");
+    await waitForTaskState(api, id, "waiting");
+    const fixture = buildMultiSliceHistory(id, 40, 12, 4);
+    await installPerfHarness(page, id);
+
+    await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
+      await route.fulfill({ json: fixture.manifestWire });
+    });
+    await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      const body = fixture.slices.get(pathname);
+      expect(body, `unexpected slice ${pathname}`).toBeDefined();
+      await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+    });
+
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Performance.enable");
+    await cdp.send("HeapProfiler.enable");
+
+    const metricMap = async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      return Object.fromEntries(metrics.map((entry) => [entry.name, entry.value]));
+    };
+
+    const beforeLoad = await metricMap();
+    const loadStart = performance.now();
+    await page.goto(`/task/@${id}`);
+    const area = page.getByTestId("task-message-area");
+    await expect(area).toHaveAttribute("aria-busy", "false");
+    await expect(area).toContainText("Turn 40 answer");
+    const loadMs = performance.now() - loadStart;
+    const afterLoad = await metricMap();
+    await cdp.send("HeapProfiler.collectGarbage");
+    const heapAfterLoad = (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    const loadDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+
+    await page.evaluate(() => window.__taskDetailPerf?.reset());
+    const beforeStream = await metricMap();
+    const streamStart = performance.now();
+    let recordID = fixture.lastRecordID;
+    let ts = fixture.lastTs;
+    for (let burst = 1; burst <= 20; burst++) {
+      const batch: HistoryEvent[] = [];
+      for (let i = 0; i < 5; i++) {
+        recordID++;
+        ts += 20;
+        const ev: HistoryEvent = {
+          recordID,
+          index: 0,
+          message: {
+            kind: "textDelta",
+            ts,
+            source: { threadID: "root", turnID: "live", itemID: "bench" },
+            textDelta: { text: `b${burst}-${i} ` },
+          },
+        };
+        batch.push(ev);
+      }
+      await page.evaluate((events) => {
+        for (const ev of events) window.__taskDetailPerf?.emitHistoryMessage(ev);
+      }, batch);
+      await expect(area).toContainText(`b${burst}-4`);
+    }
+    const streamMs = performance.now() - streamStart;
+    const afterStream = await metricMap();
+    const streamDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+
+    const result = {
+      turns: 40,
+      slices: 12,
+      load: {
+        loadMs: Number(loadMs.toFixed(2)),
+        layoutCount: (afterLoad.LayoutCount ?? 0) - (beforeLoad.LayoutCount ?? 0),
+        recalcStyleCount: (afterLoad.RecalcStyleCount ?? 0) - (beforeLoad.RecalcStyleCount ?? 0),
+        domNodes: afterLoad.Nodes ?? 0,
+        jsHeapUsedBytes: heapAfterLoad,
+        dom: loadDom,
+      },
+      stream: {
+        deltas: 100,
+        streamMs: Number(streamMs.toFixed(2)),
+        layoutCount: (afterStream.LayoutCount ?? 0) - (beforeStream.LayoutCount ?? 0),
+        recalcStyleCount: (afterStream.RecalcStyleCount ?? 0) - (beforeStream.RecalcStyleCount ?? 0),
+        dom: streamDom,
+      },
+    };
+    console.log(JSON.stringify({ taskDetailPerf: result }));
+    await testInfo.attach("task-detail-perf.json", {
+      body: JSON.stringify(result, null, 2),
+      contentType: "application/json",
+    });
+    await cdp.detach();
+
+    expect(loadDom?.turnRowsRemoved).toBe(0);
+    expect(streamDom?.turnRowsRemoved).toBe(0);
+  },
+);

@@ -1,10 +1,11 @@
-// Benchmarks line-framed cached history decoding and conversation grouping.
+// Benchmarks line-framed cached history decoding, conversation grouping, and root projection.
 import { bench } from "@tests/bench";
 import { historyArray } from "@tests/history";
-import type { HistoryEvent } from "@sdk/types.gen";
+import type { EventMessage, HistoryEvent } from "@sdk/types.gen";
 import { validateHistoryEvent } from "@sdk/validate.gen";
-import { groupMessages } from "./grouping";
+import { groupMessages, isChildEvent } from "./grouping";
 import { readHistoryBatches } from "./historyStream";
+import { RootConversationProjection } from "./rootConversation";
 
 // Many modest text/tool records match the switching baseline's transcript shape.
 const events: HistoryEvent[] = Array.from({ length: 13353 }, (_, i) => ({
@@ -59,6 +60,24 @@ bench(
       for await (const batch of readHistoryBatches(body, new AbortController().signal)) decoded.push(...batch);
     }
     groupMessages(decoded.map((event) => event.message));
+  },
+  { time: 500, warmupTime: 100 },
+);
+
+const rootKeep = (event: EventMessage): boolean => !isChildEvent(event);
+bench(
+  "multi-slice decode + root projection (53 chunks, 13,353 events)",
+  async () => {
+    const messages: EventMessage[] = [];
+    const projection = new RootConversationProjection();
+    for (const chunk of chunks) {
+      const body = new Response(chunk).body;
+      if (!body) throw new Error("Missing benchmark response body");
+      for await (const batch of readHistoryBatches(body, new AbortController().signal)) {
+        for (const event of batch) messages.push(event.message);
+      }
+    }
+    projection.derive(messages, rootKeep, false);
   },
   { time: 500, warmupTime: 100 },
 );

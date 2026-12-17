@@ -1077,8 +1077,13 @@ export default function TaskDetail(props: Props) {
     const activities = nativeActivities();
     const syncs = syncEntries();
     if (activities.length === 0 && syncs.length === 0) return root;
-    const firstRoot = root.find((item) => item.kind === "group");
-    const firstRootTs = firstRoot?.kind === "group" ? (firstRoot.group.events[0]?.ts ?? 0) : 0;
+    const firstRoot = root.find((item) => item.kind === "turn" || item.kind === "group");
+    const firstRootTs =
+      firstRoot?.kind === "group"
+        ? (firstRoot.group.events[0]?.ts ?? 0)
+        : firstRoot?.kind === "turn"
+          ? (firstRoot.turn.groups[0]?.events[0]?.ts ?? 0)
+          : 0;
     const early = new Set(
       activities.filter((activity) => firstRootTs > activity.anchorAt.getTime()).map((activity) => activity.id),
     );
