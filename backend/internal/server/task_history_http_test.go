@@ -32,6 +32,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
+	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/maruel/ksid"
@@ -274,6 +275,55 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		again := historyRequest(t, s, target, "")
 		if again.Code != http.StatusOK || !bytes.Equal(body.Body.Bytes(), again.Body.Bytes()) {
 			t.Fatalf("future correlation mutated finite resource: %d %s", again.Code, again.Body)
+		}
+	})
+	t.Run("diffStat is omitted from history slices and live SSE", func(t *testing.T) {
+		t.Parallel()
+		s, tk, path := historyHTTPFixture(t)
+		diffLine, err := agent.MarshalLogMessage(&agent.DiffStatMessage{
+			DiffStat: logv4.DiffStat{{Path: "main.go", LinesAdded: 9, LinesDeleted: 2}},
+			Repos:    []logv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 1}},
+			Ts:       2,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		appendHistory(t, path, string(diffLine))
+		b := historyBootstrap(t, s, tk, "")
+		if b.ProjectionVersion != historyProjectionVersion {
+			t.Fatalf("projectionVersion = %q, want %q", b.ProjectionVersion, historyProjectionVersion)
+		}
+		sliceResp := historyRequest(t, s, b.ResourceBase+"/slice/1/0/"+strconv.FormatUint(b.Through, 10)+"/end", "")
+		if sliceResp.Code != http.StatusOK {
+			t.Fatalf("slice %d: %s", sliceResp.Code, sliceResp.Body)
+		}
+		var events []v2.HistoryEvent
+		if err := json.Unmarshal(sliceResp.Body.Bytes(), &events); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != 1 || events[0].Message.Kind != v2.EventKindText {
+			t.Fatalf("slice events = %+v, want only the text event", events)
+		}
+		// Live SSE handoff must also omit appended diffStat records while advancing the cursor.
+		appendHistory(t, path, string(diffLine))
+		appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"after diff"}]}}}`)
+		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		t.Cleanup(cancel)
+		_ = assertStatsSnapshot(t, r)
+		evFrame := readHistoryFrame(t, r)
+		if evFrame.event != "" {
+			t.Fatalf("live frame event = %q, want default message frame", evFrame.event)
+		}
+		var liveEv v2.HistoryEvent
+		if err := json.Unmarshal([]byte(evFrame.data), &liveEv); err != nil {
+			t.Fatal(err)
+		}
+		if liveEv.Message.Kind != v2.EventKindText || liveEv.Message.Text == nil || liveEv.Message.Text.Text != "after diff" {
+			t.Fatalf("live event = %+v, want text 'after diff' (no diffStat)", liveEv)
+		}
+		checkpoint := readHistoryFrame(t, r)
+		if checkpoint.event != "checkpoint" || !strings.HasSuffix(checkpoint.id, ".5.end") {
+			t.Fatalf("checkpoint = %+v, want .5.end", checkpoint)
 		}
 	})
 }

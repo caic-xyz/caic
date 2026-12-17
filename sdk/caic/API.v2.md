@@ -2490,7 +2490,8 @@ EventTodo is emitted when the agent writes/updates its todo list.
 
 ### EventDiffStat
 
-EventDiffStat is emitted when the relay reports updated diff statistics.
+EventDiffStat is retained for v2 compatibility; the server no longer emits
+diffStat history events. Task diff summaries come from Task.diffStat.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|

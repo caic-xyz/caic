@@ -1,4 +1,4 @@
-// Agent event conversions to API v1 SSE DTOs, closing interrupted tool calls and excluding private delivery controls and skill machinery.
+// Agent event conversions to API SSE DTOs, closing interrupted tool calls and excluding private delivery controls, skill machinery, and diffStat snapshots.
 
 package apiconv
 
@@ -460,12 +460,6 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			Kind:              v2.EventKindBackgroundRetired,
 			Ts:                ts,
 			BackgroundRetired: &v2.EventBackgroundRetired{ID: m.ID},
-		}}
-	case *agent.DiffStatMessage:
-		return []v2.EventMessage{{
-			Kind:     v2.EventKindDiffStat,
-			Ts:       ts,
-			DiffStat: &v2.EventDiffStat{DiffStat: DiffStat(m.DiffStat)},
 		}}
 	case *agent.ExitMessage:
 		if !m.Source.IsChild() {

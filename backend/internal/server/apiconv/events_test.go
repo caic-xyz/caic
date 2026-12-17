@@ -657,7 +657,7 @@ func TestToolTimingTracker(t *testing.T) {
 				&agent.ToolOutputDeltaMessage{ToolUseID: "tool", Delta: "output"},
 				&agent.ResultMessage{}, &agent.UsageMessage{}, &agent.SystemMessage{Subtype: agent.SystemSubtypeError},
 				&agent.UserInputMessage{Text: "input"}, &agent.LogMessage{Line: "log"},
-				&agent.DiffStatMessage{}, &agent.TurnCommitSnapshotMessage{},
+				&agent.TurnCommitSnapshotMessage{},
 			} {
 				*message.Provenance() = source
 				tracker := NewToolTimingTracker("", harness.Codex, "", nil)
@@ -1056,14 +1056,20 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 		})
 
-		t.Run("commit snapshot is a standalone event", func(t *testing.T) {
+		t.Run("diffStat is omitted while commit snapshot stays an event", func(t *testing.T) {
 			t.Parallel()
 			tracker := NewToolTimingTracker("", harness.Claude, "", nil)
-			events := tracker.ConvertMessage(2, 0, agent.NewTurnCommitSnapshotMessage([]logv4.RepositoryCommit{{
+			if events := tracker.ConvertMessage(2, 0, agent.NewDiffStatMessage(
+				logv4.DiffStat{{Path: "main.go", LinesAdded: 4, LinesDeleted: 1}},
+				[]logv4.RepoState{{Branch: "caic-1", Ahead: 1}},
+			), time.Unix(1, 0)); len(events) != 0 {
+				t.Fatalf("diffStat events = %+v, want none", events)
+			}
+			events := tracker.ConvertMessage(3, 0, agent.NewTurnCommitSnapshotMessage([]logv4.RepositoryCommit{{
 				RepositoryPath: "/home/user/src/repo",
 				BranchName:     "caic-1",
 				CommitHash:     "1111111111111111111111111111111111111111",
-			}}, true, &logv4.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1}), time.Unix(1, 0))
+			}}, true, &logv4.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1}), time.Unix(2, 0))
 			want := &v2.EventCommitSnapshot{
 				Baseline:   true,
 				ChangeStat: &v2.EventChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1},

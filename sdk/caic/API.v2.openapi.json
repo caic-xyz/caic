@@ -4663,7 +4663,7 @@
       },
       "EventDiffStat": {
         "type": "object",
-        "description": "EventDiffStat is emitted when the relay reports updated diff statistics.",
+        "description": "EventDiffStat is retained for v2 compatibility; the server no longer emits\ndiffStat history events. Task diff summaries come from Task.diffStat.",
         "properties": {
           "diffStat": {
             "$ref": "#/components/schemas/DiffStat"

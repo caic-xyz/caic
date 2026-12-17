@@ -566,7 +566,6 @@ export function groupMessagesAfter(
       case "diffStat":
         // Metadata-only; repository summaries load the current diff state separately.
         break;
-        break;
       case "skillLoad":
         if (isChildEvent(ev)) groups.push({ kind: "other", events: [ev], toolCalls: [] });
         // Rendered by TaskDetail's loaded-skill links.

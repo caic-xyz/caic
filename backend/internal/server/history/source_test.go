@@ -2002,6 +2002,113 @@ func TestSource(t *testing.T) {
 			}
 		})
 	})
+	t.Run("omits diffStat while preserving turn changeStat and slice addressing", func(t *testing.T) {
+		t.Parallel()
+		diffLine, err := agent.MarshalLogMessage(&agent.DiffStatMessage{
+			DiffStat: taskslogv4.DiffStat{{Path: "main.go", LinesAdded: 12, LinesDeleted: 3}},
+			Repos:    []taskslogv4.RepoState{{Branch: "caic-1", Ahead: 1, ChangedFiles: 1}},
+			Ts:       1.4,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		commitLine, err := agent.MarshalLogMessage(&agent.TurnCommitSnapshotMessage{
+			RepositoryCommits: []taskslogv4.RepositoryCommit{{
+				RepositoryPath: "/home/user/src/repo",
+				BranchName:     "caic-1",
+				CommitHash:     "1111111111111111111111111111111111111111",
+			}},
+			ChangeStat: &taskslogv4.ChangeStat{Files: 2, LinesAdded: 12, LinesDeleted: 3, BinaryFiles: 1},
+			Ts:         1.8,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := writeFixture(
+			t,
+			claudeHeader,
+			`{"t":"user_input","ts":1.000,"text":"Edit main.go"}`,
+			`{"t":"agent","ts":1.100,"msg":{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"Edit","input":{"file_path":"main.go"}}]}}}`,
+			string(diffLine),
+			`{"t":"agent","ts":1.500,"msg":{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tool-1","content":"ok"}]}}}`,
+			string(diffLine),
+			`{"t":"agent","ts":1.700,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}}`,
+			`{"t":"agent","ts":1.750,"msg":{"type":"result","subtype":"success","duration_ms":750,"total_cost_usd":0.01,"num_turns":1}}`,
+			string(commitLine),
+		)
+		source, _ := newFixtureSource(t, path)
+		snap, err := source.Refresh(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if snap.Through != 9 {
+			t.Fatalf("through = %d, want 9 physical records", snap.Through)
+		}
+		var sliceBuf bytes.Buffer
+		full := v2.HistorySlice{
+			First: v2.HistoryPosition{RecordID: 1},
+			Last:  v2.HistoryPosition{RecordID: snap.Through, Index: RecordEndIndex},
+		}
+		if err := source.WriteSlice(t.Context(), snap, full, &sliceBuf); err != nil {
+			t.Fatal(err)
+		}
+		var events []v2.HistoryEvent
+		if err := json.Unmarshal(sliceBuf.Bytes(), &events); err != nil {
+			t.Fatal(err)
+		}
+		kinds := make([]v2.EventKind, 0, len(events))
+		var commitEvent *v2.EventCommitSnapshot
+		for _, ev := range events {
+			kinds = append(kinds, ev.Message.Kind)
+			if ev.Message.CommitSnapshot != nil {
+				commitEvent = ev.Message.CommitSnapshot
+			}
+		}
+		wantKinds := []v2.EventKind{
+			v2.EventKindUserInput,
+			v2.EventKindToolUse,
+			v2.EventKindToolResult,
+			v2.EventKindText,
+			v2.EventKindResult,
+			v2.EventKindCommitSnapshot,
+		}
+		if !slices.Equal(kinds, wantKinds) {
+			t.Fatalf("projected kinds = %v, want %v", kinds, wantKinds)
+		}
+		wantChange := &v2.EventChangeStat{Files: 2, LinesAdded: 12, LinesDeleted: 3, BinaryFiles: 1}
+		if commitEvent == nil || !reflect.DeepEqual(commitEvent.ChangeStat, wantChange) {
+			t.Fatalf("commitSnapshot = %+v, want ChangeStat %+v", commitEvent, wantChange)
+		}
+		// Record 4 is a diffStat record; slices anchored on it remain valid and empty.
+		diffOnly := v2.HistorySlice{
+			First: v2.HistoryPosition{RecordID: 4},
+			Last:  v2.HistoryPosition{RecordID: 4, Index: RecordEndIndex},
+		}
+		if err := source.CheckSlice(t.Context(), snap, diffOnly); err != nil {
+			t.Fatalf("CheckSlice on outputless diffStat record: %v", err)
+		}
+		sliceBuf.Reset()
+		if err := source.WriteSlice(t.Context(), snap, diffOnly, &sliceBuf); err != nil {
+			t.Fatal(err)
+		}
+		var empty []v2.HistoryEvent
+		if err := json.Unmarshal(sliceBuf.Bytes(), &empty); err != nil {
+			t.Fatal(err)
+		}
+		if len(empty) != 0 {
+			t.Fatalf("diffStat-only slice = %+v, want empty", empty)
+		}
+		_, sections, metadata, err := source.Sections(t.Context(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(sections) != 1 || sections[0].TurnCount != 1 || len(metadata.Turns) != 1 {
+			t.Fatalf("sections=%+v turns=%+v", sections, metadata.Turns)
+		}
+		if !reflect.DeepEqual(metadata.Turns[0].ChangeStat, wantChange) {
+			t.Fatalf("turn metadata ChangeStat = %+v, want %+v", metadata.Turns[0].ChangeStat, wantChange)
+		}
+	})
 }
 
 func TestSourceSpoolProcessExit(t *testing.T) {
@@ -2277,12 +2384,10 @@ func (w *byteCountWriter) Write(p []byte) (int, error) {
 // wire bytes plus per-kind event counts and JSON byte lengths without retaining
 // event payloads.
 type wireEventCounter struct {
-	buf            bytes.Buffer
-	totalBytes     int64
-	diffStatEvents int64
-	diffStatBytes  int64
-	deltaEvents    int64
-	deltaBytes     int64
+	buf         bytes.Buffer
+	totalBytes  int64
+	deltaEvents int64
+	deltaBytes  int64
 }
 
 func (w *wireEventCounter) Write(p []byte) (int, error) {
@@ -2315,9 +2420,6 @@ func (w *wireEventCounter) observeLine(line []byte) {
 		line = line[1:]
 	}
 	switch eventLineKind(line) {
-	case v2.EventKindDiffStat:
-		w.diffStatEvents++
-		w.diffStatBytes += int64(len(line))
 	case v2.EventKindTextDelta, v2.EventKindThinkingDelta:
 		w.deltaEvents++
 		w.deltaBytes += int64(len(line))
@@ -2879,9 +2981,6 @@ func TestSourceLocalArchive(t *testing.T) {
 		maxAllWire      int64
 		totalCurChunks  int64
 		maxCurChunks    int64
-		totalDiffEvents int64
-		totalDiffBytes  int64
-		maxDiffBytes    int64
 		totalDeltas     int64
 		totalDeltaBytes int64
 		maxDeltaBytes   int64
@@ -2975,30 +3074,25 @@ func TestSourceLocalArchive(t *testing.T) {
 		maxAllWire = max(maxAllWire, all.totalBytes)
 		totalCurChunks += curChunks
 		maxCurChunks = max(maxCurChunks, curChunks)
-		totalDiffEvents += all.diffStatEvents
-		totalDiffBytes += all.diffStatBytes
-		maxDiffBytes = max(maxDiffBytes, all.diffStatBytes)
 		totalDeltas += all.deltaEvents
 		totalDeltaBytes += all.deltaBytes
 		maxDeltaBytes = max(maxDeltaBytes, all.deltaBytes)
 		t.Logf(
-			"local archive log=%d compressed=%t harness=%s records=%d disk=%.2fMB cold=%.1fms spool=%.2fMB curWire=%.2fMB curChunks=%d totalWire=%.2fMB diffStat=%d(%.2fMB) deltas=%d(%.2fMB)",
+			"local archive log=%d compressed=%t harness=%s records=%d disk=%.2fMB cold=%.1fms spool=%.2fMB curWire=%.2fMB curChunks=%d totalWire=%.2fMB deltas=%d(%.2fMB)",
 			ordinal, item.compressed, h, snap.Through, float64(item.size)/mb,
 			float64(cold)/float64(time.Millisecond), float64(spool)/mb,
 			float64(curWire)/mb, curChunks, float64(all.totalBytes)/mb,
-			all.diffStatEvents, float64(all.diffStatBytes)/mb,
 			all.deltaEvents, float64(all.deltaBytes)/mb,
 		)
 	}
 	t.Logf(
-		"ARCHIVE SUMMARY logs=%d (plain=%d compressed=%d) succeeded=%d failures=%d | cold total=%.1fms max=%.1fms | spool total=%.2fMB max=%.2fMB | curWire total=%.2fMB max=%.2fMB | totalWire total=%.2fMB max=%.2fMB | curChunks total=%d max=%d | diffStat events=%d total=%.2fMB max=%.2fMB | deltas events=%d total=%.2fMB max=%.2fMB",
+		"ARCHIVE SUMMARY logs=%d (plain=%d compressed=%d) succeeded=%d failures=%d | cold total=%.1fms max=%.1fms | spool total=%.2fMB max=%.2fMB | curWire total=%.2fMB max=%.2fMB | totalWire total=%.2fMB max=%.2fMB | curChunks total=%d max=%d | deltas events=%d total=%.2fMB max=%.2fMB",
 		len(candidates), plainCount, compressedCount, succeeded, failures,
 		float64(totalCold)/float64(time.Millisecond), float64(maxCold)/float64(time.Millisecond),
 		float64(totalSpool)/mb, float64(maxSpool)/mb,
 		float64(totalCurWire)/mb, float64(maxCurWire)/mb,
 		float64(totalAllWire)/mb, float64(maxAllWire)/mb,
 		totalCurChunks, maxCurChunks,
-		totalDiffEvents, float64(totalDiffBytes)/mb, float64(maxDiffBytes)/mb,
 		totalDeltas, float64(totalDeltaBytes)/mb, float64(maxDeltaBytes)/mb,
 	)
 }

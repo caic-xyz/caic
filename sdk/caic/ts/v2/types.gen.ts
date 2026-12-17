@@ -2407,7 +2407,10 @@ export interface EventTodo {
   todos: TodoItem[];
 }
 
-/** EventDiffStat is emitted when the relay reports updated diff statistics. */
+/**
+ * EventDiffStat is retained for v2 compatibility; the server no longer emits
+ * diffStat history events. Task diff summaries come from Task.diffStat.
+ */
 export interface EventDiffStat {
   diffStat?: DiffStat;
 }

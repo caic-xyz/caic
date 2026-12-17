@@ -134,14 +134,6 @@ bench(
   { time: 500, warmupTime: 100 },
 );
 
-const sampleDiffStat = Array.from({ length: 20 }, (_, i) => ({
-  path: `backend/internal/service/module_${String(i).padStart(2, "0")}.go`,
-  linesAdded: 10 + i * 2,
-  linesDeleted: 3 + i,
-  oldSize: -1,
-  newSize: -1,
-}));
-
 const nonCodexDeltas: EventMessage[] = [];
 let nonCodexClock = 1;
 function pushNonCodex(event: Omit<EventMessage, "ts">): void {
@@ -163,7 +155,6 @@ for (let block = 0; block < 50; block++) {
       reportedModel: "m",
     },
   });
-  pushNonCodex({ kind: "diffStat", diffStat: { diffStat: sampleDiffStat } });
   for (let i = 0; i < 126; i++) {
     pushNonCodex({ kind: "textDelta", textDelta: { text: "response " } });
   }
@@ -177,7 +168,6 @@ for (let block = 0; block < 50; block++) {
       reportedModel: "m",
     },
   });
-  pushNonCodex({ kind: "diffStat", diffStat: { diffStat: sampleDiffStat } });
 }
 const nonCodexChunks: EventMessage[][] = [];
 for (let end = 256; end < nonCodexDeltas.length; end += 256) {
@@ -197,79 +187,6 @@ bench(
   () => {
     const projection = new RootConversationProjection();
     for (const prefix of nonCodexChunks) projection.derive(prefix, keep, false);
-  },
-  { time: 500, warmupTime: 100 },
-);
-
-const diffStatSection: EventMessage[] = [];
-let diffStatClock = 1;
-function pushDiffStat(event: Omit<EventMessage, "ts">): void {
-  diffStatSection.push({ ...event, ts: diffStatClock++ });
-}
-pushDiffStat({
-  kind: "init",
-  init: { sessionID: "diff-section", reportedModel: "m", agentVersion: "1", cwd: "/", harness: "claude" },
-});
-for (let t = 0; t < 120; t++) {
-  pushDiffStat({ kind: "userInput", userInput: { text: `turn ${t}` } });
-  pushDiffStat({ kind: "thinking", thinking: { text: "Checking diff and applying edits." } });
-  for (let c = 0; c < 2; c++) {
-    const toolUseID = `diff-tool-${t}-${c}`;
-    pushDiffStat({ kind: "toolUse", toolUse: { toolUseID, name: "Edit", input: {} } });
-    pushDiffStat({ kind: "toolResult", toolResult: { toolUseID, duration: 0.01 } });
-  }
-  for (let d = 0; d < 8; d++) {
-    pushDiffStat({ kind: "diffStat", diffStat: { diffStat: sampleDiffStat } });
-  }
-  pushDiffStat({
-    kind: "usage",
-    usage: {
-      inputTokens: 12000,
-      outputTokens: 500,
-      cacheCreationInputTokens: 0,
-      cacheReadInputTokens: 4000,
-      reportedModel: "m",
-    },
-  });
-  pushDiffStat({ kind: "text", text: { text: `Completed turn ${t}.` } });
-  pushDiffStat({
-    kind: "result",
-    result: {
-      subtype: "success",
-      isError: false,
-      result: `Completed turn ${t}.`,
-      duration: 1,
-      durationAPI: 0.8,
-      numTurns: 1,
-      totalCostUSD: 0.01,
-      usage: {
-        inputTokens: 12000,
-        outputTokens: 500,
-        cacheCreationInputTokens: 0,
-        cacheReadInputTokens: 4000,
-        reportedModel: "m",
-      },
-    },
-  });
-}
-const diffStatChunks: EventMessage[][] = [];
-for (let end = 256; end < diffStatSection.length; end += 256) {
-  diffStatChunks.push(diffStatSection.slice(0, end));
-}
-diffStatChunks.push(diffStatSection.slice());
-
-bench(
-  "diffStat-heavy 120-turn section atomic",
-  () => {
-    new RootConversationProjection().derive(diffStatSection, keep, false);
-  },
-  { time: 500, warmupTime: 100 },
-);
-bench(
-  "diffStat-heavy 120-turn section chunked (256-event chunks)",
-  () => {
-    const projection = new RootConversationProjection();
-    for (const prefix of diffStatChunks) projection.derive(prefix, keep, false);
   },
   { time: 500, warmupTime: 100 },
 );

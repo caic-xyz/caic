@@ -4779,7 +4779,8 @@ public struct EventTodo: Codable {
     }
 }
 
-/// EventDiffStat is emitted when the relay reports updated diff statistics.
+/// EventDiffStat is retained for v2 compatibility; the server no longer emits
+/// diffStat history events. Task diff summaries come from Task.diffStat.
 public struct EventDiffStat: Codable {
     public let diffStat: DiffStat?
 

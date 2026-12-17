@@ -3626,7 +3626,10 @@ data class EventTodo(
     val todos: List<TodoItem>,
 )
 
-/** EventDiffStat is emitted when the relay reports updated diff statistics. */
+/**
+ * EventDiffStat is retained for v2 compatibility; the server no longer emits
+ * diffStat history events. Task diff summaries come from Task.diffStat.
+ */
 @Serializable
 data class EventDiffStat(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diffStat: DiffStat? = null)
 
