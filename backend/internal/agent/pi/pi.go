@@ -23,6 +23,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
@@ -569,9 +570,17 @@ func (w *piWireFormat) parseNativeMessage(typ pi.EventType, line []byte) ([]agen
 				clear(w.toolOutputLen)
 				prev = 0
 			}
-			if prev < len(m.Delta) {
-				m.Delta = m.Delta[prev:]
-				w.toolOutputLen[m.ToolUseID] = prev + len(m.Delta)
+			fullLen := len(m.Delta)
+			if prev < fullLen {
+				// Pi tool_execution_update payloads can roll or rewrite in place
+				// (e.g. elapsed timers or capped bash tails), so prev may land
+				// inside a multi-byte rune; advance to the next rune boundary.
+				start := prev
+				for start < fullLen && !utf8.RuneStart(m.Delta[start]) {
+					start++
+				}
+				m.Delta = m.Delta[start:]
+				w.toolOutputLen[m.ToolUseID] = fullLen
 			} else {
 				m.Delta = ""
 			}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -70,8 +71,9 @@ func (h *historyHandlers) historySnapshot(ctx context.Context, e *taskmgr.Entry,
 }
 
 func writeHistoryJSON(w http.ResponseWriter, r *http.Request, value any) {
-	// Sorted map members keep the ETag stable.
-	data, err := json.Marshal(value, json.Deterministic(true))
+	// Sorted map members keep the ETag stable; AllowInvalidUTF8 replaces any
+	// invalid bytes in indexed section or turn metadata with valid UTF-8 U+FFFD.
+	data, err := json.Marshal(value, json.Deterministic(true), jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -582,7 +584,7 @@ func (c historyCursor) String() string {
 }
 
 func historyFrame(stream *sse.Stream, name, id string, value any) error {
-	data, err := json.Marshal(value)
+	data, err := json.Marshal(value, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return err
 	}

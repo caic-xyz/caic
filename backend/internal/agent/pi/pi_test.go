@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	genaipi "github.com/maruel/genai/providers/pi"
 
@@ -656,6 +657,105 @@ func TestBackend(t *testing.T) {
 			if len(msgs3) != 0 {
 				t.Fatalf("update3: got %d messages, want 0 (empty delta filtered)", len(msgs3))
 			}
+		})
+
+		t.Run("tool_execution_update handles shifted and truncated multi-byte UTF-8", func(t *testing.T) {
+			t.Parallel()
+			update := func(id, text string) []byte {
+				line, err := json.Marshal(genaipi.ToolExecUpdateEvent{
+					Type:       genaipi.EventToolExecUpdate,
+					ToolCallID: id,
+					ToolName:   "bash",
+					PartialResult: genaipi.ToolExecResult{
+						Content: genaipi.ContentBlocks{{Type: genaipi.ContentText, Text: text}},
+					},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return line
+			}
+			parseDelta := func(parser func([]byte) ([]agent.Message, error), id, text string) string {
+				msgs, err := parser(update(id, text))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(msgs) == 0 {
+					return ""
+				}
+				if len(msgs) != 1 {
+					t.Fatalf("got %d messages, want at most 1", len(msgs))
+				}
+				tod, ok := msgs[0].(*agent.ToolOutputDeltaMessage)
+				if !ok {
+					t.Fatalf("got %T, want *agent.ToolOutputDeltaMessage", msgs[0])
+				}
+				if !utf8.ValidString(tod.Delta) {
+					t.Fatalf("delta %q is not valid UTF-8", tod.Delta)
+				}
+				return tod.Delta
+			}
+
+			t.Run("valid growing multi-byte output preserves exact deltas", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "hello 🌍"); got != "hello 🌍" {
+					t.Fatalf("first delta = %q, want %q", got, "hello 🌍")
+				}
+				if got := parseDelta(p, "t1", "hello 🌍 café…"); got != " café…" {
+					t.Fatalf("second delta = %q, want %q", got, " café…")
+				}
+			})
+
+			t.Run("in-place shift landing inside trailing ellipsis", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				// Minimized from a Pi status update: timer grew by 1 byte,
+				// shifting the trailing 3-byte ellipsis across the prior offset.
+				first := "wait 59s func (r R…"
+				shifted := "wait 1m4s func (r R…"
+				if got := parseDelta(p, "t1", first); got != first {
+					t.Fatalf("first delta = %q, want %q", got, first)
+				}
+				if got := parseDelta(p, "t1", shifted); got != "" {
+					t.Fatalf("shifted delta = %q, want empty", got)
+				}
+				if got := parseDelta(p, "t1", shifted+"\ndone"); got != "\ndone" {
+					t.Fatalf("appended delta = %q, want %q", got, "\ndone")
+				}
+			})
+
+			t.Run("rolling buffer landing mid-rune advances to next rune", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				// Prior length 2 lands inside the 4-byte emoji at bytes 0..3.
+				if got := parseDelta(p, "t1", "ab"); got != "ab" {
+					t.Fatalf("first delta = %q, want %q", got, "ab")
+				}
+				if got := parseDelta(p, "t1", "🎉ok"); got != "ok" {
+					t.Fatalf("rolled delta = %q, want %q", got, "ok")
+				}
+				if got := parseDelta(p, "t1", "🎉ok!"); got != "!" {
+					t.Fatalf("next delta = %q, want %q", got, "!")
+				}
+			})
+
+			t.Run("truncated output suppresses stale suffix and resumes cleanly", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "prefix 1234567890"); got != "prefix 1234567890" {
+					t.Fatalf("first delta = %q", got)
+				}
+				if got := parseDelta(p, "t1", "short …"); got != "" {
+					t.Fatalf("truncated delta = %q, want empty", got)
+				}
+				// Growing past the high-water mark (17 bytes) inside a 3-byte rune
+				// advances cleanly to the next rune start.
+				grown := strings.Repeat("a", 16) + "─→!"
+				if got := parseDelta(p, "t1", grown); got != "→!" {
+					t.Fatalf("regrown delta = %q, want %q", got, "→!")
+				}
+			})
 		})
 
 		t.Run("tool output tracking is bounded and evicted on completion", func(t *testing.T) {

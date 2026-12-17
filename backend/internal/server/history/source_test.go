@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/task"
@@ -568,6 +569,77 @@ func TestSource(t *testing.T) {
 		}
 		if _, err := source.Refresh(t.Context()); err != nil {
 			t.Fatal(err)
+		}
+	})
+	t.Run("invalid UTF-8 recovery", func(t *testing.T) {
+		t.Parallel()
+		groups := [][]agent.Message{
+			{&agent.ToolOutputDeltaMessage{ToolUseID: "t1", Delta: "\xa6tail"}},
+			{&agent.TextMessage{Text: "before\xff\xfeafter"}},
+			{&agent.UsageMessage{ReportedModel: "bad\x80model", Usage: agent.Usage{InputTokens: 10}}},
+			{&agent.ResultMessage{Result: "done\xc3"}},
+			{&agent.TextMessage{Text: "subsequent valid record"}},
+		}
+		source, _ := costFixture(t, harness.Pi, groups...)
+		snap, err := source.Refresh(t.Context())
+		if err != nil {
+			t.Fatalf("Refresh failed on invalid UTF-8: %v", err)
+		}
+		if snap.Through != uint64(len(groups)+1) {
+			t.Fatalf("through = %d, want %d", snap.Through, len(groups)+1)
+		}
+		body, err := readRange(source, t.Context(), snap, 1, snap.Through)
+		if err != nil {
+			t.Fatalf("readRange: %v", err)
+		}
+		if !utf8.ValidString(body) {
+			t.Fatalf("projected slice is not valid UTF-8: %q", body)
+		}
+		var events []v2.HistoryEvent
+		if err := json.Unmarshal([]byte(body), &events); err != nil {
+			t.Fatalf("strict json.Unmarshal failed on projected slice: %v", err)
+		}
+		var gotDelta, gotResult string
+		var gotTexts []string
+		for _, e := range events {
+			if e.Message.ToolOutputDelta != nil {
+				gotDelta = e.Message.ToolOutputDelta.Delta
+			}
+			if e.Message.Text != nil {
+				gotTexts = append(gotTexts, e.Message.Text.Text)
+			}
+			if e.Message.Result != nil {
+				gotResult = e.Message.Result.Result
+			}
+		}
+		if gotDelta != "\ufffdtail" {
+			t.Fatalf("toolOutputDelta = %q, want %q", gotDelta, "\ufffdtail")
+		}
+		if want := []string{"before\ufffd\ufffdafter", "subsequent valid record"}; !slices.Equal(gotTexts, want) {
+			t.Fatalf("texts = %q, want %q", gotTexts, want)
+		}
+		if gotResult != "done\ufffd" {
+			t.Fatalf("result = %q, want %q", gotResult, "done\ufffd")
+		}
+		var streamed []v2.HistoryEvent
+		for e, err := range source.Events(t.Context(), snap, 1, snap.Through) {
+			if err != nil {
+				t.Fatalf("Events: %v", err)
+			}
+			streamed = append(streamed, e)
+		}
+		if !reflect.DeepEqual(streamed, events) {
+			t.Fatalf("streamed events differ from slice events")
+		}
+		var models []string
+		for c, err := range source.TurnCosts(t.Context(), snap, snap.Through, nil) {
+			if err != nil {
+				t.Fatalf("TurnCosts: %v", err)
+			}
+			models = append(models, c.Model)
+		}
+		if want := []string{"bad\ufffdmodel"}; !slices.Equal(models, want) {
+			t.Fatalf("cost journal models = %q, want %q", models, want)
 		}
 	})
 	t.Run("spool cleanup", func(t *testing.T) {

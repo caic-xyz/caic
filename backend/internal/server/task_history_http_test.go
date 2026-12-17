@@ -22,6 +22,9 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unicode/utf8"
+
+	"github.com/gomodedev/gomode/sse"
 
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/auth"
@@ -1273,6 +1276,61 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 		return bytes.Equal(x, y)
 	}) {
 		t.Fatalf("served:\n%+v\nwant the cached events without stream deltas:\n%+v", served, repeated)
+	}
+}
+
+func TestWriteHistoryJSON(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/tasks/t/history/manifest", nil)
+	in := v2.HistoryManifest{
+		Metadata: v2.HistoryMetadata{
+			Turns: []v2.HistoryTurn{{Model: "bad\xa6model"}},
+		},
+	}
+	writeHistoryJSON(rec, req, in)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.Bytes()
+	if !utf8.Valid(body) {
+		t.Fatalf("response is not valid UTF-8: %q", body)
+	}
+	var out v2.HistoryManifest
+	if err := json.Unmarshal(body, &out); err != nil {
+		t.Fatalf("strict json.Unmarshal failed: %v", err)
+	}
+	if len(out.Metadata.Turns) != 1 || out.Metadata.Turns[0].Model != "bad\ufffdmodel" {
+		t.Fatalf("decoded turns = %+v, want bad\\ufffdmodel", out.Metadata.Turns)
+	}
+}
+
+func TestHistoryFrame(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	stream := sse.New(rec)
+	in := v2.HistoryManifest{
+		Metadata: v2.HistoryMetadata{
+			Turns: []v2.HistoryTurn{{Model: "bad\xa6model"}},
+		},
+	}
+	if err := historyFrame(stream, "manifest", "", in); err != nil {
+		t.Fatalf("historyFrame: %v", err)
+	}
+	raw := rec.Body.String()
+	if !utf8.ValidString(raw) {
+		t.Fatalf("SSE frame is not valid UTF-8: %q", raw)
+	}
+	_, payload, ok := strings.Cut(raw, "data: ")
+	if !ok {
+		t.Fatalf("missing data line in SSE frame: %q", raw)
+	}
+	var out v2.HistoryManifest
+	if err := json.Unmarshal([]byte(strings.TrimSpace(payload)), &out); err != nil {
+		t.Fatalf("strict json.Unmarshal failed: %v", err)
+	}
+	if len(out.Metadata.Turns) != 1 || out.Metadata.Turns[0].Model != "bad\ufffdmodel" {
+		t.Fatalf("decoded turns = %+v, want bad\\ufffdmodel", out.Metadata.Turns)
 	}
 }
 

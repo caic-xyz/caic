@@ -169,7 +169,9 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 			if i != 0 {
 				encoded.WriteByte(',')
 			}
-			if err := json.MarshalWrite(&encoded, &events[i]); err != nil {
+			// Replace invalid UTF-8 bytes with valid UTF-8 U+FFFD so malformed
+			// harness output cannot permanently poison the projection spool.
+			if err := json.MarshalWrite(&encoded, &events[i], jsontext.AllowInvalidUTF8(true)); err != nil {
 				s.err = fmt.Errorf("encode projected history: %w", err)
 				return Snapshot{}, s.err
 			}

@@ -50,7 +50,7 @@ func newCostJournal(dir string) (*costJournal, error) {
 }
 
 func (j *costJournal) append(fact *data.Fact) error {
-	encoded, err := json.Marshal(fact)
+	encoded, err := json.Marshal(fact, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		return err
 	}
