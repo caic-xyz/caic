@@ -228,6 +228,89 @@ function itemAnchorTs(item: MsgItem): number | null {
   }
 }
 
+interface AnchorEntry {
+  key: string;
+  endTs: number;
+}
+
+export interface AnchorIndex {
+  readonly prefix: readonly AnchorEntry[];
+  readonly suffix: readonly AnchorEntry[];
+  readonly lastEndTs: number;
+}
+
+const emptyAnchorIndex: AnchorIndex = { prefix: [], suffix: [], lastEndTs: 0 };
+
+function collectAnchors(items: readonly MsgItem[], startEndTs: number): { entries: AnchorEntry[]; lastEndTs: number } {
+  const entries: AnchorEntry[] = [];
+  let previousEndTs = startEndTs;
+  for (const item of items) {
+    const endTs = itemAnchorTs(item);
+    if (endTs === null) continue;
+    // Items are chronological, but clamp so a missing timestamp cannot make a
+    // later item a worse anchor than an earlier one.
+    const clamped = Math.max(previousEndTs, endTs);
+    entries.push({ key: item.key, endTs: clamped });
+    previousEndTs = clamped;
+  }
+  return { entries, lastEndTs: previousEndTs };
+}
+
+function lastAnchorKeyAtOrBefore(entries: readonly AnchorEntry[], targetTs: number, fallback: string): string {
+  let lo = 0;
+  let hi = entries.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const entry = entries[mid];
+    if (entry && entry.endTs <= targetTs) lo = mid + 1;
+    else hi = mid;
+  }
+  const match = lo > 0 ? entries[lo - 1] : undefined;
+  return match ? match.key : fallback;
+}
+
+// buildAnchorIndex indexes anchorable transcript items in chronological order.
+// Passing a completed-item prefix extends it with live tail items without
+// rescanning or copying the prefix on every streaming delta.
+export function buildAnchorIndex(items: readonly MsgItem[], base: AnchorIndex | null): AnchorIndex {
+  if (base === null) {
+    if (items.length === 0) return emptyAnchorIndex;
+    const initial = collectAnchors(items, 0);
+    return { prefix: initial.entries, suffix: [], lastEndTs: initial.lastEndTs };
+  }
+  if (items.length === 0) return base;
+  const prefix = base.suffix.length === 0 ? base.prefix : [...base.prefix, ...base.suffix];
+  const { entries, lastEndTs } = collectAnchors(items, base.lastEndTs);
+  if (entries.length === 0) return base;
+  return { prefix, suffix: entries, lastEndTs };
+}
+
+// assignAnchorsFromIndex maps each activity to the key of the transcript item
+// it renders below using binary search over a prebuilt AnchorIndex.
+export function assignAnchorsFromIndex<T extends { anchorTs: number }>(
+  index: AnchorIndex,
+  activities: readonly T[],
+): Map<string, T[]> {
+  const byAnchor = new Map<string, T[]>();
+  if (activities.length === 0) return byAnchor;
+  const first = index.prefix[0] ?? index.suffix[0];
+  if (!first) return byAnchor;
+  const fallback = first.key;
+  const suffixFirst = index.suffix[0];
+  for (const activity of activities) {
+    const key =
+      suffixFirst && activity.anchorTs >= suffixFirst.endTs
+        ? lastAnchorKeyAtOrBefore(index.suffix, activity.anchorTs, fallback)
+        : index.prefix.length > 0
+          ? lastAnchorKeyAtOrBefore(index.prefix, activity.anchorTs, fallback)
+          : fallback;
+    const list = byAnchor.get(key);
+    if (list) list.push(activity);
+    else byAnchor.set(key, [activity]);
+  }
+  return byAnchor;
+}
+
 // assignNativeAnchors maps each activity to the key of the transcript item it
 // renders below: the last content item at or before its anchor timestamp. A
 // settled card therefore appears where it settled, and a running card stays
@@ -239,32 +322,8 @@ export function assignNativeAnchors<T extends { anchorTs: number }>(
   items: readonly MsgItem[],
   activities: readonly T[],
 ): Map<string, T[]> {
-  const byAnchor = new Map<string, T[]>();
-  const anchors: { key: string; endTs: number }[] = [];
-  let previousEndTs = 0;
-  for (const item of items) {
-    const endTs = itemAnchorTs(item);
-    if (endTs === null) continue;
-    // Items are chronological, but clamp so a missing timestamp cannot make a
-    // later item a worse anchor than an earlier one.
-    const clamped = Math.max(previousEndTs, endTs);
-    anchors.push({ key: item.key, endTs: clamped });
-    previousEndTs = clamped;
-  }
-  const first = anchors[0];
-  if (!first) return byAnchor;
-  const fallback = first.key;
-  for (const activity of activities) {
-    let key = fallback;
-    for (const anchor of anchors) {
-      if (anchor.endTs > activity.anchorTs) break;
-      key = anchor.key;
-    }
-    const list = byAnchor.get(key);
-    if (list) list.push(activity);
-    else byAnchor.set(key, [activity]);
-  }
-  return byAnchor;
+  if (activities.length === 0) return new Map();
+  return assignAnchorsFromIndex(buildAnchorIndex(items, null), activities);
 }
 
 // Missing terminal evidence is not success or interruption. A settled parent or

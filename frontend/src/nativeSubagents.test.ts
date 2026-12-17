@@ -7,8 +7,10 @@ import type { EventBackgroundCommand, EventMessage, EventNativeSubagent } from "
 import type { MessageGroup, MsgItem } from "./grouping";
 import {
   NativeActivityTracker,
+  assignAnchorsFromIndex,
   assignNativeAnchors,
   backgroundCommandStatus,
+  buildAnchorIndex,
   nativeActivityStatus,
   type NativeActivity,
 } from "./nativeSubagents";
@@ -411,6 +413,31 @@ describe("assignNativeAnchors", () => {
   it("assigns nothing when no item can anchor content", () => {
     const byAnchor = assignNativeAnchors([sessionHeader("session")], [activity("a", 1)]);
     expect(byAnchor.size).toBe(0);
+  });
+
+  it("matches full-list anchoring when extending a completed prefix index with live suffix items", () => {
+    const items: MsgItem[] = [
+      sessionHeader("s"),
+      elidedTurn("t0", 100),
+      elidedTurn("t1", 200),
+      group("g0", 200),
+      group("g1", 300),
+      group("g2", 400),
+    ];
+    const probes = [
+      activity("before", 50),
+      activity("at-100", 100),
+      activity("mid-150", 150),
+      activity("tie-200", 200),
+      activity("at-300", 300),
+      activity("after", 500),
+    ];
+    const expected = assignNativeAnchors(items, probes);
+    for (let split = 0; split <= items.length; split++) {
+      const prefix = buildAnchorIndex(items.slice(0, split), null);
+      const combined = buildAnchorIndex(items.slice(split), prefix);
+      expect(assignAnchorsFromIndex(combined, probes)).toEqual(expected);
+    }
   });
 });
 

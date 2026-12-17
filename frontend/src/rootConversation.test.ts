@@ -187,4 +187,53 @@ describe("one current root context", () => {
       assert.deepEqual(actual, expected, `step size ${step}`);
     }
   });
+  it("preserves earlier completed turn identities and matches one-shot grouping across cross-turn boundaries", () => {
+    const projection = new RootConversationProjection();
+    const events: EventMessage[] = [
+      { kind: "userInput", ts: 1, userInput: { text: "first" } },
+      text("answer 1", 2),
+      result(3),
+    ];
+    const first = projection.derive(events, () => true, false);
+    events.push({ kind: "userInput", ts: 4, userInput: { text: "second" } }, text("answer 2", 5), result(6));
+    const second = projection.derive(events, () => true, false);
+    assert.equal(second.turns.length, 2);
+    assert.equal(second.turns[0], first.turns[0]);
+
+    // Cross-turn ask answer, rate-limit deduplication, and legacy tool coalescing without usage must match one-shot.
+    const crossTurn: EventMessage[] = [
+      {
+        kind: "rateLimit",
+        ts: 1,
+        rateLimit: { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.8 },
+      },
+      {
+        kind: "ask",
+        ts: 2,
+        ask: { toolUseID: "ask-1", questions: [{ question: "Proceed?", header: "Confirm", options: [] }] },
+      },
+      result(3),
+      { kind: "userInput", ts: 4, userInput: { text: "Yes" } },
+      {
+        kind: "rateLimit",
+        ts: 5,
+        rateLimit: { status: "allowed_warning", rateLimitType: "five_hour", utilization: 0.8 },
+      },
+      { kind: "toolUse", ts: 6, toolUse: { toolUseID: "legacy-1", name: "Bash", input: {}, background: false } },
+      result(7),
+      { kind: "toolUse", ts: 8, toolUse: { toolUseID: "legacy-2", name: "Bash", input: {}, background: false } },
+      { kind: "toolResult", ts: 9, toolResult: { toolUseID: "legacy-2", duration: 0.01, error: "" } },
+      result(10),
+    ];
+    const expected = new RootConversationProjection().derive(crossTurn, () => true, false);
+    const incremental = new RootConversationProjection();
+    const prefix: EventMessage[] = [];
+    let actual = incremental.derive(prefix, () => true, false);
+    for (const ev of crossTurn) {
+      prefix.push(ev);
+      actual = incremental.derive(prefix, () => true, false);
+    }
+    assert.deepEqual(actual, expected);
+    assert.equal(actual.turns[1]?.openingAnswer, "Yes");
+  });
 });

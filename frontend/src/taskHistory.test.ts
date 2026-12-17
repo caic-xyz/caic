@@ -1361,3 +1361,71 @@ it("handles live output, compaction, and generation reset arriving between /end 
     }
   }
 });
+
+it("maintains a sliding window of 4 concurrent slice requests without waiting for an earlier slow slice", async () => {
+  const pageEvents = Array.from({ length: 6 }, (_, index) => [
+    text(index * 256 + 1, String(index), 0),
+    completedResult(index * 256 + 2, 0),
+  ]);
+  const events = pageEvents.flat();
+  const value = historyManifest(events, "");
+  const owner = fixture(events, value);
+  const original = defined(fetchMock.getMockImplementation());
+  const gates = Array.from({ length: 6 }, () => Promise.withResolvers<Response>());
+  const requested: number[] = [];
+  let inFlight = 0;
+  let maxInFlight = 0;
+  fetchMock.mockImplementation((input, init) => {
+    const first = String(input).match(/\/slice\/(\d+)\//)?.[1];
+    if (!first) return original(input, init);
+    const index = Math.floor((Number(first) - 1) / 256);
+    requested.push(index);
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    return defined(gates[index]).promise.finally(() => {
+      inFlight--;
+    });
+  });
+  try {
+    for (let i = 0; requested.length < 4 && i < 20; i++) await yieldToTasks();
+    assert.deepEqual(requested, [0, 1, 2, 3]);
+    // Resolving page 2 while page 0 is still pending immediately starts page 4.
+    defined(gates[2]).resolve(historyResponse(defined(pageEvents[2])));
+    for (let i = 0; requested.length < 5 && i < 20; i++) await yieldToTasks();
+    assert.deepEqual(requested, [0, 1, 2, 3, 4]);
+    // Resolving page 1 immediately starts page 5.
+    defined(gates[1]).resolve(historyResponse(defined(pageEvents[1])));
+    for (let i = 0; requested.length < 6 && i < 20; i++) await yieldToTasks();
+    assert.deepEqual(requested, [0, 1, 2, 3, 4, 5]);
+    for (const index of [4, 5, 3, 0]) defined(gates[index]).resolve(historyResponse(defined(pageEvents[index])));
+    await loaded(owner);
+    assert.equal(maxInFlight, 4);
+    assert.deepEqual(values(owner), ["0", "1", "2", "3", "4", "5"]);
+  } finally {
+    owner.dispose();
+  }
+});
+
+it("yields to the event loop when decoding a large multi-batch slice exceeds the frame budget", async () => {
+  const events: HistoryEvent[] = Array.from({ length: 600 }, (_, index) => text(1, `e${index}`, index));
+  const value = historyManifest(events, "");
+  let clock = 0;
+  const nowSpy = vi.spyOn(performance, "now").mockImplementation(() => {
+    clock += 20;
+    return clock;
+  });
+  let macrotaskRan = false;
+  const owner = fixture(events, value);
+  setImmediate(() => {
+    macrotaskRan = true;
+  });
+  try {
+    await loaded(owner);
+    assert.equal(macrotaskRan, true);
+    assert.equal(owner.messages().length, 600);
+    assert.equal(owner.messages().at(-1)?.text?.text, "e599");
+  } finally {
+    owner.dispose();
+    nowSpy.mockRestore();
+  }
+});

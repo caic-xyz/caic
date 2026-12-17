@@ -50,6 +50,21 @@ interface RetainedStats extends TaskResourceHistory {
 
 const emptyStats: RetainedStats = { samples: [], retained: 0 };
 const progressiveFlushMs = 1000;
+const sliceConcurrency = 4;
+const decodeBudgetMs = 16;
+
+// Yield one macrotask without setTimeout so fake-timer tests stay deterministic.
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      channel.port2.close();
+      resolve();
+    };
+    channel.port2.postMessage(null);
+  });
+}
 
 // Keep the latest revision of each timestamp, bounded by the server ring size.
 function mergeStats(first: readonly EventStats[], latest: readonly EventStats[], retained: number): EventStats[] {
@@ -87,8 +102,15 @@ export function createTaskHistory(id: string): TaskHistory {
     if (!response.ok) throw new Error(`History request failed (${response.status})`);
     if (!response.body) throw new Error("Task history response has no body");
     const events: HistoryEvent[] = [];
-    for await (const outputs of readHistoryBatches(response.body, signal))
+    let batchStart = performance.now();
+    for await (const outputs of readHistoryBatches(response.body, signal)) {
       for (const event of outputs) events.push(event);
+      if (outputs.length === 256 && performance.now() - batchStart >= decodeBudgetMs) {
+        await yieldToMain();
+        signal.throwIfAborted();
+        batchStart = performance.now();
+      }
+    }
     return events;
   }
   async function sectionBody(
@@ -103,49 +125,69 @@ export function createTaskHistory(id: string): TaskHistory {
     const size = value.bootstrap.recordsPerChunk;
     // Stable raw-record pages share browser cache entries as the current context grows.
     // Only the first and last pages use exact section output boundaries.
-    let first = body.first.recordID;
-    while (first <= body.last.recordID) {
-      const group = new AbortController();
-      const reading = AbortSignal.any([signal, group.signal]);
-      try {
-        const requests: Promise<HistoryEvent[]>[] = [];
-        for (let count = 0; count < 4 && first <= body.last.recordID; count++) {
-          const last = Math.min(historyChunkFirst(first, size) + size - 1, body.last.recordID);
-          const firstIndex = first === body.first.recordID ? body.first.index : 0;
-          const lastIndex = last === body.last.recordID ? String(body.last.index) : "end";
-          requests.push(
-            resource(`${value.bootstrap.resourceBase}/slice/${first}/${firstIndex}/${last}/${lastIndex}`, reading),
-          );
-          first = last + 1;
-        }
-        // Fail fast if any sibling request rejects while earlier pages are still awaited,
-        // and preserve its error instead of the abort it triggers.
-        const failure: { error: Error | null } = { error: null };
-        for (const request of requests)
-          request.catch((err: unknown) => {
+    const urls: string[] = [];
+    for (let first = body.first.recordID; first <= body.last.recordID;) {
+      const last = Math.min(historyChunkFirst(first, size) + size - 1, body.last.recordID);
+      const firstIndex = first === body.first.recordID ? body.first.index : 0;
+      const lastIndex = last === body.last.recordID ? String(body.last.index) : "end";
+      urls.push(`${value.bootstrap.resourceBase}/slice/${first}/${firstIndex}/${last}/${lastIndex}`);
+      first = last + 1;
+    }
+    const group = new AbortController();
+    const reading = AbortSignal.any([signal, group.signal]);
+    // Fail fast if any in-flight request rejects while earlier pages are still
+    // awaited, preserving its error instead of the abort it triggers.
+    const failure: { error: Error | null } = { error: null };
+    const slots = new Array<Promise<HistoryEvent[]> | undefined>(urls.length);
+    let nextIndex = 0;
+    let inFlight = 0;
+    const launch = () => {
+      while (inFlight < sliceConcurrency && nextIndex < urls.length && !reading.aborted) {
+        const index = nextIndex++;
+        const url = urls[index];
+        if (!url) break;
+        inFlight++;
+        const request = resource(url, reading);
+        slots[index] = request;
+        void request.then(
+          () => {
+            inFlight--;
+            launch();
+          },
+          (err: unknown) => {
+            inFlight--;
             failure.error ??= err instanceof Error ? err : new Error(String(err));
             group.abort();
-          });
-        try {
-          for (const request of requests) {
-            const page = await request;
-            for (const event of page) {
-              if (compareHistoryPosition(event, body.first) < 0 || compareHistoryPosition(event, body.last) > 0)
-                throw new Error("History output is outside its requested section");
-              const previous = events.at(-1);
-              if (previous && compareHistoryPosition(event, previous) <= 0)
-                throw new Error("History outputs are out of order");
-              events.push(event);
-            }
-            if (onPage && page.length > 0) onPage(page);
-          }
-        } catch (err) {
-          if (failure.error) throw failure.error;
-          throw err;
-        }
-      } finally {
-        group.abort();
+          },
+        );
       }
+    };
+    try {
+      reading.throwIfAborted();
+      launch();
+      for (let index = 0; index < urls.length; index++) {
+        const request = slots[index];
+        if (!request) {
+          reading.throwIfAborted();
+          throw new Error("Missing slice request");
+        }
+        const page = await request;
+        slots[index] = undefined;
+        for (const event of page) {
+          if (compareHistoryPosition(event, body.first) < 0 || compareHistoryPosition(event, body.last) > 0)
+            throw new Error("History output is outside its requested section");
+          const previous = events.at(-1);
+          if (previous && compareHistoryPosition(event, previous) <= 0)
+            throw new Error("History outputs are out of order");
+          events.push(event);
+        }
+        if (onPage && page.length > 0) onPage(page);
+      }
+    } catch (err) {
+      if (failure.error) throw failure.error;
+      throw err;
+    } finally {
+      group.abort();
     }
     return events;
   }

@@ -344,7 +344,7 @@ export function groupMessages(msgs: EventMessage[]): MessageGroup[] {
   return groupMessagesAfter(msgs, new Map());
 }
 
-function groupMessagesAfter(
+export function groupMessagesAfter(
   msgs: EventMessage[],
   priorWarningPercentages: ReadonlyMap<string, number>,
 ): MessageGroup[] {

@@ -1,6 +1,7 @@
 // TaskDetail renders the live conversation, history disclosures, background work, the prompt composer, and task controls including full screen.
 
 import {
+  createComputed,
   createContext,
   createSignal,
   createMemo,
@@ -14,6 +15,7 @@ import {
   Match,
   type Accessor,
   type JSX,
+  type Setter,
   untrack,
   useContext,
 } from "solid-js";
@@ -126,7 +128,7 @@ import {
 import { abortOnUserScroll, revealElement, waitForElement, whenVisible } from "../revealElement";
 import { linkKeyAt, type TranscriptTarget } from "../transcriptLinks";
 import NativeAgents, { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubagents";
-import { assignNativeAnchors } from "../nativeSubagents";
+import { assignAnchorsFromIndex, assignNativeAnchors, buildAnchorIndex } from "../nativeSubagents";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
 import SyncActivity from "./SyncActivity";
 import StatsIcon from "./StatsIcon";
@@ -672,17 +674,33 @@ export default function TaskDetail(props: Props) {
 
   // Whether a live turn is currently streaming. Mirrors Android's hasLiveTurn.
   const hasLiveTurn = createMemo(() => currentGroups().length > 0);
-  // Elidable turns (all completed turns except the last, which is always expanded).
-  // Cached in its own memo so slice(0, -1) only runs on turn completion, matching
-  // Android's remember(currentSessionCompletedTurns) { dropLast(1) } pattern.
+  // While a slow initial load flushes early completed turns before later slices
+  // arrive, keep them collapsed so an intermediate turn is not expanded only to
+  // collapse when the true final turn finishes loading.
+  const expectedCompletedTurns = createMemo(() => {
+    const id = currentSection()?.id;
+    if (!id) return 0;
+    let count = 0;
+    for (const turn of metadata()?.turns ?? []) {
+      if (turn.sectionID === id) count++;
+    }
+    return count;
+  });
+  const moreCompletedTurnsLoading = createMemo(
+    () => timeline.loading() && currentSessionCompletedTurns().length < expectedCompletedTurns(),
+  );
+  // Elidable turns (all completed turns except the last, which is always expanded
+  // once loaded). Cached in its own memo so slice(0, -1) only runs on turn
+  // completion, matching Android's remember(currentSessionCompletedTurns) { dropLast(1) }.
   const elidableTurns = createMemo(() => {
     const completedTurns = currentSessionCompletedTurns();
-    return completedTurns.slice(0, -1);
+    return moreCompletedTurnsLoading() ? completedTurns : completedTurns.slice(0, -1);
   });
   // Completed turn items (elidable): stable during streaming.
   const completedTurnItems = createMemo(() => buildTurnItems(elidableTurns(), expandedTurnKeys(), currentSessionKey()));
-  // Last completed turn is always expanded.
+  // Last completed turn is always expanded once all completed turns are present.
   const lastTurnItems = createMemo((): MsgItem[] => {
+    if (moreCompletedTurnsLoading()) return [];
     const completedTurns = currentSessionCompletedTurns();
     const last = completedTurns[completedTurns.length - 1];
     if (!last) return [];
@@ -727,29 +745,38 @@ export default function TaskDetail(props: Props) {
         return { kind: "group", group: g, isLive: true, key: g.messageKey ? `message:${g.messageKey}` : `g:${j}` };
       });
   });
-  // Current boundary, collapsed completed turns, expanded latest turn, and live groups.
-  const transcriptItems = createMemo((): MsgItem[] => [
+  // Completed transcript prefix: stable across live streaming deltas.
+  const completedTranscriptItems = createMemo((): MsgItem[] => [
     ...sessionBoundaryItems(),
     ...completedTurnItems(),
     ...lastTurnItems(),
-    ...liveItems(),
   ]);
+  // Current boundary, collapsed completed turns, expanded latest turn, and live groups.
+  const transcriptItems = createMemo((): MsgItem[] => [...completedTranscriptItems(), ...liveItems()]);
 
-  // Last ask group: only the most recent ask is interactive.
-  // Flatten all groups from all sessions + current live turn for ask detection.
-  const allGroups = createMemo(() => {
-    const sessionGroups = currentSessionCompletedTurns().flatMap((turn) => turn.groups);
-    return [...sessionGroups, ...currentGroups()];
-  });
-  const lastAskGroup = createMemo((): MessageGroup | null => {
-    const groups = allGroups();
+  // Last ask group: only the most recent ask is interactive. Scan live groups
+  // first so 100ms streaming deltas do not rescan completed turns.
+  const findLastRootAsk = (groups: readonly MessageGroup[]): MessageGroup | null => {
     for (let i = groups.length - 1; i >= 0; i--) {
       const group = groups[i];
       const event = group?.events[0];
       if (group?.kind === "ask" && event && !isChildEvent(event)) return group;
     }
     return null;
+  };
+  const lastCompletedAskGroup = createMemo((): MessageGroup | null => {
+    const turns = currentSessionCompletedTurns();
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const turn = turns[i];
+      if (!turn) continue;
+      const found = findLastRootAsk(turn.groups);
+      if (found) return found;
+    }
+    return null;
   });
+  const lastAskGroup = createMemo(
+    (): MessageGroup | null => findLastRootAsk(currentGroups()) ?? lastCompletedAskGroup(),
+  );
 
   let inputActive = true;
   onCleanup(() => {
@@ -1002,20 +1029,28 @@ export default function TaskDetail(props: Props) {
     }
     return byTool;
   });
+  // Index completed transcript anchors once per structural change and extend
+  // with only the live tail during streaming so anchor lookups stay O(log N).
+  const completedAnchors = createMemo(() => buildAnchorIndex(completedTranscriptItems(), null));
+  const transcriptAnchors = createMemo(() => buildAnchorIndex(liveItems(), completedAnchors()));
+  const anchoredNativeActivities = createMemo(() =>
+    nativeActivities().map((activity) => ({ ...activity, anchorTs: activity.anchorAt.getTime() })),
+  );
   // Anchor each card to the transcript item it settled at, or spawned at while
   // running, so agents render in the flow instead of a task-wide panel.
-  const nativeByAnchor = createMemo(() =>
-    assignNativeAnchors(
-      transcriptItems(),
-      nativeActivities().map((activity) => ({ ...activity, anchorTs: activity.anchorAt.getTime() })),
-    ),
-  );
+  const nativeByAnchor = createMemo(() => {
+    const activities = anchoredNativeActivities();
+    if (activities.length === 0) return new Map<string, (typeof activities)[number][]>();
+    return assignAnchorsFromIndex(transcriptAnchors(), activities);
+  });
   // An activity whose turn produced no anchorable transcript item still needs a
   // home, so it renders after the transcript instead of disappearing.
   const nativeUnanchored = createMemo(() => {
+    const activities = nativeActivities();
+    if (activities.length === 0) return [];
     const anchored = new Set<string>();
     for (const list of nativeByAnchor().values()) for (const a of list) anchored.add(a.id);
-    return nativeActivities().filter((activity) => !anchored.has(activity.id));
+    return activities.filter((activity) => !anchored.has(activity.id));
   });
   type TranscriptItem =
     | MsgItem
@@ -1023,22 +1058,29 @@ export default function TaskDetail(props: Props) {
     | { kind: "sync"; entry: SyncEntry; key: string };
   // Push attempts anchor like native cards, outside every turn, so an elided
   // turn never hides one.
-  const syncByAnchor = createMemo(() => assignNativeAnchors(transcriptItems(), syncEntries()));
+  const syncByAnchor = createMemo(() => {
+    const entries = syncEntries();
+    if (entries.length === 0) return new Map<string, SyncEntry[]>();
+    return assignAnchorsFromIndex(transcriptAnchors(), entries);
+  });
   const syncUnanchored = createMemo(() => {
+    const entries = syncEntries();
+    if (entries.length === 0) return [];
     const anchored = new Set<string>();
     for (const list of syncByAnchor().values()) for (const entry of list) anchored.add(entry.id);
-    return syncEntries().filter((entry) => !anchored.has(entry.id));
+    return entries.filter((entry) => !anchored.has(entry.id));
   });
   // Native and sync cards are keyed siblings, including when no parent content
   // exists yet. Adding root content or folding updates retains their DOM.
   const items = createMemo((): TranscriptItem[] => {
     const root = transcriptItems();
+    const activities = nativeActivities();
+    const syncs = syncEntries();
+    if (activities.length === 0 && syncs.length === 0) return root;
     const firstRoot = root.find((item) => item.kind === "group");
     const firstRootTs = firstRoot?.kind === "group" ? (firstRoot.group.events[0]?.ts ?? 0) : 0;
     const early = new Set(
-      nativeActivities()
-        .filter((activity) => firstRootTs > activity.anchorAt.getTime())
-        .map((activity) => activity.id),
+      activities.filter((activity) => firstRootTs > activity.anchorAt.getTime()).map((activity) => activity.id),
     );
     const syncItem = (entry: SyncEntry): TranscriptItem => ({ kind: "sync", entry, key: `sync:${entry.id}` });
     const nativeItem = (activity: HistoryActivity): TranscriptItem => ({
@@ -1046,19 +1088,16 @@ export default function TaskDetail(props: Props) {
       activity,
       key: `native:${activity.id}`,
     });
+    const nativeMap = nativeByAnchor();
+    const syncMap = syncByAnchor();
     const result: TranscriptItem[] = [];
     for (const item of root) {
-      if (item === firstRoot)
-        result.push(
-          ...nativeActivities()
-            .filter((activity) => early.has(activity.id))
-            .map(nativeItem),
-        );
+      if (item === firstRoot) result.push(...activities.filter((activity) => early.has(activity.id)).map(nativeItem));
       result.push(item);
-      for (const activity of nativeByAnchor().get(item.key) ?? []) {
+      for (const activity of nativeMap.get(item.key) ?? []) {
         if (!early.has(activity.id)) result.push(nativeItem(activity));
       }
-      for (const entry of syncByAnchor().get(item.key) ?? []) result.push(syncItem(entry));
+      for (const entry of syncMap.get(item.key) ?? []) result.push(syncItem(entry));
     }
     for (const activity of nativeUnanchored()) {
       if (!early.has(activity.id)) result.push(nativeItem(activity));
@@ -1066,10 +1105,55 @@ export default function TaskDetail(props: Props) {
     for (const entry of syncUnanchored()) result.push(syncItem(entry));
     return result;
   });
-  const itemsByKey = createMemo<Record<string, TranscriptItem>>(() =>
-    Object.fromEntries(items().map((item) => [item.key, item])),
-  );
-  const itemKeys = createMemo(() => items().map((item) => item.key));
+  const sameTranscriptItem = (a: TranscriptItem, b: TranscriptItem): boolean => {
+    if (a === b) return true;
+    if (a.kind !== b.kind) return false;
+    switch (a.kind) {
+      case "turn":
+        return b.kind === "turn" && a.turn === b.turn && a.expanded === b.expanded;
+      case "group":
+        return b.kind === "group" && a.group === b.group && a.isLive === b.isLive && a.indent === b.indent;
+      case "sessionBoundary":
+        return b.kind === "sessionBoundary" && a.event === b.event;
+      case "native":
+        return b.kind === "native" && a.activity === b.activity;
+      case "sync":
+        return b.kind === "sync" && a.entry === b.entry;
+    }
+  };
+  // Per-key signals isolate row reactivity: streaming deltas and single-turn
+  // toggles notify only changed rows instead of re-evaluating every mounted item.
+  const itemEntries = new Map<
+    string,
+    { value: TranscriptItem; get: Accessor<TranscriptItem>; set: Setter<TranscriptItem> }
+  >();
+  const [itemKeys, setItemKeys] = createSignal<string[]>([], {
+    equals: (a, b) => a.length === b.length && a.every((key, index) => key === b[index]),
+  });
+  createComputed(() => {
+    const list = items();
+    const nextKeys: string[] = [];
+    const active = new Set<string>();
+    for (const item of list) {
+      nextKeys.push(item.key);
+      active.add(item.key);
+      const existing = itemEntries.get(item.key);
+      if (!existing) {
+        const [get, set] = createSignal(item);
+        itemEntries.set(item.key, { value: item, get, set });
+      } else if (!sameTranscriptItem(existing.value, item)) {
+        existing.value = item;
+        existing.set(item);
+      }
+    }
+    setItemKeys(nextKeys);
+    for (const key of itemEntries.keys()) {
+      if (!active.has(key)) itemEntries.delete(key);
+    }
+  });
+  onCleanup(() => {
+    itemEntries.clear();
+  });
   // Detached commands render on the tool row that launched them, like any
   // command that outlives its call, from the server-owned lifecycle metadata.
   const backgroundSettled = () => !isActive();
@@ -1679,11 +1763,9 @@ export default function TaskDetail(props: Props) {
               </For>
               <For each={itemKeys()}>
                 {(key) => {
-                  const item = (): TranscriptItem => {
-                    const current = itemsByKey()[key];
-                    if (!current) throw new Error("Missing transcript item");
-                    return current;
-                  };
+                  const entry = itemEntries.get(key);
+                  if (!entry) throw new Error("Missing transcript item");
+                  const item = entry.get;
                   // Type-narrowing accessors for the MsgItem discriminated union.
                   const sessBoundary = () =>
                     item().kind === "sessionBoundary"
@@ -1722,15 +1804,15 @@ export default function TaskDetail(props: Props) {
                           />
                         )}
                       </Match>
-                      {/* Past turn: toggle row; an expanded turn's groups follow as items. */}
-                      <Match when={turnItem()} keyed>
+                      {/* Past turn: non-keyed so toggling or appending later turns keeps the row mounted. */}
+                      <Match when={turnItem()}>
                         {(t) => (
                           <TurnRow
-                            turn={t.turn}
-                            turnKey={t.key}
-                            expanded={t.expanded}
-                            timing={turnTiming(t.turn)}
-                            onToggle={(event) => anchoredToggleTurn(event, t.key)}
+                            turn={t().turn}
+                            turnKey={t().key}
+                            expanded={t().expanded}
+                            timing={turnTiming(t().turn)}
+                            onToggle={(event) => anchoredToggleTurn(event, t().key)}
                           />
                         )}
                       </Match>

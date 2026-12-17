@@ -3719,7 +3719,7 @@ describe("push timeline", () => {
   });
 });
 
-it("renders cached /end pages after 1s before /0 resolves and completes a split turn cleanly", async () => {
+it("renders cached /end pages after 1s collapsed while later turns load and keeps TurnRow mounted", async () => {
   vi.useFakeTimers();
   const events: HistoryEvent[] = [
     { recordID: 1, index: 0, message: { kind: "userInput", ts: 1, userInput: { text: "first prompt" } } },
@@ -3766,22 +3766,67 @@ it("renders cached /end pages after 1s before /0 resolves and completes a split 
     await vi.waitFor(() => expect(tailRequested).toBe(true));
     // Buffered pages wait for the 1s progressive flush before mutating the DOM.
     await vi.advanceTimersByTimeAsync(999);
-    expect(area).not.toHaveTextContent("first answer");
+    expect(area).not.toHaveTextContent("first prompt");
     await vi.advanceTimersByTimeAsync(1);
-    await vi.waitFor(() => expect(area).toHaveTextContent("first answer"));
+    // Turn 1 renders collapsed right away because the manifest already reports turn 2.
+    await vi.waitFor(() => expect(area).toHaveTextContent("first prompt"));
     expect(area).toHaveAttribute("aria-busy", "true");
+    expect(area).not.toHaveTextContent("first answer");
     // The split trailing turn ("159") is held back until /0 completes so no partial table paints.
     expect(area).not.toHaveTextContent("159");
+    const firstTurnButton = screen.getByRole("button", { name: /first prompt/ });
     tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/259/0", events, ""));
     await vi.waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
     expect(area).toHaveTextContent("159");
     expect(area).toHaveTextContent("42");
     expect(area).not.toHaveTextContent("first answer");
-    expect(area).toHaveTextContent("first prompt");
+    // Completing /0 keeps the existing TurnRow DOM node mounted.
+    expect(screen.getByRole("button", { name: /first prompt/ })).toBe(firstTurnButton);
   } finally {
     view.unmount();
     fetchMock.mockRestore();
     vi.useRealTimers();
+  }
+});
+
+it("keeps existing TurnRow DOM nodes mounted when toggling a past turn", async () => {
+  const events: HistoryEvent[] = [
+    { recordID: 1, index: 0, message: { kind: "userInput", ts: 1, userInput: { text: "turn one" } } },
+    { recordID: 2, index: 0, message: { kind: "text", ts: 2, text: { text: "answer one" } } },
+    { recordID: 3, index: 0, message: resultEvent(3) },
+    { recordID: 4, index: 0, message: { kind: "userInput", ts: 4, userInput: { text: "turn two" } } },
+    { recordID: 5, index: 0, message: { kind: "text", ts: 5, text: { text: "answer two" } } },
+    { recordID: 6, index: 0, message: resultEvent(6) },
+    { recordID: 7, index: 0, message: { kind: "userInput", ts: 7, userInput: { text: "turn three" } } },
+    { recordID: 8, index: 0, message: { kind: "text", ts: 8, text: { text: "answer three" } } },
+    { recordID: 9, index: 0, message: resultEvent(9) },
+  ];
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (input) => fixtureHistoryResponse(String(input), events, ""));
+  window.history.replaceState(null, "", "/task/@abc+test-task");
+  const view = render(() => (
+    <Router>
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="stable-turn-rows">
+            <TaskDetail {...baseProps} taskId="stable-turn-rows" />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
+    </Router>
+  ));
+  try {
+    const firstBtn = await screen.findByRole("button", { name: /turn one/ });
+    const secondBtn = screen.getByRole("button", { name: /turn two/ });
+    await userEvent.setup().click(firstBtn);
+    await waitFor(() => expect(screen.getByTestId("task-message-area")).toHaveTextContent("answer one"));
+    expect(firstBtn.isConnected).toBe(true);
+    expect(firstBtn).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: /turn two/ })).toBe(secondBtn);
+  } finally {
+    view.unmount();
+    fetchMock.mockRestore();
   }
 });
 
