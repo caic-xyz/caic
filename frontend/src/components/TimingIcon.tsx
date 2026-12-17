@@ -111,19 +111,28 @@ export default function TimingIcon(props: Props) {
     }
     return lines.join("\n");
   });
-  const displayedDuration = createMemo(() => {
-    const combinedMs = combinedDurationMs();
-    if (combinedMs !== null) return { ms: combinedMs, prefix: "" };
-    const timing = eventTiming();
-    const result = timing.resultEvent?.result;
-    if (result && result.duration > 0) return { ms: result.duration * 1000, prefix: "" };
-    const input = timing.inputEvent;
-    const waitMs = input ? props.userWaitMs?.get(input) : undefined;
-    if (waitMs !== undefined && waitMs > 0) return { ms: waitMs, prefix: "wait " };
-    const elapsedMs = rangeMs();
-    if (elapsedMs > 0) return { ms: elapsedMs, prefix: "" };
-    return props.showZero ? { ms: 0, prefix: "" } : null;
-  });
+  // The keyed Show below remounts Duration whenever this memo notifies, so
+  // upstream recomputes that yield the same value, such as a rebuilt wait or
+  // previous-event map, must not replace the DOM.
+  const displayedDuration = createMemo(
+    () => {
+      const combinedMs = combinedDurationMs();
+      if (combinedMs !== null) return { ms: combinedMs, prefix: "" };
+      const timing = eventTiming();
+      const result = timing.resultEvent?.result;
+      if (result && result.duration > 0) return { ms: result.duration * 1000, prefix: "" };
+      const input = timing.inputEvent;
+      const waitMs = input ? props.userWaitMs?.get(input) : undefined;
+      if (waitMs !== undefined && waitMs > 0) return { ms: waitMs, prefix: "wait " };
+      const elapsedMs = rangeMs();
+      if (elapsedMs > 0) return { ms: elapsedMs, prefix: "" };
+      return props.showZero ? { ms: 0, prefix: "" } : null;
+    },
+    undefined,
+    {
+      equals: (prev, next) => prev === next || (!!prev && !!next && prev.ms === next.ms && prev.prefix === next.prefix),
+    },
+  );
 
   return (
     <Show when={details()} keyed>

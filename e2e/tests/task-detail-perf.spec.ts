@@ -7,6 +7,9 @@ import { validateHistoryEvent, validateHistoryManifest } from "../../sdk/caic/ts
 
 interface DomPerfMetrics {
   mutationCallbacks: number;
+  // One summary per callback: the anchor key and class of each mutated target,
+  // so a failed gate names the churning nodes.
+  mutationLog: string[];
   turnRowsAdded: number;
   turnRowsRemoved: number;
   topLevelRemoved: number;
@@ -264,6 +267,7 @@ async function installPerfHarness(page: import("@playwright/test").Page, taskId:
   await page.addInitScript((id) => {
     const metrics: DomPerfMetrics = {
       mutationCallbacks: 0,
+      mutationLog: [],
       turnRowsAdded: 0,
       turnRowsRemoved: 0,
       topLevelRemoved: 0,
@@ -289,6 +293,13 @@ async function installPerfHarness(page: import("@playwright/test").Page, taskId:
       attached = true;
       const observer = new MutationObserver((records) => {
         metrics.mutationCallbacks++;
+        const targets = new Set<string>();
+        for (const record of records) {
+          const el = record.target instanceof Element ? record.target : record.target.parentElement;
+          const anchor = el?.closest("[data-anchor-key]")?.getAttribute("data-anchor-key") ?? "-";
+          targets.add(`${record.type}@${anchor}/${el?.className.toString() ?? record.target.nodeName}`);
+        }
+        metrics.mutationLog.push(`${Math.round(performance.now())}ms ${[...targets].join(" ")}`);
         for (const record of records) {
           if (record.type !== "childList") continue;
           metrics.turnRowsAdded += countTurnRows(record.addedNodes);
@@ -367,9 +378,10 @@ async function installPerfHarness(page: import("@playwright/test").Page, taskId:
     window.EventSource = PatchedEventSource;
 
     window.__taskDetailPerf = {
-      metrics: () => ({ ...metrics }),
+      metrics: () => ({ ...metrics, mutationLog: [...metrics.mutationLog] }),
       reset: () => {
         metrics.mutationCallbacks = 0;
+        metrics.mutationLog = [];
         metrics.turnRowsAdded = 0;
         metrics.turnRowsRemoved = 0;
         metrics.topLevelRemoved = 0;
@@ -424,7 +436,7 @@ test("fast multi-slice initial load commits in one DOM flush without throwaway t
   expect(metrics?.turnRowsAdded).toBe(23);
   expect(metrics?.turnRowsRemoved).toBe(0);
   expect(metrics?.topLevelRemoved).toBe(0);
-  expect(metrics?.mutationCallbacks).toBeLessThanOrEqual(2);
+  expect(metrics?.mutationCallbacks, metrics?.mutationLog.join("\n")).toBeLessThanOrEqual(2);
 });
 
 test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM nodes on completion", async ({
