@@ -50,7 +50,6 @@ import type {
   EventToolResult,
   AskQuestion,
   EventAsk,
-  EventTextDelta,
   SafetyIssue,
   ImageConstraints,
   SyncTarget,
@@ -106,7 +105,7 @@ import { inputImageViewURL, taskViewURL } from "../runtimePath";
 import { formatBytes, formatElapsed, formatTokens, isPathTool, trimPathPrefix } from "../formatting";
 import { formatQuotaCountdown } from "../quota";
 import { VisualTimingTracker, formatTimingDuration, formatTotalDuration } from "../timing";
-import type { ToolCall } from "../grouping";
+import type { EmbeddedThinking, ToolCall } from "../grouping";
 import AutoResizeTextarea from "./AutoResizeTextarea";
 import PromptInput from "./PromptInput";
 import Tooltip from "./Tooltip";
@@ -2416,7 +2415,10 @@ function GroupContent(props: {
         <Show
           when={group().toolCalls.length > 0}
           fallback={
-            <Show when={group().tool} fallback={<ThinkingCard events={group().events} text={group().content?.text} />}>
+            <Show
+              when={group().tool}
+              fallback={<ThinkingCard events={group().events} text={group().content?.text ?? ""} />}
+            >
               {(tool) => (
                 <details data-testid="orphan-tool">
                   <summary>
@@ -2433,6 +2435,7 @@ function GroupContent(props: {
             toolCalls={group().toolCalls}
             taskId={props.taskId}
             events={group().events}
+            thinking={group().thinking}
             currentPlan={props.currentPlan}
             onClearAndExecutePlan={props.isWaiting() ? props.onClearAndExecutePlan : undefined}
             pendingAction={props.pendingAction}
@@ -2444,7 +2447,7 @@ function GroupContent(props: {
         </Show>
       </Match>
       <Match when={group().kind === "text"}>
-        <TextMessageGroup events={group().events} text={group().content?.text} />
+        <TextMessageGroup text={group().content?.text ?? ""} thinking={group().thinking} />
       </Match>
       <Match when={group().kind === "widget"}>
         <WidgetCard group={group()} />
@@ -2460,27 +2463,9 @@ function GroupContent(props: {
 
 function hasGroupTiming(group: MessageGroup): boolean {
   if (group.tool && !group.tool.use) return true;
-  if (group.content) return group.content.text.trim() !== "";
-  if (group.kind === "action") {
-    return (
-      group.toolCalls.length > 0 ||
-      group.events.some(
-        (event) =>
-          (event.kind === "thinking" && (event.thinking?.text ?? "").trim() !== "") ||
-          (event.kind === "thinkingDelta" && (event.thinkingDelta?.text ?? "").trim() !== ""),
-      )
-    );
-  }
-  if (group.kind === "text") {
-    return group.events.some(
-      (event) =>
-        (event.kind === "text" && (event.text?.text ?? "").trim() !== "") ||
-        (event.kind === "textDelta" && (event.textDelta?.text ?? "").trim() !== "") ||
-        (event.kind === "thinking" && (event.thinking?.text ?? "").trim() !== "") ||
-        (event.kind === "thinkingDelta" && (event.thinkingDelta?.text ?? "").trim() !== ""),
-    );
-  }
-  return true;
+  if (group.content) return group.content.text.trim() !== "" || (group.thinking?.text.trim() ?? "") !== "";
+  if (group.kind === "action") return group.toolCalls.length > 0;
+  return group.kind !== "text";
 }
 
 // compactTokenSummary describes the harness-reported context transition on a
@@ -2883,7 +2868,11 @@ function GroupTiming(props: {
   return (
     <TimingIcon
       events={props.group.events}
-      range={props.group.content?.range ?? props.group.tool?.range ?? props.group.range}
+      range={
+        props.group.messageKey || props.group.tool
+          ? (props.group.range ?? props.group.content?.range ?? props.group.tool?.range)
+          : undefined
+      }
       segments={props.segments}
       userWaitMs={props.userWaitMs}
       previousEventTs={props.previousEventTs}
@@ -2909,6 +2898,7 @@ function ToolMessageGroup(props: {
   toolCalls: ToolCall[];
   taskId: string;
   events?: EventMessage[];
+  thinking?: EmbeddedThinking;
   currentPlan: TaskPlan | null;
   onClearAndExecutePlan?: () => void;
   pendingAction?: () => string | null;
@@ -2938,18 +2928,26 @@ function ToolMessageGroup(props: {
   const finishedCount = createMemo(
     () => calls().filter((call) => !toolCallRunning(call, backgroundCommand(call), props.backgroundSettled())).length,
   );
-  const thinkingEvents = () => (props.events ?? []).filter((e) => e.kind === "thinking" || e.kind === "thinkingDelta");
   const durations = createMemo(() => toolCallDurations(props.events ?? []));
-  // Compute accumulated tool output deltas per toolUseID from the group events.
-  const outputDeltaEvents = (toolUseID: string) =>
-    (props.events ?? []).filter((e) => e.kind === "toolOutputDelta" && e.toolOutputDelta?.toolUseID === toolUseID);
-  const Row = (row: { call: ToolCall; thinkingEvents?: EventMessage[] }) => (
+  // Index any raw toolOutputDelta events once per group update instead of scanning per tool row.
+  const outputDeltasByTool = createMemo(() => {
+    const byTool = new Map<string, EventMessage[]>();
+    for (const ev of props.events ?? []) {
+      const id = ev.kind === "toolOutputDelta" ? ev.toolOutputDelta?.toolUseID : undefined;
+      if (!id) continue;
+      const list = byTool.get(id);
+      if (list) list.push(ev);
+      else byTool.set(id, [ev]);
+    }
+    return byTool;
+  });
+  const Row = (row: { call: ToolCall; thinking?: EmbeddedThinking }) => (
     <ToolCallCard
       call={row.call}
       taskId={props.taskId}
       durationMs={row.call.durationMs ?? toolCallDurationMs(row.call, durations())}
-      thinkingEvents={row.thinkingEvents}
-      outputDeltaEvents={outputDeltaEvents(row.call.use.toolUseID)}
+      thinking={row.thinking}
+      outputDeltaEvents={outputDeltasByTool().get(row.call.use.toolUseID)}
       open={detailsOpenState.get(callKey(row.call)) ?? false}
       onToggle={(v) => detailsOpenState.set(callKey(row.call), v)}
       nativeActivity={props.nativeByToolUseID().get(toolIdentity(row.call.source, row.call.use.toolUseID))}
@@ -2962,7 +2960,7 @@ function ToolMessageGroup(props: {
     <Show when={calls().length > 0}>
       <Show
         when={calls().length > 1 || calls()[0]?.source !== undefined}
-        fallback={<Show when={calls()[0]}>{(call) => <Row call={call()} thinkingEvents={thinkingEvents()} />}</Show>}
+        fallback={<Show when={calls()[0]}>{(call) => <Row call={call()} thinking={props.thinking} />}</Show>}
       >
         <details
           class={styles.toolGroup}
@@ -2976,8 +2974,8 @@ function ToolMessageGroup(props: {
             </Show>
           </summary>
           <div class={styles.toolGroupInner}>
-            <Show when={thinkingEvents().length > 0}>
-              <ThinkingCard events={thinkingEvents()} />
+            <Show when={props.thinking}>
+              {(thinking) => <ThinkingCard events={thinking().events} text={thinking().text} />}
             </Show>
             <Index each={calls()}>{(call) => <Row call={call()} />}</Index>
           </div>
@@ -3010,27 +3008,9 @@ function ToolMessageGroup(props: {
 const thinkingSentences = new Intl.Segmenter(navigator.language, { granularity: "sentence" });
 
 // Renders a thinking group, collapsed by default like a ToolCallCard.
-function ThinkingCard(props: { events: EventMessage[]; text?: string }) {
-  const text = createMemo(() => {
-    if (props.text !== undefined) return props.text;
-    // Process events sequentially so each thinking block (final or still-streaming
-    // deltas) is collected independently. Multiple thinking blocks can land in the
-    // same group when consecutive tool-call turns are merged by groupMessages.
-    const parts: string[] = [];
-    let deltaBuffer: string[] = [];
-    for (const ev of props.events) {
-      if (ev.kind === "thinkingDelta" && ev.thinkingDelta) {
-        deltaBuffer.push(ev.thinkingDelta.text);
-      } else if (ev.kind === "thinking" && ev.thinking) {
-        deltaBuffer = [];
-        parts.push(ev.thinking.text);
-      }
-    }
-    if (deltaBuffer.length > 0) parts.push(deltaBuffer.join(""));
-    return parts.join("\n\n");
-  });
+function ThinkingCard(props: { events: EventMessage[]; text: string }) {
   const excerpt = createMemo(() => {
-    const line = text().replaceAll("**", "").trim().split("\n").at(-1)?.trim() ?? "";
+    const line = props.text.replaceAll("**", "").trim().split("\n").at(-1)?.trim() ?? "";
     let latest = "";
     for (const sentence of thinkingSentences.segment(line)) {
       if (sentence.segment.trim()) latest = sentence.segment.trim();
@@ -3040,7 +3020,7 @@ function ThinkingCard(props: { events: EventMessage[]; text?: string }) {
   const key = () => "thinking:" + (props.events[0] ? (messageIdentity(props.events[0]) ?? props.events[0].ts) : 0);
   const isOpen = () => detailsOpenState.get(key()) ?? false;
   return (
-    <Show when={text()}>
+    <Show when={props.text}>
       <details
         class={styles.thinkingBlock}
         open={isOpen()}
@@ -3052,7 +3032,7 @@ function ThinkingCard(props: { events: EventMessage[]; text?: string }) {
             <span class={styles.thinkingExcerpt}>{excerpt()}</span>
           </Show>
         </summary>
-        <pre class={styles.thinkingText}>{text()}</pre>
+        <pre class={styles.thinkingText}>{props.text}</pre>
       </details>
     </Show>
   );
@@ -3078,35 +3058,23 @@ function ShadowHTML(props: { html: string }) {
   return <div ref={setEl} />;
 }
 
-// Renders a text group, combining textDelta fragments into a single view.
-function TextMessageGroup(props: { events: EventMessage[]; text?: string }) {
-  const thinkingEvents = createMemo(() =>
-    props.events.filter((e) => e.kind === "thinking" || e.kind === "thinkingDelta"),
-  );
-  const text = createMemo(() => {
-    if (props.text !== undefined) return props.text;
-    const finalEv = props.events.findLast((e) => e.kind === "text");
-    if (finalEv?.text) return finalEv.text.text;
-    return props.events
-      .filter((e): e is EventMessage & { textDelta: EventTextDelta } => e.kind === "textDelta" && !!e.textDelta)
-      .map((e) => e.textDelta.text)
-      .join("");
-  });
+// Renders a text group with optional embedded thinking.
+function TextMessageGroup(props: { text: string; thinking?: EmbeddedThinking }) {
   return (
     <>
-      <Show when={thinkingEvents().length > 0}>
-        <ThinkingCard events={thinkingEvents()} />
+      <Show when={props.thinking}>
+        {(thinking) => <ThinkingCard events={thinking().events} text={thinking().text} />}
       </Show>
-      <Show when={text()}>
+      <Show when={props.text}>
         <Show
-          when={looksLikeHTML(text())}
+          when={looksLikeHTML(props.text)}
           fallback={
             <div class={styles.assistantMsg}>
-              <Markdown text={text()} />
+              <Markdown text={props.text} />
             </div>
           }
         >
-          <ShadowHTML html={text()} />
+          <ShadowHTML html={props.text} />
         </Show>
       </Show>
     </>
@@ -3213,7 +3181,7 @@ function ToolCallCard(props: {
   durationMs: number | null;
   open: boolean;
   onToggle: (open: boolean) => void;
-  thinkingEvents?: EventMessage[];
+  thinking?: EmbeddedThinking;
   outputDeltaEvents?: EventMessage[];
   nativeActivity?: HistoryActivity[];
   nativeSettled?: () => boolean;
@@ -3400,8 +3368,8 @@ function ToolCallCard(props: {
             </Show>
           </span>
         </summary>
-        <Show when={(props.thinkingEvents?.length ?? 0) > 0}>
-          <ThinkingCard events={props.thinkingEvents ?? []} />
+        <Show when={props.thinking}>
+          {(thinking) => <ThinkingCard events={thinking().events} text={thinking().text} />}
         </Show>
         <Show
           when={showLoadBtn()}

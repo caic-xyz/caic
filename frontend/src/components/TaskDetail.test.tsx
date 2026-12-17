@@ -1805,6 +1805,41 @@ describe("TaskDetail", () => {
     expect(getByText("0:02")).toBeInTheDocument();
   });
 
+  it("keeps explicit zero-width identified ranges hidden while legacy single-event blocks widen via previousEventTs", async () => {
+    const identified = { threadID: "thread-1", turnID: "turn-1", itemID: "item-1" };
+    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+      emit(handlers, {
+        kind: "userInput",
+        ts: 1_000,
+        userInput: { text: "prompt" },
+      });
+      emit(handlers, {
+        kind: "text",
+        ts: 3_000,
+        source: identified,
+        text: { text: "identified reply" },
+      });
+      emit(handlers, {
+        kind: "text",
+        ts: 5_000,
+        text: { text: "legacy reply" },
+      });
+      return {
+        addEventListener: vi.fn(),
+        close: vi.fn(),
+        onerror: null,
+      } as unknown as EventSource;
+    });
+
+    const { getAllByLabelText } = await renderTaskDetail();
+
+    // Only the legacy single-event block widens from 3_000 to 5_000 (0:02);
+    // the identified single-event block keeps its explicit zero-width range hidden.
+    const timings = getAllByLabelText("Timing details");
+    expect(timings).toHaveLength(1);
+    expect(timings[0]).toHaveTextContent("0:02");
+  });
+
   it("shows one timing control for a thinking-only block", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       emit(handlers, {
@@ -2592,6 +2627,52 @@ describe("streamed conversation", () => {
 
     expect(document.body.textContent).toContain("planning tool 1");
     expect(document.body.textContent).toContain("planning tool 2");
+  });
+
+  it("streams non-Codex thinking and text deltas live with preserved open state and timing", async () => {
+    const created: FakeES[] = [];
+    const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
+    makeSyncReadyMock(created, capturedCb);
+
+    await renderTaskDetail({ taskId: "non-codex-live-sse" });
+    if (!capturedCb.value) throw new Error("history callback not captured");
+
+    const cb = capturedCb.value;
+    cb({ kind: "thinkingDelta", ts: 1_000, thinkingDelta: { text: "Checking " } });
+    cb({ kind: "thinkingDelta", ts: 2_000, thinkingDelta: { text: "logs." } });
+    vi.advanceTimersByTime(100);
+
+    const summary = screen.getByRole("img", { name: "Thinking" }).closest("summary");
+    assert.ok(summary);
+    expect(summary).toHaveTextContent("Checking logs.");
+    const details = summary.closest("details");
+    assert.ok(details);
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+
+    cb({ kind: "thinking", ts: 3_000, thinking: { text: "Checked all logs." } });
+    cb({
+      kind: "usage",
+      ts: 3_500,
+      usage: {
+        inputTokens: 10,
+        outputTokens: 5,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        reportedModel: "m",
+      },
+    });
+    cb({ kind: "textDelta", ts: 4_000, textDelta: { text: "Found " } });
+    cb({ kind: "textDelta", ts: 5_000, textDelta: { text: "root cause." } });
+    cb({ kind: "text", ts: 6_000, text: { text: "Found the root cause." } });
+    vi.advanceTimersByTime(100);
+
+    expect(screen.getByText("Found the root cause.")).toBeInTheDocument();
+    const updatedSummary = screen.getByRole("img", { name: "Thinking" }).closest("summary");
+    assert.ok(updatedSummary);
+    expect(updatedSummary).toHaveTextContent("Checked all logs.");
+    expect(updatedSummary.closest("details")?.open).toBe(true);
+    expect(screen.getByLabelText("Timing details")).toHaveTextContent("0:05");
   });
 
   it("labels overage as a reached 5h quota", async () => {

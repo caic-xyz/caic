@@ -1315,3 +1315,180 @@ describe("buildTurnItems", () => {
     }
   });
 });
+
+describe("non-Codex incremental grouping", () => {
+  it("matches atomic groupMessages across every chunk split for interleaved thinking, text, usage, metadata, and tools", () => {
+    const events: EventMessage[] = [
+      { kind: "userInput", ts: 100, userInput: { text: "Investigate" } },
+      { kind: "thinkingDelta", ts: 200, thinkingDelta: { text: "Checking " } },
+      { kind: "thinkingDelta", ts: 210, thinkingDelta: { text: "step 1." } },
+      { kind: "thinking", ts: 220, thinking: { text: "Checking step 1." } },
+      { ...usageEvent(), ts: 230 },
+      { kind: "textDelta", ts: 240, textDelta: { text: "\n" } },
+      { kind: "text", ts: 250, text: { text: "\n" } },
+      { kind: "diffStat", ts: 255, diffStat: {} },
+      { kind: "commitSnapshot", ts: 256, commitSnapshot: { repositoryCommits: [] } },
+      {
+        kind: "todo",
+        ts: 257,
+        todo: { toolUseID: "todo-1", todos: [{ content: "Inspect", status: "in_progress", activeForm: "Inspecting" }] },
+      },
+      { kind: "skillLoad", ts: 258, skillLoad: { skill: "code-quality" } },
+      { kind: "thinkingDelta", ts: 300, thinkingDelta: { text: "Checking " } },
+      { kind: "textDelta", ts: 310, textDelta: { text: "Found " } },
+      { kind: "textDelta", ts: 320, textDelta: { text: "an issue." } },
+      { kind: "thinking", ts: 330, thinking: { text: "Checking step 2." } },
+      { kind: "text", ts: 340, text: { text: "Found an issue." } },
+      { ...usageEvent(), ts: 350 },
+      { ...toolUseEvent("t1", "Read"), ts: 400 },
+      { kind: "toolOutputDelta", ts: 410, toolOutputDelta: { toolUseID: "t1", delta: "line 1\n" } },
+      { ...toolResultEvent("t1"), ts: 420 },
+      { ...usageEvent(), ts: 430 },
+      { kind: "thinkingDelta", ts: 500, thinkingDelta: { text: "Verifying " } },
+      { kind: "thinkingDelta", ts: 510, thinkingDelta: { text: "fix." } },
+      { kind: "thinking", ts: 520, thinking: { text: "Verifying fix." } },
+      { kind: "textDelta", ts: 530, textDelta: { text: "Fixed." } },
+      { kind: "text", ts: 540, text: { text: "Fixed." } },
+    ];
+    const expected = groupMessages(events);
+    const expectedAgg = aggregateMessageGroups(expected);
+
+    for (let split = 1; split < events.length; split++) {
+      const grouper = new IncrementalMessageGrouper();
+      grouper.group(events.slice(0, split));
+      const actual = grouper.group(events);
+      expect(actual).toEqual(expected);
+      expect(aggregateMessageGroups(actual)).toEqual(expectedAgg);
+    }
+
+    for (const step of [1, 2, 3, 5]) {
+      const grouper = new IncrementalMessageGrouper();
+      const loaded: EventMessage[] = [];
+      let actual: ReturnType<typeof groupMessages> = [];
+      for (let i = 0; i < events.length; i += step) {
+        loaded.push(...events.slice(i, i + step));
+        actual = grouper.group(loaded);
+        expect(actual).toEqual(groupMessages(loaded));
+      }
+      expect(actual).toEqual(expected);
+    }
+  });
+
+  it("absorbs routine metadata events without rebuilding or invalidating group references", () => {
+    const grouper = new IncrementalMessageGrouper();
+    const events: EventMessage[] = [
+      { kind: "userInput", ts: 1, userInput: { text: "Run" } },
+      { kind: "thinkingDelta", ts: 2, thinkingDelta: { text: "Plan" } },
+      { kind: "textDelta", ts: 3, textDelta: { text: "Working" } },
+    ];
+    const first = grouper.group(events);
+
+    events.push(
+      { kind: "diffStat", ts: 4, diffStat: {} },
+      { kind: "commitSnapshot", ts: 5, commitSnapshot: { repositoryCommits: [] } },
+      {
+        kind: "todo",
+        ts: 6,
+        todo: { toolUseID: "todo-2", todos: [{ content: "step", status: "in_progress", activeForm: "stepping" }] },
+      },
+      { kind: "skillLoad", ts: 7, skillLoad: { skill: "review" } },
+      { kind: "rateLimit", ts: 8, rateLimit: { status: "allowed", rateLimitType: "five_hour", utilization: 0.2 } },
+    );
+    const afterNoops = grouper.group(events);
+    expect(afterNoops).toBe(first);
+
+    events.push(
+      { kind: "textDelta", ts: 9, textDelta: { text: " hard" } },
+      { kind: "thinking", ts: 10, thinking: { text: "Planned." } },
+      { kind: "text", ts: 11, text: { text: "Working hard." } },
+      { ...usageEvent(), ts: 12 },
+    );
+    const updated = grouper.group(events);
+    expect(updated[0]).toBe(first[0]);
+    expect(updated[1]).not.toBe(first[1]);
+    expect(updated[1]?.content).toEqual({ text: "Working hard.", complete: true, range: { start: 3, end: 11 } });
+    expect(updated[1]?.thinking?.text).toBe("Planned.");
+    expect(updated[1]?.range).toEqual({ start: 2, end: 12 });
+    expect(updated).toEqual(groupMessages(events));
+  });
+
+  it("bounds retained group events and preserves out-of-order timing spans on non-Codex streams", () => {
+    const events: EventMessage[] = [
+      { kind: "thinkingDelta", ts: 100, thinkingDelta: { text: "a" } },
+      { kind: "thinkingDelta", ts: 300, thinkingDelta: { text: "b" } },
+      { kind: "thinkingDelta", ts: 50, thinkingDelta: { text: "c" } },
+      ...Array.from({ length: 5000 }, (_, i): EventMessage => ({
+        kind: "thinkingDelta",
+        ts: 150 + (i % 50),
+        thinkingDelta: { text: "x" },
+      })),
+      { kind: "textDelta", ts: 400, textDelta: { text: "hi " } },
+      { kind: "textDelta", ts: 600, textDelta: { text: "there" } },
+      { kind: "textDelta", ts: 350, textDelta: { text: "!" } },
+      ...Array.from({ length: 5000 }, (_, i): EventMessage => ({
+        kind: "textDelta",
+        ts: 450 + (i % 50),
+        textDelta: { text: "y" },
+      })),
+      { ...usageEvent(), ts: 700 },
+    ];
+    const groups = groupMessages(events);
+    expect(groups).toHaveLength(1);
+    const group = groups[0];
+    assert.ok(group);
+    expect(group.kind).toBe("text");
+    expect(group.events.length).toBeLessThanOrEqual(10);
+    expect(group.thinking?.events.length).toBeLessThanOrEqual(4);
+    expect(group.thinking?.text).toBe("abc" + "x".repeat(5000));
+    expect(group.thinking?.range).toEqual({ start: 50, end: 300 });
+    expect(group.content?.text).toBe("hi there!" + "y".repeat(5000));
+    expect(group.content?.range).toEqual({ start: 350, end: 600 });
+    expect(group.range).toEqual({ start: 50, end: 700 });
+    expect(groupTurns(groups)[0]?.durationMs).toBe(650);
+  });
+
+  it("handles 130k thinking deltas without call-stack overflow", () => {
+    const count = 130_000;
+    const events: EventMessage[] = Array.from({ length: count }, (_, i) => ({
+      kind: "thinkingDelta",
+      ts: i + 1,
+      thinkingDelta: { text: "a" },
+    }));
+    const grouper = new IncrementalMessageGrouper();
+    const prefix: EventMessage[] = [];
+    let groups: ReturnType<typeof groupMessages> = [];
+    for (let i = 0; i < events.length; i += 25_000) {
+      for (let j = i; j < Math.min(i + 25_000, events.length); j++) {
+        const ev = events[j];
+        if (ev) prefix.push(ev);
+      }
+      groups = grouper.group(prefix);
+    }
+    const aggregated = aggregateMessageGroups(groups);
+    expect(aggregated).toHaveLength(1);
+    expect(aggregated[0]?.content?.text.length).toBe(count);
+    expect(aggregated[0]?.content?.range).toEqual({ start: 1, end: count });
+    expect(aggregated[0]?.events.length).toBe(2);
+    expect(groupTurns(aggregated)[0]?.durationMs).toBe(count - 1);
+  });
+
+  it("keeps leading usage with its thinking segment when splitLeadingThinking merges into a thinking run", () => {
+    const events: EventMessage[] = [
+      { kind: "thinking", ts: 1258, thinking: { text: "first" } },
+      { ...toolResultEvent("t1"), ts: 1325 },
+      { kind: "thinking", ts: 1327, thinking: { text: "second" } },
+      { ...usageEvent(), ts: 1328 },
+      { kind: "text", ts: 1397, text: { text: "answer" } },
+    ];
+    const displayed = aggregateMessageGroups(groupMessages(events));
+    const thinking = displayed.find((g) => g.kind === "action" && g.toolCalls.length === 0 && !g.tool);
+    const text = displayed.find((g) => g.kind === "text");
+    assert.ok(thinking);
+    assert.ok(text);
+    expect(thinking.events.map((e) => e.ts)).toEqual([1258, 1327, 1328]);
+    expect(thinking.range).toEqual({ start: 1258, end: 1328 });
+    expect(text.events.map((e) => e.ts)).toEqual([1397]);
+    expect(text.content?.range).toEqual({ start: 1397, end: 1397 });
+    expect(text.range).toBeUndefined();
+  });
+});

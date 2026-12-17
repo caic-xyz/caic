@@ -236,4 +236,50 @@ describe("one current root context", () => {
     assert.deepEqual(actual, expected);
     assert.equal(actual.turns[1]?.openingAnswer, "Yes");
   });
+
+  it("preserves exact parity across chunked non-Codex delta runs with usage and metadata", () => {
+    const events: EventMessage[] = [{ kind: "userInput", ts: 1, userInput: { text: "analyze" } }];
+    let ts = 2;
+    for (let block = 0; block < 4; block++) {
+      for (let i = 0; i < 6; i++) {
+        events.push({ kind: "thinkingDelta", ts: ts++, thinkingDelta: { text: `t${block}-${i} ` } });
+      }
+      events.push({ kind: "thinking", ts: ts++, thinking: { text: `thought ${block}` } });
+      events.push({
+        kind: "usage",
+        ts: ts++,
+        usage: {
+          inputTokens: 100,
+          outputTokens: 50,
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+          reportedModel: "m",
+        },
+      });
+      events.push({ kind: "diffStat", ts: ts++, diffStat: {} });
+      for (let i = 0; i < 6; i++) {
+        events.push({ kind: "textDelta", ts: ts++, textDelta: { text: `r${block}-${i} ` } });
+      }
+      events.push({ kind: "text", ts: ts++, text: { text: `response ${block}` } });
+    }
+    events.push(result(ts++));
+    events.push({ kind: "thinkingDelta", ts: ts++, thinkingDelta: { text: "live " } });
+    events.push({ kind: "thinkingDelta", ts: ts++, thinkingDelta: { text: "thought" } });
+    events.push({ kind: "textDelta", ts: ts++, textDelta: { text: "live " } });
+    events.push({ kind: "textDelta", ts, textDelta: { text: "answer" } });
+
+    const expected = new RootConversationProjection().derive(events, () => true, false);
+    const projection = new RootConversationProjection();
+    const prefix: EventMessage[] = [];
+    let actual = projection.derive(prefix, () => true, false);
+    for (let i = 0; i < events.length; i += 7) {
+      prefix.push(...events.slice(i, i + 7));
+      actual = projection.derive(prefix, () => true, false);
+    }
+    assert.deepEqual(actual, expected);
+    assert.equal(actual.turns.length, 1);
+    assert.equal(actual.groups.length, 1);
+    assert.equal(actual.groups[0]?.thinking?.text, "live thought");
+    assert.equal(actual.groups[0]?.content?.text, "live answer");
+  });
 });

@@ -80,7 +80,6 @@ export class RootConversationProjection {
       (this.processed > 0 && (messages[0] !== this.first || messages[this.processed - 1] !== this.last))
     )
       this.reset();
-    let committed = false;
     let needsRebuild = false;
     let addedTurns: Turn[] | null = null;
     for (let i = this.processed; i < messages.length; i++) {
@@ -103,7 +102,7 @@ export class RootConversationProjection {
         this.pending = [];
         const hasPrior = this.completed.length > 0;
         if (!needsRebuild && (!hasPrior || !this.crossesPreviousTurn(turnEvents))) {
-          const rawGroups = groupMessagesAfter(turnEvents, this.warnings);
+          const rawGroups = this.liveGrouper.group(turnEvents);
           const turnGroups = aggregateMessageGroups(rawGroups);
           const nextTurns = groupTurns(turnGroups);
           if (nextTurns.length > 0) {
@@ -118,7 +117,8 @@ export class RootConversationProjection {
           this.completed.push(root);
           updateWarningPercentages(this.warnings, root);
         }
-        committed = true;
+        this.liveGrouper.reset(this.warnings);
+        this.grouped = null;
       }
     }
     this.processed = messages.length;
@@ -129,12 +129,8 @@ export class RootConversationProjection {
       this.rebuildCompleted();
       turns = this.completedTurns;
     } else if (addedTurns !== null) {
-      this.completedTurns = [...this.completedTurns, ...addedTurns];
+      this.completedTurns = this.completedTurns.concat(addedTurns);
       turns = this.completedTurns;
-    }
-    if (committed) {
-      this.liveGrouper.reset(this.warnings);
-      this.grouped = null;
     }
     const grouped = this.liveGrouper.group(this.pending);
     const groups = grouped === this.grouped ? this.snapshot.groups : aggregateMessageGroups(grouped);
