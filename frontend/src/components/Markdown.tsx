@@ -4,7 +4,6 @@ import {
   Show,
   createContext,
   createEffect,
-  createMemo,
   createSignal,
   onCleanup,
   onMount,
@@ -36,6 +35,58 @@ markdownSanitizer.addHook("afterSanitizeAttributes", (node) => {
     node.setAttribute("rel", "noopener noreferrer");
   }
 });
+
+// Content cannot submit authenticated forms or install page-wide CSS.
+function sanitizeMarkdown(raw: string): string {
+  return markdownSanitizer
+    .sanitize(raw, {
+      USE_PROFILES: { html: true },
+      FORBID_TAGS: ["form", "style"],
+      FORBID_ATTR: ["form", "formaction", "formenctype", "formmethod", "formtarget"],
+    })
+    .trim();
+}
+
+function htmlToNodes(html: string): ChildNode[] {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  return [...tpl.content.childNodes];
+}
+
+function tryUpdatePlainParagraph(prevNodes: readonly ChildNode[], nextNodes: readonly ChildNode[]): boolean {
+  if (prevNodes.length !== 1 || nextNodes.length !== 1) return false;
+  const prev = prevNodes[0];
+  const next = nextNodes[0];
+  if (!prev || !next || prev.nodeName !== "P" || next.nodeName !== "P") return false;
+  if (prev.childNodes.length !== 1 || next.childNodes.length !== 1) return false;
+  const prevText = prev.firstChild;
+  const nextText = next.firstChild;
+  if (!prevText || !nextText || prevText.nodeType !== Node.TEXT_NODE || nextText.nodeType !== Node.TEXT_NODE)
+    return false;
+  prevText.nodeValue = nextText.nodeValue;
+  return true;
+}
+
+const markdownTokenizer = {
+  link(this: Tokenizer, src: string): Tokens.Link | Tokens.Image | undefined {
+    const token = Tokenizer.prototype.link.call(this, src);
+    if (token) return token;
+    const repair = repairHeadLink(src);
+    if (!repair) return undefined;
+    const repaired = Tokenizer.prototype.link.call(this, repair.source);
+    if (repaired) repaired.raw = repair.raw;
+    return repaired;
+  },
+  def(this: Tokenizer, src: string): Tokens.Def | undefined {
+    const token = Tokenizer.prototype.def.call(this, src);
+    if (token) return token;
+    const repair = repairHeadDefinition(src);
+    if (!repair) return undefined;
+    const repaired = Tokenizer.prototype.def.call(this, repair.source);
+    if (repaired) repaired.raw = repair.raw;
+    return repaired;
+  },
+};
 
 const markdownRenderer = {
   code(this: Renderer, token: Tokens.Code): string {
@@ -214,26 +265,7 @@ export default function Markdown(props: {
   const runtimeTarget = (href: string) => (taskId ? runtimeFileTarget(href, props.baseDir ?? null) : null);
   const marked = new Marked({
     gfm: true,
-    tokenizer: {
-      link(this: Tokenizer, src: string): Tokens.Link | Tokens.Image | undefined {
-        const token = Tokenizer.prototype.link.call(this, src);
-        if (token) return token;
-        const repair = repairHeadLink(src);
-        if (!repair) return undefined;
-        const repaired = Tokenizer.prototype.link.call(this, repair.source);
-        if (repaired) repaired.raw = repair.raw;
-        return repaired;
-      },
-      def(this: Tokenizer, src: string): Tokens.Def | undefined {
-        const token = Tokenizer.prototype.def.call(this, src);
-        if (token) return token;
-        const repair = repairHeadDefinition(src);
-        if (!repair) return undefined;
-        const repaired = Tokenizer.prototype.def.call(this, repair.source);
-        if (repaired) repaired.raw = repair.raw;
-        return repaired;
-      },
-    },
+    tokenizer: markdownTokenizer,
     renderer: {
       ...markdownRenderer,
       link(this: Renderer, token: Tokens.Link): string {
@@ -264,17 +296,13 @@ export default function Markdown(props: {
       },
     },
   });
-  // Content cannot submit authenticated forms or install page-wide CSS.
-  const html = createMemo(() =>
-    markdownSanitizer.sanitize(marked.parse(props.text, { breaks: props.breaks ?? false }) as string, {
-      USE_PROFILES: { html: true },
-      FORBID_TAGS: ["form", "style"],
-      FORBID_ATTR: ["form", "formaction", "formenctype", "formmethod", "formtarget"],
-    }),
-  );
   const [localRaw, setLocalRaw] = createSignal(false);
   const raw = () => props.raw ?? localRaw();
   let wrapperRef: HTMLDivElement | undefined;
+  const [markdownEl, setMarkdownEl] = createSignal<HTMLDivElement>();
+  let renderedEl: HTMLDivElement | null = null;
+  let lastConfigKey = "";
+  let renderedBlocks: { key: string; html: string; nodes: ChildNode[] }[] | null = null;
 
   function onWrapperClick(event: MouseEvent) {
     const target = event.target;
@@ -317,12 +345,87 @@ export default function Markdown(props: {
   }
 
   createEffect(() => {
-    const currentHtml = html();
+    const el = markdownEl();
+    const text = props.text;
+    const breaks = props.breaks ?? false;
     const isRaw = raw();
-    if (isRaw || !wrapperRef) return;
-    // Track currentHtml so effect re-runs when marked output updates
-    void currentHtml;
-    void renderMermaidBlocks(wrapperRef);
+    const configKey = `${taskId ? taskId() : ""}\0${props.baseDir ?? ""}\0${breaks ? 1 : 0}`;
+    if (isRaw || !el) return;
+    const freshContainer = el !== renderedEl || configKey !== lastConfigKey;
+    renderedEl = el;
+    lastConfigKey = configKey;
+    if (freshContainer) {
+      renderedBlocks = null;
+      const sanitized = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
+      el.innerHTML = sanitized;
+      if (wrapperRef && sanitized.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
+      return;
+    }
+    const lexed = marked.lexer(text, { breaks });
+    if (Object.keys(lexed.links).length > 0 || lexed.some((token) => token.type === "html")) {
+      renderedBlocks = null;
+      const sanitized = sanitizeMarkdown(marked.parse(text, { breaks }) as string);
+      el.innerHTML = sanitized;
+      if (wrapperRef && sanitized.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
+      return;
+    }
+    const blocks = lexed.filter((token) => token.type !== "space");
+    const blockKey = (token: { type: string; raw: string }) => `${token.type}\0${token.raw.replace(/\n+$/, "")}`;
+    const renderBlock = (rawBlock: string) => sanitizeMarkdown(marked.parse(rawBlock, { breaks }) as string);
+    if (renderedBlocks === null) {
+      const existingNodes = [...el.childNodes];
+      if (blocks.length === 1 && blocks[0]) {
+        const blockHtml = renderBlock(blocks[0].raw);
+        const nextNodes = htmlToNodes(blockHtml);
+        if (tryUpdatePlainParagraph(existingNodes, nextNodes)) {
+          renderedBlocks = [{ key: blockKey(blocks[0]), html: blockHtml, nodes: existingNodes }];
+          return;
+        }
+      }
+      el.replaceChildren();
+      renderedBlocks = [];
+    }
+    let same = 0;
+    while (same < renderedBlocks.length && same < blocks.length) {
+      const candidate = blocks[same];
+      if (!candidate || renderedBlocks[same]?.key !== blockKey(candidate)) break;
+      same++;
+    }
+    if (same === renderedBlocks.length - 1 && same === blocks.length - 1) {
+      const prev = renderedBlocks[same];
+      const nextToken = blocks[same];
+      if (prev && nextToken) {
+        const blockHtml = renderBlock(nextToken.raw);
+        const nextNodes = htmlToNodes(blockHtml);
+        if (tryUpdatePlainParagraph(prev.nodes, nextNodes)) {
+          prev.key = blockKey(nextToken);
+          prev.html = blockHtml;
+          return;
+        }
+        for (const node of prev.nodes) node.remove();
+        for (const node of nextNodes) el.appendChild(node);
+        prev.key = blockKey(nextToken);
+        prev.html = blockHtml;
+        prev.nodes = nextNodes;
+        if (wrapperRef && blockHtml.includes("data-mermaid-block")) void renderMermaidBlocks(wrapperRef);
+        return;
+      }
+    }
+    for (let i = same; i < renderedBlocks.length; i++) {
+      for (const node of renderedBlocks[i]?.nodes ?? []) node.remove();
+    }
+    renderedBlocks.length = same;
+    let needsMermaid = false;
+    for (let i = same; i < blocks.length; i++) {
+      const token = blocks[i];
+      if (!token) continue;
+      const blockHtml = renderBlock(token.raw);
+      if (blockHtml.includes("data-mermaid-block")) needsMermaid = true;
+      const nodes = htmlToNodes(blockHtml);
+      for (const node of nodes) el.appendChild(node);
+      renderedBlocks.push({ key: blockKey(token), html: blockHtml, nodes });
+    }
+    if (wrapperRef && needsMermaid) void renderMermaidBlocks(wrapperRef);
   });
 
   onMount(() => {
@@ -346,13 +449,7 @@ export default function Markdown(props: {
           <MarkdownRawToolbar text={props.text} raw={localRaw()} onToggle={() => setLocalRaw(!localRaw())} />
         </div>
       </Show>
-      <Show
-        when={raw()}
-        fallback={
-          // eslint-disable-next-line solid/no-innerhtml -- DOMPurify sanitizes untrusted Markdown output
-          <div class={styles.markdown} innerHTML={html()} />
-        }
-      >
+      <Show when={raw()} fallback={<div class={styles.markdown} ref={setMarkdownEl} />}>
         <pre class={styles.rawText}>{props.text}</pre>
       </Show>
     </div>

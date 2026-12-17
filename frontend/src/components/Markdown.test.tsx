@@ -401,4 +401,33 @@ describe("Markdown", () => {
       ["conv-missing", "task123"],
     ]);
   });
+
+  it("updates streaming paragraphs in place and preserves committed prefix blocks", () => {
+    const [text, setText] = createSignal("Hello");
+    const { container } = render(() => (
+      <Router>
+        <Route path="/*" component={() => <Markdown text={text()} />} />
+      </Router>
+    ));
+
+    const firstParagraph = container.querySelector("p");
+    expect(firstParagraph).toHaveTextContent("Hello");
+
+    setText("Hello world");
+    expect(container.querySelector("p")).toBe(firstParagraph);
+    expect(firstParagraph).toHaveTextContent("Hello world");
+
+    setText("Hello world\n\nSecond paragraph");
+    const paragraphs = container.querySelectorAll("p");
+    expect(paragraphs).toHaveLength(2);
+    const committedFirst = paragraphs[0];
+    const trailingSecond = paragraphs[1];
+    expect(committedFirst).toHaveTextContent("Hello world");
+    expect(trailingSecond).toHaveTextContent("Second paragraph");
+
+    setText("Hello world\n\nSecond paragraph extended");
+    expect(container.querySelectorAll("p")[0]).toBe(committedFirst);
+    expect(container.querySelectorAll("p")[1]).toBe(trailingSecond);
+    expect(trailingSecond).toHaveTextContent("Second paragraph extended");
+  });
 });

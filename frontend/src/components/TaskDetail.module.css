@@ -254,6 +254,7 @@ a.headerPR:hover {
 .timedItemContent {
   display: flow-root;
   min-width: 0;
+  contain: layout style;
 }
 
 /* The Markdown raw toolbar floats inside the text, so it lands left of this. */
@@ -921,6 +922,7 @@ a.ciStatus:hover {
   padding: 0.25rem 0.5rem;
   margin-top: 0.35rem;
   margin-bottom: 0.35rem;
+  contain: layout style;
   font-size: 0.8rem;
   color: var(--color-on-primary-container);
   background: var(--color-primary-container);
@@ -1028,6 +1030,7 @@ a.ciStatus:hover {
   width: 100%;
   padding: 0.3rem 0.6rem;
   margin-bottom: 0.4rem;
+  contain: layout style;
   font-size: 0.8rem;
   font-weight: 500;
   color: var(--color-on-primary-container);

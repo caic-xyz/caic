@@ -672,8 +672,6 @@ export default function TaskDetail(props: Props) {
   const currentSessionKey = createMemo(() => `session:${currentSection()?.id ?? "current"}`);
   const currentGroups = createMemo(() => conversation().groups);
 
-  // Whether a live turn is currently streaming. Mirrors Android's hasLiveTurn.
-  const hasLiveTurn = createMemo(() => currentGroups().length > 0);
   // While a slow initial load flushes early completed turns before later slices
   // arrive, keep them collapsed so an intermediate turn is not expanded only to
   // collapse when the true final turn finishes loading.
@@ -699,20 +697,20 @@ export default function TaskDetail(props: Props) {
   // Completed turn items (elidable): stable during streaming.
   const completedTurnItems = createMemo(() => buildTurnItems(elidableTurns(), expandedTurnKeys(), currentSessionKey()));
   // Last completed turn is always expanded once all completed turns are present.
+  // Key unkeyed groups by turn index so starting a live turn does not rename
+  // and remount the last completed turn, and completing a live turn preserves
+  // its keys seamlessly (keeping Markdown/Mermaid/WidgetCard DOM intact).
   const lastTurnItems = createMemo((): MsgItem[] => {
     if (moreCompletedTurnsLoading()) return [];
     const completedTurns = currentSessionCompletedTurns();
-    const last = completedTurns[completedTurns.length - 1];
+    const turnIndex = completedTurns.length - 1;
+    const last = completedTurns[turnIndex];
     if (!last) return [];
-    // Match Android's keyPrefix strategy: when a live turn exists, use "lg" to avoid
-    // key collisions with live items. When idle, use "g" so the LazyColumn can reuse
-    // composables if the same turn transitions between live and last-expanded states.
-    const initialKeyPrefix = hasLiveTurn() ? "lg" : "g";
     return last.groups.map((g, j) => ({
       kind: "group" as const,
       group: g,
       isLive: false,
-      key: g.messageKey ? `message:${g.messageKey}` : `${initialKeyPrefix}:${j}`,
+      key: g.messageKey ? `message:${g.messageKey}` : `t:${turnIndex}:g:${j}`,
     }));
   });
   // Session boundary item for the current session.
@@ -731,6 +729,7 @@ export default function TaskDetail(props: Props) {
   // Live turn groups: incomplete turn groups flushed on structural boundaries.
   const liveItems = createMemo((): MsgItem[] => {
     const liveGroups = currentGroups();
+    const turnIndex = currentSessionCompletedTurns().length;
     return liveGroups
       .filter(
         (group) =>
@@ -742,7 +741,12 @@ export default function TaskDetail(props: Props) {
           ),
       )
       .map((g, j) => {
-        return { kind: "group", group: g, isLive: true, key: g.messageKey ? `message:${g.messageKey}` : `g:${j}` };
+        return {
+          kind: "group",
+          group: g,
+          isLive: true,
+          key: g.messageKey ? `message:${g.messageKey}` : `t:${turnIndex}:g:${j}`,
+        };
       });
   });
   // Completed transcript prefix: stable across live streaming deltas.

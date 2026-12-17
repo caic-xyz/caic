@@ -39,6 +39,17 @@ export function createHistoryScroll(
 
   const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
 
+  function viewportAnchor(el: HTMLElement): Anchor {
+    return {
+      key: null,
+      top: null,
+      scroll: el.scrollTop,
+      height: el.scrollHeight,
+      viewport: el.clientHeight,
+      width: el.clientWidth,
+    };
+  }
+
   function anchor(el: HTMLElement): Anchor {
     const position = anchorAt(el);
     return {
@@ -49,6 +60,10 @@ export function createHistoryScroll(
       viewport: el.clientHeight,
       width: el.clientWidth,
     };
+  }
+
+  function measureIntent(el: HTMLElement): ReadingIntent {
+    return nearBottom(el) ? { kind: "following", anchor: viewportAnchor(el) } : { kind: "reading", anchor: anchor(el) };
   }
 
   function write(el: HTMLElement, top: number) {
@@ -119,8 +134,7 @@ export function createHistoryScroll(
       } else if (intent.kind === "following") {
         write(el, el.scrollHeight);
       }
-      const measured = anchor(el);
-      intent = { kind: nearBottom(el) ? "following" : "reading", anchor: measured };
+      intent = measureIntent(el);
       scrollInput = false;
       correction = null;
     });
@@ -250,15 +264,17 @@ export function createHistoryScroll(
     }
     const fromInput = scrollInput;
     scrollInput = false;
-    const measured = anchor(el);
     if (!fromInput && writtenTop !== null && Math.abs(el.scrollTop - writtenTop) < 1) {
       writtenTop = null;
-      intent = { ...intent, anchor: measured };
+      intent =
+        intent.kind === "following"
+          ? { kind: "following", anchor: viewportAnchor(el) }
+          : { kind: "reading", anchor: anchor(el) };
       return;
     }
     writtenTop = null;
     cancelFrame();
     correction = null;
-    intent = { kind: nearBottom(el) ? "following" : "reading", anchor: measured };
+    intent = measureIntent(el);
   }
 }

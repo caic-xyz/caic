@@ -603,3 +603,34 @@ it("keeps Control+End following when live output grows during native keyboard sc
     f.dispose();
   }
 });
+
+it("skips row anchor measurement while following live output and binary-searches when reading", async () => {
+  const f = fixture();
+  let rectCalls = 0;
+  f.row.remove();
+  for (let i = 0; i < 64; i++) {
+    const row = document.createElement("div");
+    row.dataset.anchorKey = `row-${i}`;
+    row.getBoundingClientRect = () => {
+      rectCalls++;
+      const top = i * 30 - f.el.scrollTop;
+      return new DOMRect(0, top, 400, 30);
+    };
+    f.el.append(row);
+  }
+  try {
+    await paint();
+    rectCalls = 0;
+    f.append();
+    await paint();
+    f.el.dispatchEvent(new Event("scroll"));
+    // Live-tail following must not measure row rects.
+    assert.equal(rectCalls, 0);
+
+    // Scrolling up into reading mode locates the visible row in O(log N) rect reads.
+    f.userScroll(450);
+    assert.ok(rectCalls > 0 && rectCalls <= 12, `expected O(log N) rect calls, got ${rectCalls}`);
+  } finally {
+    f.dispose();
+  }
+});

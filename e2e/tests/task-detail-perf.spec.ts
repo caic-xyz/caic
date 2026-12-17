@@ -550,6 +550,7 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   expect(streamCheck.allConnected).toBe(true);
   expect(streamCheck.metrics?.turnRowsAdded).toBe(0);
   expect(streamCheck.metrics?.turnRowsRemoved).toBe(0);
+  expect(streamCheck.metrics?.topLevelRemoved).toBe(0);
 
   // Toggling one past turn keeps every TurnRow button mounted in place.
   await page.evaluate(() => window.__taskDetailPerf?.reset());

@@ -39,14 +39,26 @@ function eventAnchor(event: EventMessage | undefined): string | undefined {
   return event ? `ev:${event.ts}:${event.kind}` : undefined;
 }
 
-// Locates the row that anchors the visible content of a scrolling area.
+// Locates the first visible row that anchors a scrolling area using binary
+// search over vertical document order so scroll anchoring stays O(log N).
 export function anchorAt(area: HTMLElement): { key: string | null; top: number | null } {
   const bounds = area.getBoundingClientRect();
-  const row = rows(area).find((candidate) => {
-    const box = candidate.getBoundingClientRect();
-    return box.bottom > bounds.top && box.top < bounds.bottom;
-  });
-  return { key: row?.dataset.anchorKey ?? null, top: row?.getBoundingClientRect().top ?? null };
+  const list = rows(area);
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const candidate = list[mid];
+    if (candidate && candidate.getBoundingClientRect().bottom <= bounds.top) lo = mid + 1;
+    else hi = mid;
+  }
+  const row = list[lo];
+  if (!row) return { key: null, top: null };
+  const box = row.getBoundingClientRect();
+  if (box.bottom > bounds.top && box.top < bounds.bottom) {
+    return { key: row.dataset.anchorKey ?? null, top: box.top };
+  }
+  return { key: null, top: null };
 }
 
 // Locates the row with an exact key, which may have been rebuilt by a re-render.
