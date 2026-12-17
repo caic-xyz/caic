@@ -84,7 +84,7 @@ for (const width of [390, 1280]) {
         }
         await pane.getByRole("button", { name: "Zoom image to actual size", exact: true }).click();
         if (source === "attachment")
-          await expect(image).toHaveAttribute("src", `/api/caic/v1/tasks/${id}/attachments/${location}`);
+          await expect(image).toHaveAttribute("src", `/api/caic/v2/tasks/${id}/attachments/${location}`);
         await expect(image).toHaveJSProperty("clientWidth", imageWidth);
         await expect(image).toHaveJSProperty("clientHeight", imageHeight);
         // Scroll the image's viewport, keeping overflow inside the document pane.

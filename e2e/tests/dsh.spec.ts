@@ -5,7 +5,6 @@ test("dsh task selection and follow-up survive browser reload", async ({ page, a
   const harnesses = (await api.listHarnesses()) ?? [];
   const dsh = harnesses.find((harness) => harness.name === "dsh");
   expect(dsh).toBeTruthy();
-  expect(dsh!.logoUrl).toBe("/logos/deepseek.svg");
   expect(dsh!.supportsImages).toBe(false);
   expect(dsh!.supportsCompact).toBe(false);
   expect(dsh!.supportsModelRefresh).toBe(true);

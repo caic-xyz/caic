@@ -27,7 +27,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -47,14 +47,14 @@ func TestTaskInfoCompareWarnings(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 
-		recorded := v1.TaskInfoRecorded{
-			Mounts: []v1.TaskInfoMount{{
+		recorded := v2.TaskInfoRecorded{
+			Mounts: []v2.TaskInfoMount{{
 				HostPath:      "~/.config/caic",
 				ContainerPath: "~/.config/caic",
 			}},
 		}
-		observed := v1.TaskInfoObservedRuntime{
-			Mounts: []v1.TaskInfoMount{{
+		observed := v2.TaskInfoObservedRuntime{
+			Mounts: []v2.TaskInfoMount{{
 				HostPath:      filepath.ToSlash(filepath.Join(home, ".config", "caic")),
 				ContainerPath: "/home/user/.config/caic",
 			}},
@@ -69,14 +69,14 @@ func TestTaskInfoCompareWarnings(t *testing.T) {
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
 
-		recorded := v1.TaskInfoRecorded{
-			Mounts: []v1.TaskInfoMount{{
+		recorded := v2.TaskInfoRecorded{
+			Mounts: []v2.TaskInfoMount{{
 				HostPath:      "~/.config/caic",
 				ContainerPath: "~/.config/caic",
 			}},
 		}
-		observed := v1.TaskInfoObservedRuntime{
-			Mounts: []v1.TaskInfoMount{{
+		observed := v2.TaskInfoObservedRuntime{
+			Mounts: []v2.TaskInfoMount{{
 				HostPath:      filepath.ToSlash(filepath.Join(home, ".config", "other")),
 				ContainerPath: "/home/user/.config/caic",
 			}},
@@ -105,14 +105,14 @@ func TestTaskService(t *testing.T) {
 		}
 		tasks, replays, _ = svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), map[string]uint64{})
 		replay := replays[tk.ID.String()]
-		if len(tasks) != 1 || tasks[0].State != v1.TaskStateWaiting || len(replay.history) != 4 || replay.history[0].State != task.StatePending || replay.history[1].State != task.StateStarting || replay.history[2].State != task.StateRunning || replay.history[3].State != task.StateWaiting || replay.history[3].Seq != replay.seq {
+		if len(tasks) != 1 || tasks[0].State != v2.TaskStateWaiting || len(replay.history) != 4 || replay.history[0].State != task.StatePending || replay.history[1].State != task.StateStarting || replay.history[2].State != task.StateRunning || replay.history[3].State != task.StateWaiting || replay.history[3].Seq != replay.seq {
 			t.Fatalf("empty cursor: tasks=%+v replay=%+v", tasks, replay)
 		}
 		cursor := replay.seq
 		taskruntest.SetState(tk, task.StateStopped)
 		tasks, replays, _ = svc.taskListSnapshotWithReplay(localOperatorContext(t.Context()), map[string]uint64{tk.ID.String(): cursor})
 		replay = replays[tk.ID.String()]
-		if len(tasks) != 1 || tasks[0].State != v1.TaskStateStopped || len(replay.history) != 1 || replay.history[0].State != task.StateStopped || replay.history[0].Seq != replay.seq || replay.seq <= cursor {
+		if len(tasks) != 1 || tasks[0].State != v2.TaskStateStopped || len(replay.history) != 1 || replay.history[0].State != task.StateStopped || replay.history[0].Seq != replay.seq || replay.seq <= cursor {
 			t.Fatalf("advanced cursor: tasks=%+v replay=%+v", tasks, replay)
 		}
 	})
@@ -198,7 +198,7 @@ func TestTaskService(t *testing.T) {
 				insertTestTask(s, tk.ID, tk)
 				entry, _ := s.taskMgr.GetEntry(tk.ID)
 				session, _ := newGatedInputSession(t, tk, tc.wireFactory, auth.NewLocalStore())
-				_, err := testTaskHandlers(s).taskSvc.compactContext(t.Context(), entry, &v1.CompactReq{Instructions: "preserve the failing test"})
+				_, err := testTaskHandlers(s).taskSvc.compactContext(t.Context(), entry, &v2.CompactReq{Instructions: "preserve the failing test"})
 				apiError, ok := errors.AsType[*api.Error](err)
 				if !ok || apiError.Status != http.StatusBadRequest || apiError.Message != "the harness does not support custom compaction instructions" {
 					t.Fatalf("compact error=%v, want unsupported-instructions bad request", err)
@@ -360,7 +360,7 @@ func TestTaskService(t *testing.T) {
 		if err := store.SetDisabled(user.ID, false); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := testTaskHandlers(s).taskSvc.createTask(stale, &v1.CreateTaskReq{InitialPrompt: v1.Prompt{Text: "stale"}}, nil); err == nil {
+		if _, err := testTaskHandlers(s).taskSvc.createTask(stale, &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: "stale"}}, nil); err == nil {
 			t.Fatal("stale no-repo create regained authority")
 		}
 		if _, err := entry.Lifecycle.Fork(stale, &taskmgr.ForkParams{OwnerID: user.ID, Prompt: agent.Prompt{Text: "stale"}}); !errors.Is(err, auth.ErrAccountDisabled) {
@@ -401,7 +401,7 @@ func TestTaskService(t *testing.T) {
 					if err := store.SetDisabled(user.ID, false); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v1.InputReq{Prompt: v1.Prompt{Text: "revoked"}}, nil); err == nil {
+					if _, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil); err == nil {
 						t.Fatal("stale detached input admitted")
 					}
 					return
@@ -409,7 +409,7 @@ func TestTaskService(t *testing.T) {
 				sent := make(chan error, 1)
 				var workers sync.WaitGroup
 				workers.Go(func() {
-					_, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v1.InputReq{Prompt: v1.Prompt{Text: "revoked"}}, nil)
+					_, err := testTaskHandlers(s).taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: "revoked"}}, nil)
 					sent <- err
 				})
 				t.Cleanup(workers.Wait)
@@ -462,7 +462,7 @@ func TestTaskService(t *testing.T) {
 					workers.Wait()
 				})
 				workers.Go(func() {
-					response, err := testTaskHandlers(s).taskSvc.sendInput(ctx, e, &v1.InputReq{Prompt: v1.Prompt{Text: "accepted input"}}, nil)
+					response, err := testTaskHandlers(s).taskSvc.sendInput(ctx, e, &v2.InputReq{Prompt: v2.Prompt{Text: "accepted input"}}, nil)
 					if err == nil && (response == nil || response.Status != "sent") {
 						err = fmt.Errorf("input response = %+v", response)
 					}

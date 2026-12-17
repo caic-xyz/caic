@@ -1,7 +1,7 @@
 // Verifies scoped task preparation and deferred browser voice loading in the production caic bundle.
 
 import { expect, test, installNativeVoiceBridge } from "../helpers";
-import type { Config, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { Config, TaskListEvent } from "../../sdk/caic/ts/v2/types.gen";
 
 test("native preparation waits for the empty complete task snapshot", async ({ page }) => {
   const snapshot = Promise.withResolvers<void>();
@@ -16,7 +16,7 @@ test("native preparation waits for the empty complete task snapshot", async ({ p
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await installNativeVoiceBridge(page, false);
-  await page.route("**/api/caic/v1/server/config", async (route) => {
+  await page.route("**/api/caic/v2/server/config", async (route) => {
     // SSE opening refreshes config independently of initial preparation. Hold
     // that refresh until the test exits to exercise route teardown ownership.
     if (++configs > 1) {
@@ -27,7 +27,7 @@ test("native preparation waits for the empty complete task snapshot", async ({ p
     const config: Config = await response.json();
     await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });
   });
-  await page.route("**/api/caic/v1/tasks/events", async (route) => {
+  await page.route("**/api/caic/v2/tasks/events", async (route) => {
     requested.resolve();
     await snapshot.promise;
     await route.fulfill({
@@ -78,7 +78,7 @@ test("browser voice and its keyboard shortcut wait for initial task preparation"
     if (request.resourceType() === "script") scripts.push(request.url());
     if (request.url().includes("/api/voicegateway/")) voiceRequests.push(request.url());
   });
-  await page.route("**/api/caic/v1/server/config", async (route) => {
+  await page.route("**/api/caic/v2/server/config", async (route) => {
     const response = await route.fetch();
     const config: Config = await response.json();
     await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });
@@ -97,7 +97,7 @@ test("browser voice and its keyboard shortcut wait for initial task preparation"
       },
     }),
   );
-  await page.route("**/api/caic/v1/tasks/events", async (route) => {
+  await page.route("**/api/caic/v2/tasks/events", async (route) => {
     requested.resolve();
     await snapshot.promise;
     await route.fulfill({

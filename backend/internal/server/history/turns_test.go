@@ -22,7 +22,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 )
 
@@ -85,7 +85,7 @@ func (f *liveTimeline) add(records ...timedRecord) {
 }
 
 // running returns the manifest's running turn.
-func (f *liveTimeline) running() *v1.HistoryRunningTurn {
+func (f *liveTimeline) running() *v2.HistoryRunningTurn {
 	_, _, meta, err := f.source.Sections(f.t.Context(), "")
 	if err != nil {
 		f.t.Fatal(err)
@@ -111,7 +111,7 @@ func result() *agent.ResultMessage {
 
 // spanShape drops labels so cases compare times, kinds, and identities.
 type spanShape struct {
-	Kind       v1.HistoryTurnSpanKind
+	Kind       v2.HistoryTurnSpanKind
 	Start      int64
 	End        *int64
 	Status     string
@@ -121,7 +121,7 @@ type spanShape struct {
 	CommandID  string
 }
 
-func shapes(spans []v1.HistoryTurnSpan) []spanShape {
+func shapes(spans []v2.HistoryTurnSpan) []spanShape {
 	out := make([]spanShape, 0, len(spans))
 	for i := range spans {
 		s := &spans[i]
@@ -135,7 +135,7 @@ func shapes(spans []v1.HistoryTurnSpan) []spanShape {
 func testRunningTurn(t *testing.T) {
 	t.Parallel()
 	root := taskslogv4.MessageSource{}
-	timeline := func(f *liveTimeline, n int, now int64) v1.HistoryTurnTimeline {
+	timeline := func(f *liveTimeline, n int, now int64) v2.HistoryTurnTimeline {
 		got, err := f.source.TurnTimeline(t.Context(), n, time.UnixMilli(now), nil)
 		if err != nil {
 			t.Fatal(err)
@@ -154,7 +154,7 @@ func testRunningTurn(t *testing.T) {
 		}
 
 		f.add(at(3_000, prompt()), at(4_000, use("a", "Bash", &root)))
-		want := &v1.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apidto.FromTime(time.UnixMilli(3_000).UTC())}
+		want := &v2.HistoryRunningTurn{Number: 2, SectionID: "1", StartedAt: apidto.FromTime(time.UnixMilli(3_000).UTC())}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("running = %+v, want %+v", r, want)
 		}
@@ -165,8 +165,8 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("open tool: endedAt = %v, duration = %d, model = %d", got.EndedAt, got.DurationMS, got.ModelMS)
 		}
 		wantSpans := []spanShape{
-			{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
-			{Kind: v1.HistoryTurnSpanKindTool, Start: 1_000, ToolUseID: "a"},
+			{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
+			{Kind: v2.HistoryTurnSpanKindTool, Start: 1_000, ToolUseID: "a"},
 		}
 		if s := shapes(got.Spans); !reflect.DeepEqual(s, wantSpans) {
 			t.Fatalf("open tool: spans = %+v\nwant %+v", s, wantSpans)
@@ -183,9 +183,9 @@ func testRunningTurn(t *testing.T) {
 		}{{now: 7_000, duration: 4_000}, {now: 4_000, duration: 2_500}} {
 			got = timeline(f, 2, c.now)
 			wantSpans = []spanShape{
-				{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
-				{Kind: v1.HistoryTurnSpanKindTool, Start: 1_000, End: new(int64(2_000)), Status: "completed", ToolUseID: "a"},
-				{Kind: v1.HistoryTurnSpanKindModel, Start: 2_000},
+				{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
+				{Kind: v2.HistoryTurnSpanKindTool, Start: 1_000, End: new(int64(2_000)), Status: "completed", ToolUseID: "a"},
+				{Kind: v2.HistoryTurnSpanKindModel, Start: 2_000},
 			}
 			if s := shapes(got.Spans); !reflect.DeepEqual(s, wantSpans) || got.DurationMS != c.duration || got.ModelMS != c.duration-1_000 {
 				t.Fatalf("now %d: duration = %d, model = %d, spans = %+v\nwant %d, %+v", c.now, got.DurationMS, got.ModelMS, s, c.duration, wantSpans)
@@ -211,22 +211,22 @@ func testRunningTurn(t *testing.T) {
 		ask := func(id string) *agent.AskMessage { return &agent.AskMessage{ToolUseID: id} }
 		f := newLiveTimeline(t)
 		f.add(at(1_000, prompt()), at(2_000, ask("q")))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskingSince: apidto.UnixMilli(2_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskingSince: apidto.UnixMilli(2_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("asking: running = %+v, want %+v", r, want)
 		}
 		// The open question covers the rest of the axis, not model time.
 		got := timeline(f, 1, 4_000)
 		wantSpans := []spanShape{
-			{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
-			{Kind: v1.HistoryTurnSpanKindAsk, Start: 1_000, ToolUseID: "q"},
+			{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
+			{Kind: v2.HistoryTurnSpanKindAsk, Start: 1_000, ToolUseID: "q"},
 		}
 		if s := shapes(got.Spans); !reflect.DeepEqual(s, wantSpans) || got.ModelMS != 1_000 || len(got.Tools) != 0 {
 			t.Fatalf("asking: model = %d, tools = %+v, spans = %+v\nwant %+v", got.ModelMS, got.Tools, s, wantSpans)
 		}
 
 		f.add(at(6_000, done("q", &root)), at(6_500, ask("late")))
-		want = &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskMS: 4_000}
+		want = &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000), AskMS: 4_000}
 		want.AskingSince = apidto.UnixMilli(6_500)
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("answered: running = %+v, want %+v", r, want)
@@ -246,10 +246,10 @@ func testRunningTurn(t *testing.T) {
 		}
 		got = timeline(f, 1, 60_000)
 		wantSpans = []spanShape{
-			{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
-			{Kind: v1.HistoryTurnSpanKindAsk, Start: 1_000, End: new(int64(5_000)), Status: "completed", ToolUseID: "q"},
-			{Kind: v1.HistoryTurnSpanKindModel, Start: 5_000, End: new(int64(5_500))},
-			{Kind: v1.HistoryTurnSpanKindAsk, Start: 5_500, ToolUseID: "late"},
+			{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1_000))},
+			{Kind: v2.HistoryTurnSpanKindAsk, Start: 1_000, End: new(int64(5_000)), Status: "completed", ToolUseID: "q"},
+			{Kind: v2.HistoryTurnSpanKindModel, Start: 5_000, End: new(int64(5_500))},
+			{Kind: v2.HistoryTurnSpanKindAsk, Start: 5_500, ToolUseID: "late"},
 		}
 		if s := shapes(got.Spans); !reflect.DeepEqual(s, wantSpans) || got.ModelMS != 1_500 {
 			t.Fatalf("completed: model = %d, spans = %+v\nwant %+v", got.ModelMS, s, wantSpans)
@@ -262,7 +262,7 @@ func testRunningTurn(t *testing.T) {
 		f := newLiveTimeline(t)
 		spawned := &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "agent-1", ToolUseID: "bg", Status: agent.NativeSubagentStatusRunning, Background: true}}
 		f.add(at(1_000, prompt()), at(2_000, use("bg", "Agent", &root), spawned), at(2_500, done("bg", &root)), at(3_000, &agent.AskMessage{ToolUseID: "q"}))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("subagent working: running = %+v, want %+v", r, want)
 		}
@@ -287,7 +287,7 @@ func testRunningTurn(t *testing.T) {
 		started := &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: "cmd", Label: "sleep", Status: agent.BackgroundCommandStatusRunning}}
 		f.add(at(1_000, prompt()), at(2_000, started), at(3_000, result()))
 		got := timeline(f, 1, 60_000)
-		if s := shapes(got.Spans); len(s) != 2 || s[1].Kind != v1.HistoryTurnSpanKindBackground || s[1].End != nil {
+		if s := shapes(got.Spans); len(s) != 2 || s[1].Kind != v2.HistoryTurnSpanKindBackground || s[1].End != nil {
 			t.Fatalf("before end: spans = %+v", s)
 		}
 		ended := &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: "cmd", Status: agent.BackgroundCommandStatusCompleted}}
@@ -308,7 +308,7 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after exit: err = %v, want ErrUnknownTurn", err)
 		}
 		f.add(at(5_000, prompt()))
-		want := &v1.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
 		if r := f.running(); !reflect.DeepEqual(r, want) {
 			t.Fatalf("resumed: running = %+v, want %+v", r, want)
 		}
@@ -320,22 +320,22 @@ type callShape struct {
 	Number int
 	At     int64
 	Model  string
-	Tokens v1.HistoryTurnTokens
+	Tokens v2.HistoryTurnTokens
 	Window int
-	Cost   v1.EventCost
+	Cost   v2.EventCost
 }
 
-func callShapes(calls []v1.HistoryTurnCall) []callShape {
+func callShapes(calls []v2.HistoryTurnCall) []callShape {
 	out := make([]callShape, 0, len(calls))
 	for i := range calls {
 		c := &calls[i]
-		out = append(out, callShape{c.Number, c.AtMS, c.Model, c.HistoryTurnTokens, c.ContextWindow, v1.EventCost{USD: math.Round(c.Cost.USD*1e9) / 1e9, Source: c.Cost.Source}})
+		out = append(out, callShape{c.Number, c.AtMS, c.Model, c.HistoryTurnTokens, c.ContextWindow, v2.EventCost{USD: math.Round(c.Cost.USD*1e9) / 1e9, Source: c.Cost.Source}})
 	}
 	return out
 }
 
-func estimated(usd float64) v1.EventCost {
-	return v1.EventCost{USD: usd, Source: v1.EventCostEstimated}
+func estimated(usd float64) v2.EventCost {
+	return v2.EventCost{USD: usd, Source: v2.EventCostEstimated}
 }
 
 func testTurnCalls(t *testing.T) {
@@ -381,9 +381,9 @@ func testTurnCalls(t *testing.T) {
 		// for cache reads, and $10/Mt for output. The turn's reported total
 		// does not make per-call costs reported.
 		want := []callShape{
-			{1, 1200, "claude-root", v1.HistoryTurnTokens{InputTokens: 10, CacheCreationInputTokens: 6000, CacheReadInputTokens: 12000, OutputTokens: 119, ReasoningOutputTokens: 58}, 200000, estimated(0.01321)},
-			{2, 2500, "claude-child", v1.HistoryTurnTokens{InputTokens: 5, CacheReadInputTokens: 3000, OutputTokens: 40}, 0, estimated(0.00041)},
-			{3, 4500, "claude-root", v1.HistoryTurnTokens{InputTokens: 8, CacheCreationInputTokens: 183, CacheReadInputTokens: 18247, OutputTokens: 445, ReasoningOutputTokens: 237}, 200000, estimated(0.004832)},
+			{1, 1200, "claude-root", v2.HistoryTurnTokens{InputTokens: 10, CacheCreationInputTokens: 6000, CacheReadInputTokens: 12000, OutputTokens: 119, ReasoningOutputTokens: 58}, 200000, estimated(0.01321)},
+			{2, 2500, "claude-child", v2.HistoryTurnTokens{InputTokens: 5, CacheReadInputTokens: 3000, OutputTokens: 40}, 0, estimated(0.00041)},
+			{3, 4500, "claude-root", v2.HistoryTurnTokens{InputTokens: 8, CacheCreationInputTokens: 183, CacheReadInputTokens: 18247, OutputTokens: 445, ReasoningOutputTokens: 237}, 200000, estimated(0.004832)},
 		}
 		if g := callShapes(got.Calls); !reflect.DeepEqual(g, want) {
 			t.Fatalf("calls =\n%+v\nwant\n%+v", g, want)
@@ -391,7 +391,7 @@ func testTurnCalls(t *testing.T) {
 		if got.Calls[1].Source.DelegationToolUseID != "t1" || got.Calls[0].Source.DelegationToolUseID != "" {
 			t.Fatalf("sources = %+v, %+v", got.Calls[0].Source, got.Calls[1].Source)
 		}
-		if got.OmittedCalls != (v1.HistoryTurnCallOmission{}) || got.Unattributed != (v1.HistoryTurnTokens{}) {
+		if got.OmittedCalls != (v2.HistoryTurnCallOmission{}) || got.Unattributed != (v2.HistoryTurnTokens{}) {
 			t.Fatalf("omitted = %+v, unattributed = %+v", got.OmittedCalls, got.Unattributed)
 		}
 	})
@@ -422,14 +422,14 @@ func testTurnCalls(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := []callShape{
-			{1, 1000, "gpt-root", v1.HistoryTurnTokens{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 10}, 272000, estimated(0.0003)},
-			{2, 2000, "gpt-root", v1.HistoryTurnTokens{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 10}, 272000, estimated(0.0003)},
-			{3, 2500, "gpt-child", v1.HistoryTurnTokens{InputTokens: 50, OutputTokens: 5}, 272000, estimated(0.00015)},
+			{1, 1000, "gpt-root", v2.HistoryTurnTokens{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 10}, 272000, estimated(0.0003)},
+			{2, 2000, "gpt-root", v2.HistoryTurnTokens{InputTokens: 100, CacheReadInputTokens: 1000, OutputTokens: 10}, 272000, estimated(0.0003)},
+			{3, 2500, "gpt-child", v2.HistoryTurnTokens{InputTokens: 50, OutputTokens: 5}, 272000, estimated(0.00015)},
 		}
 		if g := callShapes(got.Calls); !reflect.DeepEqual(g, want) {
 			t.Fatalf("calls =\n%+v\nwant\n%+v", g, want)
 		}
-		if want := (v1.HistoryTurnTokens{InputTokens: 500, OutputTokens: 50}); got.Unattributed != want {
+		if want := (v2.HistoryTurnTokens{InputTokens: 500, OutputTokens: 50}); got.Unattributed != want {
 			t.Fatalf("unattributed = %+v, want %+v", got.Unattributed, want)
 		}
 	})
@@ -448,11 +448,11 @@ func testTurnCalls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []callShape{{1, 1000, "pi-model", v1.HistoryTurnTokens{InputTokens: 10, OutputTokens: 4}, 128000, v1.EventCost{USD: 0.25, Source: v1.EventCostReported}}}
+		want := []callShape{{1, 1000, "pi-model", v2.HistoryTurnTokens{InputTokens: 10, OutputTokens: 4}, 128000, v2.EventCost{USD: 0.25, Source: v2.EventCostReported}}}
 		if g := callShapes(got.Calls); !reflect.DeepEqual(g, want) {
 			t.Fatalf("calls = %+v, want %+v", g, want)
 		}
-		if want := (v1.HistoryTurnTokens{InputTokens: 30, OutputTokens: 9}); got.Unattributed != want {
+		if want := (v2.HistoryTurnTokens{InputTokens: 30, OutputTokens: 9}); got.Unattributed != want {
 			t.Fatalf("unattributed = %+v, want %+v", got.Unattributed, want)
 		}
 	})
@@ -496,7 +496,7 @@ func testTurnCalls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(got.Calls) != 1 || got.Calls[0].Cost != (v1.EventCost{}) {
+		if len(got.Calls) != 1 || got.Calls[0].Cost != (v2.EventCost{}) {
 			t.Fatalf("calls = %+v", got.Calls)
 		}
 	})
@@ -517,7 +517,7 @@ func testTurnCalls(t *testing.T) {
 		if len(got.Calls) != maxTurnCalls || got.Calls[0].Number != 3 || got.Calls[len(got.Calls)-1].Number != maxTurnCalls+2 {
 			t.Fatalf("calls = %d, from %d", len(got.Calls), got.Calls[0].Number)
 		}
-		want := v1.HistoryTurnCallOmission{Count: 2, InputTokens: 201, OutputTokens: 2, ReasoningOutputTokens: 2}
+		want := v2.HistoryTurnCallOmission{Count: 2, InputTokens: 201, OutputTokens: 2, ReasoningOutputTokens: 2}
 		if got.OmittedCalls != want {
 			t.Fatalf("omitted = %+v, want %+v", got.OmittedCalls, want)
 		}

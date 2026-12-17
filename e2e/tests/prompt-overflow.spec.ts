@@ -10,11 +10,11 @@ for (const width of [390, 1280]) {
     const prompt = uniquePrompt("Long prompt") + " Describe the change and its expected behavior.".repeat(250);
     const id = await createTaskAPI(api, prompt);
     await waitForTaskState(api, id, "waiting");
-    const chunksURL = `**/api/caic/v1/tasks/${id}/history/**/slice/**`;
+    const manifestURL = `**/api/caic/v2/tasks/${id}/history/manifest`;
     const release = Promise.withResolvers<void>();
     let requested = false;
-    // Keep the recorded prompt visible before conversation history arrives.
-    await page.route(chunksURL, async (route) => {
+    // Keep the recorded prompt visible before the history manifest arrives.
+    await page.route(manifestURL, async (route) => {
       requested = true;
       await release.promise;
       await route.continue();
@@ -40,7 +40,7 @@ for (const width of [390, 1280]) {
         if (phase === "recorded") {
           release.resolve();
           await expect(messages).toHaveAttribute("aria-busy", "false");
-          await page.unroute(chunksURL);
+          await page.unroute(manifestURL);
           await page.reload();
           await expect(messages).toHaveAttribute("aria-busy", "false");
           await expect(page.getByRole("heading", { name: "Prompt", exact: true })).toHaveCount(0);
@@ -54,7 +54,7 @@ for (const width of [390, 1280]) {
 
 test("long new-task prompt keeps the task list below the editor", async ({ page }) => {
   await resizeViewport(page, { width: 769, height: 800 });
-  await page.route("**/api/caic/v1/server/repos", async (route) => {
+  await page.route("**/api/caic/v2/server/repos", async (route) => {
     const response = await route.fetch();
     const repos = (await response.json()) as { path: string }[];
     const extra = Array.from({ length: 7 }, (_, i) => ({ ...repos[0], path: `/repos/project-${i}` }));

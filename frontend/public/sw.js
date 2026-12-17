@@ -27,7 +27,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (ROOT_ICONS.has(url.pathname) || url.pathname.startsWith("/logos/")) {
+  if (ROOT_ICONS.has(url.pathname)) {
     // Stable URLs are refreshed when online; retain the last successful icon
     // across app builds so a restart can still render the previous version.
     e.respondWith(

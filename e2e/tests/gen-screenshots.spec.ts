@@ -15,7 +15,7 @@ import { visualEpoch, visualPositionTime } from "../visual-fixtures";
 import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "../visual-voice";
 import { formatTimingDuration } from "../../frontend/src/timing";
 import type { Locator, Page } from "@playwright/test";
-import type { ErrorResponse } from "../../sdk/caic/ts/v1/types.gen";
+import type { ErrorResponse } from "../../sdk/caic/ts/v2/types.gen";
 import path from "path";
 
 async function requiredBox(locator: Locator) {

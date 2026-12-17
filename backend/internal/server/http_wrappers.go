@@ -22,7 +22,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
 
@@ -257,7 +257,7 @@ func computeTaskPatch(oldJSON, newJSON []byte) (map[string]jsontext.Value, error
 // taskStatePatch returns a sparse task-list patch carrying one state
 // transition, so a client observes a short-lived state that the next snapshot
 // diff would otherwise overwrite.
-func taskStatePatch(id string, state v1.TaskState, at time.Time) (map[string]jsontext.Value, error) {
+func taskStatePatch(id string, state v2.TaskState, at time.Time) (map[string]jsontext.Value, error) {
 	idJSON, err := json.Marshal(id)
 	if err != nil {
 		return nil, err
@@ -279,8 +279,8 @@ const streamHeartbeatInterval = 15 * time.Second
 
 // streamHeartbeat returns the liveness frame that every API SSE stream sends
 // first on connect and then once per streamHeartbeatInterval.
-func streamHeartbeat() *v1.StreamHeartbeat {
-	return &v1.StreamHeartbeat{Time: apidto.Now(), Period: apidto.FromDuration(streamHeartbeatInterval)}
+func streamHeartbeat() *v2.StreamHeartbeat {
+	return &v2.StreamHeartbeat{Time: apidto.Now(), Period: apidto.FromDuration(streamHeartbeatInterval)}
 }
 
 // emitTaskListEvent marshals ev and writes it as an SSE message event.
@@ -288,13 +288,13 @@ func streamHeartbeat() *v1.StreamHeartbeat {
 // A task-list connection owns its change catch-up loop, so each delivery is
 // bounded and failures end the stream. EventSource then reconnects for a new
 // authoritative snapshot rather than leaving that loop blocked indefinitely.
-func emitTaskListEvent(stream *sse.Stream, ev *v1.TaskListEvent) error {
+func emitTaskListEvent(stream *sse.Stream, ev *v2.TaskListEvent) error {
 	event := *ev
 	if event.Kind == "snapshot" && event.Snapshot == nil {
-		event.Snapshot = []v1.Task{}
+		event.Snapshot = []v2.Task{}
 	}
 	if event.Kind == "repos" && event.Repos == nil {
-		event.Repos = []v1.Repo{}
+		event.Repos = []v2.Repo{}
 	}
 	data, err := json.Marshal(event)
 	if err != nil {

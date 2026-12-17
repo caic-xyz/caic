@@ -20,7 +20,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 )
 
@@ -162,7 +162,7 @@ func glassesCardSize(d *gomode.Display) (width, height int) {
 // glassesTaskStatus is the overview of one task that a status card shows.
 type glassesTaskStatus struct {
 	heading string
-	state   v1.TaskState
+	state   v2.TaskState
 	// details are short lines below the heading, each cut to its row.
 	details []string
 	// note is the task's failure, question, result, or last message, which
@@ -173,7 +173,7 @@ type glassesTaskStatus struct {
 // newGlassesTaskStatus summarizes t, task number num or 0 when it has none,
 // at now. The note holds the task's failure; [glassesTaskStatus.setMessage]
 // sets it otherwise.
-func newGlassesTaskStatus(num int, t *v1.Task, now time.Time) glassesTaskStatus {
+func newGlassesTaskStatus(num int, t *v2.Task, now time.Time) glassesTaskStatus {
 	s := glassesTaskStatus{heading: t.Title, state: t.State}
 	if num > 0 {
 		s.heading = fmt.Sprintf("#%d %s", num, t.Title)
@@ -399,7 +399,7 @@ func newGlassesLayout(d *gomode.Display) (*glassesLayout, error) {
 // glassesStateColor. A grey display shows urgency as brightness: full when the
 // task needs the user or failed, less while it works, dim when it stopped. A
 // 1-bit display gets white, which quantization keeps.
-func (l *glassesLayout) markColour(state v1.TaskState) color.RGBA {
+func (l *glassesLayout) markColour(state v2.TaskState) color.RGBA {
 	switch {
 	case l.colour:
 		return glassesStateColor(state)
@@ -427,7 +427,7 @@ func (l *glassesLayout) drawTasks(tasks []mcpschema.TaskSummary) *image.RGBA {
 	}
 	top := l.area.Min.Y + (l.area.Dy()-len(tasks)*l.row)/2
 	for i := range tasks {
-		c.marked(top+i*l.row, v1.TaskState(tasks[i].State), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
+		c.marked(top+i*l.row, v2.TaskState(tasks[i].State), fmt.Sprintf("%d %s", tasks[i].TaskNumber, tasks[i].Title))
 	}
 	return c.img
 }
@@ -454,7 +454,7 @@ func (c *glassesCanvas) centered(text string) {
 
 // marked draws the mark of state at the start of the row at y, then text in
 // white, cut to the row.
-func (c *glassesCanvas) marked(y int, state v1.TaskState, text string) {
+func (c *glassesCanvas) marked(y int, state v2.TaskState, text string) {
 	side := c.row / 2
 	drawGlassesMark(c.img, image.Rect(c.area.Min.X, y+(c.row-side)/2, c.area.Min.X+side, y+(c.row+side)/2), glassesStateMark(state), c.markColour(state))
 	x := c.area.Min.X + side + side/2
@@ -486,13 +486,13 @@ const (
 )
 
 // glassesStateMark groups states as glassesStateColor does.
-func glassesStateMark(state v1.TaskState) glassesMark {
+func glassesStateMark(state v2.TaskState) glassesMark {
 	switch state {
-	case v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan:
+	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
 		return glassesMarkDot
-	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning, v1.TaskStateStarting, v1.TaskStateRunning:
+	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
 		return glassesMarkRing
-	case v1.TaskStateFailed, v1.TaskStateCrashed, v1.TaskStateOutOfQuota:
+	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
 		return glassesMarkCross
 	default:
 		// Stopping, stopped, purging, and purged.
@@ -503,13 +503,13 @@ func glassesStateMark(state v1.TaskState) glassesMark {
 // glassesStateColor shows what a task needs at a glance: amber when it waits
 // for the user, green while it works, red when it failed or is out of quota,
 // and grey when it stopped.
-func glassesStateColor(state v1.TaskState) color.RGBA {
+func glassesStateColor(state v2.TaskState) color.RGBA {
 	switch state {
-	case v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan:
+	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
 		return color.RGBA{R: 0xff, G: 0xb0, A: 0xff}
-	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning, v1.TaskStateStarting, v1.TaskStateRunning:
+	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
 		return color.RGBA{R: 0x33, G: 0xcc, B: 0x33, A: 0xff}
-	case v1.TaskStateFailed, v1.TaskStateCrashed, v1.TaskStateOutOfQuota:
+	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
 		return color.RGBA{R: 0xe0, G: 0x3c, B: 0x31, A: 0xff}
 	default:
 		// Stopping, stopped, purging, and purged.

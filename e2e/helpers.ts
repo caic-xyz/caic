@@ -6,9 +6,9 @@ import { promisify } from "node:util";
 import { createHash } from "node:crypto";
 import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
-import { APIError, type FetchFn } from "../sdk/caic/ts/v1/api.gen";
+import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
-import type { HistoryBootstrap, PreferencesResp, Task } from "../sdk/caic/ts/v1/types.gen";
+import type { HistoryBootstrap, PreferencesResp, Task } from "../sdk/caic/ts/v2/types.gen";
 
 // Record the host auth bridge used by device-login journeys and acknowledge native access.
 export async function installDeviceLoginAuthBridge(context: BrowserContext, eventKey: string) {
@@ -186,7 +186,7 @@ export const test = base.extend<{
   taskPreferences: [{ repositories: [], harness: "claude", models: {}, efforts: {} }, { option: true }],
   page: async ({ page, taskPreferences }, use) => {
     if (taskPreferences) {
-      await page.route("**/api/caic/v1/server/preferences", async (route) => {
+      await page.route("**/api/caic/v2/server/preferences", async (route) => {
         if (route.request().method() !== "GET") {
           await route.continue();
           return;

@@ -1,6 +1,6 @@
 // Browser coverage for combined Codex thinking previews, keyboard disclosure, and narrow-screen containment.
 import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
-import type { EventMessage, HistoryEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { EventMessage, HistoryEvent } from "../../sdk/caic/ts/v2/types.gen";
 import { fixtureHistoryResponse } from "../../frontend/tests/history";
 
 for (const width of [390, 1280]) {

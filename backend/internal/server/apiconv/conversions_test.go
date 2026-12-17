@@ -18,7 +18,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/forge"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -36,9 +36,9 @@ func TestTaskBackgroundItems(t *testing.T) {
 			{Kind: taskrun.BackgroundKindCommand, Label: "cat <<EOF\r\n" + strings.Repeat("private output\n", 100), StartedAt: at},
 			{Kind: taskrun.BackgroundKindAgent, Label: strings.Repeat("🌱", 40), AgentKind: "Explore", StartedAt: at},
 		})
-		want := []v1.TaskBackgroundItem{
-			{Kind: v1.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: apidto.FromTime(at)},
-			{Kind: v1.TaskBackgroundItemKindCommand, Label: "cat <<EOF…"},
+		want := []v2.TaskBackgroundItem{
+			{Kind: v2.TaskBackgroundItemKindAgent, Label: strings.Repeat("🌱", 23) + "…", AgentKind: "Explore", StartedAt: apidto.FromTime(at)},
+			{Kind: v2.TaskBackgroundItemKindCommand, Label: "cat <<EOF…"},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("background preview = %+v, want %+v", got, want)
@@ -52,7 +52,7 @@ func TestTaskBackgroundItems(t *testing.T) {
 		}
 		items[7] = taskrun.BackgroundItem{Kind: taskrun.BackgroundKindAgent, ID: "agent-1"}
 		got := taskBackgroundItems(items)
-		if len(got) != 6 || got[0].Kind != v1.TaskBackgroundItemKindAgent || got[0].Label != "agent-1" {
+		if len(got) != 6 || got[0].Kind != v2.TaskBackgroundItemKindAgent || got[0].Label != "agent-1" {
 			t.Fatalf("background preview = %+v, want six items including the agent ID first", got)
 		}
 	})
@@ -70,15 +70,15 @@ func TestAgentHarness(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		harness v1.Harness
+		harness v2.Harness
 		want    harness.Name
 	}{
-		{v1.HarnessAntigravity, harness.Antigravity},
-		{v1.HarnessClaude, harness.Claude},
-		{v1.HarnessCodex, harness.Codex},
-		{v1.HarnessDsh, harness.Dsh},
-		{v1.HarnessOpenCode, harness.OpenCode},
-		{v1.HarnessPi, harness.Pi},
+		{v2.HarnessAntigravity, harness.Antigravity},
+		{v2.HarnessClaude, harness.Claude},
+		{v2.HarnessCodex, harness.Codex},
+		{v2.HarnessDsh, harness.Dsh},
+		{v2.HarnessOpenCode, harness.OpenCode},
+		{v2.HarnessPi, harness.Pi},
 	} {
 		got, err := AgentHarness(test.harness)
 		if err != nil {
@@ -88,7 +88,7 @@ func TestAgentHarness(t *testing.T) {
 			t.Errorf("AgentHarness(%q) = %q, want %q", test.harness, got, test.want)
 		}
 	}
-	if _, err := AgentHarness(v1.Harness("other")); err == nil {
+	if _, err := AgentHarness(v2.Harness("other")); err == nil {
 		t.Error("AgentHarness(other) error = nil, want error")
 	}
 }
@@ -109,14 +109,14 @@ func TestForgeCheck(t *testing.T) {
 		StartedAt:   queuedAt.Add(time.Minute),
 		CompletedAt: queuedAt.Add(3 * time.Minute),
 	}
-	want := v1.ForgeCheck{
+	want := v2.ForgeCheck{
 		Name:        "test",
 		Owner:       "caic-xyz",
 		Repo:        "caic",
 		RunID:       12,
 		JobID:       34,
-		Status:      v1.CheckStatusCompleted,
-		Conclusion:  v1.CheckConclusionSuccess,
+		Status:      v2.CheckStatusCompleted,
+		Conclusion:  v2.CheckConclusionSuccess,
 		QueuedAt:    apidto.FromTime(queuedAt),
 		StartedAt:   apidto.FromTime(queuedAt.Add(time.Minute)),
 		CompletedAt: apidto.FromTime(queuedAt.Add(3 * time.Minute)),
@@ -139,12 +139,12 @@ func TestCIStatus(t *testing.T) {
 
 	for _, test := range []struct {
 		status forge.CIStatus
-		want   v1.CIStatus
+		want   v2.CIStatus
 	}{
 		{forge.CIStatusNone, ""},
-		{forge.CIStatusPending, v1.CIStatusPending},
-		{forge.CIStatusSuccess, v1.CIStatusSuccess},
-		{forge.CIStatusFailure, v1.CIStatusFailure},
+		{forge.CIStatusPending, v2.CIStatusPending},
+		{forge.CIStatusSuccess, v2.CIStatusSuccess},
+		{forge.CIStatusFailure, v2.CIStatusFailure},
 	} {
 		got, err := CIStatus(test.status)
 		if err != nil {
@@ -166,7 +166,7 @@ func TestDiffStat(t *testing.T) {
 		t.Errorf("DiffStat(nil) = %#v, want nil", got)
 	}
 	diff := logv4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, Binary: true, OldSize: 1024, NewSize: 4096}}
-	want := v1.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, OldSize: 1024, NewSize: 4096}}
+	want := v2.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1, OldSize: 1024, NewSize: 4096}}
 	if got := DiffStat(diff); !reflect.DeepEqual(got, want) {
 		t.Errorf("DiffStat() = %#v, want %#v", got, want)
 	}
@@ -183,20 +183,20 @@ func TestRepoStates(t *testing.T) {
 
 	t.Run("fills repository names and drops unmatched indexes", func(t *testing.T) {
 		t.Parallel()
-		repos := []v1.TaskRepo{{Name: "caic"}, {Name: "genai"}}
+		repos := []v2.TaskRepo{{Name: "caic"}, {Name: "genai"}}
 		states := []logv4.RepoState{
 			{RepoIndex: 0, Branch: "caic-3", Ahead: 2, Behind: 1, ChangedFiles: 4, ChangedSubmodules: 1, LinesAdded: 10, LinesDeleted: 3, UncommittedFiles: 2, Conflicts: 1, Operation: "merge",
 				SubmoduleStats: []logv4.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}}},
 			{RepoIndex: 5, Branch: "orphan"},
 		}
-		want := []v1.GitRepositoryState{{
+		want := []v2.GitRepositoryState{{
 			Name:              "caic",
 			Branch:            "caic-3",
 			Ahead:             2,
 			Behind:            1,
 			ChangedFiles:      4,
 			ChangedSubmodules: 1,
-			SubmoduleStats:    []v1.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}},
+			SubmoduleStats:    []v2.SubmoduleDiffStat{{Path: "deps/caic", Files: 2, Added: 8, Deleted: 1}},
 			LinesAdded:        10,
 			LinesDeleted:      3,
 			UncommittedFiles:  2,
@@ -211,7 +211,7 @@ func TestRepoStates(t *testing.T) {
 	t.Run("all indexes unmatched", func(t *testing.T) {
 		t.Parallel()
 		states := []logv4.RepoState{{RepoIndex: 5, Branch: "orphan"}}
-		if got := RepoStates(states, []v1.TaskRepo{{Name: "caic"}}); got != nil {
+		if got := RepoStates(states, []v2.TaskRepo{{Name: "caic"}}); got != nil {
 			t.Errorf("RepoStates() = %#v, want nil", got)
 		}
 	})
@@ -222,11 +222,11 @@ func TestForgePRState(t *testing.T) {
 
 	for _, test := range []struct {
 		state forge.PRState
-		want  v1.ForgePRState
+		want  v2.ForgePRState
 	}{
-		{forge.PRStateOpen, v1.ForgePRStateOpen},
-		{forge.PRStateClosed, v1.ForgePRStateClosed},
-		{forge.PRStateMerged, v1.ForgePRStateMerged},
+		{forge.PRStateOpen, v2.ForgePRStateOpen},
+		{forge.PRStateClosed, v2.ForgePRStateClosed},
+		{forge.PRStateMerged, v2.ForgePRStateMerged},
 		{"", ""},
 	} {
 		got, err := ForgePRState(test.state)
@@ -247,14 +247,14 @@ func TestHarness(t *testing.T) {
 
 	for _, test := range []struct {
 		harness harness.Name
-		want    v1.Harness
+		want    v2.Harness
 	}{
-		{harness.Antigravity, v1.HarnessAntigravity},
-		{harness.Claude, v1.HarnessClaude},
-		{harness.Codex, v1.HarnessCodex},
-		{harness.Dsh, v1.HarnessDsh},
-		{harness.OpenCode, v1.HarnessOpenCode},
-		{harness.Pi, v1.HarnessPi},
+		{harness.Antigravity, v2.HarnessAntigravity},
+		{harness.Claude, v2.HarnessClaude},
+		{harness.Codex, v2.HarnessCodex},
+		{harness.Dsh, v2.HarnessDsh},
+		{harness.OpenCode, v2.HarnessOpenCode},
+		{harness.Pi, v2.HarnessPi},
 	} {
 		got, err := Harness(test.harness)
 		if err != nil {
@@ -274,14 +274,14 @@ func TestParseHarness(t *testing.T) {
 
 	for _, test := range []struct {
 		name string
-		want v1.Harness
+		want v2.Harness
 	}{
-		{string(harness.Antigravity), v1.HarnessAntigravity},
-		{string(harness.Claude), v1.HarnessClaude},
-		{string(harness.Codex), v1.HarnessCodex},
-		{string(harness.Dsh), v1.HarnessDsh},
-		{string(harness.OpenCode), v1.HarnessOpenCode},
-		{string(harness.Pi), v1.HarnessPi},
+		{string(harness.Antigravity), v2.HarnessAntigravity},
+		{string(harness.Claude), v2.HarnessClaude},
+		{string(harness.Codex), v2.HarnessCodex},
+		{string(harness.Dsh), v2.HarnessDsh},
+		{string(harness.OpenCode), v2.HarnessOpenCode},
+		{string(harness.Pi), v2.HarnessPi},
 	} {
 		got, err := ParseHarness(test.name)
 		if err != nil {
@@ -301,11 +301,11 @@ func TestRepoForge(t *testing.T) {
 
 	for _, test := range []struct {
 		forge forge.Kind
-		want  v1.Forge
+		want  v2.Forge
 	}{
 		{"", ""},
-		{forge.KindGitHub, v1.ForgeGitHub},
-		{forge.KindGitLab, v1.ForgeGitLab},
+		{forge.KindGitHub, v2.ForgeGitHub},
+		{forge.KindGitLab, v2.ForgeGitLab},
 	} {
 		got, err := RepoForge(test.forge)
 		if err != nil {
@@ -327,7 +327,7 @@ func TestSafetyIssues(t *testing.T) {
 		t.Errorf("SafetyIssues(nil) = %#v, want nil", got)
 	}
 	issues := []repo.SafetyIssue{{File: "secret.env", Kind: "secret", Detail: "possible credential"}}
-	want := []v1.SafetyIssue{{File: "secret.env", Kind: "secret", Detail: "possible credential"}}
+	want := []v2.SafetyIssue{{File: "secret.env", Kind: "secret", Detail: "possible credential"}}
 	if got := SafetyIssues(issues); !reflect.DeepEqual(got, want) {
 		t.Errorf("SafetyIssues() = %#v, want %#v", got, want)
 	}
@@ -338,7 +338,7 @@ func TestStatsEvent(t *testing.T) {
 
 	ts := time.Date(2026, time.March, 20, 10, 30, 0, 0, time.UTC)
 	stats := &runtime.Stats{Ts: ts, CPUPerc: 12.5, CPUCeiling: 1.5, CPUQuota: new(2.5), RuntimeCPUs: 8, MemUsed: 100, MemLimit: 200, MemPerc: 50, NetRx: 300, NetTx: 400, BlockRead: 500, BlockWrite: 600, DiskUsed: 700}
-	want := v1.EventStats{
+	want := v2.EventStats{
 		Ts: ts.UnixMilli(), CPUPerc: 12.5, CPUCeiling: new(1.5), CPUQuota: new(2.5), RuntimeCPUs: new(8), MemUsed: 100, MemLimit: 200,
 		MemPerc: 50, NetRx: 300, NetTx: 400, BlockRead: 500, BlockWrite: 600, DiskUsed: 700,
 	}
@@ -362,22 +362,22 @@ func TestTaskState(t *testing.T) {
 
 	for _, test := range []struct {
 		state task.State
-		want  v1.TaskState
+		want  v2.TaskState
 	}{
-		{task.StatePending, v1.TaskStatePending},
-		{task.StateBranching, v1.TaskStateBranching},
-		{task.StateProvisioning, v1.TaskStateProvisioning},
-		{task.StateStarting, v1.TaskStateStarting},
-		{task.StateRunning, v1.TaskStateRunning},
-		{task.StateWaiting, v1.TaskStateWaiting},
-		{task.StateAsking, v1.TaskStateAsking},
-		{task.StateHasPlan, v1.TaskStateHasPlan},
-		{task.StateStopping, v1.TaskStateStopping},
-		{task.StateStopped, v1.TaskStateStopped},
-		{task.StatePurging, v1.TaskStatePurging},
-		{task.StateCrashed, v1.TaskStateCrashed},
-		{task.StateFailed, v1.TaskStateFailed},
-		{task.StatePurged, v1.TaskStatePurged},
+		{task.StatePending, v2.TaskStatePending},
+		{task.StateBranching, v2.TaskStateBranching},
+		{task.StateProvisioning, v2.TaskStateProvisioning},
+		{task.StateStarting, v2.TaskStateStarting},
+		{task.StateRunning, v2.TaskStateRunning},
+		{task.StateWaiting, v2.TaskStateWaiting},
+		{task.StateAsking, v2.TaskStateAsking},
+		{task.StateHasPlan, v2.TaskStateHasPlan},
+		{task.StateStopping, v2.TaskStateStopping},
+		{task.StateStopped, v2.TaskStateStopped},
+		{task.StatePurging, v2.TaskStatePurging},
+		{task.StateCrashed, v2.TaskStateCrashed},
+		{task.StateFailed, v2.TaskStateFailed},
+		{task.StatePurged, v2.TaskStatePurged},
 	} {
 		got, err := TaskState(test.state)
 		if err != nil {
@@ -579,7 +579,7 @@ func TestTask(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.State != v1.TaskStateRunning || got.RateLimit.Blocked {
+		if got.State != v2.TaskStateRunning || got.RateLimit.Blocked {
 			t.Errorf("state = %s, RateLimit = %#v, want running and unblocked", got.State, got.RateLimit)
 		}
 	})
@@ -609,7 +609,7 @@ func TestTask(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := gotTask.RateLimit
-		if !got.Blocked || got.QuotaGroup != v1.QuotaProviderClaudeCode || got.Window != "5h" {
+		if !got.Blocked || got.QuotaGroup != v2.QuotaProviderClaudeCode || got.Window != "5h" {
 			t.Errorf("RateLimit = %#v, want active 5h block", got)
 		}
 	})
@@ -731,7 +731,7 @@ func TestTask(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.StartupFailure == nil || got.StartupFailure.Harness != v1.HarnessClaude || got.StartupFailure.Phase != "agent startup" || got.StartupFailure.Cause != "handshake rejected configuration" {
+		if got.StartupFailure == nil || got.StartupFailure.Harness != v2.HarnessClaude || got.StartupFailure.Phase != "agent startup" || got.StartupFailure.Cause != "handshake rejected configuration" {
 			t.Fatalf("StartupFailure = %#v", got.StartupFailure)
 		}
 	})
@@ -758,7 +758,7 @@ func TestProcessInfos(t *testing.T) {
 		StartedAt: startedAt,
 		Command:   "agent run",
 	}})
-	want := []v1.ProcessInfo{{
+	want := []v2.ProcessInfo{{
 		PID:       42,
 		PPID:      1,
 		PGRP:      42,
@@ -807,15 +807,15 @@ func TestProviderQuota(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := v1.ProviderQuota{
-		Provider:    v1.QuotaProviderAnthropic,
+	want := v2.ProviderQuota{
+		Provider:    v2.QuotaProviderAnthropic,
 		Label:       "Anthropic",
-		AuthKind:    v1.ProviderAuthKindOAuth,
-		FetchStatus: v1.ProviderFetchStatusFresh,
-		RateLimits: []v1.QuotaRateLimit{
+		AuthKind:    v2.ProviderAuthKindOAuth,
+		FetchStatus: v2.ProviderFetchStatusFresh,
+		RateLimits: []v2.QuotaRateLimit{
 			{Label: "5h", Window: "5h", Utilization: 0.425, ResetsAt: apidto.FromTime(resetsAt)},
 		},
-		Balance: v1.QuotaBalance{
+		Balance: v2.QuotaBalance{
 			Currency:     "USD",
 			Total:        12.75,
 			Granted:      2.25,
@@ -862,7 +862,7 @@ func TestProviderQuota(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []v1.UnassessedQuotaWindow{
+		want := []v2.UnassessedQuotaWindow{
 			{Group: "Claude and GPT models", Window: "3p-monthly"},
 			{Group: "Future model pool"},
 		}
@@ -894,11 +894,11 @@ func TestProviderQuota(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		quota usage.ProviderQuota
-		want  v1.ProviderFetchStatus
+		want  v2.ProviderFetchStatus
 	}{
-		{name: "unknown", quota: usage.ProviderQuota{}, want: v1.ProviderFetchStatusUnknown},
-		{name: "stale", quota: usage.ProviderQuota{FetchedAt: now.Add(-usage.CacheTTL)}, want: v1.ProviderFetchStatusStale},
-		{name: "failed", quota: usage.ProviderQuota{FetchedAt: now, FetchError: true}, want: v1.ProviderFetchStatusError},
+		{name: "unknown", quota: usage.ProviderQuota{}, want: v2.ProviderFetchStatusUnknown},
+		{name: "stale", quota: usage.ProviderQuota{FetchedAt: now.Add(-usage.CacheTTL)}, want: v2.ProviderFetchStatusStale},
+		{name: "failed", quota: usage.ProviderQuota{FetchedAt: now, FetchError: true}, want: v2.ProviderFetchStatusError},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -916,11 +916,11 @@ func TestQuotaProvider(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		in   agent.QuotaProvider
-		want v1.QuotaProvider
+		want v2.QuotaProvider
 	}{
 		{name: "empty", in: "", want: ""},
-		{name: "known", in: agent.QuotaProviderClaudeCode, want: v1.QuotaProviderClaudeCode},
-		{name: "antigravity", in: agent.QuotaProviderAntigravity, want: v1.QuotaProviderAntigravity},
+		{name: "known", in: agent.QuotaProviderClaudeCode, want: v2.QuotaProviderClaudeCode},
+		{name: "antigravity", in: agent.QuotaProviderAntigravity, want: v2.QuotaProviderAntigravity},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()

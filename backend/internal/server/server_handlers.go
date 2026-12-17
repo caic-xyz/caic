@@ -21,7 +21,6 @@ import (
 	"github.com/caic-xyz/md/git"
 	"github.com/maruel/apisdkgen/apidto"
 
-	"github.com/caic-xyz/caic/backend/frontend"
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
@@ -31,7 +30,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	caicruntime "github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -66,17 +65,17 @@ type serverHandlers struct {
 	gitlabOAuth       *oauthclient.ProviderConfig
 	googleOAuth       *oauthclient.ProviderConfig
 	mcpOAuthAvailable bool
-	voiceGateway      v1.VoiceGatewayMetadata
+	voiceGateway      v2.VoiceGatewayMetadata
 }
 
-func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v1.Config, error) {
+func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v2.Config, error) {
 	displayName, err := os.Hostname()
 	if err != nil {
 		h.log.WarnContext(ctx, "failed to get hostname", "err", err)
 	}
 	displayName, _, _ = strings.Cut(displayName, ".")
-	cfg := &v1.Config{
-		ImageConstraints:     v1.ImageUploadConstraints(),
+	cfg := &v2.Config{
+		ImageConstraints:     v2.ImageUploadConstraints(),
 		Version:              h.version,
 		DisplayName:          displayName,
 		USBAvailable:         runtime.GOOS == "linux",
@@ -92,9 +91,9 @@ func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v1.Co
 		cfg.TailscaleAvailableUntil = apidto.FromTime(until)
 	}
 	cfg.AuthProviders = h.authProviders()
-	cfg.Runtimes = make([]v1.RuntimeInfo, len(h.runtimes.Runtimes))
+	cfg.Runtimes = make([]v2.RuntimeInfo, len(h.runtimes.Runtimes))
 	for i, rt := range h.runtimes.Runtimes {
-		cfg.Runtimes[i] = v1.RuntimeInfo{Name: string(rt.Name())}
+		cfg.Runtimes[i] = v2.RuntimeInfo{Name: string(rt.Name())}
 	}
 	return cfg, nil
 }
@@ -115,10 +114,10 @@ func (h *serverHandlers) authProviders() []string {
 }
 
 // getVersion returns the current server version and checks GitHub for the latest release.
-func (h *serverHandlers) getVersion(ctx context.Context, _ *api.EmptyReq) (*v1.VersionResp, error) {
+func (h *serverHandlers) getVersion(ctx context.Context, _ *api.EmptyReq) (*v2.VersionResp, error) {
 	current := h.version
 	available := h.updater != nil && h.forgeMgr.GitHubToken() != ""
-	resp := &v1.VersionResp{
+	resp := &v2.VersionResp{
 		Current:      current,
 		AutoUpdateOn: available && autoupdate.IsStable(autoupdate.Version()),
 	}
@@ -135,7 +134,7 @@ func (h *serverHandlers) getVersion(ctx context.Context, _ *api.EmptyReq) (*v1.V
 }
 
 // triggerUpdate starts a background update check-and-install. Returns immediately.
-func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v1.UpdateResp, error) {
+func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v2.UpdateResp, error) {
 	available := h.updater != nil && h.forgeMgr.GitHubToken() != ""
 	if !available {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeUpdateUnavailable, Message: "GitHub token not configured; cannot check for updates"}
@@ -146,7 +145,7 @@ func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeUpdateCheckFailed, Message: "failed to check the latest version", Cause: err}
 	}
 	if !autoupdate.IsStable(autoupdate.Version()) || !autoupdate.IsNewer(latest, autoupdate.Version()) {
-		return &v1.UpdateResp{Status: "already_up_to_date"}, nil
+		return &v2.UpdateResp{Status: "already_up_to_date"}, nil
 	}
 	h.workers.Go(func() {
 		h.log.InfoContext(h.serverCtx, "update triggered by user", "current", current, "latest", latest)
@@ -158,22 +157,22 @@ func (h *serverHandlers) triggerUpdate(ctx context.Context, _ *api.EmptyReq) (*v
 			h.updateInstalled()
 		}
 	})
-	return &v1.UpdateResp{Status: "started"}, nil
+	return &v2.UpdateResp{Status: "started"}, nil
 }
 
-func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*v1.PreferencesResp, error) {
+func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*v2.PreferencesResp, error) {
 	prefs := h.prefs.Get(userIDFromCtx(ctx))
 	recent := prefs.RecentRepos(time.Now())
-	repoPrefs := make([]v1.RepoPrefsResp, len(recent))
+	repoPrefs := make([]v2.RepoPrefsResp, len(recent))
 	for i, r := range recent {
-		repoPrefs[i] = v1.RepoPrefsResp{
+		repoPrefs[i] = v2.RepoPrefsResp{
 			Path:           r.Path,
 			BaseBranch:     r.BaseBranch,
 			Harness:        r.Harness,
 			RequestedModel: r.Model,
 		}
 	}
-	cacheMappings := make([]v1.CacheMappingResp, len(prefs.Settings.CacheMappings))
+	cacheMappings := make([]v2.CacheMappingResp, len(prefs.Settings.CacheMappings))
 	for i, m := range prefs.Settings.CacheMappings {
 		target, err := md.ResolveMountTarget(m.HostPath, m.ContainerPath)
 		effectivePath := ""
@@ -182,14 +181,14 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 		} else {
 			effectivePath = md.ResolveContainerPath(target)
 		}
-		cacheMappings[i] = v1.CacheMappingResp{
+		cacheMappings[i] = v2.CacheMappingResp{
 			HostPath:              m.HostPath,
 			ContainerPath:         m.ContainerPath,
 			ResolvedContainerPath: effectivePath,
 			Enabled:               m.Enabled,
 		}
 	}
-	customMounts := make([]v1.MountMappingResp, len(prefs.Settings.CustomMounts))
+	customMounts := make([]v2.MountMappingResp, len(prefs.Settings.CustomMounts))
 	for i, m := range prefs.Settings.CustomMounts {
 		target, err := md.ResolveMountTarget(m.HostPath, m.ContainerPath)
 		effectivePath := ""
@@ -198,7 +197,7 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 		} else {
 			effectivePath = md.ResolveContainerPath(target)
 		}
-		customMounts[i] = v1.MountMappingResp{
+		customMounts[i] = v2.MountMappingResp{
 			HostPath:              m.HostPath,
 			ContainerPath:         m.ContainerPath,
 			ResolvedContainerPath: effectivePath,
@@ -206,27 +205,27 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 			ReadOnly:              m.ReadOnly,
 		}
 	}
-	runtimeSettings := make(map[string]v1.RuntimeSettings, len(prefs.Settings.RuntimeSettings))
+	runtimeSettings := make(map[string]v2.RuntimeSettings, len(prefs.Settings.RuntimeSettings))
 	for name, settings := range prefs.Settings.RuntimeSettings {
-		runtimeSettings[name] = v1.RuntimeSettings{
-			ContainerPlatform: v1.Platform(settings.ContainerPlatform),
+		runtimeSettings[name] = v2.RuntimeSettings{
+			ContainerPlatform: v2.Platform(settings.ContainerPlatform),
 			MaxCPUs:           settings.MaxCPUs,
 		}
 	}
-	return &v1.PreferencesResp{
+	return &v2.PreferencesResp{
 		Repositories: repoPrefs,
 		Harness:      prefs.Harness,
 		Models:       prefs.Models,
 		Efforts:      map[string]map[string]string(prefs.Efforts),
-		Settings: v1.UserSettings{
+		Settings: v2.UserSettings{
 			AutoFixOnCIFailure: prefs.Settings.AutoFixOnCIFailure,
 			AutoFixOnPROpen:    prefs.Settings.AutoFixOnPROpen,
 			BaseImage:          prefs.Settings.BaseImage,
-			Harnesses: v1.HarnessSettings{
-				Claude:   v1.ClaudeSettings{AutoCompactTokenLimit: prefs.Settings.Harnesses.Claude.AutoCompactTokenLimit},
-				Codex:    v1.CodexSettings{AutoCompactTokenLimit: prefs.Settings.Harnesses.Codex.AutoCompactTokenLimit},
-				Pi:       v1.PiSettings{ReserveTokens: prefs.Settings.Harnesses.Pi.ReserveTokens, KeepRecentTokens: prefs.Settings.Harnesses.Pi.KeepRecentTokens},
-				OpenCode: v1.OpenCodeSettings{BufferTokens: prefs.Settings.Harnesses.OpenCode.BufferTokens, KeepRecentTokens: prefs.Settings.Harnesses.OpenCode.KeepRecentTokens},
+			Harnesses: v2.HarnessSettings{
+				Claude:   v2.ClaudeSettings{AutoCompactTokenLimit: prefs.Settings.Harnesses.Claude.AutoCompactTokenLimit},
+				Codex:    v2.CodexSettings{AutoCompactTokenLimit: prefs.Settings.Harnesses.Codex.AutoCompactTokenLimit},
+				Pi:       v2.PiSettings{ReserveTokens: prefs.Settings.Harnesses.Pi.ReserveTokens, KeepRecentTokens: prefs.Settings.Harnesses.Pi.KeepRecentTokens},
+				OpenCode: v2.OpenCodeSettings{BufferTokens: prefs.Settings.Harnesses.OpenCode.BufferTokens, KeepRecentTokens: prefs.Settings.Harnesses.OpenCode.KeepRecentTokens},
 			},
 			RuntimeSettings: runtimeSettings,
 			PurgeDelay:      apidto.FromDuration(prefs.Settings.PurgeDelay),
@@ -239,7 +238,7 @@ func (h *serverHandlers) getPreferences(ctx context.Context, _ *api.EmptyReq) (*
 	}, nil
 }
 
-func (h *serverHandlers) updatePreferences(ctx context.Context, req *v1.UpdatePreferencesReq) (*v1.PreferencesResp, error) {
+func (h *serverHandlers) updatePreferences(ctx context.Context, req *v2.UpdatePreferencesReq) (*v2.PreferencesResp, error) {
 	if err := validatePreferenceSettings(&req.Settings); err != nil {
 		return nil, err
 	}
@@ -299,7 +298,7 @@ type preferenceTokenBudget struct {
 }
 
 // validatePreferenceSettings verifies settings that require runtime-owned data.
-func validatePreferenceSettings(settings *v1.UserSettings) error {
+func validatePreferenceSettings(settings *v2.UserSettings) error {
 	for _, budget := range []preferenceTokenBudget{
 		{"harnesses.pi.reserveTokens", settings.Harnesses.Pi.ReserveTokens},
 		{"harnesses.pi.keepRecentTokens", settings.Harnesses.Pi.KeepRecentTokens},
@@ -335,7 +334,7 @@ func validatePreferenceSettings(settings *v1.UserSettings) error {
 	return nil
 }
 
-func harnessSettingsFromAPI(settings v1.HarnessSettings) preferences.HarnessSettings {
+func harnessSettingsFromAPI(settings v2.HarnessSettings) preferences.HarnessSettings {
 	return preferences.HarnessSettings{
 		Claude:   preferences.ClaudeSettings{AutoCompactTokenLimit: settings.Claude.AutoCompactTokenLimit},
 		Codex:    preferences.CodexSettings{AutoCompactTokenLimit: settings.Codex.AutoCompactTokenLimit},
@@ -344,7 +343,7 @@ func harnessSettingsFromAPI(settings v1.HarnessSettings) preferences.HarnessSett
 	}
 }
 
-func runtimeSettingsFromAPI(settings map[string]v1.RuntimeSettings) map[string]preferences.RuntimeSettings {
+func runtimeSettingsFromAPI(settings map[string]v2.RuntimeSettings) map[string]preferences.RuntimeSettings {
 	if settings == nil {
 		return nil
 	}
@@ -409,9 +408,9 @@ func mountsFromSettings(settings *preferences.Settings) ([]caicruntime.Mount, er
 	return mounts, nil
 }
 
-func (h *serverHandlers) listHarnesses(_ context.Context, _ *api.EmptyReq) (*[]v1.HarnessInfo, error) {
+func (h *serverHandlers) listHarnesses(_ context.Context, _ *api.EmptyReq) (*[]v2.HarnessInfo, error) {
 	backends := h.taskMgr.Backends
-	out := make([]v1.HarnessInfo, 0, len(backends))
+	out := make([]v2.HarnessInfo, 0, len(backends))
 	for h, b := range backends {
 		name, err := apiconv.Harness(h)
 		if err != nil {
@@ -423,47 +422,30 @@ func (h *serverHandlers) listHarnesses(_ context.Context, _ *api.EmptyReq) (*[]v
 		}
 		inventory := b.ModelInventory()
 		_, supportsModelRefresh := b.(agent.ModelFetcher)
-		models := make([]v1.Model, 0, len(inventory.Models))
+		models := make([]v2.Model, 0, len(inventory.Models))
 		for _, model := range inventory.Models {
-			models = append(models, v1.Model{
+			models = append(models, v2.Model{
 				ID:            model.ID,
 				EffortOptions: nonNilSlice(model.EffortOptions),
 			})
 		}
-		out = append(out, v1.HarnessInfo{
+		out = append(out, v2.HarnessInfo{
 			Name:                 name,
 			Models:               models,
 			SupportsImages:       b.SupportsImages(),
 			SupportsCompact:      b.SupportsCompact(),
 			SupportsModelRefresh: supportsModelRefresh,
 			QuotaGroup:           quotaGroup,
-			LogoURL:              harnessLogoURL(name),
 		})
 	}
-	slices.SortFunc(out, func(a, b v1.HarnessInfo) int {
+	slices.SortFunc(out, func(a, b v2.HarnessInfo) int {
 		return strings.Compare(string(a.Name), string(b.Name))
 	})
 	return &out, nil
 }
 
-// harnessLogoURL returns the embedded logo URL for a harness, or "" when none exists.
-func harnessLogoURL(name v1.Harness) string {
-	logo := string(name)
-	if name == v1.HarnessClaude {
-		// The Claude Code logo is shared with the claudecode quota provider.
-		logo = string(v1.QuotaProviderClaudeCode)
-	}
-	if name == v1.HarnessDsh {
-		logo = string(v1.QuotaProviderDeepSeek)
-	}
-	if file := frontend.LogoFile(logo); file != "" {
-		return "/logos/" + file
-	}
-	return ""
-}
-
 // refreshHarness bypasses one model cache, then returns that harness inventory.
-func (h *serverHandlers) refreshHarness(ctx context.Context, req *v1.RefreshHarnessReq) (*v1.HarnessInfo, error) {
+func (h *serverHandlers) refreshHarness(ctx context.Context, req *v2.RefreshHarnessReq) (*v2.HarnessInfo, error) {
 	agentHarness, err := apiconv.AgentHarness(req.Harness)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownHarness, Message: err.Error()}
@@ -486,7 +468,7 @@ func (h *serverHandlers) refreshHarness(ctx context.Context, req *v1.RefreshHarn
 	return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "harness not available"}
 }
 
-func (h *serverHandlers) startImageRefresh(ctx context.Context, req *v1.ImageRefreshReq) (*v1.ImageRefreshStatus, error) {
+func (h *serverHandlers) startImageRefresh(ctx context.Context, req *v2.ImageRefreshReq) (*v2.ImageRefreshStatus, error) {
 	if h.imageRefresh == nil {
 		return nil, &api.Error{Status: http.StatusServiceUnavailable, Code: api.CodeInternalError, Message: "image refresh is unavailable"}
 	}
@@ -501,16 +483,16 @@ func (h *serverHandlers) startImageRefresh(ctx context.Context, req *v1.ImageRef
 	return &status, nil
 }
 
-func (h *serverHandlers) getImageRefresh(ctx context.Context, req *v1.ImageRefreshReq) (*v1.ImageRefreshStatus, error) {
+func (h *serverHandlers) getImageRefresh(ctx context.Context, req *v2.ImageRefreshReq) (*v2.ImageRefreshStatus, error) {
 	if h.imageRefresh == nil {
-		return &v1.ImageRefreshStatus{State: v1.ImageRefreshIdle}, nil
+		return &v2.ImageRefreshStatus{State: v2.ImageRefreshIdle}, nil
 	}
 	status, err := h.imageRefresh.Status(userIDFromCtx(ctx), req.Runtime)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
 	}
 	if status.State == "" {
-		status.State = v1.ImageRefreshIdle
+		status.State = v2.ImageRefreshIdle
 	}
 	return &status, nil
 }
@@ -522,7 +504,7 @@ func nonNilSlice[T any](values []T) []T {
 	return values
 }
 
-func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.WellKnownCachesResp, error) {
+func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v2.WellKnownCachesResp, error) {
 	harnessMounts := make([]string, 0, len(md.HarnessMounts))
 	for _, hp := range md.HarnessMounts {
 		for _, p := range hp.HomePaths {
@@ -533,33 +515,33 @@ func (h *serverHandlers) listCaches(_ context.Context, _ *api.EmptyReq) (*v1.Wel
 	harnessMounts = slices.Compact(harnessMounts)
 
 	caches := md.WellKnownCaches()
-	wellKnown := make([]v1.WellKnownCache, len(caches))
+	wellKnown := make([]v2.WellKnownCache, len(caches))
 	for i := range caches {
 		c := &caches[i]
-		wellKnown[i] = v1.WellKnownCache{Name: c.Name, Description: c.Description, Mounts: c.ContainerPaths()}
+		wellKnown[i] = v2.WellKnownCache{Name: c.Name, Description: c.Description, Mounts: c.ContainerPaths()}
 	}
 
-	return &v1.WellKnownCachesResp{
+	return &v2.WellKnownCachesResp{
 		HarnessMounts: harnessMounts,
 		WellKnown:     wellKnown,
 	}, nil
 }
 
-func (h *serverHandlers) getCacheSizes(_ context.Context, _ *api.EmptyReq) (*v1.CacheSizesResp, error) {
-	return &v1.CacheSizesResp{WellKnown: h.caches.Sizes()}, nil
+func (h *serverHandlers) getCacheSizes(_ context.Context, _ *api.EmptyReq) (*v2.CacheSizesResp, error) {
+	return &v2.CacheSizesResp{WellKnown: h.caches.Sizes()}, nil
 }
 
-func (h *serverHandlers) getSystemStats(_ context.Context, _ *api.EmptyReq) (*v1.SystemStatsResp, error) {
+func (h *serverHandlers) getSystemStats(_ context.Context, _ *api.EmptyReq) (*v2.SystemStatsResp, error) {
 	snapshot := h.systemStats.snapshot()
 	return &snapshot, nil
 }
 
-func (h *serverHandlers) getMetrics(_ context.Context, _ *api.EmptyReq) (*v1.MetricsResp, error) {
+func (h *serverHandlers) getMetrics(_ context.Context, _ *api.EmptyReq) (*v2.MetricsResp, error) {
 	series := h.metrics.Snapshot()
-	out := make([]v1.MetricSeries, 0, len(series))
+	out := make([]v2.MetricSeries, 0, len(series))
 	for i := range series {
 		s := &series[i]
-		out = append(out, v1.MetricSeries{
+		out = append(out, v2.MetricSeries{
 			Name:    s.Name,
 			Outcome: string(s.Outcome),
 			Kind:    string(s.Kind),
@@ -575,9 +557,9 @@ func (h *serverHandlers) getMetrics(_ context.Context, _ *api.EmptyReq) (*v1.Met
 			Last:    s.Last,
 		})
 	}
-	return &v1.MetricsResp{
+	return &v2.MetricsResp{
 		Since: apidto.FromTime(h.metrics.Since),
-		Resource: v1.MetricResource{
+		Resource: v2.MetricResource{
 			ServiceName:    h.metrics.Resource.ServiceName,
 			ServiceVersion: h.metrics.Resource.ServiceVersion,
 			Host:           h.metrics.Resource.Host,
@@ -586,7 +568,7 @@ func (h *serverHandlers) getMetrics(_ context.Context, _ *api.EmptyReq) (*v1.Met
 	}, nil
 }
 
-func (h *serverHandlers) listRepos(_ context.Context, _ *api.EmptyReq) (*[]v1.Repo, error) {
+func (h *serverHandlers) listRepos(_ context.Context, _ *api.EmptyReq) (*[]v2.Repo, error) {
 	return repoListFromSnapshot(h.log, h.checkouts.Checkouts(), h.repoStatus), nil
 }
 
@@ -610,18 +592,18 @@ func (h *serverHandlers) handleListRepoBranches(w http.ResponseWriter, r *http.R
 		h.log.WarnContext(ctx, "list local branches failed", "repo", repoPath, "err", err)
 	}
 	seen := make(map[string]struct{}, len(localPairs))
-	branches := make([]v1.BranchInfo, 0, len(localPairs))
+	branches := make([]v2.BranchInfo, 0, len(localPairs))
 	adoptable, err := info.AdoptableBranches(ctx, h.log)
 	if err != nil {
 		h.log.WarnContext(ctx, "inspect adoptable branches failed", "repo", repoPath, "err", err)
 	}
 	for _, p := range localPairs {
 		seen[p[0]] = struct{}{}
-		action := v1.BranchActionBranchOff
+		action := v2.BranchActionBranchOff
 		if slices.Contains(adoptable, p[0]) && !h.taskMgr.BranchAssociated(repoPath, p[0]) {
-			action = v1.BranchActionAdopt
+			action = v2.BranchActionAdopt
 		}
-		branches = append(branches, v1.BranchInfo{Name: p[0], Action: action})
+		branches = append(branches, v2.BranchInfo{Name: p[0], Action: action})
 	}
 	// Fetch remote branches from all remotes.
 	remoteList, err := checkout.RunGit(ctx, "remote")
@@ -640,14 +622,14 @@ func (h *serverHandlers) handleListRepoBranches(w http.ResponseWriter, r *http.R
 		for _, p := range remotePairs {
 			if _, ok := seen[p[0]]; !ok {
 				seen[p[0]] = struct{}{}
-				branches = append(branches, v1.BranchInfo{Name: p[0], Remote: remote, Action: v1.BranchActionBranchOff})
+				branches = append(branches, v2.BranchInfo{Name: p[0], Remote: remote, Action: v2.BranchActionBranchOff})
 			}
 		}
 	}
-	writeJSONResponse(r.Context(), w, &v1.RepoBranchesResp{Branches: branches}, nil)
+	writeJSONResponse(r.Context(), w, &v2.RepoBranchesResp{Branches: branches}, nil)
 }
 
-func (h *serverHandlers) cloneRepo(ctx context.Context, req *v1.CloneRepoReq) (*v1.Repo, error) {
+func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*v2.Repo, error) {
 	target, err := cloneTarget(h.checkoutRoot, req.URL, req.Path, h.checkouts)
 	if err != nil {
 		return nil, err
@@ -674,10 +656,10 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v1.CloneRepoReq) (*
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to identify the repository forge", Cause: err}
 	}
-	return &v1.Repo{
+	return &v2.Repo{
 		Path:       info.RelPath,
 		Branch:     info.BaseBranch,
-		BaseBranch: v1.BranchInfo{Name: info.BaseBranch, Remote: info.BaseBranchRemote},
+		BaseBranch: v2.BranchInfo{Name: info.BaseBranch, Remote: info.BaseBranchRemote},
 		RemoteURL:  git.RemoteToHTTPS(remote),
 		Forge:      forgeKind,
 	}, nil
@@ -720,15 +702,15 @@ func cloneTarget(root, url, path string, checkouts *repo.Registry) (cloneTargetP
 	return cloneTargetPath{relPath: relPath, dir: dir}, nil
 }
 
-func repoListFromSnapshot(log *slog.Logger, snap iter.Seq[*repo.Checkout], repoStatus *ci.RepoStatusStore) *[]v1.Repo {
-	var out []v1.Repo
+func repoListFromSnapshot(log *slog.Logger, snap iter.Seq[*repo.Checkout], repoStatus *ci.RepoStatusStore) *[]v2.Repo {
+	var out []v2.Repo
 	for checkout := range snap {
 		out = append(out, repoDTO(log, checkout, repoStatus))
 	}
 	return &out
 }
 
-func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatusStore) v1.Repo {
+func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatusStore) v2.Repo {
 	var remote string
 	var kind forge.Kind
 	if checkout.Repository != nil {
@@ -739,10 +721,10 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 	if err != nil {
 		log.Error("convert repository forge", "repo", checkout.RelPath, "err", err)
 	}
-	dto := v1.Repo{
+	dto := v2.Repo{
 		Path:       checkout.RelPath,
 		Branch:     checkout.BaseBranch,
-		BaseBranch: v1.BranchInfo{Name: checkout.BaseBranch, Remote: checkout.BaseBranchRemote},
+		BaseBranch: v2.BranchInfo{Name: checkout.BaseBranch, Remote: checkout.BaseBranchRemote},
 		RemoteURL:  git.RemoteToHTTPS(remote),
 		Forge:      forgeKind,
 	}
@@ -754,7 +736,7 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 			} else {
 				dto.CI = ciStatus
 			}
-			dto.CIChecks = make([]v1.ForgeCheck, 0, len(status.Checks))
+			dto.CIChecks = make([]v2.ForgeCheck, 0, len(status.Checks))
 			for i := range status.Checks {
 				check, err := apiconv.ForgeCheck(&status.Checks[i])
 				if err != nil {
@@ -771,14 +753,14 @@ func repoDTO(log *slog.Logger, checkout *repo.Checkout, repoStatus *ci.RepoStatu
 	return dto
 }
 
-func (h *serverHandlers) getTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v1.TailscaleKeyResp, error) {
+func (h *serverHandlers) getTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v2.TailscaleKeyResp, error) {
 	if err := h.authorizeAdmin(ctx); err != nil {
 		return nil, err
 	}
 	return h.tailscaleKey(ctx), nil
 }
 
-func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v1.SetTailscaleKeyReq) (*v1.TailscaleKeyResp, error) {
+func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v2.SetTailscaleKeyReq) (*v2.TailscaleKeyResp, error) {
 	if err := h.authorizeAdmin(ctx); err != nil {
 		return nil, err
 	}
@@ -791,7 +773,7 @@ func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v1.SetTailsca
 	return h.tailscaleKey(ctx), nil
 }
 
-func (h *serverHandlers) removeTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v1.TailscaleKeyResp, error) {
+func (h *serverHandlers) removeTailscaleKey(ctx context.Context, _ *api.EmptyReq) (*v2.TailscaleKeyResp, error) {
 	if err := h.authorizeAdmin(ctx); err != nil {
 		return nil, err
 	}
@@ -801,7 +783,7 @@ func (h *serverHandlers) removeTailscaleKey(ctx context.Context, _ *api.EmptyReq
 	return h.tailscaleKey(ctx), nil
 }
 
-func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v1.SetTailscaleTagsReq) (*v1.TailscaleKeyResp, error) {
+func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v2.SetTailscaleTagsReq) (*v2.TailscaleKeyResp, error) {
 	if err := h.authorizeAdmin(ctx); err != nil {
 		return nil, err
 	}
@@ -814,10 +796,10 @@ func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v1.SetTailsc
 	return h.tailscaleKey(ctx), nil
 }
 
-func (h *serverHandlers) tailscaleKey(ctx context.Context) *v1.TailscaleKeyResp {
+func (h *serverHandlers) tailscaleKey(ctx context.Context) *v2.TailscaleKeyResp {
 	st := h.tailscale.Status(ctx)
-	resp := &v1.TailscaleKeyResp{
-		Source:         v1.TailscaleKeySource(st.Source),
+	resp := &v2.TailscaleKeyResp{
+		Source:         v2.TailscaleKeySource(st.Source),
 		KeyID:          st.KeyID,
 		ExpiresAt:      apidto.FromTime(st.Expiry),
 		AvailableUntil: apidto.FromTime(st.Until),

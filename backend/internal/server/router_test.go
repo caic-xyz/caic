@@ -63,7 +63,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
@@ -806,7 +806,7 @@ func TestCloneRepo(t *testing.T) {
 		fixture := newCheckoutConstructionTestServer(t, root)
 		s := fixture.server
 
-		clonedRepo, err := s.serverHandlers.cloneRepo(t.Context(), &v1.CloneRepoReq{URL: source, Path: "./cloned"})
+		clonedRepo, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: source, Path: "./cloned"})
 		if err != nil {
 			t.Fatalf("cloneRepo: %v", err)
 		}
@@ -851,7 +851,7 @@ func TestCloneRepo(t *testing.T) {
 		}
 		s := newCheckoutConstructionTestServer(t, root).server
 
-		if _, err := s.serverHandlers.cloneRepo(t.Context(), &v1.CloneRepoReq{URL: parent, Path: "broken"}); err == nil {
+		if _, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: parent, Path: "broken"}); err == nil {
 			t.Fatal("cloneRepo succeeded, want submodule clone failure")
 		}
 		if _, err := os.Stat(filepath.Join(root, "broken")); !os.IsNotExist(err) {
@@ -899,7 +899,7 @@ func TestCloneRepo(t *testing.T) {
 				s := newCheckoutConstructionTestServer(t, root).server
 				tt.setup(t, s, root)
 
-				_, err := s.serverHandlers.cloneRepo(t.Context(), &v1.CloneRepoReq{URL: "https://example.com/repo.git", Path: "taken"})
+				_, err := s.serverHandlers.cloneRepo(t.Context(), &v2.CloneRepoReq{URL: "https://example.com/repo.git", Path: "taken"})
 				apiErr, ok := errors.AsType[*api.Error](err)
 				if !ok {
 					t.Fatalf("error = %v, want *api.Error", err)
@@ -1035,7 +1035,7 @@ func TestHandlePurge(t *testing.T) {
 		}
 
 		// Verify the response reports that delayed purge was scheduled.
-		var resp v1.StatusResp
+		var resp v2.StatusResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatalf("failed to decode response: %v", err)
 		}
@@ -1091,10 +1091,10 @@ func TestHandleCreateTask(t *testing.T) {
 				registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))
 				h := testTaskHandlers(s).routes()
 				const prompt = `<script>alert("xss")</script> & "quotes" & émojis 🎉`
-				body := mustJSON(t, v1.CreateTaskReq{
-					InitialPrompt: v1.Prompt{Text: prompt},
-					Repos:         []v1.RepoSpec{{Name: "myrepo"}},
-					Harness:       v1.Harness(name),
+				body := mustJSON(t, v2.CreateTaskReq{
+					InitialPrompt: v2.Prompt{Text: prompt},
+					Repos:         []v2.RepoSpec{{Name: "myrepo"}},
+					Harness:       v2.Harness(name),
 					Model:         "m1",
 				})
 				w := httptest.NewRecorder()
@@ -1102,7 +1102,7 @@ func TestHandleCreateTask(t *testing.T) {
 				if w.Code != http.StatusOK {
 					t.Fatalf("create status = %d: %s", w.Code, w.Body.String())
 				}
-				var created v1.Task
+				var created v2.Task
 				if err := json.UnmarshalRead(w.Body, &created); err != nil {
 					t.Fatal(err)
 				}
@@ -1147,9 +1147,9 @@ func TestHandleCreateTask(t *testing.T) {
 					if w.Code != http.StatusOK {
 						t.Fatalf("%s status = %d: %s", path, w.Code, w.Body.String())
 					}
-					var got v1.Task
+					var got v2.Task
 					if path == "/tasks" {
-						var tasks []v1.Task
+						var tasks []v2.Task
 						if err := json.UnmarshalRead(w.Body, &tasks); err != nil {
 							t.Fatal(err)
 						}
@@ -1160,8 +1160,8 @@ func TestHandleCreateTask(t *testing.T) {
 					} else if err := json.UnmarshalRead(w.Body, &got); err != nil {
 						t.Fatal(err)
 					}
-					for _, tk := range []v1.Task{created, got} {
-						if tk.ID != created.ID || tk.Harness != v1.Harness(name) || tk.InitialPrompt != prompt || tk.RequestedModel != "m1" || tk.ReportedModel != "" {
+					for _, tk := range []v2.Task{created, got} {
+						if tk.ID != created.ID || tk.Harness != v2.Harness(name) || tk.InitialPrompt != prompt || tk.RequestedModel != "m1" || tk.ReportedModel != "" {
 							t.Fatalf("%s task = %+v, want original identity, prompt, and model selection", path, tk)
 						}
 					}
@@ -1205,7 +1205,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.Task
+		var resp v2.Task
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -1372,7 +1372,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
-		var resp v1.Task
+		var resp v2.Task
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -1419,7 +1419,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
-		var resp v1.Task
+		var resp v2.Task
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -1487,7 +1487,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if createW.Code != http.StatusOK {
 			t.Fatalf("create status = %d, want %d: %s", createW.Code, http.StatusOK, createW.Body.String())
 		}
-		var taskResp v1.Task
+		var taskResp v2.Task
 		if err := json.UnmarshalRead(createW.Body, &taskResp); err != nil {
 			t.Fatal(err)
 		}
@@ -1499,7 +1499,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if infoW.Code != http.StatusOK {
 			t.Fatalf("info status = %d, want %d: %s", infoW.Code, http.StatusOK, infoW.Body.String())
 		}
-		var info v1.TaskInfo
+		var info v2.TaskInfo
 		if err := json.UnmarshalRead(infoW.Body, &info); err != nil {
 			t.Fatal(err)
 		}
@@ -1535,7 +1535,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.Task
+		var resp v2.Task
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -1572,7 +1572,7 @@ func TestHandleCreateTask(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.Task
+		var resp v2.Task
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -1708,7 +1708,7 @@ func TestHandleListRepos(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
-	var repoList []v1.Repo
+	var repoList []v2.Repo
 	if err := json.UnmarshalRead(w.Body, &repoList); err != nil {
 		t.Fatal(err)
 	}
@@ -2241,7 +2241,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		}
 		// Forking inherits Tailscale, which a server without an API access
 		// token refuses rather than falling back to browser authentication.
-		_, err := testTaskHandlers(s).taskSvc.forkTask(t.Context(), entries[0], &v1.ForkTaskReq{Prompt: v1.Prompt{Text: "fork"}}, nil)
+		_, err := testTaskHandlers(s).taskSvc.forkTask(t.Context(), entries[0], &v2.ForkTaskReq{Prompt: v2.Prompt{Text: "fork"}}, nil)
 		var apiErr *api.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Message != tailscale.ErrNoAPIKey.Error() {
 			t.Errorf("forkTask() error = %v, want the missing API key reason", err)
@@ -2254,7 +2254,7 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 	t.Run("default disabled", func(t *testing.T) {
 		t.Parallel()
 		got := voiceGatewayMetadata(&VoiceGatewayConfig{}, nil)
-		if got.Mode != v1.VoiceGatewayModeDisabled {
+		if got.Mode != v2.VoiceGatewayModeDisabled {
 			t.Fatalf("Mode = %q, want disabled", got.Mode)
 		}
 	})
@@ -2265,7 +2265,7 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 			Mode: VoiceGatewayModeExternal,
 			URL:  "https://voice.example.com",
 		}, nil)
-		if got.Mode != v1.VoiceGatewayModeExternal {
+		if got.Mode != v2.VoiceGatewayModeExternal {
 			t.Fatalf("Mode = %q, want external", got.Mode)
 		}
 		if got.URL != "https://voice.example.com" {
@@ -2279,7 +2279,7 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 	t.Run("embedded", func(t *testing.T) {
 		t.Parallel()
 		got := voiceGatewayMetadata(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{})
-		if got.Mode != v1.VoiceGatewayModeEmbedded {
+		if got.Mode != v2.VoiceGatewayModeEmbedded {
 			t.Fatalf("Mode = %q, want embedded", got.Mode)
 		}
 		if got.AuthRequired {
@@ -2290,7 +2290,7 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 	t.Run("embedded without a bridge", func(t *testing.T) {
 		t.Parallel()
 		got := voiceGatewayMetadata(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, nil)
-		if got.Mode != v1.VoiceGatewayModeDisabled {
+		if got.Mode != v2.VoiceGatewayModeDisabled {
 			t.Fatalf("Mode = %q, want disabled", got.Mode)
 		}
 	})
@@ -2470,8 +2470,8 @@ func TestExternalVoiceToken(t *testing.T) {
 
 func TestGoModeSettings(t *testing.T) {
 	t.Parallel()
-	voice := v1.VoiceGatewayMetadata{
-		Mode:         v1.VoiceGatewayModeExternal,
+	voice := v2.VoiceGatewayMetadata{
+		Mode:         v2.VoiceGatewayModeExternal,
 		URL:          "https://voice.example.com",
 		AuthRequired: true,
 		Capabilities: []string{"voice.gatewayGeminiLive"},
@@ -2502,7 +2502,7 @@ func TestGoModeSettings(t *testing.T) {
 		t.Fatalf("Validate() error = %v", err)
 	}
 
-	embedded := newGoModeSettings("test", v1.VoiceGatewayMetadata{Mode: v1.VoiceGatewayModeEmbedded}, false)
+	embedded := newGoModeSettings("test", v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeEmbedded}, false)
 	if embedded.WebShell.VoiceGateway.URL != "/" || embedded.WebShell.VoiceGateway.AuthRequired {
 		t.Fatalf("Embedded VoiceGateway = %+v", embedded.WebShell.VoiceGateway)
 	}
@@ -3367,7 +3367,7 @@ func TestWebFetchHandlers(t *testing.T) {
 		}))
 		t.Cleanup(upstream.Close)
 
-		resp, err := h.webFetch(t.Context(), &v1.WebFetchReq{URL: upstream.URL})
+		resp, err := h.webFetch(t.Context(), &v2.WebFetchReq{URL: upstream.URL})
 		if err != nil {
 			t.Fatalf("webFetch: %v", err)
 		}
@@ -3389,7 +3389,7 @@ func TestWebFetchHandlers(t *testing.T) {
 		}))
 		t.Cleanup(upstream.Close)
 
-		_, err := h.webFetch(t.Context(), &v1.WebFetchReq{URL: upstream.URL})
+		_, err := h.webFetch(t.Context(), &v2.WebFetchReq{URL: upstream.URL})
 		if err == nil {
 			t.Fatal("webFetch returned nil error for non-200 response")
 		}
@@ -3509,7 +3509,7 @@ func TestCreateTaskRuntimeCPUSettings(t *testing.T) {
 			if w.Code != http.StatusOK {
 				t.Fatalf("create: %d %s", w.Code, w.Body.String())
 			}
-			var response v1.Task
+			var response v2.Task
 			if err := json.UnmarshalRead(w.Body, &response); err != nil {
 				t.Fatal(err)
 			}

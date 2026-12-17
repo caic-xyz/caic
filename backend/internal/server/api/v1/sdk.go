@@ -11,6 +11,8 @@ import (
 	"github.com/maruel/apisdkgen/apispec"
 )
 
+// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+
 // SDKAPI declares the SDK generation specification for the caic API.
 // Immutable.
 var SDKAPI = apispec.Config[api.ErrorCode]{

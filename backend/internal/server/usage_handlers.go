@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/frontend"
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -63,6 +63,10 @@ func (h *usageHandlers) online(ctx context.Context) bool {
 // immediately and ticks every CacheTTL for provider cache refreshes. Each
 // message is a single UsageResp JSON object.
 func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
+	h.streamEvents(w, r, false)
+}
+
+func (h *usageHandlers) streamEvents(w http.ResponseWriter, r *http.Request, v1Compat bool) {
 	stream := sse.New(w)
 	if err := stream.Flush(); err != nil {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "streaming not supported"})
@@ -127,7 +131,7 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 		ch := h.taskMgr.Changed()
 		resp := h.buildResp(r.Context())
 
-		data, err := json.Marshal(resp)
+		data, err := marshalUsage(resp, v1Compat)
 		if err == nil && !bytes.Equal(data, prev) {
 			if err := write("message", data); err != nil {
 				h.log.WarnContext(r.Context(), "write usage SSE event", "err", err)
@@ -147,11 +151,32 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // handleGetUsage returns a one-shot usage snapshot as JSON.
 func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
-	resp := h.buildResp(r.Context())
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, resp); err != nil {
+	h.writeUsage(w, r, false)
+}
+
+func (h *usageHandlers) writeUsage(w http.ResponseWriter, r *http.Request, v1Compat bool) {
+	data, err := marshalUsage(h.buildResp(r.Context()), v1Compat)
+	if err != nil {
 		h.log.WarnContext(r.Context(), "encode usage response", "err", err)
+		return
 	}
+	w.Header().Set("Content-Type", "application/json")
+	if _, err := w.Write(data); err != nil {
+		h.log.WarnContext(r.Context(), "write usage response", "err", err)
+	}
+}
+
+func marshalUsage(resp v2.UsageResp, v1Compat bool) ([]byte, error) {
+	raw, err := json.Marshal(resp)
+	if err != nil || !v1Compat {
+		return raw, err
+	}
+	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+	var legacy v1.UsageResp
+	if err := json.Unmarshal(raw, &legacy); err != nil {
+		return nil, err
+	}
+	return json.Marshal(legacy)
 }
 
 // handleGetDashboard returns daily usage from the in-memory rollup snapshot.
@@ -169,11 +194,11 @@ func (h *usageHandlers) handleGetDashboard(w http.ResponseWriter, r *http.Reques
 // aggregation plus per-provider quota data from each registered fetcher.
 // Provider reads run concurrently because each blocks on its own network
 // timeout; one slow provider must not delay the others.
-func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
+func (h *usageHandlers) buildResp(ctx context.Context) v2.UsageResp {
 	now := time.Now()
 	local := localUsage(h.taskMgr, now)
 
-	resp := v1.UsageResp{Local: local}
+	resp := v2.UsageResp{Local: local}
 	detached := context.WithoutCancel(ctx)
 	if len(h.fetchers) > 0 && !h.online(detached) {
 		var cancel context.CancelFunc
@@ -208,9 +233,6 @@ func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 			h.log.ErrorContext(ctx, "convert provider quota", "provider", mergedQuotas[i].Provider, "err", err)
 			continue
 		}
-		if logo := frontend.LogoFile(string(out.Provider)); logo != "" {
-			out.LogoURL = "/logos/" + logo
-		}
 		out.UsageURL = usageURLs[agent.QuotaProvider(out.Provider)]
 		resp.Providers = append(resp.Providers, out)
 	}
@@ -218,7 +240,7 @@ func (h *usageHandlers) buildResp(ctx context.Context) v1.UsageResp {
 }
 
 // localUsage resolves manager-backed task usage before converting it to an API DTO.
-func localUsage(mgr *taskmgr.Manager, now time.Time) v1.LocalUsage {
+func localUsage(mgr *taskmgr.Manager, now time.Time) v2.LocalUsage {
 	inputs := make([]apiconv.LocalUsageInput, 0)
 	mgr.Range(func(_ ksid.ID, e *taskmgr.Entry) bool {
 		t := e.Task()
@@ -240,13 +262,26 @@ func localUsage(mgr *taskmgr.Manager, now time.Time) v1.LocalUsage {
 }
 
 // routes returns the handler for usage quota snapshots and the usage SSE
-// stream. Patterns are relative to the /api/caic/v1 version prefix, stripped at
+// stream. Patterns are relative to the /api/caic/v2 version prefix, stripped at
 // mount time.
 func (h *usageHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /usage", h.handleGetUsage)
 	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
 	m.HandleFunc("GET /usage/events", h.handleEvents)
+	return m
+}
+
+// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+func (h *usageHandlers) v1Routes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /usage", func(w http.ResponseWriter, r *http.Request) {
+		h.writeUsage(w, r, true)
+	})
+	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
+	m.HandleFunc("GET /usage/events", func(w http.ResponseWriter, r *http.Request) {
+		h.streamEvents(w, r, true)
+	})
 	return m
 }
 

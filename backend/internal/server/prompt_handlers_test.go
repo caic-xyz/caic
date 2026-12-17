@@ -17,7 +17,7 @@ import (
 	"testing/iotest"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
@@ -58,21 +58,21 @@ func TestPromptSubmission(t *testing.T) {
 	t.Parallel()
 	image := bytes.Repeat([]byte{7}, 512)
 	copy(image, []byte{0x89, 'P', 'N', 'G', 13, 10, 26, 10})
-	ref := v1.InputImage{URL: "cid:image-0"}
+	ref := v2.InputImage{URL: "cid:image-0"}
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		for _, text := range []string{"", "look at this"} {
 			t.Run(text, func(t *testing.T) {
 				t.Parallel()
-				body, typ := multipartPromptBody(t, v1.CreateTaskReq{Harness: "claude", InitialPrompt: v1.Prompt{Text: text, Images: []v1.InputImage{ref, {URL: "cid:image-1"}}}},
+				body, typ := multipartPromptBody(t, v2.CreateTaskReq{Harness: "claude", InitialPrompt: v2.Prompt{Text: text, Images: []v2.InputImage{ref, {URL: "cid:image-1"}}}},
 					promptPart{"image-0", "image/png", image}, promptPart{"image-1", "image/png", image})
 				r := httptest.NewRequestWithContext(testHTTPContext(t), "POST", "/", bytes.NewReader(body))
 				r.Header.Set("Content-Type", typ)
 				var got agent.Prompt
-				h := handlePrompt(func(_ context.Context, req *v1.CreateTaskReq, images []logv4.ImageData) (*v1.StatusResp, error) {
+				h := handlePrompt(func(_ context.Context, req *v2.CreateTaskReq, images []logv4.ImageData) (*v2.StatusResp, error) {
 					var err error
 					got, err = promptToAgent(req.InitialPrompt, images)
-					return &v1.StatusResp{Status: "ok"}, err
+					return &v2.StatusResp{Status: "ok"}, err
 				})
 				w := httptest.NewRecorder()
 				h(w, r)
@@ -92,25 +92,25 @@ func TestPromptSubmission(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name string
-			refs []v1.InputImage
+			refs []v2.InputImage
 			part promptPart
 		}{
-			{"type mismatch", []v1.InputImage{ref}, promptPart{"image-0", "image/jpeg", image}},
-			{"empty image", []v1.InputImage{ref}, promptPart{"image-0", "image/png", nil}},
-			{"unsupported type", []v1.InputImage{ref}, promptPart{"image-0", "text/plain", image}},
-			{"wrong part order", []v1.InputImage{ref}, promptPart{"image-1", "image/png", image}},
-			{"duplicate request", []v1.InputImage{ref}, promptPart{"request", "image/png", image}},
+			{"type mismatch", []v2.InputImage{ref}, promptPart{"image-0", "image/jpeg", image}},
+			{"empty image", []v2.InputImage{ref}, promptPart{"image-0", "image/png", nil}},
+			{"unsupported type", []v2.InputImage{ref}, promptPart{"image-0", "text/plain", image}},
+			{"wrong part order", []v2.InputImage{ref}, promptPart{"image-1", "image/png", image}},
+			{"duplicate request", []v2.InputImage{ref}, promptPart{"request", "image/png", image}},
 			{"unreferenced file", nil, promptPart{"image-0", "image/png", image}},
-			{"wrong reference", []v1.InputImage{{URL: "cid:image-1"}}, promptPart{"image-0", "image/png", image}},
-			{"external reference", []v1.InputImage{{URL: "https://other.test/image.png"}}, promptPart{"image-0", "image/png", image}},
+			{"wrong reference", []v2.InputImage{{URL: "cid:image-1"}}, promptPart{"image-0", "image/png", image}},
+			{"external reference", []v2.InputImage{{URL: "https://other.test/image.png"}}, promptPart{"image-0", "image/png", image}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				body, typ := multipartPromptBody(t, v1.InputReq{Prompt: v1.Prompt{Text: "test", Images: tc.refs}}, tc.part)
+				body, typ := multipartPromptBody(t, v2.InputReq{Prompt: v2.Prompt{Text: "test", Images: tc.refs}}, tc.part)
 				r := httptest.NewRequestWithContext(testHTTPContext(t), "POST", "/", bytes.NewReader(body))
 				r.Header.Set("Content-Type", typ)
 				w := httptest.NewRecorder()
-				in, images, ok := readPromptRequest[v1.InputReq](w, r)
+				in, images, ok := readPromptRequest[v2.InputReq](w, r)
 				if ok {
 					if _, err := promptToAgent(in.Prompt, images); err == nil {
 						t.Fatal("invalid prompt accepted")
@@ -123,7 +123,7 @@ func TestPromptSubmission(t *testing.T) {
 		for _, name := range []string{"truncated", "late read failure", "canceled", "missing file", "unknown metadata field"} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
-				metadata := map[string]any{"prompt": v1.Prompt{Text: "test", Images: []v1.InputImage{ref}}}
+				metadata := map[string]any{"prompt": v2.Prompt{Text: "test", Images: []v2.InputImage{ref}}}
 				if name == "unknown metadata field" {
 					metadata["unknown"] = true
 				}
@@ -145,7 +145,7 @@ func TestPromptSubmission(t *testing.T) {
 					r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), iotest.ErrReader(errors.New("transport failure"))))
 				}
 				w := httptest.NewRecorder()
-				in, images, ok := readPromptRequest[v1.InputReq](w, r)
+				in, images, ok := readPromptRequest[v2.InputReq](w, r)
 				switch {
 				case ok:
 					if _, err := promptToAgent(in.Prompt, images); err == nil {
@@ -164,13 +164,13 @@ func TestPromptSubmission(t *testing.T) {
 func BenchmarkInputImageSubmission(b *testing.B) {
 	data := make([]byte, 1<<20)
 	copy(data, []byte{0x89, 'P', 'N', 'G', 13, 10, 26, 10})
-	body, typ := multipartPromptBody(b, v1.CreateTaskReq{Harness: "claude", InitialPrompt: v1.Prompt{Text: "image", Images: []v1.InputImage{{URL: "cid:image-0"}}}}, promptPart{"image-0", "image/png", data})
+	body, typ := multipartPromptBody(b, v2.CreateTaskReq{Harness: "claude", InitialPrompt: v2.Prompt{Text: "image", Images: []v2.InputImage{{URL: "cid:image-0"}}}}, promptPart{"image-0", "image/png", data})
 	b.ReportAllocs()
 	b.SetBytes(int64(len(data)))
 	for b.Loop() {
 		r := httptest.NewRequestWithContext(b.Context(), "POST", "/", bytes.NewReader(body))
 		r.Header.Set("Content-Type", typ)
-		in, images, ok := readPromptRequest[v1.CreateTaskReq](httptest.NewRecorder(), r)
+		in, images, ok := readPromptRequest[v2.CreateTaskReq](httptest.NewRecorder(), r)
 		if !ok {
 			b.Fatal("decode failed")
 		}

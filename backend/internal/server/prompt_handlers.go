@@ -19,7 +19,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
@@ -123,7 +123,7 @@ func readPromptMultipart(r *http.Request, boundary string, input any) (_ []logv4
 			return nil, promptError("multipart images must be named image-N in order", nil)
 		}
 		mediaType := part.Header.Get("Content-Type")
-		if !slices.Contains(v1.ImageUploadConstraints().AllowedMediaTypes, mediaType) {
+		if !slices.Contains(v2.ImageUploadConstraints().AllowedMediaTypes, mediaType) {
 			return nil, promptError("unsupported image type", nil)
 		}
 		source := bufio.NewReader(part)
@@ -149,7 +149,7 @@ func promptError(msg string, cause error) *api.Error {
 	return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: msg, Cause: cause}
 }
 
-func promptToAgent(p v1.Prompt, images []logv4.ImageData) (agent.Prompt, error) {
+func promptToAgent(p v2.Prompt, images []logv4.ImageData) (agent.Prompt, error) {
 	if len(p.Images) != len(images) {
 		return agent.Prompt{}, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "prompt images must reference matching multipart files"}
 	}

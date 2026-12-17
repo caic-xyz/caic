@@ -1,6 +1,6 @@
 // E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
 import { ok } from "node:assert/strict";
-import { validateTask } from "../../sdk/caic/ts/v1/validate.gen";
+import { validateTask } from "../../sdk/caic/ts/v2/validate.gen";
 import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
 
 // Minimal 1×1 transparent PNG encoded as base64, used as a lightweight test fixture
@@ -268,8 +268,8 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
   await prompt.fill("edited during upload");
   await chooser.setInputFiles({ ...pngFile, name: "second.png" });
   await expect(thumbnail).toHaveCount(2);
-  const requests: import("../../sdk/caic/ts/v1/types.gen").CreateTaskReq[] = [];
-  await page.route("**/api/caic/v1/tasks", async (route) => {
+  const requests: import("../../sdk/caic/ts/v2/types.gen").CreateTaskReq[] = [];
+  await page.route("**/api/caic/v2/tasks", async (route) => {
     if (route.request().method() !== "POST") {
       await route.continue();
       return;
@@ -286,7 +286,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
         status: 400,
         json: {
           error: { code: "BAD_REQUEST", message: "Please retry this image" },
-        } satisfies import("../../sdk/caic/ts/v1/types.gen").ErrorResponse,
+        } satisfies import("../../sdk/caic/ts/v2/types.gen").ErrorResponse,
       });
     } else await route.continue();
   });
@@ -305,7 +305,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
   await expect(thumbnail).toHaveCount(2);
   const createdResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/caic/v1/tasks") &&
+      response.url().endsWith("/api/caic/v2/tasks") &&
       response.request().method() === "POST" &&
       response.status() === 200,
   );
@@ -364,7 +364,7 @@ test("UI: unavailable attachment policy keeps text-only task creation working", 
       status: 503,
       json: {
         error: { code: "SERVER_ERROR", message: "Configuration unavailable" },
-      } satisfies import("../../sdk/caic/ts/v1/types.gen").ErrorResponse,
+      } satisfies import("../../sdk/caic/ts/v2/types.gen").ErrorResponse,
     }),
   );
   await page.goto("/");
@@ -374,7 +374,7 @@ test("UI: unavailable attachment policy keeps text-only task creation working", 
   await page.getByTestId("prompt-input").fill(uniquePrompt("text-only-no-image-policy"));
   const createdResponse = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/caic/v1/tasks") &&
+      response.url().endsWith("/api/caic/v2/tasks") &&
       response.request().method() === "POST" &&
       response.status() === 200,
   );

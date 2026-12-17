@@ -17,28 +17,28 @@ import (
 	"github.com/shirou/gopsutil/v4/mem"
 	"github.com/shirou/gopsutil/v4/net"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 type systemStats struct {
 	mu      sync.Mutex
-	samples []v1.SystemSample
+	samples []v2.SystemSample
 	err     string
 	changed chan struct{}
 }
 
 func newSystemStats(ctx context.Context, workers *backgroundWorkers, activity func() (bool, <-chan struct{})) *systemStats {
-	s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+	s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 	workers.Go(func() { s.run(ctx, activity) })
 	return s
 }
 
 // health subscribes before returning the current observation, preventing missed
 // updates. One broadcast channel serves every stream; slow readers coalesce.
-func (s *systemStats) health() (h v1.ServerHealth, changed <-chan struct{}) {
+func (s *systemStats) health() (h v2.ServerHealth, changed <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h = v1.ServerHealth{Error: s.err}
+	h = v2.ServerHealth{Error: s.err}
 	if len(s.samples) == 0 {
 		if h.Error == "" {
 			h.Error = "Waiting for the first system sample"
@@ -56,24 +56,24 @@ func (s *systemStats) health() (h v1.ServerHealth, changed <-chan struct{}) {
 		h.CPULevel = hostLevel(h.CPUPerc / float64(h.CPUCount))
 	}
 	h.MemLevel = hostLevel(v.MemPerc)
-	h.CPUHigh = h.CPULevel == v1.ResourceLevelWarning || h.CPULevel == v1.ResourceLevelHigh
-	h.MemHigh = h.MemLevel == v1.ResourceLevelWarning || h.MemLevel == v1.ResourceLevelHigh
+	h.CPUHigh = h.CPULevel == v2.ResourceLevelWarning || h.CPULevel == v2.ResourceLevelHigh
+	h.MemHigh = h.MemLevel == v2.ResourceLevelWarning || h.MemLevel == v2.ResourceLevelHigh
 	return h, s.changed
 }
 
 // hostLevel classifies a percentage of machine capacity.
-func hostLevel(percent float64) v1.ResourceLevel {
+func hostLevel(percent float64) v2.ResourceLevel {
 	switch {
 	case percent >= 90:
-		return v1.ResourceLevelHigh
+		return v2.ResourceLevelHigh
 	case percent >= 80:
-		return v1.ResourceLevelWarning
+		return v2.ResourceLevelWarning
 	default:
-		return v1.ResourceLevelNormal
+		return v2.ResourceLevelNormal
 	}
 }
 
-func (s *systemStats) record(sample *v1.SystemSample, err error) {
+func (s *systemStats) record(sample *v2.SystemSample, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err != nil {
@@ -97,21 +97,21 @@ func (s *systemStats) record(sample *v1.SystemSample, err error) {
 	s.changed = make(chan struct{})
 }
 
-func (s *systemStats) snapshot() v1.SystemStatsResp {
+func (s *systemStats) snapshot() v2.SystemStatsResp {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	samples := append([]v1.SystemSample{}, s.samples...)
+	samples := append([]v2.SystemSample{}, s.samples...)
 	for i := range samples {
 		samples[i].CPUs = slices.Clone(samples[i].CPUs)
 	}
-	return v1.SystemStatsResp{Samples: samples, Error: s.err}
+	return v2.SystemStatsResp{Samples: samples, Error: s.err}
 }
 
 func (s *systemStats) run(ctx context.Context, activity func() (bool, <-chan struct{})) {
 	// Establish a CPU baseline before publishing the first interval.
 	previous, err := cpu.TimesWithContext(ctx, true)
 	if err != nil {
-		s.record(&v1.SystemSample{}, fmt.Errorf("CPU: %w", err))
+		s.record(&v2.SystemSample{}, fmt.Errorf("CPU: %w", err))
 	}
 	active, changed := activity()
 	last := time.Now()
@@ -151,32 +151,32 @@ const (
 	systemHistoryWindow  = 5 * time.Minute
 )
 
-func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v1.SystemSample, []cpu.TimesStat, error) {
+func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v2.SystemSample, []cpu.TimesStat, error) {
 	current, err := cpu.TimesWithContext(ctx, true)
 	if err != nil {
-		return v1.SystemSample{}, previous, fmt.Errorf("CPU: %w", err)
+		return v2.SystemSample{}, previous, fmt.Errorf("CPU: %w", err)
 	}
 	usages, err := systemCPUUsage(previous, current)
 	if err != nil {
-		return v1.SystemSample{}, current, err
+		return v2.SystemSample{}, current, err
 	}
 	m, err := mem.VirtualMemoryWithContext(ctx)
 	if err != nil {
-		return v1.SystemSample{}, current, fmt.Errorf("memory: %w", err)
+		return v2.SystemSample{}, current, fmt.Errorf("memory: %w", err)
 	}
 	n, err := net.IOCountersWithContext(ctx, false)
 	if err != nil {
-		return v1.SystemSample{}, current, fmt.Errorf("network: %w", err)
+		return v2.SystemSample{}, current, fmt.Errorf("network: %w", err)
 	}
 	d, err := disk.UsageWithContext(ctx, ".")
 	if err != nil {
-		return v1.SystemSample{}, current, fmt.Errorf("filesystem: %w", err)
+		return v2.SystemSample{}, current, fmt.Errorf("filesystem: %w", err)
 	}
 	if len(n) != 1 || m.Total == 0 {
-		return v1.SystemSample{}, current, errors.New("incomplete system measurements")
+		return v2.SystemSample{}, current, errors.New("incomplete system measurements")
 	}
 	used := m.Total - m.Available
-	return v1.SystemSample{
+	return v2.SystemSample{
 		Time: apidto.FromTime(time.Now().UTC()), CPUs: usages, MemUsed: used, MemTotal: m.Total,
 		MemPerc: 100 * float64(used) / float64(m.Total), NetRx: n[0].BytesRecv, NetTx: n[0].BytesSent,
 		DiskUsed: d.Used, DiskTotal: d.Total,
@@ -185,7 +185,7 @@ func readSystemSample(ctx context.Context, previous []cpu.TimesStat) (v1.SystemS
 
 // systemCPUUsage matches stable CPU identifiers, including sparse CPU IDs.
 // New or reset counters require a fresh baseline; never invent an idle reading.
-func systemCPUUsage(previous, current []cpu.TimesStat) ([]v1.CPUUsage, error) {
+func systemCPUUsage(previous, current []cpu.TimesStat) ([]v2.CPUUsage, error) {
 	if len(current) == 0 {
 		return nil, errors.New("no logical CPU counters available")
 	}
@@ -193,7 +193,7 @@ func systemCPUUsage(previous, current []cpu.TimesStat) ([]v1.CPUUsage, error) {
 	for _, c := range previous {
 		before[c.CPU] = c
 	}
-	out := make([]v1.CPUUsage, 0, len(current))
+	out := make([]v2.CPUUsage, 0, len(current))
 	for _, c := range current {
 		p, ok := before[c.CPU]
 		if !ok {
@@ -211,7 +211,7 @@ func systemCPUUsage(previous, current []cpu.TimesStat) ([]v1.CPUUsage, error) {
 		if total > prevTotal {
 			used = math.Max(0, math.Min(100, 100*(busy-prevBusy)/(total-prevTotal)))
 		}
-		out = append(out, v1.CPUUsage{ID: c.CPU, UsagePerc: used})
+		out = append(out, v2.CPUUsage{ID: c.CPU, UsagePerc: used})
 	}
 	return out, nil
 }

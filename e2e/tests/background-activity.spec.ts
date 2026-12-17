@@ -1,7 +1,7 @@
 // Browser coverage for the task-card background tooltip, task-detail chips, reveal fallbacks, and reload while work settles.
 import { ok } from "node:assert/strict";
 import type { Page } from "@playwright/test";
-import type { TaskBackground } from "../../sdk/caic/ts/v1/types.gen";
+import type { TaskBackground } from "../../sdk/caic/ts/v2/types.gen";
 import { test, expect, createTaskAPI, type APIClient, resizeViewport } from "../helpers";
 
 const toolCall = (page: Page, tool: string) => page.locator(`[data-testid="tool-call"][data-tool-key$='"${tool}"]']`);

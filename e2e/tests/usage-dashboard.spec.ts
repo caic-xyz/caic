@@ -2,7 +2,7 @@
 
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 import { usageHistory } from "../visual-fixtures";
-import type { UsageDashboardCost } from "../../sdk/caic/ts/v1/types.gen";
+import type { UsageDashboardCost } from "../../sdk/caic/ts/v2/types.gen";
 
 test("usage dashboard shows rollup activity and stays contained on mobile", async ({ page, api }) => {
   const id = await createTaskAPI(api, "Seed the usage dashboard");
@@ -106,7 +106,7 @@ test("usage cost distinguishes native zero, estimates, and unknown coverage", as
     entry.compactions = 299;
   }
   dashboard.days[0]?.tools?.push({ name: "mcp__plugin_example_server__search_every_indexed_document", count: 1 });
-  await page.route("**/api/caic/v1/usage/dashboard", (route) => route.fulfill({ json: dashboard }));
+  await page.route("**/api/caic/v2/usage/dashboard", (route) => route.fulfill({ json: dashboard }));
   await page.goto("/monitoring?range=all");
   const costHeading = page.getByRole("heading", { name: "Cost per day" }).locator("..").locator("strong");
   await expect(costHeading).toHaveText("≥ $2994.07");

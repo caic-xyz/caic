@@ -18,7 +18,7 @@ import (
 	"github.com/gomodedev/gomode/sse"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -108,7 +108,7 @@ func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.R
 		return
 	}
 	b := historyDiscovery(r.Context(), e, snap)
-	writeHistoryJSON(w, r, v1.HistoryManifest{Bootstrap: b, Sections: sections, Metadata: metadata})
+	writeHistoryJSON(w, r, v2.HistoryManifest{Bootstrap: b, Sections: sections, Metadata: metadata})
 }
 
 func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +152,7 @@ func (h *historyHandlers) handleHistoryActivity(w http.ResponseWriter, r *http.R
 		writeError(r.Context(), w, historyBadRange())
 		return
 	}
-	var after v1.HistoryPosition
+	var after v2.HistoryPosition
 	query := r.URL.Query()
 	if query.Has("afterRecordID") != query.Has("afterIndex") {
 		writeError(r.Context(), w, historyBadRange())
@@ -210,30 +210,30 @@ func (h *historyHandlers) handleHistorySetup(w http.ResponseWriter, r *http.Requ
 	}
 }
 
-func historySlice(r *http.Request) (v1.HistorySlice, error) {
+func historySlice(r *http.Request) (v2.HistorySlice, error) {
 	first, err := historyUint(r.PathValue("first"))
 	if err != nil {
-		return v1.HistorySlice{}, err
+		return v2.HistorySlice{}, err
 	}
 	last, err := historyUint(r.PathValue("last"))
 	if err != nil {
-		return v1.HistorySlice{}, err
+		return v2.HistorySlice{}, err
 	}
 	fi, err := historyIndex(r.PathValue("firstIndex"))
 	if err != nil {
-		return v1.HistorySlice{}, err
+		return v2.HistorySlice{}, err
 	}
 	li := history.RecordEndIndex
 	if r.PathValue("lastIndex") != "end" {
 		li, err = historyIndex(r.PathValue("lastIndex"))
 		if err != nil {
-			return v1.HistorySlice{}, err
+			return v2.HistorySlice{}, err
 		}
 	}
 	if last < first || last == first && li < fi {
-		return v1.HistorySlice{}, historyBadRange()
+		return v2.HistorySlice{}, historyBadRange()
 	}
-	return v1.HistorySlice{First: v1.HistoryPosition{RecordID: first, Index: fi}, Last: v1.HistoryPosition{RecordID: last, Index: li}}, nil
+	return v2.HistorySlice{First: v2.HistoryPosition{RecordID: first, Index: fi}, Last: v2.HistoryPosition{RecordID: last, Index: li}}, nil
 }
 
 func historyIndex(value string) (uint32, error) {
@@ -258,15 +258,15 @@ func immutableHistory(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func historyDiscovery(ctx context.Context, e *taskmgr.Entry, snap history.Snapshot) v1.HistoryBootstrap {
+func historyDiscovery(ctx context.Context, e *taskmgr.Entry, snap history.Snapshot) v2.HistoryBootstrap {
 	t := e.Task()
 	scope := historyScope(ctx)
-	base := fmt.Sprintf("/api/caic/v1/tasks/%s/history/%s/%s/%s", t.ID, scope, historyProjectionVersion, t.TimelineID())
-	return v1.HistoryBootstrap{ProjectionVersion: historyProjectionVersion, Generation: t.TimelineID(), Scope: scope, RecordsPerChunk: history.RecordsPerChunk, Through: snap.Through, Cursor: historyCursor{generation: t.TimelineID(), record: snap.Through, end: true}.String(), ResourceBase: base}
+	base := fmt.Sprintf("/api/caic/v2/tasks/%s/history/%s/%s/%s", t.ID, scope, historyProjectionVersion, t.TimelineID())
+	return v2.HistoryBootstrap{ProjectionVersion: historyProjectionVersion, Generation: t.TimelineID(), Scope: scope, RecordsPerChunk: history.RecordsPerChunk, Through: snap.Through, Cursor: historyCursor{generation: t.TimelineID(), record: snap.Through, end: true}.String(), ResourceBase: base}
 }
 
-func historyEstimate(c history.TurnEstimate) v1.HistoryTurnEstimate {
-	return v1.HistoryTurnEstimate{HistoryPosition: c.HistoryPosition, Model: c.Model, Cost: v1.EventCost{USD: c.Cost.USD, Source: v1.EventCostSource(c.Cost.Source)}, TotalUSD: c.TotalUSD}
+func historyEstimate(c history.TurnEstimate) v2.HistoryTurnEstimate {
+	return v2.HistoryTurnEstimate{HistoryPosition: c.HistoryPosition, Model: c.Model, Cost: v2.EventCost{USD: c.Cost.USD, Source: v2.EventCostSource(c.Cost.Source)}, TotalUSD: c.TotalUSD}
 }
 
 func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +391,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 		return
 	}
 	reset := func(ctx context.Context) {
-		if err := historyFrame(stream, "reset", "", v1.HistoryReset{ManifestURL: fmt.Sprintf("/api/caic/v1/tasks/%s/history/manifest", e.Task().ID)}); err != nil {
+		if err := historyFrame(stream, "reset", "", v2.HistoryReset{ManifestURL: fmt.Sprintf("/api/caic/v2/tasks/%s/history/manifest", e.Task().ID)}); err != nil {
 			h.log.DebugContext(ctx, "write history reset", "err", err)
 		}
 	}
@@ -497,7 +497,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 }
 
 func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.Stream, e *taskmgr.Entry, s *history.Source, snapshot history.Snapshot, cursor *historyCursor) error {
-	var manifest *v1.HistoryManifest
+	var manifest *v2.HistoryManifest
 	if !cursor.hasMetadata || snapshot.MetadataRevision != cursor.metadataRevision {
 		current, sections, metadata, err := s.Sections(ctx, e.Task().InitialPrompt.Text)
 		if err != nil {
@@ -505,7 +505,7 @@ func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.St
 		}
 		snapshot = current
 		bootstrap := historyDiscovery(ctx, e, snapshot)
-		manifest = &v1.HistoryManifest{Bootstrap: bootstrap, Sections: sections, Metadata: metadata}
+		manifest = &v2.HistoryManifest{Bootstrap: bootstrap, Sections: sections, Metadata: metadata}
 	}
 	first := cursor.record
 	if cursor.end {
@@ -525,7 +525,7 @@ func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.St
 		*cursor = next
 	}
 	*cursor = historyCursor{generation: cursor.generation, record: snapshot.Through, end: true, metadataRevision: snapshot.MetadataRevision, hasMetadata: true}
-	if err := historyFrame(stream, "checkpoint", cursor.String(), v1.HistoryCheckpoint{Cursor: cursor.String(), Through: cursor.record}); err != nil {
+	if err := historyFrame(stream, "checkpoint", cursor.String(), v2.HistoryCheckpoint{Cursor: cursor.String(), Through: cursor.record}); err != nil {
 		return err
 	}
 	if manifest != nil {
@@ -539,7 +539,7 @@ func (h *historyHandlers) historyStreamError(r *http.Request, stream *sse.Stream
 		return
 	}
 	h.log.WarnContext(r.Context(), "stream raw task history", "err", err)
-	if err := historyFrame(stream, "error", "", v1.TaskHistoryStreamError{Message: "history unavailable; rediscover bootstrap and retry"}); err != nil {
+	if err := historyFrame(stream, "error", "", v2.TaskHistoryStreamError{Message: "history unavailable; rediscover bootstrap and retry"}); err != nil {
 		h.log.DebugContext(r.Context(), "write history stream error", "err", err)
 	}
 }

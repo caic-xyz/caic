@@ -112,7 +112,7 @@ export function joinRuntimePath(dir: string, rel: string): string {
 
 /** The raw task-file endpoint URL for a runtime path. */
 export function taskRawURL(taskId: string, path: string): string {
-  return `/api/caic/v1/tasks/${encodeURIComponent(taskId)}/raw?${new URLSearchParams({ path })}`;
+  return `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/raw?${new URLSearchParams({ path })}`;
 }
 
 /** The single in-app file viewer route for a runtime path and optional line. */
@@ -136,17 +136,17 @@ export function taskAttachmentURL(taskId: string, location: string, maxDimension
   if (maxDimension !== null) {
     query.set("max", String(maxDimension));
   }
-  return `/api/caic/v1/tasks/${encodeURIComponent(taskId)}/attachments/${location.split("/").map(encodeURIComponent).join("/")}${query.size ? `?${query}` : ""}`;
+  return `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/attachments/${location.split("/").map(encodeURIComponent).join("/")}${query.size ? `?${query}` : ""}`;
 }
 
 /** Opens prompt images in the document viewer using their resource identity. */
 export function inputImageViewURL(taskId: string, url: string): string {
-  const prefix = `/api/caic/v1/tasks/${encodeURIComponent(taskId)}/attachments/`;
+  const prefix = `/api/caic/v2/tasks/${encodeURIComponent(taskId)}/attachments/`;
   const query = new URLSearchParams(url.startsWith(prefix) ? { attachment: url.slice(prefix.length) } : { image: url });
   return `/task/@${encodeURIComponent(taskId)}/view?${query}`;
 }
 
 /** Accepts only caic input-image resources as document-viewer sources. */
 export function inputImageSource(url: string): string | null {
-  return /^\/api\/caic\/v1\/tasks\/[a-zA-Z0-9]+\/input\/[a-zA-Z0-9]+\/images\/\d+$/.test(url) ? url : null;
+  return /^\/api\/caic\/v2\/tasks\/[a-zA-Z0-9]+\/input\/[a-zA-Z0-9]+\/images\/\d+$/.test(url) ? url : null;
 }

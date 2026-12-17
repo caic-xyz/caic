@@ -33,7 +33,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/agent/opencode"
 	"github.com/caic-xyz/caic/backend/internal/agent/pi"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/smoketest"
 )
 
@@ -106,16 +106,16 @@ func newSmokeReplayCase(t *testing.T, h harness.Name, file string) smokeReplayCa
 // runSmokeReplay creates one task, restarts caic mid-turn, and verifies that the
 // replay delivered exactly the recorded lifecycle.
 func runSmokeReplay(t *testing.T, fixture *smokeServer, h harness.Name, tc *smokeReplayCase) {
-	var repos []v1.Repo
+	var repos []v2.Repo
 	getJSON(t, fixture.baseURL, "/api/caic/v1/server/repos", &repos)
 	if len(repos) == 0 {
 		t.Fatal("no repository available for the replay task")
 	}
-	var created v1.Task
-	postJSON(t, fixture.baseURL, "/api/caic/v1/tasks", v1.CreateTaskReq{
-		InitialPrompt: v1.Prompt{Text: tc.recording.Prompt},
-		Repos:         []v1.RepoSpec{{Name: repos[0].Path}},
-		Harness:       v1.Harness(h),
+	var created v2.Task
+	postJSON(t, fixture.baseURL, "/api/caic/v1/tasks", v2.CreateTaskReq{
+		InitialPrompt: v2.Prompt{Text: tc.recording.Prompt},
+		Repos:         []v2.RepoSpec{{Name: repos[0].Path}},
+		Harness:       v2.Harness(h),
 		RuntimeName:   fixture.runtimeName,
 	}, &created)
 	taskID := created.ID.String()
@@ -279,7 +279,7 @@ func readTaskEvents(ctx context.Context, baseURL, taskID string, stop func(ready
 			case "checkpoint":
 				ready = true
 			case "message":
-				var output v1.HistoryEvent
+				var output v2.HistoryEvent
 				if err := json.Unmarshal([]byte(payload), &output); err != nil {
 					return observations, fmt.Errorf("decode task event: %w", err)
 				}
@@ -448,7 +448,7 @@ func smokeReplayBackend(h harness.Name) agent.Backend {
 // nativeSubagent converts the canonical event DTO back to its wire-independent
 // form. It maps every DTO field: a dropped field reads as a zero value and
 // silently weakens the UI contract this test pins.
-func nativeSubagent(e *v1.EventNativeSubagent) agent.NativeSubagent {
+func nativeSubagent(e *v2.EventNativeSubagent) agent.NativeSubagent {
 	return agent.NativeSubagent{
 		RunID:      e.RunID,
 		ID:         e.ID,

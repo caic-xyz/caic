@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // localUsageWindows defines the rolling time windows for local cost aggregation.
@@ -29,12 +29,12 @@ type LocalUsageInput struct {
 
 // LocalUsage aggregates resolved task cost and token usage within rolling time
 // windows.
-func LocalUsage(inputs []LocalUsageInput, now time.Time) v1.LocalUsage {
-	out := v1.LocalUsage{
-		Windows: make([]v1.LocalWindow, len(localUsageWindows)),
+func LocalUsage(inputs []LocalUsageInput, now time.Time) v2.LocalUsage {
+	out := v2.LocalUsage{
+		Windows: make([]v2.LocalWindow, len(localUsageWindows)),
 	}
 	for i, w := range localUsageWindows {
-		out.Windows[i] = v1.LocalWindow{Duration: w.label, CostKnown: true}
+		out.Windows[i] = v2.LocalWindow{Duration: w.label, CostKnown: true}
 	}
 	for _, input := range inputs {
 		if input.StartedAt.IsZero() {

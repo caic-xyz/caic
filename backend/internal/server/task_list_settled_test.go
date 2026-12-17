@@ -19,7 +19,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -30,7 +30,7 @@ import (
 // readNextTaskListEvent reads task-list changes, skipping independent machine
 // health updates and liveness heartbeats so task-replay assertions remain
 // independent of collection and timing.
-func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
+func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 	for {
 		e := readTaskListEvent(t, r)
 		if e.Kind != "health" && e.Kind != "heartbeat" {
@@ -42,12 +42,12 @@ func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
 // readTaskListEvent reads one task-list event. The stream sends no SSE id, so
 // a native EventSource reconnect carries no Last-Event-ID and a new connection
 // must rebuild the client's state.
-func readTaskListEvent(t *testing.T, r *bufio.Reader) v1.TaskListEvent {
+func readTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 	f := readSSEFrame(t, r)
 	if f.id != "" {
 		t.Fatalf("task-list frame carries id %q", f.id)
 	}
-	var ev v1.TaskListEvent
+	var ev v2.TaskListEvent
 	if err := json.Unmarshal([]byte(f.data), &ev); err != nil {
 		t.Fatalf("parse task-list SSE event: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestTaskListEventsReconnect(t *testing.T) {
 
 	// connect checks the heartbeat-first contract and returns the
 	// connection's first snapshot.
-	connect := func() (net.Conn, *bufio.Reader, v1.TaskListEvent) {
+	connect := func() (net.Conn, *bufio.Reader, v2.TaskListEvent) {
 		conn, r := dialSSE(t, s, "/api/caic/v1/tasks/events")
 		if hb := readTaskListEvent(t, r); hb.Kind != "heartbeat" || hb.Heartbeat == nil {
 			t.Fatalf("first event = %+v, want heartbeat", hb)
@@ -236,17 +236,17 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	testTaskHandlers(s).warnings.UpdateRuntimeRestore(&taskmgr.ImportError{Failed: 1, Err: errors.New("gap")})
 
 	_, b, snap := connect()
-	states := map[ksid.ID]v1.TaskState{}
+	states := map[ksid.ID]v2.TaskState{}
 	for i := range snap.Snapshot {
 		states[snap.Snapshot[i].ID] = snap.Snapshot[i].State
 	}
-	if len(states) != 2 || states[kept.ID] != v1.TaskStateWaiting || states[added.ID] == "" {
+	if len(states) != 2 || states[kept.ID] != v2.TaskStateWaiting || states[added.ID] == "" {
 		t.Fatalf("reconnect snapshot states = %v, want kept waiting and added", states)
 	}
 	if ev := readNextTaskListEvent(t, b); ev.Kind != "repos" {
 		t.Fatalf("event after snapshot = %+v, want repos", ev)
 	}
-	if ev := readNextTaskListEvent(t, b); ev.Kind != "warning" || ev.Warning == nil || ev.Warning.Category != v1.WarningCategoryRuntimeRestoreFailed {
+	if ev := readNextTaskListEvent(t, b); ev.Kind != "warning" || ev.Warning == nil || ev.Warning.Category != v2.WarningCategoryRuntimeRestoreFailed {
 		t.Fatalf("event after repos = %+v, want the warning raised during the gap", ev)
 	}
 }
@@ -314,7 +314,7 @@ func TestTaskListIncompleteDTOOnConnect(t *testing.T) {
 		if !ok {
 			continue
 		}
-		var event v1.TaskListEvent
+		var event v2.TaskListEvent
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			t.Fatal(err)
 		}

@@ -31,3 +31,4 @@
 - A canceled GitHub or GitLab request no longer delays the requests queued after it.
 - A failed scheduled image warmup no longer stops the caic server. caic logs the failure and tries again at the next interval. A scheduled warmup that runs longer than an hour is cancelled.
 - Task details render the manifest and browser-cached history pages on initial load without waiting for the uncached tail slice to finish.
+- Provider and harness logos are now bundled by the frontend as content-hashed immutable assets instead of served uncached from `/logos/`. API v2 drops `logoUrl` from `ProviderQuota` and `HarnessInfo`; API v1 remains served beside v2 for compatibility.

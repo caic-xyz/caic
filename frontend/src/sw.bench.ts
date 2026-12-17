@@ -42,7 +42,7 @@ bench(
   { time: 1_000, warmupTime: 200 },
 );
 
-const iconRequest = new Request("https://quick.caic.xyz/logos/anthropic.svg");
+const iconRequest = new Request("https://quick.caic.xyz/favicon.svg");
 bench(
   "refreshes a service-worker icon",
   async () => {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestServiceItems(t *testing.T) {
@@ -25,29 +25,29 @@ func TestServiceItems(t *testing.T) {
 	t.Run("CachedCIFacts", func(t *testing.T) {
 		t.Parallel()
 		id := ksid.NewID()
-		items := serviceItems([]v1.Task{{ID: id, Title: "Verification", State: v1.TaskStateRunning, CIStatus: v1.CIStatusFailure, ForgePR: 42}})
-		if len(items) != 1 || items[0].ID != id.String() || items[0].CIStatus != mcpschema.CIStatus(v1.CIStatusFailure) || items[0].ForgePR != 42 || items[0].Reference != "" {
+		items := serviceItems([]v2.Task{{ID: id, Title: "Verification", State: v2.TaskStateRunning, CIStatus: v2.CIStatusFailure, ForgePR: 42}})
+		if len(items) != 1 || items[0].ID != id.String() || items[0].CIStatus != mcpschema.CIStatus(v2.CIStatusFailure) || items[0].ForgePR != 42 || items[0].Reference != "" {
 			t.Fatalf("public CI facts: %+v", items)
 		}
 	})
 
 	t.Run("renumbered running tasks update native voice references", func(t *testing.T) {
 		t.Parallel()
-		tasks := []v1.Task{
-			{ID: ksid.NewID(), Title: "First work", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Second work", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Third work", State: v1.TaskStateRunning},
+		tasks := []v2.Task{
+			{ID: ksid.NewID(), Title: "First work", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Second work", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Third work", State: v2.TaskStateRunning},
 		}
 		id := tasks[1].ID.String()
 		for _, tc := range []struct {
 			name      string
-			tasks     []v1.Task
+			tasks     []v2.Task
 			reference string
 			number    int
 		}{
 			{"baseline", tasks, "Task #2", 2},
 			{"earlier task removed", tasks[1:], "Task #1", 1},
-			{"earlier task inactive", []v1.Task{tasks[1], tasks[2], {ID: tasks[0].ID, Title: tasks[0].Title, State: v1.TaskStateStopped}}, "Task #1", 1},
+			{"earlier task inactive", []v2.Task{tasks[1], tasks[2], {ID: tasks[0].ID, Title: tasks[0].Title, State: v2.TaskStateStopped}}, "Task #1", 1},
 			{"only remaining task", tasks[1:2], "", 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -70,10 +70,10 @@ func TestServiceItems(t *testing.T) {
 
 	t.Run("prioritizes attention while preserving references", func(t *testing.T) {
 		t.Parallel()
-		tasks := []v1.Task{
-			{ID: ksid.NewID(), Title: "Build feature", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Review plan", State: v1.TaskStateHasPlan},
-			{ID: ksid.NewID(), Title: "Fix tests", State: v1.TaskStateStopped, Error: "lint failed"},
+		tasks := []v2.Task{
+			{ID: ksid.NewID(), Title: "Build feature", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Review plan", State: v2.TaskStateHasPlan},
+			{ID: ksid.NewID(), Title: "Fix tests", State: v2.TaskStateStopped, Error: "lint failed"},
 		}
 
 		items := serviceItems(tasks)
@@ -86,8 +86,8 @@ func TestServiceItems(t *testing.T) {
 		if items[2].NeedsAttention {
 			t.Fatal("running item needs attention")
 		}
-		if items[1].State != string(v1.TaskStateHasPlan) {
-			t.Fatalf("item state = %q, want %q", items[1].State, v1.TaskStateHasPlan)
+		if items[1].State != string(v2.TaskStateHasPlan) {
+			t.Fatalf("item state = %q, want %q", items[1].State, v2.TaskStateHasPlan)
 		}
 		if got := []string{items[0].Reference, items[1].Reference, items[2].Reference}; !slices.Equal(got, []string{"Task #3", "Task #2", "Task #1"}) {
 			t.Fatalf("stable task references after priority ordering = %q", got)
@@ -96,9 +96,9 @@ func TestServiceItems(t *testing.T) {
 
 	t.Run("falls back to the task ID title and omits a lone task reference", func(t *testing.T) {
 		t.Parallel()
-		task := v1.Task{ID: ksid.NewID(), State: v1.TaskStateRunning}
+		task := v2.Task{ID: ksid.NewID(), State: v2.TaskStateRunning}
 
-		items := serviceItems([]v1.Task{task})
+		items := serviceItems([]v2.Task{task})
 
 		if got := items[0].Title; got != task.ID.String() {
 			t.Fatalf("title = %q, want task ID %q", got, task.ID)
@@ -114,16 +114,16 @@ func TestBoundedServiceItems(t *testing.T) {
 
 	t.Run("count limit preserves priority", func(t *testing.T) {
 		t.Parallel()
-		tasks := make([]v1.Task, mcpServiceItemMaxCount+1)
+		tasks := make([]v2.Task, mcpServiceItemMaxCount+1)
 		for i := range tasks {
-			tasks[i] = v1.Task{ID: ksid.NewID(), Title: strings.Repeat("x", maxMCPTaskTitle), State: v1.TaskStateRunning}
+			tasks[i] = v2.Task{ID: ksid.NewID(), Title: strings.Repeat("x", maxMCPTaskTitle), State: v2.TaskStateRunning}
 		}
-		compareTaskID := func(a, b v1.Task) int { return strings.Compare(a.ID.String(), b.ID.String()) }
+		compareTaskID := func(a, b v2.Task) int { return strings.Compare(a.ID.String(), b.ID.String()) }
 		newestID := slices.MaxFunc(tasks, compareTaskID).ID
 		oldestID := slices.MinFunc(tasks, compareTaskID).ID
 		for i := range tasks {
 			if tasks[i].ID == oldestID {
-				tasks[i].State = v1.TaskStateAsking
+				tasks[i].State = v2.TaskStateAsking
 				break
 			}
 		}
@@ -148,10 +148,10 @@ func TestBoundedServiceItems(t *testing.T) {
 
 	t.Run("byte limit preserves omitted items", func(t *testing.T) {
 		t.Parallel()
-		tasks := []v1.Task{
-			{ID: ksid.NewID(), Title: "one", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "two", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "three", State: v1.TaskStateRunning},
+		tasks := []v2.Task{
+			{ID: ksid.NewID(), Title: "one", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "two", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "three", State: v2.TaskStateRunning},
 		}
 		full, err := boundedServiceItems(tasks, mcpResourceJSONMaxBytes)
 		if err != nil {

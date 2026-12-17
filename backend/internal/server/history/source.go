@@ -23,7 +23,7 @@ import (
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	"github.com/caic-xyz/caic/backend/internal/task"
@@ -126,17 +126,17 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 			}
 			return Snapshot{}, err
 		}
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		for messageIndex, parsed := range record.Messages {
 			m := parsed.Message
 			index := uint32(len(events)) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
-			if fact := costFactFor(parsed, v1.HistoryPosition{RecordID: record.ID, Index: index}); fact != nil {
+			if fact := costFactFor(parsed, v2.HistoryPosition{RecordID: record.ID, Index: index}); fact != nil {
 				if err := s.journal.append(fact); err != nil {
 					s.err = err
 					return Snapshot{}, err
 				}
 			}
-			var projected []v1.EventMessage
+			var projected []v2.EventMessage
 			if _, settled := m.(*agent.MetaResultMessage); settled {
 				// The host settled the task, possibly after its container died
 				// without recording an exit: no open tool call can return.
@@ -146,7 +146,7 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 			}
 			first := len(events)
 			for i := range projected {
-				events = append(events, v1.HistoryEvent{RecordID: record.ID, Index: uint32(len(events)), Message: projected[i]}) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
+				events = append(events, v2.HistoryEvent{RecordID: record.ID, Index: uint32(len(events)), Message: projected[i]}) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
 			}
 			// The context meter folds raw messages, as the task does, before
 			// their events can end a turn.
@@ -201,32 +201,32 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 // Events yields normalized outputs in an inclusive raw-record range, reading
 // one physical record at a time. Stopping releases its decoded working set.
 // It never reads or reparses raw task records.
-func (s *Source) Events(ctx context.Context, snapshot Snapshot, first, last uint64) iter.Seq2[v1.HistoryEvent, error] {
-	return func(yield func(v1.HistoryEvent, error) bool) {
+func (s *Source) Events(ctx context.Context, snapshot Snapshot, first, last uint64) iter.Seq2[v2.HistoryEvent, error] {
+	return func(yield func(v2.HistoryEvent, error) bool) {
 		if err := s.checkState(ctx); err != nil {
-			yield(v1.HistoryEvent{}, err)
+			yield(v2.HistoryEvent{}, err)
 			return
 		}
 		for first <= last {
 			end := min(last, ((first-1)/RecordsPerChunk+1)*RecordsPerChunk)
 			for encoded, err := range s.frames(ctx, snapshot, first, end) {
 				if err != nil {
-					yield(v1.HistoryEvent{}, err)
+					yield(v2.HistoryEvent{}, err)
 					return
 				}
 				dec := jsontext.NewDecoder(bytes.NewReader(encoded))
 				if _, err := dec.ReadToken(); err != nil {
-					yield(v1.HistoryEvent{}, err)
+					yield(v2.HistoryEvent{}, err)
 					return
 				}
 				for dec.PeekKind() != ']' {
 					if err := ctx.Err(); err != nil {
-						yield(v1.HistoryEvent{}, err)
+						yield(v2.HistoryEvent{}, err)
 						return
 					}
-					var event v1.HistoryEvent
+					var event v2.HistoryEvent
 					if err := json.UnmarshalDecode(dec, &event); err != nil {
-						yield(v1.HistoryEvent{}, err)
+						yield(v2.HistoryEvent{}, err)
 						return
 					}
 					if !yield(event, nil) {
@@ -304,13 +304,13 @@ func (s *Source) TurnCosts(ctx context.Context, snapshot Snapshot, last uint64, 
 // Sections returns a coherent discovery snapshot. The exact raw prefix and
 // summaries are captured together, so clients can subscribe after that cursor
 // before fetching bodies. Returned values never alias subsequently mutated state.
-func (s *Source) Sections(ctx context.Context, initialPrompt string) (Snapshot, []v1.HistorySection, v1.HistoryMetadata, error) {
+func (s *Source) Sections(ctx context.Context, initialPrompt string) (Snapshot, []v2.HistorySection, v2.HistoryMetadata, error) {
 	if err := s.lock(ctx); err != nil {
-		return Snapshot{}, nil, v1.HistoryMetadata{}, err
+		return Snapshot{}, nil, v2.HistoryMetadata{}, err
 	}
 	defer s.unlock()
 	if s.err != nil {
-		return Snapshot{}, nil, v1.HistoryMetadata{}, s.err
+		return Snapshot{}, nil, v2.HistoryMetadata{}, s.err
 	}
 	sections, metadata := s.sections.snapshot()
 	metadata.HasInitialPrompt = s.sections.initialEligible && s.sections.initialDigest == sha256.Sum256([]byte(initialPrompt))
@@ -319,11 +319,11 @@ func (s *Source) Sections(ctx context.Context, initialPrompt string) (Snapshot, 
 
 // CheckSlice validates slice bounds before HTTP headers are sent. A zero first
 // index starts at a physical record even when it emits no normalized outputs.
-func (s *Source) CheckSlice(ctx context.Context, snap Snapshot, body v1.HistorySlice) error {
+func (s *Source) CheckSlice(ctx context.Context, snap Snapshot, body v2.HistorySlice) error {
 	if err := validSlice(body, snap.Through); err != nil {
 		return err
 	}
-	var positions []v1.HistoryPosition
+	var positions []v2.HistoryPosition
 	if body.First.Index != 0 {
 		positions = append(positions, body.First)
 	}
@@ -357,7 +357,7 @@ func (s *Source) CheckSlice(ctx context.Context, snap Snapshot, body v1.HistoryS
 // outputs from the same physical record. It forwards framed JSON lines without
 // decoding messages or replaying native raw history. [RecordEndIndex] includes all
 // outputs of the final physical record, including an outputless control.
-func (s *Source) WriteSlice(ctx context.Context, snap Snapshot, body v1.HistorySlice, w io.Writer) error {
+func (s *Source) WriteSlice(ctx context.Context, snap Snapshot, body v2.HistorySlice, w io.Writer) error {
 	if err := validSlice(body, snap.Through); err != nil {
 		return err
 	}
@@ -426,11 +426,11 @@ func (s *Source) WriteSetup(ctx context.Context, snap Snapshot, through uint64, 
 	}
 	records := appendRecordPrefix(nil, s.sections.setupRecords, through)
 	s.unlock()
-	events := func(yield func(v1.HistoryEvent, error) bool) {
+	events := func(yield func(v2.HistoryEvent, error) bool) {
 		firstInit := false
 		for e, err := range s.selectedEvents(ctx, snap, records) {
 			if err != nil {
-				yield(v1.HistoryEvent{}, err)
+				yield(v2.HistoryEvent{}, err)
 				return
 			}
 			if historyChild(&e.Message.Source) {
@@ -451,17 +451,17 @@ func (s *Source) WriteSetup(ctx context.Context, snap Snapshot, through uint64, 
 
 // ActivityStart locates one known native subagent's earliest observed position.
 // It bounds a disclosure scan independently of the task's earlier raw history.
-func (s *Source) ActivityStart(ctx context.Context, id string) (v1.HistoryPosition, error) {
+func (s *Source) ActivityStart(ctx context.Context, id string) (v2.HistoryPosition, error) {
 	if err := s.lock(ctx); err != nil {
-		return v1.HistoryPosition{}, err
+		return v2.HistoryPosition{}, err
 	}
 	defer s.unlock()
 	if s.err != nil {
-		return v1.HistoryPosition{}, s.err
+		return v2.HistoryPosition{}, s.err
 	}
 	a, ok := s.sections.activities[id]
 	if !ok {
-		return v1.HistoryPosition{}, errors.New("unknown history activity")
+		return v2.HistoryPosition{}, errors.New("unknown history activity")
 	}
 	return a.First, nil
 }
@@ -472,7 +472,7 @@ func (s *Source) ActivityStart(ctx context.Context, id string) (v1.HistoryPositi
 // [RecordEndIndex] skips all outputs of its record, including outputless
 // checkpoints. A zero bound selects the full prefix. Current status remains
 // manifest metadata.
-func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, through uint64, after v1.HistoryPosition, w io.Writer) error {
+func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, through uint64, after v2.HistoryPosition, w io.Writer) error {
 	if err := s.lock(ctx); err != nil {
 		return err
 	}
@@ -519,10 +519,10 @@ func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, th
 	s.unlock()
 	slices.Sort(records)
 	records = slices.Compact(records)
-	events := func(yield func(v1.HistoryEvent, error) bool) {
+	events := func(yield func(v2.HistoryEvent, error) bool) {
 		for e, err := range s.selectedEvents(ctx, snap, records) {
 			if err != nil {
-				yield(v1.HistoryEvent{}, err)
+				yield(v2.HistoryEvent{}, err)
 				return
 			}
 			if e.RecordID < after.RecordID || e.RecordID == after.RecordID && e.Index <= after.Index {
@@ -545,14 +545,14 @@ func (s *Source) WriteActivity(ctx context.Context, snap Snapshot, id string, th
 // spool; subagents and commands come from the lifecycle index, so their ends
 // can follow the turn. API calls come from the compact pricing journal, priced
 // with pricer when the harness does not report their cost.
-func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pricer usage.ModelPricer) (v1.HistoryTurnTimeline, error) {
+func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pricer usage.ModelPricer) (v2.HistoryTurnTimeline, error) {
 	if err := s.lock(ctx); err != nil {
-		return v1.HistoryTurnTimeline{}, err
+		return v2.HistoryTurnTimeline{}, err
 	}
 	if s.err != nil {
 		err := s.err
 		s.unlock()
-		return v1.HistoryTurnTimeline{}, err
+		return v2.HistoryTurnTimeline{}, err
 	}
 	// The lifecycle index and the projected prefix advance together under the
 	// lock, so the running turn's records end at this prefix.
@@ -567,21 +567,21 @@ func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pr
 	end := s.journal.end
 	s.unlock()
 	if err != nil {
-		return v1.HistoryTurnTimeline{}, err
+		return v2.HistoryTurnTimeline{}, err
 	}
 	for e, err := range s.Events(ctx, snap, b.first.RecordID, b.last.RecordID) {
 		if err != nil {
-			return v1.HistoryTurnTimeline{}, err
+			return v2.HistoryTurnTimeline{}, err
 		}
 		b.observe(&e)
 	}
 	start, err := s.journal.seek(end, b.first.RecordID)
 	if err != nil {
-		return v1.HistoryTurnTimeline{}, err
+		return v2.HistoryTurnTimeline{}, err
 	}
 	for fact, err := range s.journal.facts(ctx, start, end, b.last.RecordID) {
 		if err != nil {
-			return v1.HistoryTurnTimeline{}, err
+			return v2.HistoryTurnTimeline{}, err
 		}
 		b.observeFact(&fact)
 	}
@@ -607,10 +607,10 @@ func (s *Source) checkState(ctx context.Context) error {
 	return s.err
 }
 
-func (s *Source) selectedEvents(ctx context.Context, snap Snapshot, records []uint64) iter.Seq2[v1.HistoryEvent, error] {
-	return func(yield func(v1.HistoryEvent, error) bool) {
+func (s *Source) selectedEvents(ctx context.Context, snap Snapshot, records []uint64) iter.Seq2[v2.HistoryEvent, error] {
+	return func(yield func(v2.HistoryEvent, error) bool) {
 		if err := ctx.Err(); err != nil {
-			yield(v1.HistoryEvent{}, err)
+			yield(v2.HistoryEvent{}, err)
 			return
 		}
 		for i := 0; i < len(records); {

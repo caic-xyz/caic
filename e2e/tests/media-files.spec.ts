@@ -79,7 +79,7 @@ for (const width of [390, 1280]) {
         await expect(page.getByRole("alert")).toContainText(`Unable to play this ${kind} file`);
         await expect(page.getByRole("link", { name: "raw file" })).toHaveAttribute(
           "href",
-          `/api/caic/v1/tasks/${id}/raw?path=${encodeURIComponent(broken)}`,
+          `/api/caic/v2/tasks/${id}/raw?path=${encodeURIComponent(broken)}`,
         );
         await closeView(page, width);
       });

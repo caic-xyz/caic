@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { TaskListEvent, UsageResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { TaskListEvent, UsageResp } from "../../sdk/caic/ts/v2/types.gen";
 import { createTaskAPI, expect, test, waitForTaskState } from "../helpers";
 import { toWire, wireJSON } from "../../frontend/tests/wire";
 
@@ -94,7 +94,7 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
     ok(page);
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.route("**/api/caic/v1/tasks/events", (route) =>
+    await page.route("**/api/caic/v2/tasks/events", (route) =>
       route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
     );
     const usage: UsageResp = {
@@ -103,7 +103,6 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         {
           provider: "antigravity",
           label: "Antigravity",
-          logoUrl: "/logos/antigravity.svg",
           authKind: "oauth",
           usageUrl: "",
           fetchStatus: "fresh",
@@ -117,7 +116,6 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         ...(["deepseek", "groq", "openrouter", "xiaomi"] as const).map((provider) => ({
           provider,
           label: provider,
-          logoUrl: `/logos/${provider}.svg`,
           authKind: "apikey" as const,
           usageUrl: "",
           fetchStatus: "fresh" as const,
@@ -125,8 +123,8 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
         })),
       ],
     };
-    await page.route("**/api/caic/v1/usage", (route) => route.fulfill({ json: toWire(usage) }));
-    await page.route("**/api/caic/v1/usage/events", (route) =>
+    await page.route("**/api/caic/v2/usage", (route) => route.fulfill({ json: toWire(usage) }));
+    await page.route("**/api/caic/v2/usage/events", (route) =>
       route.fulfill({
         contentType: "text/event-stream",
         body: `data: ${wireJSON(usage)}\n\n`,

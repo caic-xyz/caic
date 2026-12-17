@@ -2,7 +2,7 @@
 
 import { ok } from "node:assert/strict";
 import { expect, test, resizeViewport } from "../helpers";
-import type { ErrorResponse, VersionResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { ErrorResponse, VersionResp } from "../../sdk/caic/ts/v2/types.gen";
 
 // Settings journeys exercise the server's saved preferences through browser reloads.
 test.use({ taskPreferences: null });

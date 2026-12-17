@@ -7,25 +7,25 @@ import (
 	"encoding/json/v2"
 	"strings"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // FormatToolOutput analyzes a tool output string and returns its content type
 // along with an optional formatted version.
-func FormatToolOutput(raw string) (contentType v1.ToolOutputContentType, formatted string) {
+func FormatToolOutput(raw string) (contentType v2.ToolOutputContentType, formatted string) {
 	if raw == "" {
-		return v1.ToolOutputText, ""
+		return v2.ToolOutputText, ""
 	}
 	if ct, formatted := formatAsJSON(raw); ct != "" {
 		return ct, formatted
 	}
 	if looksLikeMarkdown(raw) {
-		return v1.ToolOutputMarkdown, ""
+		return v2.ToolOutputMarkdown, ""
 	}
-	return v1.ToolOutputText, ""
+	return v2.ToolOutputText, ""
 }
 
-func formatAsJSON(raw string) (ct v1.ToolOutputContentType, formatted string) {
+func formatAsJSON(raw string) (ct v2.ToolOutputContentType, formatted string) {
 	trimmed := strings.TrimSpace(raw)
 	if !strings.HasPrefix(trimmed, "{") || !strings.HasSuffix(trimmed, "}") {
 		if !strings.HasPrefix(trimmed, "[") || !strings.HasSuffix(trimmed, "]") {
@@ -41,7 +41,7 @@ func formatAsJSON(raw string) (ct v1.ToolOutputContentType, formatted string) {
 	if err != nil {
 		return "", ""
 	}
-	return v1.ToolOutputJSON, string(formattedBytes)
+	return v2.ToolOutputJSON, string(formattedBytes)
 }
 
 func looksLikeMarkdown(text string) bool {

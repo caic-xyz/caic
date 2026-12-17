@@ -16,7 +16,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestCacheStore(t *testing.T) { //nolint:tparallel // a subtest uses t.Setenv, which cannot run under a parallel parent.
@@ -116,7 +116,7 @@ func TestRefreshCacheSizes(t *testing.T) {
 	t.Run("valid_handler_returns_snapshot", func(t *testing.T) {
 		t.Parallel()
 		store := &CacheStore{
-			sizes: map[string]v1.CacheSize{
+			sizes: map[string]v2.CacheSize{
 				"npm": {Name: "npm", SizeBytes: 12},
 			},
 		}

@@ -10,7 +10,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
@@ -22,7 +22,7 @@ type TaskInput struct {
 	Task               *taskrun.Task
 	Snapshot           taskrun.Snapshot
 	Result             *task.Result
-	Repos              []v1.TaskRepo
+	Repos              []v2.TaskRepo
 	SudoPassword       string
 	ContextWindowLimit int
 	PendingInput       *taskmgr.PendingInput
@@ -30,7 +30,7 @@ type TaskInput struct {
 }
 
 // Task converts complete server-resolved task state to its API DTO.
-func Task(in *TaskInput) (v1.Task, error) {
+func Task(in *TaskInput) (v2.Task, error) {
 	t := in.Task
 	snap := in.Snapshot
 	result := in.Result
@@ -72,20 +72,20 @@ func Task(in *TaskInput) (v1.Task, error) {
 	}
 	prState, err := ForgePRState(snap.ForgePRState)
 	if err != nil {
-		return v1.Task{}, fmt.Errorf("task %s forge PR state: %w", t.ID, err)
+		return v2.Task{}, fmt.Errorf("task %s forge PR state: %w", t.ID, err)
 	}
 	ciStatus, err := CIStatus(snap.CIStatus)
 	if err != nil {
-		return v1.Task{}, fmt.Errorf("task %s CI status: %w", t.ID, err)
+		return v2.Task{}, fmt.Errorf("task %s CI status: %w", t.ID, err)
 	}
 
-	out := v1.Task{
+	out := v2.Task{
 		InitialPrompt:    t.InitialPrompt.Text,
 		ForkedFromTaskID: t.ForkedFromTaskID,
 		ParentTaskID:     t.ParentTaskID,
 		CaicMCP:          t.CaicMCP,
 		Repos:            in.Repos,
-		Runtime: v1.RuntimeInstance{
+		Runtime: v2.RuntimeInstance{
 			ID:           string(snap.RuntimeInstanceID),
 			RuntimeName:  string(snap.RuntimeName),
 			Tailscale:    tailscaleURLFromSnapshot(&snap),
@@ -110,7 +110,7 @@ func Task(in *TaskInput) (v1.Task, error) {
 		Duration:        duration.Seconds(),
 	}
 	if snap.PlanExitID != "" && snap.PlanContent != "" {
-		out.CurrentPlan = &v1.TaskPlan{ToolUseID: snap.PlanExitID, Content: snap.PlanContent}
+		out.CurrentPlan = &v2.TaskPlan{ToolUseID: snap.PlanExitID, Content: snap.PlanContent}
 	}
 	out.StartedAt = apidto.FromTime(t.StartedAt)
 	if snap.ResourceUsage != nil {
@@ -118,7 +118,7 @@ func Task(in *TaskInput) (v1.Task, error) {
 	}
 	out.TurnStartedAt = apidto.FromTime(snap.TurnStartedAt)
 	if err := PopulateTaskMetadata(&out, t, &snap, time.Now()); err != nil {
-		return v1.Task{}, err
+		return v2.Task{}, err
 	}
 	out.CumulativeInputTokens = cumulativeUsage.InputTokens
 	out.CumulativeOutputTokens = cumulativeUsage.OutputTokens
@@ -153,15 +153,15 @@ func Task(in *TaskInput) (v1.Task, error) {
 		if result.StartupFailure != nil {
 			failureHarness, err := Harness(harness.Name(result.StartupFailure.Harness))
 			if err != nil {
-				return v1.Task{}, fmt.Errorf("task %s startup failure harness: %w", t.ID, err)
+				return v2.Task{}, fmt.Errorf("task %s startup failure harness: %w", t.ID, err)
 			}
-			out.StartupFailure = &v1.TaskStartupFailure{Harness: failureHarness, Phase: result.StartupFailure.Phase, Cause: result.StartupFailure.Cause}
+			out.StartupFailure = &v2.TaskStartupFailure{Harness: failureHarness, Phase: result.StartupFailure.Phase, Cause: result.StartupFailure.Cause}
 		}
 	} else {
 		out.DiffStat = DiffStat(snap.DiffStat)
 	}
 	out.TurnError = snap.TurnError
-	out.Background = v1.TaskBackground{Commands: snap.Background.Commands, Watches: snap.Background.Watches, Agents: snap.Background.Agents}
+	out.Background = v2.TaskBackground{Commands: snap.Background.Commands, Watches: snap.Background.Watches, Agents: snap.Background.Agents}
 	out.BackgroundItems = taskBackgroundItems(snap.BackgroundItems)
 	out.RepoStates = RepoStates(snap.RepoStates, in.Repos)
 	// A purged runtime took its unmapped repositories with it.
@@ -175,20 +175,20 @@ func Task(in *TaskInput) (v1.Task, error) {
 	out.ForgeIssue = snap.ForgeIssue
 	out.CIStatus = ciStatus
 	if len(snap.CIChecks) > 0 {
-		out.CIChecks = make([]v1.ForgeCheck, len(snap.CIChecks))
+		out.CIChecks = make([]v2.ForgeCheck, len(snap.CIChecks))
 		for i := range snap.CIChecks {
 			check, err := ForgeCheck(&snap.CIChecks[i])
 			if err != nil {
-				return v1.Task{}, fmt.Errorf("task %s CI check %d: %w", t.ID, i, err)
+				return v2.Task{}, fmt.Errorf("task %s CI check %d: %w", t.ID, i, err)
 			}
 			out.CIChecks[i] = check
 		}
 	}
 	out.Owner = in.Owner
 	if q := in.PendingInput; q != nil {
-		pending := &v1.PendingInput{ID: q.ID, Prompt: v1.Prompt{Text: q.Prompt.Text, Images: make([]v1.InputImage, 0, len(q.Prompt.Images))}, Delivering: q.Delivering, Error: q.Error, Delivered: q.Delivered}
+		pending := &v2.PendingInput{ID: q.ID, Prompt: v2.Prompt{Text: q.Prompt.Text, Images: make([]v2.InputImage, 0, len(q.Prompt.Images))}, Delivering: q.Delivering, Error: q.Error, Delivered: q.Delivered}
 		for index := range q.Prompt.Images {
-			url := fmt.Sprintf("/api/caic/v1/tasks/%s/input/%s/images/%d", t.ID, q.ID, index)
+			url := fmt.Sprintf("/api/caic/v2/tasks/%s/input/%s/images/%d", t.ID, q.ID, index)
 			pending.Prompt.Images = append(pending.Prompt.Images, InputImage(url))
 		}
 		out.PendingInput = pending
@@ -209,7 +209,7 @@ func tailscaleURLFromSnapshot(s *taskrun.Snapshot) string {
 // PopulateTaskMetadata projects alert-relevant identity, state, title, models and
 // native quota into both full task DTOs and notification snapshots. It reads
 // only the supplied snapshot and immutable task identity, without runtime I/O.
-func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot, now time.Time) error {
+func PopulateTaskMetadata(out *v2.Task, t *taskrun.Task, snap *taskrun.Snapshot, now time.Time) error {
 	state, err := TaskState(snap.State)
 	if err != nil {
 		return fmt.Errorf("task %s state: %w", t.ID, err)
@@ -220,7 +220,7 @@ func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 	}
 	out.ID, out.Title, out.State, out.Harness = t.ID, snap.Title, state, h
 	out.RequestedModel, out.ReportedModel = snap.RequestedModel, snap.ReportedModel
-	out.RateLimit = v1.TaskRateLimit{}
+	out.RateLimit = v2.TaskRateLimit{}
 	// Only the out_of_quota state blocks a task: a running task may continue
 	// past a rejected window.
 	r := &snap.RateLimit
@@ -233,7 +233,7 @@ func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 		if window == "" {
 			window = r.RateLimitType
 		}
-		out.RateLimit = v1.TaskRateLimit{
+		out.RateLimit = v2.TaskRateLimit{
 			Blocked:    true,
 			QuotaGroup: quotaGroup,
 			Window:     window,
@@ -245,12 +245,12 @@ func PopulateTaskMetadata(out *v1.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 
 // taskBackgroundItems builds a short preview, giving agents priority when
 // several commands or watches would otherwise fill the tooltip.
-func taskBackgroundItems(items []taskrun.BackgroundItem) []v1.TaskBackgroundItem {
+func taskBackgroundItems(items []taskrun.BackgroundItem) []v2.TaskBackgroundItem {
 	if len(items) == 0 {
 		return nil
 	}
 	const limit = 6
-	out := make([]v1.TaskBackgroundItem, 0, min(limit, len(items)))
+	out := make([]v2.TaskBackgroundItem, 0, min(limit, len(items)))
 	for _, kind := range [...]taskrun.BackgroundKind{taskrun.BackgroundKindAgent, taskrun.BackgroundKindCommand, taskrun.BackgroundKindWatch} {
 		for _, item := range items {
 			if item.Kind != kind {
@@ -264,9 +264,9 @@ func taskBackgroundItems(items []taskrun.BackgroundItem) []v1.TaskBackgroundItem
 			if item.Kind == taskrun.BackgroundKindAgent {
 				startedAt = item.StartedAt
 			}
-			out = append(out, v1.TaskBackgroundItem{
-				Kind: v1.TaskBackgroundItemKind(item.Kind), Label: backgroundPreviewLine(label, 96),
-				AgentKind: backgroundPreviewLine(item.AgentKind, 32), AgentScope: v1.EventNativeSubagentScope(item.AgentScope),
+			out = append(out, v2.TaskBackgroundItem{
+				Kind: v2.TaskBackgroundItemKind(item.Kind), Label: backgroundPreviewLine(label, 96),
+				AgentKind: backgroundPreviewLine(item.AgentKind, 32), AgentScope: v2.EventNativeSubagentScope(item.AgentScope),
 				StartedAt: apidto.FromTime(startedAt),
 			})
 			if len(out) == cap(out) {

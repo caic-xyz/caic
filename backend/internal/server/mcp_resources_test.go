@@ -23,7 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
@@ -419,7 +419,7 @@ func TestMCPResources(t *testing.T) {
 				if !ok {
 					t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
 				}
-				stats := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+				stats := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 				registry.mcpResources.serverConfig.systemStats = stats
 				ctx, cancel := context.WithCancel(newMCPPrincipalContext(t.Context(), &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeServerAdmin}}))
 				t.Cleanup(cancel)
@@ -451,7 +451,7 @@ func TestMCPResources(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				sample := v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
+				sample := v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 85}}, MemPerc: 85, MemUsed: 850, MemTotal: 1000}
 				stats.record(&sample, nil)
 				count := 0
 				for update, err := range changes {
@@ -476,7 +476,7 @@ func TestMCPResources(t *testing.T) {
 							t.Fatalf("first sample=%+v", h)
 						}
 						// Update while delivering an earlier notification, proving rearming.
-						stats.record(&v1.SystemSample{}, errors.New("sampler unavailable"))
+						stats.record(&v2.SystemSample{}, errors.New("sampler unavailable"))
 					case 2:
 						if h.CPULevel != "warning" || h.MemLevel != "warning" || h.Error != "sampler unavailable" {
 							t.Fatalf("failure=%+v", h)

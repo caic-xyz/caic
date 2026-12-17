@@ -5,7 +5,7 @@ import { toWire, wireJSON } from "../../frontend/tests/wire";
 import { writeFileSync } from "node:fs";
 import { ok } from "node:assert/strict";
 import { resizeViewport, test, expect, createTaskAPI, waitForTaskState } from "../helpers";
-import type { Task, TaskListEvent, TaskDiffIndexResp, FileDiffResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { Task, TaskListEvent, TaskDiffIndexResp, FileDiffResp } from "../../sdk/caic/ts/v2/types.gen";
 
 const measurements = process.env.CAIC_DIFF_MEASUREMENTS === "1";
 
@@ -75,13 +75,13 @@ for (const width of [320, 390, 1440]) {
         uncommittedFiles: 1,
       })),
     };
-    await page.route("**/api/caic/v1/tasks/events", (route) =>
+    await page.route("**/api/caic/v2/tasks/events", (route) =>
       route.fulfill({
         contentType: "text/event-stream",
         body: `data: ${wireJSON({ kind: "snapshot", snapshot: [task], complete: true } satisfies TaskListEvent)}\n\n`,
       }),
     );
-    await page.route(`**/api/caic/v1/tasks/${id}`, (route) => route.fulfill({ json: toWire(task) }));
+    await page.route(`**/api/caic/v2/tasks/${id}`, (route) => route.fulfill({ json: toWire(task) }));
     const index: TaskDiffIndexResp = {
       repositories: [
         {
@@ -135,9 +135,9 @@ for (const width of [320, 390, 1440]) {
         },
       ],
     };
-    await page.route(`**/api/caic/v1/tasks/${id}/diff/index`, (route) => route.fulfill({ json: toWire(index) }));
+    await page.route(`**/api/caic/v2/tasks/${id}/diff/index`, (route) => route.fulfill({ json: toWire(index) }));
     let patchRequests = 0;
-    await page.route(`**/api/caic/v1/tasks/${id}/diff/range*`, (route) => {
+    await page.route(`**/api/caic/v2/tasks/${id}/diff/range*`, (route) => {
       patchRequests++;
       const requested = new URL(route.request().url()).searchParams.get("path");
       return route.fulfill({
@@ -326,22 +326,22 @@ test("repository, file, history and wrapping round-trip through navigation", asy
       conflicts: 0,
     })),
   };
-  await page.route("**/api/caic/v1/tasks/events", (route) =>
+  await page.route("**/api/caic/v2/tasks/events", (route) =>
     route.fulfill({
       contentType: "text/event-stream",
       body: `data: ${wireJSON({ kind: "snapshot", snapshot: [task], complete: true } satisfies TaskListEvent)}\n\n`,
     }),
   );
-  await page.route(`**/api/caic/v1/tasks/${id}`, (route) => route.fulfill({ json: toWire(task) }));
+  await page.route(`**/api/caic/v2/tasks/${id}`, (route) => route.fulfill({ json: toWire(task) }));
   const indexGate = Promise.withResolvers<void>();
-  await page.route(`**/api/caic/v1/tasks/${id}/diff/index`, async (route) => {
+  await page.route(`**/api/caic/v2/tasks/${id}/diff/index`, async (route) => {
     await indexGate.promise;
     return route.fulfill({ json: toWire(index) });
   });
   const requests: string[] = [];
   await page.route(
     (url) =>
-      url.pathname === `/api/caic/v1/tasks/${id}/diff/range` || url.pathname === `/api/caic/v1/tasks/${id}/diff/file`,
+      url.pathname === `/api/caic/v2/tasks/${id}/diff/range` || url.pathname === `/api/caic/v2/tasks/${id}/diff/file`,
     (route) => {
       requests.push(route.request().url());
       return route.fulfill({ json: toWire({ diff: "@@ -10 +20 @@\n-old\n+reviewed" } satisfies FileDiffResp) });
@@ -483,8 +483,8 @@ for (const width of [320, 390]) {
         },
       ],
     };
-    await page.route(`**/api/caic/v1/tasks/${id}/diff/index`, (route) => route.fulfill({ json: toWire(index) }));
-    await page.route(`**/api/caic/v1/tasks/${id}/diff/range*`, (route) =>
+    await page.route(`**/api/caic/v2/tasks/${id}/diff/index`, (route) => route.fulfill({ json: toWire(index) }));
+    await page.route(`**/api/caic/v2/tasks/${id}/diff/range*`, (route) =>
       route.fulfill({ json: toWire({ diff: shifted } satisfies FileDiffResp) }),
     );
     await page.goto(`/task/@${id}/diff?wrap=1`);

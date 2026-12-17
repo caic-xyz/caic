@@ -16,7 +16,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 type imageWarmerFake struct {
@@ -66,7 +66,7 @@ func TestImageRefresh(t *testing.T) {
 		Clients: map[string]ImageWarmer{"docker": docker, "podman": podman},
 	}
 	status, err := r.Start(t.Context(), "alice", "docker")
-	if err != nil || status.State != v1.ImageRefreshRunning {
+	if err != nil || status.State != v2.ImageRefreshRunning {
 		t.Fatalf("Start = %+v, %v", status, err)
 	}
 	opts := <-docker.opts
@@ -89,10 +89,10 @@ func TestImageRefresh(t *testing.T) {
 	docker.release <- nil
 	podman.release <- errors.New("podman build failed")
 	r.workers.Wait()
-	if got, err := r.Status("alice", "docker"); err != nil || got.State != v1.ImageRefreshSucceeded {
+	if got, err := r.Status("alice", "docker"); err != nil || got.State != v2.ImageRefreshSucceeded {
 		t.Errorf("docker status = %+v, %v, want succeeded", got, err)
 	}
-	if got, err := r.Status("bob", "podman"); err != nil || got.State != v1.ImageRefreshFailed || got.Error != "podman build failed" {
+	if got, err := r.Status("bob", "podman"); err != nil || got.State != v2.ImageRefreshFailed || got.Error != "podman build failed" {
 		t.Errorf("podman status = %+v, %v, want failed with the build error", got, err)
 	}
 	if _, err := r.Start(t.Context(), "alice", "missing"); err == nil {
@@ -124,7 +124,7 @@ func TestImageRefresh(t *testing.T) {
 				t.Fatal("runtimes did not warm concurrently")
 			}
 		}
-		if status, err := scheduler.Status("alice", "docker"); err != nil || !status.Scheduled || status.State != v1.ImageRefreshRunning {
+		if status, err := scheduler.Status("alice", "docker"); err != nil || !status.Scheduled || status.State != v2.ImageRefreshRunning {
 			t.Errorf("scheduled status = %+v, %v", status, err)
 		}
 		if _, err := scheduler.Start(ctx, "alice", "docker"); !errors.Is(err, errImageRefreshBusy) {
@@ -195,7 +195,7 @@ func TestImageRefreshShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, err := r.Status("alice", "docker")
-	if err != nil || status.State != v1.ImageRefreshFailed {
+	if err != nil || status.State != v2.ImageRefreshFailed {
 		t.Fatalf("status after shutdown = %+v, %v", status, err)
 	}
 	if _, err := r.Start(t.Context(), "alice", "docker"); !errors.Is(err, context.Canceled) {
@@ -207,14 +207,14 @@ func BenchmarkImageRefresh(b *testing.B) {
 	b.Run("Status", func(b *testing.B) {
 		r := &ImageRefresh{
 			Clients: map[string]ImageWarmer{"docker": &imageWarmerFake{}},
-			statuses: map[imageRefreshKey]v1.ImageRefreshStatus{
-				{userID: "alice", runtime: "docker"}: {State: v1.ImageRefreshRunning},
+			statuses: map[imageRefreshKey]v2.ImageRefreshStatus{
+				{userID: "alice", runtime: "docker"}: {State: v2.ImageRefreshRunning},
 			},
 		}
 		b.ReportAllocs()
 		for b.Loop() {
 			status, err := r.Status("alice", "docker")
-			if err != nil || status.State != v1.ImageRefreshRunning {
+			if err != nil || status.State != v2.ImageRefreshRunning {
 				b.Fatalf("Status = %+v, %v", status, err)
 			}
 		}

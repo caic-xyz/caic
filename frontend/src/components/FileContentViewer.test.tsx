@@ -50,7 +50,7 @@ describe("FileContentViewer", () => {
     renderViewer("/home/user/docs/guide.md");
 
     expect(await screen.findByRole("heading", { name: "Guide" })).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/caic/v1/tasks/abc/raw?path=%2Fhome%2Fuser%2Fdocs%2Fguide.md");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fdocs%2Fguide.md");
     const next = screen.getByRole("link", { name: "Next" });
     expect(next).toHaveAttribute("href", "/task/@abc/view?path=%2Fhome%2Fuser%2Fdocs%2Fnext.md");
     expect(next).not.toHaveAttribute("target");
@@ -59,7 +59,7 @@ describe("FileContentViewer", () => {
     expect(source).not.toHaveAttribute("target");
     expect(screen.getByRole("img", { name: "Shot" })).toHaveAttribute(
       "src",
-      "/api/caic/v1/tasks/abc/raw?path=%2Fhome%2Fuser%2Fshots%2Fa.png",
+      "/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fshots%2Fa.png",
     );
   });
 
@@ -98,7 +98,7 @@ describe("FileContentViewer", () => {
     renderViewer("/shot.md");
     expect(await screen.findByRole("img", { name: "/shot.md" })).toHaveAttribute(
       "src",
-      "/api/caic/v1/tasks/abc/raw?path=%2Fshot.md",
+      "/api/caic/v2/tasks/abc/raw?path=%2Fshot.md",
     );
   });
 
@@ -115,7 +115,7 @@ describe("FileContentViewer", () => {
   it("sanitizes active HTML and executable URLs inside a Markdown file", async () => {
     fetchMock.mockResolvedValue(
       new Response(
-        '# Notes\n\n<img src=x onerror="alert(1)"><script>alert(2)</script><style>body{display:none}</style><form method="post" action="/api/caic/v1/tasks"><button formaction="/api/caic/v1/tasks/abc/purge" form="target">Submit</button></form>\n\n[Run](javascript:alert%283%29)',
+        '# Notes\n\n<img src=x onerror="alert(1)"><script>alert(2)</script><style>body{display:none}</style><form method="post" action="/api/caic/v2/tasks"><button formaction="/api/caic/v2/tasks/abc/purge" form="target">Submit</button></form>\n\n[Run](javascript:alert%283%29)',
         { headers: { "Content-Type": "text/html" } },
       ),
     );
@@ -142,7 +142,7 @@ describe("FileContentViewer", () => {
     expect(await screen.findByText(/No preview/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "raw file" })).toHaveAttribute(
       "href",
-      "/api/caic/v1/tasks/abc/raw?path=%2Freport.bin",
+      "/api/caic/v2/tasks/abc/raw?path=%2Freport.bin",
     );
     expect(cancelled).toBe(true);
   });

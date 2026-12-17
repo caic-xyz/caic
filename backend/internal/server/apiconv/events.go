@@ -14,7 +14,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
@@ -65,11 +65,11 @@ func NewToolTimingTracker(taskID string, h harness.Name, model string, pricer us
 
 // ConvertMessage converts an [agent.Message] into zero or more EventMessages.
 // The physical record ID and zero-based parsed message index address its images.
-func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, msg agent.Message, now time.Time) []v1.EventMessage {
+func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, msg agent.Message, now time.Time) []v2.EventMessage {
 	hidden := tt.skillTools.Observe(msg)
 	// A root exit ends every open call: the agent process that would report
 	// their results is gone. Close them before the exit's own events.
-	var events []v1.EventMessage
+	var events []v2.EventMessage
 	if exit, ok := msg.(*agent.ExitMessage); ok && !exit.Source.IsChild() {
 		events = tt.InterruptOpenTools(now)
 	}
@@ -84,7 +84,7 @@ func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, m
 		filtered := events[:closed]
 		for i := closed; i < len(events); i++ {
 			switch events[i].Kind {
-			case v1.EventKindToolUse, v1.EventKindToolResult, v1.EventKindToolOutputDelta:
+			case v2.EventKindToolUse, v2.EventKindToolResult, v2.EventKindToolOutputDelta:
 				continue
 			default:
 				filtered = append(filtered, events[i])
@@ -93,7 +93,7 @@ func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, m
 		events = filtered
 	}
 	for i := closed; i < len(events); i++ {
-		events[i].Source = v1.EventMessageSource(*msg.Provenance())
+		events[i].Source = v2.EventMessageSource(*msg.Provenance())
 	}
 	return events
 }
@@ -102,7 +102,7 @@ func (tt *ToolTimingTracker) ConvertMessage(recordID uint64, messageIndex int, m
 // result under the source of its tool use. Call it when no result can follow,
 // such as when the host settles the task. Results are ordered by start time
 // then key so the projection stays deterministic.
-func (tt *ToolTimingTracker) InterruptOpenTools(now time.Time) []v1.EventMessage {
+func (tt *ToolTimingTracker) InterruptOpenTools(now time.Time) []v2.EventMessage {
 	var keys []agent.ToolKey
 	for key := range tt.pending {
 		if tt.pending[key].interruptible {
@@ -119,15 +119,15 @@ func (tt *ToolTimingTracker) InterruptOpenTools(now time.Time) []v1.EventMessage
 	if !now.IsZero() {
 		ts = now.UnixMilli()
 	}
-	events := make([]v1.EventMessage, 0, len(keys))
+	events := make([]v2.EventMessage, 0, len(keys))
 	for _, key := range keys {
 		open := tt.pending[key]
 		delete(tt.pending, key)
-		events = append(events, v1.EventMessage{
-			Kind:   v1.EventKindToolResult,
+		events = append(events, v2.EventMessage{
+			Kind:   v2.EventKindToolResult,
 			Ts:     ts,
-			Source: v1.EventMessageSource(open.source),
-			ToolResult: &v1.EventToolResult{
+			Source: v2.EventMessageSource(open.source),
+			ToolResult: &v2.EventToolResult{
 				ToolUseID:   key.ToolUseID,
 				Duration:    open.elapsed(now),
 				Interrupted: true,
@@ -138,7 +138,7 @@ func (tt *ToolTimingTracker) InterruptOpenTools(now time.Time) []v1.EventMessage
 }
 
 // convertMessage projects event payloads; ConvertMessage attaches their common origin.
-func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, msg agent.Message, now time.Time) []v1.EventMessage {
+func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, msg agent.Message, now time.Time) []v2.EventMessage {
 	turnCost, hasCost := tt.cost.Observe(msg, now, tt.pricer)
 	var ts int64
 	if !now.IsZero() {
@@ -170,10 +170,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if !m.Source.IsChild() {
 			tt.presentedSession = m.SessionID
 		}
-		return []v1.EventMessage{{
-			Kind: v1.EventKindInit,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindInit,
 			Ts:   ts,
-			Init: &v1.EventInit{
+			Init: &v2.EventInit{
 				ReportedModel:  m.ReportedModel,
 				ReportedEffort: m.ReportedEffort,
 				AgentVersion:   m.Version,
@@ -191,10 +191,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if !ok {
 			return nil
 		}
-		return []v1.EventMessage{{
-			Kind: v1.EventKindSystem,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindSystem,
 			Ts:   ts,
-			System: &v1.EventSystem{
+			System: &v2.EventSystem{
 				Subtype:             subtype,
 				Detail:              m.Detail,
 				ContextTokensBefore: m.ContextTokensBefore,
@@ -203,10 +203,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}}
 	case *agent.TextMessage:
 		if m.Text != "" || m.Source.HasIdentity() {
-			return []v1.EventMessage{{
-				Kind: v1.EventKindText,
+			return []v2.EventMessage{{
+				Kind: v2.EventKindText,
 				Ts:   ts,
-				Text: &v1.EventText{Text: m.Text, Phase: m.Phase},
+				Text: &v2.EventText{Text: m.Text, Phase: m.Phase},
 			}}
 		}
 		return nil
@@ -226,10 +226,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				bg = probe.RunInBackground
 			}
 		}
-		return []v1.EventMessage{{
-			Kind: v1.EventKindToolUse,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindToolUse,
 			Ts:   ts,
-			ToolUse: &v1.EventToolUse{
+			ToolUse: &v2.EventToolUse{
 				ToolUseID:      m.ToolUseID,
 				Name:           m.Name,
 				Input:          input,
@@ -241,10 +241,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}}
 	case *agent.AskMessage:
 		tt.rememberToolStart(m.Provenance(), m.ToolUseID, now, false)
-		return []v1.EventMessage{{
-			Kind: v1.EventKindAsk,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindAsk,
 			Ts:   ts,
-			Ask: &v1.EventAsk{
+			Ask: &v2.EventAsk{
 				ToolUseID: m.ToolUseID,
 				Questions: AskQuestions(m.Questions),
 			},
@@ -252,10 +252,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 	case *agent.TodoMessage:
 		tt.rememberToolStart(m.Provenance(), m.ToolUseID, now, false)
 		if todos := TodoItems(m.Todos); len(todos) > 0 {
-			return []v1.EventMessage{{
-				Kind: v1.EventKindTodo,
+			return []v2.EventMessage{{
+				Kind: v2.EventKindTodo,
 				Ts:   ts,
-				Todo: &v1.EventTodo{ToolUseID: m.ToolUseID, Todos: todos},
+				Todo: &v2.EventTodo{ToolUseID: m.ToolUseID, Todos: todos},
 			}}
 		}
 		return nil
@@ -263,15 +263,15 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if m.Text == "" && len(m.Images) == 0 {
 			return nil
 		}
-		var images []v1.InputImage
+		var images []v2.InputImage
 		for imageIndex := range m.Images {
-			url := fmt.Sprintf("/api/caic/v1/tasks/%s/attachments/%d/%d/%d", tt.taskID, recordID, messageIndex, imageIndex)
+			url := fmt.Sprintf("/api/caic/v2/tasks/%s/attachments/%d/%d/%d", tt.taskID, recordID, messageIndex, imageIndex)
 			images = append(images, InputImage(url))
 		}
-		return []v1.EventMessage{{
-			Kind:      v1.EventKindUserInput,
+		return []v2.EventMessage{{
+			Kind:      v2.EventKindUserInput,
 			Ts:        ts,
-			UserInput: &v1.Prompt{Text: m.Text, Images: images},
+			UserInput: &v2.Prompt{Text: m.Text, Images: images},
 		}}
 	case *agent.ToolResultMessage:
 		nativeDuration, _ := agent.NativeDuration(m)
@@ -283,10 +283,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			}
 			delete(tt.pending, key)
 		}
-		events := []v1.EventMessage{{
-			Kind: v1.EventKindToolResult,
+		events := []v2.EventMessage{{
+			Kind: v2.EventKindToolResult,
 			Ts:   ts,
-			ToolResult: &v1.EventToolResult{
+			ToolResult: &v2.EventToolResult{
 				ToolUseID: m.ToolUseID,
 				Duration:  duration,
 				Error:     m.Error,
@@ -302,12 +302,12 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if !countable {
 			return nil
 		}
-		return []v1.EventMessage{skillLoadEvent(m, ts)}
+		return []v2.EventMessage{skillLoadEvent(m, ts)}
 	case *agent.UsageMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindUsage,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindUsage,
 			Ts:   ts,
-			Usage: &v1.EventUsage{
+			Usage: &v2.EventUsage{
 				InputTokens:              m.Usage.InputTokens,
 				OutputTokens:             m.Usage.OutputTokens,
 				CacheCreationInputTokens: m.Usage.CacheCreationInputTokens,
@@ -333,10 +333,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			return nil
 		}
 		tt.openTurn = false
-		return []v1.EventMessage{{
-			Kind:   v1.EventKindResult,
+		return []v2.EventMessage{{
+			Kind:   v2.EventKindResult,
 			Ts:     ts,
-			Result: &v1.EventResult{PendingToolUseIDs: m.PendingToolUseIDs, Result: result},
+			Result: &v2.EventResult{PendingToolUseIDs: m.PendingToolUseIDs, Result: result},
 		}}
 	case *agent.ResultMessage:
 		// A result is a turn boundary: capture the turn's visible text as the
@@ -356,14 +356,14 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			result = tt.window.Value()
 		}
 		tt.window.Update(m)
-		var cost v1.EventCost
+		var cost v2.EventCost
 		if hasCost {
-			cost = v1.EventCost{USD: turnCost.USD, Source: v1.EventCostSource(turnCost.Source)}
+			cost = v2.EventCost{USD: turnCost.USD, Source: v2.EventCostSource(turnCost.Source)}
 		}
-		return []v1.EventMessage{{
-			Kind: v1.EventKindResult,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindResult,
 			Ts:   ts,
-			Result: &v1.EventResult{
+			Result: &v2.EventResult{
 				FinalWithPendingTools: m.FinalWithPendingTools,
 				PendingToolUseIDs:     m.PendingToolUseIDs,
 				Cost:                  cost,
@@ -375,7 +375,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				Duration:              nativeDuration.Seconds(),
 				DurationAPI:           float64(apiMs) / 1e3,
 				NumTurns:              m.NumTurns,
-				Usage: v1.EventUsage{
+				Usage: v2.EventUsage{
 					InputTokens:              m.Usage.InputTokens,
 					OutputTokens:             m.Usage.OutputTokens,
 					CacheCreationInputTokens: m.Usage.CacheCreationInputTokens,
@@ -385,10 +385,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			},
 		}}
 	case *agent.TurnCommitSnapshotMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindCommitSnapshot,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindCommitSnapshot,
 			Ts:   ts,
-			CommitSnapshot: &v1.EventCommitSnapshot{
+			CommitSnapshot: &v2.EventCommitSnapshot{
 				RepositoryCommits: repositoryCommits(m.RepositoryCommits),
 				Baseline:          m.Baseline,
 				ChangeStat:        changeStat(m.ChangeStat),
@@ -396,54 +396,54 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}}
 	case *agent.TextDeltaMessage:
 		if m.Text != "" {
-			return []v1.EventMessage{{
-				Kind:      v1.EventKindTextDelta,
+			return []v2.EventMessage{{
+				Kind:      v2.EventKindTextDelta,
 				Ts:        ts,
-				TextDelta: &v1.EventTextDelta{Text: m.Text},
+				TextDelta: &v2.EventTextDelta{Text: m.Text},
 			}}
 		}
 		return nil
 	case *agent.ThinkingMessage:
 		if m.Text != "" || m.Source.HasIdentity() {
-			return []v1.EventMessage{{
-				Kind:     v1.EventKindThinking,
+			return []v2.EventMessage{{
+				Kind:     v2.EventKindThinking,
 				Ts:       ts,
-				Thinking: &v1.EventThinking{Text: m.Text},
+				Thinking: &v2.EventThinking{Text: m.Text},
 			}}
 		}
 		return nil
 	case *agent.ThinkingDeltaMessage:
 		if m.Text != "" {
-			return []v1.EventMessage{{
-				Kind:          v1.EventKindThinkingDelta,
+			return []v2.EventMessage{{
+				Kind:          v2.EventKindThinkingDelta,
 				Ts:            ts,
-				ThinkingDelta: &v1.EventThinkingDelta{Text: m.Text},
+				ThinkingDelta: &v2.EventThinkingDelta{Text: m.Text},
 			}}
 		}
 		return nil
 	case *agent.NativeSubagentMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindNativeSubagent,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindNativeSubagent,
 			Ts:   ts,
-			NativeSubagent: &v1.EventNativeSubagent{
+			NativeSubagent: &v2.EventNativeSubagent{
 				RunID:      m.Subagent.RunID,
 				ID:         m.Subagent.ID,
 				ToolUseID:  m.Subagent.ToolUseID,
-				Scope:      v1.EventNativeSubagentScope(m.Subagent.Scope),
+				Scope:      v2.EventNativeSubagentScope(m.Subagent.Scope),
 				GroupID:    m.Subagent.GroupID,
 				Label:      m.Subagent.Label,
 				Kind:       m.Subagent.Kind,
 				Prompt:     m.Subagent.Prompt,
-				Status:     v1.EventNativeSubagentStatus(m.Subagent.Status),
+				Status:     v2.EventNativeSubagentStatus(m.Subagent.Status),
 				Result:     m.Subagent.Result,
 				Background: m.Subagent.Background,
 			},
 		}}
 	case *agent.BackgroundCommandMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindBackgroundCommand,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindBackgroundCommand,
 			Ts:   ts,
-			BackgroundCommand: &v1.EventBackgroundCommand{
+			BackgroundCommand: &v2.EventBackgroundCommand{
 				ID:         m.Command.ID,
 				Label:      m.Command.Label,
 				Status:     string(m.Command.Status),
@@ -456,16 +456,16 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			},
 		}}
 	case *agent.BackgroundRetiredMessage:
-		return []v1.EventMessage{{
-			Kind:              v1.EventKindBackgroundRetired,
+		return []v2.EventMessage{{
+			Kind:              v2.EventKindBackgroundRetired,
 			Ts:                ts,
-			BackgroundRetired: &v1.EventBackgroundRetired{ID: m.ID},
+			BackgroundRetired: &v2.EventBackgroundRetired{ID: m.ID},
 		}}
 	case *agent.DiffStatMessage:
-		return []v1.EventMessage{{
-			Kind:     v1.EventKindDiffStat,
+		return []v2.EventMessage{{
+			Kind:     v2.EventKindDiffStat,
 			Ts:       ts,
-			DiffStat: &v1.EventDiffStat{DiffStat: DiffStat(m.DiffStat)},
+			DiffStat: &v2.EventDiffStat{DiffStat: DiffStat(m.DiffStat)},
 		}}
 	case *agent.ExitMessage:
 		if !m.Source.IsChild() {
@@ -474,36 +474,36 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		if m.ExitCode == 0 {
 			return nil
 		}
-		return []v1.EventMessage{{
-			Kind:  v1.EventKindError,
+		return []v2.EventMessage{{
+			Kind:  v2.EventKindError,
 			Ts:    ts,
-			Error: &v1.EventError{Err: m.ExitError()},
+			Error: &v2.EventError{Err: m.ExitError()},
 		}}
 	case *agent.LogMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindLog,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindLog,
 			Ts:   ts,
-			Log:  &v1.EventLog{Line: m.Line},
+			Log:  &v2.EventLog{Line: m.Line},
 		}}
 	case *agent.SyncActivityMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindSyncActivity,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindSyncActivity,
 			Ts:   ts,
-			SyncActivity: &v1.EventSyncActivity{
+			SyncActivity: &v2.EventSyncActivity{
 				SyncID:     m.SyncID,
-				Phase:      v1.EventSyncActivityPhase(m.Phase),
+				Phase:      v2.EventSyncActivityPhase(m.Phase),
 				Target:     m.Target,
 				Branch:     m.Branch,
 				Output:     m.Output,
 				Truncated:  m.Truncated,
-				Status:     v1.EventSyncActivityStatus(m.Status),
+				Status:     v2.EventSyncActivityStatus(m.Status),
 				Error:      m.Error,
 				DurationMS: m.DurationMS,
 			},
 		}}
 	case *agent.ToolOutputDeltaMessage:
 		if m.Delta != "" {
-			ev := &v1.EventToolOutputDelta{
+			ev := &v2.EventToolOutputDelta{
 				ToolUseID: m.ToolUseID,
 				Delta:     m.Delta,
 			}
@@ -514,8 +514,8 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			if formatted != "" {
 				ev.Formatted = formatted
 			}
-			return []v1.EventMessage{{
-				Kind:            v1.EventKindToolOutputDelta,
+			return []v2.EventMessage{{
+				Kind:            v2.EventKindToolOutputDelta,
 				Ts:              ts,
 				ToolOutputDelta: ev,
 			}}
@@ -523,10 +523,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		return nil
 	case *agent.WidgetMessage:
 		tt.rememberToolStart(m.Provenance(), m.ToolUseID, now, true)
-		return []v1.EventMessage{{
-			Kind: v1.EventKindWidget,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindWidget,
 			Ts:   ts,
-			Widget: &v1.EventWidget{
+			Widget: &v2.EventWidget{
 				ToolUseID: m.ToolUseID,
 				Title:     m.Title,
 				HTML:      m.HTML,
@@ -534,10 +534,10 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}}
 	case *agent.WidgetDeltaMessage:
 		if m.Delta != "" {
-			return []v1.EventMessage{{
-				Kind: v1.EventKindWidgetDelta,
+			return []v2.EventMessage{{
+				Kind: v2.EventKindWidgetDelta,
 				Ts:   ts,
-				WidgetDelta: &v1.EventWidgetDelta{
+				WidgetDelta: &v2.EventWidgetDelta{
 					ToolUseID: m.ToolUseID,
 					Delta:     m.Delta,
 				},
@@ -545,11 +545,11 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}
 		return nil
 	case *agent.RateLimitMessage:
-		return []v1.EventMessage{{
-			Kind: v1.EventKindRateLimit,
+		return []v2.EventMessage{{
+			Kind: v2.EventKindRateLimit,
 			Ts:   ts,
-			RateLimit: &v1.EventRateLimit{
-				Status:          v1.EventRateLimitStatus(m.Status),
+			RateLimit: &v2.EventRateLimit{
+				Status:          v2.EventRateLimitStatus(m.Status),
 				ResetsAt:        apidto.FromTime(m.ResetsAt),
 				RateLimitType:   m.RateLimitType,
 				QuotaWindow:     m.QuotaWindow,
@@ -574,21 +574,21 @@ func (tt *ToolTimingTracker) rememberToolStart(source *logv4.MessageSource, tool
 	tt.pending[key] = pendingTool{source: *source, started: now, interruptible: interruptible}
 }
 
-func skillLoadEvent(m *agent.SkillLoadMessage, ts int64) v1.EventMessage {
-	return v1.EventMessage{
-		Kind:      v1.EventKindSkillLoad,
+func skillLoadEvent(m *agent.SkillLoadMessage, ts int64) v2.EventMessage {
+	return v2.EventMessage{
+		Kind:      v2.EventKindSkillLoad,
 		Ts:        ts,
-		SkillLoad: &v1.EventSkillLoad{Skill: m.Skill, Path: m.Path},
+		SkillLoad: &v2.EventSkillLoad{Skill: m.Skill, Path: m.Path},
 	}
 }
 
-func repositoryCommits(commits []logv4.RepositoryCommit) []v1.EventRepositoryCommit {
+func repositoryCommits(commits []logv4.RepositoryCommit) []v2.EventRepositoryCommit {
 	if len(commits) == 0 {
 		return nil
 	}
-	result := make([]v1.EventRepositoryCommit, len(commits))
+	result := make([]v2.EventRepositoryCommit, len(commits))
 	for i, commit := range commits {
-		result[i] = v1.EventRepositoryCommit{
+		result[i] = v2.EventRepositoryCommit{
 			RepositoryPath: commit.RepositoryPath,
 			BranchName:     commit.BranchName,
 			CommitHash:     commit.CommitHash,
@@ -597,11 +597,11 @@ func repositoryCommits(commits []logv4.RepositoryCommit) []v1.EventRepositoryCom
 	return result
 }
 
-func changeStat(stat *logv4.ChangeStat) *v1.EventChangeStat {
+func changeStat(stat *logv4.ChangeStat) *v2.EventChangeStat {
 	if stat == nil {
 		return nil
 	}
-	return &v1.EventChangeStat{
+	return &v2.EventChangeStat{
 		Files:        stat.Files,
 		LinesAdded:   stat.LinesAdded,
 		LinesDeleted: stat.LinesDeleted,
@@ -628,17 +628,17 @@ func (p *pendingTool) elapsed(now time.Time) float64 {
 }
 
 // AskQuestions converts agent ask questions to API DTOs.
-func AskQuestions(qs []logv4.AskQuestion) []v1.AskQuestion {
+func AskQuestions(qs []logv4.AskQuestion) []v2.AskQuestion {
 	if len(qs) == 0 {
 		return nil
 	}
-	out := make([]v1.AskQuestion, len(qs))
+	out := make([]v2.AskQuestion, len(qs))
 	for i, q := range qs {
-		opts := make([]v1.AskOption, len(q.Options))
+		opts := make([]v2.AskOption, len(q.Options))
 		for j, o := range q.Options {
-			opts[j] = v1.AskOption{Label: o.Label, Description: o.Description}
+			opts[j] = v2.AskOption{Label: o.Label, Description: o.Description}
 		}
-		out[i] = v1.AskQuestion{
+		out[i] = v2.AskQuestion{
 			Question:    q.Question,
 			Header:      q.Header,
 			Options:     opts,
@@ -649,13 +649,13 @@ func AskQuestions(qs []logv4.AskQuestion) []v1.AskQuestion {
 }
 
 // TodoItems converts agent todo items to API DTOs.
-func TodoItems(items []agent.TodoItem) []v1.TodoItem {
+func TodoItems(items []agent.TodoItem) []v2.TodoItem {
 	if len(items) == 0 {
 		return nil
 	}
-	out := make([]v1.TodoItem, len(items))
+	out := make([]v2.TodoItem, len(items))
 	for i, t := range items {
-		out[i] = v1.TodoItem{Content: t.Content, Status: t.Status, ActiveForm: t.ActiveForm}
+		out[i] = v2.TodoItem{Content: t.Content, Status: t.Status, ActiveForm: t.ActiveForm}
 	}
 	return out
 }
@@ -667,26 +667,26 @@ type toolInputProbe struct {
 
 // systemSubtype maps a presented agent system subtype to its API value. Private
 // input-delivery controls have none.
-func systemSubtype(s string) (v1.EventSystemSubtype, bool) {
+func systemSubtype(s string) (v2.EventSystemSubtype, bool) {
 	switch s {
 	case agent.SystemSubtypeAPIError:
-		return v1.EventSystemSubtypeAPIError, true
+		return v2.EventSystemSubtypeAPIError, true
 	case agent.SystemSubtypeCompactBoundary:
-		return v1.EventSystemSubtypeCompactBoundary, true
+		return v2.EventSystemSubtypeCompactBoundary, true
 	case agent.SystemSubtypeCompactError:
-		return v1.EventSystemSubtypeCompactError, true
+		return v2.EventSystemSubtypeCompactError, true
 	case agent.SystemSubtypeCompactStart:
-		return v1.EventSystemSubtypeCompactStart, true
+		return v2.EventSystemSubtypeCompactStart, true
 	case agent.SystemSubtypeContextCleared:
-		return v1.EventSystemSubtypeContextCleared, true
+		return v2.EventSystemSubtypeContextCleared, true
 	case agent.SystemSubtypeError:
-		return v1.EventSystemSubtypeError, true
+		return v2.EventSystemSubtypeError, true
 	case agent.SystemSubtypeInputDeliveryFailed:
-		return v1.EventSystemSubtypeInputDeliveryFailed, true
+		return v2.EventSystemSubtypeInputDeliveryFailed, true
 	case agent.SystemSubtypeModelRerouted:
-		return v1.EventSystemSubtypeModelRerouted, true
+		return v2.EventSystemSubtypeModelRerouted, true
 	case agent.SystemSubtypeNotice:
-		return v1.EventSystemSubtypeNotice, true
+		return v2.EventSystemSubtypeNotice, true
 	default:
 		return "", false
 	}

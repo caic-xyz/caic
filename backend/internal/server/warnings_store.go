@@ -10,12 +10,12 @@ import (
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/ci"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
 
 type serverWarning struct {
-	v1.Warning
+	v2.Warning
 
 	ownerID string
 	global  bool
@@ -45,9 +45,9 @@ func (w *WarningStore) UpdateCI(ownerID string, category ci.WarningCategory, mes
 	if err != nil {
 		return err
 	}
-	d := make([]v1.WarningDetail, len(details))
+	d := make([]v2.WarningDetail, len(details))
 	for i := range details {
-		d[i] = v1.WarningDetail{Repo: details[i].Repo, Error: details[i].Error}
+		d[i] = v2.WarningDetail{Repo: details[i].Repo, Error: details[i].Error}
 	}
 	w.update(ownerID, false, c, message, d)
 	return nil
@@ -61,7 +61,7 @@ func (w *WarningStore) UpdateRuntimeRestore(failure *taskmgr.ImportError) {
 	if failure.Failed == 1 {
 		message = "1 task could not be restored."
 	}
-	w.update("", true, v1.WarningCategoryRuntimeRestoreFailed, message, []v1.WarningDetail{})
+	w.update("", true, v2.WarningCategoryRuntimeRestoreFailed, message, []v2.WarningDetail{})
 }
 
 // ResolveCI translates a CI recovery and removes its account's active alert.
@@ -93,7 +93,7 @@ func (w *WarningStore) Since(ownerID string, seq uint64) []serverWarning {
 	return out
 }
 
-func (w *WarningStore) update(ownerID string, global bool, category v1.WarningCategory, message string, details []v1.WarningDetail) {
+func (w *WarningStore) update(ownerID string, global bool, category v2.WarningCategory, message string, details []v2.WarningDetail) {
 	w.mu.Lock()
 	idx := slices.IndexFunc(w.warnings, func(item serverWarning) bool {
 		return item.ownerID == ownerID && item.global == global && item.Category == category
@@ -121,10 +121,10 @@ func (w *WarningStore) update(ownerID string, global bool, category v1.WarningCa
 	w.taskMgr.NotifyTaskChange()
 }
 
-func ciWarningCategory(category ci.WarningCategory) (v1.WarningCategory, error) {
+func ciWarningCategory(category ci.WarningCategory) (v2.WarningCategory, error) {
 	switch category {
 	case ci.WarningCategoryCIPollFailed:
-		return v1.WarningCategoryCIPollFailed, nil
+		return v2.WarningCategoryCIPollFailed, nil
 	default:
 		return "", fmt.Errorf("unsupported CI warning category %q", category)
 	}

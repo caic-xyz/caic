@@ -8,7 +8,7 @@ import {
   recentHistoryPage,
   resizeViewport,
 } from "../helpers";
-import type { ErrorResponse } from "../../sdk/caic/ts/v1/types.gen";
+import type { ErrorResponse } from "../../sdk/caic/ts/v2/types.gen";
 
 for (const mobile of [false, true]) {
   test(`queued prompts survive reload and send after the current turn (${mobile ? "mobile" : "desktop"})`, async ({

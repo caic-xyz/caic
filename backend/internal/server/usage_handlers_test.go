@@ -28,7 +28,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -96,7 +96,7 @@ func TestLocalUsage(t *testing.T) {
 						}
 						w := httptest.NewRecorder()
 						s.buildAPIHandler().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
-						var dto v1.Task
+						var dto v2.Task
 						if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil {
 							t.Fatal(err)
 						}
@@ -155,7 +155,7 @@ func TestLocalUsage(t *testing.T) {
 					}
 					w := httptest.NewRecorder()
 					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", nil))
-					var got v1.UsageResp
+					var got v2.UsageResp
 					if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 						t.Fatal(err)
 					}
@@ -478,13 +478,13 @@ func TestUsageHandlers(t *testing.T) {
 		}
 
 		got := s.usageHandlers.buildResp(t.Context())
-		statuses := make(map[v1.QuotaProvider]v1.ProviderFetchStatus, len(got.Providers))
+		statuses := make(map[v2.QuotaProvider]v2.ProviderFetchStatus, len(got.Providers))
 		for _, provider := range got.Providers {
 			statuses[provider.Provider] = provider.FetchStatus
 		}
-		if statuses[v1.QuotaProviderAnthropic] != v1.ProviderFetchStatusFresh ||
-			statuses[v1.QuotaProviderCodex] != v1.ProviderFetchStatusStale ||
-			statuses[v1.QuotaProviderDeepSeek] != v1.ProviderFetchStatusError {
+		if statuses[v2.QuotaProviderAnthropic] != v2.ProviderFetchStatusFresh ||
+			statuses[v2.QuotaProviderCodex] != v2.ProviderFetchStatusStale ||
+			statuses[v2.QuotaProviderDeepSeek] != v2.ProviderFetchStatusError {
 			t.Fatalf("provider fetch statuses = %#v, want fresh/stale/error", statuses)
 		}
 	})
@@ -518,7 +518,7 @@ func TestUsageHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var got v1.UsageDashboardResp
+		var got v2.UsageDashboardResp
 		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatalf("decode response: %v", err)
 		}
@@ -541,18 +541,18 @@ func TestUsageHandlers(t *testing.T) {
 		// Model and harness drill-down carry the full delta fold with task-day
 		// skill and repo semantics matching the day leaderboards.
 		model := day.Models[0]
-		if model.Tools[0] != (v1.UsageDashboardCount{Name: "Read", Count: 2}) || model.Skills[0].Name != "review" || model.Skills[0].Count != 1 {
+		if model.Tools[0] != (v2.UsageDashboardCount{Name: "Read", Count: 2}) || model.Skills[0].Name != "review" || model.Skills[0].Count != 1 {
 			t.Errorf("model drill-down = tools %#v, skills %#v", model.Tools, model.Skills)
 		}
 		if model.Repos[0].Repo != "caic" || model.Repos[1].Repo != "sdk" || model.Repos[0].Tasks != 1 {
 			t.Errorf("model repos = %#v", model.Repos)
 		}
-		wantCost := v1.UsageDashboardCost{ReportedUSD: .12, ReportedParts: 1}
+		wantCost := v2.UsageDashboardCost{ReportedUSD: .12, ReportedParts: 1}
 		if day.Cost != wantCost || model.Cost != wantCost || day.Harnesses[0].Cost != wantCost || day.Harnesses[0].Models[0].Cost != wantCost {
 			t.Errorf("API source components lost: %+v", day)
 		}
 		hr := day.Harnesses[0]
-		if hr.Tools[0] != (v1.UsageDashboardCount{Name: "Read", Count: 2}) || hr.ToolTimings[0].DurationMs != 1250 || hr.Skills[0].Count != 1 {
+		if hr.Tools[0] != (v2.UsageDashboardCount{Name: "Read", Count: 2}) || hr.ToolTimings[0].DurationMs != 1250 || hr.Skills[0].Count != 1 {
 			t.Errorf("harness drill-down = %#v / %#v / %#v", hr.Tools, hr.ToolTimings, hr.Skills)
 		}
 		if len(hr.Models) != 1 || hr.Models[0].Model != "claude-opus" || hr.Models[0].Tokens.Output != 40 {
@@ -562,12 +562,12 @@ func TestUsageHandlers(t *testing.T) {
 			t.Errorf("repos = %#v", day.Repos)
 		}
 		// The skill leaderboard counts tasks, so the task's two reads fold to one.
-		if len(day.Skills) != 1 || day.Skills[0] != (v1.UsageDashboardCount{Name: "review", Count: 1}) {
+		if len(day.Skills) != 1 || day.Skills[0] != (v2.UsageDashboardCount{Name: "review", Count: 1}) {
 			t.Errorf("skills = %#v", day.Skills)
 		}
 		// The duration distribution travels with the totals so a client can derive
 		// a median over any selected range.
-		wantTiming := v1.UsageDashboardToolTiming{Name: "Read", Count: 1, DurationMs: 1250, Buckets: []v1.UsageDashboardToolDuration{{UpperMs: 2000, Count: 1}}}
+		wantTiming := v2.UsageDashboardToolTiming{Name: "Read", Count: 1, DurationMs: 1250, Buckets: []v2.UsageDashboardToolDuration{{UpperMs: 2000, Count: 1}}}
 		if len(day.ToolTimings) != 1 || !reflect.DeepEqual(day.ToolTimings[0], wantTiming) {
 			t.Errorf("tool timings = %#v", day.ToolTimings)
 		}
@@ -585,19 +585,49 @@ func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
 		if f.event != "message" {
 			continue
 		}
-		var resp v1.UsageResp
+		var resp v2.UsageResp
 		if err := json.Unmarshal([]byte(f.data), &resp); err != nil {
 			t.Fatal(err)
 		}
 		windows := map[string]float64{}
 		for i := range resp.Providers {
-			if p := &resp.Providers[i]; p.Provider == v1.QuotaProviderClaudeCode {
+			if p := &resp.Providers[i]; p.Provider == v2.QuotaProviderClaudeCode {
 				for _, l := range p.RateLimits {
 					windows[l.Window] = l.Utilization
 				}
 			}
 		}
 		return windows
+	}
+}
+
+// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+func TestUsageV1Adapter(t *testing.T) {
+	t.Parallel()
+	s := newTestRouter(t, nil)
+	s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
+		Provider: agent.QuotaProviderAnthropic,
+		Label:    "Anthropic",
+		AuthKind: usage.AuthKindAPIKey,
+	}}}
+	h := s.buildAPIHandler()
+
+	w1 := httptest.NewRecorder()
+	h.ServeHTTP(w1, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", http.NoBody))
+	if w1.Code != http.StatusOK {
+		t.Fatalf("v1 status = %d, want 200", w1.Code)
+	}
+	if !bytes.Contains(w1.Body.Bytes(), []byte(`"logoUrl":""`)) {
+		t.Fatalf("v1 response missing required logoUrl field: %s", w1.Body.String())
+	}
+
+	w2 := httptest.NewRecorder()
+	h.ServeHTTP(w2, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/usage", http.NoBody))
+	if w2.Code != http.StatusOK {
+		t.Fatalf("v2 status = %d, want 200", w2.Code)
+	}
+	if bytes.Contains(w2.Body.Bytes(), []byte(`"logoUrl"`)) {
+		t.Fatalf("v2 response unexpectedly includes logoUrl: %s", w2.Body.String())
 	}
 }
 
@@ -637,7 +667,7 @@ func BenchmarkUsageHandlers(b *testing.B) {
 		b.ResetTimer()
 		for b.Loop() {
 			w := httptest.NewRecorder()
-			h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/api/caic/v1/usage/dashboard", nil))
+			h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/api/caic/v2/usage/dashboard", nil))
 			if w.Code != http.StatusOK {
 				b.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 			}

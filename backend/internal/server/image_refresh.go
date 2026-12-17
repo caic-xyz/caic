@@ -16,7 +16,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 var errImageRefreshBusy = errors.New("another image refresh is already running")
@@ -42,37 +42,37 @@ type ImageRefresh struct {
 	mu       sync.Mutex
 	closed   bool
 	running  map[string]imageRefreshRun
-	statuses map[imageRefreshKey]v1.ImageRefreshStatus
+	statuses map[imageRefreshKey]v2.ImageRefreshStatus
 }
 
 // Status returns the current or most recent refresh result for one runtime.
-func (r *ImageRefresh) Status(userID, runtime string) (v1.ImageRefreshStatus, error) {
+func (r *ImageRefresh) Status(userID, runtime string) (v2.ImageRefreshStatus, error) {
 	if r.Clients[runtime] == nil {
-		return v1.ImageRefreshStatus{}, fmt.Errorf("container runtime %q is unavailable", runtime)
+		return v2.ImageRefreshStatus{}, fmt.Errorf("container runtime %q is unavailable", runtime)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if run, ok := r.running[runtime]; ok && run.scheduled {
-		return v1.ImageRefreshStatus{State: v1.ImageRefreshRunning, Scheduled: true}, nil
+		return v2.ImageRefreshStatus{State: v2.ImageRefreshRunning, Scheduled: true}, nil
 	}
 	return r.statuses[imageRefreshKey{userID: userID, runtime: runtime}], nil
 }
 
 // Start begins a refresh using a snapshot of the user's image preferences.
 // The server context keeps the build alive after the HTTP request completes.
-func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v1.ImageRefreshStatus, error) {
+func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v2.ImageRefreshStatus, error) {
 	p := r.Prefs.Get(userID)
 	client := r.Clients[runtime]
 	if client == nil {
-		return v1.ImageRefreshStatus{}, fmt.Errorf("container runtime %q is unavailable", runtime)
+		return v2.ImageRefreshStatus{}, fmt.Errorf("container runtime %q is unavailable", runtime)
 	}
 	wellKnown, err := r.Caches.WellKnown(ctx)
 	if err != nil {
-		return v1.ImageRefreshStatus{}, err
+		return v2.ImageRefreshStatus{}, err
 	}
 	caches, err := cacheMountsFromSettings(&p.Settings, wellKnown)
 	if err != nil {
-		return v1.ImageRefreshStatus{}, err
+		return v2.ImageRefreshStatus{}, err
 	}
 	mdCaches := make([]md.CacheMount, len(caches))
 	for i, c := range caches {
@@ -89,11 +89,11 @@ func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v1.Im
 	r.mu.Lock()
 	if r.closed || ctx.Err() != nil {
 		r.mu.Unlock()
-		return v1.ImageRefreshStatus{}, context.Canceled
+		return v2.ImageRefreshStatus{}, context.Canceled
 	}
 	if _, ok := r.running[runtime]; ok {
 		r.mu.Unlock()
-		return v1.ImageRefreshStatus{}, errImageRefreshBusy
+		return v2.ImageRefreshStatus{}, errImageRefreshBusy
 	}
 	if r.running == nil {
 		r.running = make(map[string]imageRefreshRun)
@@ -102,10 +102,10 @@ func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v1.Im
 	run := imageRefreshRun{done: make(chan struct{}), cancel: cancel}
 	r.running[runtime] = run
 	if r.statuses == nil {
-		r.statuses = make(map[imageRefreshKey]v1.ImageRefreshStatus)
+		r.statuses = make(map[imageRefreshKey]v2.ImageRefreshStatus)
 	}
 	key := imageRefreshKey{userID: userID, runtime: runtime}
-	r.statuses[key] = v1.ImageRefreshStatus{State: v1.ImageRefreshRunning}
+	r.statuses[key] = v2.ImageRefreshStatus{State: v2.ImageRefreshRunning}
 	r.workers.Go(func() {
 		defer cancel()
 		w := &mdruntime.SlogWriter{Context: buildCtx, Logger: r.Log, Phase: "image-refresh"}
@@ -117,14 +117,14 @@ func (r *ImageRefresh) Start(ctx context.Context, userID, runtime string) (v1.Im
 		delete(r.running, runtime)
 		close(run.done)
 		if buildErr != nil {
-			r.statuses[key] = v1.ImageRefreshStatus{State: v1.ImageRefreshFailed, Error: buildErr.Error()}
+			r.statuses[key] = v2.ImageRefreshStatus{State: v2.ImageRefreshFailed, Error: buildErr.Error()}
 		} else {
-			r.statuses[key] = v1.ImageRefreshStatus{State: v1.ImageRefreshSucceeded}
+			r.statuses[key] = v2.ImageRefreshStatus{State: v2.ImageRefreshSucceeded}
 		}
 		r.mu.Unlock()
 	})
 	r.mu.Unlock()
-	return v1.ImageRefreshStatus{State: v1.ImageRefreshRunning}, nil
+	return v2.ImageRefreshStatus{State: v2.ImageRefreshRunning}, nil
 }
 
 // Run owns requested refreshes until the application stops.

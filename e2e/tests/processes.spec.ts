@@ -1,6 +1,6 @@
 // Browser coverage for true-depth continuous process trees, bottom-aligned headers, and keyboard disclosures.
 
-import type { ProcessInfo } from "../../sdk/caic/ts/v1/types.gen";
+import type { ProcessInfo } from "../../sdk/caic/ts/v2/types.gen";
 import { toWire } from "../../frontend/tests/wire";
 import { createTaskAPI, expect, resizeViewport, test } from "../helpers";
 
@@ -31,7 +31,7 @@ test("process tree keeps actions aligned and commands readable at desktop and mo
     cpuTime: 0,
     startedAt,
   }));
-  await page.route(`**/api/caic/v1/processes/${id}`, (route) => route.fulfill({ json: toWire({ processes }) }));
+  await page.route(`**/api/caic/v2/processes/${id}`, (route) => route.fulfill({ json: toWire({ processes }) }));
   await resizeViewport(page, { width: 2400, height: 1000 });
   await page.goto(`/task/@${id}/processes`);
   const rows = page.getByRole("row");

@@ -20,7 +20,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/history"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -153,7 +153,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var projected []v1.HistoryEvent
+	var projected []v2.HistoryEvent
 	if err := json.Unmarshal([]byte(before), &projected); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 
 func readHistoryRange(s *history.Source, ctx context.Context, snapshot history.Snapshot, first, last uint64) (string, error) {
 	var result strings.Builder
-	if err := s.WriteSlice(ctx, snapshot, v1.HistorySlice{First: v1.HistoryPosition{RecordID: first}, Last: v1.HistoryPosition{RecordID: last, Index: history.RecordEndIndex}}, &result); err != nil {
+	if err := s.WriteSlice(ctx, snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: first}, Last: v2.HistoryPosition{RecordID: last, Index: history.RecordEndIndex}}, &result); err != nil {
 		return "", err
 	}
 	return result.String(), nil

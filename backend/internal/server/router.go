@@ -440,10 +440,14 @@ func (r *Router) Serve(ctx context.Context, ln net.Listener) error {
 func (r *Router) buildAPIHandler() http.Handler {
 	apiMux := http.NewServeMux()
 	m := func(suffix string, h http.Handler) {
+		mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2"+suffix, h)
+		// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
 		mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1"+suffix, h)
 	}
 	m("/tasks", r.taskHandlers.routes())
-	m("/usage", r.usageHandlers.routes())
+	mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2/usage", r.usageHandlers.routes())
+	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+	mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1/usage", r.usageHandlers.v1Routes())
 	m("/server", r.serverHandlers.routes())
 	m("/processes", r.runtimeProcesses.routes())
 	m("/ci", r.ciHandlers.routes())
@@ -453,7 +457,10 @@ func (r *Router) buildAPIHandler() http.Handler {
 		if r.oauthServer != nil {
 			issuer = r.oauthServer
 		}
-		apiMux.HandleFunc("GET /api/caic/v1/voice/token", voiceTokenHandler(&r.voiceGateway, issuer))
+		voiceToken := voiceTokenHandler(&r.voiceGateway, issuer)
+		apiMux.HandleFunc("GET /api/caic/v2/voice/token", voiceToken)
+		// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+		apiMux.HandleFunc("GET /api/caic/v1/voice/token", voiceToken)
 	}
 	if r.oauthServer != nil {
 		m("/oauth/grants", oauthGrantRoutes(r.oauthServer))
@@ -550,13 +557,6 @@ func (r *Router) buildHandler() (http.Handler, error) {
 		registerPprof(mux)
 		r.log.Info("pprof enabled", "url", "/debug/pprof/")
 	}
-
-	// Serve embedded provider logos (static, no auth).
-	logosFS, err := fs.Sub(frontend.Logos, "logos")
-	if err != nil {
-		return nil, err
-	}
-	mux.Handle("GET /logos/", http.StripPrefix("/logos/", http.FileServer(http.FS(logosFS))))
 
 	// Unmatched static/well-known paths must not fall through to the SPA.
 	// /api/ is handled inside buildAPIHandler; /webhooks/ is owned by its

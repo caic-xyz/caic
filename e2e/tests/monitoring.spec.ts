@@ -1,7 +1,7 @@
 // Browser coverage for Monitoring navigation, lazy sections, history, and inactive request cleanup.
 
 import { createServer } from "node:http";
-import type { SystemStatsResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { SystemStatsResp } from "../../sdk/caic/ts/v2/types.gen";
 import { expect, resizeViewport, test } from "../helpers";
 
 for (const width of [390, 1280]) {
@@ -43,7 +43,7 @@ for (const width of [390, 1280]) {
     if (!address || typeof address === "string") throw new Error("System stats fixture server did not start");
     const statsURL = `http://127.0.0.1:${address.port}/system-stats`;
     try {
-      await page.route("**/api/caic/v1/server/system-stats", (route) =>
+      await page.route("**/api/caic/v2/server/system-stats", (route) =>
         route.fulfill({ status: 307, headers: { location: statsURL } }),
       );
 

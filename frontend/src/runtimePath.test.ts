@@ -175,7 +175,7 @@ describe("isCadPath", () => {
 
 describe("URLs", () => {
   it("encode the runtime path as a query value", () => {
-    expect(taskRawURL("abc", "/home/user/a b.md")).toBe("/api/caic/v1/tasks/abc/raw?path=%2Fhome%2Fuser%2Fa+b.md");
+    expect(taskRawURL("abc", "/home/user/a b.md")).toBe("/api/caic/v2/tasks/abc/raw?path=%2Fhome%2Fuser%2Fa+b.md");
     expect(taskViewURL("abc", "/home/user/a b.md")).toBe("/task/@abc/view?path=%2Fhome%2Fuser%2Fa+b.md");
     expect(taskViewURL("abc", "/home/user/a b.md", 12)).toBe("/task/@abc/view?path=%2Fhome%2Fuser%2Fa+b.md&line=12");
   });
@@ -184,14 +184,14 @@ describe("URLs", () => {
 // URL resources stay within the authenticated image endpoints.
 it("accepts immutable image resources and rejects external or alternate endpoint URLs", async () => {
   const { inputImageSource, inputImageViewURL } = await import("./runtimePath");
-  const url = "/api/caic/v1/tasks/abc/input/def/images/0";
+  const url = "/api/caic/v2/tasks/abc/input/def/images/0";
   expect(inputImageSource(url)).toBe(url);
-  expect(inputImageSource("/api/caic/v1/tasks/abc/input/def/images/0")).not.toBeNull();
-  expect(inputImageSource(`/api/caic/v1/tasks/abc/attachments/${"a".repeat(64)}`)).toBeNull();
+  expect(inputImageSource("/api/caic/v2/tasks/abc/input/def/images/0")).not.toBeNull();
+  expect(inputImageSource(`/api/caic/v2/tasks/abc/attachments/${"a".repeat(64)}`)).toBeNull();
   for (const invalid of [
     "https://other.test/image.png",
     "//other.test/image.png",
-    "/api/caic/v1/tasks/abc/raw?path=secret",
+    "/api/caic/v2/tasks/abc/raw?path=secret",
     url + "?max=96",
     url + "/../x",
   ])
@@ -202,7 +202,7 @@ it("accepts immutable image resources and rejects external or alternate endpoint
 it("opens conversation images with downscaled pane previews", async () => {
   const { inputImageViewURL, taskAttachmentURL } = await import("./runtimePath");
   const location = "2/0/0";
-  const source = `/api/caic/v1/tasks/abc/attachments/${location}`;
+  const source = `/api/caic/v2/tasks/abc/attachments/${location}`;
   const view = new URL(inputImageViewURL("abc", source), "https://caic.test");
   expect(view.searchParams.get("attachment")).toBe(location);
   expect(taskAttachmentURL("abc", location, 1280)).toBe(source + "?max=1280");

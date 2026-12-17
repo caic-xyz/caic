@@ -2,7 +2,7 @@
 
 import { ok } from "node:assert/strict";
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
-import type { ForgeCheck, Repo, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { ForgeCheck, Repo, TaskListEvent } from "../../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
 
 test("runner unavailable leaves CI gray and hides repair actions", async ({ page, api, uniquePrompt }) => {
@@ -24,10 +24,10 @@ test("runner unavailable leaves CI gray and hides repair actions", async ({ page
     kind: "snapshot",
     snapshot: [{ ...task, forgePR: 1, ciStatus: "incomplete", ciChecks: [check] }],
   } satisfies TaskListEvent;
-  await page.route("**/api/caic/v1/tasks/events", (route) =>
+  await page.route("**/api/caic/v2/tasks/events", (route) =>
     route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
-  await page.route("**/api/caic/v1/server/repos", async (route) => {
+  await page.route("**/api/caic/v2/server/repos", async (route) => {
     const response = await route.fetch();
     const repos = (await response.json()) as Repo[];
     ok(repos.some((repo) => repo.path === repoPath));
@@ -73,7 +73,7 @@ test("purged-only repos disclose inline while mixed repos keep their task sectio
     ],
   } satisfies TaskListEvent;
   await page.route(
-    (url) => url.pathname === "/api/caic/v1/tasks/events",
+    (url) => url.pathname === "/api/caic/v2/tasks/events",
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   await page.goto("/");
@@ -123,7 +123,7 @@ test("task navigation reveals the repository when it fits with the selected card
     ],
   } satisfies TaskListEvent;
   await page.route(
-    (url) => url.pathname === "/api/caic/v1/tasks/events",
+    (url) => url.pathname === "/api/caic/v2/tasks/events",
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   await resizeViewport(page, { width: 1280, height: 720 });
@@ -193,7 +193,7 @@ test("task-card title tooltip follows elision across resizes", async ({ page, ap
   const title = "Refactor the history stream decoder for bounded memory use and more";
   const snapshot = { kind: "snapshot", snapshot: [{ ...(await api.getTask(id)), title }] } satisfies TaskListEvent;
   await page.route(
-    (url) => url.pathname === "/api/caic/v1/tasks/events",
+    (url) => url.pathname === "/api/caic/v2/tasks/events",
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   const heading = page.locator(`[data-task-id="${id}"]`).getByText(title, { exact: true });
@@ -236,7 +236,7 @@ test("task-card fixtures distinguish known zero from unknown cost", async ({ pag
     ],
     complete: true,
   } satisfies TaskListEvent;
-  await page.route("**/api/caic/v1/tasks/events", (route) =>
+  await page.route("**/api/caic/v2/tasks/events", (route) =>
     route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
   );
   for (const width of [1280, 390]) {
@@ -285,7 +285,7 @@ test("task-card harness tooltip stays open after the first touch tap", async ({
     // Playwright's hit testing and dispatch, which can retry and toggle twice.
     const snapshot = { kind: "snapshot", snapshot: [await api.getTask(task.id)] } satisfies TaskListEvent;
     await page.route(
-      (url) => url.pathname === "/api/caic/v1/tasks/events",
+      (url) => url.pathname === "/api/caic/v2/tasks/events",
       (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
     );
     await page.goto(`/task/@${task.id}`);
@@ -504,7 +504,7 @@ test("turn completion refreshes the diff and preserves task-card agreement", asy
   await assertAgreement();
 
   const indexResponse = () =>
-    page.waitForResponse((response) => new URL(response.url()).pathname === `/api/caic/v1/tasks/${id}/diff/index`);
+    page.waitForResponse((response) => new URL(response.url()).pathname === `/api/caic/v2/tasks/${id}/diff/index`);
   try {
     await test.step("running turn revalidates the open diff", async () => {
       const refreshed = indexResponse();
@@ -570,7 +570,7 @@ test("failed refreshes retain counts and show a stale marker and submodule warni
   ];
   const event = { kind: "snapshot", snapshot: [snapshot] } satisfies TaskListEvent;
   await page.route(
-    (url) => url.pathname === "/api/caic/v1/tasks/events",
+    (url) => url.pathname === "/api/caic/v2/tasks/events",
     (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(event)}\n\n` }),
   );
   for (const width of [1280, 390]) {

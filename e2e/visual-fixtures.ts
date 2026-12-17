@@ -7,7 +7,7 @@ import type {
   SystemStatsResp,
   UsageDashboardResp,
   UsageDashboardDay,
-} from "../sdk/caic/ts/v1/types.gen";
+} from "../sdk/caic/ts/v2/types.gen";
 
 export const visualEpoch = Date.UTC(2026, 8, 2, 12);
 

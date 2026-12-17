@@ -33,7 +33,6 @@ function usage(
     providers: groups.map((group) => ({
       provider: group.provider,
       label: group.provider,
-      logoUrl: "",
       authKind: "oauth",
       usageUrl: "",
       fetchStatus: group.fetchStatus ?? "fresh",

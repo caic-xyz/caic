@@ -1,7 +1,7 @@
 // Browser coverage for silent open SSE stalls and conversation continuity through failed recovery.
 import { once } from "node:events";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
-import type { StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { StreamHeartbeat, TaskListEvent } from "../../sdk/caic/ts/v2/types.gen";
 import { wireJSON } from "../../frontend/tests/wire";
 import { createTaskAPI, expect, pauseClockNow, resizeViewport, test, waitForTaskState } from "../helpers";
 
@@ -64,7 +64,7 @@ test("silent streams recover without replacing the conversation being read", asy
   await once(proxy, "listening");
   const address = proxy.address();
   if (!address || typeof address === "string") throw new Error("Missing proxy port");
-  await page.route(/\/api\/caic\/v1\/(?:tasks\/events|usage\/events|tasks\/[^/]+\/history\/events\?)/, (route) => {
+  await page.route(/\/api\/caic\/v2\/(?:tasks\/events|usage\/events|tasks\/[^/]+\/history\/events\?)/, (route) => {
     const url = new URL(route.request().url());
     url.port = String(address.port);
     return route.continue({ url: url.toString() });

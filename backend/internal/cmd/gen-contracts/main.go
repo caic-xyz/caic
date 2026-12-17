@@ -18,6 +18,7 @@ import (
 	preferencesv1 "github.com/caic-xyz/caic/backend/internal/preferences/data/v1"
 	preferencesv2 "github.com/caic-xyz/caic/backend/internal/preferences/data/v2"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	headercachev17 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v17"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
@@ -40,7 +41,9 @@ func mainImpl() error {
 	apis := []apisdkgen.API{
 		apisdkgen.NewAPI(
 			"../../../../../sdk/caic", "CaicSDK",
+			// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
 			apisdkgen.NewVersion("v1", ".", v1.SDKAPI),
+			apisdkgen.NewVersion("v2", "../v2", v2.SDKAPI),
 		),
 	}
 	schemas := []apisdkgen.StorageSchema{

@@ -16,7 +16,7 @@
     "skipLibCheck": true,
     "types": ["vite/client", "@testing-library/jest-dom", "vite-solid-svg"],
     "paths": {
-      "@sdk/*": ["./sdk/caic/ts/v1/*"],
+      "@sdk/*": ["./sdk/caic/ts/v2/*"],
       "@tests/*": ["./frontend/tests/*"]
     }
   },

@@ -19,7 +19,7 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/tokens"
@@ -28,7 +28,7 @@ import (
 // TurnEstimate is a mutable price for one canonical result event. Pricing must
 // be served through a revalidated endpoint, never merged into immutable chunks.
 type TurnEstimate struct {
-	v1.HistoryPosition
+	v2.HistoryPosition
 
 	Model    string
 	Cost     task.TurnCost
@@ -64,7 +64,7 @@ func (j *costJournal) append(fact *data.Fact) error {
 	return nil
 }
 
-func costFactFor(message agent.TimedMessage, position v1.HistoryPosition) *data.Fact {
+func costFactFor(message agent.TimedMessage, position v2.HistoryPosition) *data.Fact {
 	var fact *data.Fact
 	switch m := message.Message.(type) {
 	case *agent.ExitMessage:

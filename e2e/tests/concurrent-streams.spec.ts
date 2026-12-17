@@ -168,7 +168,7 @@ for (const width of [390, 1280]) {
       await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS_RECONNECT" } });
       const markers = ["child-a missed output", "child-b missed output", "parent missed output"];
       const observed = await fetch(
-        `${testInfo.project.use.baseURL}/api/caic/v1/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`,
+        `${testInfo.project.use.baseURL}/api/caic/v2/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`,
         { signal: AbortSignal.timeout(10000) },
       );
       expect(observed.ok).toBe(true);

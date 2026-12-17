@@ -23,7 +23,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/smoketest"
 )
 
@@ -76,21 +76,21 @@ func TestHarnessLifecycle(t *testing.T) {
 			return map[string][]string{string(name): env}
 		},
 	})
-	var inventory v1.HarnessInfo
+	var inventory v2.HarnessInfo
 	postJSON(t, smoke.baseURL, "/api/caic/v1/server/harnesses/"+string(name)+"/refresh", nil, &inventory)
 	if len(inventory.Models) == 0 {
 		t.Fatal("model discovery returned no models")
 	}
-	if model != "" && !slices.ContainsFunc(inventory.Models, func(m v1.Model) bool { return m.ID == model }) {
+	if model != "" && !slices.ContainsFunc(inventory.Models, func(m v2.Model) bool { return m.ID == model }) {
 		t.Fatalf("model %q is unavailable", model)
 	}
 	t.Logf("model discovery returned %d models", len(inventory.Models))
 
-	var prefs v1.PreferencesResp
+	var prefs v2.PreferencesResp
 	getJSON(t, smoke.baseURL, "/api/caic/v1/server/preferences", &prefs)
 	prefs.Settings.WellKnownCaches, prefs.Settings.CacheMappings = nil, nil
-	postJSON(t, smoke.baseURL, "/api/caic/v1/server/preferences", v1.UpdatePreferencesReq{Settings: prefs.Settings}, &prefs)
-	var repos []v1.Repo
+	postJSON(t, smoke.baseURL, "/api/caic/v1/server/preferences", v2.UpdatePreferencesReq{Settings: prefs.Settings}, &prefs)
+	var repos []v2.Repo
 	getJSON(t, smoke.baseURL, "/api/caic/v1/server/repos", &repos)
 	if len(repos) == 0 {
 		t.Fatal("smoke fixture has no repository")
@@ -100,10 +100,10 @@ func TestHarnessLifecycle(t *testing.T) {
 	marker := "workspace-" + rand.Text()
 	const recallPrompt = "What conversation-only token did I give you? Reply only with that token. Do not use tools."
 
-	var created v1.Task
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v1.CreateTaskReq{
-		InitialPrompt: v1.Prompt{Text: fmt.Sprintf("Remember the conversation-only token %s. Do not save it to a file. Run one shell command that writes exactly %s into fork-marker.txt in the current directory. Then reply FIRST_OK.", nonce, marker)},
-		Repos:         []v1.RepoSpec{{Name: repos[0].Path}}, Harness: v1.Harness(name),
+	var created v2.Task
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v2.CreateTaskReq{
+		InitialPrompt: v2.Prompt{Text: fmt.Sprintf("Remember the conversation-only token %s. Do not save it to a file. Run one shell command that writes exactly %s into fork-marker.txt in the current directory. Then reply FIRST_OK.", nonce, marker)},
+		Repos:         []v2.RepoSpec{{Name: repos[0].Path}}, Harness: v2.Harness(name),
 		Model: model, Effort: effort, RuntimeName: smoke.runtimeName, CaicMCP: true,
 	}, &created)
 	id := created.ID.String()
@@ -119,7 +119,7 @@ func TestHarnessLifecycle(t *testing.T) {
 	}
 	t.Logf("first turn ran a tool with model %s", first.ReportedModel)
 
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v1.InputReq{Prompt: v1.Prompt{Text: "Run exactly this shell command: sleep 5; printf 'adopted-tool-ok\\n'. Then reply ADOPTED_OK."}}, nil)
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v2.InputReq{Prompt: v2.Prompt{Text: "Run exactly this shell command: sleep 5; printf 'adopted-tool-ok\\n'. Then reply ADOPTED_OK."}}, nil)
 	waitForTaskState(t, smoke, id, "running")
 	smoke.restart()
 	adopted := waitForTaskState(t, smoke, id, "waiting")
@@ -127,7 +127,7 @@ func TestHarnessLifecycle(t *testing.T) {
 	if adopted.SessionID != first.SessionID || adopted.Runtime.ID != first.Runtime.ID || adoptedText.Results != 2 || !strings.Contains(adoptedText.Text, "ADOPTED_OK") {
 		t.Fatalf("relay adoption: session=%s runtime=%s history=%+v error=%q", adopted.SessionID, adopted.Runtime.ID, adoptedText, adopted.Error)
 	}
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v1.InputReq{Prompt: v1.Prompt{Text: "Call the caic MCP tasks_list tool exactly once. Then reply with the conversation-only token I gave you. Do not use shell or files."}}, nil)
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v2.InputReq{Prompt: v2.Prompt{Text: "Call the caic MCP tasks_list tool exactly once. Then reply with the conversation-only token I gave you. Do not use shell or files."}}, nil)
 	mcp := waitForTaskState(t, smoke, id, "waiting")
 	mcpText := smokeHistory(t, smoke, id)
 	if mcpText.Results != 3 || !strings.Contains(mcpText.Text, nonce) || !slices.ContainsFunc(mcpText.Tools, func(name string) bool { return strings.Contains(name, "tasks_list") }) {
@@ -141,7 +141,7 @@ func TestHarnessLifecycle(t *testing.T) {
 	}
 	smoke.start()
 	waitForTaskState(t, smoke, id, "waiting")
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v1.InputReq{Prompt: v1.Prompt{Text: recallPrompt}}, nil)
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v2.InputReq{Prompt: v2.Prompt{Text: recallPrompt}}, nil)
 	recovered := waitForTaskState(t, smoke, id, "waiting")
 	recoveredText := smokeHistory(t, smoke, id)
 	if recovered.SessionID != first.SessionID || recoveredText.Results != 4 || !strings.Contains(recoveredText.Text, nonce) {
@@ -152,12 +152,12 @@ func TestHarnessLifecycle(t *testing.T) {
 	smokeStop(t, smoke, id)
 	waitForTaskState(t, smoke, id, "stopped")
 	smoke.restart()
-	if stopped := waitForTaskState(t, smoke, id, "stopped"); stopped.State != v1.TaskStateStopped {
+	if stopped := waitForTaskState(t, smoke, id, "stopped"); stopped.State != v2.TaskStateStopped {
 		t.Fatalf("stopped task revived during server restart: %s", stopped.State)
 	}
 	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/revive", nil, nil)
 	waitForTaskState(t, smoke, id, "waiting")
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v1.InputReq{Prompt: v1.Prompt{Text: recallPrompt}}, nil)
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v2.InputReq{Prompt: v2.Prompt{Text: recallPrompt}}, nil)
 	resumed := waitForTaskState(t, smoke, id, "waiting")
 	resumedText := smokeHistory(t, smoke, id)
 	if resumed.SessionID != first.SessionID || resumedText.Results != 5 || !strings.Contains(resumedText.Text, nonce) {
@@ -169,7 +169,7 @@ func TestHarnessLifecycle(t *testing.T) {
 		// The task UI's compact action sends no instructions. Every harness
 		// reports a finished compaction as a compact_boundary event; Pi's runs
 		// without starting a turn, so the task state alone cannot show it.
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/compact", v1.CompactReq{}, nil)
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/compact", v2.CompactReq{}, nil)
 		deadline := time.Now().Add(5 * time.Minute)
 		for smokeHistory(t, smoke, id).Compactions == resumedText.Compactions {
 			if time.Now().After(deadline) {
@@ -179,7 +179,7 @@ func TestHarnessLifecycle(t *testing.T) {
 		}
 		waitForTaskState(t, smoke, id, "waiting")
 		compactedResults := smokeHistory(t, smoke, id).Results
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v1.InputReq{Prompt: v1.Prompt{Text: recallPrompt}}, nil)
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/input", v2.InputReq{Prompt: v2.Prompt{Text: recallPrompt}}, nil)
 		recalled := waitForTaskState(t, smoke, id, "waiting")
 		recalledText := smokeHistory(t, smoke, id)
 		if recalled.SessionID != first.SessionID || recalledText.Results != compactedResults+1 || !strings.Contains(recalledText.Text, nonce) {
@@ -188,8 +188,8 @@ func TestHarnessLifecycle(t *testing.T) {
 		t.Logf("compaction kept the conversation; context before %s, after recall %s", smokeTokens(resumed.ContextUsed), smokeTokens(recalled.ContextUsed))
 	}
 
-	var fork v1.Task
-	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/fork", v1.ForkTaskReq{Prompt: v1.Prompt{Text: "Read fork-marker.txt. Reply FORK_OK followed by its exact contents."}}, &fork)
+	var fork v2.Task
+	postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/fork", v2.ForkTaskReq{Prompt: v2.Prompt{Text: "Read fork-marker.txt. Reply FORK_OK followed by its exact contents."}}, &fork)
 	forkID := fork.ID.String()
 	forked := waitForTaskState(t, smoke, forkID, "waiting")
 	forkText := smokeHistory(t, smoke, forkID)
@@ -212,7 +212,7 @@ func TestHarnessLifecycle(t *testing.T) {
 	}
 	smoke.restart()
 	for _, taskID := range []string{forkID, id} {
-		if task := waitForTaskState(t, smoke, taskID, "purged"); task.State != v1.TaskStatePurged {
+		if task := waitForTaskState(t, smoke, taskID, "purged"); task.State != v2.TaskStatePurged {
 			t.Fatalf("purged task revived after restart: state=%s", task.State)
 		}
 	}
@@ -285,13 +285,13 @@ type smokeHistorySummary struct {
 
 // smokeHistory summarizes the task's complete projected history.
 func smokeHistory(t *testing.T, smoke *smokeServer, taskID string) smokeHistorySummary {
-	var manifest v1.HistoryManifest
+	var manifest v2.HistoryManifest
 	getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+taskID+"/history/manifest", &manifest)
 	bootstrap := manifest.Bootstrap
 	var summary smokeHistorySummary
 	for first := uint64(1); first <= bootstrap.Through; first += bootstrap.RecordsPerChunk {
 		end := min(first+bootstrap.RecordsPerChunk-1, bootstrap.Through)
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		getJSON(t, smoke.baseURL, fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, end), &events)
 		for i := range events {
 			message := &events[i].Message
@@ -304,7 +304,7 @@ func smokeHistory(t *testing.T, smoke *smokeServer, taskID string) smokeHistoryS
 			if message.ToolUse != nil {
 				summary.Tools = append(summary.Tools, message.ToolUse.Name)
 			}
-			if message.System != nil && message.System.Subtype == v1.EventSystemSubtypeCompactBoundary {
+			if message.System != nil && message.System.Subtype == v2.EventSystemSubtypeCompactBoundary {
 				summary.Compactions++
 			}
 		}

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 )
@@ -14,8 +14,8 @@ import (
 // UsageDashboard converts sorted durable-rollup day snapshots to the public
 // dashboard contract. It preserves zero-valued breakdowns as empty arrays so
 // clients can iterate them without null checks.
-func UsageDashboard(days []usagedb.DayRollup) v1.UsageDashboardResp {
-	out := v1.UsageDashboardResp{Days: make([]v1.UsageDashboardDay, len(days))}
+func UsageDashboard(days []usagedb.DayRollup) v2.UsageDashboardResp {
+	out := v2.UsageDashboardResp{Days: make([]v2.UsageDashboardDay, len(days))}
 	if len(days) > 0 {
 		out.DataSince = days[0].Day
 	}
@@ -25,8 +25,8 @@ func UsageDashboard(days []usagedb.DayRollup) v1.UsageDashboardResp {
 	return out
 }
 
-func usageDashboardDay(day *usagedb.DayRollup) v1.UsageDashboardDay {
-	return v1.UsageDashboardDay{
+func usageDashboardDay(day *usagedb.DayRollup) v2.UsageDashboardDay {
+	return v2.UsageDashboardDay{
 		Day:                      day.Day,
 		Tokens:                   usageDashboardTokens(day.Tokens),
 		Turns:                    day.Turns,
@@ -47,27 +47,27 @@ func usageDashboardDay(day *usagedb.DayRollup) v1.UsageDashboardDay {
 	}
 }
 
-func usageDashboardToolTimings(timings map[string]usagedbv1.ToolTiming) []v1.UsageDashboardToolTiming {
+func usageDashboardToolTimings(timings map[string]usagedbv1.ToolTiming) []v2.UsageDashboardToolTiming {
 	names := sortedNames(timings)
-	out := make([]v1.UsageDashboardToolTiming, len(names))
+	out := make([]v2.UsageDashboardToolTiming, len(names))
 	for i, name := range names {
 		timing := timings[name]
-		buckets := make([]v1.UsageDashboardToolDuration, len(timing.Buckets))
+		buckets := make([]v2.UsageDashboardToolDuration, len(timing.Buckets))
 		for j, bucket := range timing.Buckets {
-			buckets[j] = v1.UsageDashboardToolDuration{UpperMs: bucket.UpperMs, Count: bucket.Count}
+			buckets[j] = v2.UsageDashboardToolDuration{UpperMs: bucket.UpperMs, Count: bucket.Count}
 		}
-		out[i] = v1.UsageDashboardToolTiming{Name: name, Count: timing.Count, DurationMs: timing.DurationMs, Buckets: buckets}
+		out[i] = v2.UsageDashboardToolTiming{Name: name, Count: timing.Count, DurationMs: timing.DurationMs, Buckets: buckets}
 	}
 	return out
 }
 
-func usageDashboardTokens(tokens usagedbv1.TokenBuckets) v1.UsageDashboardTokens {
+func usageDashboardTokens(tokens usagedbv1.TokenBuckets) v2.UsageDashboardTokens {
 	writes := tokens.Writes()
-	buckets := make([]v1.UsageDashboardCacheWrite, 0, len(writes))
+	buckets := make([]v2.UsageDashboardCacheWrite, 0, len(writes))
 	for _, b := range writes {
-		buckets = append(buckets, v1.UsageDashboardCacheWrite{TTLSeconds: b.TTLSeconds, Tokens: b.Tokens})
+		buckets = append(buckets, v2.UsageDashboardCacheWrite{TTLSeconds: b.TTLSeconds, Tokens: b.Tokens})
 	}
-	return v1.UsageDashboardTokens{
+	return v2.UsageDashboardTokens{
 		Input:        tokens.Input,
 		CacheWrites:  buckets,
 		CacheWrite5m: tokens.CacheWriteCount(5*time.Minute) + tokens.CacheWriteCount(0),
@@ -78,12 +78,12 @@ func usageDashboardTokens(tokens usagedbv1.TokenBuckets) v1.UsageDashboardTokens
 	}
 }
 
-func usageDashboardModels(models map[string]usagedb.ModelRollup) []v1.UsageDashboardModel {
+func usageDashboardModels(models map[string]usagedb.ModelRollup) []v2.UsageDashboardModel {
 	names := sortedNames(models)
-	out := make([]v1.UsageDashboardModel, len(names))
+	out := make([]v2.UsageDashboardModel, len(names))
 	for i, name := range names {
 		model := models[name]
-		out[i] = v1.UsageDashboardModel{
+		out[i] = v2.UsageDashboardModel{
 			Model:          name,
 			Tokens:         usageDashboardTokens(model.Tokens),
 			Turns:          model.Turns,
@@ -104,12 +104,12 @@ func usageDashboardModels(models map[string]usagedb.ModelRollup) []v1.UsageDashb
 	return out
 }
 
-func usageDashboardHarnesses(harnesses map[string]usagedb.HarnessRollup) []v1.UsageDashboardHarness {
+func usageDashboardHarnesses(harnesses map[string]usagedb.HarnessRollup) []v2.UsageDashboardHarness {
 	names := sortedNames(harnesses)
-	out := make([]v1.UsageDashboardHarness, len(names))
+	out := make([]v2.UsageDashboardHarness, len(names))
 	for i, name := range names {
 		harness := harnesses[name]
-		out[i] = v1.UsageDashboardHarness{
+		out[i] = v2.UsageDashboardHarness{
 			Harness:        name,
 			Tokens:         usageDashboardTokens(harness.Tokens),
 			Turns:          harness.Turns,
@@ -130,24 +130,24 @@ func usageDashboardHarnesses(harnesses map[string]usagedb.HarnessRollup) []v1.Us
 	return out
 }
 
-func usageDashboardCost(cost usagedbv1.CostProvenance) v1.UsageDashboardCost {
-	return v1.UsageDashboardCost{ReportedUSD: cost.ReportedUSD, EstimatedUSD: cost.EstimatedUSD, ReportedParts: cost.ReportedParts, EstimatedParts: cost.EstimatedParts, UnknownParts: cost.UnknownParts}
+func usageDashboardCost(cost usagedbv1.CostProvenance) v2.UsageDashboardCost {
+	return v2.UsageDashboardCost{ReportedUSD: cost.ReportedUSD, EstimatedUSD: cost.EstimatedUSD, ReportedParts: cost.ReportedParts, EstimatedParts: cost.EstimatedParts, UnknownParts: cost.UnknownParts}
 }
 
-func usageDashboardRepos(repos map[string]int) []v1.UsageDashboardRepo {
+func usageDashboardRepos(repos map[string]int) []v2.UsageDashboardRepo {
 	names := sortedNames(repos)
-	out := make([]v1.UsageDashboardRepo, len(names))
+	out := make([]v2.UsageDashboardRepo, len(names))
 	for i, name := range names {
-		out[i] = v1.UsageDashboardRepo{Repo: name, Tasks: repos[name]}
+		out[i] = v2.UsageDashboardRepo{Repo: name, Tasks: repos[name]}
 	}
 	return out
 }
 
-func usageDashboardCounts(counts map[string]int) []v1.UsageDashboardCount {
+func usageDashboardCounts(counts map[string]int) []v2.UsageDashboardCount {
 	names := sortedNames(counts)
-	out := make([]v1.UsageDashboardCount, len(names))
+	out := make([]v2.UsageDashboardCount, len(names))
 	for i, name := range names {
-		out[i] = v1.UsageDashboardCount{Name: name, Count: counts[name]}
+		out[i] = v2.UsageDashboardCount{Name: name, Count: counts[name]}
 	}
 	return out
 }

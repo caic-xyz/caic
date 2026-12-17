@@ -1,6 +1,6 @@
 // Browser coverage for compact quota tags, provider logos, and offline logo caching.
 
-import type { UsageResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { UsageResp } from "../../sdk/caic/ts/v2/types.gen";
 import { test, expect } from "../helpers";
 
 test("compact Antigravity badges load the logo and keep provider logos available offline", async ({
@@ -13,7 +13,6 @@ test("compact Antigravity badges load the logo and keep provider logos available
       {
         provider: "antigravity",
         label: "Antigravity",
-        logoUrl: "/logos/antigravity.svg",
         authKind: "oauth",
         usageUrl: "",
         fetchStatus: "fresh",
@@ -26,8 +25,8 @@ test("compact Antigravity badges load the logo and keep provider logos available
       },
     ],
   };
-  await page.route("**/api/caic/v1/usage", (route) => route.fulfill({ json: usage }));
-  await page.route("**/api/caic/v1/usage/events", (route) =>
+  await page.route("**/api/caic/v2/usage", (route) => route.fulfill({ json: usage }));
+  await page.route("**/api/caic/v2/usage/events", (route) =>
     route.fulfill({
       contentType: "text/event-stream",
       body: `data: ${JSON.stringify(usage)}\n\n`,
@@ -38,19 +37,15 @@ test("compact Antigravity badges load the logo and keep provider logos available
   await page.reload();
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
 
-  const badge = page
-    .getByTestId("provider-usage")
-    .filter({ has: page.getByRole("img", { name: "Antigravity", exact: true }) });
+  const img = page.getByRole("img", { name: "Antigravity", exact: true });
+  const badge = page.getByTestId("provider-usage").filter({ has: img });
   await expect(badge.getByTestId("usage-badge")).toHaveText(["7d 10%", "5h 10%", "3p-7d 10%", "3p-5h 10%"]);
-  await expect(badge.getByRole("img", { name: "Antigravity", exact: true })).toBeVisible();
+  await expect(img).toBeVisible();
 
-  const logos = ["/logos/anthropic.svg", "/logos/antigravity.svg"];
-  for (const logo of logos) {
-    await expect(page.evaluate(async (url) => (await fetch(url)).ok, logo)).resolves.toBe(true);
-  }
+  const logoSrc = await img.getAttribute("src");
+  expect(logoSrc).toMatch(/^\/assets\/antigravity-.*\.svg$/);
+  await expect(page.evaluate(async (url) => (await fetch(url)).ok, logoSrc!)).resolves.toBe(true);
 
   await context.setOffline(true);
-  for (const logo of logos) {
-    await expect(page.evaluate(async (url) => (await fetch(url)).ok, logo)).resolves.toBe(true);
-  }
+  await expect(page.evaluate(async (url) => (await fetch(url)).ok, logoSrc!)).resolves.toBe(true);
 });

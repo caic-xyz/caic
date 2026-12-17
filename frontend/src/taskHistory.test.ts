@@ -1171,7 +1171,7 @@ it("handles live output, compaction, and generation reset arriving between /end 
       for (let i = 0; (owner.messages().length === 0 || !tailSignal) && i < 20; i++) await yieldToTasks();
       assert.deepEqual(values(owner), ["gen1 cached"]);
       reset = true;
-      defined(owner.connections[0]).handlers.onReset?.({ manifestURL: "/api/caic/v1/tasks/task/history/manifest" });
+      defined(owner.connections[0]).handlers.onReset?.({ manifestURL: "/api/caic/v2/tasks/task/history/manifest" });
       await loaded(owner);
       assert.equal((tailSignal as AbortSignal | null)?.aborted, true);
       assert.equal(owner.manifest()?.bootstrap.generation, "gen2");

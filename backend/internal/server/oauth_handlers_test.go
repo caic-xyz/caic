@@ -37,7 +37,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/metrics"
 )
@@ -208,7 +208,7 @@ func TestOAuthServer(t *testing.T) {
 			if strings.Join(grant.Scopes, " ") != mcpScopeRead+" "+mcpScopeTasksRead {
 				t.Fatalf("grant scopes = %#v", grant.Scopes)
 			}
-			if grant.CreatedAt.IsZero() || grant.ExpiresAt.IsZero() || grant.Status != v1.OAuthGrantStatusActive {
+			if grant.CreatedAt.IsZero() || grant.ExpiresAt.IsZero() || grant.Status != v2.OAuthGrantStatusActive {
 				t.Fatalf("grant timestamps/status = %+v", grant)
 			}
 
@@ -660,7 +660,7 @@ func authorizeMCPClientCode(t *testing.T, store *auth.Store, h http.Handler, use
 	return tokenForm
 }
 
-func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth.User) v1.OAuthGrantsResp {
+func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth.User) v2.OAuthGrantsResp {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/oauth/grants", http.NoBody)
 	req.Host = "caic.example.com"
 	addTestSessionCookie(t, store, req, user)
@@ -669,7 +669,7 @@ func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth
 	if w.Code != http.StatusOK {
 		t.Fatalf("list MCP grants status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 	}
-	var grants v1.OAuthGrantsResp
+	var grants v2.OAuthGrantsResp
 	if err := json.UnmarshalRead(w.Body, &grants); err != nil {
 		t.Fatal(err)
 	}
@@ -809,7 +809,7 @@ func TestMCPSystemStatsAuthorization(t *testing.T) {
 				}
 				var result struct {
 					IsError           bool                `json:"isError"`
-					StructuredContent *v1.SystemStatsResp `json:"structuredContent"`
+					StructuredContent *v2.SystemStatsResp `json:"structuredContent"`
 				}
 				if err := json.Unmarshal(raw, &result); err != nil {
 					t.Fatal(err)

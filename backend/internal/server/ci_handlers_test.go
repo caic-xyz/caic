@@ -17,7 +17,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestCIHandlers(t *testing.T) {
@@ -106,7 +106,7 @@ func TestCIHandlers(t *testing.T) {
 			})
 			insertTestTask(s, task.ID, task)
 
-			_, err := s.ciHandlers.fixPR(t.Context(), &v1.BotFixPRReq{TaskID: task.ID.String()})
+			_, err := s.ciHandlers.fixPR(t.Context(), &v2.BotFixPRReq{TaskID: task.ID.String()})
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok || apiErr.Status != http.StatusConflict || apiErr.Message != "no failing CI checks" {
 				t.Fatalf("error = %v, want no failing CI checks conflict", err)
@@ -119,7 +119,7 @@ func TestCIHandlers(t *testing.T) {
 			s := newTestRouter(t, nil)
 			task := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "")
 			insertTestTask(s, task.ID, task)
-			_, err := s.ciHandlers.fixPR(t.Context(), &v1.BotFixPRReq{TaskID: task.ID.String()})
+			_, err := s.ciHandlers.fixPR(t.Context(), &v2.BotFixPRReq{TaskID: task.ID.String()})
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok {
 				t.Fatalf("error = %v, want API error", err)

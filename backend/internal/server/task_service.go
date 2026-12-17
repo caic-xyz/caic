@@ -35,7 +35,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
@@ -253,12 +253,12 @@ func (s *taskService) maybeFakeCI(t *taskrun.Task) {
 	s.fakeCI(s.ctx, t)
 }
 
-func (s *taskService) listTasks(ctx context.Context, _ *api.EmptyReq) (*[]v1.Task, error) {
+func (s *taskService) listTasks(ctx context.Context, _ *api.EmptyReq) (*[]v2.Task, error) {
 	out := s.taskListSnapshot(ctx)
 	return &out, nil
 }
 
-func (s *taskService) taskListSnapshot(ctx context.Context) []v1.Task {
+func (s *taskService) taskListSnapshot(ctx context.Context) []v2.Task {
 	out, _, _ := s.taskListSnapshotWithReplay(ctx, nil)
 	return out
 }
@@ -279,7 +279,7 @@ type taskStateReplay struct {
 // non-nil map requests all retained transitions.
 // Registered membership is independent of conversion success, so a failed DTO
 // cannot turn an existing task into an apparent deletion.
-func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors map[string]uint64) (tasks []v1.Task, replays map[string]taskStateReplay, membership []string) {
+func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors map[string]uint64) (tasks []v2.Task, replays map[string]taskStateReplay, membership []string) {
 	access := taskAccessFromContext(ctx)
 	if cursors != nil {
 		replays = make(map[string]taskStateReplay)
@@ -290,7 +290,7 @@ func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors ma
 		}
 		id := e.Task().ID.String()
 		membership = append(membership, id)
-		var dto v1.Task
+		var dto v2.Task
 		var replay taskStateReplay
 		var err error
 		if cursors != nil {
@@ -319,21 +319,21 @@ func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors ma
 	return tasks, replays, membership
 }
 
-func taskStateActive(state v1.TaskState) bool {
+func taskStateActive(state v2.TaskState) bool {
 	switch state {
-	case v1.TaskStatePending, v1.TaskStateBranching, v1.TaskStateProvisioning,
-		v1.TaskStateStarting, v1.TaskStateRunning, v1.TaskStateWaiting, v1.TaskStateOutOfQuota,
-		v1.TaskStateAsking, v1.TaskStateHasPlan:
+	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning,
+		v2.TaskStateStarting, v2.TaskStateRunning, v2.TaskStateWaiting, v2.TaskStateOutOfQuota,
+		v2.TaskStateAsking, v2.TaskStateHasPlan:
 		return true
-	case v1.TaskStateStopping, v1.TaskStateStopped, v1.TaskStatePurging,
-		v1.TaskStateCrashed, v1.TaskStateFailed, v1.TaskStatePurged:
+	case v2.TaskStateStopping, v2.TaskStateStopped, v2.TaskStatePurging,
+		v2.TaskStateCrashed, v2.TaskStateFailed, v2.TaskStatePurged:
 		return false
 	}
 	return false
 }
 
 // taskDTO resolves server-owned task data before projecting it to the API.
-func taskDTO(ctx context.Context, entry *taskmgr.Entry, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v1.Task, error) {
+func taskDTO(ctx context.Context, entry *taskmgr.Entry, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
 	snap := entry.Task().Snapshot()
 	return taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
 }
@@ -341,28 +341,28 @@ func taskDTO(ctx context.Context, entry *taskmgr.Entry, taskMgr *taskmgr.Manager
 // taskDTOWithReplay is taskDTO plus the task's retained state transitions
 // newer than after. It reads the snapshot and its history in one critical
 // section and keeps the large snapshot out of the snapshot loop's closure.
-func taskDTOWithReplay(ctx context.Context, entry *taskmgr.Entry, after uint64, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v1.Task, taskStateReplay, error) {
+func taskDTOWithReplay(ctx context.Context, entry *taskmgr.Entry, after uint64, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, taskStateReplay, error) {
 	snap, seq, history := entry.Task().SnapshotWithStateHistory(after)
 	dto, err := taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
 	if err != nil {
-		return v1.Task{}, taskStateReplay{}, err
+		return v2.Task{}, taskStateReplay{}, err
 	}
 	return dto, taskStateReplay{seq: seq, history: history}, nil
 }
 
 // taskDTOFromSnapshot projects a pre-read snapshot so callers can read the
 // task's state transition history and DTO state in one critical section.
-func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskrun.Snapshot, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v1.Task, error) {
+func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskrun.Snapshot, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
 	t := entry.Task()
 
-	repos := make([]v1.TaskRepo, len(snap.Repos))
+	repos := make([]v2.TaskRepo, len(snap.Repos))
 	for i, repo := range snap.Repos {
 		if checkout, ok := checkouts.Checkout(repo.Name); ok && checkout.Repository != nil {
 			forgeKind, err := apiconv.RepoForge(checkout.Repository.ForgeKind)
 			if err != nil {
-				return v1.Task{}, fmt.Errorf("task %s repo %q forge: %w", t.ID, repo.Name, err)
+				return v2.Task{}, fmt.Errorf("task %s repo %q forge: %w", t.ID, repo.Name, err)
 			}
-			repos[i] = v1.TaskRepo{
+			repos[i] = v2.TaskRepo{
 				Name:       repo.Name,
 				BaseBranch: repo.BaseBranch,
 				Branch:     repo.Branch,
@@ -371,7 +371,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 			}
 			continue
 		}
-		repos[i] = v1.TaskRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch}
+		repos[i] = v2.TaskRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch}
 	}
 	if len(repos) == 0 {
 		repos = nil
@@ -415,7 +415,7 @@ func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskru
 // unknown ids, 403 across owners), giving clients an authoritative existence
 // check and initial state without depending on the eventually-consistent task
 // list snapshot.
-func (s *taskService) getTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.Task, error) {
+func (s *taskService) getTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.Task, error) {
 	dto, err := taskDTO(ctx, entry, s.taskMgr, s.checkouts, s.authStore)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
@@ -424,13 +424,13 @@ func (s *taskService) getTask(ctx context.Context, entry *taskmgr.Entry, _ *api.
 }
 
 // getTaskInfo returns detailed recorded task metadata and optional runtime-observed facts.
-func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.TaskInfo, error) {
+func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.TaskInfo, error) {
 	t := entry.Task()
 	snap := t.Snapshot()
-	taskRepos := make([]v1.TaskInfoRepo, 0, len(snap.Repos))
+	taskRepos := make([]v2.TaskInfoRepo, 0, len(snap.Repos))
 	for _, repo := range snap.Repos {
 		var remoteURL string
-		var forgeKind v1.Forge
+		var forgeKind v2.Forge
 		if checkout, ok := s.checkouts.Checkout(repo.Name); ok && checkout.Repository != nil {
 			remoteURL = git.RemoteToHTTPS(checkout.Repository.Remote)
 			var err error
@@ -439,7 +439,7 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 			}
 		}
-		taskRepos = append(taskRepos, v1.TaskInfoRepo{
+		taskRepos = append(taskRepos, v2.TaskInfoRepo{
 			Name:          repo.Name,
 			BaseBranch:    repo.BaseBranch,
 			Branch:        repo.Branch,
@@ -459,9 +459,9 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to build the task response", Cause: err}
 	}
 	containerOS, containerCPUArchitecture := taskInfoOSArch(t.ContainerPlatform)
-	info := &v1.TaskInfo{
+	info := &v2.TaskInfo{
 		ID: t.ID,
-		Recorded: v1.TaskInfoRecorded{
+		Recorded: v2.TaskInfoRecorded{
 			State:                    state,
 			ForkedFromTaskID:         t.ForkedFromTaskID,
 			ParentTaskID:             t.ParentTaskID,
@@ -479,14 +479,14 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 			ContainerOS:              containerOS,
 			ContainerCPUArchitecture: containerCPUArchitecture,
 			MaxCPUs:                  t.MaxCPUs,
-			Capabilities: v1.TaskInfoCapability{
+			Capabilities: v2.TaskInfoCapability{
 				Tailscale:   snap.Tailscale,
 				USB:         snap.USB,
 				Display:     snap.Display,
 				Sudo:        snap.Sudo,
 				GitHubToken: snap.GitHubToken,
 			},
-			Runtime: v1.RuntimeInstance{
+			Runtime: v2.RuntimeInstance{
 				ID:          string(snap.RuntimeInstanceID),
 				RuntimeName: string(snap.RuntimeName),
 				Tailscale:   taskInfoTailscaleURL(&snap),
@@ -514,13 +514,13 @@ func (s *taskService) getTaskInfo(ctx context.Context, entry *taskmgr.Entry, _ *
 	return info, nil
 }
 
-func taskInfoCaches(in []runtime.CacheMount) []v1.TaskInfoCacheMount {
+func taskInfoCaches(in []runtime.CacheMount) []v2.TaskInfoCacheMount {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]v1.TaskInfoCacheMount, len(in))
+	out := make([]v2.TaskInfoCacheMount, len(in))
 	for i, m := range in {
-		out[i] = v1.TaskInfoCacheMount{
+		out[i] = v2.TaskInfoCacheMount{
 			Name:          m.Name,
 			Description:   m.Description,
 			HostPath:      m.HostPath,
@@ -532,19 +532,19 @@ func taskInfoCaches(in []runtime.CacheMount) []v1.TaskInfoCacheMount {
 	return out
 }
 
-func taskInfoMounts(in []runtime.Mount) []v1.TaskInfoMount {
+func taskInfoMounts(in []runtime.Mount) []v2.TaskInfoMount {
 	if len(in) == 0 {
 		return nil
 	}
-	out := make([]v1.TaskInfoMount, len(in))
+	out := make([]v2.TaskInfoMount, len(in))
 	for i, m := range in {
-		out[i] = v1.TaskInfoMount{HostPath: m.HostPath, ContainerPath: m.ContainerPath, ReadOnly: m.ReadOnly}
+		out[i] = v2.TaskInfoMount{HostPath: m.HostPath, ContainerPath: m.ContainerPath, ReadOnly: m.ReadOnly}
 	}
 	return out
 }
 
-func taskInfoObserved(in *runtime.InstanceInspect) v1.TaskInfoObservedRuntime {
-	return v1.TaskInfoObservedRuntime{
+func taskInfoObserved(in *runtime.InstanceInspect) v2.TaskInfoObservedRuntime {
+	return v2.TaskInfoObservedRuntime{
 		RuntimeName:     string(in.ID.RuntimeName()),
 		Runtime:         in.Runtime,
 		ID:              string(in.ID),
@@ -567,7 +567,7 @@ func taskInfoOSArch(platform string) (osName, cpuArchitecture string) {
 	return osName, cpuArchitecture
 }
 
-func taskInfoCompareWarnings(recorded *v1.TaskInfoRecorded, observed *v1.TaskInfoObservedRuntime) []string {
+func taskInfoCompareWarnings(recorded *v2.TaskInfoRecorded, observed *v2.TaskInfoObservedRuntime) []string {
 	var warnings []string
 	hostHome, homeErr := os.UserHomeDir()
 	if homeErr != nil && len(recorded.Mounts) > 0 {
@@ -596,7 +596,7 @@ func taskInfoCompareWarnings(recorded *v1.TaskInfoRecorded, observed *v1.TaskInf
 	return warnings
 }
 
-func taskInfoMountsContain(hostHome string, mounts []v1.TaskInfoMount, target v1.TaskInfoMount) bool {
+func taskInfoMountsContain(hostHome string, mounts []v2.TaskInfoMount, target v2.TaskInfoMount) bool {
 	normalizedTarget := taskInfoNormalizeMount(target, hostHome)
 	for _, mount := range mounts {
 		if taskInfoNormalizeMount(mount, hostHome) == normalizedTarget {
@@ -606,8 +606,8 @@ func taskInfoMountsContain(hostHome string, mounts []v1.TaskInfoMount, target v1
 	return false
 }
 
-func taskInfoNormalizeMount(m v1.TaskInfoMount, hostHome string) v1.TaskInfoMount {
-	return v1.TaskInfoMount{
+func taskInfoNormalizeMount(m v2.TaskInfoMount, hostHome string) v2.TaskInfoMount {
+	return v2.TaskInfoMount{
 		HostPath:      md.ResolveHostPath(m.HostPath, hostHome),
 		ContainerPath: md.ResolveContainerPath(m.ContainerPath),
 		ReadOnly:      m.ReadOnly,
@@ -624,7 +624,7 @@ func taskInfoTailscaleURL(s *taskrun.Snapshot) string {
 	return ""
 }
 
-func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, images []logv4.ImageData) (*v1.Task, error) {
+func (s *taskService) createTask(ctx context.Context, req *v2.CreateTaskReq, images []logv4.ImageData) (*v2.Task, error) {
 	if sourceID, ok := taskMCPTaskID(ctx); ok {
 		return s.createDelegatedTask(ctx, sourceID, req)
 	}
@@ -753,7 +753,7 @@ func (s *taskService) createTask(ctx context.Context, req *v1.CreateTaskReq, ima
 
 // createDelegatedTask reconciles a task-scoped MCP principal into server-owned
 // parent and source settings. The client can provide only the child prompt.
-func (s *taskService) createDelegatedTask(ctx context.Context, sourceID ksid.ID, req *v1.CreateTaskReq) (*v1.Task, error) {
+func (s *taskService) createDelegatedTask(ctx context.Context, sourceID ksid.ID, req *v2.CreateTaskReq) (*v2.Task, error) {
 	if req.InitialPrompt.Text == "" || len(req.InitialPrompt.Images) > 0 {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delegated task requires a text prompt"}
 	}
@@ -814,11 +814,11 @@ const (
 )
 
 // cancelQueuedInput removes a pending prompt before delivery.
-func (s *taskService) cancelQueuedInput(ctx context.Context, entry *taskmgr.Entry, req *v1.CancelQueuedInputReq) (*v1.StatusResp, error) {
+func (s *taskService) cancelQueuedInput(ctx context.Context, entry *taskmgr.Entry, req *v2.CancelQueuedInputReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.CancelQueuedInput(ctx, req.ID); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "canceled"}, nil
+	return &v2.StatusResp{Status: "canceled"}, nil
 }
 
 // sendInput queues deferred prompts or forwards immediate input. On failure, it probes
@@ -831,7 +831,7 @@ func (s *taskService) cancelQueuedInput(ctx context.Context, entry *taskmgr.Entr
 // The relay probe uses the server context (not the request context) because the
 // SSH round-trip may outlive a cancelled HTTP request, and we want the log line
 // regardless.
-func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *v1.InputReq, images []logv4.ImageData) (*v1.StatusResp, error) {
+func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *v2.InputReq, images []logv4.ImageData) (*v2.StatusResp, error) {
 	// Accepted input survives ordinary disconnects while retaining the original
 	// account generation, so suspension cannot be bypassed by re-enablement.
 	work := context.WithoutCancel(ctx)
@@ -853,13 +853,13 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 		var queued bool
 		queued, err = entry.Lifecycle.QueueInput(work, prompt)
 		if err == nil && queued {
-			return &v1.StatusResp{Status: "queued"}, nil
+			return &v2.StatusResp{Status: "queued"}, nil
 		}
 	} else {
 		err = entry.Lifecycle.SendInput(work, prompt)
 	}
 	if err == nil {
-		return &v1.StatusResp{Status: "sent"}, nil
+		return &v2.StatusResp{Status: "sent"}, nil
 	}
 	if !errors.Is(err, taskmgr.ErrNoSession) {
 		return nil, toDTO(err)
@@ -906,7 +906,7 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	}
 }
 
-func (s *taskService) restartTask(ctx context.Context, entry *taskmgr.Entry, req *v1.RestartReq, images []logv4.ImageData) (*v1.StatusResp, error) {
+func (s *taskService) restartTask(ctx context.Context, entry *taskmgr.Entry, req *v2.RestartReq, images []logv4.ImageData) (*v2.StatusResp, error) {
 	prompt, resolveErr := promptToAgent(req.Prompt, images)
 	if resolveErr != nil {
 		return nil, resolveErr
@@ -914,49 +914,49 @@ func (s *taskService) restartTask(ctx context.Context, entry *taskmgr.Entry, req
 	if err := entry.Lifecycle.Restart(ctx, prompt); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "restarted"}, nil
+	return &v2.StatusResp{Status: "restarted"}, nil
 }
 
-func (s *taskService) clearContext(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.StatusResp, error) {
+func (s *taskService) clearContext(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.ClearContext(ctx); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "cleared"}, nil
+	return &v2.StatusResp{Status: "cleared"}, nil
 }
 
-func (s *taskService) compactContext(ctx context.Context, entry *taskmgr.Entry, req *v1.CompactReq) (*v1.StatusResp, error) {
+func (s *taskService) compactContext(ctx context.Context, entry *taskmgr.Entry, req *v2.CompactReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.Compact(ctx, req.Instructions); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "compacting"}, nil
+	return &v2.StatusResp{Status: "compacting"}, nil
 }
 
-func (s *taskService) stopTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.StatusResp, error) {
+func (s *taskService) stopTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.Stop(ctx); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "stopping"}, nil
+	return &v2.StatusResp{Status: "stopping"}, nil
 }
 
-func (s *taskService) purgeTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.StatusResp, error) {
+func (s *taskService) purgeTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.Purge(ctx, taskPurgeDelay(s.prefs, userIDFromCtx(ctx))); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "scheduled"}, nil
+	return &v2.StatusResp{Status: "scheduled"}, nil
 }
 
-func (s *taskService) reviveTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.StatusResp, error) {
+func (s *taskService) reviveTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.Revive(ctx); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "provisioning"}, nil
+	return &v2.StatusResp{Status: "provisioning"}, nil
 }
 
-func (s *taskService) getTaskHandoff(_ context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.TaskHandoffResp, error) {
-	return &v1.TaskHandoffResp{Prompt: taskrun.BuildHandoffPrompt(entry.Task(), 0)}, nil
+func (s *taskService) getTaskHandoff(_ context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.TaskHandoffResp, error) {
+	return &v2.TaskHandoffResp{Prompt: taskrun.BuildHandoffPrompt(entry.Task(), 0)}, nil
 }
 
-func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v1.ForkTaskReq, images []logv4.ImageData) (*v1.Task, error) {
+func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v2.ForkTaskReq, images []logv4.ImageData) (*v2.Task, error) {
 	if delegatingTaskID, ok := taskMCPTaskID(ctx); ok {
 		return s.forkDelegatedTask(ctx, delegatingTaskID, entry, req)
 	}
@@ -1043,7 +1043,7 @@ func (s *taskService) forkTask(ctx context.Context, entry *taskmgr.Entry, req *v
 
 // forkDelegatedTask creates a child of the task-scoped MCP caller from a
 // permitted source snapshot. The caller cannot override inherited settings.
-func (s *taskService) forkDelegatedTask(ctx context.Context, delegatingTaskID ksid.ID, sourceEntry *taskmgr.Entry, req *v1.ForkTaskReq) (*v1.Task, error) {
+func (s *taskService) forkDelegatedTask(ctx context.Context, delegatingTaskID ksid.ID, sourceEntry *taskmgr.Entry, req *v2.ForkTaskReq) (*v2.Task, error) {
 	if req.Prompt.Text == "" || len(req.Prompt.Images) > 0 || req.Harness != "" || req.Model != "" || req.Effort != "" || len(req.ExtraRepos) != 0 || req.Tailscale != nil || req.USB != nil || req.Display != nil || req.Sudo != nil || req.GitHubToken != nil {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delegated task fork may only set prompt"}
 	}
@@ -1084,7 +1084,7 @@ func (s *taskService) forkDelegatedTask(ctx context.Context, delegatingTaskID ks
 	return &dto, nil
 }
 
-func (s *taskService) taskToolInput(ctx context.Context, entry *taskmgr.Entry, toolUseID string, scope v1.TaskToolInputQuery) (*v1.TaskToolInputResp, error) {
+func (s *taskService) taskToolInput(ctx context.Context, entry *taskmgr.Entry, toolUseID string, scope v2.TaskToolInputQuery) (*v2.TaskToolInputResp, error) {
 	if toolUseID == "" {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "toolUseID required"}
 	}
@@ -1098,7 +1098,7 @@ func (s *taskService) taskToolInput(ctx context.Context, entry *taskmgr.Entry, t
 	case err != nil:
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "task history unavailable", Cause: err}
 	}
-	return &v1.TaskToolInputResp{ToolUseID: toolUse.ToolUseID, Input: toolUse.Input}, nil
+	return &v2.TaskToolInputResp{ToolUseID: toolUse.ToolUseID, Input: toolUse.Input}, nil
 }
 
 // repositoryStatuses keeps task-list cards coherent with successful Git reads.
@@ -1140,7 +1140,7 @@ type taskRepositoryView struct {
 	Status     *runtime.RepositoryStatus
 }
 
-func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (*v1.TaskDiffIndexResp, error) {
+func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (*v2.TaskDiffIndexResp, error) {
 	defer trace.StartRegion(ctx, "task.diff.index").End()
 	t := entry.Task()
 	target := t.GitTarget()
@@ -1163,14 +1163,14 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
-	repositories := make([]v1.DiffIndexRepository, len(views))
+	repositories := make([]v2.DiffIndexRepository, len(views))
 	for i, view := range views {
 		status := view.Status
-		commits := make([]v1.DiffIndexCommit, len(status.Commits))
+		commits := make([]v2.DiffIndexCommit, len(status.Commits))
 		for j, commit := range status.Commits {
-			stat := make([]v1.DiffIndexFileStat, len(commit.Stat))
+			stat := make([]v2.DiffIndexFileStat, len(commit.Stat))
 			for k, file := range commit.Stat {
-				stat[k] = v1.DiffIndexFileStat{
+				stat[k] = v2.DiffIndexFileStat{
 					OriginalPath: file.OriginalPath,
 					Path:         file.Path,
 					LinesAdded:   file.LinesAdded,
@@ -1179,7 +1179,7 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 					NewSize:      apiconv.BinarySize(file.Binary, file.NewSize),
 				}
 			}
-			commits[j] = v1.DiffIndexCommit{
+			commits[j] = v2.DiffIndexCommit{
 				SHA:          commit.SHA,
 				Subject:      commit.Subject,
 				Decorations:  commit.Decorations,
@@ -1188,9 +1188,9 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 				Stat:         stat,
 			}
 		}
-		uncommitted := make([]v1.DiffIndexFileStatus, len(status.Uncommitted))
+		uncommitted := make([]v2.DiffIndexFileStatus, len(status.Uncommitted))
 		for j, file := range status.Uncommitted {
-			uncommitted[j] = v1.DiffIndexFileStatus{
+			uncommitted[j] = v2.DiffIndexFileStatus{
 				Path:           file.Path,
 				OriginalPath:   file.OriginalPath,
 				IndexStatus:    file.IndexStatus,
@@ -1201,14 +1201,14 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 				NewSize:        apiconv.BinarySize(file.Binary, file.NewSize),
 			}
 		}
-		files := make([]v1.DiffIndexFileStat, len(status.DiffStat))
+		files := make([]v2.DiffIndexFileStat, len(status.DiffStat))
 		for j, file := range status.DiffStat {
-			files[j] = v1.DiffIndexFileStat{Path: file.Path, OriginalPath: file.OriginalPath, LinesAdded: file.LinesAdded, LinesDeleted: file.LinesDeleted, OldSize: apiconv.BinarySize(file.Binary, file.OldSize), NewSize: apiconv.BinarySize(file.Binary, file.NewSize)}
+			files[j] = v2.DiffIndexFileStat{Path: file.Path, OriginalPath: file.OriginalPath, LinesAdded: file.LinesAdded, LinesDeleted: file.LinesDeleted, OldSize: apiconv.BinarySize(file.Binary, file.OldSize), NewSize: apiconv.BinarySize(file.Binary, file.NewSize)}
 		}
-		repositories[i] = v1.DiffIndexRepository{
+		repositories[i] = v2.DiffIndexRepository{
 			Files:        files,
 			DiffBase:     status.DiffBase,
-			DiffBaseKind: v1.DiffBaseKind(status.DiffBaseKind),
+			DiffBaseKind: v2.DiffBaseKind(status.DiffBaseKind),
 			Repository:   view.Repository,
 			Submodule:    view.Submodule,
 			Name:         view.Name,
@@ -1220,24 +1220,24 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 			Uncommitted:  uncommitted,
 		}
 	}
-	return &v1.TaskDiffIndexResp{Repositories: repositories}, nil
+	return &v2.TaskDiffIndexResp{Repositories: repositories}, nil
 }
 
-func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, req v1.FileDiffReq) (*v1.FileDiffResp, error) {
+func (s *taskService) taskFileDiff(ctx context.Context, entry *taskmgr.Entry, req v2.FileDiffReq) (*v2.FileDiffResp, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
 	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, req.Commit, "", req.Path, req.OriginalPath)
 }
 
-func (s *taskService) taskRangeDiff(ctx context.Context, entry *taskmgr.Entry, req v1.RangeDiffReq) (*v1.FileDiffResp, error) {
+func (s *taskService) taskRangeDiff(ctx context.Context, entry *taskmgr.Entry, req v2.RangeDiffReq) (*v2.FileDiffResp, error) {
 	if err := req.Validate(); err != nil {
 		return nil, err
 	}
 	return s.taskFilePatch(ctx, entry, req.Repository, req.Submodule, "", req.Base, req.Path, req.OriginalPath)
 }
 
-func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, repository int, submodule, commit, base, filePath, originalPath string) (*v1.FileDiffResp, error) {
+func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, repository int, submodule, commit, base, filePath, originalPath string) (*v2.FileDiffResp, error) {
 	defer trace.StartRegion(ctx, "task.diff.file").End()
 
 	t := entry.Task()
@@ -1260,10 +1260,10 @@ func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, r
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 	}
-	return &v1.FileDiffResp{Diff: diff}, nil
+	return &v2.FileDiffResp{Diff: diff}, nil
 }
 
-func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePath string) (*v1.DiffResp, error) {
+func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePath string) (*v2.DiffResp, error) {
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
@@ -1293,18 +1293,18 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
-	repositories := make([]v1.GitRepositoryStatus, len(views))
+	repositories := make([]v2.GitRepositoryStatus, len(views))
 	for i, view := range views {
 		status := view.Status
-		commits := make([]v1.GitCommit, len(status.Commits))
+		commits := make([]v2.GitCommit, len(status.Commits))
 		for j, commit := range status.Commits {
-			stat := make(v1.DiffStat, len(commit.Stat))
+			stat := make(v2.DiffStat, len(commit.Stat))
 			for k, file := range commit.Stat {
 				fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, commit.SHA, file.Path, "", "")
 				if err != nil {
 					return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 				}
-				stat[k] = v1.DiffFileStat{
+				stat[k] = v2.DiffFileStat{
 					Path:         file.Path,
 					LinesAdded:   file.LinesAdded,
 					LinesDeleted: file.LinesDeleted,
@@ -1313,7 +1313,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 					Diff:         fileDiff,
 				}
 			}
-			commits[j] = v1.GitCommit{
+			commits[j] = v2.GitCommit{
 				SHA:          commit.SHA,
 				Subject:      commit.Subject,
 				Decorations:  commit.Decorations,
@@ -1322,13 +1322,13 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 				Stat:         stat,
 			}
 		}
-		uncommitted := make([]v1.GitFileStatus, len(status.Uncommitted))
+		uncommitted := make([]v2.GitFileStatus, len(status.Uncommitted))
 		for j, file := range status.Uncommitted {
 			fileDiff, err := checkout.FileDiff(ctx, s.runtimes, target, view.Repository, view.Submodule, "", file.Path, file.OriginalPath, "")
 			if err != nil {
 				return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to compute the file diff", Cause: err}
 			}
-			uncommitted[j] = v1.GitFileStatus{
+			uncommitted[j] = v2.GitFileStatus{
 				Path:           file.Path,
 				OriginalPath:   file.OriginalPath,
 				IndexStatus:    file.IndexStatus,
@@ -1340,7 +1340,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 				Diff:           fileDiff,
 			}
 		}
-		repositories[i] = v1.GitRepositoryStatus{
+		repositories[i] = v2.GitRepositoryStatus{
 			Repository:  view.Repository,
 			Submodule:   view.Submodule,
 			Name:        view.Name,
@@ -1352,10 +1352,10 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 			Uncommitted: uncommitted,
 		}
 	}
-	return &v1.DiffResp{Diff: diff, Repositories: repositories}, nil
+	return &v2.DiffResp{Diff: diff, Repositories: repositories}, nil
 }
 
-func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) (*v1.TaskRepoStatusResp, error) {
+func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) (*v2.TaskRepoStatusResp, error) {
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
@@ -1377,7 +1377,7 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to read the repository status", Cause: err}
 	}
-	out := make([]v1.GitRepositoryState, len(views))
+	out := make([]v2.GitRepositoryState, len(views))
 	for i, view := range views {
 		status := view.Status
 		conflicts := 0
@@ -1392,7 +1392,7 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 			added += file.LinesAdded
 			deleted += file.LinesDeleted
 		}
-		out[i] = v1.GitRepositoryState{
+		out[i] = v2.GitRepositoryState{
 			Repository:        view.Repository,
 			Submodule:         view.Submodule,
 			Name:              view.Name,
@@ -1405,23 +1405,23 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 			LinesDeleted:      deleted,
 			UncommittedFiles:  len(status.Uncommitted),
 			Conflicts:         conflicts,
-			Operation:         v1.GitOperation(status.Operation),
+			Operation:         v2.GitOperation(status.Operation),
 		}
 	}
-	return &v1.TaskRepoStatusResp{Repositories: out}, nil
+	return &v2.TaskRepoStatusResp{Repositories: out}, nil
 }
 
-func (s *taskService) cancelTaskSync(_ context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v1.StatusResp, error) {
+func (s *taskService) cancelTaskSync(_ context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {
 	if err := entry.Lifecycle.CancelSync(); err != nil {
 		return nil, toDTO(err)
 	}
-	return &v1.StatusResp{Status: "cancelling"}, nil
+	return &v2.StatusResp{Status: "cancelling"}, nil
 }
 
-func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v1.SyncReq) (*v1.SyncResp, error) {
+func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v2.SyncReq) (*v2.SyncResp, error) {
 	t := entry.Task()
 	target := taskmgr.SyncTargetOrigin
-	if req.Target == v1.SyncTargetDefault {
+	if req.Target == v2.SyncTargetDefault {
 		target = taskmgr.SyncTargetDefault
 	}
 	start := time.Now()
@@ -1430,7 +1430,7 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	if err != nil {
 		return nil, toDTO(err)
 	}
-	resp := &v1.SyncResp{
+	resp := &v2.SyncResp{
 		Status:       res.Status,
 		Branch:       res.Branch,
 		DiffStat:     apiconv.DiffStat(res.DiffStat),
@@ -1438,7 +1438,7 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 	}
 
 	// Default-branch sync never starts a PR flow.
-	if req.Target == v1.SyncTargetDefault {
+	if req.Target == v2.SyncTargetDefault {
 		return resp, nil
 	}
 

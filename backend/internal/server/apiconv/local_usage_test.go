@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestLocalUsage(t *testing.T) {
@@ -23,7 +23,7 @@ func TestLocalUsage(t *testing.T) {
 			{StartedAt: now.Add(-25 * time.Hour)},
 			{},
 		}, now)
-		want := v1.LocalUsage{Windows: []v1.LocalWindow{
+		want := v2.LocalUsage{Windows: []v2.LocalWindow{
 			{Duration: "1h", CostKnown: true, InputTokens: 5, OutputTokens: 4},
 			{Duration: "6h", CostKnown: false, InputTokens: 10, OutputTokens: 4},
 			{Duration: "24h", CostUSD: 0.25, CostKnown: false, InputTokens: 10, OutputTokens: 10},
@@ -35,7 +35,7 @@ func TestLocalUsage(t *testing.T) {
 	t.Run("Empty", func(t *testing.T) {
 		t.Parallel()
 		got := LocalUsage(nil, now)
-		want := v1.LocalUsage{Windows: []v1.LocalWindow{
+		want := v2.LocalUsage{Windows: []v2.LocalWindow{
 			{Duration: "1h", CostKnown: true},
 			{Duration: "6h", CostKnown: true},
 			{Duration: "24h", CostKnown: true},

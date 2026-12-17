@@ -20,7 +20,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
@@ -106,13 +106,13 @@ func (h *ciHandlers) handleGetCILog(w http.ResponseWriter, r *http.Request) {
 		_, _ = fmt.Fprintf(w, "Step: %s\n\n%s", check.Name, jobLog)
 		return
 	}
-	writeJSONResponse(r.Context(), w, &v1.CILogResp{StepName: check.Name, Log: jobLog}, nil)
+	writeJSONResponse(r.Context(), w, &v2.CILogResp{StepName: check.Name, Log: jobLog}, nil)
 }
 
 // fixCI creates a task to fix failing CI on a repo's default branch.
 // It fetches CI logs via the forge, builds a rich prompt using ci.FailureSummary,
 // and creates a new agent task — the same path as the automated maybeAutoFix.
-func (h *ciHandlers) fixCI(ctx context.Context, req *v1.BotFixCIReq) (*v1.Task, error) {
+func (h *ciHandlers) fixCI(ctx context.Context, req *v2.BotFixCIReq) (*v2.Task, error) {
 	checkout, ok := h.checkouts.Checkout(req.Repo)
 	if !ok {
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownRepository, Message: "unknown repository: " + req.Repo}
@@ -168,7 +168,7 @@ func (h *ciHandlers) fixCI(ctx context.Context, req *v1.BotFixCIReq) (*v1.Task, 
 // fixPR injects a fix-PR command into an existing task's agent session.
 // It fetches CI logs via the forge using the task's existing CI checks,
 // builds a rich prompt using ci.FailureSummary, and sends it as input to the task.
-func (h *ciHandlers) fixPR(ctx context.Context, req *v1.BotFixPRReq) (*v1.StatusResp, error) {
+func (h *ciHandlers) fixPR(ctx context.Context, req *v2.BotFixPRReq) (*v2.StatusResp, error) {
 	taskID, err := ksid.Parse(req.TaskID)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeNotFound, Message: "task" + " not found"}
@@ -227,7 +227,7 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v1.BotFixPRReq) (*v1.Status
 	if err := entry.Lifecycle.SendInput(ctx, agent.Prompt{Text: prompt}); err != nil {
 		return nil, fmt.Errorf("send input: %w", err)
 	}
-	return &v1.StatusResp{Status: "ok"}, nil
+	return &v2.StatusResp{Status: "ok"}, nil
 }
 
 // routes returns the handler for CI repair triggers and CI log retrieval.

@@ -1,7 +1,7 @@
 // Browser coverage for the turn view: a running turn growing live, dense and simple timelines, per-call tokens, tool time, resource lanes, span-to-transcript reveal, and transcript-to-span marks.
 import type { Locator, Page } from "@playwright/test";
-import type { EventStats } from "../../sdk/caic/ts/v1/types.gen";
-import { validateHistoryStats } from "../../sdk/caic/ts/v1/validate.gen";
+import type { EventStats } from "../../sdk/caic/ts/v2/types.gen";
+import { validateHistoryStats } from "../../sdk/caic/ts/v2/validate.gen";
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, type APIClient } from "../helpers";
 
 // toolKey mirrors the frontend's tool identity for a Claude call.
@@ -316,7 +316,7 @@ for (const width of [1280, 390]) {
       diskUsed: -1,
     }));
     const { through } = manifest.bootstrap;
-    await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, (route) =>
+    await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, (route) =>
       route.fulfill({
         contentType: "text/event-stream",
         body: `event: statsSnapshot\ndata: ${JSON.stringify(validateHistoryStats({ samples, retained: 60 }))}\n\nevent: checkpoint\ndata: ${JSON.stringify({ cursor: "fixture", through })}\n\n`,

@@ -34,7 +34,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -294,15 +294,15 @@ func TestTaskShowOnGlasses(t *testing.T) {
 func TestGlassesTaskStatus(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	tk := v1.Task{
+	tk := v2.Task{
 		Title:          "Fix login",
-		State:          v1.TaskStateAsking,
+		State:          v2.TaskStateAsking,
 		StateUpdatedAt: apidto.FromTime(now.Add(-3*time.Minute - 20*time.Second)),
-		Repos:          []v1.TaskRepo{{Name: "caic", Branch: "caic-7"}, {Name: "md", Branch: "caic-7"}},
-		DiffStat:       v1.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 2}, {Path: "b.go", LinesAdded: 5}},
+		Repos:          []v2.TaskRepo{{Name: "caic", Branch: "caic-7"}, {Name: "md", Branch: "caic-7"}},
+		DiffStat:       v2.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 2}, {Path: "b.go", LinesAdded: 5}},
 		ForgePR:        42,
-		ForgePRState:   v1.ForgePRStateOpen,
-		CIStatus:       v1.CIStatusFailure,
+		ForgePRState:   v2.ForgePRStateOpen,
+		CIStatus:       v2.CIStatusFailure,
 		Duration:       2 * 3600,
 		CostUSD:        1.5,
 		CostKnown:      true,
@@ -328,7 +328,7 @@ func TestGlassesTaskStatus(t *testing.T) {
 	}
 	t.Run("a failure takes the note", func(t *testing.T) {
 		t.Parallel()
-		failed := v1.Task{Title: "Fix login", State: v1.TaskStateFailed, Error: "container exited"}
+		failed := v2.Task{Title: "Fix login", State: v2.TaskStateFailed, Error: "container exited"}
 		s := newGlassesTaskStatus(0, &failed, now)
 		if got := s.text(big); got != "Fix login\nfailed\nError: container exited" {
 			t.Fatalf("text = %q", got)
@@ -433,18 +433,18 @@ func TestGlassesLayout(t *testing.T) {
 		}
 		mono := pngDisplay(256, 256, gomode.DisplayShapeCircle)
 		mono.ColorSpace, mono.BitsPerPixel = gomode.DisplayColorSpaceLuminance, 1
-		if l := layout(t, mono); l.markColour(v1.TaskStateStopped) != white || l.dim != image.White {
-			t.Fatalf("1-bit mark %v, dim %v; want white, which quantization keeps", l.markColour(v1.TaskStateStopped), l.dim)
+		if l := layout(t, mono); l.markColour(v2.TaskStateStopped) != white || l.dim != image.White {
+			t.Fatalf("1-bit mark %v, dim %v; want white, which quantization keeps", l.markColour(v2.TaskStateStopped), l.dim)
 		}
 		g2 := pngDisplay(640, 480, gomode.DisplayShapeRectangle)
 		g2.ColorSpace, g2.BitsPerPixel = gomode.DisplayColorSpaceLuminance, 4
 		l := layout(t, g2)
-		asking, failed := l.markColour(v1.TaskStateAsking), l.markColour(v1.TaskStateFailed)
-		running, stopped := l.markColour(v1.TaskStateRunning), l.markColour(v1.TaskStateStopped)
+		asking, failed := l.markColour(v2.TaskStateAsking), l.markColour(v2.TaskStateFailed)
+		running, stopped := l.markColour(v2.TaskStateRunning), l.markColour(v2.TaskStateStopped)
 		if asking != white || failed != white || running.G >= white.G || stopped.G >= running.G || l.dim == image.White {
 			t.Fatalf("grey marks asking %v, failed %v, running %v, stopped %v, dim %v; want urgency as falling brightness and dim details", asking, failed, running, stopped, l.dim)
 		}
-		if halo := layout(t, pngDisplay(256, 256, gomode.DisplayShapeCircle)); halo.markColour(v1.TaskStateFailed) == halo.markColour(v1.TaskStateRunning) || halo.dim == image.White {
+		if halo := layout(t, pngDisplay(256, 256, gomode.DisplayShapeCircle)); halo.markColour(v2.TaskStateFailed) == halo.markColour(v2.TaskStateRunning) || halo.dim == image.White {
 			t.Fatal("a colour display lost its state colours or dim details")
 		}
 	})
@@ -529,26 +529,26 @@ func TestGlassesScreenshots(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = root.Close() })
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	tk := v1.Task{
-		Title: "Fix the flaky login test", State: v1.TaskStateAsking, StateUpdatedAt: apidto.FromTime(now.Add(-3 * time.Minute)),
-		Repos:    []v1.TaskRepo{{Name: "caic", Branch: "fix-login"}},
-		DiffStat: v1.DiffStat{{Path: "login_test.go", LinesAdded: 120, LinesDeleted: 34}},
-		ForgePR:  412, ForgePRState: v1.ForgePRStateOpen, CIStatus: v1.CIStatusFailure,
+	tk := v2.Task{
+		Title: "Fix the flaky login test", State: v2.TaskStateAsking, StateUpdatedAt: apidto.FromTime(now.Add(-3 * time.Minute)),
+		Repos:    []v2.TaskRepo{{Name: "caic", Branch: "fix-login"}},
+		DiffStat: v2.DiffStat{{Path: "login_test.go", LinesAdded: 120, LinesDeleted: 34}},
+		ForgePR:  412, ForgePRState: v2.ForgePRStateOpen, CIStatus: v2.CIStatusFailure,
 		Duration: 760, CostUSD: 1.23, CostKnown: true,
 	}
 	status := newGlassesTaskStatus(3, &tk, now)
 	status.setMessage(&taskMessage{kind: taskMessageQuestion, text: "Should I retry the login test with a longer timeout or mark it as flaky?", options: []string{"Retry", "Mark flaky"}})
 	entries := []struct {
 		title string
-		state v1.TaskState
+		state v2.TaskState
 	}{
-		{"Fix the flaky login test", v1.TaskStateAsking}, {"Add dark mode", v1.TaskStateRunning},
-		{"Speed up the CI cache", v1.TaskStateFailed}, {"Rename config keys", v1.TaskStateWaiting},
-		{"Glasses status card", v1.TaskStateRunning}, {"Bump dependencies", v1.TaskStateStopped},
-		{"Repack repositories nightly", v1.TaskStateRunning}, {"Trim task logs", v1.TaskStateHasPlan},
-		{"Document the voice gateway", v1.TaskStateCrashed}, {"Fix the e2e flake", v1.TaskStateRunning},
-		{"Audit OAuth grants", v1.TaskStateWaiting}, {"Shrink the bundle", v1.TaskStateRunning},
-		{"Cache model inventories", v1.TaskStatePending}, {"Retire the v1 cache", v1.TaskStatePurged},
+		{"Fix the flaky login test", v2.TaskStateAsking}, {"Add dark mode", v2.TaskStateRunning},
+		{"Speed up the CI cache", v2.TaskStateFailed}, {"Rename config keys", v2.TaskStateWaiting},
+		{"Glasses status card", v2.TaskStateRunning}, {"Bump dependencies", v2.TaskStateStopped},
+		{"Repack repositories nightly", v2.TaskStateRunning}, {"Trim task logs", v2.TaskStateHasPlan},
+		{"Document the voice gateway", v2.TaskStateCrashed}, {"Fix the e2e flake", v2.TaskStateRunning},
+		{"Audit OAuth grants", v2.TaskStateWaiting}, {"Shrink the bundle", v2.TaskStateRunning},
+		{"Cache model inventories", v2.TaskStatePending}, {"Retire the v1 cache", v2.TaskStatePurged},
 	}
 	tasks := make([]mcpschema.TaskSummary, len(entries))
 	for i, e := range entries {

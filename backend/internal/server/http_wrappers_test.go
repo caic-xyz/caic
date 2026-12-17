@@ -33,7 +33,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
@@ -169,11 +169,11 @@ func TestEmitTaskListEvent(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name  string
-			event v1.TaskListEvent
+			event v2.TaskListEvent
 			want  string
 		}{
-			{"snapshot", v1.TaskListEvent{Kind: "snapshot"}, "event: message\ndata: {\"kind\":\"snapshot\",\"snapshot\":[]}\n\n"},
-			{"repos", v1.TaskListEvent{Kind: "repos"}, "event: message\ndata: {\"kind\":\"repos\",\"repos\":[]}\n\n"},
+			{"snapshot", v2.TaskListEvent{Kind: "snapshot"}, "event: message\ndata: {\"kind\":\"snapshot\",\"snapshot\":[]}\n\n"},
+			{"repos", v2.TaskListEvent{Kind: "repos"}, "event: message\ndata: {\"kind\":\"repos\",\"repos\":[]}\n\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -203,7 +203,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 		var workers sync.WaitGroup
 		t.Cleanup(func() { _ = server.Close(); workers.Wait() })
 		workers.Go(func() {
-			errs <- emitTaskListEvent(sse.New(w), &v1.TaskListEvent{Kind: "snapshot"})
+			errs <- emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
 		})
 
 		var deadline time.Time
@@ -248,7 +248,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 			writeErr:         want,
 		}
 
-		err := emitTaskListEvent(sse.New(w), &v1.TaskListEvent{Kind: "snapshot"})
+		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
 		if !errors.Is(err, want) {
 			t.Fatalf("emitTaskListEvent error = %v, want %v", err, want)
 		}
@@ -268,7 +268,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 			flushErr:         want,
 		}
 
-		err := emitTaskListEvent(sse.New(w), &v1.TaskListEvent{Kind: "snapshot"})
+		err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"})
 		if !errors.Is(err, want) {
 			t.Errorf("emitTaskListEvent error = %v, want %v", err, want)
 		}
@@ -284,7 +284,7 @@ func TestEmitTaskListEvent(t *testing.T) {
 		t.Parallel()
 		w := httptest.NewRecorder()
 
-		if err := emitTaskListEvent(sse.New(w), &v1.TaskListEvent{Kind: "snapshot"}); err != nil {
+		if err := emitTaskListEvent(sse.New(w), &v2.TaskListEvent{Kind: "snapshot"}); err != nil {
 			t.Fatalf("emitTaskListEvent error = %v, want nil", err)
 		}
 		if got := w.Body.String(); got == "" {
@@ -309,7 +309,7 @@ func TestTaskEventStreamWriteDeadline(t *testing.T) {
 	var workers sync.WaitGroup
 	t.Cleanup(func() { _ = server.Close(); workers.Wait() })
 	workers.Go(func() {
-		errs <- historyFrame(stream, "checkpoint", "", v1.HistoryCheckpoint{Cursor: "1.g.0.end"})
+		errs <- historyFrame(stream, "checkpoint", "", v2.HistoryCheckpoint{Cursor: "1.g.0.end"})
 	})
 
 	select {
@@ -514,7 +514,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 			t.Run(body, func(t *testing.T) {
 				t.Parallel()
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/", strings.NewReader(body))
-				var in v1.CompactReq
+				var in v2.CompactReq
 				if !readAndDecodeBody(httptest.NewRecorder(), req, &in) {
 					t.Fatal("decode failed")
 				}
@@ -528,7 +528,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 				t.Parallel()
 				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/", strings.NewReader(body))
 				w := httptest.NewRecorder()
-				var in v1.CompactReq
+				var in v2.CompactReq
 				if readAndDecodeBody(w, req, &in) || w.Code != 400 {
 					t.Fatalf("accepted invalid body: %d", w.Code)
 				}
@@ -541,7 +541,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 		ctx := context.WithValue(t.Context(), httpLoggerKey{}, slog.New(slog.NewJSONHandler(&logs, nil)))
 		fieldName := "private-request-field"
 		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", strings.NewReader(`{"`+fieldName+`":true}`))
-		var in v1.CompactReq
+		var in v2.CompactReq
 		w := httptest.NewRecorder()
 		if readAndDecodeBody(w, req, &in) {
 			t.Fatal("unknown field accepted")
@@ -556,7 +556,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 	t.Run("oversizedValue", func(t *testing.T) {
 		t.Parallel()
 		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/", io.MultiReader(strings.NewReader(`{"instructions":"`), io.LimitReader(zeroSpaceReader{}, maxJSONRequestBytes), strings.NewReader(`"}`)))
-		var in v1.CompactReq
+		var in v2.CompactReq
 		w := httptest.NewRecorder()
 		if readAndDecodeBody(w, req, &in) || w.Code != 413 {
 			t.Fatalf("oversized JSON value accepted: %d", w.Code)
@@ -574,7 +574,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 						req.ContentLength = int64(n)
 					}
 					w := httptest.NewRecorder()
-					var in v1.CompactReq
+					var in v2.CompactReq
 					ok := readAndDecodeBody(w, req, &in)
 					if n > maxJSONRequestBytes {
 						if ok || w.Code != 413 {
@@ -618,7 +618,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 				body := &requestTestBody{Reader: tc.reader, closeErr: tc.closeErr}
 				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", body)
 				w := httptest.NewRecorder()
-				var in v1.CompactReq
+				var in v2.CompactReq
 				if readAndDecodeBody(w, req, &in) || w.Code != 400 {
 					t.Fatalf("failure accepted: %d", w.Code)
 				}
@@ -667,7 +667,7 @@ func TestReadAndDecodeBody(t *testing.T) {
 				req.Header.Set("Content-Encoding", "gzip")
 				w := httptest.NewRecorder()
 				h := decompressMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					var in v1.CompactReq
+					var in v2.CompactReq
 					_ = readAndDecodeBody(w, r, &in)
 				}))
 				h.ServeHTTP(w, req)
@@ -721,7 +721,7 @@ func BenchmarkReadAndDecodeBody(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/", strings.NewReader(body))
-				var in v1.CreateTaskReq
+				var in v2.CreateTaskReq
 				if !readAndDecodeBody(httptest.NewRecorder(), req, &in) {
 					b.Fatal("decode failed")
 				}
@@ -762,7 +762,7 @@ func TestRequestBodyPeak(t *testing.T) {
 			}
 		}
 	})
-	var in v1.CreateTaskReq
+	var in v2.CreateTaskReq
 	ok := readAndDecodeBody(httptest.NewRecorder(), req, &in)
 	close(stop)
 	workers.Wait()
@@ -835,7 +835,7 @@ func TestHandleWithTask(t *testing.T) {
 
 func TestTaskStatePatch(t *testing.T) {
 	t.Parallel()
-	patch, err := taskStatePatch("t1", v1.TaskStateRunning, time.Date(2026, 1, 1, 0, 0, 0, 123456789, time.UTC))
+	patch, err := taskStatePatch("t1", v2.TaskStateRunning, time.Date(2026, 1, 1, 0, 0, 0, 123456789, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}

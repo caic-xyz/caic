@@ -28,7 +28,7 @@ for (const width of [390, 1280]) {
       } else if (new URL(route.request().url()).searchParams.get("path") === "/notes.md") {
         await route.fulfill({
           contentType: "text/html",
-          body: `# Notes\n\n${longLine}\n\n<img src="/missing-preview.png" onerror="window.fileScriptExecuted=true"><script>window.fileScriptExecuted=true</script><style>body{display:none}</style><form method="post" action="/api/caic/v1/tasks"><button style="position:fixed;inset:0;opacity:0" formaction="/api/caic/v1/tasks/abc/purge" form="target">Submit</button></form>\n\n[Run](javascript:alert%281%29)`,
+          body: `# Notes\n\n${longLine}\n\n<img src="/missing-preview.png" onerror="window.fileScriptExecuted=true"><script>window.fileScriptExecuted=true</script><style>body{display:none}</style><form method="post" action="/api/caic/v2/tasks"><button style="position:fixed;inset:0;opacity:0" formaction="/api/caic/v2/tasks/abc/purge" form="target">Submit</button></form>\n\n[Run](javascript:alert%281%29)`,
         });
       } else if (new URL(route.request().url()).searchParams.get("path") === "/report.bin") {
         await route.fulfill({ contentType: "application/octet-stream", body: Buffer.from([0, 1, 2]) });
@@ -139,7 +139,7 @@ for (const width of [390, 1280]) {
       await expect(wrap).toHaveCount(0);
       await expect(page.getByRole("link", { name: "raw file" })).toHaveAttribute(
         "href",
-        `/api/caic/v1/tasks/${id}/raw?path=%2Freport.bin`,
+        `/api/caic/v2/tasks/${id}/raw?path=%2Freport.bin`,
       );
       await page.keyboard.press("Escape");
     });
@@ -261,7 +261,7 @@ for (const width of [390, 1280]) {
       await expect(page.getByRole("alert")).toContainText("Invalid PDF");
       await expect(page.getByRole("link", { name: "raw file" })).toHaveAttribute(
         "href",
-        `/api/caic/v1/tasks/${id}/raw?path=%2Fbroken.pdf`,
+        `/api/caic/v2/tasks/${id}/raw?path=%2Fbroken.pdf`,
       );
       await page.keyboard.press("Escape");
       expect(errors).toEqual([]);
@@ -375,16 +375,16 @@ for (const width of [390, 1280]) {
       expect(errors).toEqual([]);
     });
 
-    const readme = await request.get(`/api/caic/v1/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2FREADME.md`);
+    const readme = await request.get(`/api/caic/v2/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2FREADME.md`);
     expect(await readme.text()).toContain("# Task artifact");
 
     const stl = await request.get(
-      `/api/caic/v1/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2Fmodels%2Fbracket.stl`,
+      `/api/caic/v2/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2Fmodels%2Fbracket.stl`,
     );
     expect(stl.status()).toBe(200);
     expect(await stl.text()).toContain("solid bracket");
 
-    const fileURL = `/api/caic/v1/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2Ftest-results%2Fscreenshot.png`;
+    const fileURL = `/api/caic/v2/tasks/${id}/raw?path=%2Fhome%2Fuser%2Fsrc%2Fcaic%2Ftest-results%2Fscreenshot.png`;
     const partial = await request.get(fileURL, {
       headers: { Range: "bytes=8-11", "Accept-Encoding": "gzip" },
     });
@@ -400,7 +400,7 @@ for (const width of [390, 1280]) {
     expect(fresh.headers()["etag"]).toBeUndefined();
     expect(fresh.headers()["last-modified"]).toBeUndefined();
 
-    const missing = await request.get(`/api/caic/v1/tasks/${id}/raw?path=%2Fmissing.png`);
+    const missing = await request.get(`/api/caic/v2/tasks/${id}/raw?path=%2Fmissing.png`);
     expect(missing.status()).toBe(404);
     expect(await missing.json()).toMatchObject({ error: { code: "NOT_FOUND", message: "file not found" } });
   });

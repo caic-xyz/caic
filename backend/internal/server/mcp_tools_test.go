@@ -53,7 +53,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	logdata "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -334,7 +334,7 @@ func TestMCPTools(t *testing.T) {
 			{Kind: mcpschema.BackgroundKindAgent, Label: "Fix", StartedAt: start.Add(3 * time.Second)},
 			{Kind: mcpschema.BackgroundKindCommand, Label: "serve", StartedAt: start.Add(4 * time.Second)},
 		}
-		if out.State != mcpschema.TaskState(v1.TaskStateRunning) || out.Background != (mcpschema.TaskBackground{Commands: 2, Watches: 1, Agents: 1}) || !slices.Equal(out.BackgroundItems, wantItems) || out.BackgroundItemsTruncated {
+		if out.State != mcpschema.TaskState(v2.TaskStateRunning) || out.Background != (mcpschema.TaskBackground{Commands: 2, Watches: 1, Agents: 1}) || !slices.Equal(out.BackgroundItems, wantItems) || out.BackgroundItemsTruncated {
 			t.Fatalf("background = %v %+v %+v truncated=%t", out.State, out.Background, out.BackgroundItems, out.BackgroundItemsTruncated)
 		}
 		if out.LogPath != "/cache/tasks/example.jsonl" {
@@ -693,11 +693,11 @@ func TestMCPTools(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name     string
-			snapshot v1.SystemStatsResp
+			snapshot v2.SystemStatsResp
 		}{
-			{name: "warming_up", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{}}},
-			{name: "ready", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{{Time: apidto.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}}},
-			{name: "sampling_warning", snapshot: v1.SystemStatsResp{Samples: []v1.SystemSample{{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, Error: "memory unavailable"}},
+			{name: "warming_up", snapshot: v2.SystemStatsResp{Samples: []v2.SystemSample{}}},
+			{name: "ready", snapshot: v2.SystemStatsResp{Samples: []v2.SystemSample{{Time: apidto.FromTime(time.Date(2026, 10, 19, 12, 0, 0, 0, time.UTC)), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 25}}, MemUsed: 512, MemTotal: 1024, MemPerc: 50, NetRx: 200, NetTx: 100, DiskUsed: 2048, DiskTotal: 4096}}}},
+			{name: "sampling_warning", snapshot: v2.SystemStatsResp{Samples: []v2.SystemSample{{CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, Error: "memory unavailable"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -1087,7 +1087,7 @@ func TestMCPTools(t *testing.T) {
 		if len(output.Harnesses) != 2 {
 			t.Fatalf("harnesses = %+v, want claude and pi", output.Harnesses)
 		}
-		if output.Harnesses[0].Name != mcpschema.Harness(v1.HarnessClaude) || output.Harnesses[1].Name != mcpschema.Harness(v1.HarnessPi) {
+		if output.Harnesses[0].Name != mcpschema.Harness(v2.HarnessClaude) || output.Harnesses[1].Name != mcpschema.Harness(v2.HarnessPi) {
 			t.Errorf("harness names = %q, %q, want claude, pi", output.Harnesses[0].Name, output.Harnesses[1].Name)
 		}
 		if models := output.Harnesses[0].Models; len(models) != 1 || models[0].ID != "claude-default" {
@@ -1117,7 +1117,7 @@ func TestMCPTools(t *testing.T) {
 		if first.IsError || !ok {
 			t.Fatalf("first page = %#v, want task-list output", first.Structured)
 		}
-		if len(firstOutput.Tasks) != 1 || firstOutput.Tasks[0].TaskNumber != 1 || firstOutput.Tasks[0].State != mcpschema.TaskState(v1.TaskStateRunning) || !firstOutput.Tasks[0].Active || firstOutput.NextCursor == "" {
+		if len(firstOutput.Tasks) != 1 || firstOutput.Tasks[0].TaskNumber != 1 || firstOutput.Tasks[0].State != mcpschema.TaskState(v2.TaskStateRunning) || !firstOutput.Tasks[0].Active || firstOutput.NextCursor == "" {
 			t.Fatalf("first page = %#v, want focused running task and a next cursor", firstOutput)
 		}
 
@@ -1126,7 +1126,7 @@ func TestMCPTools(t *testing.T) {
 		if second.IsError || !ok {
 			t.Fatalf("second page = %#v, want task-list output", second.Structured)
 		}
-		if len(secondOutput.Tasks) != 1 || secondOutput.Tasks[0].TaskNumber != 2 || secondOutput.Tasks[0].State != mcpschema.TaskState(v1.TaskStateStopped) || secondOutput.Tasks[0].Active || secondOutput.NextCursor != "" {
+		if len(secondOutput.Tasks) != 1 || secondOutput.Tasks[0].TaskNumber != 2 || secondOutput.Tasks[0].State != mcpschema.TaskState(v2.TaskStateStopped) || secondOutput.Tasks[0].Active || secondOutput.NextCursor != "" {
 			t.Fatalf("second page = %#v, want unfocused stopped task without cursor", secondOutput)
 		}
 		taskruntest.SetState(stopped, task.StateRunning)
@@ -2342,7 +2342,7 @@ func TestMCPTools(t *testing.T) {
 					t.Fatalf("default result=%+v, status=%d, patches=%d", res, rt.StatusReads.Load(), rt.PatchReads.Load())
 				}
 				out := taskDetailOutput(t, res.Structured)
-				if out.TaskID != id.String() || out.Diffstat != nil || out.PendingInput != nil || out.Harness != mcpschema.Harness(v1.HarnessClaude) {
+				if out.TaskID != id.String() || out.Diffstat != nil || out.PendingInput != nil || out.Harness != mcpschema.Harness(v2.HarnessClaude) {
 					t.Fatalf("default task detail = %+v", out)
 				}
 			})
@@ -2505,7 +2505,7 @@ func TestMCPTools(t *testing.T) {
 			entry := s.taskMgr.NewEntry(tk, nil)
 			s.taskMgr.Insert(tk.ID, entry)
 			svc := testTaskHandlers(s).taskSvc
-			if _, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v1.TaskToolInputQuery{}); err == nil {
+			if _, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v2.TaskToolInputQuery{}); err == nil {
 				t.Fatal("ambiguous unscoped tool lookup succeeded")
 			}
 			for _, tc := range []struct{ thread, want string }{{"root", `{"owner":"root"}`}, {"child", `{"owner":"child"}`}} {
@@ -2515,7 +2515,7 @@ func TestMCPTools(t *testing.T) {
 				req.SetPathValue("toolUseID", "local")
 				w := httptest.NewRecorder()
 				testTaskHandlers(s).handleTaskToolInput(w, req)
-				var got v1.TaskToolInputResp
+				var got v2.TaskToolInputResp
 				if w.Code != http.StatusOK {
 					t.Fatalf("scoped input HTTP %d: %s", w.Code, w.Body.String())
 				}
@@ -2526,7 +2526,7 @@ func TestMCPTools(t *testing.T) {
 					t.Errorf("%s input = %s", tc.thread, got.Input)
 				}
 			}
-			if _, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v1.TaskToolInputQuery{ThreadID: "missing", TurnID: "turn"}); err == nil {
+			if _, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v2.TaskToolInputQuery{ThreadID: "missing", TurnID: "turn"}); err == nil {
 				t.Fatal("missing owner fell back to another tool")
 			}
 			registry := &mcpTools{serverConfig: s.serverHandlers, taskSvc: svc}
@@ -2569,7 +2569,7 @@ func TestMCPTools(t *testing.T) {
 				t.Fatal("loaded task entry not found")
 			}
 
-			resp, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v1.TaskToolInputQuery{})
+			resp, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v2.TaskToolInputQuery{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2660,14 +2660,14 @@ func TestMCPTools(t *testing.T) {
 				svc := testTaskHandlers(s).taskSvc
 				t.Run("error/ambiguous source", func(t *testing.T) {
 					t.Parallel()
-					_, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v1.TaskToolInputQuery{})
+					_, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v2.TaskToolInputQuery{})
 					apiErr, ok := errors.AsType[*api.Error](err)
 					if !ok || apiErr.Code != api.CodeConflict {
 						t.Fatalf("ambiguous source = %v", err)
 					}
 				})
 				for _, tc := range []struct{ thread, command string }{{"root", "root command"}, {"child", "child command"}} {
-					response, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v1.TaskToolInputQuery{ThreadID: tc.thread, TurnID: "turn"})
+					response, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "local", v2.TaskToolInputQuery{ThreadID: tc.thread, TurnID: "turn"})
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -2750,7 +2750,7 @@ func TestMCPTools(t *testing.T) {
 				entry.LogPath.Set(path)
 				s.taskMgr.Insert(id, entry)
 				svc := testTaskHandlers(s).taskSvc
-				for _, query := range []v1.TaskToolInputQuery{{}, {ThreadID: "missing"}} {
+				for _, query := range []v2.TaskToolInputQuery{{}, {ThreadID: "missing"}} {
 					_, err := svc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", query)
 					apiErr, ok := errors.AsType[*api.Error](err)
 					if !ok || apiErr.Code != api.CodeInternalError {
@@ -2778,7 +2778,7 @@ func TestMCPTools(t *testing.T) {
 			entry := s.taskMgr.NewEntry(tk, nil)
 			s.taskMgr.Insert(tk.ID, entry)
 
-			resp, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v1.TaskToolInputQuery{})
+			resp, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v2.TaskToolInputQuery{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2802,7 +2802,7 @@ func TestMCPTools(t *testing.T) {
 			entry := s.taskMgr.NewEntry(tk, loaded)
 			s.taskMgr.Insert(tk.ID, entry)
 
-			_, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v1.TaskToolInputQuery{})
+			_, err := testTaskHandlers(s).taskSvc.taskToolInput(localOperatorContext(t.Context()), entry, "tool-1", v2.TaskToolInputQuery{})
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok || apiErr.Code != api.CodeInternalError || !strings.Contains(apiErr.Error(), "history unavailable") {
 				t.Fatalf("taskToolInput error = %v, want explicit history-unavailable error", err)
@@ -2919,27 +2919,27 @@ func BenchmarkMCPRepoListPage(b *testing.B) {
 
 func TestPushToolResult(t *testing.T) {
 	t.Parallel()
-	issues := []v1.SafetyIssue{{File: "key.env", Kind: "secret", Detail: "API secret key"}}
+	issues := []v2.SafetyIssue{{File: "key.env", Kind: "secret", Detail: "API secret key"}}
 	for _, tc := range []struct {
 		name   string
-		target v1.SyncTarget
-		resp   v1.SyncResp
+		target v2.SyncTarget
+		resp   v2.SyncResp
 		want   string
 	}{
-		{name: "main", target: v1.SyncTargetDefault, resp: v1.SyncResp{Status: "synced"}, want: "Pushed task #3 to main."},
-		{name: "branch", target: v1.SyncTargetBranch, resp: v1.SyncResp{Status: "synced"}, want: "Pushed task #3 to the task branch."},
+		{name: "main", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to main."},
+		{name: "branch", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to the task branch."},
 		{
 			// Regression: a blocked push to main was reported as pushed, and the
 			// instructions suggested a force retry that main rejects.
-			name: "main blocked", target: v1.SyncTargetDefault, resp: v1.SyncResp{Status: "blocked", SafetyIssues: issues},
+			name: "main blocked", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "blocked", SafetyIssues: issues},
 			want: "Did not push task #3 to main: blocked by safety issues:\n- **secret** key.env: API secret key\nA push to main cannot be forced. Remove the flagged content from the task's commits, or push to the task branch with force.",
 		},
 		{
-			name: "branch blocked", target: v1.SyncTargetBranch, resp: v1.SyncResp{Status: "blocked", SafetyIssues: issues},
+			name: "branch blocked", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "blocked", SafetyIssues: issues},
 			want: "Did not push task #3 to the task branch: blocked by safety issues:\n- **secret** key.env: API secret key\nRetry with force to push anyway.",
 		},
 		{
-			name: "branch forced", target: v1.SyncTargetBranch, resp: v1.SyncResp{Status: "synced", SafetyIssues: issues},
+			name: "branch forced", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced", SafetyIssues: issues},
 			want: "Pushed task #3 to the task branch despite safety issues:\n- **secret** key.env: API secret key",
 		},
 	} {
@@ -2973,7 +2973,7 @@ func TestMCPToolOutputSchemas(t *testing.T) {
 		t.Fatalf("registry type = %T", s.mcpHandlers.protocol.Registry)
 	}
 	tools := registry.mcpTools
-	tools.serverConfig.systemStats.samples = []v1.SystemSample{{Time: apidto.FromTime(start), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}
+	tools.serverConfig.systemStats.samples = []v2.SystemSample{{Time: apidto.FromTime(start), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}
 	ctx := auth.NewContext(t.Context(), &auth.User{ID: "default"})
 	args := map[string]string{
 		"tasks_list":         `{}`,
@@ -3077,9 +3077,9 @@ func TestMCPToolTypesAvoidAPIDTOs(t *testing.T) {
 	if want := slices.Sorted(maps.Keys(handlers)); !slices.Equal(names, want) {
 		t.Fatalf("registered tools = %v, handlers in this test = %v", names, want)
 	}
-	apiPkg := reflect.TypeFor[v1.Task]().PkgPath()
+	apiPkg := reflect.TypeFor[v2.Task]().PkgPath()
 	timeType := reflect.TypeFor[apidto.Time]()
-	if path := forbiddenToolType(reflect.TypeFor[v1.Task](), apiPkg, timeType); path == "" {
+	if path := forbiddenToolType(reflect.TypeFor[v2.Task](), apiPkg, timeType); path == "" {
 		t.Fatal("the walk misses an API DTO")
 	}
 	for name, h := range handlers {
@@ -3133,7 +3133,7 @@ func TestMCPSchemaImporters(t *testing.T) {
 func TestMCPSchemaImports(t *testing.T) {
 	t.Parallel()
 	forbidden := []string{
-		strconv.Quote(reflect.TypeFor[v1.Task]().PkgPath()),
+		strconv.Quote(reflect.TypeFor[v2.Task]().PkgPath()),
 		strconv.Quote(reflect.TypeFor[apidto.Time]().PkgPath()),
 	}
 	paths, err := filepath.Glob("mcpschema/*.go")

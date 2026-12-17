@@ -16,8 +16,8 @@ function fixture() {
         component={() => (
           <AttachmentViewer
             taskPath="/task/@abc"
-            url={`/api/caic/v1/tasks/abc/attachments/${location}`}
-            previewURL={`/api/caic/v1/tasks/abc/attachments/${location}?max=1280`}
+            url={`/api/caic/v2/tasks/abc/attachments/${location}`}
+            previewURL={`/api/caic/v2/tasks/abc/attachments/${location}?max=1280`}
           />
         )}
       />
@@ -31,9 +31,9 @@ describe("AttachmentViewer", () => {
   it("shows the full image and links to the raw bytes", () => {
     fixture();
     const image = screen.getByRole("img", { name: "attachment" });
-    expect(image.getAttribute("src")).toBe(`/api/caic/v1/tasks/abc/attachments/${location}?max=1280`);
+    expect(image.getAttribute("src")).toBe(`/api/caic/v2/tasks/abc/attachments/${location}?max=1280`);
     const raw = screen.getByRole("link", { name: "full image" });
-    expect(raw.getAttribute("href")).toBe(`/api/caic/v1/tasks/abc/attachments/${location}`);
+    expect(raw.getAttribute("href")).toBe(`/api/caic/v2/tasks/abc/attachments/${location}`);
     expect(raw.getAttribute("target")).toBe("_blank");
   });
 

@@ -9,6 +9,7 @@ import type { ProviderQuota, QuotaRateLimit, QuotaBalance, UsageResp } from "@sd
 
 import Tooltip from "./Tooltip";
 import { currencySign, formatBalance } from "../formatting";
+import { providerLogoURL } from "../logos";
 import styles from "./UsageBadges.module.css";
 
 // pctColor maps a utilization fraction in [0, 1] to a badge colour.
@@ -195,7 +196,12 @@ function ProviderPill(props: { pq: Accessor<ProviderQuota>; now: Accessor<number
 
   const content = (
     <>
-      <ProviderIcon logoUrl={props.pq().logoUrl} label={props.pq().label} pricing={pricing()} now={props.now} />
+      <ProviderIcon
+        logoUrl={providerLogoURL(props.pq().provider)}
+        label={props.pq().label}
+        pricing={pricing()}
+        now={props.now}
+      />
       {badgeSpan}
     </>
   );

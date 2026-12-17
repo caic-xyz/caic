@@ -65,7 +65,7 @@ export default defineConfig({
     // Linked hosts share signals and router contexts with the application.
     dedupe: ["@solidjs/router", "solid-js"],
     alias: {
-      "@sdk": resolve(import.meta.dirname, "sdk/caic/ts/v1"),
+      "@sdk": resolve(import.meta.dirname, "sdk/caic/ts/v2"),
     },
   },
   build: {

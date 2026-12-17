@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
@@ -80,7 +80,7 @@ func issueVoiceToken(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer, subje
 
 // voiceGatewayMetadata reports the gateway mode the Go Mode manifest advertises.
 // Embedded mode downgrades to disabled when caic has no in-process bridge.
-func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) v1.VoiceGatewayMetadata {
+func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) v2.VoiceGatewayMetadata {
 	mode := gateway.Mode
 	if mode == "" {
 		mode = VoiceGatewayModeDisabled
@@ -91,21 +91,21 @@ func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) 
 	switch mode {
 	case VoiceGatewayModeEmbedded:
 		if bridge == nil {
-			return v1.VoiceGatewayMetadata{Mode: v1.VoiceGatewayModeDisabled}
+			return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
 		}
-		return v1.VoiceGatewayMetadata{
-			Mode:         v1.VoiceGatewayModeEmbedded,
+		return v2.VoiceGatewayMetadata{
+			Mode:         v2.VoiceGatewayModeEmbedded,
 			AuthRequired: false,
 			Capabilities: []string{"voice.gatewayGeminiLive", "voice.rtcDiagnostics"},
 		}
 	case VoiceGatewayModeExternal:
-		return v1.VoiceGatewayMetadata{
-			Mode:         v1.VoiceGatewayModeExternal,
+		return v2.VoiceGatewayMetadata{
+			Mode:         v2.VoiceGatewayModeExternal,
 			URL:          gateway.URL,
 			AuthRequired: true,
 			Capabilities: []string{"voice.gatewayGeminiLive", "voice.rtcDiagnostics"},
 		}
 	default:
-		return v1.VoiceGatewayMetadata{Mode: v1.VoiceGatewayModeDisabled}
+		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
 	}
 }

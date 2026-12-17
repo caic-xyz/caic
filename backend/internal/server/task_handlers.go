@@ -34,7 +34,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
@@ -116,7 +116,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 	emitHealth := func() error {
 		health, changed := h.systemStats.health()
 		healthChanged = changed
-		return emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "health", Health: &health})
+		return emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "health", Health: &health})
 	}
 	if h.ciSvc != nil {
 		h.pollCI(ctx)
@@ -176,7 +176,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		if first {
 			// Announce the liveness period before any other frame; clients arm
 			// their stall watchdog from it.
-			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
 				h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
 				return
 			}
@@ -188,11 +188,11 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 				h.log.WarnContext(ctx, "marshal settled status", "err", err)
 				return
 			}
-			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
 				h.log.WarnContext(ctx, "marshal task list snapshot", "err", err)
 				return
 			}
-			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
 				h.log.WarnContext(ctx, "marshal repos snapshot", "err", err)
 				return
 			}
@@ -246,7 +246,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 						// state, so advance the replay cursor past the retained
 						// history instead of resending it.
 						prevStateSeq[id] = replay.seq
-						if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "upsert", Upsert: &out[i]}); err != nil {
+						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "upsert", Upsert: &out[i]}); err != nil {
 							h.log.WarnContext(ctx, "marshal task upsert", "task", id, "err", err)
 							return
 						}
@@ -266,7 +266,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 							h.log.WarnContext(ctx, "marshal task state patch", "task", id, "err", err)
 							continue
 						}
-						if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
+						if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
 							h.log.WarnContext(ctx, "marshal task patch", "task", id, "err", err)
 							return
 						}
@@ -286,7 +286,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 							continue
 						}
 					}
-					if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
+					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "patch", Patch: patch}); err != nil {
 						h.log.WarnContext(ctx, "marshal task patch", "task", id, "err", err)
 						return
 					}
@@ -295,7 +295,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			// Emit deletes for removed tasks.
 			for id := range prevByID {
 				if _, ok := currentIDs[id]; !ok {
-					if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "delete", Delete: id}); err != nil {
+					if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "delete", Delete: id}); err != nil {
 						h.log.WarnContext(ctx, "marshal task delete", "task", id, "err", err)
 						return
 					}
@@ -307,7 +307,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			// Emit repos update when default-branch CI status has changed.
 			if !bytes.Equal(reposJSON, prevReposJSON) {
 				prevReposJSON = reposJSON
-				if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "repos", Repos: *repoList}); err != nil {
 					h.log.WarnContext(ctx, "marshal repos update", "err", err)
 					return
 				}
@@ -318,7 +318,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 		// authoritative, a fresh full snapshot cleans missed disconnect deletes,
 		// including tasks that never produced a delta on this connection.
 		if !wasFirst && complete && !prevComplete {
-			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "snapshot", Snapshot: out, Complete: &complete, Focus: focusID}); err != nil {
 				h.log.WarnContext(ctx, "marshal complete task-list snapshot", "err", err)
 				return
 			}
@@ -327,7 +327,7 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 
 		// Replay active alerts on connect, then emit diagnostic updates by revision.
 		for _, warn := range newWarnings {
-			if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "warning", Warning: &warn.Warning}); err != nil {
+			if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "warning", Warning: &warn.Warning}); err != nil {
 				h.log.WarnContext(ctx, "marshal warning", "err", err)
 				return
 			}
@@ -345,12 +345,12 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 					return
 				}
 			case <-heartbeatTicker.C:
-				if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
 					h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
 					return
 				}
 			case id := <-focusCh:
-				if err := emitTaskListEvent(stream, &v1.TaskListEvent{Kind: "focus", Focus: id}); err != nil {
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "focus", Focus: id}); err != nil {
 					h.log.WarnContext(ctx, "emit task focus", "err", err)
 					return
 				}
@@ -375,7 +375,7 @@ func (h *taskHandlers) handleTaskToolInput(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	q := r.URL.Query()
-	scope := v1.TaskToolInputQuery{AgentID: q.Get("agentID"), DelegationToolUseID: q.Get("delegationToolUseID"), ThreadID: q.Get("threadID"), TurnID: q.Get("turnID")}
+	scope := v2.TaskToolInputQuery{AgentID: q.Get("agentID"), DelegationToolUseID: q.Get("delegationToolUseID"), ThreadID: q.Get("threadID"), TurnID: q.Get("turnID")}
 	resp, err := h.taskSvc.taskToolInput(r.Context(), entry, r.PathValue("toolUseID"), scope)
 	writeJSONResponse(r.Context(), w, resp, err)
 }
@@ -422,7 +422,7 @@ func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request)
 		writeError(r.Context(), w, err)
 		return
 	}
-	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v1.FileDiffReq{
+	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v2.FileDiffReq{
 		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Commit: r.URL.Query().Get("commit"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
 	})
 	writeJSONResponse(r.Context(), w, resp, err)
@@ -434,7 +434,7 @@ func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request
 		writeError(r.Context(), w, err)
 		return
 	}
-	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, v1.RangeDiffReq{
+	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, v2.RangeDiffReq{
 		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Base: r.URL.Query().Get("base"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
 	})
 	writeJSONResponse(r.Context(), w, resp, err)
@@ -610,7 +610,7 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// Persisted image metadata is a separate trust boundary from uploads.
-	if !slices.Contains(v1.ImageUploadConstraints().AllowedMediaTypes, img.MediaType) {
+	if !slices.Contains(v2.ImageUploadConstraints().AllowedMediaTypes, img.MediaType) {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusUnsupportedMediaType, Code: api.CodeBadRequest, Message: "unsupported queued image type"})
 		return
 	}
@@ -621,7 +621,7 @@ func (h *taskHandlers) handleQueuedInputImage(w http.ResponseWriter, r *http.Req
 		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "unsupported pending image max dimension"})
 		return
 	}
-	if dimension != "" && len(img.Data) <= base64.StdEncoding.EncodedLen(v1.ImageUploadConstraints().MaxImageBytes) {
+	if dimension != "" && len(img.Data) <= base64.StdEncoding.EncodedLen(v2.ImageUploadConstraints().MaxImageBytes) {
 		data, decodeErr := base64.StdEncoding.DecodeString(img.Data)
 		if decodeErr != nil {
 			writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "invalid queued image", Cause: decodeErr})
@@ -780,14 +780,14 @@ func (h *taskHandlers) writeTaskDir(w http.ResponseWriter, r *http.Request, entr
 		return true
 	}
 	w.Header().Del("Accept-Ranges")
-	w.Header().Set("Content-Type", v1.TaskDirListingMediaType)
+	w.Header().Set("Content-Type", v2.TaskDirListingMediaType)
 	w.Header().Set("Content-Disposition", "inline")
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Method == http.MethodHead {
 		return true
 	}
-	listing := v1.TaskDirListing{Path: resolved, Entries: apiconv.TaskDirEntries(entries), Truncated: truncated}
+	listing := v2.TaskDirListing{Path: resolved, Entries: apiconv.TaskDirEntries(entries), Truncated: truncated}
 	if err := json.MarshalWrite(w, listing); err != nil {
 		httpLogger(ctx).WarnContext(ctx, "encode directory listing", "task", entry.Task().ID, "err", err)
 	}
@@ -926,9 +926,9 @@ func parseTaskFileRange(spec string, size int64) (offset, length int64, err erro
 // carry the status variant, so the initial state and every transition go
 // through it.
 func emitRestorationStatusEvent(stream *sse.Stream, loading bool, errStr string) error {
-	return emitTaskListEvent(stream, &v1.TaskListEvent{
+	return emitTaskListEvent(stream, &v2.TaskListEvent{
 		Kind:   "status",
-		Status: &v1.TaskListRestorationStatus{Loading: loading, Error: errStr},
+		Status: &v2.TaskListRestorationStatus{Loading: loading, Error: errStr},
 	})
 }
 

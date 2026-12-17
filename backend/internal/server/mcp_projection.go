@@ -20,7 +20,7 @@ import (
 
 	repodomain "github.com/caic-xyz/caic/backend/internal/repo"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
@@ -120,7 +120,7 @@ func taskSummaries(ctx context.Context, svc *taskService, keys []mcpTaskKey, sta
 
 // taskMCPSummary builds the bounded task-list view, preferring reported model
 // and effort over requested values and aggregating diff counts without paths.
-func taskMCPSummary(number int, task *v1.Task) mcpschema.TaskSummary {
+func taskMCPSummary(number int, task *v2.Task) mcpschema.TaskSummary {
 	var additions int
 	var deletions int
 	for _, file := range task.DiffStat {
@@ -129,11 +129,11 @@ func taskMCPSummary(number int, task *v1.Task) mcpschema.TaskSummary {
 	}
 	message := ""
 	switch task.State {
-	case v1.TaskStatePurged:
+	case v2.TaskStatePurged:
 		message = task.Result
-	case v1.TaskStateStopped:
+	case v2.TaskStateStopped:
 		message = "container stopped"
-	case v1.TaskStateCrashed, v1.TaskStateFailed:
+	case v2.TaskStateCrashed, v2.TaskStateFailed:
 		message = task.Error
 	default:
 	}
@@ -190,7 +190,7 @@ func mountedPath(mounts []runtime.Mount, hostHome, hostPath string) string {
 
 // taskMCPDetail projects independently bounded fields without sharing mutable
 // task data, with times in loc.
-func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime, loc *time.Location) (mcpschema.TaskDetail, error) {
+func taskMCPDetail(number int, task *v2.Task, rt *mcpTaskRuntime, loc *time.Location) (mcpschema.TaskDetail, error) {
 	model, effort := taskMCPModelAndEffort(task)
 	out := mcpschema.TaskDetail{
 		TaskNumber: number, TaskID: task.ID.String(), State: mcpschema.TaskState(task.State),
@@ -291,7 +291,7 @@ func taskMCPDetail(number int, task *v1.Task, rt *mcpTaskRuntime, loc *time.Loca
 		out.Result += "\nLast turn failed; see turnError"
 	}
 	// Only work that wakes the agent keeps the task running after its turn.
-	if bg := rt.background; task.State == v1.TaskStateRunning && bg.TurnEnded && bg.WakingCommands+bg.Counts.Agents > 0 {
+	if bg := rt.background; task.State == v2.TaskStateRunning && bg.TurnEnded && bg.WakingCommands+bg.Counts.Agents > 0 {
 		var running []string
 		if bg.WakingCommands > 0 {
 			running = append(running, countNoun(bg.WakingCommands, "command"))
@@ -337,7 +337,7 @@ type mcpDetailTextField struct {
 	limit int
 }
 
-func taskMCPModelAndEffort(task *v1.Task) (model, effort string) {
+func taskMCPModelAndEffort(task *v2.Task) (model, effort string) {
 	model, effort = task.ReportedModel, task.ReportedEffort
 	if model == "" {
 		model = task.RequestedModel
@@ -411,7 +411,7 @@ func (b *mcpJSONFieldBudget) take(value any, count, textBytes int) (bool, error)
 
 // taskMCPDiffstat limits serialized diff detail independently from other task fields.
 // Complete totals are computed before any rows are omitted.
-func taskMCPDiffstat(idx *v1.TaskDiffIndexResp) (*mcpschema.TaskDiffstat, error) {
+func taskMCPDiffstat(idx *v2.TaskDiffIndexResp) (*mcpschema.TaskDiffstat, error) {
 	out := &mcpschema.TaskDiffstat{Repositories: []mcpschema.DiffRepository{}}
 	for i := range idx.Repositories {
 		repo := &idx.Repositories[i]
@@ -505,7 +505,7 @@ repositories:
 }
 
 // taskTitle returns the display title, falling back to the stable task ID.
-func taskTitle(t *v1.Task) string {
+func taskTitle(t *v2.Task) string {
 	if t.Title != "" {
 		return t.Title
 	}
@@ -514,7 +514,7 @@ func taskTitle(t *v1.Task) string {
 
 // taskNumberForID returns the one-based position of id in the supplied snapshot,
 // or zero when the task is absent.
-func taskNumberForID(taskList []v1.Task, id string) int {
+func taskNumberForID(taskList []v2.Task, id string) int {
 	for i := range taskList {
 		if taskList[i].ID.String() == id {
 			return i + 1
@@ -568,7 +568,7 @@ func repositorySummary(config *serverHandlers, checkout *repodomain.Checkout) (m
 		return mcpschema.RepoSummary{}, false, err
 	}
 	var remote string
-	var forgeKind v1.Forge
+	var forgeKind v2.Forge
 	if checkout.Repository != nil {
 		remote = checkout.Repository.Remote
 		var err error
@@ -577,7 +577,7 @@ func repositorySummary(config *serverHandlers, checkout *repodomain.Checkout) (m
 			config.log.Error("convert repository forge for MCP", "repo", checkout.RelPath, "err", err)
 		}
 	}
-	var ciStatus v1.CIStatus
+	var ciStatus v2.CIStatus
 	if config.repoStatus != nil {
 		if status, ok := config.repoStatus.StatusFor(checkout.RelPath); ok {
 			var err error
@@ -1004,7 +1004,7 @@ func mcpTimeInLocation(t time.Time, loc *time.Location) time.Time {
 
 // systemStatsMCP converts the API snapshot to the tool result, whose times
 // are RFC 3339 in the caller's location for the model.
-func systemStatsMCP(in v1.SystemStatsResp, loc *time.Location) mcpschema.SystemStats {
+func systemStatsMCP(in v2.SystemStatsResp, loc *time.Location) mcpschema.SystemStats {
 	out := mcpschema.SystemStats{Samples: make([]mcpschema.SystemSample, len(in.Samples)), Error: in.Error}
 	for i := range in.Samples {
 		s := &in.Samples[i]

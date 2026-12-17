@@ -9,23 +9,23 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // newActiveTask resolves the focused task against the snapshot that assigns
 // display numbers. It returns an empty reference when the task is not visible.
-func newActiveTask(tasks []v1.Task, activeTaskID string) v1.ServiceActiveTask {
+func newActiveTask(tasks []v2.Task, activeTaskID string) v2.ServiceActiveTask {
 	number := taskNumberForID(tasks, activeTaskID)
 	if activeTaskID == "" || number == 0 {
-		return v1.ServiceActiveTask{}
+		return v2.ServiceActiveTask{}
 	}
-	return v1.ServiceActiveTask{ActiveTaskID: activeTaskID, ActiveTaskNumber: number}
+	return v2.ServiceActiveTask{ActiveTaskID: activeTaskID, ActiveTaskNumber: number}
 }
 
 // serviceItems projects tasks with bounded titles and snapshot-based references.
 // The newest ID comes first, followed by other attention-needed tasks, preserving
 // snapshot order within each remaining priority group. A lone task has no reference.
-func serviceItems(tasks []v1.Task) []mcpschema.ServiceItem {
+func serviceItems(tasks []v2.Task) []mcpschema.ServiceItem {
 	// The service owns ordering, stable references, and attention priority; see
 	// github.com/gomodedev/gomode/docs/ANDROID_SHELL.md#server-owned-model-context.
 	// Number tasks only when more than one is visible: a lone task needs no
@@ -75,7 +75,7 @@ func serviceItems(tasks []v1.Task) []mcpschema.ServiceItem {
 // boundedServiceItems caps the prioritized baseline by item count and encoded
 // JSON bytes, including the paging hint and omitted count in the
 // byte budget. It fails if even the empty response cannot fit maxBytes.
-func boundedServiceItems(tasks []v1.Task, maxBytes int) (mcpschema.ServiceItemsOutput, error) {
+func boundedServiceItems(tasks []v2.Task, maxBytes int) (mcpschema.ServiceItemsOutput, error) {
 	items := serviceItems(tasks)
 	if len(items) > mcpServiceItemMaxCount {
 		items = items[:mcpServiceItemMaxCount]
@@ -98,12 +98,12 @@ func boundedServiceItems(tasks []v1.Task, maxBytes int) (mcpschema.ServiceItemsO
 
 // taskNeedsAttention reports an explicit task error or a state requiring user
 // input, plan approval, or failure recovery.
-func taskNeedsAttention(task *v1.Task) bool {
+func taskNeedsAttention(task *v2.Task) bool {
 	if task.Error != "" {
 		return true
 	}
 	switch task.State {
-	case v1.TaskStateWaiting, v1.TaskStateOutOfQuota, v1.TaskStateAsking, v1.TaskStateHasPlan, v1.TaskStateCrashed, v1.TaskStateFailed:
+	case v2.TaskStateWaiting, v2.TaskStateOutOfQuota, v2.TaskStateAsking, v2.TaskStateHasPlan, v2.TaskStateCrashed, v2.TaskStateFailed:
 		return true
 	default:
 		return false

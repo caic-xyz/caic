@@ -1,4 +1,4 @@
-// Tests tool-call labels per canonical tool, parser-owned details, and the tool-name contract with api/v1.
+// Tests tool-call labels per canonical tool, parser-owned details, and the tool-name contract with api/v2.
 
 package apiconv
 
@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestToolUseDisplay(t *testing.T) {
@@ -62,7 +62,7 @@ func TestToolUseDisplay(t *testing.T) {
 	t.Run("background stop", func(t *testing.T) {
 		t.Parallel()
 		_, view := ToolUseDisplay(&agent.ToolUseMessage{Name: "TaskStop", InputView: agent.ToolInputView{Kind: agent.ToolInputBackgroundTarget, BackgroundID: "claude:shell:b1"}})
-		if view.Kind != v1.EventToolInputBackgroundTarget || view.BackgroundID != "claude:shell:b1" {
+		if view.Kind != v2.EventToolInputBackgroundTarget || view.BackgroundID != "claude:shell:b1" {
 			t.Errorf("view = %#v", view)
 		}
 	})
@@ -72,24 +72,24 @@ func TestToolUseDisplay(t *testing.T) {
 // parsers emit.
 func TestToolNames(t *testing.T) {
 	t.Parallel()
-	for internal, api := range map[string]v1.EventToolName{
-		agent.ToolAgent:           v1.EventToolNameAgent,
-		agent.ToolBash:            v1.EventToolNameBash,
-		agent.ToolEdit:            v1.EventToolNameEdit,
-		agent.ToolExitPlanMode:    v1.EventToolNameExitPlanMode,
-		agent.ToolGlob:            v1.EventToolNameGlob,
-		agent.ToolGrep:            v1.EventToolNameGrep,
-		agent.ToolImageGeneration: v1.EventToolNameImageGeneration,
-		agent.ToolListDirectory:   v1.EventToolNameListDirectory,
-		agent.ToolMonitor:         v1.EventToolNameMonitor,
-		agent.ToolMultiEdit:       v1.EventToolNameMultiEdit,
-		agent.ToolNotebookEdit:    v1.EventToolNameNotebookEdit,
-		agent.ToolRead:            v1.EventToolNameRead,
-		agent.ToolSendMessage:     v1.EventToolNameSendMessage,
-		agent.ToolTodoWrite:       v1.EventToolNameTodoWrite,
-		agent.ToolWebFetch:        v1.EventToolNameWebFetch,
-		agent.ToolWebSearch:       v1.EventToolNameWebSearch,
-		agent.ToolWrite:           v1.EventToolNameWrite,
+	for internal, api := range map[string]v2.EventToolName{
+		agent.ToolAgent:           v2.EventToolNameAgent,
+		agent.ToolBash:            v2.EventToolNameBash,
+		agent.ToolEdit:            v2.EventToolNameEdit,
+		agent.ToolExitPlanMode:    v2.EventToolNameExitPlanMode,
+		agent.ToolGlob:            v2.EventToolNameGlob,
+		agent.ToolGrep:            v2.EventToolNameGrep,
+		agent.ToolImageGeneration: v2.EventToolNameImageGeneration,
+		agent.ToolListDirectory:   v2.EventToolNameListDirectory,
+		agent.ToolMonitor:         v2.EventToolNameMonitor,
+		agent.ToolMultiEdit:       v2.EventToolNameMultiEdit,
+		agent.ToolNotebookEdit:    v2.EventToolNameNotebookEdit,
+		agent.ToolRead:            v2.EventToolNameRead,
+		agent.ToolSendMessage:     v2.EventToolNameSendMessage,
+		agent.ToolTodoWrite:       v2.EventToolNameTodoWrite,
+		agent.ToolWebFetch:        v2.EventToolNameWebFetch,
+		agent.ToolWebSearch:       v2.EventToolNameWebSearch,
+		agent.ToolWrite:           v2.EventToolNameWrite,
 	} {
 		if internal != string(api) {
 			t.Errorf("agent %q != api %q", internal, api)

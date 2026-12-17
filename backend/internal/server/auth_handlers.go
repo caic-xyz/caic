@@ -25,7 +25,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 const (
@@ -259,14 +259,14 @@ func (h *authHandlers) loginUser(r *http.Request) (*auth.User, bool) {
 }
 
 // userResp describes the user signed in to r, or nil.
-func (h *authHandlers) userResp(r *http.Request) *v1.UserResp {
+func (h *authHandlers) userResp(r *http.Request) *v2.UserResp {
 	u, ok := h.loginUser(r)
 	if !ok {
 		return nil
 	}
-	return &v1.UserResp{
+	return &v2.UserResp{
 		ID:        u.ID,
-		Role:      v1.Role(requestPrincipalFromContext(r.Context()).role()),
+		Role:      v2.Role(requestPrincipalFromContext(r.Context()).role()),
 		SessionID: auth.SessionIDFromContext(r.Context()),
 		Provider:  string(u.Provider),
 		Username:  u.Username,
@@ -329,7 +329,7 @@ func (h *authHandlers) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Secure:   h.useSecureCookies(),
 		Path:     "/",
 	})
-	writeJSONResponse(r.Context(), w, &v1.StatusResp{Status: "ok"}, nil)
+	writeJSONResponse(r.Context(), w, &v2.StatusResp{Status: "ok"}, nil)
 }
 
 // allowedUsersFor returns the allowlist for the named provider, or nil.
@@ -498,14 +498,14 @@ func (h *authHandlers) handleSessions(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, &api.Error{Status: 401, Code: api.CodeUnauthorized, Message: "sign in required"})
 		return
 	}
-	sessions := []v1.SessionResp{}
+	sessions := []v2.SessionResp{}
 	ownedSessions := h.store.Sessions(u.ID)
 	for i := range ownedSessions {
 		p := &ownedSessions[i]
-		sessions = append(sessions, v1.SessionResp{ID: p.ID, Current: p.ID == auth.SessionIDFromContext(r.Context()), CreatedAt: apidto.FromTime(p.CreatedAt), ExpiresAt: apidto.FromTime(p.ExpiresAt), Source: p.Source, IP: p.IP, UserAgent: p.UserAgent})
+		sessions = append(sessions, v2.SessionResp{ID: p.ID, Current: p.ID == auth.SessionIDFromContext(r.Context()), CreatedAt: apidto.FromTime(p.CreatedAt), ExpiresAt: apidto.FromTime(p.ExpiresAt), Source: p.Source, IP: p.IP, UserAgent: p.UserAgent})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSONResponse(r.Context(), w, &v1.SessionsResp{Sessions: sessions}, nil)
+	writeJSONResponse(r.Context(), w, &v2.SessionsResp{Sessions: sessions}, nil)
 }
 
 func (h *authHandlers) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
@@ -525,5 +525,5 @@ func (h *authHandlers) handleRevokeSession(w http.ResponseWriter, r *http.Reques
 		}
 		return
 	}
-	writeJSONResponse(r.Context(), w, &v1.StatusResp{Status: "ok"}, nil)
+	writeJSONResponse(r.Context(), w, &v2.StatusResp{Status: "ok"}, nil)
 }

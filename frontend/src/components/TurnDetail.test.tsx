@@ -216,7 +216,7 @@ describe("TurnDetail", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("Loading timeline…");
     await waitFor(() => expect(requests).toHaveLength(1));
     expect(requests).toEqual([
-      "/api/caic/v1/tasks/abc/history/turns/1?generation=" + historyManifest([], "").bootstrap.generation,
+      "/api/caic/v2/tasks/abc/history/turns/1?generation=" + historyManifest([], "").bootstrap.generation,
     ]);
     release();
     const timeline = await screen.findByTestId("turn-timeline");

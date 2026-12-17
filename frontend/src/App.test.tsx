@@ -3444,7 +3444,6 @@ describe("App repo chips: No repository", () => {
           {
             provider: "codex",
             label: "Codex",
-            logoUrl: "",
             authKind: "oauth",
             usageUrl: "",
             fetchStatus: "fresh",
@@ -3574,7 +3573,6 @@ describe("App repo chips: No repository", () => {
         {
           provider: "codex",
           label: "Codex",
-          logoUrl: "",
           authKind: "oauth",
           usageUrl: "",
           fetchStatus,
@@ -4896,7 +4894,7 @@ it("restores an appended queue whose attachments exceed one picker selection", a
     id: "pending1",
     prompt: {
       text: "combined pending prompt",
-      images: [0, 1].map((i) => ({ url: `/api/caic/v1/tasks/task1/input/pending1/images/${i}` })),
+      images: [0, 1].map((i) => ({ url: `/api/caic/v2/tasks/task1/input/pending1/images/${i}` })),
     },
   };
   const task = makeTask({ state: "running", pendingInput: queued });
@@ -4936,9 +4934,9 @@ for (const outcome of ["download failure", "new draft", "navigation"] as const) 
         text: "original pending prompt",
         images: [
           {
-            url: "/api/caic/v1/tasks/task1/input/pending1/images/0",
-            previewURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=480",
-            thumbnailURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=96",
+            url: "/api/caic/v2/tasks/task1/input/pending1/images/0",
+            previewURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=480",
+            thumbnailURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=96",
           },
         ],
       },

@@ -17,6 +17,7 @@ import PromptInput from "./PromptInput";
 import ActionButton from "./ActionButton";
 import TaskList from "./TaskList";
 import { useAppState } from "../AppState";
+import { harnessLogoURL } from "../logos";
 import { ControlSelect, HarnessControls, ToggleChip } from "./FormControls";
 import { Layout } from "./Layout";
 import TokenIcon from "./github.svg?solid";
@@ -243,7 +244,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             supportsCompact={(harness) =>
               s.harnesses().find((candidate) => candidate.name === harness)?.supportsCompact ?? false
             }
-            harnessLogoUrl={(harness) => s.harnesses().find((candidate) => candidate.name === harness)?.logoUrl}
+            harnessLogoUrl={harnessLogoURL}
             actionId={s.actionId}
             autoFixCI={s.autoFixCI}
             autoFixPR={s.autoFixPR}

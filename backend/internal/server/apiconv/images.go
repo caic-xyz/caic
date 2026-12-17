@@ -5,7 +5,7 @@ package apiconv
 import (
 	"fmt"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 const (
@@ -18,6 +18,6 @@ const (
 )
 
 // InputImage describes an original resource and its immutable thumbnail and inline preview variants.
-func InputImage(url string) v1.InputImage {
-	return v1.InputImage{URL: url, ThumbnailURL: fmt.Sprintf("%s?max=%d", url, QueuedImageMaxDimension), PreviewURL: fmt.Sprintf("%s?max=%d", url, ConversationImageMaxDimension)}
+func InputImage(url string) v2.InputImage {
+	return v2.InputImage{URL: url, ThumbnailURL: fmt.Sprintf("%s?max=%d", url, QueuedImageMaxDimension), PreviewURL: fmt.Sprintf("%s?max=%d", url, ConversationImageMaxDimension)}
 }

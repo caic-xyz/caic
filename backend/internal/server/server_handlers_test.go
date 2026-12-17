@@ -26,7 +26,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/tailscale"
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/maruel/apisdkgen/apidto"
@@ -73,7 +73,7 @@ func TestServerHandlers(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if got.Source != v1.TailscaleKeyNone || got.KeyID != "" || got.Error == "" {
+					if got.Source != v2.TailscaleKeyNone || got.KeyID != "" || got.Error == "" {
 						t.Fatalf("getTailscaleKey() = %+v, want no token and its reason", got)
 					}
 				})
@@ -93,13 +93,13 @@ func TestServerHandlers(t *testing.T) {
 					if _, err := h.getTailscaleKey(ctx, &api.EmptyReq{}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
 						t.Errorf("getTailscaleKey() error = %v, want forbidden", err)
 					}
-					if _, err := h.setTailscaleKey(ctx, &v1.SetTailscaleKeyReq{APIKey: "tskey-api-k-s"}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden { //nolint:gosec // G101: fake token
+					if _, err := h.setTailscaleKey(ctx, &v2.SetTailscaleKeyReq{APIKey: "tskey-api-k-s"}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden { //nolint:gosec // G101: fake token
 						t.Errorf("setTailscaleKey() error = %v, want forbidden", err)
 					}
 					if _, err := h.removeTailscaleKey(ctx, &api.EmptyReq{}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
 						t.Errorf("removeTailscaleKey() error = %v, want forbidden", err)
 					}
-					if _, err := h.setTailscaleTags(ctx, &v1.SetTailscaleTagsReq{Tags: []string{"tag:ci"}}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
+					if _, err := h.setTailscaleTags(ctx, &v2.SetTailscaleTagsReq{Tags: []string{"tag:ci"}}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusForbidden {
 						t.Errorf("setTailscaleTags() error = %v, want forbidden", err)
 					}
 				})
@@ -108,10 +108,10 @@ func TestServerHandlers(t *testing.T) {
 				t.Parallel()
 				ctx := auth.NewContext(t.Context(), &admin)
 				var apiErr *api.Error
-				if _, err := h.setTailscaleKey(ctx, &v1.SetTailscaleKeyReq{APIKey: "tskey-auth-k-s"}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest { //nolint:gosec // G101: fake token
+				if _, err := h.setTailscaleKey(ctx, &v2.SetTailscaleKeyReq{APIKey: "tskey-auth-k-s"}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest { //nolint:gosec // G101: fake token
 					t.Fatalf("setTailscaleKey() error = %v, want bad request", err)
 				}
-				if got, err := h.getTailscaleKey(ctx, &api.EmptyReq{}); err != nil || got.Source != v1.TailscaleKeyNone {
+				if got, err := h.getTailscaleKey(ctx, &api.EmptyReq{}); err != nil || got.Source != v2.TailscaleKeyNone {
 					t.Fatalf("getTailscaleKey() = %+v, %v, want the token unchanged", got, err)
 				}
 			})
@@ -123,12 +123,12 @@ func TestServerHandlers(t *testing.T) {
 			if got, err := h.getTailscaleKey(ctx, &api.EmptyReq{}); err != nil || !slices.Equal(got.Tags, []string{"tag:caic"}) {
 				t.Fatalf("getTailscaleKey() = %+v, %v, want the default tag", got, err)
 			}
-			got, err := h.setTailscaleTags(ctx, &v1.SetTailscaleTagsReq{Tags: []string{"tag:ci"}})
+			got, err := h.setTailscaleTags(ctx, &v2.SetTailscaleTagsReq{Tags: []string{"tag:ci"}})
 			if err != nil || !slices.Equal(got.Tags, []string{"tag:ci"}) {
 				t.Fatalf("setTailscaleTags() = %+v, %v", got, err)
 			}
 			var apiErr *api.Error
-			if _, err := h.setTailscaleTags(ctx, &v1.SetTailscaleTagsReq{Tags: []string{"ci"}}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
+			if _, err := h.setTailscaleTags(ctx, &v2.SetTailscaleTagsReq{Tags: []string{"ci"}}); !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
 				t.Fatalf("setTailscaleTags(invalid) error = %v, want bad request", err)
 			}
 		})
@@ -137,12 +137,12 @@ func TestServerHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		s.serverHandlers.imageRefresh = &ImageRefresh{Prefs: s.serverHandlers.prefs}
-		_, err := s.serverHandlers.startImageRefresh(t.Context(), &v1.ImageRefreshReq{Runtime: "docker"})
+		_, err := s.serverHandlers.startImageRefresh(t.Context(), &v2.ImageRefreshReq{Runtime: "docker"})
 		var apiErr *api.Error
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
 			t.Fatalf("startImageRefresh error = %v, want bad request", err)
 		}
-		_, err = s.serverHandlers.getImageRefresh(t.Context(), &v1.ImageRefreshReq{Runtime: "docker"})
+		_, err = s.serverHandlers.getImageRefresh(t.Context(), &v2.ImageRefreshReq{Runtime: "docker"})
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest {
 			t.Fatalf("getImageRefresh error = %v, want bad request", err)
 		}
@@ -207,21 +207,21 @@ func TestServerHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 		}
-		var resp v1.RepoBranchesResp
+		var resp v2.RepoBranchesResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
-		got := make(map[string]v1.BranchInfo, len(resp.Branches))
+		got := make(map[string]v2.BranchInfo, len(resp.Branches))
 		for _, branch := range resp.Branches {
 			got[branch.Name] = branch
 		}
-		if got["available"].Action != v1.BranchActionAdopt {
+		if got["available"].Action != v2.BranchActionAdopt {
 			t.Errorf("available action = %q, want adopt", got["available"].Action)
 		}
-		if got["untracked"].Action != v1.BranchActionBranchOff {
+		if got["untracked"].Action != v2.BranchActionBranchOff {
 			t.Errorf("untracked action = %q, want branch_off", got["untracked"].Action)
 		}
-		if branch := got["remote-only"]; branch.Remote != "origin" || branch.Action != v1.BranchActionBranchOff {
+		if branch := got["remote-only"]; branch.Remote != "origin" || branch.Action != v2.BranchActionBranchOff {
 			t.Errorf("remote-only = %+v, want origin branch_off", branch)
 		}
 	})
@@ -245,11 +245,8 @@ func TestServerHandlers(t *testing.T) {
 		if len(*got) != 3 {
 			t.Fatalf("len(harnesses) = %d, want 3", len(*got))
 		}
-		if (*got)[0].QuotaGroup != v1.QuotaProviderClaudeCode || (*got)[1].QuotaGroup != v1.QuotaProviderCodex || (*got)[2].QuotaGroup != "" {
+		if (*got)[0].QuotaGroup != v2.QuotaProviderClaudeCode || (*got)[1].QuotaGroup != v2.QuotaProviderCodex || (*got)[2].QuotaGroup != "" {
 			t.Fatalf("quota groups = [%q %q %q], want [claudecode codex empty]", (*got)[0].QuotaGroup, (*got)[1].QuotaGroup, (*got)[2].QuotaGroup)
-		}
-		if (*got)[0].LogoURL != "/logos/claudecode.svg" || (*got)[1].LogoURL != "/logos/codex.svg" || (*got)[2].LogoURL != "/logos/pi.svg" {
-			t.Fatalf("logo URLs = [%q %q %q], want [claudecode codex pi]", (*got)[0].LogoURL, (*got)[1].LogoURL, (*got)[2].LogoURL)
 		}
 		models := (*got)[1].Models
 		if len(models) != 1 || models[0].ID != "gpt-5" || len(models[0].EffortOptions) != 2 {
@@ -310,7 +307,7 @@ func TestServerHandlers(t *testing.T) {
 		if codex.target.SSHHost != "" {
 			t.Fatalf("Codex fetch target = %q, want no fetch", codex.target.SSHHost)
 		}
-		var got v1.HarnessInfo
+		var got v2.HarnessInfo
 		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatalf("decode response: %v", err)
 		}
@@ -365,8 +362,8 @@ func TestServerHandlers(t *testing.T) {
 		}
 
 		want := apidto.Milliseconds(91_000)
-		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{
-			Settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Claude: v1.ClaudeSettings{AutoCompactTokenLimit: 120000}, Codex: v1.CodexSettings{AutoCompactTokenLimit: 90000}, Pi: v1.PiSettings{ReserveTokens: new(0), KeepRecentTokens: new(2000)}, OpenCode: v1.OpenCodeSettings{BufferTokens: new(3000)}}, PurgeDelay: want, RuntimeSettings: map[string]v1.RuntimeSettings{"docker": {ContainerPlatform: "linux/amd64", MaxCPUs: 4}, "podman": {ContainerPlatform: "linux/arm64", MaxCPUs: 2}}},
+		got, err = s.serverHandlers.updatePreferences(t.Context(), &v2.UpdatePreferencesReq{
+			Settings: v2.UserSettings{Harnesses: v2.HarnessSettings{Claude: v2.ClaudeSettings{AutoCompactTokenLimit: 120000}, Codex: v2.CodexSettings{AutoCompactTokenLimit: 90000}, Pi: v2.PiSettings{ReserveTokens: new(0), KeepRecentTokens: new(2000)}, OpenCode: v2.OpenCodeSettings{BufferTokens: new(3000)}}, PurgeDelay: want, RuntimeSettings: map[string]v2.RuntimeSettings{"docker": {ContainerPlatform: "linux/amd64", MaxCPUs: 4}, "podman": {ContainerPlatform: "linux/arm64", MaxCPUs: 2}}},
 		})
 		if err != nil {
 			t.Fatalf("updatePreferences: %v", err)
@@ -392,19 +389,19 @@ func TestServerHandlers(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings}); err != nil {
+		if _, err := s.serverHandlers.updatePreferences(t.Context(), &v2.UpdatePreferencesReq{Settings: settings}); err != nil {
 			t.Fatal(err)
 		}
 		if globs := s.serverHandlers.prefs.Get("default").Settings.GitTagGlobs; !slices.Equal(globs, []string{"release/*"}) {
 			t.Fatalf("saving a checked box changed the configured globs to %q", globs)
 		}
 		settings.MirrorGitTags = new(false)
-		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings})
+		got, err = s.serverHandlers.updatePreferences(t.Context(), &v2.UpdatePreferencesReq{Settings: settings})
 		if err != nil || got.Settings.MirrorGitTags == nil || *got.Settings.MirrorGitTags {
 			t.Fatalf("explicit opt-out: preferences = %+v, error = %v", got, err)
 		}
 		settings.MirrorGitTags = nil
-		got, err = s.serverHandlers.updatePreferences(t.Context(), &v1.UpdatePreferencesReq{Settings: settings})
+		got, err = s.serverHandlers.updatePreferences(t.Context(), &v2.UpdatePreferencesReq{Settings: settings})
 		if err != nil || got.Settings.MirrorGitTags == nil || *got.Settings.MirrorGitTags {
 			t.Fatalf("omitted setting should preserve opt-out: preferences = %+v, error = %v", got, err)
 		}
@@ -452,42 +449,42 @@ func TestValidatePreferenceSettings(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
-		settings v1.UserSettings
+		settings v2.UserSettings
 		want     string
 	}{
 		{
 			name:     "invalid Claude threshold",
-			settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Claude: v1.ClaudeSettings{AutoCompactTokenLimit: -1}}},
+			settings: v2.UserSettings{Harnesses: v2.HarnessSettings{Claude: v2.ClaudeSettings{AutoCompactTokenLimit: -1}}},
 			want:     "harnesses.claude.autoCompactTokenLimit must be between 0 and 2147483647 tokens",
 		},
 		{
 			name:     "invalid Codex threshold",
-			settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Codex: v1.CodexSettings{AutoCompactTokenLimit: 2147483648}}},
+			settings: v2.UserSettings{Harnesses: v2.HarnessSettings{Codex: v2.CodexSettings{AutoCompactTokenLimit: 2147483648}}},
 			want:     "harnesses.codex.autoCompactTokenLimit must be between 0 and 2147483647 tokens",
 		},
 		{
 			name:     "negative Pi headroom",
-			settings: v1.UserSettings{Harnesses: v1.HarnessSettings{Pi: v1.PiSettings{ReserveTokens: new(-1)}}},
+			settings: v2.UserSettings{Harnesses: v2.HarnessSettings{Pi: v2.PiSettings{ReserveTokens: new(-1)}}},
 			want:     "harnesses.pi.reserveTokens must be between 0 and 2147483647 tokens",
 		},
 		{
 			name:     "excessive OpenCode retained history",
-			settings: v1.UserSettings{Harnesses: v1.HarnessSettings{OpenCode: v1.OpenCodeSettings{KeepRecentTokens: new(2147483648)}}},
+			settings: v2.UserSettings{Harnesses: v2.HarnessSettings{OpenCode: v2.OpenCodeSettings{KeepRecentTokens: new(2147483648)}}},
 			want:     "harnesses.opencode.keepRecentTokens must be between 0 and 2147483647 tokens",
 		},
 		{
 			name:     "unknown cache",
-			settings: v1.UserSettings{WellKnownCaches: map[string]bool{"bogus": true}},
+			settings: v2.UserSettings{WellKnownCaches: map[string]bool{"bogus": true}},
 			want:     "unknown cache: bogus",
 		},
 		{
 			name:     "invalid cache mapping",
-			settings: v1.UserSettings{CacheMappings: []v1.CacheMappingResp{{HostPath: "", ContainerPath: "/cache"}}},
+			settings: v2.UserSettings{CacheMappings: []v2.CacheMappingResp{{HostPath: "", ContainerPath: "/cache"}}},
 			want:     "cacheMappings[0]: host path is required",
 		},
 		{
 			name:     "invalid custom mount",
-			settings: v1.UserSettings{CustomMounts: []v1.MountMappingResp{{HostPath: "/host", ContainerPath: ""}}},
+			settings: v2.UserSettings{CustomMounts: []v2.MountMappingResp{{HostPath: "/host", ContainerPath: ""}}},
 			want:     "customMounts[0]: container path is required",
 		},
 	} {
@@ -510,12 +507,12 @@ func TestServerAPIV1EnumParity(t *testing.T) {
 
 	t.Run("harnesses", func(t *testing.T) {
 		t.Parallel()
-		want := map[v1.Harness]harness.Name{
-			v1.HarnessClaude:   harness.Claude,
-			v1.HarnessCodex:    harness.Codex,
-			v1.HarnessDsh:      harness.Dsh,
-			v1.HarnessOpenCode: harness.OpenCode,
-			v1.HarnessPi:       harness.Pi,
+		want := map[v2.Harness]harness.Name{
+			v2.HarnessClaude:   harness.Claude,
+			v2.HarnessCodex:    harness.Codex,
+			v2.HarnessDsh:      harness.Dsh,
+			v2.HarnessOpenCode: harness.OpenCode,
+			v2.HarnessPi:       harness.Pi,
 		}
 		got := make(map[harness.Name]struct{}, len(want))
 		for dtoHarness, agentHarness := range want {
@@ -533,10 +530,10 @@ func TestServerAPIV1EnumParity(t *testing.T) {
 
 	t.Run("tailscale key sources", func(t *testing.T) {
 		t.Parallel()
-		for dto, src := range map[v1.TailscaleKeySource]tailscale.Source{
-			v1.TailscaleKeyConfig: tailscale.SourceConfig,
-			v1.TailscaleKeyNone:   tailscale.SourceNone,
-			v1.TailscaleKeySaved:  tailscale.SourceSaved,
+		for dto, src := range map[v2.TailscaleKeySource]tailscale.Source{
+			v2.TailscaleKeyConfig: tailscale.SourceConfig,
+			v2.TailscaleKeyNone:   tailscale.SourceNone,
+			v2.TailscaleKeySaved:  tailscale.SourceSaved,
 		} {
 			if string(dto) != string(src) {
 				t.Errorf("DTO source %q does not match tailscale source %q", dto, src)
@@ -546,9 +543,9 @@ func TestServerAPIV1EnumParity(t *testing.T) {
 
 	t.Run("forges", func(t *testing.T) {
 		t.Parallel()
-		want := map[v1.Forge]forge.Kind{
-			v1.ForgeGitHub: forge.KindGitHub,
-			v1.ForgeGitLab: forge.KindGitLab,
+		want := map[v2.Forge]forge.Kind{
+			v2.ForgeGitHub: forge.KindGitHub,
+			v2.ForgeGitLab: forge.KindGitLab,
 		}
 		got := make(map[forge.Kind]struct{}, len(want))
 		for dtoForge, forgeKind := range want {

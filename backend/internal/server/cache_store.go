@@ -18,7 +18,7 @@ import (
 	"github.com/caic-xyz/md"
 	"github.com/maruel/apisdkgen/apidto"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 const cacheRefreshInterval = 24 * time.Hour
@@ -32,7 +32,7 @@ type CacheStore struct {
 
 	mu        sync.RWMutex
 	wellKnown map[string][]md.CacheMount // nil until first resolved; the map is never mutated once published.
-	sizes     map[string]v1.CacheSize
+	sizes     map[string]v2.CacheSize
 }
 
 // NewCacheStore creates a store that resolves the cache table on first use.
@@ -74,26 +74,26 @@ func (c *CacheStore) Refresh(ctx context.Context) {
 }
 
 // Sizes returns the current well-known cache sizes, sorted by name.
-func (c *CacheStore) Sizes() []v1.CacheSize {
+func (c *CacheStore) Sizes() []v2.CacheSize {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	out := make([]v1.CacheSize, 0, len(c.sizes))
+	out := make([]v2.CacheSize, 0, len(c.sizes))
 	for _, size := range c.sizes {
 		out = append(out, size)
 	}
-	slices.SortFunc(out, func(a, b v1.CacheSize) int {
+	slices.SortFunc(out, func(a, b v2.CacheSize) int {
 		return strings.Compare(a.Name, b.Name)
 	})
 	return out
 }
 
-func calculateWellKnownCacheSizes(ctx context.Context, home string, caches map[string][]md.CacheMount) map[string]v1.CacheSize {
+func calculateWellKnownCacheSizes(ctx context.Context, home string, caches map[string][]md.CacheMount) map[string]v2.CacheSize {
 	now := time.Now().UTC()
-	out := make(map[string]v1.CacheSize, len(caches))
+	out := make(map[string]v2.CacheSize, len(caches))
 	for name, mounts := range caches {
 		size, err := cacheMountsSize(ctx, home, mounts)
-		snapshot := v1.CacheSize{
+		snapshot := v2.CacheSize{
 			Name:         name,
 			SizeBytes:    size,
 			CalculatedAt: apidto.FromTime(now),

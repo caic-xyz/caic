@@ -10,10 +10,10 @@ import {
   type Page,
   resizeViewport,
 } from "../helpers";
-import type { Config } from "../../sdk/caic/ts/v1/types.gen";
+import type { Config } from "../../sdk/caic/ts/v2/types.gen";
 
 async function enableBrowserVoice(page: Page) {
-  await page.route("**/api/caic/v1/server/config", async (route) => {
+  await page.route("**/api/caic/v2/server/config", async (route) => {
     const response = await route.fetch();
     const config = (await response.json()) as Config;
     await route.fulfill({ json: { ...config, voiceGateway: { mode: "embedded" } } });
@@ -40,7 +40,7 @@ test("browser voice setup reads focus from shared conversation context", async (
       value: async () => new AudioContext().createMediaStreamDestination().stream,
     });
   });
-  await page.route("**/api/caic/v1/server/config", async (route) => {
+  await page.route("**/api/caic/v2/server/config", async (route) => {
     const response = await route.fetch();
     const config: Config = await response.json();
     await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });

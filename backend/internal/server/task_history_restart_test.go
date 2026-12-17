@@ -27,7 +27,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun/taskruntest"
 )
@@ -116,22 +116,22 @@ func TestHistoryProcessRestart(t *testing.T) {
 		}
 		return response.StatusCode, body
 	}
-	bootstrap := func() v1.HistoryBootstrap {
+	bootstrap := func() v2.HistoryBootstrap {
 		status, body := request("/tasks/" + ksid.ID(1).String() + "/history/manifest")
 		if status != http.StatusOK {
 			t.Fatalf("bootstrap %d: %s", status, body)
 		}
-		var manifest v1.HistoryManifest
+		var manifest v2.HistoryManifest
 		if err := json.Unmarshal(body, &manifest); err != nil {
 			t.Fatal(err)
 		}
 		return manifest.Bootstrap
 	}
 	before := bootstrap()
-	_, original := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v1"))
+	_, original := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v2"))
 	stop()
 	address, _ = start(address)
-	status, _ := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v1"))
+	status, _ := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v2"))
 	if status != http.StatusConflict {
 		t.Fatalf("old generation status %d", status)
 	}
@@ -139,7 +139,7 @@ func TestHistoryProcessRestart(t *testing.T) {
 	if after.Generation == before.Generation || after.Through != before.Through {
 		t.Fatal("restart did not rediscover a new generation over the same raw prefix")
 	}
-	_, recovered := request(strings.TrimPrefix(recentHistoryURL(&after), "/api/caic/v1"))
+	_, recovered := request(strings.TrimPrefix(recentHistoryURL(&after), "/api/caic/v2"))
 	if !bytes.Equal(recovered, original) {
 		t.Fatal("process reconstruction changed canonical bytes")
 	}

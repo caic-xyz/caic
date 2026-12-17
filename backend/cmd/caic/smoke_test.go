@@ -48,7 +48,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/mdruntime"
 	"github.com/caic-xyz/caic/backend/internal/server"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/smoketest"
 )
 
@@ -57,10 +57,10 @@ import (
 //nolint:paralleltest // The runtime fixtures set process-wide XDG_CONFIG_HOME.
 func TestSmoke(t *testing.T) {
 	t.Run("NativeSubagentConversion", func(t *testing.T) {
-		got := nativeSubagent(&v1.EventNativeSubagent{
-			RunID: "002", ID: "child", ToolUseID: "spawn", Scope: v1.EventNativeSubagentScopeBatch,
+		got := nativeSubagent(&v2.EventNativeSubagent{
+			RunID: "002", ID: "child", ToolUseID: "spawn", Scope: v2.EventNativeSubagentScopeBatch,
 			GroupID: "group", Label: "Explore", Kind: "explorer", Prompt: "Inspect the repository",
-			Status: v1.EventNativeSubagentStatusCompleted, Result: "Found the entry point", Background: true,
+			Status: v2.EventNativeSubagentStatusCompleted, Result: "Found the entry point", Background: true,
 		})
 		want := agent.NativeSubagent{
 			RunID: "002", ID: "child", ToolUseID: "spawn", Scope: agent.NativeSubagentScopeBatch,
@@ -99,15 +99,15 @@ func TestSmoke(t *testing.T) {
 			})
 		}
 		for _, c := range []struct {
-			state v1.TaskState
+			state v2.TaskState
 			want  bool
 		}{
-			{v1.TaskStateRunning, false},
-			{v1.TaskStateWaiting, false},
-			{v1.TaskStateStopped, false},
-			{v1.TaskStateCrashed, true},
-			{v1.TaskStateFailed, true},
-			{v1.TaskStatePurged, true},
+			{v2.TaskStateRunning, false},
+			{v2.TaskStateWaiting, false},
+			{v2.TaskStateStopped, false},
+			{v2.TaskStateCrashed, true},
+			{v2.TaskStateFailed, true},
+			{v2.TaskStatePurged, true},
 		} {
 			if got := isTerminalTaskState(c.state); got != c.want {
 				t.Errorf("isTerminalTaskState(%q) = %v, want %v", c.state, got, c.want)
@@ -119,7 +119,7 @@ func TestSmoke(t *testing.T) {
 			if os.Getenv("CAIC_TEST_RUNTIME_FAILURE") == "1" {
 				id := ksid.NewID()
 				s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					if err := json.MarshalWrite(w, []v1.Task{{ID: id, State: v1.TaskStateFailed, Error: "building image: installer unavailable"}}); err != nil {
+					if err := json.MarshalWrite(w, []v2.Task{{ID: id, State: v2.TaskStateFailed, Error: "building image: installer unavailable"}}); err != nil {
 						t.Error(err)
 					}
 				}))
@@ -174,7 +174,7 @@ func TestSmoke(t *testing.T) {
 		// --- API endpoints ---
 
 		t.Run("Config", func(t *testing.T) {
-			var cfg v1.Config
+			var cfg v2.Config
 			getJSON(t, baseURL, "/api/caic/v1/server/config", &cfg)
 			// Version is empty in dev builds (no ldflags), so only check that the
 			// endpoint returns successfully.
@@ -184,7 +184,7 @@ func TestSmoke(t *testing.T) {
 		})
 
 		t.Run("Repos", func(t *testing.T) {
-			var repos []v1.Repo
+			var repos []v2.Repo
 			getJSON(t, baseURL, "/api/caic/v1/server/repos", &repos)
 			if len(repos) == 0 {
 				t.Fatal("expected at least one repo")
@@ -204,14 +204,14 @@ func TestSmoke(t *testing.T) {
 		})
 
 		t.Run("Harnesses", func(t *testing.T) {
-			var harnesses []v1.HarnessInfo
+			var harnesses []v2.HarnessInfo
 			getJSON(t, baseURL, "/api/caic/v1/server/harnesses", &harnesses)
 			if len(harnesses) == 0 {
 				t.Fatal("expected at least one harness")
 			}
 			found := false
 			for _, h := range harnesses {
-				if h.Name == v1.HarnessCodex {
+				if h.Name == v2.HarnessCodex {
 					found = true
 				}
 			}
@@ -223,18 +223,18 @@ func TestSmoke(t *testing.T) {
 		// --- Task lifecycle ---
 
 		t.Run("TaskLifecycle", func(t *testing.T) {
-			var repos []v1.Repo
+			var repos []v2.Repo
 			getJSON(t, baseURL, "/api/caic/v1/server/repos", &repos)
 
 			// Create a task on codex so the fork below switches harness (codex -> pi).
 			initialPrompt := "smoke test " + strconv.FormatInt(time.Now().UnixNano(), 10)
-			createReq := v1.CreateTaskReq{
-				InitialPrompt: v1.Prompt{Text: initialPrompt},
-				Repos:         []v1.RepoSpec{{Name: repos[0].Path}},
-				Harness:       v1.HarnessCodex,
+			createReq := v2.CreateTaskReq{
+				InitialPrompt: v2.Prompt{Text: initialPrompt},
+				Repos:         []v2.RepoSpec{{Name: repos[0].Path}},
+				Harness:       v2.HarnessCodex,
 				RuntimeName:   smoke.runtimeName,
 			}
-			var createResp v1.Task
+			var createResp v2.Task
 			postJSON(t, baseURL, "/api/caic/v1/tasks", createReq, &createResp)
 			taskID := createResp.ID.String()
 			if taskID == "" {
@@ -292,8 +292,8 @@ func TestSmoke(t *testing.T) {
 					t.Errorf("task %s: runtime ID = %q after restart, want %q", taskID, restored.Runtime.ID, runtimeID)
 				}
 
-				postJSON(t, baseURL, "/api/caic/v1/tasks/"+taskID+"/input", v1.InputReq{
-					Prompt: v1.Prompt{Text: resumePrompt},
+				postJSON(t, baseURL, "/api/caic/v1/tasks/"+taskID+"/input", v2.InputReq{
+					Prompt: v2.Prompt{Text: resumePrompt},
 				}, nil)
 				task = waitForTaskState(t, smoke, taskID, "waiting")
 				if task.NumTurns != 2 {
@@ -302,14 +302,14 @@ func TestSmoke(t *testing.T) {
 			})
 
 			disableSudo := false
-			forkReq := v1.ForkTaskReq{
+			forkReq := v2.ForkTaskReq{
 				// Switch harness on the fork so the test verifies the target
 				// harness's env is injected, not the source harness's.
-				Prompt:  v1.Prompt{Text: "fork smoke test " + strconv.FormatInt(time.Now().UnixNano(), 10)},
-				Harness: v1.HarnessPi,
+				Prompt:  v2.Prompt{Text: "fork smoke test " + strconv.FormatInt(time.Now().UnixNano(), 10)},
+				Harness: v2.HarnessPi,
 				Sudo:    &disableSudo,
 			}
-			var forkResp v1.Task
+			var forkResp v2.Task
 			postJSON(t, baseURL, "/api/caic/v1/tasks/"+taskID+"/fork", forkReq, &forkResp)
 			forkID := forkResp.ID.String()
 			if forkID == "" {
@@ -382,13 +382,13 @@ func TestSmoke(t *testing.T) {
 
 			t.Run("TerminalHistoryRestart", func(t *testing.T) {
 				history := func() string {
-					var manifest v1.HistoryManifest
+					var manifest v2.HistoryManifest
 					getJSON(t, baseURL, "/api/caic/v1/tasks/"+taskID+"/history/manifest", &manifest)
 					bootstrap := manifest.Bootstrap
 					var body strings.Builder
 					for first := uint64(1); first <= bootstrap.Through; first += bootstrap.RecordsPerChunk {
 						last := min(first+bootstrap.RecordsPerChunk-1, bootstrap.Through)
-						var events []v1.HistoryEvent
+						var events []v2.HistoryEvent
 						getJSON(t, baseURL, fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, last), &events)
 						data, err := json.Marshal(events)
 						if err != nil {
@@ -449,8 +449,8 @@ func TestSmoke(t *testing.T) {
 	t.Run("NativeSubagents", func(t *testing.T) {
 		// nativeSubagent is hand written, so a field added to either side is dropped
 		// without a compile error and quietly weakens the contract below.
-		if got, want := reflect.TypeFor[v1.EventNativeSubagent]().NumField(), reflect.TypeFor[agent.NativeSubagent]().NumField(); got != want {
-			t.Fatalf("v1.EventNativeSubagent has %d fields, agent.NativeSubagent has %d; update nativeSubagent to map the new field", got, want)
+		if got, want := reflect.TypeFor[v2.EventNativeSubagent]().NumField(), reflect.TypeFor[agent.NativeSubagent]().NumField(); got != want {
+			t.Fatalf("v2.EventNativeSubagent has %d fields, agent.NativeSubagent has %d; update nativeSubagent to map the new field", got, want)
 		}
 		cases := make(map[string]*smokeReplayCase, len(smokeReplayRecordings))
 		byHarness := map[harness.Name][]smoketest.ReplayRecording{}
@@ -479,7 +479,7 @@ func TestSmoke(t *testing.T) {
 
 	t.Run("Push", func(t *testing.T) {
 		smoke := startSmokeServer(t)
-		var repos []v1.Repo
+		var repos []v2.Repo
 		getJSON(t, smoke.baseURL, "/api/caic/v1/server/repos", &repos)
 		root := filepath.Join(smoke.rootDir, repos[0].Path)
 		g := &git.Checkout{Root: root, Logger: logtest.New(t)}
@@ -504,9 +504,9 @@ func TestSmoke(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var task v1.Task
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v1.CreateTaskReq{
-			InitialPrompt: v1.Prompt{Text: "runtime push smoke"}, Repos: []v1.RepoSpec{{Name: repos[0].Path}}, Harness: v1.HarnessCodex, RuntimeName: smoke.runtimeName,
+		var task v2.Task
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v2.CreateTaskReq{
+			InitialPrompt: v2.Prompt{Text: "runtime push smoke"}, Repos: []v2.RepoSpec{{Name: repos[0].Path}}, Harness: v2.HarnessCodex, RuntimeName: smoke.runtimeName,
 		}, &task)
 		id := task.ID.String()
 		task = waitForTaskState(t, smoke, id, "waiting")
@@ -529,8 +529,8 @@ func TestSmoke(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(root, "host-dirty"), []byte("keep"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		var resp v1.SyncResp
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v1.SyncReq{}, &resp)
+		var resp v2.SyncResp
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v2.SyncReq{}, &resp)
 		if resp.Status != "synced" {
 			t.Fatalf("sync: %+v", resp)
 		}
@@ -538,7 +538,7 @@ func TestSmoke(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil || strings.TrimSpace(string(out)) != tip {
 			t.Fatalf("container task-branch tracking ref: %q, %v; want %s", out, err, tip)
 		}
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v1.SyncReq{Target: "default"}, &resp)
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v2.SyncReq{Target: "default"}, &resp)
 		if resp.Status != "synced" {
 			t.Fatalf("default sync: %+v", resp)
 		}
@@ -574,7 +574,7 @@ func TestSmoke(t *testing.T) {
 
 	t.Run("Submodules", func(t *testing.T) { //nolint:paralleltest // Fixtures set process-wide XDG_CONFIG_HOME and share one md configuration.
 		smoke := startSmokeServer(t)
-		var repos []v1.Repo
+		var repos []v2.Repo
 		getJSON(t, smoke.baseURL, "/api/caic/v1/server/repos", &repos)
 		root := filepath.Join(smoke.rootDir, repos[0].Path)
 		runGit := func(dir string, args ...string) string {
@@ -617,8 +617,8 @@ func TestSmoke(t *testing.T) {
 		for _, dir := range []string{root, hostChild, hostNested} {
 			before[dir] = runGit(dir, "rev-parse", "HEAD")
 		}
-		var task v1.Task
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v1.CreateTaskReq{InitialPrompt: v1.Prompt{Text: "nested module smoke"}, Repos: []v1.RepoSpec{{Name: repos[0].Path}}, Harness: v1.HarnessCodex, RuntimeName: smoke.runtimeName}, &task)
+		var task v2.Task
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks", v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: "nested module smoke"}, Repos: []v2.RepoSpec{{Name: repos[0].Path}}, Harness: v2.HarnessCodex, RuntimeName: smoke.runtimeName}, &task)
 		id := task.ID.String()
 		task = waitForTaskState(t, smoke, id, "waiting")
 		container := string(runtime.ID(task.Runtime.ID).InstanceID())
@@ -630,7 +630,7 @@ func TestSmoke(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("container changes: %v: %s", err, out)
 		}
-		var index v1.TaskDiffIndexResp
+		var index v2.TaskDiffIndexResp
 		getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/diff/index", &index)
 		if len(index.Repositories) != 3 {
 			t.Fatalf("diff identities: %+v", index)
@@ -639,18 +639,18 @@ func TestSmoke(t *testing.T) {
 		if nested.Repository != 0 || nested.Submodule != "lib with space/nested" || len(nested.Commits) != 1 {
 			t.Fatalf("nested diff: %+v", nested)
 		}
-		var patch v1.FileDiffResp
+		var patch v2.FileDiffResp
 		getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/diff/file?repository=0&submodule="+url.QueryEscape(nested.Submodule)+"&commit="+nested.Commits[0].SHA+"&path=nested.txt", &patch)
 		if !strings.Contains(patch.Diff, "+nested runtime content") {
 			t.Fatalf("nested patch: %s", patch.Diff)
 		}
-		var combined v1.DiffResp
+		var combined v2.DiffResp
 		getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/diff", &combined)
 		if len(combined.Repositories) != 3 || !strings.Contains(combined.Repositories[2].Commits[0].Stat[0].Diff, "+nested runtime content") {
 			t.Fatalf("combined nested diff: %+v", combined)
 		}
-		var sync v1.SyncResp
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v1.SyncReq{Target: v1.SyncTargetDefault}, &sync)
+		var sync v2.SyncResp
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v2.SyncReq{Target: v2.SyncTargetDefault}, &sync)
 		if sync.Status != "synced" {
 			t.Fatalf("sync: %+v", sync)
 		}
@@ -672,7 +672,7 @@ func TestSmoke(t *testing.T) {
 		if !strings.Contains(runGit(childRemote, "ls-tree", childTip, "--", "nested"), nestedTip) {
 			t.Fatal("published child does not reference published nested commit")
 		}
-		var states v1.TaskRepoStatusResp
+		var states v2.TaskRepoStatusResp
 		getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/repo-status", &states)
 		if len(states.Repositories) != 3 {
 			t.Fatalf("states: %+v", states)
@@ -684,7 +684,7 @@ func TestSmoke(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("pending changes: %v: %s", err, out)
 		}
-		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v1.SyncReq{}, &sync)
+		postJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+id+"/sync", v2.SyncReq{}, &sync)
 		if sync.Status != "synced" {
 			t.Fatalf("commit-pending sync: %+v", sync)
 		}
@@ -859,10 +859,10 @@ func startServerFixture(t *testing.T, fx serverFixture) *smokeServer {
 	})
 	s.start()
 	if baseImage != "" {
-		var prefs v1.PreferencesResp
+		var prefs v2.PreferencesResp
 		getJSON(t, s.baseURL, "/api/caic/v1/server/preferences", &prefs)
 		prefs.Settings.BaseImage = baseImage
-		postJSON(t, s.baseURL, "/api/caic/v1/server/preferences", v1.UpdatePreferencesReq{Settings: prefs.Settings}, &prefs)
+		postJSON(t, s.baseURL, "/api/caic/v1/server/preferences", v2.UpdatePreferencesReq{Settings: prefs.Settings}, &prefs)
 	}
 	return s
 }
@@ -1045,7 +1045,7 @@ func readFileTail(path string, maxBytes int64) (string, error) {
 // waitForTaskState polls the task list until the task reaches want. A task that
 // reaches a terminal state can never reach want, so the wait reports the real
 // outcome instead of burning the timeout.
-func waitForTaskState(t *testing.T, s *smokeServer, taskID, want string) v1.Task {
+func waitForTaskState(t *testing.T, s *smokeServer, taskID, want string) v2.Task {
 	deadline := time.Now().Add(smokeTaskTimeout)
 	for {
 		task := findTask(t, s, taskID)
@@ -1066,9 +1066,9 @@ func waitForTaskState(t *testing.T, s *smokeServer, taskID, want string) v1.Task
 // isTerminalTaskState reports whether a task state is final, so waiting for any
 // other state can never succeed. A stopped task is not terminal: it can be
 // revived.
-func isTerminalTaskState(state v1.TaskState) bool {
+func isTerminalTaskState(state v2.TaskState) bool {
 	switch state {
-	case v1.TaskStateCrashed, v1.TaskStateFailed, v1.TaskStatePurged:
+	case v2.TaskStateCrashed, v2.TaskStateFailed, v2.TaskStatePurged:
 		return true
 	default:
 		return false
@@ -1094,15 +1094,15 @@ func waitForTaskRuntime(t *testing.T, s *smokeServer, taskID string) runtime.ID 
 }
 
 // findTask returns the task list entry for taskID, or the zero task.
-func findTask(t *testing.T, s *smokeServer, taskID string) v1.Task {
-	var tasks []v1.Task
+func findTask(t *testing.T, s *smokeServer, taskID string) v2.Task {
+	var tasks []v2.Task
 	getJSON(t, s.baseURL, "/api/caic/v1/tasks", &tasks)
 	for i := range tasks {
 		if tasks[i].ID.String() == taskID {
 			return tasks[i]
 		}
 	}
-	return v1.Task{}
+	return v2.Task{}
 }
 
 // waitForReady polls GET /api/caic/v1/server/config until it returns 200.
@@ -1207,7 +1207,7 @@ func smokeHistoryStreamURL(ctx context.Context, baseURL, taskID string) (_ strin
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("history manifest status %d", resp.StatusCode)
 	}
-	var manifest v1.HistoryManifest
+	var manifest v2.HistoryManifest
 	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 64<<10), &manifest); err != nil {
 		return "", err
 	}

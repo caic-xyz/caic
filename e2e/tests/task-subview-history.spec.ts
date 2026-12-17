@@ -148,7 +148,7 @@ for (const width of [390, 1280]) {
       const id = await createTaskAPI(api, uniquePrompt("Check task subview navigation"));
       const task = await waitForTaskState(api, id, "waiting");
       if (subview === "vnc") {
-        await page.route(`**/api/caic/v1/tasks/${id}`, (route) =>
+        await page.route(`**/api/caic/v2/tasks/${id}`, (route) =>
           route.fulfill({ json: toWire({ ...task, runtime: { ...task.runtime, vncPort: 5900 } }) }),
         );
       }

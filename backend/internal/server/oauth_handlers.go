@@ -15,7 +15,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
 	"github.com/maruel/apisdkgen/apidto"
@@ -116,18 +116,18 @@ type oauthGrantHandlers struct {
 }
 
 // listOAuthGrants returns the authenticated user's OAuth client grants.
-func (h *oauthGrantHandlers) listOAuthGrants(ctx context.Context, _ *api.EmptyReq) (*v1.OAuthGrantsResp, error) {
+func (h *oauthGrantHandlers) listOAuthGrants(ctx context.Context, _ *api.EmptyReq) (*v2.OAuthGrantsResp, error) {
 	now := time.Now()
 	grants := h.oauthServer.ListUserGrants(userIDFromCtx(ctx))
-	resp := make([]v1.OAuthGrantResp, len(grants))
+	resp := make([]v2.OAuthGrantResp, len(grants))
 	for i := range grants {
 		resp[i] = oauthGrantResponse(&grants[i], now)
 	}
-	return &v1.OAuthGrantsResp{Grants: resp}, nil
+	return &v2.OAuthGrantsResp{Grants: resp}, nil
 }
 
 // revokeOAuthGrant revokes one OAuth client grant for the authenticated user.
-func (h *oauthGrantHandlers) revokeOAuthGrant(ctx context.Context, req *v1.RevokeOAuthGrantReq) (*v1.StatusResp, error) {
+func (h *oauthGrantHandlers) revokeOAuthGrant(ctx context.Context, req *v2.RevokeOAuthGrantReq) (*v2.StatusResp, error) {
 	revoked, err := h.oauthServer.RevokeUserGrant(userIDFromCtx(ctx), req.GrantID)
 	if err != nil {
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to save the OAuth grant revocation", Cause: err}
@@ -135,18 +135,18 @@ func (h *oauthGrantHandlers) revokeOAuthGrant(ctx context.Context, req *v1.Revok
 	if !revoked {
 		return nil, &api.Error{Status: http.StatusNotFound, Code: api.CodeOAuthGrantNotFound, Message: "OAuth grant not found"}
 	}
-	return &v1.StatusResp{Status: "ok"}, nil
+	return &v2.StatusResp{Status: "ok"}, nil
 }
 
 // oauthGrantResponse converts an internal oauthserver.Grant to an API response.
-func oauthGrantResponse(grant *oauthserver.Grant, now time.Time) v1.OAuthGrantResp {
-	status := v1.OAuthGrantStatusActive
+func oauthGrantResponse(grant *oauthserver.Grant, now time.Time) v2.OAuthGrantResp {
+	status := v2.OAuthGrantStatusActive
 	if !grant.RevokedAt.IsZero() {
-		status = v1.OAuthGrantStatusRevoked
+		status = v2.OAuthGrantStatusRevoked
 	} else if now.After(grant.ExpiresAt) {
-		status = v1.OAuthGrantStatusExpired
+		status = v2.OAuthGrantStatusExpired
 	}
-	return v1.OAuthGrantResp{
+	return v2.OAuthGrantResp{
 		ID:         grant.ID,
 		ClientID:   grant.ClientID,
 		ClientName: grant.ClientName,

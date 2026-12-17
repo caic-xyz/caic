@@ -1,6 +1,6 @@
 // Browser coverage for the turn Performance view: transcript entry, strip, stepping, keyboard, dense tasks, and layout.
 import type { Page } from "@playwright/test";
-import type { HistoryManifest, HistoryTurn } from "../../sdk/caic/ts/v1/types.gen";
+import type { HistoryManifest, HistoryTurn } from "../../sdk/caic/ts/v2/types.gen";
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState, type APIClient } from "../helpers";
 
 async function threeTurnTask(api: APIClient, prompt: string): Promise<string> {
@@ -104,7 +104,7 @@ for (const width of [1280, 390]) {
     // Repeat the one real turn so the strip shows a dense task. The live stream
     // would replace the manifest, so hold it open without events; the manifest
     // alone loads the view and the stream raises no disconnect status.
-    await page.route(`**/api/caic/v1/tasks/${id}/history/events?*`, () => new Promise<void>(() => {}));
+    await page.route(`**/api/caic/v2/tasks/${id}/history/events?*`, () => new Promise<void>(() => {}));
     let count = 200;
     await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
       const response = await route.fetch();

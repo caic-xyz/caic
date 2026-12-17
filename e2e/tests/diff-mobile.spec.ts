@@ -1,7 +1,7 @@
 // Browser tests cover nested repository review, word wrap, mobile paths, missing commits, and patch retry focus.
 import { ok } from "node:assert/strict";
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
-import type { ErrorResponse, FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v1/types.gen";
+import type { ErrorResponse, FileDiffResp, TaskDiffIndexResp } from "../../sdk/caic/ts/v2/types.gen";
 
 for (const width of [390, 1280]) {
   test(`missing upstream commits can be inspected at ${width}px`, async ({ page, api }) => {
@@ -17,7 +17,7 @@ for (const width of [390, 1280]) {
     const addedLine = `+${"missing_upstream_line_".repeat(24)}`;
     let patchRequests = 0;
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/index`,
+      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
       async (route) =>
         route.fulfill({
           json: {
@@ -49,7 +49,7 @@ for (const width of [390, 1280]) {
         }),
     );
     await page.route(
-      (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
+      (url) => [`/api/caic/v2/tasks/${id}/diff/file`, `/api/caic/v2/tasks/${id}/diff/range`].includes(url.pathname),
       async (route) => {
         patchRequests++;
         const url = new URL(route.request().url());
@@ -89,7 +89,7 @@ test("long diff paths use middle elision on mobile", async ({ page, api }) => {
   const additionOnlyPath = "oauth/AGENTS.md";
 
   await page.route(
-    (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/index`,
+    (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
     async (route) => {
       await route.fulfill({
         json: {
@@ -192,7 +192,7 @@ test("long diff paths stay inside the row on a wide viewport", async ({ page, ap
   const filename = "ModelDownloadServiceTest.java";
 
   await page.route(
-    (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/index`,
+    (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
     async (route) => {
       await route.fulfill({
         json: {
@@ -252,7 +252,7 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
   const retryGate = Promise.withResolvers<void>();
 
   await page.route(
-    (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/index`,
+    (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
     async (route) => {
       if (holdIndex) await indexGate.promise;
       await route.fulfill({
@@ -295,7 +295,7 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
     },
   );
   await page.route(
-    (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
+    (url) => [`/api/caic/v2/tasks/${id}/diff/file`, `/api/caic/v2/tasks/${id}/diff/range`].includes(url.pathname),
     async (route) => {
       attempt += 1;
       if (attempt === 1) {
@@ -384,7 +384,7 @@ for (const width of [390, 1280]) {
     const commit = repository.commits[0];
     ok(commit);
     await page.route(
-      (url) => url.pathname === `/api/caic/v1/tasks/${id}/diff/index`,
+      (url) => url.pathname === `/api/caic/v2/tasks/${id}/diff/index`,
       async (route) => {
         await route.fulfill({
           json: {
@@ -406,7 +406,7 @@ for (const width of [390, 1280]) {
     );
     const requests: string[] = [];
     await page.route(
-      (url) => [`/api/caic/v1/tasks/${id}/diff/file`, `/api/caic/v1/tasks/${id}/diff/range`].includes(url.pathname),
+      (url) => [`/api/caic/v2/tasks/${id}/diff/file`, `/api/caic/v2/tasks/${id}/diff/range`].includes(url.pathname),
       async (route) => {
         const url = new URL(route.request().url());
         const query = url.searchParams;

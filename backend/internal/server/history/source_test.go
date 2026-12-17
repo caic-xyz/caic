@@ -35,7 +35,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -356,7 +356,7 @@ func TestSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var results []v1.EventToolResult
+		var results []v2.EventToolResult
 		for event, err := range source.Events(t.Context(), snapshot, 1, snapshot.Through) {
 			if err != nil {
 				t.Fatal(err)
@@ -365,7 +365,7 @@ func TestSource(t *testing.T) {
 				results = append(results, *r)
 			}
 		}
-		want := []v1.EventToolResult{{ToolUseID: "toolu_1", Interrupted: true}}
+		want := []v2.EventToolResult{{ToolUseID: "toolu_1", Interrupted: true}}
 		if !reflect.DeepEqual(results, want) {
 			t.Fatalf("tool results = %#v, want %#v", results, want)
 		}
@@ -390,7 +390,7 @@ func TestSource(t *testing.T) {
 		if len(lines) != 5 || lines[0] != "[" || !strings.HasPrefix(lines[2], ",") || lines[3] != "]" || lines[4] != "" {
 			t.Fatalf("history is not one output per line: %q", body)
 		}
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		if err := json.Unmarshal([]byte(body), &events); err != nil {
 			t.Fatal(err)
 		}
@@ -445,7 +445,7 @@ func TestSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if event.Message.Kind == v1.EventKindText {
+			if event.Message.Kind == v2.EventKindText {
 				found = true
 				origin := taskslogv4.MessageSource(event.Message.Source)
 				if !origin.IsChild() || origin.RootThreadID != "root" || origin.ThreadID != "child" {
@@ -469,7 +469,7 @@ func TestSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var kinds []v1.EventKind
+		var kinds []v2.EventKind
 		for event, err := range source.Events(t.Context(), snapshot, 4, 4) {
 			if err != nil {
 				t.Fatal(err)
@@ -479,7 +479,7 @@ func TestSource(t *testing.T) {
 			}
 			kinds = append(kinds, event.Message.Kind)
 		}
-		if !slices.Equal(kinds, []v1.EventKind{v1.EventKindToolResult, v1.EventKindSkillLoad, v1.EventKindSkillLoad}) {
+		if !slices.Equal(kinds, []v2.EventKind{v2.EventKindToolResult, v2.EventKindSkillLoad, v2.EventKindSkillLoad}) {
 			t.Fatalf("expanded result kinds = %v", kinds)
 		}
 	})
@@ -508,7 +508,7 @@ func TestSource(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var forward []v1.HistoryEvent
+		var forward []v2.HistoryEvent
 		for event, err := range source.Events(t.Context(), snapshot, 245, 535) {
 			if err != nil {
 				t.Fatal(err)
@@ -648,14 +648,14 @@ func TestSource(t *testing.T) {
 			t.Fatal(err)
 		}
 		tracker := apiconv.NewToolTimingTracker("", loaded.Harness, loaded.RequestedModel, nil)
-		var expected []v1.EventMessage
+		var expected []v2.EventMessage
 		for parsed, err := range loaded.StreamMessages(t.Context()) {
 			if err != nil {
 				t.Fatal(err)
 			}
 			expected = append(expected, tracker.ConvertMessage(2, 0, parsed.Message, parsed.ProducerTime)...)
 		}
-		var actual []v1.EventMessage
+		var actual []v2.EventMessage
 		for event, err := range source.Events(t.Context(), snapshot, 1, snapshot.Through) {
 			if err != nil {
 				t.Fatal(err)
@@ -738,7 +738,7 @@ func TestSource(t *testing.T) {
 		done := make(chan error, 1)
 		var wg sync.WaitGroup
 		wg.Go(func() {
-			done <- source.WriteSlice(t.Context(), snapshot, v1.HistorySlice{First: v1.HistoryPosition{RecordID: 1}, Last: v1.HistoryPosition{RecordID: snapshot.Through, Index: RecordEndIndex}}, writer)
+			done <- source.WriteSlice(t.Context(), snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: 1}, Last: v2.HistoryPosition{RecordID: snapshot.Through, Index: RecordEndIndex}}, writer)
 		})
 		<-writer.started
 		appendFixture(t, path, delta+"\n")
@@ -828,14 +828,14 @@ func TestSource(t *testing.T) {
 			t.Parallel()
 			for _, incremental := range []bool{true, false} {
 				s := newSectionIndex()
-				for i, m := range []v1.EventMessage{
-					{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "001", Status: v1.EventNativeSubagentStatusRunning}},
-					{Kind: v1.EventKindText, Ts: 2000, Source: v1.EventMessageSource{AgentID: "child"}, Text: &v1.EventText{Text: "checking"}},
-					{Kind: v1.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "001", Status: v1.EventNativeSubagentStatusCompleted}},
-					{Kind: v1.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "002", Status: v1.EventNativeSubagentStatusRunning}},
-					{Kind: v1.EventKindNativeSubagent, Ts: 5000, NativeSubagent: &v1.EventNativeSubagent{ID: "other", ToolUseID: "new-route", Status: v1.EventNativeSubagentStatusRunning}},
+				for i, m := range []v2.EventMessage{
+					{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "001", Status: v2.EventNativeSubagentStatusRunning}},
+					{Kind: v2.EventKindText, Ts: 2000, Source: v2.EventMessageSource{AgentID: "child"}, Text: &v2.EventText{Text: "checking"}},
+					{Kind: v2.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "001", Status: v2.EventNativeSubagentStatusCompleted}},
+					{Kind: v2.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "002", Status: v2.EventNativeSubagentStatusRunning}},
+					{Kind: v2.EventKindNativeSubagent, Ts: 5000, NativeSubagent: &v2.EventNativeSubagent{ID: "other", ToolUseID: "new-route", Status: v2.EventNativeSubagentStatusRunning}},
 				} {
-					s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+					s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 					if incremental {
 						s.snapshot()
 					}
@@ -851,13 +851,13 @@ func TestSource(t *testing.T) {
 		t.Run("resumed native runs reopen manifest activity", func(t *testing.T) {
 			t.Parallel()
 			s := newSectionIndex()
-			for i, m := range []v1.EventMessage{
-				{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "001", Status: v1.EventNativeSubagentStatusRunning}},
-				{Kind: v1.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "001", Status: v1.EventNativeSubagentStatusCompleted}},
-				{Kind: v1.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "002", Status: v1.EventNativeSubagentStatusRunning}},
-				{Kind: v1.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v1.EventNativeSubagent{ID: "child", RunID: "001", Status: v1.EventNativeSubagentStatusCompleted}},
+			for i, m := range []v2.EventMessage{
+				{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "001", Status: v2.EventNativeSubagentStatusRunning}},
+				{Kind: v2.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "001", Status: v2.EventNativeSubagentStatusCompleted}},
+				{Kind: v2.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "002", Status: v2.EventNativeSubagentStatusRunning}},
+				{Kind: v2.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: "001", Status: v2.EventNativeSubagentStatusCompleted}},
 			} {
-				s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+				s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 			}
 			_, meta := s.snapshot()
 			if len(meta.Activities) != 1 {
@@ -879,7 +879,7 @@ func TestSource(t *testing.T) {
 				`{"t":"agent","ts":1.002,"msg":{"method":"turn/completed","params":{"threadId":"thread-root","turn":{"id":"turn-1","status":"completed"}}}}`,
 			)
 			source, _ := newFixtureSource(t, path)
-			command := func(t *testing.T) v1.HistoryBackgroundCommand {
+			command := func(t *testing.T) v2.HistoryBackgroundCommand {
 				if _, err := source.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
@@ -1117,8 +1117,8 @@ func TestSource(t *testing.T) {
 		t.Run("actor body bounds ignore unrelated records and include ownership revisions", func(t *testing.T) {
 			t.Parallel()
 			s := newSectionIndex()
-			s.append(&v1.HistoryEvent{RecordID: 1, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, NativeSubagent: &v1.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
-			s.append(&v1.HistoryEvent{RecordID: 2, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{AgentID: "child"}, Text: &v1.EventText{Text: "direct"}}})
+			s.append(&v2.HistoryEvent{RecordID: 1, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
+			s.append(&v2.HistoryEvent{RecordID: 2, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{AgentID: "child"}, Text: &v2.EventText{Text: "direct"}}})
 			assertBounds := func(body, ownership uint64) {
 				_, metadata := s.snapshot()
 				for _, a := range metadata.Activities {
@@ -1132,24 +1132,24 @@ func TestSource(t *testing.T) {
 				t.Fatal("child missing")
 			}
 			assertBounds(2, 1)
-			s.append(&v1.HistoryEvent{RecordID: 3, Message: v1.EventMessage{Kind: v1.EventKindText, Text: &v1.EventText{Text: "root"}}})
-			s.append(&v1.HistoryEvent{RecordID: 4, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, NativeSubagent: &v1.EventNativeSubagent{ID: "other", ToolUseID: "unrelated", Status: v1.EventNativeSubagentStatusRunning}}})
+			s.append(&v2.HistoryEvent{RecordID: 3, Message: v2.EventMessage{Kind: v2.EventKindText, Text: &v2.EventText{Text: "root"}}})
+			s.append(&v2.HistoryEvent{RecordID: 4, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, NativeSubagent: &v2.EventNativeSubagent{ID: "other", ToolUseID: "unrelated", Status: v2.EventNativeSubagentStatusRunning}}})
 			assertBounds(2, 1)
-			s.append(&v1.HistoryEvent{RecordID: 5, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v1.EventText{Text: "delegated"}}})
+			s.append(&v2.HistoryEvent{RecordID: 5, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v2.EventText{Text: "delegated"}}})
 			assertBounds(5, 5)
-			s.append(&v1.HistoryEvent{RecordID: 6, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v1.EventText{Text: "more delegated output"}}})
+			s.append(&v2.HistoryEvent{RecordID: 6, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v2.EventText{Text: "more delegated output"}}})
 			assertBounds(6, 5)
-			s.append(&v1.HistoryEvent{RecordID: 7, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, NativeSubagent: &v1.EventNativeSubagent{ID: "competing", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+			s.append(&v2.HistoryEvent{RecordID: 7, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, NativeSubagent: &v2.EventNativeSubagent{ID: "competing", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 			assertBounds(7, 7)
-			s.append(&v1.HistoryEvent{RecordID: 8, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "another-root"}, Text: &v1.EventText{Text: "namespace"}}})
+			s.append(&v2.HistoryEvent{RecordID: 8, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "another-root"}, Text: &v2.EventText{Text: "namespace"}}})
 			assertBounds(8, 8)
 			// Multiple outputs in one complete raw record expose one coherent pair
 			// of bounds, whether its routing observation is related or unrelated.
-			s.append(&v1.HistoryEvent{RecordID: 9, Index: 0, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{AgentID: "child"}, Text: &v1.EventText{Text: "same-record output"}}})
-			s.append(&v1.HistoryEvent{RecordID: 9, Index: 1, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, NativeSubagent: &v1.EventNativeSubagent{ID: "sibling", ToolUseID: "another-tool", Status: v1.EventNativeSubagentStatusRunning}}})
+			s.append(&v2.HistoryEvent{RecordID: 9, Index: 0, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{AgentID: "child"}, Text: &v2.EventText{Text: "same-record output"}}})
+			s.append(&v2.HistoryEvent{RecordID: 9, Index: 1, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, NativeSubagent: &v2.EventNativeSubagent{ID: "sibling", ToolUseID: "another-tool", Status: v2.EventNativeSubagentStatusRunning}}})
 			assertBounds(9, 8)
-			s.append(&v1.HistoryEvent{RecordID: 10, Index: 0, Message: v1.EventMessage{Kind: v1.EventKindText, Source: v1.EventMessageSource{AgentID: "child"}, Text: &v1.EventText{Text: "same-record related output"}}})
-			s.append(&v1.HistoryEvent{RecordID: 10, Index: 1, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "scoped-competitor", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+			s.append(&v2.HistoryEvent{RecordID: 10, Index: 0, Message: v2.EventMessage{Kind: v2.EventKindText, Source: v2.EventMessageSource{AgentID: "child"}, Text: &v2.EventText{Text: "same-record related output"}}})
+			s.append(&v2.HistoryEvent{RecordID: 10, Index: 1, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "scoped-competitor", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 			assertBounds(10, 10)
 		})
 		t.Run("captured setup survives concurrent refresh", func(t *testing.T) {
@@ -1200,7 +1200,7 @@ func TestSource(t *testing.T) {
 						failures <- err
 						return
 					}
-					var decoded v1.HistoryMetadata
+					var decoded v2.HistoryMetadata
 					if err = json.Unmarshal(data, &decoded); err != nil {
 						failures <- err
 						return
@@ -1226,13 +1226,13 @@ func TestSource(t *testing.T) {
 			cases := []struct {
 				name    string
 				batches [][]agent.Message
-				want    [][]v1.HistoryPosition
+				want    [][]v2.HistoryPosition
 				turns   []int
 			}{
-				{name: "clear and empty context", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, agent.ContextCleared(), &agent.InitMessage{SessionID: "two"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}}}, want: [][]v1.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 4}}, {{RecordID: 2, Index: 5}}}, turns: []int{1, 0, 0}},
-				{name: "changed session restart", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, &agent.UserInputMessage{Text: "carry"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v1.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 6}}}, turns: []int{1, 1}},
-				{name: "unidentified init keeps the session", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.UserInputMessage{Text: "prompt"}, &agent.InitMessage{}, &agent.TextMessage{Text: "answer"}, &agent.ResultMessage{DurationMs: 1000}}}, want: [][]v1.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 4}}}, turns: []int{1}},
-				{name: "compaction restart and repeated init", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.ResultMessage{DurationMs: 1000}}, {&agent.UserInputMessage{Text: "carry"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, &agent.InitMessage{SessionID: "two"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v1.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 1}}, {{RecordID: 3, Index: 0}, {RecordID: 3, Index: 5}}}, turns: []int{1, 1}},
+				{name: "clear and empty context", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, agent.ContextCleared(), &agent.InitMessage{SessionID: "two"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 4}}, {{RecordID: 2, Index: 5}}}, turns: []int{1, 0, 0}},
+				{name: "changed session restart", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, &agent.UserInputMessage{Text: "carry"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 6}}}, turns: []int{1, 1}},
+				{name: "unidentified init keeps the session", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.UserInputMessage{Text: "prompt"}, &agent.InitMessage{}, &agent.TextMessage{Text: "answer"}, &agent.ResultMessage{DurationMs: 1000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 4}}}, turns: []int{1}},
+				{name: "compaction restart and repeated init", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.ResultMessage{DurationMs: 1000}}, {&agent.UserInputMessage{Text: "carry"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, &agent.InitMessage{SessionID: "two"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 1}}, {{RecordID: 3, Index: 0}, {RecordID: 3, Index: 5}}}, turns: []int{1, 1}},
 			}
 			for _, c := range cases {
 				t.Run(c.name, func(t *testing.T) {
@@ -1270,7 +1270,7 @@ func TestSource(t *testing.T) {
 					if len(sections) != len(c.want) {
 						t.Fatalf("sections = %#v", sections)
 					}
-					var joined []v1.HistoryPosition
+					var joined []v2.HistoryPosition
 					for i, section := range sections {
 						if section.Body == nil || section.TurnCount != c.turns[i] {
 							t.Fatalf("section %d = %#v", i, section)
@@ -1282,14 +1282,14 @@ func TestSource(t *testing.T) {
 						if err = source.WriteSlice(t.Context(), snap, *section.Body, &body); err != nil {
 							t.Fatal(err)
 						}
-						var events []v1.HistoryEvent
+						var events []v2.HistoryEvent
 						if err = json.Unmarshal(body.Bytes(), &events); err != nil {
 							t.Fatal(err)
 						}
 						if len(events) == 0 {
 							t.Fatal("empty slice despite explicit manifest bounds")
 						}
-						bounds := []v1.HistoryPosition{eventPosition(&events[0])}
+						bounds := []v2.HistoryPosition{eventPosition(&events[0])}
 						if len(events) > 1 {
 							bounds = append(bounds, eventPosition(&events[len(events)-1]))
 						}
@@ -1300,7 +1300,7 @@ func TestSource(t *testing.T) {
 							joined = append(joined, eventPosition(&events[j]))
 						}
 					}
-					var canonical []v1.HistoryPosition
+					var canonical []v2.HistoryPosition
 					for e, err := range source.Events(t.Context(), snap, 1, snap.Through) {
 						if err != nil {
 							t.Fatal(err)
@@ -1344,7 +1344,7 @@ func TestSource(t *testing.T) {
 			if err = source.WriteSetup(t.Context(), snap, snap.Through, &body); err != nil {
 				t.Fatal(err)
 			}
-			var events []v1.HistoryEvent
+			var events []v2.HistoryEvent
 			if err = json.Unmarshal(body.Bytes(), &events); err != nil {
 				t.Fatal(err)
 			}
@@ -1366,7 +1366,7 @@ func TestSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var phases []v1.EventSyncActivityPhase
+			var phases []v2.EventSyncActivityPhase
 			var logs int
 			for event, err := range source.Events(t.Context(), snap, 1, snap.Through) {
 				if err != nil {
@@ -1377,7 +1377,7 @@ func TestSource(t *testing.T) {
 				}
 				if sa := event.Message.SyncActivity; sa != nil {
 					phases = append(phases, sa.Phase)
-					if event.Message.Kind != v1.EventKindSyncActivity || sa.SyncID != "s1" {
+					if event.Message.Kind != v2.EventKindSyncActivity || sa.SyncID != "s1" {
 						t.Errorf("event = %+v", event.Message)
 					}
 					if want := int64(5000 + 1000*len(phases) - 1000); event.Message.Ts != want {
@@ -1385,7 +1385,7 @@ func TestSource(t *testing.T) {
 					}
 				}
 			}
-			if want := []v1.EventSyncActivityPhase{v1.EventSyncActivityPhaseStart, v1.EventSyncActivityPhaseOutput, v1.EventSyncActivityPhaseEnd}; !slices.Equal(phases, want) || logs != 1 {
+			if want := []v2.EventSyncActivityPhase{v2.EventSyncActivityPhaseStart, v2.EventSyncActivityPhaseOutput, v2.EventSyncActivityPhaseEnd}; !slices.Equal(phases, want) || logs != 1 {
 				t.Fatalf("phases = %v, logs = %d, want %v and 1", phases, logs, want)
 			}
 			_, _, metadata, err := source.Sections(t.Context(), "")
@@ -1454,8 +1454,8 @@ func TestSource(t *testing.T) {
 							}
 							// The oracle is actual WriteSlice membership, independent of
 							// opening boundaries or metadata's conservative read bounds.
-							owners := map[v1.HistoryPosition]string{}
-							origins := map[string]v1.HistoryPosition{}
+							owners := map[v2.HistoryPosition]string{}
+							origins := map[string]v2.HistoryPosition{}
 							for _, section := range sections {
 								if section.Body == nil {
 									continue
@@ -1464,7 +1464,7 @@ func TestSource(t *testing.T) {
 								if err := source.WriteSlice(t.Context(), snap, *section.Body, &body); err != nil {
 									t.Fatal(err)
 								}
-								var events []v1.HistoryEvent
+								var events []v2.HistoryEvent
 								if err := json.Unmarshal(body.Bytes(), &events); err != nil {
 									t.Fatal(err)
 								}
@@ -1570,7 +1570,7 @@ func TestSource(t *testing.T) {
 			if err = source.WriteSlice(t.Context(), snap, *current.Body, &body); err != nil {
 				t.Fatal(err)
 			}
-			var events []v1.HistoryEvent
+			var events []v2.HistoryEvent
 			if err = json.Unmarshal(body.Bytes(), &events); err != nil {
 				t.Fatal(err)
 			}
@@ -1597,7 +1597,7 @@ func TestSource(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			selected := v1.HistorySlice{First: v1.HistoryPosition{RecordID: 2, Index: 1}, Last: v1.HistoryPosition{RecordID: 2, Index: 1}}
+			selected := v2.HistorySlice{First: v2.HistoryPosition{RecordID: 2, Index: 1}, Last: v2.HistoryPosition{RecordID: 2, Index: 1}}
 			if err = source.CheckSlice(t.Context(), snap, selected); err != nil {
 				t.Fatal(err)
 			}
@@ -1605,14 +1605,14 @@ func TestSource(t *testing.T) {
 			if err = source.WriteSlice(t.Context(), snap, selected, &body); err != nil {
 				t.Fatal(err)
 			}
-			var events []v1.HistoryEvent
+			var events []v2.HistoryEvent
 			if err = json.Unmarshal(body.Bytes(), &events); err != nil {
 				t.Fatal(err)
 			}
 			if len(events) != 1 || events[0].Index != 1 || events[0].Message.Text.Text != "second" {
 				t.Fatalf("selected = %#v", events)
 			}
-			selected.Last = v1.HistoryPosition{RecordID: 3, Index: RecordEndIndex}
+			selected.Last = v2.HistoryPosition{RecordID: 3, Index: RecordEndIndex}
 			if err = source.CheckSlice(t.Context(), snap, selected); err != nil {
 				t.Fatal(err)
 			}
@@ -1626,7 +1626,7 @@ func TestSource(t *testing.T) {
 			if len(events) != 1 || events[0].Index != 1 || events[0].Message.Text.Text != "second" {
 				t.Fatalf("record-end slice = %#v", events)
 			}
-			empty := v1.HistorySlice{First: v1.HistoryPosition{RecordID: 3}, Last: v1.HistoryPosition{RecordID: 3, Index: RecordEndIndex}}
+			empty := v2.HistorySlice{First: v2.HistoryPosition{RecordID: 3}, Last: v2.HistoryPosition{RecordID: 3, Index: RecordEndIndex}}
 			if err = source.CheckSlice(t.Context(), snap, empty); err != nil {
 				t.Fatal(err)
 			}
@@ -1634,7 +1634,7 @@ func TestSource(t *testing.T) {
 			if err = source.WriteSlice(t.Context(), snap, empty, &emptyBody); err != nil {
 				t.Fatal(err)
 			}
-			var emptyEvents []v1.HistoryEvent
+			var emptyEvents []v2.HistoryEvent
 			if err = json.Unmarshal(emptyBody.Bytes(), &emptyEvents); err != nil {
 				t.Fatal(err)
 			}
@@ -1649,7 +1649,7 @@ func TestSource(t *testing.T) {
 			if err = source.WriteSlice(t.Context(), snap, selected, rejectedSliceWriter{}); !errors.Is(err, io.ErrClosedPipe) {
 				t.Fatalf("failed slice output = %v", err)
 			}
-			selected.Last = v1.HistoryPosition{RecordID: 2, Index: 2}
+			selected.Last = v2.HistoryPosition{RecordID: 2, Index: 2}
 			if err = source.CheckSlice(t.Context(), snap, selected); err == nil {
 				t.Fatal("accepted nonexistent output index")
 			}
@@ -1683,9 +1683,9 @@ func TestSource(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := []spanShape{
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(2000)), Status: "completed", ToolUseID: "a"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 2000, End: new(int64(3000))},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(2000)), Status: "completed", ToolUseID: "a"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 2000, End: new(int64(3000))},
 				}
 				if s := shapes(got.Spans); !reflect.DeepEqual(s, want) {
 					t.Errorf("spans = %+v\nwant %+v", s, want)
@@ -1707,12 +1707,12 @@ func TestSource(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := []spanShape{
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(3000)), Status: "completed", ToolUseID: "a"},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(1500)), Status: "completed", ToolUseID: "b"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 3000, End: new(int64(4000))},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 4000, End: new(int64(4500)), Status: "failed", ToolUseID: "c"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 4500, End: new(int64(6000))},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(3000)), Status: "completed", ToolUseID: "a"},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(1500)), Status: "completed", ToolUseID: "b"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 3000, End: new(int64(4000))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 4000, End: new(int64(4500)), Status: "failed", ToolUseID: "c"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 4500, End: new(int64(6000))},
 				}
 				if g := shapes(got.Spans); !reflect.DeepEqual(g, want) {
 					t.Fatalf("spans =\n%+v\nwant\n%+v", g, want)
@@ -1724,7 +1724,7 @@ func TestSource(t *testing.T) {
 					t.Fatalf("tool label = %q, detail = %q", s.Label, s.Detail)
 				}
 				// Equal totals sort by name; concurrent calls overlap.
-				wantTools := []v1.HistoryTurnTool{
+				wantTools := []v2.HistoryTurnTool{
 					{Name: "Read", Calls: 1, DurationMS: 2000, LongestMS: 2000},
 					{Name: "Bash", Calls: 1, DurationMS: 500, LongestMS: 500},
 					{Name: "Grep", Calls: 1, DurationMS: 500, LongestMS: 500},
@@ -1744,7 +1744,7 @@ func TestSource(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := []spanShape{{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(2000))}}
+				want := []spanShape{{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(2000))}}
 				if g := shapes(got.Spans); !reflect.DeepEqual(g, want) || got.ModelMS != 2000 {
 					t.Fatalf("spans = %+v, model = %d", g, got.ModelMS)
 				}
@@ -1769,16 +1769,16 @@ func TestSource(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := []spanShape{
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
-					{Kind: v1.HistoryTurnSpanKindSubagent, Start: 1000, End: new(int64(3000)), Status: "completed", ActivityID: "agent-1"},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(3000)), Status: "completed", ToolUseID: "task"},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 1500, End: new(int64(2500)), Status: "completed", Agent: "agent-1", ToolUseID: "child-read", ActivityID: "agent-1"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(1000))},
+					{Kind: v2.HistoryTurnSpanKindSubagent, Start: 1000, End: new(int64(3000)), Status: "completed", ActivityID: "agent-1"},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 1000, End: new(int64(3000)), Status: "completed", ToolUseID: "task"},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 1500, End: new(int64(2500)), Status: "completed", Agent: "agent-1", ToolUseID: "child-read", ActivityID: "agent-1"},
 					// A child call still open when the turn ended has no end.
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 2600, Status: "", Agent: "agent-1", ToolUseID: "child-open", ActivityID: "agent-1"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 3000, End: new(int64(3500))},
-					{Kind: v1.HistoryTurnSpanKindSubagent, Start: 3500, Status: "running", ActivityID: "agent-2"},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 3500, End: new(int64(3600)), Status: "completed", ToolUseID: "bg"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 3600, End: new(int64(4000))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 2600, Status: "", Agent: "agent-1", ToolUseID: "child-open", ActivityID: "agent-1"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 3000, End: new(int64(3500))},
+					{Kind: v2.HistoryTurnSpanKindSubagent, Start: 3500, Status: "running", ActivityID: "agent-2"},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 3500, End: new(int64(3600)), Status: "completed", ToolUseID: "bg"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 3600, End: new(int64(4000))},
 				}
 				if g := shapes(got.Spans); !reflect.DeepEqual(g, want) {
 					t.Fatalf("spans =\n%+v\nwant\n%+v", g, want)
@@ -1788,7 +1788,7 @@ func TestSource(t *testing.T) {
 					t.Fatalf("model = %d, want 1900", got.ModelMS)
 				}
 				// The open child call counts up to the turn end.
-				wantTools := []v1.HistoryTurnTool{
+				wantTools := []v2.HistoryTurnTool{
 					{Name: "Agent", Calls: 2, DurationMS: 2100, LongestMS: 2000},
 					{Name: "Bash", Calls: 1, DurationMS: 1400, LongestMS: 1400},
 					{Name: "Read", Calls: 1, DurationMS: 1000, LongestMS: 1000},
@@ -1814,11 +1814,11 @@ func TestSource(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := []spanShape{
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(200))},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 200, End: new(int64(300)), Status: "completed", ToolUseID: "serve"},
-					{Kind: v1.HistoryTurnSpanKindBackground, Start: 300, End: new(int64(8000)), Status: "completed", ToolUseID: "serve", CommandID: "cmd-1"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 300, End: new(int64(1000))},
-					{Kind: v1.HistoryTurnSpanKindBackground, Start: 400, Status: "running", CommandID: "cmd-2"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(200))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 200, End: new(int64(300)), Status: "completed", ToolUseID: "serve"},
+					{Kind: v2.HistoryTurnSpanKindBackground, Start: 300, End: new(int64(8000)), Status: "completed", ToolUseID: "serve", CommandID: "cmd-1"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 300, End: new(int64(1000))},
+					{Kind: v2.HistoryTurnSpanKindBackground, Start: 400, Status: "running", CommandID: "cmd-2"},
 				}
 				if g := shapes(got.Spans); !reflect.DeepEqual(g, want) {
 					t.Fatalf("spans =\n%+v\nwant\n%+v", g, want)
@@ -1843,9 +1843,9 @@ func TestSource(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := []spanShape{
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 0, End: new(int64(500))},
-					{Kind: v1.HistoryTurnSpanKindTool, Start: 500, End: new(int64(1000)), Status: "completed", ToolUseID: "read"},
-					{Kind: v1.HistoryTurnSpanKindModel, Start: 1000, End: new(int64(2000))},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 0, End: new(int64(500))},
+					{Kind: v2.HistoryTurnSpanKindTool, Start: 500, End: new(int64(1000)), Status: "completed", ToolUseID: "read"},
+					{Kind: v2.HistoryTurnSpanKindModel, Start: 1000, End: new(int64(2000))},
 				}
 				if g := shapes(got.Spans); !reflect.DeepEqual(g, want) || !got.StartedAt.AsTime().Equal(time.UnixMilli(6_000)) {
 					t.Fatalf("started = %v, spans = %+v", got.StartedAt, g)
@@ -1875,7 +1875,7 @@ func TestSource(t *testing.T) {
 				}
 				// The open call and 301 gaps outrank every call; the 102 shortest
 				// of the 300 ended calls are left out.
-				wantOmitted := []v1.HistoryTurnOmission{{Kind: v1.HistoryTurnSpanKindTool, Count: 102, DurationMS: 102 * 103 / 2}}
+				wantOmitted := []v2.HistoryTurnOmission{{Kind: v2.HistoryTurnSpanKindTool, Count: 102, DurationMS: 102 * 103 / 2}}
 				if !reflect.DeepEqual(got.Omitted, wantOmitted) {
 					t.Fatalf("omitted = %+v, want %+v", got.Omitted, wantOmitted)
 				}
@@ -1907,9 +1907,9 @@ func TestSource(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				want := []v1.HistoryTurnOmission{
-					{Kind: v1.HistoryTurnSpanKindModel, Count: 1, DurationMS: 1_000},
-					{Kind: v1.HistoryTurnSpanKindTool, Count: 1, DurationMS: 4_000 - 1_000 - maxTurnSpans},
+				want := []v2.HistoryTurnOmission{
+					{Kind: v2.HistoryTurnSpanKindModel, Count: 1, DurationMS: 1_000},
+					{Kind: v2.HistoryTurnSpanKindTool, Count: 1, DurationMS: 4_000 - 1_000 - maxTurnSpans},
 				}
 				if len(got.Spans) != maxTurnSpans || !reflect.DeepEqual(got.Omitted, want) {
 					t.Fatalf("spans = %d, omitted = %+v, want %+v", len(got.Spans), got.Omitted, want)
@@ -1984,7 +1984,7 @@ func TestSourceControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var events []v1.HistoryEvent
+	var events []v2.HistoryEvent
 	for event, err := range source.Events(t.Context(), snapshot, 1, snapshot.Through) {
 		if err != nil {
 			t.Fatal(err)
@@ -2012,11 +2012,11 @@ func assertSourcePoisoned(t *testing.T, source *Source, snapshot Snapshot, want 
 		t.Fatalf("ReadRange after failure: %v", err)
 	}
 	var output bytes.Buffer
-	if err := source.WriteSlice(t.Context(), snapshot, v1.HistorySlice{First: v1.HistoryPosition{RecordID: 1}, Last: v1.HistoryPosition{RecordID: 1, Index: RecordEndIndex}}, &output); !errors.Is(err, want) {
+	if err := source.WriteSlice(t.Context(), snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: 1}, Last: v2.HistoryPosition{RecordID: 1, Index: RecordEndIndex}}, &output); !errors.Is(err, want) {
 		t.Fatalf("WriteSlice after failure: %v", err)
 	}
 	for _, bounds := range [][2]uint64{{1, snapshot.Through}, {1, 0}} {
-		for _, sequence := range []func(func(v1.HistoryEvent, error) bool){source.Events(t.Context(), snapshot, bounds[0], bounds[1])} {
+		for _, sequence := range []func(func(v2.HistoryEvent, error) bool){source.Events(t.Context(), snapshot, bounds[0], bounds[1])} {
 			failed := false
 			for _, err := range sequence {
 				if !errors.Is(err, want) {
@@ -2088,7 +2088,7 @@ func TestSourceStickyFailure(t *testing.T) {
 				}
 			}
 		}
-		if !reflect.DeepEqual(urls, []string{"/api/caic/v1/tasks/task/attachments/2/1/0", "/api/caic/v1/tasks/task/attachments/2/1/1"}) {
+		if !reflect.DeepEqual(urls, []string{"/api/caic/v2/tasks/task/attachments/2/1/0", "/api/caic/v2/tasks/task/attachments/2/1/1"}) {
 			t.Fatalf("URLs = %v", urls)
 		}
 		media, image, err := taskhistory.FindAttachment(t.Context(), path, resolver, 2, 1, 1)
@@ -2468,7 +2468,7 @@ func TestSourceLocalChunkSizes(t *testing.T) {
 // cold/warm benchmark baseline; production callers stream through WriteSlice.
 func readRange(s *Source, ctx context.Context, snapshot Snapshot, first, last uint64) (string, error) {
 	var result strings.Builder
-	if err := s.WriteSlice(ctx, snapshot, v1.HistorySlice{First: v1.HistoryPosition{RecordID: first}, Last: v1.HistoryPosition{RecordID: last, Index: RecordEndIndex}}, &result); err != nil {
+	if err := s.WriteSlice(ctx, snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: first}, Last: v2.HistoryPosition{RecordID: last, Index: RecordEndIndex}}, &result); err != nil {
 		return "", err
 	}
 	return result.String(), nil

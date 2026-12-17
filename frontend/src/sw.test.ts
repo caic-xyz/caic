@@ -86,12 +86,12 @@ describe("service worker", () => {
     expect(open).toHaveBeenCalledWith("caic-assets-/assets/index-new.js");
   });
 
-  it("serves a cached provider logo while the server is restarting", async () => {
-    const cached = new Response("cached logo", { status: 200 });
+  it("serves a cached root icon while the server is restarting", async () => {
+    const cached = new Response("cached icon", { status: 200 });
     const cache: CacheMock = { match: vi.fn(async () => cached), put: vi.fn() };
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("unavailable", { status: 503 }));
     const { handler, open } = loadFetchHandler(cache, fetchMock);
-    const request = fetchEvent(new Request("https://quick.caic.xyz/logos/anthropic.svg"));
+    const request = fetchEvent(new Request("https://quick.caic.xyz/favicon.svg"));
 
     handler(request.event);
 
@@ -131,14 +131,14 @@ describe("service worker", () => {
     await expect(request.response()).resolves.toBe(cached);
   });
 
-  it("does not use a stale logo after a 404", async () => {
-    const cache: CacheMock = { match: vi.fn(async () => new Response("old logo")), put: vi.fn() };
+  it("does not use a stale icon after a 404", async () => {
+    const cache: CacheMock = { match: vi.fn(async () => new Response("old icon")), put: vi.fn() };
     const missing = new Response("missing", { status: 404 });
     const { handler } = loadFetchHandler(
       cache,
       vi.fn<typeof fetch>(async () => missing),
     );
-    const request = fetchEvent(new Request("https://quick.caic.xyz/logos/removed.svg"));
+    const request = fetchEvent(new Request("https://quick.caic.xyz/favicon.svg"));
 
     handler(request.event);
 

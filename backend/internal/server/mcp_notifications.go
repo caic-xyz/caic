@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -23,12 +23,12 @@ import (
 type serviceNotification struct {
 	mcpschema.ServiceNotification
 
-	state         v1.TaskState
+	state         v2.TaskState
 	quotaRecovery bool
 }
 
 type observedTaskState struct {
-	state      v1.TaskState
+	state      v2.TaskState
 	seq        uint64
 	timelineID string
 	seen       uint64
@@ -66,7 +66,7 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 	defer f.mu.Unlock()
 	// Capture and reconcile together: an older membership/incarnation snapshot
 	// cannot arrive after a newer one. No publisher acquires the feed mutex.
-	var tasks []v1.Task
+	var tasks []v2.Task
 	replays := make(map[string]taskStateReplay)
 	access := taskAccessFromContext(ctx)
 	// The full HTTP DTO can fetch runtime credentials. This projection reads
@@ -77,7 +77,7 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 			return true
 		}
 		snap, seq, _ := t.SnapshotWithStateHistory(math.MaxUint64)
-		var metadata v1.Task
+		var metadata v2.Task
 		if err := apiconv.PopulateTaskMetadata(&metadata, t, &snap, time.Now()); err != nil {
 			svc.log.ErrorContext(ctx, "convert notification metadata", "err", err)
 			return true
@@ -111,7 +111,7 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 // it. Next step: run with debug logging and correlate the "notification
 // occurrence" IDs logged here with the IDs the client injects into the voice
 // session.
-func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger, tasks []v1.Task, replays map[string]taskStateReplay, activeTaskID string) []mcpschema.ServiceNotification {
+func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger, tasks []v2.Task, replays map[string]taskStateReplay, activeTaskID string) []mcpschema.ServiceNotification {
 	owner := notificationOwner(ctx)
 	now := time.Now().UTC()
 	// Only the task state proves a quota block: a running task is never
@@ -129,7 +129,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 			return f.outputLocked(owner, tasks, activeTaskID)
 		}
 		taskIndexes[id] = i
-		if task.State == v1.TaskStateOutOfQuota {
+		if task.State == v2.TaskStateOutOfQuota {
 			blockedTaskIDs[id] = struct{}{}
 		}
 	}
@@ -178,7 +178,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 		// repeated enum after an unseen round trip is a new occurrence; content
 		// activity and request timing cannot manufacture another one.
 		// The quota recovery alert below announces the end of a quota block.
-		quotaReset := old.state == v1.TaskStateOutOfQuota && task.State == v1.TaskStateWaiting
+		quotaReset := old.state == v2.TaskStateOutOfQuota && task.State == v2.TaskStateWaiting
 		if old.seen != 0 && old.timelineID == replay.timelineID && (old.state != task.State || old.seq != seq) && !quotaReset && taskNotificationTitle(task.State, i+1) != "" {
 			// Retention above kept only same-state events; the new occurrence
 			// supersedes the one from before an unobserved round trip.
@@ -197,7 +197,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 				state:     task.State,
 			})
 		}
-		if task.State != v1.TaskStateWaiting || !wasBlocked(previouslyBlocked, id) || isBlocked(blockedTaskIDs, id) {
+		if task.State != v2.TaskStateWaiting || !wasBlocked(previouslyBlocked, id) || isBlocked(blockedTaskIDs, id) {
 			continue
 		}
 		f.events[owner] = append(f.events[owner], serviceNotification{
@@ -221,7 +221,7 @@ func (f *notificationFeed) reconcileLocked(ctx context.Context, log *slog.Logger
 	return f.outputLocked(owner, tasks, activeTaskID)
 }
 
-func (f *notificationFeed) outputLocked(owner string, tasks []v1.Task, activeTaskID string) []mcpschema.ServiceNotification {
+func (f *notificationFeed) outputLocked(owner string, tasks []v2.Task, activeTaskID string) []mcpschema.ServiceNotification {
 	output := make([]mcpschema.ServiceNotification, len(f.events[owner]))
 	if len(output) > 0 {
 		active := newActiveTask(tasks, activeTaskID)
@@ -252,19 +252,19 @@ func (f *notificationFeed) retainOwnerLocked(owner string) {
 	f.owners[owner] = f.ownerClock
 }
 
-func taskNotificationTitle(state v1.TaskState, number int) string {
+func taskNotificationTitle(state v2.TaskState, number int) string {
 	switch state {
-	case v1.TaskStateWaiting:
+	case v2.TaskStateWaiting:
 		return fmt.Sprintf("Task #%d is waiting", number)
-	case v1.TaskStateOutOfQuota:
+	case v2.TaskStateOutOfQuota:
 		return fmt.Sprintf("Task #%d is out of quota", number)
-	case v1.TaskStateAsking:
+	case v2.TaskStateAsking:
 		return fmt.Sprintf("Task #%d has a question", number)
-	case v1.TaskStateCrashed:
+	case v2.TaskStateCrashed:
 		return fmt.Sprintf("Task #%d crashed", number)
-	case v1.TaskStateFailed:
+	case v2.TaskStateFailed:
 		return fmt.Sprintf("Task #%d failed", number)
-	case v1.TaskStateHasPlan:
+	case v2.TaskStateHasPlan:
 		return fmt.Sprintf("Task #%d has a plan ready", number)
 	default:
 		return ""

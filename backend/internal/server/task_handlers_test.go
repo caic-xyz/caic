@@ -28,7 +28,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task"
 )
 
@@ -150,7 +150,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if len(backend.fileDiffCalls) != 0 {
 			t.Fatalf("FileDiff calls = %d, want none", len(backend.fileDiffCalls))
 		}
-		var resp v1.TaskDiffIndexResp
+		var resp v2.TaskDiffIndexResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			t.Fatalf("index response = %+v, want one repository with committed and uncommitted files", resp)
 		}
 		got := &resp.Repositories[0]
-		if got.DiffBase != diffTestCommit || got.DiffBaseKind != v1.DiffBaseMergeBase || len(got.Files) != 1 || got.Files[0].OriginalPath != "old.go" || got.Files[0].Path != "renamed.go" {
+		if got.DiffBase != diffTestCommit || got.DiffBaseKind != v2.DiffBaseMergeBase || len(got.Files) != 1 || got.Files[0].OriginalPath != "old.go" || got.Files[0].Path != "renamed.go" {
 			t.Fatalf("combined index = %+v", got)
 		}
 		commits := resp.Repositories[0].Commits
@@ -180,7 +180,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 			}
 			return w
 		}
-		var index v1.TaskDiffIndexResp
+		var index v2.TaskDiffIndexResp
 		if err := json.UnmarshalRead(request("/diff/index").Body, &index); err != nil {
 			t.Fatal(err)
 		}
@@ -191,14 +191,14 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if len(backend.fileDiffCalls) != 1 || backend.fileDiffCalls[0].submodule != "lib with space/nested" {
 			t.Fatalf("selector: %+v", backend.fileDiffCalls)
 		}
-		var combined v1.DiffResp
+		var combined v2.DiffResp
 		if err := json.UnmarshalRead(request("/diff").Body, &combined); err != nil {
 			t.Fatal(err)
 		}
 		if len(combined.Repositories) != 2 || combined.Repositories[1].Submodule != "lib with space/nested" || combined.Repositories[1].Commits[0].Stat[0].Diff != "committed patch" {
 			t.Fatalf("combined: %+v", combined)
 		}
-		var compact v1.TaskRepoStatusResp
+		var compact v2.TaskRepoStatusResp
 		if err := json.UnmarshalRead(request("/repo-status").Body, &compact); err != nil {
 			t.Fatal(err)
 		}
@@ -217,7 +217,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.FileDiffResp
+		var resp v2.FileDiffResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.FileDiffResp
+		var resp v2.FileDiffResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -264,7 +264,7 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
-		var resp v1.DiffResp
+		var resp v2.DiffResp
 		if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -294,11 +294,11 @@ func TestTaskDiffHandlers(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 		}
-		var got v1.TaskRepoStatusResp
+		var got v2.TaskRepoStatusResp
 		if err := json.UnmarshalRead(w.Body, &got); err != nil {
 			t.Fatal(err)
 		}
-		want := v1.TaskRepoStatusResp{Repositories: []v1.GitRepositoryState{{
+		want := v2.TaskRepoStatusResp{Repositories: []v2.GitRepositoryState{{
 			Name: "repo", Branch: "caic-1", Ahead: 1, Behind: 1,
 			ChangedFiles: 2, LinesAdded: 6, LinesDeleted: 1, UncommittedFiles: 1, Conflicts: 1,
 		}}}
@@ -396,7 +396,7 @@ func TestTaskHandlersHandoff(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusOK)
 	}
-	var resp v1.TaskHandoffResp
+	var resp v2.TaskHandoffResp
 	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatal(err)
 	}
@@ -493,7 +493,7 @@ func TestTaskHandlers(t *testing.T) {
 				width int
 			}{{attachment.URL, 960}, {attachment.ThumbnailURL, 96}, {attachment.PreviewURL, 480}} {
 				w := httptest.NewRecorder()
-				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v1"), nil)
+				req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v2"), nil)
 				testTaskHandlers(s).routes().ServeHTTP(w, req)
 				if w.Code != http.StatusOK {
 					t.Fatalf("image status = %d: %s", w.Code, w.Body.String())
@@ -501,7 +501,7 @@ func TestTaskHandlers(t *testing.T) {
 				if w.Header().Get("Cache-Control") != attachmentCacheControl {
 					t.Fatalf("cache for %s: %v", tc.url, w.Header())
 				}
-				conditional := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v1"), nil)
+				conditional := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, strings.TrimPrefix(tc.url, "/api/caic/v2"), nil)
 				conditional.Header.Set("If-None-Match", w.Header().Get("ETag"))
 				cached := httptest.NewRecorder()
 				testTaskHandlers(s).routes().ServeHTTP(cached, conditional)

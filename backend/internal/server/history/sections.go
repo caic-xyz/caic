@@ -13,17 +13,17 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/maruel/apisdkgen/apidto"
 )
 
 type sectionIndex struct {
 	revision           uint64
-	closed             []v1.HistorySection
-	current            v1.HistorySection
-	last               v1.HistoryPosition
-	lastResult         v1.HistoryPosition
-	firstAfterResult   v1.HistoryPosition
+	closed             []v2.HistorySection
+	current            v2.HistorySection
+	last               v2.HistoryPosition
+	lastResult         v2.HistoryPosition
+	firstAfterResult   v2.HistoryPosition
 	sessionID          string
 	facts              []summaryFact
 	closedFacts        [][]summaryFact
@@ -31,12 +31,12 @@ type sectionIndex struct {
 	routingDirty       bool
 	activityHomesDirty bool
 	routingRevision    uint64
-	turns              []v1.HistoryTurn
+	turns              []v2.HistoryTurn
 	tools              map[toolKey]toolStart
-	totals             map[string]v1.HistoryToolTiming
-	activities         map[string]v1.HistoryActivity
-	activityOrigins    map[string]v1.HistoryPosition
-	backgroundCommands []v1.HistoryBackgroundCommand
+	totals             map[string]v2.HistoryToolTiming
+	activities         map[string]v2.HistoryActivity
+	activityOrigins    map[string]v2.HistoryPosition
+	backgroundCommands []v2.HistoryBackgroundCommand
 	backgroundIndex    map[string]int
 	transcripts        map[string]struct{}
 	routing            map[activityRoute]uint64
@@ -44,17 +44,17 @@ type sectionIndex struct {
 	transcriptOrigins  map[transcriptOrigin]transcriptObservation
 	runningPositions   map[string]transcriptObservation
 	lifecycleAnchors   map[string]time.Time
-	metadata           v1.HistoryMetadata
+	metadata           v2.HistoryMetadata
 	waiting            int
 	// The pending start follows TurnMetrics: the first root prompt or root
 	// activity since the last root result starts the next turn unless a context
 	// clear discards it. A failed delivery discards a prompt that no root output
 	// accepted; activity is output, so it accepts the prompt it follows.
-	promptPos      v1.HistoryPosition
+	promptPos      v2.HistoryPosition
 	promptAccepted bool
 	promptWait     int // Turn whose wait the pending prompt ended, or -1.
 	startAt        time.Time
-	startPos       v1.HistoryPosition
+	startPos       v2.HistoryPosition
 	// asks holds the open root questions' tool use IDs. askIdle reports that
 	// the pending turn only waits for answers since askMark; askMS sums its
 	// earlier such waits.
@@ -75,7 +75,7 @@ type sectionIndex struct {
 	contextSession agent.SessionMetadata
 	// turnStarts holds the position that started each turn in turns, which
 	// bounds the projected records a turn timeline scans.
-	turnStarts        []v1.HistoryPosition
+	turnStarts        []v2.HistoryPosition
 	model             string
 	effort            string
 	initialDigest     [32]byte
@@ -88,14 +88,14 @@ type sectionIndex struct {
 
 func newSectionIndex() sectionIndex {
 	return sectionIndex{
-		current: v1.HistorySection{ID: "1", Skills: []v1.EventSkillLoad{}},
-		tools:   map[toolKey]toolStart{}, totals: map[string]v1.HistoryToolTiming{},
-		activities: map[string]v1.HistoryActivity{}, activityOrigins: map[string]v1.HistoryPosition{}, backgroundCommands: []v1.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
-		turns: []v1.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
+		current: v2.HistorySection{ID: "1", Skills: []v2.EventSkillLoad{}},
+		tools:   map[toolKey]toolStart{}, totals: map[string]v2.HistoryToolTiming{},
+		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
+		turns: []v2.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
 	}
 }
 
-func (s *sectionIndex) append(e *v1.HistoryEvent) {
+func (s *sectionIndex) append(e *v2.HistoryEvent) {
 	m := &e.Message
 	if m.Init != nil || m.Result != nil || m.ToolResult != nil || m.NativeSubagent != nil || m.BackgroundCommand != nil || m.BackgroundRetired != nil || m.UserInput != nil || m.SkillLoad != nil || m.Todo != nil || m.Log != nil || m.CommitSnapshot != nil || m.System != nil {
 		s.revision++
@@ -105,11 +105,11 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 	s.observeTool(m)
 	s.observeActivity(e)
 	rootBoundary := !historyChild(&m.Source) && (m.Init != nil || m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared"))
-	if !rootBoundary && (m.Source.AgentID == "" || m.Kind == v1.EventKindRateLimit && m.RateLimit != nil && m.RateLimit.RateLimitType != "thread_goal") {
+	if !rootBoundary && (m.Source.AgentID == "" || m.Kind == v2.EventKindRateLimit && m.RateLimit != nil && m.RateLimit.RateLimitType != "thread_goal") {
 		s.addFact(m)
 	}
 	if s.current.Body == nil {
-		s.current.Body = &v1.HistorySlice{First: p, Last: p}
+		s.current.Body = &v2.HistorySlice{First: p, Last: p}
 	}
 	s.current.Body.Last = p
 	if s.lastResult.RecordID != 0 && s.firstAfterResult.RecordID == 0 {
@@ -124,7 +124,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 		if (m.Init != nil || m.UserInput != nil) && m.Ts > 0 && (s.metadata.SetupEndedAt.IsZero() || m.Ts < s.metadata.SetupEndedAt.UnixMilli()) {
 			s.metadata.SetupEndedAt = apidto.FromTime(historyTime(m.Ts))
 		}
-		boundary := m.Kind == v1.EventKindSystem && m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared")
+		boundary := m.Kind == v2.EventKindSystem && m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared")
 		// An init without a session identity reports an unknown origin, such as a
 		// replayed message_start record. It must not split the running session.
 		changedInit := m.Init != nil && m.Init.SessionID != "" && m.Init.SessionID != s.sessionID
@@ -143,10 +143,10 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 		}
 		if m.System != nil {
 			switch m.System.Subtype {
-			case v1.EventSystemSubtypeContextCleared:
+			case v2.EventSystemSubtypeContextCleared:
 				// A cleared context abandons its unfinished turn; compaction continues it.
 				s.clearPrompt()
-			case v1.EventSystemSubtypeInputDeliveryFailed:
+			case v2.EventSystemSubtypeInputDeliveryFailed:
 				// An undelivered prompt neither starts a turn nor ends the previous
 				// turn's wait. Projected history omits delivery completion, so only
 				// root output proves that the prompt was accepted.
@@ -163,9 +163,9 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 						s.waiting = s.promptWait
 					}
 					if s.startPos == s.promptPos {
-						s.startAt, s.startPos = time.Time{}, v1.HistoryPosition{}
+						s.startAt, s.startPos = time.Time{}, v2.HistoryPosition{}
 					}
-					s.promptPos, s.promptAccepted, s.promptWait = v1.HistoryPosition{}, false, -1
+					s.promptPos, s.promptAccepted, s.promptWait = v2.HistoryPosition{}, false, -1
 				}
 			default:
 			}
@@ -213,7 +213,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 		}
 		if m.Log != nil {
 			if s.metadata.Setup == nil {
-				s.metadata.Setup = &v1.HistorySlice{First: p, Last: p}
+				s.metadata.Setup = &v2.HistorySlice{First: p, Last: p}
 			} else {
 				s.metadata.Setup.Last = p
 			}
@@ -237,7 +237,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 				duration = max(0, m.Ts-s.startAt.UnixMilli())
 				s.facts[len(s.facts)-1].duration = float64(duration) / 1000
 			}
-			s.turns = append(s.turns, v1.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.askMS, duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
+			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.askMS, duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
 			s.turnStarts = append(s.turnStarts, s.startPos)
 			s.waiting = len(s.turns) - 1
 			s.clearPrompt()
@@ -246,7 +246,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 			s.turns[len(s.turns)-1].ChangeStat = m.CommitSnapshot.ChangeStat
 		}
 		switch m.Kind {
-		case v1.EventKindText, v1.EventKindTextDelta, v1.EventKindThinking, v1.EventKindThinkingDelta, v1.EventKindToolUse, v1.EventKindToolResult, v1.EventKindResult:
+		case v2.EventKindText, v2.EventKindTextDelta, v2.EventKindThinking, v2.EventKindThinkingDelta, v2.EventKindToolUse, v2.EventKindToolResult, v2.EventKindResult:
 			s.rootContent = true
 		default:
 		}
@@ -255,7 +255,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 		}
 		if m.Result != nil && !historyChild(&m.Source) {
 			s.lastResult = p
-			s.firstAfterResult = v1.HistoryPosition{}
+			s.firstAfterResult = v2.HistoryPosition{}
 			s.lastResultFact = len(s.facts) - 1
 			s.afterBackgroundPrompt = len(m.Result.PendingToolUseIDs) != 0
 		}
@@ -265,7 +265,7 @@ func (s *sectionIndex) append(e *v1.HistoryEvent) {
 	s.indexRecords(e)
 }
 
-func (s *sectionIndex) indexRecords(e *v1.HistoryEvent) {
+func (s *sectionIndex) indexRecords(e *v2.HistoryEvent) {
 	m := &e.Message
 	if id := m.Source.AgentID; id != "" {
 		s.actorRecords[id] = appendRecord(s.actorRecords[id], e.RecordID)
@@ -291,7 +291,7 @@ func (s *sectionIndex) indexRecords(e *v1.HistoryEvent) {
 	}
 }
 
-func (s *sectionIndex) close(e *v1.HistoryEvent) {
+func (s *sectionIndex) close(e *v2.HistoryEvent) {
 	end := s.last
 	if s.lastResult.RecordID != 0 {
 		end = s.lastResult
@@ -327,9 +327,9 @@ func (s *sectionIndex) close(e *v1.HistoryEvent) {
 	if first.RecordID == 0 {
 		first = eventPosition(e)
 	}
-	s.current = v1.HistorySection{ID: strconv.Itoa(len(s.closed) + 1), Body: &v1.HistorySlice{First: first, Last: eventPosition(e)}, ReportedModel: s.model, Skills: []v1.EventSkillLoad{}}
-	s.lastResult = v1.HistoryPosition{}
-	s.firstAfterResult = v1.HistoryPosition{}
+	s.current = v2.HistorySection{ID: strconv.Itoa(len(s.closed) + 1), Body: &v2.HistorySlice{First: first, Last: eventPosition(e)}, ReportedModel: s.model, Skills: []v2.EventSkillLoad{}}
+	s.lastResult = v2.HistoryPosition{}
+	s.firstAfterResult = v2.HistoryPosition{}
 	s.afterBackgroundPrompt = false
 	s.facts = slices.Clone(s.facts[factCut:])
 	s.lastResultFact = -1
@@ -344,16 +344,16 @@ func (s *sectionIndex) clearPrompt() {
 	s.askIdle = false
 	s.askMS = 0
 	s.askMark = 0
-	s.promptPos = v1.HistoryPosition{}
+	s.promptPos = v2.HistoryPosition{}
 	s.promptAccepted = false
 	s.promptWait = -1
 	s.startAt = time.Time{}
-	s.startPos = v1.HistoryPosition{}
+	s.startPos = v2.HistoryPosition{}
 }
 
 // observeStart records the first root prompt or activity since the last result.
 // Either starts the running turn, or resumes a halted one.
-func (s *sectionIndex) observeStart(p v1.HistoryPosition, ts int64) {
+func (s *sectionIndex) observeStart(p v2.HistoryPosition, ts int64) {
 	if s.halted {
 		s.halted = false
 		s.revision++
@@ -382,7 +382,7 @@ func (s *sectionIndex) observeTurnEnd(msg agent.Message) {
 
 // observeAsk tracks the root agent's open questions: each is open from its
 // ask event to the tool result that carries the user's answer.
-func (s *sectionIndex) observeAsk(m *v1.EventMessage) {
+func (s *sectionIndex) observeAsk(m *v2.EventMessage) {
 	if historyChild(&m.Source) {
 		return
 	}
@@ -436,7 +436,7 @@ func (s *sectionIndex) idle() bool {
 		}
 	}
 	for id := range s.activities {
-		if s.activities[id].Status == string(v1.EventNativeSubagentStatusRunning) {
+		if s.activities[id].Status == string(v2.EventNativeSubagentStatusRunning) {
 			return false
 		}
 	}
@@ -449,18 +449,18 @@ func (s *sectionIndex) idle() bool {
 }
 
 // runningTurn reports the turn in progress, if any.
-func (s *sectionIndex) runningTurn() *v1.HistoryRunningTurn {
+func (s *sectionIndex) runningTurn() *v2.HistoryRunningTurn {
 	if s.startPos.RecordID == 0 || s.halted {
 		return nil
 	}
-	turn := &v1.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: s.askMS}
+	turn := &v2.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: s.askMS}
 	if s.askIdle {
 		turn.AskingSince = apidto.FromTime(historyTime(s.askMark))
 	}
 	return turn
 }
 
-func (s *sectionIndex) addSkill(load v1.EventSkillLoad) {
+func (s *sectionIndex) addSkill(load v2.EventSkillLoad) {
 	for _, seen := range s.current.Skills {
 		if load.Path != "" && seen.Path == load.Path || load.Path == "" && seen.Path == "" && seen.Skill == load.Skill {
 			return
@@ -469,7 +469,7 @@ func (s *sectionIndex) addSkill(load v1.EventSkillLoad) {
 	s.current.Skills = append(s.current.Skills, load)
 }
 
-func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
+func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	if s.routingDirty {
 		for i, facts := range s.closedFacts {
 			if len(facts) > 0 {
@@ -482,7 +482,7 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 		s.routingDirty = false
 		s.activityHomesDirty = false
 	}
-	out := make([]v1.HistorySection, 0, len(s.closed)+1)
+	out := make([]v2.HistorySection, 0, len(s.closed)+1)
 	for _, section := range s.closed {
 		section.Skills = resolvedSkills(section.Skills)
 		out = append(out, section)
@@ -498,16 +498,16 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 	s.addSectionAsks(out)
 	metadata := s.metadata
 	metadata.RoutingRevision = s.routingRevision
-	metadata.Routing = []v1.HistoryRoute{}
+	metadata.Routing = []v2.HistoryRoute{}
 	for route := range s.routing {
-		metadata.Routing = append(metadata.Routing, v1.HistoryRoute{ToolUseID: route.tool, Namespace: route.namespace, AgentID: route.id})
+		metadata.Routing = append(metadata.Routing, v2.HistoryRoute{ToolUseID: route.tool, Namespace: route.namespace, AgentID: route.id})
 	}
 	for tool, scopes := range s.pendingScopes {
 		for namespace := range scopes {
-			metadata.Routing = append(metadata.Routing, v1.HistoryRoute{ToolUseID: tool, Namespace: namespace})
+			metadata.Routing = append(metadata.Routing, v2.HistoryRoute{ToolUseID: tool, Namespace: namespace})
 		}
 	}
-	slices.SortFunc(metadata.Routing, func(a, b v1.HistoryRoute) int {
+	slices.SortFunc(metadata.Routing, func(a, b v2.HistoryRoute) int {
 		if n := strings.Compare(a.ToolUseID, b.ToolUseID); n != 0 {
 			return n
 		}
@@ -523,11 +523,11 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 	}
 	metadata.Turns = slices.Clone(s.turns)
 	metadata.RunningTurn = s.runningTurn()
-	metadata.Tools = make([]v1.HistoryToolTiming, 0, len(s.totals))
+	metadata.Tools = make([]v2.HistoryToolTiming, 0, len(s.totals))
 	for _, t := range s.totals {
 		metadata.Tools = append(metadata.Tools, t)
 	}
-	slices.SortFunc(metadata.Tools, func(a, b v1.HistoryToolTiming) int {
+	slices.SortFunc(metadata.Tools, func(a, b v2.HistoryToolTiming) int {
 		if a.DurationMS > b.DurationMS {
 			return -1
 		}
@@ -536,13 +536,13 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 		}
 		return strings.Compare(a.Name, b.Name)
 	})
-	metadata.Activities = make([]v1.HistoryActivity, 0, len(s.activities))
+	metadata.Activities = make([]v2.HistoryActivity, 0, len(s.activities))
 	for id := range s.activities {
 		a := s.activities[id]
 		a.BodyThrough, a.OwnershipThrough = s.activityBounds(&a)
 		metadata.Activities = append(metadata.Activities, a)
 	}
-	slices.SortFunc(metadata.Activities, func(a, b v1.HistoryActivity) int {
+	slices.SortFunc(metadata.Activities, func(a, b v2.HistoryActivity) int {
 		if a.First.RecordID < b.First.RecordID {
 			return -1
 		}
@@ -557,7 +557,7 @@ func (s *sectionIndex) snapshot() ([]v1.HistorySection, v1.HistoryMetadata) {
 
 // activityBounds separates payload growth from related ownership observations.
 // Both bounds are independent of unrelated root activity and snapshot timing.
-func (s *sectionIndex) activityBounds(a *v1.HistoryActivity) (body, ownership uint64) {
+func (s *sectionIndex) activityBounds(a *v2.HistoryActivity) (body, ownership uint64) {
 	body = a.First.RecordID
 	if records := s.actorRecords[a.ID]; len(records) > 0 {
 		body = max(body, records[len(records)-1])
@@ -584,7 +584,7 @@ func (s *sectionIndex) activityBounds(a *v1.HistoryActivity) (body, ownership ui
 	return max(body, ownership), ownership
 }
 
-func (s *sectionIndex) observeTool(m *v1.EventMessage) {
+func (s *sectionIndex) observeTool(m *v2.EventMessage) {
 	if use := m.ToolUse; use != nil {
 		s.tools[scopedTool(&m.Source, use.ToolUseID)] = toolStart{use.Name, m.Ts}
 	}
@@ -610,9 +610,9 @@ func (s *sectionIndex) observeTool(m *v1.EventMessage) {
 	}
 }
 
-func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
+func (s *sectionIndex) observeActivity(e *v2.HistoryEvent) {
 	m := &e.Message
-	body := m.NativeSubagent == nil && m.BackgroundCommand == nil && m.BackgroundRetired == nil && (m.Kind != v1.EventKindRateLimit || m.RateLimit != nil && m.RateLimit.RateLimitType == "thread_goal")
+	body := m.NativeSubagent == nil && m.BackgroundCommand == nil && m.BackgroundRetired == nil && (m.Kind != v2.EventKindRateLimit || m.RateLimit != nil && m.RateLimit.RateLimitType == "thread_goal")
 	if body && (m.Source.AgentID != "" || m.Source.DelegationToolUseID != "") {
 		namespace := m.Source.RootThreadID
 		if namespace == "" {
@@ -669,9 +669,9 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 	if !ok {
 		s.activityOrigins[id] = eventPosition(e)
 		s.activityHomesDirty = true
-		a = v1.HistoryActivity{ID: id, Status: "unknown", First: eventPosition(e), AnchorAt: apidto.FromTime(historyTime(m.Ts)), Source: m.Source}
+		a = v2.HistoryActivity{ID: id, Status: "unknown", First: eventPosition(e), AnchorAt: apidto.FromTime(historyTime(m.Ts)), Source: m.Source}
 		if body {
-			a.Source = v1.EventMessageSource{}
+			a.Source = v2.EventMessageSource{}
 		}
 	}
 	if m.NativeSubagent == nil {
@@ -735,13 +735,13 @@ func (s *sectionIndex) observeActivity(e *v1.HistoryEvent) {
 			a.Kind = n.Kind
 		}
 		a.Background = a.Background || n.Background
-		if !terminal(a.Status) && n.Status != v1.EventNativeSubagentStatusUnknown {
+		if !terminal(a.Status) && n.Status != v2.EventNativeSubagentStatusUnknown {
 			a.Status = string(n.Status)
 		}
 	}
 	at := historyTime(m.Ts)
 	if !at.IsZero() {
-		if a.StartedAt.IsZero() && m.NativeSubagent != nil && m.NativeSubagent.Status == v1.EventNativeSubagentStatusRunning {
+		if a.StartedAt.IsZero() && m.NativeSubagent != nil && m.NativeSubagent.Status == v2.EventNativeSubagentStatusRunning {
 			a.StartedAt = apidto.FromTime(at)
 			// Run timing restarts, but a card with a transcript stays anchored
 			// to its first spawn across routing rebuilds.
@@ -797,10 +797,10 @@ func (s *sectionIndex) retire(id string, at time.Time) {
 
 func (s *sectionIndex) retireActivity(id string, at time.Time) {
 	a, ok := s.activities[id]
-	if !ok || a.Status != string(v1.EventNativeSubagentStatusRunning) {
+	if !ok || a.Status != string(v2.EventNativeSubagentStatusRunning) {
 		return
 	}
-	a.Status = string(v1.EventNativeSubagentStatusUnknown)
+	a.Status = string(v2.EventNativeSubagentStatusUnknown)
 	if !at.IsZero() {
 		if _, hasTranscript := s.transcripts[id]; !hasTranscript {
 			a.AnchorAt = apidto.FromTime(at)
@@ -820,13 +820,13 @@ func (s *sectionIndex) retireCommand(i int) {
 
 // observeBackgroundCommand folds one detached-command lifecycle observation.
 // Commands keep first-observation order; the first terminal status stands.
-func (s *sectionIndex) observeBackgroundCommand(m *v1.EventMessage) {
+func (s *sectionIndex) observeBackgroundCommand(m *v2.EventMessage) {
 	b := m.BackgroundCommand
 	i, ok := s.backgroundIndex[b.ID]
 	if !ok {
 		i = len(s.backgroundCommands)
 		s.backgroundIndex[b.ID] = i
-		s.backgroundCommands = append(s.backgroundCommands, v1.HistoryBackgroundCommand{ID: b.ID, Source: m.Source, Status: "unknown"})
+		s.backgroundCommands = append(s.backgroundCommands, v2.HistoryBackgroundCommand{ID: b.ID, Source: m.Source, Status: "unknown"})
 	}
 	c := &s.backgroundCommands[i]
 	if c.ToolUseID == "" {
@@ -863,7 +863,7 @@ func (s *sectionIndex) reanchorActivities() {
 	}
 	first := map[string]transcriptObservation{}
 	for origin, observation := range s.transcriptOrigins {
-		source := v1.EventMessageSource{AgentID: origin.agent, DelegationToolUseID: origin.tool, ThreadID: origin.namespace}
+		source := v2.EventMessageSource{AgentID: origin.agent, DelegationToolUseID: origin.tool, ThreadID: origin.namespace}
 		id := activityOwner(&source, routes, pending)
 		if id == "" {
 			continue
@@ -893,7 +893,7 @@ func (s *sectionIndex) reanchorActivities() {
 	}
 }
 
-func (s *sectionIndex) sectionAt(position v1.HistoryPosition) string {
+func (s *sectionIndex) sectionAt(position v2.HistoryPosition) string {
 	if body := s.current.Body; body != nil && !positionBefore(position, body.First) && !positionBefore(body.Last, position) {
 		return s.current.ID
 	}
@@ -906,7 +906,7 @@ func (s *sectionIndex) sectionAt(position v1.HistoryPosition) string {
 	return ""
 }
 
-func (s *sectionIndex) addFact(m *v1.EventMessage) {
+func (s *sectionIndex) addFact(m *v2.EventMessage) {
 	f := summaryFact{kind: m.Kind, source: m.Source, ts: m.Ts, end: m.Ts}
 	if m.Text != nil {
 		f.text = strings.TrimSpace(m.Text.Text) != ""
@@ -935,7 +935,7 @@ func (s *sectionIndex) addFact(m *v1.EventMessage) {
 		f.quotaType = m.RateLimit.RateLimitType
 		f.quotaUtilization = m.RateLimit.Utilization
 	}
-	if len(s.facts) > 0 && (f.kind == v1.EventKindTextDelta || f.kind == v1.EventKindThinkingDelta || f.kind == v1.EventKindToolOutputDelta) {
+	if len(s.facts) > 0 && (f.kind == v2.EventKindTextDelta || f.kind == v2.EventKindThinkingDelta || f.kind == v2.EventKindToolOutputDelta) {
 		last := &s.facts[len(s.facts)-1]
 		if last.kind == f.kind && last.source == f.source && last.tool == f.tool {
 			last.text = last.text || f.text
@@ -966,34 +966,34 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 				continue
 			}
 		}
-		m := v1.EventMessage{Kind: f.kind, Ts: f.ts, Source: f.source}
+		m := v2.EventMessage{Kind: f.kind, Ts: f.ts, Source: f.source}
 		text := ""
 		if f.text {
 			text = "text"
 		}
 		switch f.kind {
-		case v1.EventKindText:
-			m.Text = &v1.EventText{Text: text}
-		case v1.EventKindTextDelta:
-			m.TextDelta = &v1.EventTextDelta{Text: text}
-		case v1.EventKindThinking:
-			m.Thinking = &v1.EventThinking{}
-		case v1.EventKindThinkingDelta:
-			m.ThinkingDelta = &v1.EventThinkingDelta{}
-		case v1.EventKindToolUse:
-			m.ToolUse = &v1.EventToolUse{ToolUseID: f.tool}
-		case v1.EventKindToolResult:
-			m.ToolResult = &v1.EventToolResult{ToolUseID: f.tool}
-		case v1.EventKindToolOutputDelta:
-			m.ToolOutputDelta = &v1.EventToolOutputDelta{ToolUseID: f.tool}
-		case v1.EventKindResult:
+		case v2.EventKindText:
+			m.Text = &v2.EventText{Text: text}
+		case v2.EventKindTextDelta:
+			m.TextDelta = &v2.EventTextDelta{Text: text}
+		case v2.EventKindThinking:
+			m.Thinking = &v2.EventThinking{}
+		case v2.EventKindThinkingDelta:
+			m.ThinkingDelta = &v2.EventThinkingDelta{}
+		case v2.EventKindToolUse:
+			m.ToolUse = &v2.EventToolUse{ToolUseID: f.tool}
+		case v2.EventKindToolResult:
+			m.ToolResult = &v2.EventToolResult{ToolUseID: f.tool}
+		case v2.EventKindToolOutputDelta:
+			m.ToolOutputDelta = &v2.EventToolOutputDelta{ToolUseID: f.tool}
+		case v2.EventKindResult:
 			if !historyChild(&f.source) {
-				m.Result = &v1.EventResult{Duration: f.duration}
+				m.Result = &v2.EventResult{Duration: f.duration}
 			}
-		case v1.EventKindSystem:
-			m.System = &v1.EventSystem{Subtype: f.system}
-		case v1.EventKindRateLimit:
-			m.RateLimit = &v1.EventRateLimit{Status: f.quotaStatus, RateLimitType: f.quotaType, Utilization: f.quotaUtilization}
+		case v2.EventKindSystem:
+			m.System = &v2.EventSystem{Subtype: f.system}
+		case v2.EventKindRateLimit:
+			m.RateLimit = &v2.EventRateLimit{Status: f.quotaStatus, RateLimitType: f.quotaType, Utilization: f.quotaUtilization}
 		default:
 		}
 		counter.group(&m)
@@ -1006,7 +1006,7 @@ func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 
 // addSectionAsks sums each section's turns' waits for answers, the pending
 // turn's included, within the section's duration.
-func (s *sectionIndex) addSectionAsks(sections []v1.HistorySection) {
+func (s *sectionIndex) addSectionAsks(sections []v2.HistorySection) {
 	asks := map[string]int64{}
 	for i := range s.turns {
 		asks[s.turns[i].SectionID] += s.turns[i].AskMS
@@ -1026,7 +1026,7 @@ type summaryCounter struct {
 	usageSinceTool bool
 }
 
-func (s *summaryCounter) group(m *v1.EventMessage) {
+func (s *summaryCounter) group(m *v2.EventMessage) {
 	// Retain only group identity, presence and timing: no transcript strings or
 	// tool payloads enter the summary index, even for the current context.
 	kind, key, text, delta, tools := "other", "", false, false, 0
@@ -1088,9 +1088,9 @@ func (s *summaryCounter) group(m *v1.EventMessage) {
 		}
 	default:
 		switch m.Kind {
-		case v1.EventKindTodo, v1.EventKindSkillLoad, v1.EventKindLog, v1.EventKindSyncActivity, v1.EventKindDiffStat, v1.EventKindCommitSnapshot, v1.EventKindNativeSubagent, v1.EventKindBackgroundCommand, v1.EventKindBackgroundRetired, v1.EventKindSubagentStart, v1.EventKindSubagentEnd:
+		case v2.EventKindTodo, v2.EventKindSkillLoad, v2.EventKindLog, v2.EventKindSyncActivity, v2.EventKindDiffStat, v2.EventKindCommitSnapshot, v2.EventKindNativeSubagent, v2.EventKindBackgroundCommand, v2.EventKindBackgroundRetired, v2.EventKindSubagentStart, v2.EventKindSubagentEnd:
 			return
-		case v1.EventKindUsage:
+		case v2.EventKindUsage:
 			s.usageSinceTool = true
 			if len(s.groups) > 0 {
 				last := &s.groups[len(s.groups)-1]
@@ -1099,12 +1099,12 @@ func (s *summaryCounter) group(m *v1.EventMessage) {
 					return
 				}
 			}
-		case v1.EventKindRateLimit:
+		case v2.EventKindRateLimit:
 			if m.RateLimit == nil {
 				return
 			}
 			rl := m.RateLimit
-			if rl.Status == v1.EventRateLimitStatusAllowedWarning {
+			if rl.Status == v2.EventRateLimitStatusAllowedWarning {
 				percent := int(math.Round(rl.Utilization * 100))
 				if previous, ok := s.warnings[rl.RateLimitType]; ok && previous == percent {
 					return
@@ -1112,7 +1112,7 @@ func (s *summaryCounter) group(m *v1.EventMessage) {
 				s.warnings[rl.RateLimitType] = percent
 			} else {
 				delete(s.warnings, rl.RateLimitType)
-				if rl.Status != v1.EventRateLimitStatusRejected {
+				if rl.Status != v2.EventRateLimitStatusRejected {
 					return
 				}
 			}
@@ -1245,16 +1245,16 @@ type legacySummaryTool struct {
 // can change after a context closes; these compact facts permit correcting its
 // header without retaining or replaying transcript payloads.
 type summaryFact struct {
-	kind             v1.EventKind
-	source           v1.EventMessageSource
+	kind             v2.EventKind
+	source           v2.EventMessageSource
 	ts               int64
 	end              int64
 	tool             string
-	system           v1.EventSystemSubtype
+	system           v2.EventSystemSubtype
 	text             bool
 	duration         float64
 	globalQuota      bool
-	quotaStatus      v1.EventRateLimitStatus
+	quotaStatus      v2.EventRateLimitStatus
 	quotaType        string
 	quotaUtilization float64
 }
@@ -1286,11 +1286,11 @@ type transcriptOrigin struct {
 }
 
 type transcriptObservation struct {
-	position v1.HistoryPosition
+	position v2.HistoryPosition
 	at       time.Time
 }
 
-func positionBefore(a, b v1.HistoryPosition) bool {
+func positionBefore(a, b v2.HistoryPosition) bool {
 	return a.RecordID < b.RecordID || a.RecordID == b.RecordID && a.Index < b.Index
 }
 
@@ -1314,22 +1314,22 @@ func appendRecordPrefix(dst, records []uint64, through uint64) []uint64 {
 	return append(dst, records[:end]...)
 }
 
-func eventPosition(e *v1.HistoryEvent) v1.HistoryPosition {
-	return v1.HistoryPosition{RecordID: e.RecordID, Index: e.Index}
+func eventPosition(e *v2.HistoryEvent) v2.HistoryPosition {
+	return v2.HistoryPosition{RecordID: e.RecordID, Index: e.Index}
 }
 
-func historyChild(src *v1.EventMessageSource) bool {
+func historyChild(src *v2.EventMessageSource) bool {
 	return src.AgentID != "" || src.DelegationToolUseID != "" || src.RootThreadID != "" && src.ThreadID != "" && src.ThreadID != src.RootThreadID
 }
 
 // acceptedOutput mirrors task.AcceptedInputOutput for projected root events:
 // output that proves the harness accepted the pending prompt.
-func acceptedOutput(k v1.EventKind) bool {
+func acceptedOutput(k v2.EventKind) bool {
 	switch k {
-	case v1.EventKindText, v1.EventKindTextDelta, v1.EventKindThinking, v1.EventKindThinkingDelta,
-		v1.EventKindToolUse, v1.EventKindToolResult, v1.EventKindToolOutputDelta, v1.EventKindSkillLoad,
-		v1.EventKindAsk, v1.EventKindTodo, v1.EventKindResult, v1.EventKindNativeSubagent,
-		v1.EventKindBackgroundCommand, v1.EventKindWidget, v1.EventKindWidgetDelta:
+	case v2.EventKindText, v2.EventKindTextDelta, v2.EventKindThinking, v2.EventKindThinkingDelta,
+		v2.EventKindToolUse, v2.EventKindToolResult, v2.EventKindToolOutputDelta, v2.EventKindSkillLoad,
+		v2.EventKindAsk, v2.EventKindTodo, v2.EventKindResult, v2.EventKindNativeSubagent,
+		v2.EventKindBackgroundCommand, v2.EventKindWidget, v2.EventKindWidgetDelta:
 		return true
 	default:
 		return false
@@ -1338,22 +1338,22 @@ func acceptedOutput(k v1.EventKind) bool {
 
 // turnActivity mirrors the root activity that starts a turn in TurnMetrics. A
 // projected skill load is a confirmed read; inferred reads project nothing.
-func turnActivity(k v1.EventKind) bool {
+func turnActivity(k v2.EventKind) bool {
 	switch k {
-	case v1.EventKindText, v1.EventKindTextDelta, v1.EventKindThinking, v1.EventKindThinkingDelta,
-		v1.EventKindToolUse, v1.EventKindToolResult, v1.EventKindToolOutputDelta, v1.EventKindSkillLoad,
-		v1.EventKindAsk, v1.EventKindTodo, v1.EventKindWidget, v1.EventKindWidgetDelta:
+	case v2.EventKindText, v2.EventKindTextDelta, v2.EventKindThinking, v2.EventKindThinkingDelta,
+		v2.EventKindToolUse, v2.EventKindToolResult, v2.EventKindToolOutputDelta, v2.EventKindSkillLoad,
+		v2.EventKindAsk, v2.EventKindTodo, v2.EventKindWidget, v2.EventKindWidgetDelta:
 		return true
 	default:
 		return false
 	}
 }
 
-func rootEvent(m *v1.EventMessage) bool {
-	return !historyChild(&m.Source) || m.Kind == v1.EventKindRateLimit && m.RateLimit != nil && m.RateLimit.RateLimitType != "thread_goal"
+func rootEvent(m *v2.EventMessage) bool {
+	return !historyChild(&m.Source) || m.Kind == v2.EventKindRateLimit && m.RateLimit != nil && m.RateLimit.RateLimitType != "thread_goal"
 }
 
-func scopedTool(src *v1.EventMessageSource, id string) toolKey {
+func scopedTool(src *v2.EventMessageSource, id string) toolKey {
 	agentID := src.AgentID
 	if src.ThreadID != "" || src.DelegationToolUseID != "" {
 		agentID = ""
@@ -1361,11 +1361,11 @@ func scopedTool(src *v1.EventMessageSource, id string) toolKey {
 	return toolKey{src.ThreadID, src.DelegationToolUseID, src.TurnID, agentID, id}
 }
 
-func resolvedSkills(loads []v1.EventSkillLoad) []v1.EventSkillLoad {
-	out := []v1.EventSkillLoad{}
+func resolvedSkills(loads []v2.EventSkillLoad) []v2.EventSkillLoad {
+	out := []v2.EventSkillLoad{}
 	for _, load := range loads {
 		if load.Path == "" {
-			var paths []v1.EventSkillLoad
+			var paths []v2.EventSkillLoad
 			for _, other := range loads {
 				if other.Skill == load.Skill && other.Path != "" {
 					paths = append(paths, other)
@@ -1393,7 +1393,7 @@ func terminal(status string) bool {
 	return status == "completed" || status == "failed" || status == "interrupted"
 }
 
-func countSection(section *v1.HistorySection, groups []summaryGroup) {
+func countSection(section *v2.HistorySection, groups []summaryGroup) {
 	section.TurnCount = 0
 	section.ToolCount = 0
 	section.TextCount = 0
@@ -1433,7 +1433,7 @@ func countSection(section *v1.HistorySection, groups []summaryGroup) {
 	}
 }
 
-func validSlice(body v1.HistorySlice, through uint64) error {
+func validSlice(body v2.HistorySlice, through uint64) error {
 	if body.First.RecordID == 0 || body.Last.RecordID > through || body.Last.RecordID < body.First.RecordID || body.Last.RecordID == body.First.RecordID && body.Last.Index < body.First.Index {
 		return errors.New("invalid normalized history slice")
 	}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
 )
 
@@ -45,11 +45,11 @@ func TestAuthHandlers(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: "caic_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
-			var me v1.UserResp
+			var me v2.UserResp
 			if err := json.Unmarshal(w.Body.Bytes(), &me); err != nil {
 				t.Fatal(err)
 			}
-			if w.Code != http.StatusOK || me.ID != u.ID || me.Role != v1.Role(role) {
+			if w.Code != http.StatusOK || me.ID != u.ID || me.Role != v2.Role(role) {
 				t.Fatalf("me=%+v status=%d", me, w.Code)
 			}
 		}

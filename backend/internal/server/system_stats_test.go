@@ -20,7 +20,7 @@ import (
 	"github.com/shirou/gopsutil/v4/cpu"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestReadSystemSample(t *testing.T) {
@@ -48,7 +48,7 @@ func TestGetSystemStats(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", w.Code, w.Body.String())
 		}
-		var resp v1.SystemStatsResp
+		var resp v2.SystemStatsResp
 		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatal(err)
 		}
@@ -58,7 +58,7 @@ func TestGetSystemStats(t *testing.T) {
 	})
 	t.Run("retained_on_error", func(t *testing.T) {
 		t.Parallel()
-		h := &serverHandlers{systemStats: &systemStats{samples: []v1.SystemSample{{Time: apidto.FromTime(time.Now().UTC()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, err: "memory unavailable"}}
+		h := &serverHandlers{systemStats: &systemStats{samples: []v2.SystemSample{{Time: apidto.FromTime(time.Now().UTC()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 25}}}}, err: "memory unavailable"}}
 		resp, err := h.getSystemStats(t.Context(), &api.EmptyReq{})
 		if err != nil {
 			t.Fatal(err)
@@ -136,7 +136,7 @@ func TestSystemStats(t *testing.T) {
 			changed := make(chan struct{})
 			active := false
 			var activityMu sync.Mutex
-			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+			s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 			var wg sync.WaitGroup
 			wg.Go(func() {
 				s.run(ctx, func() (bool, <-chan struct{}) {
@@ -183,16 +183,16 @@ func TestSystemStats(t *testing.T) {
 	t.Run("immediate_pressure_and_failure", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+			s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 			h, ch := s.health()
 			if !h.Time.IsZero() || h.Error == "" || h.CPUHigh || h.MemHigh || h.CPULevel != "" || h.MemLevel != "" {
 				t.Fatalf("warmup = %+v", h)
 			}
-			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 60}}, MemUsed: 800, MemTotal: 1000, MemPerc: 80}
+			sample := v2.SystemSample{CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 60}}, MemUsed: 800, MemTotal: 1000, MemPerc: 80}
 			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
-			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v1.ResourceLevelWarning || h.MemLevel != v1.ResourceLevelWarning {
+			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v2.ResourceLevelWarning || h.MemLevel != v2.ResourceLevelWarning {
 				t.Fatalf("first high sample = %+v", h)
 			}
 			select {
@@ -208,10 +208,10 @@ func TestSystemStats(t *testing.T) {
 			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
-			if h.CPUHigh || h.MemHigh || h.CPULevel != v1.ResourceLevelNormal || h.MemLevel != v1.ResourceLevelNormal {
+			if h.CPUHigh || h.MemHigh || h.CPULevel != v2.ResourceLevelNormal || h.MemLevel != v2.ResourceLevelNormal {
 				t.Fatalf("recovery below threshold = %+v", h)
 			}
-			s.record(&v1.SystemSample{}, errors.New("memory unavailable"))
+			s.record(&v2.SystemSample{}, errors.New("memory unavailable"))
 			h, _ = s.health()
 			if h.Error != "memory unavailable" || h.Time.IsZero() || h.CPUHigh || h.MemHigh {
 				t.Fatalf("failure = %+v", h)
@@ -221,12 +221,12 @@ func TestSystemStats(t *testing.T) {
 	t.Run("warnings_survive_silence_errors_and_gaps", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
-			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95, MemUsed: 950, MemTotal: 1000}
+			s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
+			sample := v2.SystemSample{CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95, MemUsed: 950, MemTotal: 1000}
 			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ := s.health()
-			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v1.ResourceLevelHigh || h.MemLevel != v1.ResourceLevelHigh {
+			if !h.CPUHigh || !h.MemHigh || h.CPULevel != v2.ResourceLevelHigh || h.MemLevel != v2.ResourceLevelHigh {
 				t.Fatalf("high = %+v", h)
 			}
 			time.Sleep(time.Minute)
@@ -234,9 +234,9 @@ func TestSystemStats(t *testing.T) {
 			if h.Error != "" || !h.CPUHigh || !h.MemHigh {
 				t.Fatalf("retained warning after silence = %+v", h)
 			}
-			s.record(&v1.SystemSample{}, errors.New("sampler failed"))
+			s.record(&v2.SystemSample{}, errors.New("sampler failed"))
 			h, _ = s.health()
-			if h.Error != "sampler failed" || !h.CPUHigh || !h.MemHigh || h.CPULevel != v1.ResourceLevelHigh {
+			if h.Error != "sampler failed" || !h.CPUHigh || !h.MemHigh || h.CPULevel != v2.ResourceLevelHigh {
 				t.Fatalf("retained warning after error = %+v", h)
 			}
 			sample.CPUs[0].UsagePerc, sample.MemPerc = 77, 77
@@ -251,15 +251,15 @@ func TestSystemStats(t *testing.T) {
 	t.Run("single_busy_cpu_and_error_recovery", func(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
-			s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
-			sample := v1.SystemSample{CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 0}}, MemPerc: 95}
+			s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
+			sample := v2.SystemSample{CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 100}, {ID: "cpu1", UsagePerc: 0}}, MemPerc: 95}
 			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ := s.health()
 			if h.CPUHigh || !h.MemHigh {
 				t.Fatalf("whole machine pressure = %+v", h)
 			}
-			s.record(&v1.SystemSample{}, errors.New("reset"))
+			s.record(&v2.SystemSample{}, errors.New("reset"))
 			sample.Time = apidto.FromTime(time.Now())
 			s.record(&sample, nil)
 			h, _ = s.health()
@@ -270,7 +270,7 @@ func TestSystemStats(t *testing.T) {
 	})
 	t.Run("concurrent_subscribers", func(t *testing.T) {
 		t.Parallel()
-		s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+		s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 		var wg sync.WaitGroup
 		for range 8 {
 			wg.Go(func() {
@@ -281,7 +281,7 @@ func TestSystemStats(t *testing.T) {
 			})
 		}
 		for range 100 {
-			s.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 50}}}, nil)
+			s.record(&v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 50}}}, nil)
 		}
 		wg.Wait()
 		if len(s.snapshot().Samples) != 60 {
@@ -290,14 +290,14 @@ func TestSystemStats(t *testing.T) {
 	})
 	t.Run("threshold_crossings", func(t *testing.T) {
 		t.Parallel()
-		s := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+		s := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 		for i, tc := range []struct {
 			percent float64
 			high    bool
 		}{
 			{79.9, false}, {80, true}, {79.9, false}, {80.1, true},
 		} {
-			sample := v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: tc.percent}}, MemPerc: tc.percent}
+			sample := v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: tc.percent}}, MemPerc: tc.percent}
 			s.record(&sample, nil)
 			h, _ := s.health()
 			if h.CPUHigh != tc.high || h.MemHigh != tc.high {
@@ -312,13 +312,13 @@ func TestTaskListServerHealth(t *testing.T) {
 	t.Run("initial_updates_reconnect_and_cleanup", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		stats := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
+		stats := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
 		h := testTaskHandlers(s)
 		h.systemStats = stats
 		for attempt := range 2 {
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
 			t.Cleanup(cancel)
-			var events []v1.ServerHealth
+			var events []v2.ServerHealth
 			w := &flushRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
 			w.onWrite = func(raw []byte) {
 				if !bytes.Contains(raw, []byte(`"kind":"health"`)) {
@@ -329,7 +329,7 @@ func TestTaskListServerHealth(t *testing.T) {
 					if !ok {
 						continue
 					}
-					var event v1.TaskListEvent
+					var event v2.TaskListEvent
 					if err := json.Unmarshal([]byte(data), &event); err != nil {
 						t.Fatal(err)
 					}
@@ -339,9 +339,9 @@ func TestTaskListServerHealth(t *testing.T) {
 					events = append(events, *event.Health)
 					switch len(events) {
 					case 1:
-						stats.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 75}}, MemUsed: 20, MemTotal: 100}, nil)
+						stats.record(&v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 75}}, MemUsed: 20, MemTotal: 100}, nil)
 					case 2:
-						stats.record(&v1.SystemSample{}, errors.New("memory unavailable"))
+						stats.record(&v2.SystemSample{}, errors.New("memory unavailable"))
 					default:
 						cancel()
 					}
@@ -389,21 +389,21 @@ func TestTaskListServerHealth(t *testing.T) {
 		t.Parallel()
 		synctest.Test(t, func(t *testing.T) {
 			s := newTestRouter(t, nil)
-			stats := &systemStats{samples: make([]v1.SystemSample, 0, 60), changed: make(chan struct{})}
-			stats.record(&v1.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v1.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95}, nil)
+			stats := &systemStats{samples: make([]v2.SystemSample, 0, 60), changed: make(chan struct{})}
+			stats.record(&v2.SystemSample{Time: apidto.FromTime(time.Now()), CPUs: []v2.CPUUsage{{ID: "cpu0", UsagePerc: 95}}, MemPerc: 95}, nil)
 			testTaskHandlers(s).systemStats = stats
 			ctx, cancel := context.WithCancel(testHTTPContext(t))
 			t.Cleanup(cancel)
 			w := &flushRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
-			var health []v1.ServerHealth
-			var heartbeats []v1.StreamHeartbeat
+			var health []v2.ServerHealth
+			var heartbeats []v2.StreamHeartbeat
 			w.onWrite = func(raw []byte) {
 				for line := range strings.SplitSeq(string(raw), "\n") {
 					data, ok := strings.CutPrefix(line, "data: ")
 					if !ok {
 						continue
 					}
-					var event v1.TaskListEvent
+					var event v2.TaskListEvent
 					if err := json.Unmarshal([]byte(data), &event); err != nil {
 						t.Fatal(err)
 					}

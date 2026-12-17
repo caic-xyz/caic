@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -19,7 +19,7 @@ import (
 )
 
 // maxTurnSpans and maxTurnCalls bound a turn timeline response;
-// v1.HistoryTurnTimeline documents the selections.
+// v2.HistoryTurnTimeline documents the selections.
 const (
 	maxTurnSpans = 500
 	maxTurnCalls = 500
@@ -33,11 +33,11 @@ var ErrUnknownTurn = errors.New("unknown history turn")
 // root turn number: a completed turn, or the running turn through the projected
 // record through. The caller holds the source lock.
 func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, error) {
-	b := &turnBuilder{open: map[toolKey]int{}, pending: make(map[string]int, len(x.pendingScopes)), latest: map[v1.EventMessageSource]int{}}
+	b := &turnBuilder{open: map[toolKey]int{}, pending: make(map[string]int, len(x.pendingScopes)), latest: map[v2.EventMessageSource]int{}}
 	if running := x.runningTurn(); running != nil && number == running.Number {
 		// The axis end is unknown until the timeline observes the turn's records.
-		b.turn = v1.HistoryTurn{Number: number, SectionID: running.SectionID, StartedAt: running.StartedAt, Model: x.model}
-		b.first, b.last, b.running = x.startPos, v1.HistoryPosition{RecordID: through, Index: RecordEndIndex}, true
+		b.turn = v2.HistoryTurn{Number: number, SectionID: running.SectionID, StartedAt: running.StartedAt, Model: x.model}
+		b.first, b.last, b.running = x.startPos, v2.HistoryPosition{RecordID: through, Index: RecordEndIndex}, true
 		b.start, b.end = running.StartedAt.UnixMilli(), math.MaxInt64
 	} else if number >= 1 && number <= len(x.turns) {
 		b.turn, b.first = x.turns[number-1], x.turnStarts[number-1]
@@ -55,13 +55,13 @@ func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, 
 	for _, id := range slices.Sorted(maps.Keys(x.activities)) {
 		a := x.activities[id]
 		if !a.StartedAt.IsZero() && b.within(a.StartedAt.UnixMilli()) {
-			b.spans = append(b.spans, v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindSubagent, StartMS: a.StartedAt.UnixMilli() - b.start, EndMS: b.offset(a.EndedAt), Label: a.Label, Status: a.Status, Source: a.Source, ActivityID: a.ID})
+			b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindSubagent, StartMS: a.StartedAt.UnixMilli() - b.start, EndMS: b.offset(a.EndedAt), Label: a.Label, Status: a.Status, Source: a.Source, ActivityID: a.ID})
 		}
 	}
 	for i := range x.backgroundCommands {
 		c := &x.backgroundCommands[i]
 		if !c.StartedAt.IsZero() && b.within(c.StartedAt.UnixMilli()) {
-			b.spans = append(b.spans, v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindBackground, StartMS: c.StartedAt.UnixMilli() - b.start, EndMS: b.offset(c.EndedAt), Label: c.Label, Status: c.Status, Source: c.Source, ToolUseID: c.ToolUseID, ActivityID: activityOwner(&c.Source, b.routes, b.pending), CommandID: c.ID})
+			b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindBackground, StartMS: c.StartedAt.UnixMilli() - b.start, EndMS: b.offset(c.EndedAt), Label: c.Label, Status: c.Status, Source: c.Source, ToolUseID: c.ToolUseID, ActivityID: activityOwner(&c.Source, b.routes, b.pending), CommandID: c.ID})
 		}
 	}
 	return b, nil
@@ -70,21 +70,21 @@ func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, 
 // turnBuilder folds one turn's projected events and journaled usage into its
 // timeline.
 type turnBuilder struct {
-	turn  v1.HistoryTurn
-	first v1.HistoryPosition
-	last  v1.HistoryPosition
+	turn  v2.HistoryTurn
+	first v2.HistoryPosition
+	last  v2.HistoryPosition
 	start int64
 	end   int64
 	// running marks the running turn; observed is its latest observation time.
 	running  bool
 	observed int64
-	spans    []v1.HistoryTurnSpan
+	spans    []v2.HistoryTurnSpan
 	open     map[toolKey]int
 	routes   []activityRoute
 	pending  map[string]int
 	calls    []turnCall
 	// latest indexes each source's most recent call in calls.
-	latest map[v1.EventMessageSource]int
+	latest map[v2.EventMessageSource]int
 	// window is the latest root context window the turn reports.
 	window int
 	// unattributed sums root usage reports that cover no single call.
@@ -93,7 +93,7 @@ type turnBuilder struct {
 
 // contains reports whether p lies in the turn's record range, from its first
 // output through its result, or through the projected prefix while it runs.
-func (b *turnBuilder) contains(p v1.HistoryPosition) bool {
+func (b *turnBuilder) contains(p v2.HistoryPosition) bool {
 	return !positionBefore(p, b.first) && !positionBefore(b.last, p)
 }
 
@@ -111,11 +111,11 @@ func (b *turnBuilder) contains(p v1.HistoryPosition) bool {
 // those requests have no call of their own. It adds no call and no per-call
 // cost; a root record's tokens add to the turn's unattributed usage instead.
 func (b *turnBuilder) observeFact(f *data.Fact) {
-	if !b.contains(v1.HistoryPosition{RecordID: f.RecordID, Index: f.Index}) {
+	if !b.contains(v2.HistoryPosition{RecordID: f.RecordID, Index: f.Index}) {
 		return
 	}
 	b.observed = max(b.observed, f.At.UnixMilli())
-	src := v1.EventMessageSource(f.Source)
+	src := v2.EventMessageSource(f.Source)
 	root := !historyChild(&src)
 	if f.Kind == data.KindResult {
 		if root && f.ContextWindow > 0 {
@@ -161,8 +161,8 @@ func (b *turnBuilder) observeFact(f *data.Fact) {
 }
 
 // tokensOf copies the token classes a timeline reports.
-func tokensOf(u *agent.Usage) v1.HistoryTurnTokens {
-	return v1.HistoryTurnTokens{InputTokens: u.InputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheReadInputTokens: u.CacheReadInputTokens, OutputTokens: u.OutputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens}
+func tokensOf(u *agent.Usage) v2.HistoryTurnTokens {
+	return v2.HistoryTurnTokens{InputTokens: u.InputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheReadInputTokens: u.CacheReadInputTokens, OutputTokens: u.OutputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens}
 }
 
 // sameInput reports whether two reports carry the same input context.
@@ -171,9 +171,9 @@ func sameInput(a, b *agent.Usage) bool {
 }
 
 // apiCalls prices the folded calls and bounds them.
-func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v1.HistoryTurnCall, v1.HistoryTurnCallOmission) {
+func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v2.HistoryTurnCall, v2.HistoryTurnCallOmission) {
 	duration := b.end - b.start
-	calls := make([]v1.HistoryTurnCall, 0, len(b.calls))
+	calls := make([]v2.HistoryTurnCall, 0, len(b.calls))
 	for i := range b.calls {
 		c := &b.calls[i]
 		root := !historyChild(&c.source)
@@ -181,7 +181,7 @@ func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v1.HistoryTurnCall, 
 		if model == "" && root {
 			model = b.turn.Model
 		}
-		out := v1.HistoryTurnCall{
+		out := v2.HistoryTurnCall{
 			HistoryTurnTokens: tokensOf(&c.usage),
 			Number:            i + 1,
 			AtMS:              min(max(c.at.UnixMilli()-b.start, 0), duration),
@@ -197,23 +197,23 @@ func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v1.HistoryTurnCall, 
 		}
 		switch {
 		case c.reportedUSD != nil && *c.reportedUSD >= 0:
-			out.Cost = v1.EventCost{USD: *c.reportedUSD, Source: v1.EventCostSource(task.CostReported)}
+			out.Cost = v2.EventCost{USD: *c.reportedUSD, Source: v2.EventCostSource(task.CostReported)}
 		case model != "" && pricer != nil:
 			if price, ok := pricer.ModelPrice(model, c.at); ok {
-				out.Cost = v1.EventCost{USD: price.RequestCost(c.usage), Source: v1.EventCostSource(task.CostEstimated)}
+				out.Cost = v2.EventCost{USD: price.RequestCost(c.usage), Source: v2.EventCostSource(task.CostEstimated)}
 			}
 		}
 		calls = append(calls, out)
 	}
-	var omitted v1.HistoryTurnCallOmission
+	var omitted v2.HistoryTurnCallOmission
 	if len(calls) <= maxTurnCalls {
 		return calls, omitted
 	}
 	// Keep the calls with the most tokens; ties keep the earlier call.
-	total := func(c *v1.HistoryTurnCall) int {
+	total := func(c *v2.HistoryTurnCall) int {
 		return c.InputTokens + c.CacheCreationInputTokens + c.CacheReadInputTokens + c.OutputTokens
 	}
-	slices.SortStableFunc(calls, func(a, b v1.HistoryTurnCall) int { return cmp.Compare(total(&b), total(&a)) })
+	slices.SortStableFunc(calls, func(a, b v2.HistoryTurnCall) int { return cmp.Compare(total(&b), total(&a)) })
 	for i := range calls[maxTurnCalls:] {
 		c := &calls[maxTurnCalls+i]
 		omitted.Count++
@@ -224,17 +224,17 @@ func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v1.HistoryTurnCall, 
 		omitted.ReasoningOutputTokens += c.ReasoningOutputTokens
 	}
 	calls = calls[:maxTurnCalls]
-	slices.SortFunc(calls, func(a, b v1.HistoryTurnCall) int { return cmp.Compare(a.Number, b.Number) })
+	slices.SortFunc(calls, func(a, b v2.HistoryTurnCall) int { return cmp.Compare(a.Number, b.Number) })
 	return calls, omitted
 }
 
 // tools sums the tool spans by name; it runs before the span cap.
-func (b *turnBuilder) tools() []v1.HistoryTurnTool {
+func (b *turnBuilder) tools() []v2.HistoryTurnTool {
 	duration := b.end - b.start
-	tools := []v1.HistoryTurnTool{}
+	tools := []v2.HistoryTurnTool{}
 	for i := range b.spans {
 		span := &b.spans[i]
-		if span.Kind != v1.HistoryTurnSpanKindTool {
+		if span.Kind != v2.HistoryTurnSpanKindTool {
 			continue
 		}
 		end := duration
@@ -242,23 +242,23 @@ func (b *turnBuilder) tools() []v1.HistoryTurnTool {
 			end = min(*span.EndMS, duration)
 		}
 		within := max(end-span.StartMS, 0)
-		j := slices.IndexFunc(tools, func(t v1.HistoryTurnTool) bool { return t.Name == span.Label })
+		j := slices.IndexFunc(tools, func(t v2.HistoryTurnTool) bool { return t.Name == span.Label })
 		if j < 0 {
 			j = len(tools)
-			tools = append(tools, v1.HistoryTurnTool{Name: span.Label})
+			tools = append(tools, v2.HistoryTurnTool{Name: span.Label})
 		}
 		tools[j].Calls++
 		tools[j].DurationMS += within
 		tools[j].LongestMS = max(tools[j].LongestMS, within)
 	}
-	slices.SortFunc(tools, func(a, b v1.HistoryTurnTool) int {
+	slices.SortFunc(tools, func(a, b v2.HistoryTurnTool) int {
 		return cmp.Or(cmp.Compare(b.DurationMS, a.DurationMS), cmp.Compare(b.Calls, a.Calls), cmp.Compare(a.Name, b.Name))
 	})
 	return tools
 }
 
 // observe folds one projected event from the turn's record range.
-func (b *turnBuilder) observe(e *v1.HistoryEvent) {
+func (b *turnBuilder) observe(e *v2.HistoryEvent) {
 	if !b.contains(eventPosition(e)) {
 		return
 	}
@@ -266,7 +266,7 @@ func (b *turnBuilder) observe(e *v1.HistoryEvent) {
 	b.observed = max(b.observed, m.Ts)
 	if use := m.ToolUse; use != nil && b.within(m.Ts) {
 		b.open[scopedTool(&m.Source, use.ToolUseID)] = len(b.spans)
-		span := v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindTool, StartMS: m.Ts - b.start, Label: use.Name, Detail: use.Detail, Source: m.Source, ToolUseID: use.ToolUseID}
+		span := v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindTool, StartMS: m.Ts - b.start, Label: use.Name, Detail: use.Detail, Source: m.Source, ToolUseID: use.ToolUseID}
 		if historyChild(&m.Source) {
 			span.ActivityID = activityOwner(&m.Source, b.routes, b.pending)
 		}
@@ -275,7 +275,7 @@ func (b *turnBuilder) observe(e *v1.HistoryEvent) {
 	// A root question waits until the tool result carrying the answer.
 	if ask := m.Ask; ask != nil && !historyChild(&m.Source) && ask.ToolUseID != "" && b.within(m.Ts) {
 		b.open[scopedTool(&m.Source, ask.ToolUseID)] = len(b.spans)
-		b.spans = append(b.spans, v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindAsk, StartMS: m.Ts - b.start, Source: m.Source, ToolUseID: ask.ToolUseID})
+		b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindAsk, StartMS: m.Ts - b.start, Source: m.Source, ToolUseID: ask.ToolUseID})
 	}
 	if result := m.ToolResult; result != nil {
 		key := scopedTool(&m.Source, result.ToolUseID)
@@ -313,7 +313,7 @@ func (b *turnBuilder) offset(at apidto.Time) *int64 {
 // timeline adds the inferred model spans in the time no root tool call or
 // question covers, prices the calls, and bounds the result. A running turn's axis ends at the later of now and its latest
 // observation.
-func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v1.HistoryTurnTimeline {
+func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v2.HistoryTurnTimeline {
 	if b.running {
 		b.end = max(now.UnixMilli(), b.observed, b.start)
 	}
@@ -323,7 +323,7 @@ func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v1.Histo
 	var busy [][2]int64
 	for i := range b.spans {
 		span := &b.spans[i]
-		if span.Kind != v1.HistoryTurnSpanKindTool && span.Kind != v1.HistoryTurnSpanKindAsk || historyChild(&span.Source) {
+		if span.Kind != v2.HistoryTurnSpanKindTool && span.Kind != v2.HistoryTurnSpanKindAsk || historyChild(&span.Source) {
 			continue
 		}
 		end := duration
@@ -337,7 +337,7 @@ func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v1.Histo
 	cursor := int64(0)
 	gap := func(until int64, provisional bool) {
 		if until > cursor {
-			span := v1.HistoryTurnSpan{Kind: v1.HistoryTurnSpanKindModel, StartMS: cursor}
+			span := v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindModel, StartMS: cursor}
 			if !provisional {
 				span.EndMS = new(until)
 			}
@@ -353,12 +353,12 @@ func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v1.Histo
 
 	spans := b.spans
 	if spans == nil {
-		spans = []v1.HistoryTurnSpan{}
+		spans = []v2.HistoryTurnSpan{}
 	}
-	omitted := []v1.HistoryTurnOmission{}
+	omitted := []v2.HistoryTurnOmission{}
 	if len(spans) > maxTurnSpans {
 		// Keep the longest spans; one without an end outranks every ended one.
-		rank := func(s *v1.HistoryTurnSpan) int64 {
+		rank := func(s *v2.HistoryTurnSpan) int64 {
 			if s.EndMS == nil {
 				return math.MaxInt64
 			}
@@ -366,38 +366,38 @@ func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v1.Histo
 		}
 		// An omitted span counts only its time within the turn, so an open or
 		// outliving span adds at most the rest of the turn.
-		within := func(s *v1.HistoryTurnSpan) int64 {
+		within := func(s *v2.HistoryTurnSpan) int64 {
 			end := duration
 			if s.EndMS != nil {
 				end = min(*s.EndMS, duration)
 			}
 			return max(end-s.StartMS, 0)
 		}
-		slices.SortStableFunc(spans, func(a, b v1.HistoryTurnSpan) int {
+		slices.SortStableFunc(spans, func(a, b v2.HistoryTurnSpan) int {
 			return cmp.Or(cmp.Compare(rank(&b), rank(&a)), cmp.Compare(a.StartMS, b.StartMS))
 		})
 		for i := range spans[maxTurnSpans:] {
 			span := &spans[maxTurnSpans+i]
-			j := slices.IndexFunc(omitted, func(o v1.HistoryTurnOmission) bool { return o.Kind == span.Kind })
+			j := slices.IndexFunc(omitted, func(o v2.HistoryTurnOmission) bool { return o.Kind == span.Kind })
 			if j < 0 {
 				j = len(omitted)
-				omitted = append(omitted, v1.HistoryTurnOmission{Kind: span.Kind})
+				omitted = append(omitted, v2.HistoryTurnOmission{Kind: span.Kind})
 			}
 			omitted[j].Count++
 			omitted[j].DurationMS += within(span)
 		}
 		spans = spans[:maxTurnSpans]
-		slices.SortFunc(omitted, func(a, b v1.HistoryTurnOmission) int { return cmp.Compare(a.Kind, b.Kind) })
+		slices.SortFunc(omitted, func(a, b v2.HistoryTurnOmission) int { return cmp.Compare(a.Kind, b.Kind) })
 	}
-	slices.SortStableFunc(spans, func(a, b v1.HistoryTurnSpan) int {
+	slices.SortStableFunc(spans, func(a, b v2.HistoryTurnSpan) int {
 		return cmp.Or(cmp.Compare(a.StartMS, b.StartMS), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.ActivityID, b.ActivityID))
 	})
-	return v1.HistoryTurnTimeline{Number: b.turn.Number, StartedAt: b.turn.StartedAt, EndedAt: b.turn.At, DurationMS: duration, ModelMS: model, Spans: spans, Omitted: omitted, Calls: calls, OmittedCalls: omittedCalls, Unattributed: tokensOf(&b.unattributed), Tools: tools}
+	return v2.HistoryTurnTimeline{Number: b.turn.Number, StartedAt: b.turn.StartedAt, EndedAt: b.turn.At, DurationMS: duration, ModelMS: model, Spans: spans, Omitted: omitted, Calls: calls, OmittedCalls: omittedCalls, Unattributed: tokensOf(&b.unattributed), Tools: tools}
 }
 
 // turnCall is one API call before pricing.
 type turnCall struct {
-	source      v1.EventMessageSource
+	source      v2.EventMessageSource
 	at          time.Time
 	model       string
 	usage       agent.Usage

@@ -1,6 +1,6 @@
 // Browser coverage for exact native SSE cursors and live handoff through gated history bootstrap.
 import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
-import type { HistoryEvent } from "../../sdk/caic/ts/v1/types.gen";
+import type { HistoryEvent } from "../../sdk/caic/ts/v2/types.gen";
 
 declare global {
   interface Window {
@@ -18,7 +18,7 @@ test("native raw SSE resumes after bootstrap without replaying its prefix", asyn
     ({ id, cursor }) => {
       const state = { records: [] as number[], kinds: [] as string[], checkpoint: "", errors: [] as string[] };
       window.historyHTTPState = state;
-      const source = new EventSource(`/api/caic/v1/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`);
+      const source = new EventSource(`/api/caic/v2/tasks/${id}/history/events?cursor=${encodeURIComponent(cursor)}`);
       source.onmessage = (event: MessageEvent<string>) => {
         const message = JSON.parse(event.data) as HistoryEvent;
         state.records.push(message.recordID);

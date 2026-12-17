@@ -19,7 +19,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestTaskFile(t *testing.T) {
@@ -275,7 +275,7 @@ func TestTaskFile(t *testing.T) {
 		if w.Code != http.StatusOK || w.Body.String() != want {
 			t.Fatalf("status %d, body %q", w.Code, w.Body.String())
 		}
-		if w.Header().Get("Content-Type") != v1.TaskDirListingMediaType || w.Header().Get("Accept-Ranges") != "" {
+		if w.Header().Get("Content-Type") != v2.TaskDirListingMediaType || w.Header().Get("Accept-Ranges") != "" {
 			t.Fatalf("headers = %v", w.Header())
 		}
 	})

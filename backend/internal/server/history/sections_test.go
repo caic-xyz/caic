@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/maruel/apisdkgen/apidto"
 )
 
@@ -33,14 +33,14 @@ func TestSectionIndex(t *testing.T) {
 			t.Run(c.name, func(t *testing.T) {
 				t.Parallel()
 				s := newSectionIndex()
-				messages := []v1.EventMessage{{Kind: v1.EventKindInit, Init: &v1.EventInit{SessionID: "root"}}, {Kind: v1.EventKindToolUse, ToolUse: &v1.EventToolUse{ToolUseID: "a", Name: "Bash"}}, {Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "first "}}}
+				messages := []v2.EventMessage{{Kind: v2.EventKindInit, Init: &v2.EventInit{SessionID: "root"}}, {Kind: v2.EventKindToolUse, ToolUse: &v2.EventToolUse{ToolUseID: "a", Name: "Bash"}}, {Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "first "}}}
 				if c.usage {
-					messages = append(messages, v1.EventMessage{Kind: v1.EventKindUsage, Usage: &v1.EventUsage{}})
+					messages = append(messages, v2.EventMessage{Kind: v2.EventKindUsage, Usage: &v2.EventUsage{}})
 				}
-				messages = append(messages, v1.EventMessage{Kind: v1.EventKindToolUse, ToolUse: &v1.EventToolUse{ToolUseID: "b", Name: "Bash"}}, v1.EventMessage{Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "second"}}, v1.EventMessage{Kind: v1.EventKindText, Text: &v1.EventText{Text: "first second"}}, v1.EventMessage{Kind: v1.EventKindResult, Result: &v1.EventResult{Duration: 1}}, v1.EventMessage{Kind: v1.EventKindSystem, System: &v1.EventSystem{Subtype: "compact_boundary"}})
+				messages = append(messages, v2.EventMessage{Kind: v2.EventKindToolUse, ToolUse: &v2.EventToolUse{ToolUseID: "b", Name: "Bash"}}, v2.EventMessage{Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "second"}}, v2.EventMessage{Kind: v2.EventKindText, Text: &v2.EventText{Text: "first second"}}, v2.EventMessage{Kind: v2.EventKindResult, Result: &v2.EventResult{Duration: 1}}, v2.EventMessage{Kind: v2.EventKindSystem, System: &v2.EventSystem{Subtype: "compact_boundary"}})
 				for i, m := range messages {
 					m.Ts = int64(i + 1)
-					s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+					s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 				}
 				sections, _ := s.snapshot()
 				if sections[0].TextCount != c.texts || sections[0].ToolCount != 2 || sections[0].TurnCount != 1 {
@@ -53,14 +53,14 @@ func TestSectionIndex(t *testing.T) {
 		t.Parallel()
 		// An ACP prompt response reports no duration; a native one wins.
 		s := newSectionIndex()
-		for i, m := range []v1.EventMessage{
-			{Kind: v1.EventKindUserInput, Ts: 1000, UserInput: &v1.Prompt{Text: "prompt"}},
-			{Kind: v1.EventKindResult, Ts: 3500, Result: &v1.EventResult{}},
-			{Kind: v1.EventKindUserInput, Ts: 4000, UserInput: &v1.Prompt{Text: "prompt"}},
-			{Kind: v1.EventKindResult, Ts: 9000, Result: &v1.EventResult{Duration: 0.5}},
-			{Kind: v1.EventKindResult, Ts: 9500, Result: &v1.EventResult{}},
+		for i, m := range []v2.EventMessage{
+			{Kind: v2.EventKindUserInput, Ts: 1000, UserInput: &v2.Prompt{Text: "prompt"}},
+			{Kind: v2.EventKindResult, Ts: 3500, Result: &v2.EventResult{}},
+			{Kind: v2.EventKindUserInput, Ts: 4000, UserInput: &v2.Prompt{Text: "prompt"}},
+			{Kind: v2.EventKindResult, Ts: 9000, Result: &v2.EventResult{Duration: 0.5}},
+			{Kind: v2.EventKindResult, Ts: 9500, Result: &v2.EventResult{}},
 		} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		_, metadata := s.snapshot()
 		got := make([]int64, 0, len(metadata.Turns))
@@ -74,54 +74,54 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("turns are numbered across contexts with explicit starts", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		child := v1.EventMessageSource{AgentID: "child"}
-		input := func(ts int64) v1.EventMessage {
-			return v1.EventMessage{Kind: v1.EventKindUserInput, Ts: ts, UserInput: &v1.Prompt{Text: "prompt"}}
+		child := v2.EventMessageSource{AgentID: "child"}
+		input := func(ts int64) v2.EventMessage {
+			return v2.EventMessage{Kind: v2.EventKindUserInput, Ts: ts, UserInput: &v2.Prompt{Text: "prompt"}}
 		}
-		failed := func(ts int64) v1.EventMessage {
-			return v1.EventMessage{Kind: v1.EventKindSystem, Ts: ts, System: &v1.EventSystem{Subtype: v1.EventSystemSubtypeInputDeliveryFailed}}
+		failed := func(ts int64) v2.EventMessage {
+			return v2.EventMessage{Kind: v2.EventKindSystem, Ts: ts, System: &v2.EventSystem{Subtype: v2.EventSystemSubtypeInputDeliveryFailed}}
 		}
-		result := func(ts int64, src v1.EventMessageSource) v1.EventMessage {
-			return v1.EventMessage{Kind: v1.EventKindResult, Ts: ts, Source: src, Result: &v1.EventResult{Duration: 0.5}}
+		result := func(ts int64, src v2.EventMessageSource) v2.EventMessage {
+			return v2.EventMessage{Kind: v2.EventKindResult, Ts: ts, Source: src, Result: &v2.EventResult{Duration: 0.5}}
 		}
-		for i, m := range []v1.EventMessage{
+		for i, m := range []v2.EventMessage{
 			input(1000),
-			{Kind: v1.EventKindInit, Ts: 1500, Init: &v1.EventInit{SessionID: "first", ReportedModel: "model", ReportedEffort: "high"}},
+			{Kind: v2.EventKindInit, Ts: 1500, Init: &v2.EventInit{SessionID: "first", ReportedModel: "model", ReportedEffort: "high"}},
 			result(1800, child),
-			result(2000, v1.EventMessageSource{}),
+			result(2000, v2.EventMessageSource{}),
 			input(3000),
-			{Kind: v1.EventKindSystem, Ts: 3500, System: &v1.EventSystem{Subtype: "compact_boundary"}},
-			result(4000, v1.EventMessageSource{}),
+			{Kind: v2.EventKindSystem, Ts: 3500, System: &v2.EventSystem{Subtype: "compact_boundary"}},
+			result(4000, v2.EventMessageSource{}),
 			// A turn the harness queues after background work ends starts at its
 			// first root activity, not at the lifecycle update or child output.
-			{Kind: v1.EventKindBackgroundCommand, Ts: 4200, BackgroundCommand: &v1.EventBackgroundCommand{ID: "cmd", Status: "completed"}},
-			{Kind: v1.EventKindText, Ts: 4300, Source: child, Text: &v1.EventText{Text: "child"}},
-			{Kind: v1.EventKindThinking, Ts: 4600, Thinking: &v1.EventThinking{}},
-			result(5000, v1.EventMessageSource{}),
+			{Kind: v2.EventKindBackgroundCommand, Ts: 4200, BackgroundCommand: &v2.EventBackgroundCommand{ID: "cmd", Status: "completed"}},
+			{Kind: v2.EventKindText, Ts: 4300, Source: child, Text: &v2.EventText{Text: "child"}},
+			{Kind: v2.EventKindThinking, Ts: 4600, Thinking: &v2.EventThinking{}},
+			result(5000, v2.EventMessageSource{}),
 			// The cleared context abandons this prompt's unfinished turn; a turn
 			// without root prompt or activity starts at its result.
 			input(6000),
-			{Kind: v1.EventKindSystem, Ts: 6500, System: &v1.EventSystem{Subtype: "context_cleared"}},
-			{Kind: v1.EventKindInit, Ts: 6600, Init: &v1.EventInit{SessionID: "second", ReportedModel: "model"}},
-			result(7000, v1.EventMessageSource{}),
+			{Kind: v2.EventKindSystem, Ts: 6500, System: &v2.EventSystem{Subtype: "context_cleared"}},
+			{Kind: v2.EventKindInit, Ts: 6600, Init: &v2.EventInit{SessionID: "second", ReportedModel: "model"}},
+			result(7000, v2.EventMessageSource{}),
 			// An undelivered prompt neither starts the turn nor ends the wait.
 			input(8000),
 			failed(8100),
 			input(9000),
-			result(10000, v1.EventMessageSource{}),
+			result(10000, v2.EventMessageSource{}),
 			// Root output accepted the prompt; a later failed steer keeps it.
 			input(11000),
-			{Kind: v1.EventKindText, Ts: 11500, Text: &v1.EventText{Text: "working"}},
+			{Kind: v2.EventKindText, Ts: 11500, Text: &v2.EventText{Text: "working"}},
 			input(11800),
 			failed(11900),
-			result(12000, v1.EventMessageSource{}),
+			result(12000, v2.EventMessageSource{}),
 			// Activity before a failed prompt keeps the turn's start.
-			{Kind: v1.EventKindToolUse, Ts: 13000, ToolUse: &v1.EventToolUse{ToolUseID: "tool", Name: "Bash"}},
+			{Kind: v2.EventKindToolUse, Ts: 13000, ToolUse: &v2.EventToolUse{ToolUseID: "tool", Name: "Bash"}},
 			input(13500),
 			failed(13600),
-			result(14000, v1.EventMessageSource{}),
+			result(14000, v2.EventMessageSource{}),
 		} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		sections, metadata := s.snapshot()
 		if len(sections) != 3 {
@@ -170,26 +170,26 @@ func TestSectionIndex(t *testing.T) {
 		t.Parallel()
 		cases := []struct {
 			name     string
-			messages []v1.EventMessage
+			messages []v2.EventMessage
 			tools    int
 		}{
-			{name: "Pi consolidated thinking and text", messages: []v1.EventMessage{{Kind: v1.EventKindThinkingDelta, ThinkingDelta: &v1.EventThinkingDelta{Text: "thought"}}, {Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "answer"}}, {Kind: v1.EventKindThinking, Thinking: &v1.EventThinking{Text: "thought"}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "answer"}}}},
-			{name: "matched legacy tool result", tools: 1, messages: []v1.EventMessage{{Kind: v1.EventKindToolUse, ToolUse: &v1.EventToolUse{ToolUseID: "tool", Name: "Bash"}}, {Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "answer"}}, {Kind: v1.EventKindToolResult, ToolResult: &v1.EventToolResult{ToolUseID: "tool"}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "answer"}}}},
-			{name: "hidden allowed quota", messages: []v1.EventMessage{{Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "first"}}, {Kind: v1.EventKindRateLimit, RateLimit: &v1.EventRateLimit{Status: v1.EventRateLimitStatusAllowed}}, {Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "last"}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "first last"}}}},
-			{name: "single thinking with blank text", messages: []v1.EventMessage{{Kind: v1.EventKindThinking, Thinking: &v1.EventThinking{Text: "thought"}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "\n"}}}},
-			{name: "blank final snapshot preserves nonblank group", messages: []v1.EventMessage{{Kind: v1.EventKindTextDelta, TextDelta: &v1.EventTextDelta{Text: "answer"}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "answer"}}, {Kind: v1.EventKindUsage, Usage: &v1.EventUsage{}}, {Kind: v1.EventKindText, Text: &v1.EventText{Text: "\n"}}}},
+			{name: "Pi consolidated thinking and text", messages: []v2.EventMessage{{Kind: v2.EventKindThinkingDelta, ThinkingDelta: &v2.EventThinkingDelta{Text: "thought"}}, {Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "answer"}}, {Kind: v2.EventKindThinking, Thinking: &v2.EventThinking{Text: "thought"}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "answer"}}}},
+			{name: "matched legacy tool result", tools: 1, messages: []v2.EventMessage{{Kind: v2.EventKindToolUse, ToolUse: &v2.EventToolUse{ToolUseID: "tool", Name: "Bash"}}, {Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "answer"}}, {Kind: v2.EventKindToolResult, ToolResult: &v2.EventToolResult{ToolUseID: "tool"}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "answer"}}}},
+			{name: "hidden allowed quota", messages: []v2.EventMessage{{Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "first"}}, {Kind: v2.EventKindRateLimit, RateLimit: &v2.EventRateLimit{Status: v2.EventRateLimitStatusAllowed}}, {Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "last"}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "first last"}}}},
+			{name: "single thinking with blank text", messages: []v2.EventMessage{{Kind: v2.EventKindThinking, Thinking: &v2.EventThinking{Text: "thought"}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "\n"}}}},
+			{name: "blank final snapshot preserves nonblank group", messages: []v2.EventMessage{{Kind: v2.EventKindTextDelta, TextDelta: &v2.EventTextDelta{Text: "answer"}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "answer"}}, {Kind: v2.EventKindUsage, Usage: &v2.EventUsage{}}, {Kind: v2.EventKindText, Text: &v2.EventText{Text: "\n"}}}},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
 				t.Parallel()
 				s := newSectionIndex()
-				s.append(&v1.HistoryEvent{RecordID: 1, Message: v1.EventMessage{Kind: v1.EventKindInit, Init: &v1.EventInit{SessionID: "root"}}})
+				s.append(&v2.HistoryEvent{RecordID: 1, Message: v2.EventMessage{Kind: v2.EventKindInit, Init: &v2.EventInit{SessionID: "root"}}})
 				for i, m := range c.messages {
 					m.Ts = int64(i + 1)
-					s.append(&v1.HistoryEvent{RecordID: uint64(i + 2), Message: m})
+					s.append(&v2.HistoryEvent{RecordID: uint64(i + 2), Message: m})
 				}
-				s.append(&v1.HistoryEvent{RecordID: uint64(len(c.messages) + 2), Message: v1.EventMessage{Kind: v1.EventKindResult, Result: &v1.EventResult{Duration: 1}}})
-				s.append(&v1.HistoryEvent{RecordID: uint64(len(c.messages) + 3), Message: v1.EventMessage{Kind: v1.EventKindSystem, System: &v1.EventSystem{Subtype: "compact_boundary"}}})
+				s.append(&v2.HistoryEvent{RecordID: uint64(len(c.messages) + 2), Message: v2.EventMessage{Kind: v2.EventKindResult, Result: &v2.EventResult{Duration: 1}}})
+				s.append(&v2.HistoryEvent{RecordID: uint64(len(c.messages) + 3), Message: v2.EventMessage{Kind: v2.EventKindSystem, System: &v2.EventSystem{Subtype: "compact_boundary"}}})
 				sections, _ := s.snapshot()
 				if sections[0].TextCount != 1 || sections[0].ToolCount != c.tools || sections[0].TurnCount != 1 {
 					t.Fatalf("summary = %#v", sections[0])
@@ -201,8 +201,8 @@ func TestSectionIndex(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
 		before := s.revision
-		message := v1.EventMessage{Kind: v1.EventKindTextDelta, Ts: 1000, Source: v1.EventMessageSource{AgentID: "child"}, TextDelta: &v1.EventTextDelta{Text: "first"}}
-		s.append(&v1.HistoryEvent{RecordID: 1, Message: message})
+		message := v2.EventMessage{Kind: v2.EventKindTextDelta, Ts: 1000, Source: v2.EventMessageSource{AgentID: "child"}, TextDelta: &v2.EventTextDelta{Text: "first"}}
+		s.append(&v2.HistoryEvent{RecordID: 1, Message: message})
 		if s.revision <= before {
 			t.Fatal("new child did not revise manifest")
 		}
@@ -210,7 +210,7 @@ func TestSectionIndex(t *testing.T) {
 		message.Ts = 2000
 		message.Source.ThreadID = "another-observation-thread"
 		message.Source.DelegationToolUseID = "reported-later"
-		s.append(&v1.HistoryEvent{RecordID: 2, Message: message})
+		s.append(&v2.HistoryEvent{RecordID: 2, Message: message})
 		if s.revision != published {
 			t.Fatal("ordinary child delta revised manifest")
 		}
@@ -222,13 +222,13 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("activity origin sections use exact positions and resolved ownership", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		s.append(&v1.HistoryEvent{RecordID: 1, Message: v1.EventMessage{Kind: v1.EventKindInit, Ts: 1000, Init: &v1.EventInit{SessionID: "a"}}})
-		s.append(&v1.HistoryEvent{RecordID: 2, Index: 0, Message: v1.EventMessage{Kind: v1.EventKindText, Ts: 1000, Source: v1.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v1.EventText{Text: "delegated origin"}}})
-		s.append(&v1.HistoryEvent{RecordID: 2, Index: 2, Message: v1.EventMessage{Kind: v1.EventKindSystem, Ts: 1000, System: &v1.EventSystem{Subtype: "compact_boundary"}}})
-		s.append(&v1.HistoryEvent{RecordID: 2, Index: 3, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 1000, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
-		s.append(&v1.HistoryEvent{RecordID: 4, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v1.EventNativeSubagent{ID: "status-only", Status: v1.EventNativeSubagentStatusRunning}}})
-		s.append(&v1.HistoryEvent{RecordID: 5, Message: v1.EventMessage{Kind: v1.EventKindSystem, Ts: 2000, System: &v1.EventSystem{Subtype: "compact_boundary"}}})
-		s.append(&v1.HistoryEvent{RecordID: 6, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v1.EventNativeSubagent{ID: "status-only", Status: v1.EventNativeSubagentStatusCompleted}}})
+		s.append(&v2.HistoryEvent{RecordID: 1, Message: v2.EventMessage{Kind: v2.EventKindInit, Ts: 1000, Init: &v2.EventInit{SessionID: "a"}}})
+		s.append(&v2.HistoryEvent{RecordID: 2, Index: 0, Message: v2.EventMessage{Kind: v2.EventKindText, Ts: 1000, Source: v2.EventMessageSource{DelegationToolUseID: "spawn", ThreadID: "root"}, Text: &v2.EventText{Text: "delegated origin"}}})
+		s.append(&v2.HistoryEvent{RecordID: 2, Index: 2, Message: v2.EventMessage{Kind: v2.EventKindSystem, Ts: 1000, System: &v2.EventSystem{Subtype: "compact_boundary"}}})
+		s.append(&v2.HistoryEvent{RecordID: 2, Index: 3, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 1000, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 4, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v2.EventNativeSubagent{ID: "status-only", Status: v2.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 5, Message: v2.EventMessage{Kind: v2.EventKindSystem, Ts: 2000, System: &v2.EventSystem{Subtype: "compact_boundary"}}})
+		s.append(&v2.HistoryEvent{RecordID: 6, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 3000, NativeSubagent: &v2.EventNativeSubagent{ID: "status-only", Status: v2.EventNativeSubagentStatusCompleted}}})
 		_, meta := s.snapshot()
 		for _, activity := range meta.Activities {
 			want := "1"
@@ -241,7 +241,7 @@ func TestSectionIndex(t *testing.T) {
 		}
 		// A competing correlation removes the old delegated origin. The child's
 		// conservative resource First still includes it, but its home must move.
-		s.append(&v1.HistoryEvent{RecordID: 7, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 4000, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "other", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 7, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 4000, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "other", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 		_, ambiguous := s.snapshot()
 		for _, activity := range ambiguous.Activities {
 			if activity.ID == "child" && (activity.SectionID != "2" || activity.First.RecordID != 2 || activity.First.Index != 0) {
@@ -255,22 +255,22 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("late correlation pins transcript with scoped ambiguity", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		s.append(&v1.HistoryEvent{RecordID: 1, Message: v1.EventMessage{Kind: v1.EventKindTextDelta, Ts: 1000, Source: v1.EventMessageSource{ThreadID: "root", DelegationToolUseID: "spawn"}, TextDelta: &v1.EventTextDelta{Text: "early"}}})
-		for i, status := range []v1.EventNativeSubagentStatus{v1.EventNativeSubagentStatusRunning, v1.EventNativeSubagentStatusCompleted} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 2), Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: int64(i+2) * 1000, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: status}}})
+		s.append(&v2.HistoryEvent{RecordID: 1, Message: v2.EventMessage{Kind: v2.EventKindTextDelta, Ts: 1000, Source: v2.EventMessageSource{ThreadID: "root", DelegationToolUseID: "spawn"}, TextDelta: &v2.EventTextDelta{Text: "early"}}})
+		for i, status := range []v2.EventNativeSubagentStatus{v2.EventNativeSubagentStatusRunning, v2.EventNativeSubagentStatusCompleted} {
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 2), Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: int64(i+2) * 1000, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Status: status}}})
 		}
 		_, meta := s.snapshot()
 		if len(meta.Activities) != 1 || meta.Activities[0].AnchorAt.UnixMilli() != 1000 {
 			t.Fatalf("late anchor = %#v", meta.Activities)
 		}
-		s.append(&v1.HistoryEvent{RecordID: 4, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 4000, Source: v1.EventMessageSource{ThreadID: "other-root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "other", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 4, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 4000, Source: v2.EventMessageSource{ThreadID: "other-root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "other", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 		_, scoped := s.snapshot()
 		for _, a := range scoped.Activities {
 			if a.ID == "child" && a.AnchorAt.UnixMilli() != 1000 {
 				t.Fatalf("foreign namespace changed anchor = %#v", a)
 			}
 		}
-		s.append(&v1.HistoryEvent{RecordID: 5, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 5000, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "ambiguous", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 5, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 5000, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "ambiguous", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 		_, ambiguous := s.snapshot()
 		for _, a := range ambiguous.Activities {
 			if a.ID == "child" && a.AnchorAt.UnixMilli() != 3000 {
@@ -284,26 +284,26 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("late and ambiguous ownership revises closed headers", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		messages := []v1.EventMessage{
-			{Kind: v1.EventKindInit, Init: &v1.EventInit{SessionID: "root"}},
-			{Kind: v1.EventKindText, Text: &v1.EventText{Text: "root"}},
-			{Kind: v1.EventKindText, Text: &v1.EventText{Text: "pending child"}, Source: v1.EventMessageSource{ThreadID: "root", DelegationToolUseID: "spawn"}},
-			{Kind: v1.EventKindResult, Result: &v1.EventResult{Duration: 1}},
-			{Kind: v1.EventKindSystem, System: &v1.EventSystem{Subtype: "compact_boundary"}},
+		messages := []v2.EventMessage{
+			{Kind: v2.EventKindInit, Init: &v2.EventInit{SessionID: "root"}},
+			{Kind: v2.EventKindText, Text: &v2.EventText{Text: "root"}},
+			{Kind: v2.EventKindText, Text: &v2.EventText{Text: "pending child"}, Source: v2.EventMessageSource{ThreadID: "root", DelegationToolUseID: "spawn"}},
+			{Kind: v2.EventKindResult, Result: &v2.EventResult{Duration: 1}},
+			{Kind: v2.EventKindSystem, System: &v2.EventSystem{Subtype: "compact_boundary"}},
 		}
 		for i, m := range messages {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		before, _ := s.snapshot()
 		if before[0].TextCount != 2 {
 			t.Fatalf("uncorrelated header = %#v", before[0])
 		}
-		s.append(&v1.HistoryEvent{RecordID: 6, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "first", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 6, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "first", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 		resolved, _ := s.snapshot()
 		if resolved[0].TextCount != 1 {
 			t.Fatalf("resolved header = %#v", resolved[0])
 		}
-		s.append(&v1.HistoryEvent{RecordID: 7, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Source: v1.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v1.EventNativeSubagent{ID: "second", ToolUseID: "spawn", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 7, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Source: v2.EventMessageSource{ThreadID: "root"}, NativeSubagent: &v2.EventNativeSubagent{ID: "second", ToolUseID: "spawn", Status: v2.EventNativeSubagentStatusRunning}}})
 		ambiguous, _ := s.snapshot()
 		if ambiguous[0].TextCount != 2 {
 			t.Fatalf("ambiguous header = %#v", ambiguous[0])
@@ -315,22 +315,22 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("compact numeric and activity metadata", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		events := []v1.EventMessage{
-			{Kind: v1.EventKindInit, Init: &v1.EventInit{SessionID: "first", ReportedModel: "model"}},
-			{Kind: v1.EventKindToolUse, Ts: 100, ToolUse: &v1.EventToolUse{ToolUseID: "child-tool", Name: "Bash", Input: jsontext.Value(`{"command":"large"}`)}, Source: v1.EventMessageSource{AgentID: "child"}},
-			{Kind: v1.EventKindToolResult, Ts: 200, ToolResult: &v1.EventToolResult{ToolUseID: "child-tool", Error: strings.Repeat("payload", 100)}, Source: v1.EventMessageSource{AgentID: "child"}},
-			{Kind: v1.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v1.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Prompt: strings.Repeat("prompt", 100), Status: v1.EventNativeSubagentStatusRunning}},
-			{Kind: v1.EventKindSkillLoad, SkillLoad: &v1.EventSkillLoad{Skill: "quality"}},
-			{Kind: v1.EventKindSkillLoad, SkillLoad: &v1.EventSkillLoad{Skill: "quality", Path: "/quality/SKILL.md"}},
-			{Kind: v1.EventKindResult, Ts: 300, Result: &v1.EventResult{Result: strings.Repeat("result", 100), Duration: 0.1, DurationAPI: 0.05, Usage: v1.EventUsage{InputTokens: 10}}},
-			{Kind: v1.EventKindSystem, System: &v1.EventSystem{Subtype: "compact_boundary"}},
-			{Kind: v1.EventKindNativeSubagent, Ts: 400, NativeSubagent: &v1.EventNativeSubagent{ID: "child", Status: v1.EventNativeSubagentStatusCompleted, Result: strings.Repeat("child result", 100)}},
+		events := []v2.EventMessage{
+			{Kind: v2.EventKindInit, Init: &v2.EventInit{SessionID: "first", ReportedModel: "model"}},
+			{Kind: v2.EventKindToolUse, Ts: 100, ToolUse: &v2.EventToolUse{ToolUseID: "child-tool", Name: "Bash", Input: jsontext.Value(`{"command":"large"}`)}, Source: v2.EventMessageSource{AgentID: "child"}},
+			{Kind: v2.EventKindToolResult, Ts: 200, ToolResult: &v2.EventToolResult{ToolUseID: "child-tool", Error: strings.Repeat("payload", 100)}, Source: v2.EventMessageSource{AgentID: "child"}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Prompt: strings.Repeat("prompt", 100), Status: v2.EventNativeSubagentStatusRunning}},
+			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality"}},
+			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality", Path: "/quality/SKILL.md"}},
+			{Kind: v2.EventKindResult, Ts: 300, Result: &v2.EventResult{Result: strings.Repeat("result", 100), Duration: 0.1, DurationAPI: 0.05, Usage: v2.EventUsage{InputTokens: 10}}},
+			{Kind: v2.EventKindSystem, System: &v2.EventSystem{Subtype: "compact_boundary"}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 400, NativeSubagent: &v2.EventNativeSubagent{ID: "child", Status: v2.EventNativeSubagentStatusCompleted, Result: strings.Repeat("child result", 100)}},
 		}
 		for i, m := range events {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		sections, metadata := s.snapshot()
-		if len(sections) != 2 || !reflect.DeepEqual(sections[0].Skills, []v1.EventSkillLoad{{Skill: "quality", Path: "/quality/SKILL.md"}}) {
+		if len(sections) != 2 || !reflect.DeepEqual(sections[0].Skills, []v2.EventSkillLoad{{Skill: "quality", Path: "/quality/SKILL.md"}}) {
 			t.Fatalf("sections = %#v", sections)
 		}
 		if len(metadata.Tools) != 1 || metadata.Tools[0].Name != "Bash" || metadata.Tools[0].Calls != 1 || metadata.Tools[0].DurationMS != 100 {
@@ -340,7 +340,7 @@ func TestSectionIndex(t *testing.T) {
 		if len(metadata.Activities) != 1 || metadata.Activities[0].Status != "completed" || metadata.Activities[0].Kind != "general-purpose" || metadata.Activities[0].StartedAt.IsZero() || metadata.Activities[0].EndedAt.IsZero() {
 			t.Fatalf("activities = %#v", metadata.Activities)
 		}
-		encoded, err := json.Marshal(v1.HistoryManifest{Sections: sections, Metadata: metadata})
+		encoded, err := json.Marshal(v2.HistoryManifest{Sections: sections, Metadata: metadata})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -356,16 +356,16 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("root exit ends running lifecycles with unknown outcome", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		child := v1.EventMessageSource{AgentID: "done"}
-		for i, m := range []v1.EventMessage{
-			{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "running", Status: v1.EventNativeSubagentStatusRunning, Background: true}},
-			{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "done", Status: v1.EventNativeSubagentStatusRunning}},
-			{Kind: v1.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v1.EventNativeSubagent{ID: "done", Status: v1.EventNativeSubagentStatusCompleted}},
-			{Kind: v1.EventKindBackgroundCommand, Ts: 2000, BackgroundCommand: &v1.EventBackgroundCommand{ID: "watch", Status: "running"}},
+		child := v2.EventMessageSource{AgentID: "done"}
+		for i, m := range []v2.EventMessage{
+			{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "running", Status: v2.EventNativeSubagentStatusRunning, Background: true}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "done", Status: v2.EventNativeSubagentStatusRunning}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 2000, NativeSubagent: &v2.EventNativeSubagent{ID: "done", Status: v2.EventNativeSubagentStatusCompleted}},
+			{Kind: v2.EventKindBackgroundCommand, Ts: 2000, BackgroundCommand: &v2.EventBackgroundCommand{ID: "watch", Status: "running"}},
 			// An exit error event alone ends nothing: Source folds the exit record.
-			{Kind: v1.EventKindError, Ts: 2500, Source: child, Error: &v1.EventError{Err: "child exited"}},
+			{Kind: v2.EventKindError, Ts: 2500, Source: child, Error: &v2.EventError{Err: "child exited"}},
 		} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		s.hostExited(time.UnixMilli(3000).UTC())
 		_, meta := s.snapshot()
@@ -383,7 +383,7 @@ func TestSectionIndex(t *testing.T) {
 			t.Fatalf("background commands = %#v", meta.BackgroundCommands)
 		}
 		// A resumed host reporting the card again reopens it.
-		s.append(&v1.HistoryEvent{RecordID: 7, Message: v1.EventMessage{Kind: v1.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v1.EventNativeSubagent{ID: "running", Status: v1.EventNativeSubagentStatusRunning}}})
+		s.append(&v2.HistoryEvent{RecordID: 7, Message: v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: 4000, NativeSubagent: &v2.EventNativeSubagent{ID: "running", Status: v2.EventNativeSubagentStatusRunning}}})
 		_, meta = s.snapshot()
 		for _, a := range meta.Activities {
 			if a.ID == "running" && a.Status != "running" {
@@ -394,18 +394,18 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("retirement ends only the named running card", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		for i, m := range []v1.EventMessage{
-			{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "agent", Status: v1.EventNativeSubagentStatusRunning, Background: true}},
-			{Kind: v1.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v1.EventNativeSubagent{ID: "kept", Status: v1.EventNativeSubagentStatusRunning, Background: true}},
+		for i, m := range []v2.EventMessage{
+			{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "agent", Status: v2.EventNativeSubagentStatusRunning, Background: true}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 1000, NativeSubagent: &v2.EventNativeSubagent{ID: "kept", Status: v2.EventNativeSubagentStatusRunning, Background: true}},
 			// A lifecycle update without a status, as Codex re-sends, keeps running.
-			{Kind: v1.EventKindNativeSubagent, Ts: 1500, NativeSubagent: &v1.EventNativeSubagent{ID: "kept", Status: v1.EventNativeSubagentStatusUnknown}},
-			{Kind: v1.EventKindBackgroundCommand, Ts: 1000, BackgroundCommand: &v1.EventBackgroundCommand{ID: "cmd", Status: "running"}},
-			{Kind: v1.EventKindBackgroundCommand, Ts: 1000, BackgroundCommand: &v1.EventBackgroundCommand{ID: "done", Status: "completed"}},
-			{Kind: v1.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v1.EventBackgroundRetired{ID: "agent"}},
-			{Kind: v1.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v1.EventBackgroundRetired{ID: "cmd"}},
-			{Kind: v1.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v1.EventBackgroundRetired{ID: "done"}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 1500, NativeSubagent: &v2.EventNativeSubagent{ID: "kept", Status: v2.EventNativeSubagentStatusUnknown}},
+			{Kind: v2.EventKindBackgroundCommand, Ts: 1000, BackgroundCommand: &v2.EventBackgroundCommand{ID: "cmd", Status: "running"}},
+			{Kind: v2.EventKindBackgroundCommand, Ts: 1000, BackgroundCommand: &v2.EventBackgroundCommand{ID: "done", Status: "completed"}},
+			{Kind: v2.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v2.EventBackgroundRetired{ID: "agent"}},
+			{Kind: v2.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v2.EventBackgroundRetired{ID: "cmd"}},
+			{Kind: v2.EventKindBackgroundRetired, Ts: 2000, BackgroundRetired: &v2.EventBackgroundRetired{ID: "done"}},
 		} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
 		}
 		_, meta := s.snapshot()
 		statuses := map[string]string{}
@@ -426,22 +426,22 @@ func TestSectionIndex(t *testing.T) {
 	t.Run("background commands fold outside native activities", func(t *testing.T) {
 		t.Parallel()
 		s := newSectionIndex()
-		source := v1.EventMessageSource{ThreadID: "root"}
+		source := v2.EventMessageSource{ThreadID: "root"}
 		exit := 2
-		for i, b := range []v1.EventBackgroundCommand{
+		for i, b := range []v2.EventBackgroundCommand{
 			{ID: "watch", ToolUseID: "watch-tool", Status: "running", Watch: true, WakesAgent: true},
 			{ID: "watch", Status: "running"},
 			{ID: "lint", ToolUseID: "lint-tool", Label: "make lint", Status: "running"},
 			{ID: "lint", Status: "failed", ExitCode: &exit, OutputRef: "/tmp/lint.output"},
 		} {
-			s.append(&v1.HistoryEvent{RecordID: uint64(i + 1), Message: v1.EventMessage{Kind: v1.EventKindBackgroundCommand, Ts: int64(i+1) * 1000, Source: source, BackgroundCommand: &b}})
+			s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: v2.EventMessage{Kind: v2.EventKindBackgroundCommand, Ts: int64(i+1) * 1000, Source: source, BackgroundCommand: &b}})
 		}
 		_, meta := s.snapshot()
 		if len(meta.Activities) != 0 {
 			t.Fatalf("activities = %#v", meta.Activities)
 		}
 		started, watchStarted, ended := apidto.UnixMilli(3000), apidto.UnixMilli(1000), apidto.UnixMilli(4000)
-		want := []v1.HistoryBackgroundCommand{
+		want := []v2.HistoryBackgroundCommand{
 			{ID: "watch", Source: source, ToolUseID: "watch-tool", Status: "running", StartedAt: watchStarted, Watch: true, WakesAgent: true},
 			{ID: "lint", Source: source, ToolUseID: "lint-tool", Label: "make lint", Status: "failed", StartedAt: started, EndedAt: ended, ExitCode: &exit, OutputRef: "/tmp/lint.output"},
 		}

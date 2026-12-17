@@ -18,7 +18,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/codex"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
@@ -52,7 +52,7 @@ func TestToolTimingTracker(t *testing.T) {
 				SessionID: "session", ReportedModel: "model", ReportedEffort: "high", AgentVersion: "1",
 			}
 			events := tracker.ConvertMessage(2, 0, message, time.Unix(10, 0))
-			want := []v1.EventMessage{{Kind: v1.EventKindInit, Ts: 10000, Source: v1.EventMessageSource{ThreadID: "thread"}, Init: &v1.EventInit{
+			want := []v2.EventMessage{{Kind: v2.EventKindInit, Ts: 10000, Source: v2.EventMessageSource{ThreadID: "thread"}, Init: &v2.EventInit{
 				SessionID: "session", ReportedModel: "model", ReportedEffort: "high", AgentVersion: "1", Harness: "claude",
 			}}}
 			if !reflect.DeepEqual(events, want) {
@@ -93,7 +93,7 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 			tracker := NewToolTimingTracker("task", harness.Codex, "", conversionPricer{})
 			var metadata agent.SessionMetadata
-			var events []v1.EventMessage
+			var events []v2.EventMessage
 			for i, line := range []string{
 				`{"t":"input","ts":1.000,"msg":{"id":1,"method":"thread/start","params":{}}}`,
 				`{"t":"agent","ts":2.000,"msg":{"id":1,"result":{"thread":{"id":"root","cliVersion":"0.154.0"},"model":"gpt-6-sol","reasoningEffort":"high"}}}`,
@@ -126,8 +126,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Errorf("metadata = %+v, want %+v", metadata, wantMetadata)
 			}
 			var sessions []string
-			var results []*v1.EventResult
-			var images []v1.InputImage
+			var results []*v2.EventResult
+			var images []v2.InputImage
 			for _, event := range events {
 				if event.Init != nil {
 					sessions = append(sessions, event.Init.SessionID)
@@ -145,7 +145,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(results) != 1 || results[0].Result != "Answer" || results[0].Cost.USD != 2 || results[0].Cost.Source != "estimated" || results[0].Usage.InputTokens != 1_000_000 {
 				t.Errorf("results = %+v, want one Answer with 1000000 input tokens priced once at $2", results)
 			}
-			if len(images) != 1 || images[0].URL != "/api/caic/v1/tasks/task/attachments/6/0/0" {
+			if len(images) != 1 || images[0].URL != "/api/caic/v2/tasks/task/attachments/6/0/0" {
 				t.Errorf("images = %+v, want original physical coordinates", images)
 			}
 		})
@@ -174,8 +174,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			ev := events[0]
-			if ev.Kind != v1.EventKindInit {
-				t.Errorf("kind = %q, want %q", ev.Kind, v1.EventKindInit)
+			if ev.Kind != v2.EventKindInit {
+				t.Errorf("kind = %q, want %q", ev.Kind, v2.EventKindInit)
 			}
 			if ev.Init == nil {
 				t.Fatal("init payload is nil")
@@ -208,8 +208,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			ev := events[0]
-			if ev.Kind != v1.EventKindAsk {
-				t.Errorf("kind = %q, want %q", ev.Kind, v1.EventKindAsk)
+			if ev.Kind != v2.EventKindAsk {
+				t.Errorf("kind = %q, want %q", ev.Kind, v2.EventKindAsk)
 			}
 			if ev.Ask == nil {
 				t.Fatal("ask payload is nil")
@@ -238,8 +238,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			ev := events[0]
-			if ev.Kind != v1.EventKindTodo {
-				t.Errorf("kind = %q, want %q", ev.Kind, v1.EventKindTodo)
+			if ev.Kind != v2.EventKindTodo {
+				t.Errorf("kind = %q, want %q", ev.Kind, v2.EventKindTodo)
 			}
 			if ev.Todo == nil {
 				t.Fatal("todo payload is nil")
@@ -289,21 +289,21 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 
 			now := time.Now()
-			events := make([]v1.EventMessage, 0, 2)
+			events := make([]v2.EventMessage, 0, 2)
 			events = append(events, gt.ConvertMessage(2, 0, textMsg, now)...)
 			events = append(events, gt.ConvertMessage(2, 0, usageMsg, now)...)
 
 			if len(events) != 2 {
 				t.Fatalf("got %d events, want 2", len(events))
 			}
-			if events[0].Kind != v1.EventKindText {
-				t.Errorf("event[0].kind = %q, want %q", events[0].Kind, v1.EventKindText)
+			if events[0].Kind != v2.EventKindText {
+				t.Errorf("event[0].kind = %q, want %q", events[0].Kind, v2.EventKindText)
 			}
 			if events[0].Text == nil || events[0].Text.Phase != "final_answer" {
 				t.Errorf("event[0].text = %+v, want final_answer phase", events[0].Text)
 			}
-			if events[1].Kind != v1.EventKindUsage {
-				t.Errorf("event[1].kind = %q, want %q", events[1].Kind, v1.EventKindUsage)
+			if events[1].Kind != v2.EventKindUsage {
+				t.Errorf("event[1].kind = %q, want %q", events[1].Kind, v2.EventKindUsage)
 			}
 			if events[1].Usage.ReportedModel != "gemini-2.5-pro" {
 				t.Errorf("model = %q, want %q", events[1].Usage.ReportedModel, "gemini-2.5-pro")
@@ -325,8 +325,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindResult {
-				t.Errorf("kind = %q, want %q", events[0].Kind, v1.EventKindResult)
+			if events[0].Kind != v2.EventKindResult {
+				t.Errorf("kind = %q, want %q", events[0].Kind, v2.EventKindResult)
 			}
 			if events[0].Result.NumTurns != 3 {
 				t.Errorf("numTurns = %d, want 3", events[0].Result.NumTurns)
@@ -340,8 +340,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindTextDelta {
-				t.Errorf("kind = %q, want %q", events[0].Kind, v1.EventKindTextDelta)
+			if events[0].Kind != v2.EventKindTextDelta {
+				t.Errorf("kind = %q, want %q", events[0].Kind, v2.EventKindTextDelta)
 			}
 			if events[0].TextDelta.Text != "Hi" {
 				t.Errorf("text = %q, want %q", events[0].TextDelta.Text, "Hi")
@@ -357,8 +357,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindUserInput {
-				t.Errorf("kind = %q, want %q", events[0].Kind, v1.EventKindUserInput)
+			if events[0].Kind != v2.EventKindUserInput {
+				t.Errorf("kind = %q, want %q", events[0].Kind, v2.EventKindUserInput)
 			}
 			if events[0].UserInput.Text != "hello agent" {
 				t.Errorf("text = %q, want %q", events[0].UserInput.Text, "hello agent")
@@ -376,7 +376,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindSystem || events[0].System.Subtype != v1.EventSystemSubtypeNotice || events[0].System.Detail != "Mode: plan" {
+			if events[0].Kind != v2.EventKindSystem || events[0].System.Subtype != v2.EventSystemSubtypeNotice || events[0].System.Detail != "Mode: plan" {
 				t.Errorf("event = %+v %+v, want notice", events[0], events[0].System)
 			}
 			for _, subtype := range []string{"status", agent.SystemSubtypeInputDeliveryStarted, agent.SystemSubtypeInputDeliveryCompleted} {
@@ -393,8 +393,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindThinking {
-				t.Errorf("kind = %q, want %q", events[0].Kind, v1.EventKindThinking)
+			if events[0].Kind != v2.EventKindThinking {
+				t.Errorf("kind = %q, want %q", events[0].Kind, v2.EventKindThinking)
 			}
 			if events[0].Thinking == nil {
 				t.Fatal("thinking payload is nil")
@@ -420,14 +420,14 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindNativeSubagent || events[0].NativeSubagent == nil {
+			if events[0].Kind != v2.EventKindNativeSubagent || events[0].NativeSubagent == nil {
 				t.Fatalf("event = %#v, want a native subagent payload", events[0])
 			}
 			got := events[0].NativeSubagent
 			if got.RunID != "002" {
 				t.Fatalf("RunID = %q, want 002", got.RunID)
 			}
-			if got.ID != "child-1" || got.ToolUseID != "spawn-1" || got.Scope != v1.EventNativeSubagentScopeBatch || got.Label != "Explore code" || got.Prompt != "Explore the repository" || got.Status != v1.EventNativeSubagentStatusPaused || got.Result != "paused for input" {
+			if got.ID != "child-1" || got.ToolUseID != "spawn-1" || got.Scope != v2.EventNativeSubagentScopeBatch || got.Label != "Explore code" || got.Prompt != "Explore the repository" || got.Status != v2.EventNativeSubagentStatusPaused || got.Result != "paused for input" {
 				t.Fatalf("native subagent = %#v", got)
 			}
 		})
@@ -441,7 +441,7 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("events = %#v, want one watch command that wakes the agent", events)
 			}
 			events = gt.ConvertMessage(3, 0, &agent.BackgroundRetiredMessage{ID: "claude:shell:w"}, time.Now())
-			if len(events) != 1 || events[0].Kind != v1.EventKindBackgroundRetired || events[0].BackgroundRetired == nil || events[0].BackgroundRetired.ID != "claude:shell:w" {
+			if len(events) != 1 || events[0].Kind != v2.EventKindBackgroundRetired || events[0].BackgroundRetired == nil || events[0].BackgroundRetired.ID != "claude:shell:w" {
 				t.Fatalf("events = %#v, want one retirement", events)
 			}
 		})
@@ -544,8 +544,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			ev := events[0]
-			if ev.Kind != v1.EventKindWidget {
-				t.Errorf("kind = %q, want %q", ev.Kind, v1.EventKindWidget)
+			if ev.Kind != v2.EventKindWidget {
+				t.Errorf("kind = %q, want %q", ev.Kind, v2.EventKindWidget)
 			}
 			if ev.Widget == nil {
 				t.Fatal("widget payload is nil")
@@ -572,8 +572,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			ev := events[0]
-			if ev.Kind != v1.EventKindWidgetDelta {
-				t.Errorf("kind = %q, want %q", ev.Kind, v1.EventKindWidgetDelta)
+			if ev.Kind != v2.EventKindWidgetDelta {
+				t.Errorf("kind = %q, want %q", ev.Kind, v2.EventKindWidgetDelta)
 			}
 			if ev.WidgetDelta == nil {
 				t.Fatal("widgetDelta payload is nil")
@@ -612,10 +612,10 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 || events[0].UserInput == nil || len(events[0].UserInput.Images) != 2 {
 				t.Fatalf("events = %+v, want one user input image", events)
 			}
-			if got, want := events[0].UserInput.Images[0].URL, "/api/caic/v1/tasks/task/attachments/42/3/0"; got != want {
+			if got, want := events[0].UserInput.Images[0].URL, "/api/caic/v2/tasks/task/attachments/42/3/0"; got != want {
 				t.Errorf("URL = %q, want %q", got, want)
 			}
-			if got := events[0].UserInput.Images[1].URL; got != "/api/caic/v1/tasks/task/attachments/42/3/1" {
+			if got := events[0].UserInput.Images[1].URL; got != "/api/caic/v2/tasks/task/attachments/42/3/1" {
 				t.Errorf("second URL = %q", got)
 			}
 		})
@@ -625,18 +625,18 @@ func TestToolTimingTracker(t *testing.T) {
 			for _, tc := range []struct {
 				name string
 				in   agent.SyncActivityMessage
-				want v1.EventSyncActivity
+				want v2.EventSyncActivity
 			}{
-				{"start", agent.SyncActivityMessage{SyncID: "s", Phase: "start", Target: "origin", Branch: "caic-1"}, v1.EventSyncActivity{SyncID: "s", Phase: v1.EventSyncActivityPhaseStart, Target: "origin", Branch: "caic-1"}},
-				{"output", agent.SyncActivityMessage{SyncID: "s", Phase: "output", Output: "text\n"}, v1.EventSyncActivity{SyncID: "s", Phase: v1.EventSyncActivityPhaseOutput, Output: "text\n"}},
-				{"truncated", agent.SyncActivityMessage{SyncID: "s", Phase: "output", Output: "cut", Truncated: true}, v1.EventSyncActivity{SyncID: "s", Phase: v1.EventSyncActivityPhaseOutput, Output: "cut", Truncated: true}},
-				{"end", agent.SyncActivityMessage{SyncID: "s", Phase: "end", Status: "failed", Error: "rejected", DurationMS: 7}, v1.EventSyncActivity{SyncID: "s", Phase: v1.EventSyncActivityPhaseEnd, Status: v1.EventSyncActivityStatusFailed, Error: "rejected", DurationMS: 7}},
+				{"start", agent.SyncActivityMessage{SyncID: "s", Phase: "start", Target: "origin", Branch: "caic-1"}, v2.EventSyncActivity{SyncID: "s", Phase: v2.EventSyncActivityPhaseStart, Target: "origin", Branch: "caic-1"}},
+				{"output", agent.SyncActivityMessage{SyncID: "s", Phase: "output", Output: "text\n"}, v2.EventSyncActivity{SyncID: "s", Phase: v2.EventSyncActivityPhaseOutput, Output: "text\n"}},
+				{"truncated", agent.SyncActivityMessage{SyncID: "s", Phase: "output", Output: "cut", Truncated: true}, v2.EventSyncActivity{SyncID: "s", Phase: v2.EventSyncActivityPhaseOutput, Output: "cut", Truncated: true}},
+				{"end", agent.SyncActivityMessage{SyncID: "s", Phase: "end", Status: "failed", Error: "rejected", DurationMS: 7}, v2.EventSyncActivity{SyncID: "s", Phase: v2.EventSyncActivityPhaseEnd, Status: v2.EventSyncActivityStatusFailed, Error: "rejected", DurationMS: 7}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
 					tracker := NewToolTimingTracker("", harness.Claude, "", nil)
 					events := tracker.ConvertMessage(1, 0, &tc.in, time.UnixMilli(5000))
-					if len(events) != 1 || events[0].Kind != v1.EventKindSyncActivity || events[0].Ts != 5000 {
+					if len(events) != 1 || events[0].Kind != v2.EventKindSyncActivity || events[0].Ts != 5000 {
 						t.Fatalf("events = %+v", events)
 					}
 					if got := *events[0].SyncActivity; got != tc.want {
@@ -841,7 +841,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if use.Detail != "SERVER_LIBRARY.md" {
 				t.Fatalf("detail = %q, want file basename", use.Detail)
 			}
-			if use.InputView.Kind != v1.EventToolInputFileChanges {
+			if use.InputView.Kind != v2.EventToolInputFileChanges {
 				t.Fatalf("input view = %#v, want file changes view", use.InputView)
 			}
 			if len(use.InputView.Files) != 1 {
@@ -864,7 +864,7 @@ func TestToolTimingTracker(t *testing.T) {
 				Status:  agent.NativeSubagentStatusCompleted,
 				Result:  "No findings.",
 			}}, time.Unix(1, 0))
-			if len(events) != 1 || events[0].Kind != v1.EventKindNativeSubagent || events[0].NativeSubagent == nil {
+			if len(events) != 1 || events[0].Kind != v2.EventKindNativeSubagent || events[0].NativeSubagent == nil {
 				t.Fatalf("events = %#v", events)
 			}
 			got := events[0].NativeSubagent
@@ -899,7 +899,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if use.Detail != "chain · reviewer ×2, worker" {
 				t.Fatalf("detail = %q", use.Detail)
 			}
-			if use.InputView.Kind != v1.EventToolInputSubagents || len(use.InputView.Subagents) != 3 {
+			if use.InputView.Kind != v2.EventToolInputSubagents || len(use.InputView.Subagents) != 3 {
 				t.Fatalf("input view = %#v, want subagent view", use.InputView)
 			}
 		})
@@ -923,7 +923,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if use == nil {
 				t.Fatalf("tool use is nil")
 			}
-			if use.InputView.Kind != v1.EventToolInputFileChanges {
+			if use.InputView.Kind != v2.EventToolInputFileChanges {
 				t.Fatalf("input view = %#v, want file changes view", use.InputView)
 			}
 			if len(use.InputView.Files) != 1 {
@@ -941,8 +941,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
-			if events[0].Kind != v1.EventKindError {
-				t.Fatalf("kind = %q, want %q", events[0].Kind, v1.EventKindError)
+			if events[0].Kind != v2.EventKindError {
+				t.Fatalf("kind = %q, want %q", events[0].Kind, v2.EventKindError)
 			}
 			if events[0].Error == nil || events[0].Error.Err != "Unknown option: --approve" {
 				t.Fatalf("error event = %+v, want relay stderr", events[0].Error)
@@ -973,10 +973,10 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("child exit events = %#v, want none", events)
 			}
 			events := tracker.ConvertMessage(2, 0, &agent.ExitMessage{ExitCode: 1, Error: "killed"}, start.Add(5*time.Second))
-			want := []v1.EventMessage{
-				{Kind: v1.EventKindToolResult, Ts: 6000, ToolResult: &v1.EventToolResult{ToolUseID: "root-tool", Duration: 5, Interrupted: true}},
-				{Kind: v1.EventKindToolResult, Ts: 6000, Source: v1.EventMessageSource(child), ToolResult: &v1.EventToolResult{ToolUseID: "child-tool", Duration: 4, Interrupted: true}},
-				{Kind: v1.EventKindError, Ts: 6000, Error: &v1.EventError{Err: "killed"}},
+			want := []v2.EventMessage{
+				{Kind: v2.EventKindToolResult, Ts: 6000, ToolResult: &v2.EventToolResult{ToolUseID: "root-tool", Duration: 5, Interrupted: true}},
+				{Kind: v2.EventKindToolResult, Ts: 6000, Source: v2.EventMessageSource(child), ToolResult: &v2.EventToolResult{ToolUseID: "child-tool", Duration: 4, Interrupted: true}},
+				{Kind: v2.EventKindError, Ts: 6000, Error: &v2.EventError{Err: "killed"}},
 			}
 			if !reflect.DeepEqual(events, want) {
 				t.Fatalf("exit events = %#v, want %#v", events, want)
@@ -992,7 +992,7 @@ func TestToolTimingTracker(t *testing.T) {
 			tracker := NewToolTimingTracker("", harness.Codex, "", nil)
 			tracker.ConvertMessage(2, 0, &agent.ToolUseMessage{ToolUseID: "tool", Name: "Bash"}, time.Time{})
 			events := tracker.InterruptOpenTools(time.Time{})
-			want := []v1.EventMessage{{Kind: v1.EventKindToolResult, ToolResult: &v1.EventToolResult{ToolUseID: "tool", Interrupted: true}}}
+			want := []v2.EventMessage{{Kind: v2.EventKindToolResult, ToolResult: &v2.EventToolResult{ToolUseID: "tool", Interrupted: true}}}
 			if !reflect.DeepEqual(events, want) {
 				t.Fatalf("interruption events = %#v, want %#v", events, want)
 			}
@@ -1051,7 +1051,7 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("got %d events, want 1", len(events))
 			}
 			rl := events[0].RateLimit
-			if rl == nil || rl.Status != v1.EventRateLimitStatusAllowedWarning || rl.RateLimitType != "primary" || rl.QuotaWindow != "5h" {
+			if rl == nil || rl.Status != v2.EventRateLimitStatusAllowedWarning || rl.RateLimitType != "primary" || rl.QuotaWindow != "5h" {
 				t.Fatalf("rate limit = %#v, want allowed_warning primary in the 5h window", rl)
 			}
 		})
@@ -1064,10 +1064,10 @@ func TestToolTimingTracker(t *testing.T) {
 				BranchName:     "caic-1",
 				CommitHash:     "1111111111111111111111111111111111111111",
 			}}, true, &logv4.ChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1}), time.Unix(1, 0))
-			want := &v1.EventCommitSnapshot{
+			want := &v2.EventCommitSnapshot{
 				Baseline:   true,
-				ChangeStat: &v1.EventChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1},
-				RepositoryCommits: []v1.EventRepositoryCommit{{
+				ChangeStat: &v2.EventChangeStat{Files: 2, LinesAdded: 6, LinesDeleted: 1, BinaryFiles: 1},
+				RepositoryCommits: []v2.EventRepositoryCommit{{
 					RepositoryPath: "/home/user/src/repo",
 					BranchName:     "caic-1",
 					CommitHash:     "1111111111111111111111111111111111111111",
@@ -1085,8 +1085,8 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("read events = %+v, want none", events)
 			}
 			events := tracker.ConvertMessage(2, 0, &agent.SkillLoadMessage{Skill: "review", Path: "/s/review/SKILL.md"}, time.Unix(1, 0))
-			want := &v1.EventSkillLoad{Skill: "review", Path: "/s/review/SKILL.md"}
-			if len(events) != 1 || events[0].Kind != v1.EventKindSkillLoad || !reflect.DeepEqual(events[0].SkillLoad, want) {
+			want := &v2.EventSkillLoad{Skill: "review", Path: "/s/review/SKILL.md"}
+			if len(events) != 1 || events[0].Kind != v2.EventKindSkillLoad || !reflect.DeepEqual(events[0].SkillLoad, want) {
 				t.Fatalf("events = %+v, want %+v", events, want)
 			}
 		})
@@ -1107,15 +1107,15 @@ func TestToolTimingTracker(t *testing.T) {
 			}
 			other := &agent.ToolUseMessage{ToolUseID: "skill", Name: "Read"}
 			other.Source.AgentID = "child"
-			if got := tracker.ConvertMessage(1, 0, other, at); len(got) != 1 || got[0].Kind != v1.EventKindToolUse {
+			if got := tracker.ConvertMessage(1, 0, other, at); len(got) != 1 || got[0].Kind != v2.EventKindToolUse {
 				t.Fatalf("foreign tool = %+v", got)
 			}
 			got := tracker.ConvertMessage(2, 0, &agent.ToolResultMessage{ToolUseID: "skill"}, at.Add(time.Second))
-			if len(got) != 1 || got[0].Kind != v1.EventKindSkillLoad || got[0].SkillLoad.Skill != "review" {
+			if len(got) != 1 || got[0].Kind != v2.EventKindSkillLoad || got[0].SkillLoad.Skill != "review" {
 				t.Fatalf("confirmed skill events = %+v", got)
 			}
 			other.Source.AgentID = ""
-			if got := tracker.ConvertMessage(3, 0, other, at); len(got) != 1 || got[0].Kind != v1.EventKindToolUse {
+			if got := tracker.ConvertMessage(3, 0, other, at); len(got) != 1 || got[0].Kind != v2.EventKindToolUse {
 				t.Fatalf("reused tool identity = %+v", got)
 			}
 		})
@@ -1143,12 +1143,12 @@ func TestToolTimingTracker(t *testing.T) {
 				}
 			}
 			events := tracker.ConvertMessage(2, 0, &agent.ToolResultMessage{ToolUseID: "failed", Error: "exit 1"}, at)
-			if len(events) != 1 || events[0].Kind != v1.EventKindToolResult {
+			if len(events) != 1 || events[0].Kind != v2.EventKindToolResult {
 				t.Fatalf("failed result events = %+v, want only the tool result", events)
 			}
 			events = tracker.ConvertMessage(2, 0, &agent.ToolResultMessage{ToolUseID: "ok"}, at)
-			want := &v1.EventSkillLoad{Skill: "ok", Path: "/home/user/.agents/skills/ok/SKILL.md"}
-			if len(events) != 2 || events[1].Kind != v1.EventKindSkillLoad || !reflect.DeepEqual(events[1].SkillLoad, want) {
+			want := &v2.EventSkillLoad{Skill: "ok", Path: "/home/user/.agents/skills/ok/SKILL.md"}
+			if len(events) != 2 || events[1].Kind != v2.EventKindSkillLoad || !reflect.DeepEqual(events[1].SkillLoad, want) {
 				t.Fatalf("successful result events = %+v, want tool result then %+v", events, want)
 			}
 		})

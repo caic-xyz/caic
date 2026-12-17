@@ -12,6 +12,7 @@ import {
   type UsageResp,
   type ProviderQuota,
   type QuotaBalance,
+  type QuotaProvider,
 } from "@sdk/types.gen";
 
 import UsageBadges from "./UsageBadges";
@@ -42,7 +43,6 @@ function makeProvider(overrides: Partial<ProviderQuota> = {}): ProviderQuota {
   return {
     provider: QuotaProviderAnthropic,
     label: "Test",
-    logoUrl: "",
     authKind: "apikey",
     usageUrl: "",
     fetchStatus: "fresh",
@@ -244,19 +244,17 @@ describe("UsageBadges", () => {
   });
 
   describe("provider label", () => {
-    it("shows provider label text", () => {
-      const u = makeUsage([makeProvider({ label: "DeepSeek" })]);
+    it("falls back to provider label text when no bundled logo exists", () => {
+      const u = makeUsage([makeProvider({ provider: "unknown" as QuotaProvider, label: "Custom" })]);
       const [usage] = createSignal(u);
       const { container } = render(() => <UsageBadges usage={usage} now={now} />);
-      expect(container.textContent).toContain("DeepSeek");
+      expect(container.textContent).toContain("Custom");
     });
   });
 
   describe("provider icon tooltip", () => {
     it("names the provider on hover even without money data", () => {
-      const u = makeUsage([
-        makeProvider({ provider: QuotaProviderAnthropic, label: "Anthropic", logoUrl: "/logos/anthropic.svg" }),
-      ]);
+      const u = makeUsage([makeProvider({ provider: QuotaProviderAnthropic, label: "Anthropic" })]);
       const [usage] = createSignal(u);
       const { container } = render(() => <UsageBadges usage={usage} now={now} />);
       const wrapper = container.querySelector('[data-testid="provider-pricing-icon"]')?.parentElement;
@@ -271,7 +269,6 @@ describe("UsageBadges", () => {
         makeProvider({
           provider: QuotaProviderAnthropic,
           label: "Anthropic",
-          logoUrl: "/logos/anthropic.svg",
           usageUrl: "https://claude.ai/settings/usage",
           rateLimits: [makeRateLimit("5h", 0.45)],
         }),
@@ -281,7 +278,7 @@ describe("UsageBadges", () => {
       const pill = container.querySelector('a[data-testid="provider-usage"]');
       expect(pill?.getAttribute("href")).toBe("https://claude.ai/settings/usage");
       const img = pill?.querySelector("img");
-      expect(img?.getAttribute("src")).toBe("/logos/anthropic.svg");
+      expect(img?.getAttribute("src")).toContain("anthropic.svg");
       expect(img?.getAttribute("draggable")).toBe("false");
     });
   });
@@ -292,7 +289,6 @@ describe("UsageBadges", () => {
         makeProvider({
           provider: QuotaProviderDeepSeek,
           label: "DeepSeek",
-          logoUrl: "/logos/deepseek.svg",
           balance: makeBalance(110, "CNY"),
           ...overrides,
         }),

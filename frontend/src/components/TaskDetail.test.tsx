@@ -507,9 +507,9 @@ it("links a sent image to its document view at the conversation width", async ()
         text: "look",
         images: [
           {
-            url: `/api/caic/v1/tasks/abc/attachments/${location}`,
-            previewURL: `/api/caic/v1/tasks/abc/attachments/${location}?max=480`,
-            thumbnailURL: `/api/caic/v1/tasks/abc/attachments/${location}?max=96`,
+            url: `/api/caic/v2/tasks/abc/attachments/${location}`,
+            previewURL: `/api/caic/v2/tasks/abc/attachments/${location}?max=480`,
+            thumbnailURL: `/api/caic/v2/tasks/abc/attachments/${location}?max=96`,
           },
         ],
       },
@@ -518,7 +518,7 @@ it("links a sent image to its document view at the conversation width", async ()
   });
   await renderTaskDetail();
   const image = await screen.findByRole("img", { name: "attached" });
-  expect(image.getAttribute("src")).toBe(`/api/caic/v1/tasks/abc/attachments/${location}?max=480`);
+  expect(image.getAttribute("src")).toBe(`/api/caic/v2/tasks/abc/attachments/${location}?max=480`);
   const link = screen.getByRole("link", { name: "Open attached image" });
   expect(link.getAttribute("href")).toBe("/task/@abc/view?attachment=2%2F0%2F0");
 });
@@ -2933,9 +2933,9 @@ describe("streamed conversation", () => {
         text: "first",
         images: [
           {
-            url: "/api/caic/v1/tasks/abc/input/queued1/images/0",
-            previewURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=480",
-            thumbnailURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=96",
+            url: "/api/caic/v2/tasks/abc/input/queued1/images/0",
+            previewURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=480",
+            thumbnailURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=96",
           },
         ],
       },
@@ -2952,9 +2952,9 @@ describe("streamed conversation", () => {
         text: "updated",
         images: [
           {
-            url: "/api/caic/v1/tasks/abc/input/queued1/images/0",
-            previewURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=480",
-            thumbnailURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=96",
+            url: "/api/caic/v2/tasks/abc/input/queued1/images/0",
+            previewURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=480",
+            thumbnailURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=96",
           },
         ],
       },
@@ -3002,9 +3002,9 @@ describe("streamed conversation", () => {
           text: "follow up",
           images: [
             {
-              url: "/api/caic/v1/tasks/abc/input/queued1/images/0",
-              previewURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=480",
-              thumbnailURL: "/api/caic/v1/tasks/abc/input/queued1/images/0?max=96",
+              url: "/api/caic/v2/tasks/abc/input/queued1/images/0",
+              previewURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=480",
+              thumbnailURL: "/api/caic/v2/tasks/abc/input/queued1/images/0?max=96",
             },
           ],
         },
@@ -3013,7 +3013,7 @@ describe("streamed conversation", () => {
     const queue = screen.getByRole("region", { name: "Pending prompt" });
     expect(within(queue).getByText("follow up")).toBeInTheDocument();
     const image = within(queue).getByRole("img", { name: "Queued attachment 1" });
-    expect(image).toHaveAttribute("src", "/api/caic/v1/tasks/abc/input/queued1/images/0?max=96");
+    expect(image).toHaveAttribute("src", "/api/caic/v2/tasks/abc/input/queued1/images/0?max=96");
     fireEvent.error(image);
     expect(within(queue).getByText("Attachment 1: preview unavailable")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId("task-detail-prompt"), { key: "ArrowUp" });

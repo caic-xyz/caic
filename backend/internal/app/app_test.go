@@ -34,7 +34,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/runtime/runtimetest"
 	"github.com/caic-xyz/caic/backend/internal/server"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
@@ -132,13 +132,13 @@ func TestRuntimeRestoreMissingLog(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = resp.Body.Close() })
 		scanner := bufio.NewScanner(resp.Body)
-		var warning *v1.Warning
+		var warning *v2.Warning
 		for scanner.Scan() {
 			payload, ok := strings.CutPrefix(scanner.Text(), "data: ")
 			if !ok {
 				continue
 			}
-			var ev v1.TaskListEvent
+			var ev v2.TaskListEvent
 			if err := json.Unmarshal([]byte(payload), &ev); err != nil {
 				t.Fatal(err)
 			}

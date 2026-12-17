@@ -6,7 +6,7 @@ import (
 	"encoding/json/v2"
 	"testing"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 func TestFormatToolOutput(t *testing.T) {
@@ -14,8 +14,8 @@ func TestFormatToolOutput(t *testing.T) {
 	t.Run("empty", func(t *testing.T) {
 		t.Parallel()
 		ct, formatted := FormatToolOutput("")
-		if ct != v1.ToolOutputText {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputText)
+		if ct != v2.ToolOutputText {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputText)
 		}
 		if formatted != "" {
 			t.Errorf("formatted = %q, want empty", formatted)
@@ -26,8 +26,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := `{"name":"test","value":42}`
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 		if formatted == "" {
 			t.Fatal("formatted is empty, want pretty-printed JSON")
@@ -47,8 +47,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := `[1, 2, 3]`
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 		if formatted == "" {
 			t.Fatal("formatted is empty, want pretty-printed JSON")
@@ -59,8 +59,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := `{"name":"test",invalid}`
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputText {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputText)
+		if ct != v2.ToolOutputText {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputText)
 		}
 		if formatted != "" {
 			t.Errorf("formatted = %q, want empty", formatted)
@@ -71,8 +71,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := "# Hello World\n\nThis is markdown."
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputMarkdown {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputMarkdown)
+		if ct != v2.ToolOutputMarkdown {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputMarkdown)
 		}
 		if formatted != "" {
 			t.Errorf("formatted = %q, want empty", formatted)
@@ -83,8 +83,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := "- Item 1\n- Item 2\n- Item 3"
 		ct, _ := FormatToolOutput(input)
-		if ct != v1.ToolOutputMarkdown {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputMarkdown)
+		if ct != v2.ToolOutputMarkdown {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputMarkdown)
 		}
 	})
 
@@ -92,8 +92,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := "```\nsome code\n```"
 		ct, _ := FormatToolOutput(input)
-		if ct != v1.ToolOutputMarkdown {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputMarkdown)
+		if ct != v2.ToolOutputMarkdown {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputMarkdown)
 		}
 	})
 
@@ -101,8 +101,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := "Just some plain text output from a command."
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputText {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputText)
+		if ct != v2.ToolOutputText {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputText)
 		}
 		if formatted != "" {
 			t.Errorf("formatted = %q, want empty", formatted)
@@ -114,8 +114,8 @@ func TestFormatToolOutput(t *testing.T) {
 		input := "Line one\nLine two\nLine three"
 		ct, _ := FormatToolOutput(input)
 		// Multi-line text is detected as markdown (structured).
-		if ct != v1.ToolOutputMarkdown {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputMarkdown)
+		if ct != v2.ToolOutputMarkdown {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputMarkdown)
 		}
 	})
 
@@ -123,8 +123,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := `  {"key": "value"}  `
 		ct, _ := FormatToolOutput(input)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 	})
 
@@ -132,8 +132,8 @@ func TestFormatToolOutput(t *testing.T) {
 		t.Parallel()
 		input := `{"user":{"name":"Alice","age":30}}`
 		ct, formatted := FormatToolOutput(input)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 		if formatted == "" {
 			t.Fatal("formatted is empty, want pretty-printed JSON")
@@ -146,8 +146,8 @@ func TestFormatAsJSON(t *testing.T) {
 	t.Run("simple object", func(t *testing.T) {
 		t.Parallel()
 		ct, formatted := formatAsJSON(`{"a":1}`)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 		if formatted != "{\n  \"a\": 1\n}" {
 			t.Errorf("formatted = %q, want %q", formatted, "{\n  \"a\": 1\n}")
@@ -157,8 +157,8 @@ func TestFormatAsJSON(t *testing.T) {
 	t.Run("simple array", func(t *testing.T) {
 		t.Parallel()
 		ct, formatted := formatAsJSON(`[1,2,3]`)
-		if ct != v1.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v1.ToolOutputJSON)
+		if ct != v2.ToolOutputJSON {
+			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
 		if formatted != "[\n  1,\n  2,\n  3\n]" {
 			t.Errorf("formatted = %q, want %q", formatted, "[\n  1,\n  2,\n  3\n]")

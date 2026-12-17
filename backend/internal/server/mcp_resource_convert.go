@@ -5,12 +5,12 @@ package server
 import (
 	"time"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 )
 
 // mcpTask projects the fields a model needs from task, with times in loc.
-func mcpTask(task *v1.Task, loc *time.Location) mcpschema.Task {
+func mcpTask(task *v2.Task, loc *time.Location) mcpschema.Task {
 	var additions, deletions int
 	for _, file := range task.DiffStat {
 		additions += file.LinesAdded
@@ -73,7 +73,7 @@ func mcpTask(task *v1.Task, loc *time.Location) mcpschema.Task {
 }
 
 // mcpUsage projects provider quotas and local spend, with times in loc.
-func mcpUsage(usage *v1.UsageResp, loc *time.Location) mcpschema.Usage {
+func mcpUsage(usage *v2.UsageResp, loc *time.Location) mcpschema.Usage {
 	out := mcpschema.Usage{Local: make([]mcpschema.LocalWindow, 0, len(usage.Local.Windows))}
 	for _, w := range usage.Local.Windows {
 		out.Local = append(out.Local, mcpschema.LocalWindow{Duration: w.Duration, CostUSD: w.CostUSD, CostKnown: w.CostKnown, InputTokens: w.InputTokens, OutputTokens: w.OutputTokens})
@@ -99,7 +99,7 @@ func mcpUsage(usage *v1.UsageResp, loc *time.Location) mcpschema.Usage {
 }
 
 // mcpServerHealth projects the last observed machine load, with its time in loc.
-func mcpServerHealth(h *v1.ServerHealth, loc *time.Location) mcpschema.ServerHealth {
+func mcpServerHealth(h *v2.ServerHealth, loc *time.Location) mcpschema.ServerHealth {
 	return mcpschema.ServerHealth{
 		Time:     mcpTimeInLocation(h.Time.AsTime(), loc),
 		CPUPerc:  h.CPUPerc,

@@ -17,7 +17,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // brCompress returns data brotli-compressed at max quality.
@@ -287,12 +287,12 @@ func TestSpaHandler(t *testing.T) {
 		t.Parallel()
 		const prefix = "<script>window.__CAIC_BOOTSTRAP__="
 		const suffix = ";</script>"
-		parse := func(t *testing.T, b []byte) v1.AuthBootstrapResp {
+		parse := func(t *testing.T, b []byte) v2.AuthBootstrapResp {
 			str := string(b)
 			if !strings.HasPrefix(str, prefix) || !strings.HasSuffix(str, suffix) {
 				t.Fatalf("snippet = %q, missing script wrapper", str)
 			}
-			var data v1.AuthBootstrapResp
+			var data v2.AuthBootstrapResp
 			if err := json.Unmarshal(b[len(prefix):len(b)-len(suffix)], &data); err != nil {
 				t.Fatalf("unmarshal payload: %v", err)
 			}

@@ -19,7 +19,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/mcpschema"
 	taskstate "github.com/caic-xyz/caic/backend/internal/task"
@@ -106,14 +106,14 @@ func TestNotificationFeed(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "attention"}, "claude")
 		taskruntest.SetState(tk, taskstate.StateRunning)
 		feed := newNotificationFeed()
-		capture := func() ([]v1.Task, map[string]taskStateReplay) {
+		capture := func() ([]v2.Task, map[string]taskStateReplay) {
 			snap, seq, _ := tk.SnapshotWithStateHistory(math.MaxUint64)
-			var metadata v1.Task
+			var metadata v2.Task
 			if err := apiconv.PopulateTaskMetadata(&metadata, tk, &snap, time.Now()); err != nil {
 				t.Error(err)
 				return nil, nil
 			}
-			return []v1.Task{metadata}, map[string]taskStateReplay{tk.ID.String(): {seq: seq, timelineID: tk.TimelineID()}}
+			return []v2.Task{metadata}, map[string]taskStateReplay{tk.ID.String(): {seq: seq, timelineID: tk.TimelineID()}}
 		}
 		tasks, replays := capture()
 		notificationSnapshot(t, feed, t.Context(), tasks, replays, "")
@@ -198,13 +198,13 @@ func TestNotificationFeed(t *testing.T) {
 	t.Run("NumberedTask", func(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
-		tasks := make([]v1.Task, 4)
+		tasks := make([]v2.Task, 4)
 		for i := range tasks {
-			tasks[i] = v1.Task{ID: ksid.NewID(), Title: "Other task", State: v1.TaskStateRunning}
+			tasks[i] = v2.Task{ID: ksid.NewID(), Title: "Other task", State: v2.TaskStateRunning}
 		}
 		tasks[3].Title = "Foreground notification investigation"
 		notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		tasks[3].State = v1.TaskStateWaiting
+		tasks[3].State = v2.TaskStateWaiting
 		got := notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
 		if len(got) != 1 || got[0].Title != "Task #4 is waiting" || got[0].Body != "Foreground notification investigation" {
 			t.Fatalf("numbered notification = %#v", got)
@@ -214,13 +214,13 @@ func TestNotificationFeed(t *testing.T) {
 	t.Run("CarriesActiveTask", func(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
-		tasks := []v1.Task{
-			{ID: ksid.NewID(), Title: "Other task", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Focused task", State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Third task", State: v1.TaskStateRunning},
+		tasks := []v2.Task{
+			{ID: ksid.NewID(), Title: "Other task", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Focused task", State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Third task", State: v2.TaskStateRunning},
 		}
 		notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		tasks[1].State = v1.TaskStateWaiting
+		tasks[1].State = v2.TaskStateWaiting
 		got := notificationSnapshot(t, feed, t.Context(), tasks, nil, tasks[1].ID.String())
 		if len(got) != 1 {
 			t.Fatalf("notifications = %#v, want one alert", got)
@@ -247,45 +247,45 @@ func TestNotificationFeed(t *testing.T) {
 	t.Run("AttentionLifecycle", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
-			state v1.TaskState
+			state v2.TaskState
 			title string
 		}{
-			{v1.TaskStateWaiting, "Task #1 is waiting"},
-			{v1.TaskStateAsking, "Task #1 has a question"},
-			{v1.TaskStateCrashed, "Task #1 crashed"},
-			{v1.TaskStateFailed, "Task #1 failed"},
-			{v1.TaskStateHasPlan, "Task #1 has a plan ready"},
+			{v2.TaskStateWaiting, "Task #1 is waiting"},
+			{v2.TaskStateAsking, "Task #1 has a question"},
+			{v2.TaskStateCrashed, "Task #1 crashed"},
+			{v2.TaskStateFailed, "Task #1 failed"},
+			{v2.TaskStateHasPlan, "Task #1 has a plan ready"},
 		} {
 			t.Run(string(tc.state), func(t *testing.T) {
 				t.Parallel()
 				feed := newNotificationFeed()
-				task := v1.Task{ID: ksid.NewID(), Title: "Review plan", State: tc.state}
-				if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, ""); len(got) != 0 {
+				task := v2.Task{ID: ksid.NewID(), Title: "Review plan", State: tc.state}
+				if got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, ""); len(got) != 0 {
 					t.Fatalf("initial attention state notified: %#v", got)
 				}
-				task.State = v1.TaskStateRunning
-				notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+				task.State = v2.TaskStateRunning
+				notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				task.State = tc.state
-				got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+				got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				if len(got) != 1 || got[0].Title != tc.title || got[0].Body != "Review plan" || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
 					t.Fatalf("attention notification = %#v", got)
 				}
 				first := got[0]
-				if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, ""); len(got) != 1 || got[0].ID != first.ID {
+				if got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, ""); len(got) != 1 || got[0].ID != first.ID {
 					t.Fatalf("repeated snapshot changed occurrence: %#v", got)
 				}
-				task.State = v1.TaskStateRunning
-				if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, ""); len(got) != 0 {
+				task.State = v2.TaskStateRunning
+				if got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, ""); len(got) != 0 {
 					t.Fatalf("running task retained alert: %#v", got)
 				}
 				task.State = tc.state
-				if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, ""); len(got) != 1 || got[0].ID == first.ID {
+				if got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, ""); len(got) != 1 || got[0].ID == first.ID {
 					t.Fatalf("second occurrence = %#v", got)
 				}
 				if got := notificationSnapshot(t, feed, t.Context(), nil, nil, ""); len(got) != 0 {
 					t.Fatalf("deleted task retained alert: %#v", got)
 				}
-				if got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, ""); len(got) != 0 {
+				if got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, ""); len(got) != 0 {
 					t.Fatalf("reappearing task notified: %#v", got)
 				}
 			})
@@ -294,16 +294,16 @@ func TestNotificationFeed(t *testing.T) {
 
 	t.Run("AttentionStateChanges", func(t *testing.T) {
 		t.Parallel()
-		task := v1.Task{ID: ksid.NewID(), Title: "Check changes", State: v1.TaskStateRunning}
+		task := v2.Task{ID: ksid.NewID(), Title: "Check changes", State: v2.TaskStateRunning}
 		synctest.Test(t, func(t *testing.T) {
 			feed := newNotificationFeed()
 			ids := make(map[string]struct{})
 			for range 2 {
-				task.State = v1.TaskStateRunning
-				notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
-				for _, state := range []v1.TaskState{v1.TaskStateWaiting, v1.TaskStateAsking, v1.TaskStateHasPlan} {
+				task.State = v2.TaskStateRunning
+				notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
+				for _, state := range []v2.TaskState{v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan} {
 					task.State = state
-					got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+					got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 					if len(got) != 1 {
 						t.Fatalf("changed attention state = %#v", got)
 					}
@@ -321,14 +321,14 @@ func TestNotificationFeed(t *testing.T) {
 		// announced one question repeatedly.
 		t.Parallel()
 		feed := newNotificationFeed()
-		task := v1.Task{ID: ksid.NewID(), Title: "Answer question", State: v1.TaskStateRunning}
+		task := v2.Task{ID: ksid.NewID(), Title: "Answer question", State: v2.TaskStateRunning}
 		id := task.ID.String()
-		read := func(ctx context.Context, state v1.TaskState, seq uint64, timeline string) []mcpschema.ServiceNotification {
+		read := func(ctx context.Context, state v2.TaskState, seq uint64, timeline string) []mcpschema.ServiceNotification {
 			task.State = state
-			return notificationSnapshot(t, feed, ctx, []v1.Task{task}, map[string]taskStateReplay{id: {seq: seq, timelineID: timeline}}, "")
+			return notificationSnapshot(t, feed, ctx, []v2.Task{task}, map[string]taskStateReplay{id: {seq: seq, timelineID: timeline}}, "")
 		}
-		read(t.Context(), v1.TaskStateRunning, 124, "A")
-		first := read(t.Context(), v1.TaskStateAsking, 125, "A")
+		read(t.Context(), v2.TaskStateRunning, 124, "A")
+		first := read(t.Context(), v2.TaskStateAsking, 125, "A")
 		if len(first) != 1 {
 			t.Fatalf("asking transition = %#v", first)
 		}
@@ -338,7 +338,7 @@ func TestNotificationFeed(t *testing.T) {
 			if timeline == "B" {
 				seq = 3
 			}
-			if got := read(t.Context(), v1.TaskStateAsking, seq, timeline); len(got) != 1 || got[0].ID != first[0].ID {
+			if got := read(t.Context(), v2.TaskStateAsking, seq, timeline); len(got) != 1 || got[0].ID != first[0].ID {
 				t.Fatalf("timeline %s read = %#v, want %q", timeline, got, first[0].ID)
 			}
 		}
@@ -347,17 +347,17 @@ func TestNotificationFeed(t *testing.T) {
 			notificationSnapshot(t, feed, auth.NewContext(t.Context(), &auth.User{ID: fmt.Sprintf("owner-%d", i)}), nil, nil, "")
 		}
 		for range 2 {
-			if got := read(t.Context(), v1.TaskStateAsking, 3, "B"); len(got) != 0 {
+			if got := read(t.Context(), v2.TaskStateAsking, 3, "B"); len(got) != 0 {
 				t.Fatalf("evicted owner re-announced: %#v", got)
 			}
 		}
 		// Each unobserved asking→running→asking round trip is a new transition
 		// whose occurrence replaces the superseded one.
-		previous := read(t.Context(), v1.TaskStateAsking, 5, "B")
+		previous := read(t.Context(), v2.TaskStateAsking, 5, "B")
 		if len(previous) != 1 {
 			t.Fatalf("first round trip = %#v", previous)
 		}
-		got := read(t.Context(), v1.TaskStateAsking, 7, "B")
+		got := read(t.Context(), v2.TaskStateAsking, 7, "B")
 		if len(got) != 1 || got[0].ID == previous[0].ID {
 			t.Fatalf("second round trip = %#v, want only an occurrence replacing %q", got, previous[0].ID)
 		}
@@ -365,20 +365,20 @@ func TestNotificationFeed(t *testing.T) {
 
 	t.Run("QuotaRecoveryOccurrences", func(t *testing.T) {
 		t.Parallel()
-		task := v1.Task{ID: ksid.NewID(), Title: "Resume work"}
+		task := v2.Task{ID: ksid.NewID(), Title: "Resume work"}
 		synctest.Test(t, func(t *testing.T) {
 			feed := newNotificationFeed()
 			var previous string
 			for i := range 2 {
-				task.State = v1.TaskStateOutOfQuota
-				task.RateLimit = v1.TaskRateLimit{Blocked: true, ResetsAt: apidto.FromTime(time.Now().Add(time.Hour))}
-				blocked := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+				task.State = v2.TaskStateOutOfQuota
+				task.RateLimit = v2.TaskRateLimit{Blocked: true, ResetsAt: apidto.FromTime(time.Now().Add(time.Hour))}
+				blocked := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				// The first snapshot is the silent baseline; a later block alerts.
 				if i > 0 && (len(blocked) != 1 || blocked[0].Title != "Task #1 is out of quota") {
 					t.Fatalf("out-of-quota occurrence = %#v", blocked)
 				}
-				task.State, task.RateLimit = v1.TaskStateWaiting, v1.TaskRateLimit{}
-				got := notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+				task.State, task.RateLimit = v2.TaskStateWaiting, v2.TaskRateLimit{}
+				got := notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 				// The reset announces only the recovery, not a second "is waiting" alert.
 				if len(got) != 1 || got[0].Title != "Quota available" || got[0].ID == previous {
 					t.Fatalf("quota recovery occurrence = %#v", got)
@@ -391,12 +391,12 @@ func TestNotificationFeed(t *testing.T) {
 	t.Run("ReorderingKeepsDestination", func(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
-		tasks := []v1.Task{
-			{ID: ksid.NewID(), State: v1.TaskStateRunning},
-			{ID: ksid.NewID(), Title: "Target task", State: v1.TaskStateRunning},
+		tasks := []v2.Task{
+			{ID: ksid.NewID(), State: v2.TaskStateRunning},
+			{ID: ksid.NewID(), Title: "Target task", State: v2.TaskStateRunning},
 		}
 		notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
-		tasks[1].State = v1.TaskStateWaiting
+		tasks[1].State = v2.TaskStateWaiting
 		first := notificationSnapshot(t, feed, t.Context(), tasks, nil, "")[0]
 		tasks[0], tasks[1] = tasks[1], tasks[0]
 		tasks[0].Title = "Renamed task"
@@ -409,13 +409,13 @@ func TestNotificationFeed(t *testing.T) {
 	t.Run("ExpiredAndBounded", func(t *testing.T) {
 		t.Parallel()
 		feed := newNotificationFeed()
-		tasks := make([]v1.Task, 101)
+		tasks := make([]v2.Task, 101)
 		for i := range tasks {
-			tasks[i] = v1.Task{ID: ksid.NewID(), State: v1.TaskStateRunning}
+			tasks[i] = v2.Task{ID: ksid.NewID(), State: v2.TaskStateRunning}
 		}
 		notificationSnapshot(t, feed, t.Context(), tasks, nil, "")
 		for i := range tasks {
-			tasks[i].State = v1.TaskStateWaiting
+			tasks[i].State = v2.TaskStateWaiting
 		}
 		if got := notificationSnapshot(t, feed, t.Context(), tasks, nil, ""); len(got) != 100 {
 			t.Fatalf("feed bound = %d", len(got))
@@ -427,43 +427,43 @@ func TestNotificationFeed(t *testing.T) {
 	})
 
 	feed := newNotificationFeed()
-	task := v1.Task{
+	task := v2.Task{
 		ID:      ksid.NewID(),
 		Title:   "Build feature",
-		State:   v1.TaskStateOutOfQuota,
-		Harness: v1.HarnessClaude,
+		State:   v2.TaskStateOutOfQuota,
+		Harness: v2.HarnessClaude,
 	}
-	snapshot := func(state v1.TaskState) []mcpschema.ServiceNotification {
+	snapshot := func(state v2.TaskState) []mcpschema.ServiceNotification {
 		task.State = state
-		return notificationSnapshot(t, feed, t.Context(), []v1.Task{task}, nil, "")
+		return notificationSnapshot(t, feed, t.Context(), []v2.Task{task}, nil, "")
 	}
-	if got := snapshot(v1.TaskStateOutOfQuota); got == nil || len(got) != 0 {
+	if got := snapshot(v2.TaskStateOutOfQuota); got == nil || len(got) != 0 {
 		t.Fatalf("initial notifications = %#v, want empty array", got)
 	}
-	got := snapshot(v1.TaskStateWaiting)
+	got := snapshot(v2.TaskStateWaiting)
 	if len(got) != 1 {
 		t.Fatalf("notifications = %#v, want one", got)
 	}
 	if got[0].Title != "Quota available" || got[0].Body != "Build feature can continue." || got[0].ItemID != task.ID.String() || got[0].URL != "/task/@"+task.ID.String() {
 		t.Fatalf("notification = %#v", got[0])
 	}
-	if got := snapshot(v1.TaskStateWaiting); len(got) != 1 {
+	if got := snapshot(v2.TaskStateWaiting); len(got) != 1 {
 		t.Fatalf("notifications after repeated availability = %#v, want one retained event", got)
 	}
-	if got := snapshot(v1.TaskStateOutOfQuota); len(got) != 1 || got[0].Title != "Task #1 is out of quota" {
+	if got := snapshot(v2.TaskStateOutOfQuota); len(got) != 1 || got[0].Title != "Task #1 is out of quota" {
 		t.Fatalf("quota blocked again = %#v, want only the out-of-quota alert", got)
 	}
-	snapshot(v1.TaskStateWaiting)
+	snapshot(v2.TaskStateWaiting)
 	// A running task is never blocked, even past a full window.
-	if got := snapshot(v1.TaskStateRunning); len(got) != 0 {
+	if got := snapshot(v2.TaskStateRunning); len(got) != 0 {
 		t.Fatalf("resumed task retained recovery: %#v", got)
 	}
 }
 
 func BenchmarkNotificationFeed(b *testing.B) {
-	tasks := make([]v1.Task, 100)
+	tasks := make([]v2.Task, 100)
 	for i := range tasks {
-		tasks[i] = v1.Task{ID: ksid.NewID(), Title: "Build feature", State: v1.TaskStateRunning}
+		tasks[i] = v2.Task{ID: ksid.NewID(), Title: "Build feature", State: v2.TaskStateRunning}
 	}
 	feed := newNotificationFeed()
 	notificationSnapshot(b, feed, b.Context(), tasks, nil, "")
@@ -473,7 +473,7 @@ func BenchmarkNotificationFeed(b *testing.B) {
 	}
 }
 
-func notificationSnapshot(tb testing.TB, f *notificationFeed, ctx context.Context, tasks []v1.Task, replays map[string]taskStateReplay, activeTaskID string) []mcpschema.ServiceNotification {
+func notificationSnapshot(tb testing.TB, f *notificationFeed, ctx context.Context, tasks []v2.Task, replays map[string]taskStateReplay, activeTaskID string) []mcpschema.ServiceNotification {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.reconcileLocked(ctx, logtest.New(tb), tasks, replays, activeTaskID)

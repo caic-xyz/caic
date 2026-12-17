@@ -27,7 +27,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
 	"github.com/klauspost/compress/zstd"
@@ -79,7 +79,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			cancel()
 			workers.Wait()
 			r := bufio.NewReader(strings.NewReader(writer.Body.String()))
-			var heartbeats []v1.StreamHeartbeat
+			var heartbeats []v2.StreamHeartbeat
 			var names []string
 			for {
 				if _, err := r.Peek(1); err != nil {
@@ -93,7 +93,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 				if f.id != "" {
 					t.Fatalf("heartbeat carries cursor %q", f.id)
 				}
-				var hb v1.StreamHeartbeat
+				var hb v2.StreamHeartbeat
 				if err := json.Unmarshal([]byte(f.data), &hb); err != nil {
 					t.Fatal(err)
 				}
@@ -141,7 +141,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("manifest %d: %s", w.Code, w.Body)
 		}
-		var manifest v1.HistoryManifest
+		var manifest v2.HistoryManifest
 		if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if body.Code != http.StatusOK || body.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" {
 			t.Fatalf("slice %d: %s", body.Code, body.Body)
 		}
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		if err := json.Unmarshal(body.Body.Bytes(), &events); err != nil {
 			t.Fatal(err)
 		}
@@ -175,7 +175,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if emptyPage.Code != http.StatusOK {
 			t.Fatalf("outputless first record page %d: %s", emptyPage.Code, emptyPage.Body)
 		}
-		var emptyEvents []v1.HistoryEvent
+		var emptyEvents []v2.HistoryEvent
 		if err := json.Unmarshal(emptyPage.Body.Bytes(), &emptyEvents); err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +211,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if body.Code != http.StatusOK {
 			t.Fatalf("activity %d: %s", body.Code, body.Body)
 		}
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		if err := json.Unmarshal(body.Body.Bytes(), &events); err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +220,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 		suffixTarget := target + "?afterRecordID=5&afterIndex=0"
 		suffix := historyRequest(t, s, suffixTarget, "")
-		var tail []v1.HistoryEvent
+		var tail []v2.HistoryEvent
 		if err := json.Unmarshal(suffix.Body.Bytes(), &tail); err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +230,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		if suffix.Header().Get("ETag") == body.Header().Get("ETag") {
 			t.Fatal("full and suffix resources share ETag")
 		}
-		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(suffixTarget, "/api/caic/v1"), nil)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(suffixTarget, "/api/caic/v2"), nil)
 		r.Header.Set("If-None-Match", body.Header().Get("ETag"))
 		conditional := httptest.NewRecorder()
 		s.taskHandlers.routes().ServeHTTP(conditional, r)
@@ -249,7 +249,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 		assertBodyThrough := func(want uint64) {
 			response := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", "")
-			var manifest v1.HistoryManifest
+			var manifest v2.HistoryManifest
 			if err := json.Unmarshal(response.Body.Bytes(), &manifest); err != nil {
 				t.Fatal(err)
 			}
@@ -276,7 +276,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 }
 
 func historyRequest(t testing.TB, s *testRouter, target, user string) *httptest.ResponseRecorder {
-	r := httptest.NewRequestWithContext(context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, logtest.New(t)), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v1"), nil)
+	r := httptest.NewRequestWithContext(context.WithValue(localOperatorContext(t.Context()), httpLoggerKey{}, logtest.New(t)), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v2"), nil)
 	if user != "" {
 		r = r.WithContext(auth.NewContext(r.Context(), &auth.User{ID: user}))
 	}
@@ -284,12 +284,12 @@ func historyRequest(t testing.TB, s *testRouter, target, user string) *httptest.
 	s.taskHandlers.routes().ServeHTTP(w, r)
 	return w
 }
-func historyBootstrap(t testing.TB, s *testRouter, tk *taskrun.Task, user string) v1.HistoryBootstrap {
+func historyBootstrap(t testing.TB, s *testRouter, tk *taskrun.Task, user string) v2.HistoryBootstrap {
 	w := historyRequest(t, s, "/tasks/"+tk.ID.String()+"/history/manifest", user)
 	if w.Code != 200 {
 		t.Fatalf("bootstrap %d: %s", w.Code, w.Body)
 	}
-	var manifest v1.HistoryManifest
+	var manifest v2.HistoryManifest
 	if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestHistoryResources(t *testing.T) {
 		if old.Code != 200 || old.Body.String() != first.Body.String() {
 			t.Fatalf("old range parsed unrelated suffix: %d %s", old.Code, old.Body)
 		}
-		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v2"), http.NoBody)
 		r.Header.Set("If-None-Match", first.Header().Get("ETag"))
 		w := httptest.NewRecorder()
 		s.taskHandlers.routes().ServeHTTP(w, r)
@@ -354,12 +354,12 @@ func TestHistoryResources(t *testing.T) {
 		s, tk, p := historyHTTPFixture(t)
 		b := historyBootstrap(t, s, tk, "")
 		base := "/tasks/" + tk.ID.String() + "/history/turns/"
-		timeline := func() v1.HistoryTurnTimeline {
+		timeline := func() v2.HistoryTurnTimeline {
 			w := historyRequest(t, s, base+"1?generation="+b.Generation, "")
 			if w.Code != 200 || w.Header().Get("ETag") == "" {
 				t.Fatalf("timeline %d: %s", w.Code, w.Body)
 			}
-			var got v1.HistoryTurnTimeline
+			var got v2.HistoryTurnTimeline
 			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 				t.Fatal(err)
 			}
@@ -374,7 +374,7 @@ func TestHistoryResources(t *testing.T) {
 		appendHistory(t, p, `{"t":"agent","ts":3.000,"msg":{"type":"result","subtype":"success","duration_ms":2000,"usage":{"input_tokens":10}}}`)
 		// No tool covers the completed turn.
 		got = timeline()
-		if got.Number != 1 || got.DurationMS != 2000 || got.ModelMS != 2000 || len(got.Spans) != 1 || got.Spans[0].Kind != v1.HistoryTurnSpanKindModel || got.Spans[0].EndMS == nil || got.Omitted == nil {
+		if got.Number != 1 || got.DurationMS != 2000 || got.ModelMS != 2000 || len(got.Spans) != 1 || got.Spans[0].Kind != v2.HistoryTurnSpanKindModel || got.Spans[0].EndMS == nil || got.Omitted == nil {
 			t.Fatalf("completed timeline = %+v", got)
 		}
 		for target, code := range map[string]int{base + "2": 404, base + "01": 400, base + "0": 400, base + "1?generation=expired": 409} {
@@ -446,7 +446,7 @@ func TestHistoryResources(t *testing.T) {
 		if f.event != "statsSnapshot" || f.id != "" {
 			t.Fatalf("resource snapshot must precede history without a cursor: %+v", f)
 		}
-		var stats v1.HistoryStats
+		var stats v2.HistoryStats
 		if err := json.Unmarshal([]byte(f.data), &stats); err != nil {
 			t.Fatal(err)
 		}
@@ -466,7 +466,7 @@ func TestHistoryResources(t *testing.T) {
 		}
 		release()
 		s.taskHandlers.taskSvc.history.invalidate(e, source)
-		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v1"), http.NoBody)
+		r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, strings.TrimPrefix(recentHistoryURL(&b), "/api/caic/v2"), http.NoBody)
 		ctx, cancel := context.WithCancel(r.Context())
 		cancel()
 		r = r.WithContext(context.WithValue(ctx, httpLoggerKey{}, logtest.New(t)))
@@ -530,12 +530,12 @@ func historyStream(t testing.TB, s *testRouter, tk *taskrun.Task, cursor, header
 	return bufio.NewReader(resp.Body), cancel
 }
 
-func assertStatsSnapshot(t testing.TB, r *bufio.Reader) v1.HistoryStats {
+func assertStatsSnapshot(t testing.TB, r *bufio.Reader) v2.HistoryStats {
 	f := readHistoryFrame(t, r)
 	if f.event != "statsSnapshot" || f.id != "" {
 		t.Fatalf("resource snapshot: %+v", f)
 	}
-	var stats v1.HistoryStats
+	var stats v2.HistoryStats
 	if err := json.Unmarshal([]byte(f.data), &stats); err != nil {
 		t.Fatal(err)
 	}
@@ -615,7 +615,7 @@ func TestTaskResourceSnapshot(t *testing.T) {
 				if frame.event != "statsSnapshot" || frame.id != "" {
 					t.Fatalf("snapshot must precede disk replay: %+v", frame)
 				}
-				var snapshot v1.HistoryStats
+				var snapshot v2.HistoryStats
 				if err := json.Unmarshal([]byte(frame.data), &snapshot); err != nil {
 					t.Fatal(err)
 				}
@@ -670,7 +670,7 @@ func TestHistoryStream(t *testing.T) {
 		if output.event != "" || checkpoint.event != "checkpoint" || metadata.event != "manifest" || metadata.id != "" {
 			t.Fatalf("handoff frames = %#v %#v %#v", output, checkpoint, metadata)
 		}
-		var manifest v1.HistoryManifest
+		var manifest v2.HistoryManifest
 		if err := json.Unmarshal([]byte(metadata.data), &manifest); err != nil {
 			t.Fatal(err)
 		}
@@ -719,7 +719,7 @@ func TestHistoryStream(t *testing.T) {
 		}
 		tk.UpdateDiskUsage(tk.DiskUsageTarget(), -1)
 		f = readHistoryFrame(t, r)
-		var stats v1.EventStats
+		var stats v2.EventStats
 		if err := json.Unmarshal([]byte(f.data), &stats); err != nil {
 			t.Fatal(err)
 		}
@@ -740,22 +740,22 @@ func TestHistoryStream(t *testing.T) {
 		r, cancel := historyStream(t, s, tk, b.Cursor, "")
 		t.Cleanup(cancel)
 		assertStatsSnapshot(t, r)
-		var phases []v1.EventSyncActivityPhase
+		var phases []v2.EventSyncActivityPhase
 		for len(phases) < 3 {
 			f := readHistoryFrame(t, r)
 			if f.event != "" {
 				continue
 			}
-			var event v1.HistoryEvent
+			var event v2.HistoryEvent
 			if err := json.Unmarshal([]byte(f.data), &event); err != nil {
 				t.Fatal(err)
 			}
-			if event.Message.Kind != v1.EventKindSyncActivity || event.Message.SyncActivity == nil || event.Message.SyncActivity.SyncID != "s1" {
+			if event.Message.Kind != v2.EventKindSyncActivity || event.Message.SyncActivity == nil || event.Message.SyncActivity.SyncID != "s1" {
 				t.Fatalf("event = %+v", event)
 			}
 			phases = append(phases, event.Message.SyncActivity.Phase)
 		}
-		if want := []v1.EventSyncActivityPhase{v1.EventSyncActivityPhaseStart, v1.EventSyncActivityPhaseOutput, v1.EventSyncActivityPhaseEnd}; !slices.Equal(phases, want) {
+		if want := []v2.EventSyncActivityPhase{v2.EventSyncActivityPhaseStart, v2.EventSyncActivityPhaseOutput, v2.EventSyncActivityPhaseEnd}; !slices.Equal(phases, want) {
 			t.Fatalf("phases = %v, want %v", phases, want)
 		}
 	})
@@ -844,7 +844,7 @@ func TestHistorySharedRecovery(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), "configured fake wire") {
 			t.Fatalf("configured resolver/direct lookup: %d %s", w.Code, w.Body)
 		}
-		var events []v1.HistoryEvent
+		var events []v2.HistoryEvent
 		if err := json.Unmarshal(w.Body.Bytes(), &events); err != nil {
 			t.Fatal(err)
 		}
@@ -886,7 +886,7 @@ func BenchmarkHistoryHTTP(b *testing.B) {
 			b.Run("warm-old-chunk", func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
-					r := httptest.NewRequestWithContext(b.Context(), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v1"), http.NoBody)
+					r := httptest.NewRequestWithContext(b.Context(), http.MethodGet, strings.TrimPrefix(target, "/api/caic/v2"), http.NoBody)
 					w := httptest.NewRecorder()
 					handler.ServeHTTP(w, r)
 					if w.Code != 200 {
@@ -962,7 +962,7 @@ func TestHistoryNativeZeroCost(t *testing.T) {
 					url = "/tasks/" + tk.ID.String() + "/history/costs?generation=" + b.Generation + "&through=2"
 				}
 				response := historyRequest(t, s, url, "")
-				var estimates []v1.HistoryTurnEstimate
+				var estimates []v2.HistoryTurnEstimate
 				if err := json.Unmarshal(response.Body.Bytes(), &estimates); err != nil {
 					t.Fatal(err)
 				}
@@ -991,7 +991,7 @@ func TestHistoryMutablePrices(t *testing.T) {
 	prefix := "/tasks/" + tk.ID.String() + "/history/"
 	costURL := prefix + "costs?generation=" + b.Generation + "&through=3"
 	costs := historyRequest(t, s, costURL, "")
-	var estimates []v1.HistoryTurnEstimate
+	var estimates []v2.HistoryTurnEstimate
 	if err := json.Unmarshal(costs.Body.Bytes(), &estimates); err != nil {
 		t.Fatal(err)
 	}
@@ -1000,7 +1000,7 @@ func TestHistoryMutablePrices(t *testing.T) {
 	}
 	price.rate.Store(20)
 	repriced := historyRequest(t, s, costURL, "")
-	var current []v1.HistoryTurnEstimate
+	var current []v2.HistoryTurnEstimate
 	if err := json.Unmarshal(repriced.Body.Bytes(), &current); err != nil {
 		t.Fatal(err)
 	}
@@ -1037,7 +1037,7 @@ func TestHistoryBootstrapAppend(t *testing.T) {
 	s, tk, p := historyHTTPFixture(t)
 	w := &historyAppendWriter{ResponseRecorder: httptest.NewRecorder(), append: func() { appendHistory(t, p, historyTextRecord) }}
 	s.taskHandlers.routes().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/tasks/"+tk.ID.String()+"/history/manifest", nil))
-	var manifest v1.HistoryManifest
+	var manifest v2.HistoryManifest
 	if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
 		t.Fatal(err)
 	}
@@ -1048,7 +1048,7 @@ func TestHistoryBootstrapAppend(t *testing.T) {
 	r, _ := historyStream(t, s, tk, b.Cursor, "")
 	assertStatsSnapshot(t, r)
 	f := readHistoryFrame(t, r)
-	var event v1.HistoryEvent
+	var event v2.HistoryEvent
 	if err := json.Unmarshal([]byte(f.data), &event); err != nil {
 		t.Fatal(err)
 	}
@@ -1080,7 +1080,7 @@ func TestHistoryAttachAppend(t *testing.T) {
 			break
 		}
 		if frame.event == "" {
-			var event v1.HistoryEvent
+			var event v2.HistoryEvent
 			if err := json.Unmarshal([]byte(frame.data), &event); err != nil {
 				t.Fatal(err)
 			}
@@ -1146,7 +1146,7 @@ func TestHistoryRecoveryCancellation(t *testing.T) {
 	}
 }
 
-func recentHistoryURL(b *v1.HistoryBootstrap) string {
+func recentHistoryURL(b *v2.HistoryBootstrap) string {
 	first := ((b.Through-1)/b.RecordsPerChunk)*b.RecordsPerChunk + 1
 	return fmt.Sprintf("%s/slice/%d/0/%d/end", b.ResourceBase, first, b.Through)
 }
@@ -1225,11 +1225,11 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 	appendHistory(t, path, stream(`{"type":"content_block_stop","index":0}`))
 	appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"text","text":"Hello"}]},"session_id":"s","parent_tool_use_id":null}}`)
 	initial := historyBootstrap(t, s, tk, "")
-	events := func(w *httptest.ResponseRecorder) []v1.HistoryEvent {
+	events := func(w *httptest.ResponseRecorder) []v2.HistoryEvent {
 		if w.Code != http.StatusOK {
 			t.Fatalf("slice = %d %s", w.Code, w.Body)
 		}
-		var out []v1.HistoryEvent
+		var out []v2.HistoryEvent
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
@@ -1252,16 +1252,16 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 		t.Fatalf("settled bootstrap = %+v, want the cached identity and prefix", settled)
 	}
 	served := events(historyRequest(t, s, recentHistoryURL(&initial), ""))
-	var repeated []v1.HistoryEvent
+	var repeated []v2.HistoryEvent
 	for _, e := range cached {
-		if e.Message.Kind != v1.EventKindTextDelta {
+		if e.Message.Kind != v2.EventKindTextDelta {
 			repeated = append(repeated, e)
 		}
 	}
 	if len(repeated) == len(cached) {
 		t.Fatal("fixture streamed no text deltas")
 	}
-	if !slices.EqualFunc(served, repeated, func(a, b v1.HistoryEvent) bool {
+	if !slices.EqualFunc(served, repeated, func(a, b v2.HistoryEvent) bool {
 		x, err := json.Marshal(a)
 		if err != nil {
 			t.Fatal(err)
@@ -1354,7 +1354,7 @@ func BenchmarkHistoryTaskOpen(b *testing.B) {
 				if response.Code != http.StatusOK {
 					b.Fatal(response.Code, response.Body.String())
 				}
-				var manifest v1.HistoryManifest
+				var manifest v2.HistoryManifest
 				if err := json.Unmarshal(response.Body.Bytes(), &manifest); err != nil {
 					b.Fatal(err)
 				}
@@ -1364,7 +1364,7 @@ func BenchmarkHistoryTaskOpen(b *testing.B) {
 					for first := uint64(1); first <= bootstrap.Through; first += bootstrap.RecordsPerChunk {
 						last := min(first+bootstrap.RecordsPerChunk-1, bootstrap.Through)
 						writer := &historyOpenWriter{header: make(http.Header)}
-						request := httptest.NewRequestWithContext(b.Context(), http.MethodGet, strings.TrimPrefix(fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, last), "/api/caic/v1"), http.NoBody)
+						request := httptest.NewRequestWithContext(b.Context(), http.MethodGet, strings.TrimPrefix(fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, last), "/api/caic/v2"), http.NoBody)
 						handler.ServeHTTP(writer, request)
 						if writer.code != http.StatusOK {
 							b.Fatal(writer.code)

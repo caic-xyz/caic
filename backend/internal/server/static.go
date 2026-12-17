@@ -22,7 +22,7 @@ import (
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // transcodeEntry holds a lazily-computed transcoded variant.
@@ -145,7 +145,7 @@ func (s *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // any, matches GET /auth/me. EscapeForHTML escapes <, > and & so the payload
 // cannot terminate the script element early.
 func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
-	data := v1.AuthBootstrapResp{AuthProviders: s.authProviders}
+	data := v2.AuthBootstrapResp{AuthProviders: s.authProviders}
 	if data.AuthProviders == nil {
 		data.AuthProviders = []string{}
 	}

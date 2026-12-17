@@ -21,7 +21,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	auditv2 "github.com/caic-xyz/caic/backend/internal/server/data/audit/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -405,7 +405,7 @@ func (m *mcpTools) handleHarnessesList(ctx context.Context, _ *mcp.ToolRequest[s
 // an unsupported model override can correct it without another discovery call.
 // It returns an empty string when the harness has no published inventory; the
 // returned sentence has no trailing period so callers can append their own.
-func (m *mcpTools) supportedModelHint(apiHarness v1.Harness) string {
+func (m *mcpTools) supportedModelHint(apiHarness v2.Harness) string {
 	harnessName, err := apiconv.AgentHarness(apiHarness)
 	if err != nil {
 		return ""
@@ -506,7 +506,7 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 		if len(call.Arguments.Repos) != 0 || call.Arguments.Harness != "" || call.Arguments.Model != "" || call.Arguments.Effort != "" || call.Arguments.RuntimeName != "" || call.Arguments.Display || call.Arguments.Tailscale || call.Arguments.USB || call.Arguments.Sudo || call.Arguments.GitHubToken {
 			return mcp.ToolError[mcpschema.TaskCreatedOutput]("Task-scoped MCP may only set prompt")
 		}
-		resp, err := m.taskSvc.createTask(ctx, &v1.CreateTaskReq{InitialPrompt: v1.Prompt{Text: call.Arguments.Prompt}}, nil)
+		resp, err := m.taskSvc.createTask(ctx, &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: call.Arguments.Prompt}}, nil)
 		if err != nil {
 			return domainToolError[mcpschema.TaskCreatedOutput](err)
 		}
@@ -520,9 +520,9 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 		return m.taskCreateToolError(ctx, call.Arguments, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownHarness, Message: err.Error()})
 	}
 	model, effort := m.resolveTaskCreateModel(ctx, apiHarness, call.Arguments.Model, call.Arguments.Effort)
-	req := &v1.CreateTaskReq{
-		InitialPrompt: v1.Prompt{Text: call.Arguments.Prompt},
-		Repos:         make([]v1.RepoSpec, len(call.Arguments.Repos)),
+	req := &v2.CreateTaskReq{
+		InitialPrompt: v2.Prompt{Text: call.Arguments.Prompt},
+		Repos:         make([]v2.RepoSpec, len(call.Arguments.Repos)),
 		Harness:       apiHarness,
 		Model:         model,
 		Effort:        effort,
@@ -535,7 +535,7 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 		CaicMCP:       true,
 	}
 	for i, repo := range call.Arguments.Repos {
-		req.Repos[i] = v1.RepoSpec{Name: repo}
+		req.Repos[i] = v2.RepoSpec{Name: repo}
 	}
 	if err := req.Validate(); err != nil {
 		return domainToolError[mcpschema.TaskCreatedOutput](err)
@@ -567,7 +567,7 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 	return result
 }
 
-func (m *mcpTools) resolveTaskCreateHarness(ctx context.Context, harness string) (v1.Harness, error) {
+func (m *mcpTools) resolveTaskCreateHarness(ctx context.Context, harness string) (v2.Harness, error) {
 	if harness != "" {
 		return apiconv.ParseHarness(harness)
 	}
@@ -585,7 +585,7 @@ func (m *mcpTools) resolveTaskCreateHarness(ctx context.Context, harness string)
 // resolveTaskCreateModel fills an omitted model and effort from the user's
 // saved preferences for harness h, as the web UI's task form does. A saved
 // value the harness no longer offers resolves to the harness default.
-func (m *mcpTools) resolveTaskCreateModel(ctx context.Context, h v1.Harness, model, effort string) (resolvedModel, resolvedEffort string) {
+func (m *mcpTools) resolveTaskCreateModel(ctx context.Context, h v2.Harness, model, effort string) (resolvedModel, resolvedEffort string) {
 	harnessName, err := apiconv.AgentHarness(h)
 	if err != nil {
 		return model, effort
@@ -614,7 +614,7 @@ func (m *mcpTools) resolveTaskCreateModel(ctx context.Context, h v1.Harness, mod
 	return model, effort
 }
 
-func (m *mcpTools) firstHarness(ctx context.Context) (v1.Harness, error) {
+func (m *mcpTools) firstHarness(ctx context.Context) (v2.Harness, error) {
 	harnesses, err := m.serverConfig.listHarnesses(ctx, nil)
 	if err != nil {
 		return "", fmt.Errorf("list available harnesses: %w", err)
@@ -703,9 +703,9 @@ func (m *mcpTools) handleTaskPushBranchToRemote(ctx context.Context, call *mcp.T
 	}
 	targetRaw := call.Arguments.Target
 	if targetRaw == "main" || targetRaw == "master" {
-		targetRaw = string(v1.SyncTargetDefault)
+		targetRaw = string(v2.SyncTargetDefault)
 	}
-	req := &v1.SyncReq{Force: call.Arguments.Force, Target: v1.SyncTarget(targetRaw)}
+	req := &v2.SyncReq{Force: call.Arguments.Force, Target: v2.SyncTarget(targetRaw)}
 	if err := req.Validate(); err != nil {
 		return domainToolError[mcp.TextOutput](err)
 	}
@@ -718,14 +718,14 @@ func (m *mcpTools) handleTaskPushBranchToRemote(ctx context.Context, call *mcp.T
 
 // pushToolResult reports a finished push. A blocked push pushed nothing; only
 // a push to the task branch can be retried with force.
-func pushToolResult(num int, target v1.SyncTarget, resp *v1.SyncResp) mcp.ToolResult[mcp.TextOutput] {
+func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolResult[mcp.TextOutput] {
 	dest := "the task branch"
-	if target == v1.SyncTargetDefault {
+	if target == v2.SyncTargetDefault {
 		dest = "main"
 	}
 	var head, tail string
 	switch {
-	case resp.Status == "blocked" && target == v1.SyncTargetDefault:
+	case resp.Status == "blocked" && target == v2.SyncTargetDefault:
 		head = fmt.Sprintf("Did not push task #%d to main: blocked by safety issues:", num)
 		tail = "A push to main cannot be forced. Remove the flagged content from the task's commits, or push to the task branch with force."
 	case resp.Status == "blocked":
@@ -816,7 +816,7 @@ func (m *mcpTools) taskForkToolError(args mcpschema.TaskForkArgs, source *taskru
 		if args.Model == "" || !m.forkWithoutModelValid(source, args.Harness) {
 			return domainToolError[mcpschema.TaskForkOutput](err)
 		}
-		apiHarness := v1.Harness(args.Harness)
+		apiHarness := v2.Harness(args.Harness)
 		if apiHarness == "" {
 			if converted, convErr := apiconv.Harness(source.Harness); convErr == nil {
 				apiHarness = converted
@@ -868,7 +868,7 @@ func (m *mcpTools) handleTaskFork(ctx context.Context, call *mcp.ToolRequest[mcp
 	if call.Arguments.Prompt == "" {
 		return domainToolError[mcpschema.TaskForkOutput](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "Missing required parameter: prompt"})
 	}
-	var harness v1.Harness
+	var harness v2.Harness
 	if call.Arguments.Harness != "" {
 		var conversionErr error
 		harness, conversionErr = apiconv.ParseHarness(call.Arguments.Harness)
@@ -876,7 +876,7 @@ func (m *mcpTools) handleTaskFork(ctx context.Context, call *mcp.ToolRequest[mcp
 			return m.taskForkToolError(call.Arguments, entry.Task(), &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownHarness, Message: conversionErr.Error()})
 		}
 	}
-	req := &v1.ForkTaskReq{Prompt: v1.Prompt{Text: call.Arguments.Prompt}, Harness: harness, Model: call.Arguments.Model}
+	req := &v2.ForkTaskReq{Prompt: v2.Prompt{Text: call.Arguments.Prompt}, Harness: harness, Model: call.Arguments.Model}
 	if err := req.Validate(); err != nil {
 		return domainToolError[mcpschema.TaskForkOutput](err)
 	}
@@ -932,7 +932,7 @@ func (m *mcpTools) handleCloneRepo(ctx context.Context, call *mcp.ToolRequest[mc
 	if call.Arguments.URL == "" {
 		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "Missing required parameter: url"})
 	}
-	req := &v1.CloneRepoReq{URL: call.Arguments.URL, Path: call.Arguments.Path}
+	req := &v2.CloneRepoReq{URL: call.Arguments.URL, Path: call.Arguments.Path}
 	if err := req.Validate(); err != nil {
 		return domainToolError[mcp.TextOutput](err)
 	}
@@ -1087,7 +1087,7 @@ func (m *mcpTools) handleTaskFixPR(ctx context.Context, call *mcp.ToolRequest[mc
 	if err != nil {
 		return domainToolError[mcp.TextOutput](err)
 	}
-	_, err = m.ci.fixPR(ctx, &v1.BotFixPRReq{TaskID: entry.Task().ID.String()})
+	_, err = m.ci.fixPR(ctx, &v2.BotFixPRReq{TaskID: entry.Task().ID.String()})
 	if err != nil {
 		return domainToolError[mcp.TextOutput](err)
 	}
@@ -1098,7 +1098,7 @@ func (m *mcpTools) handleBotFixCI(ctx context.Context, call *mcp.ToolRequest[mcp
 	if call.Arguments.Repo == "" {
 		return domainToolError[mcpschema.TaskCreatedOutput](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "Missing required parameter: repo"})
 	}
-	resp, err := m.ci.fixCI(ctx, &v1.BotFixCIReq{Repo: call.Arguments.Repo})
+	resp, err := m.ci.fixCI(ctx, &v2.BotFixCIReq{Repo: call.Arguments.Repo})
 	if err != nil {
 		if apiErr, ok := errors.AsType[*api.Error](err); ok && apiErr.Code == api.CodeUnknownRepository {
 			message := repositoryRecoveryMessage(ctx, apiErr.Error(), "bot_fix_ci")
@@ -1132,7 +1132,7 @@ func (m *mcpTools) sendTaskInput(ctx context.Context, args mcpTaskInputArgs, fie
 			if p.Delivered {
 				return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "pending prompt was already sent"})
 			}
-			if _, err := m.taskSvc.cancelQueuedInput(ctx, entry, &v1.CancelQueuedInputReq{ID: p.ID}); err != nil {
+			if _, err := m.taskSvc.cancelQueuedInput(ctx, entry, &v2.CancelQueuedInputReq{ID: p.ID}); err != nil {
 				return domainToolError[mcp.TextOutput](err)
 			}
 			canceled = true
@@ -1140,7 +1140,7 @@ func (m *mcpTools) sendTaskInput(ctx context.Context, args mcpTaskInputArgs, fie
 	default:
 		return domainToolError[mcp.TextOutput](&api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delivery_mode must be append, replace, or steer"})
 	}
-	resp, err := m.taskSvc.sendInput(ctx, entry, &v1.InputReq{Prompt: v1.Prompt{Text: args.Message}, Queue: args.DeliveryMode == mcpschema.InputAppend || args.DeliveryMode == mcpschema.InputReplace}, nil)
+	resp, err := m.taskSvc.sendInput(ctx, entry, &v2.InputReq{Prompt: v2.Prompt{Text: args.Message}, Queue: args.DeliveryMode == mcpschema.InputAppend || args.DeliveryMode == mcpschema.InputReplace}, nil)
 	if err != nil {
 		if canceled {
 			return mcp.ToolErrorWithMeta[mcp.TextOutput]("Pending prompt canceled, but sending its replacement failed: "+err.Error(), domainToolError[mcp.TextOutput](err).Meta)
@@ -1173,10 +1173,10 @@ func (m *mcpTools) entryByID(ctx context.Context, id ksid.ID) (*taskmgr.Entry, e
 	return entry, nil
 }
 
-func (m *mcpTools) taskDTO(ctx context.Context, entry *taskmgr.Entry) (v1.Task, error) {
+func (m *mcpTools) taskDTO(ctx context.Context, entry *taskmgr.Entry) (v2.Task, error) {
 	t, err := taskDTO(ctx, entry, m.taskSvc.taskMgr, m.taskSvc.checkouts, m.taskSvc.authStore)
 	if err != nil {
-		return v1.Task{}, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
+		return v2.Task{}, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: err.Error()}
 	}
 	return t, nil
 }

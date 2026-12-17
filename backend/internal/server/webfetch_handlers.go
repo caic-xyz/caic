@@ -14,7 +14,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 
 type webFetchHandlers struct{}
 
-func (h *webFetchHandlers) webFetch(ctx context.Context, r *v1.WebFetchReq) (*v1.WebFetchResp, error) {
+func (h *webFetchHandlers) webFetch(ctx context.Context, r *v2.WebFetchReq) (*v2.WebFetchResp, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
@@ -49,7 +49,7 @@ func (h *webFetchHandlers) webFetch(ctx context.Context, r *v1.WebFetchReq) (*v1
 	}
 
 	title, content := extractHTML(body)
-	return &v1.WebFetchResp{Title: title, Content: content}, nil
+	return &v2.WebFetchResp{Title: title, Content: content}, nil
 }
 
 // skipTags are elements whose text content should be discarded.

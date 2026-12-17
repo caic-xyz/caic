@@ -13,13 +13,13 @@ import (
 	"strings"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 )
 
 // ToolUseDisplay returns the label and input view of a tool call. A harness
 // parser's own detail, such as one Codex derives from its parsed command,
 // replaces the label derived here from the canonical name and input.
-func ToolUseDisplay(m *agent.ToolUseMessage) (detail string, inputView v1.EventToolInputView) {
+func ToolUseDisplay(m *agent.ToolUseMessage) (detail string, inputView v2.EventToolInputView) {
 	inputView = EventToolInputView(&m.InputView)
 	if m.Detail != "" {
 		return m.Detail, inputView
@@ -188,21 +188,21 @@ func withSuffix(base, suffix string) string {
 }
 
 // EventToolInputView converts the backend-domain tool input view to an API DTO.
-func EventToolInputView(view *agent.ToolInputView) v1.EventToolInputView {
+func EventToolInputView(view *agent.ToolInputView) v2.EventToolInputView {
 	if view == nil {
-		return v1.EventToolInputView{}
+		return v2.EventToolInputView{}
 	}
-	out := v1.EventToolInputView{Kind: v1.EventToolInputKind(view.Kind), BackgroundID: view.BackgroundID}
+	out := v2.EventToolInputView{Kind: v2.EventToolInputKind(view.Kind), BackgroundID: view.BackgroundID}
 	if len(view.Files) > 0 {
-		out.Files = make([]v1.EventFileChange, len(view.Files))
+		out.Files = make([]v2.EventFileChange, len(view.Files))
 		for i, file := range view.Files {
-			out.Files[i] = v1.EventFileChange{Path: file.Path, Patch: file.Patch}
+			out.Files[i] = v2.EventFileChange{Path: file.Path, Patch: file.Patch}
 		}
 	}
 	if len(view.Subagents) > 0 {
-		out.Subagents = make([]v1.EventSubagentSpawn, len(view.Subagents))
+		out.Subagents = make([]v2.EventSubagentSpawn, len(view.Subagents))
 		for i, s := range view.Subagents {
-			out.Subagents[i] = v1.EventSubagentSpawn{
+			out.Subagents[i] = v2.EventSubagentSpawn{
 				Agent: s.Agent,
 				Task:  s.Task,
 				Label: s.Label,

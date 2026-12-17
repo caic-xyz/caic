@@ -10,7 +10,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
+	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 )
@@ -41,7 +41,7 @@ func (h *runtimeProcessHandlers) HandleGetProcesses(w http.ResponseWriter, r *ht
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.MarshalWrite(w, v1.ProcessListResp{Processes: apiconv.ProcessInfos(procs)}); err != nil {
+	if err := json.MarshalWrite(w, v2.ProcessListResp{Processes: apiconv.ProcessInfos(procs)}); err != nil {
 		h.log.WarnContext(r.Context(), "encode process list response", "task", t.ID, "err", err)
 	}
 }
@@ -53,7 +53,7 @@ func (h *runtimeProcessHandlers) HandleSignalProcess(w http.ResponseWriter, r *h
 		writeError(r.Context(), w, err)
 		return
 	}
-	req := &v1.SignalProcessReq{}
+	req := &v2.SignalProcessReq{}
 	if !readAndDecodeBody(w, r, req) {
 		return
 	}
@@ -66,7 +66,7 @@ func (h *runtimeProcessHandlers) HandleSignalProcess(w http.ResponseWriter, r *h
 	writeJSONResponse(r.Context(), w, resp, err)
 }
 
-func (h *runtimeProcessHandlers) signalProcess(ctx context.Context, entry *taskmgr.Entry, req *v1.SignalProcessReq) (*v1.StatusResp, error) {
+func (h *runtimeProcessHandlers) signalProcess(ctx context.Context, entry *taskmgr.Entry, req *v2.SignalProcessReq) (*v2.StatusResp, error) {
 	t := entry.Task()
 	instanceID := t.RuntimeInstanceID()
 	if instanceID == "" {
@@ -76,7 +76,7 @@ func (h *runtimeProcessHandlers) signalProcess(ctx context.Context, entry *taskm
 		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to signal the process", Cause: err}
 	}
 	h.log.InfoContext(ctx, "signal sent", "task", t.ID, "instance", instanceID, "pid", req.PID, "signal", req.Signal)
-	return &v1.StatusResp{Status: "signalled"}, nil
+	return &v2.StatusResp{Status: "signalled"}, nil
 }
 
 func (h *runtimeProcessHandlers) getTask(r *http.Request) (*taskmgr.Entry, error) {
