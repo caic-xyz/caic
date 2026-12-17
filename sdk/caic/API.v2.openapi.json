@@ -6258,7 +6258,7 @@
       },
       "HistoryBootstrap": {
         "type": "object",
-        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart/task replacement;\na stale reference returns 409 and requires manifest rediscovery.\nRecordsPerChunk defines fixed raw-record page alignment for section slices.",
+        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart, task replacement,\nor rebuilding a projector whose prior instance published uncompacted\nlive-tail deltas; a stale reference returns 409 and requires manifest\nrediscovery. RecordsPerChunk defines fixed raw-record page alignment for\nsection slices.",
         "properties": {
           "cursor": {
             "type": "string"

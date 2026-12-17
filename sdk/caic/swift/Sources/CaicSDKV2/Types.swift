@@ -4389,9 +4389,11 @@ public struct WebFetchResp: Codable {
 
 /// HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.
 /// ResourceBase scopes immutable resources to the account, projection version,
-/// and task generation. Generation changes on server restart/task replacement;
-/// a stale reference returns 409 and requires manifest rediscovery.
-/// RecordsPerChunk defines fixed raw-record page alignment for section slices.
+/// and task generation. Generation changes on server restart, task replacement,
+/// or rebuilding a projector whose prior instance published uncompacted
+/// live-tail deltas; a stale reference returns 409 and requires manifest
+/// rediscovery. RecordsPerChunk defines fixed raw-record page alignment for
+/// section slices.
 public struct HistoryBootstrap: Codable {
     public let projectionVersion: String
     public let generation: String

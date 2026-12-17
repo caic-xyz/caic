@@ -124,7 +124,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		b := historyBootstrap(t, s, tk, "")
 		entry, _ := s.taskMgr.GetEntry(tk.ID)
 		owner := s.taskHandlers.taskSvc.history
-		source, release, err := owner.acquire(t.Context(), entry)
+		source, _, release, err := owner.acquire(t.Context(), entry)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -326,6 +326,166 @@ func TestTaskHistoryHTTP(t *testing.T) {
 			t.Fatalf("checkpoint = %+v, want .5.end", checkpoint)
 		}
 	})
+	t.Run("mid-stream delta handoff compacts completed suffix without mutating cached slices", func(t *testing.T) {
+		t.Parallel()
+		s, tk, path := historyHTTPFixture(t)
+		deltaLine := func(ts, text string) string {
+			return `{"t":"agent","ts":` + ts + `,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":` + strconv.Quote(text) + `}}}}`
+		}
+		appendHistory(t, path, deltaLine("2.000", "Hel"))
+		b := historyBootstrap(t, s, tk, "")
+		if b.Through != 3 {
+			t.Fatalf("mid-stream through = %d, want 3", b.Through)
+		}
+		cachedSlice := historyRequest(t, s, b.ResourceBase+"/slice/1/0/3/end", "")
+		if cachedSlice.Code != http.StatusOK {
+			t.Fatalf("slice = %d %s", cachedSlice.Code, cachedSlice.Body)
+		}
+		var beforeEvents []v2.HistoryEvent
+		if err := json.Unmarshal(cachedSlice.Body.Bytes(), &beforeEvents); err != nil {
+			t.Fatal(err)
+		}
+		if len(beforeEvents) != 2 || beforeEvents[1].Message.Kind != v2.EventKindTextDelta || beforeEvents[1].Message.TextDelta.Text != "Hel" {
+			t.Fatalf("mid-stream slice = %+v, want live textDelta", beforeEvents)
+		}
+		// Append more deltas and the consolidated final block; SSE resumes from b.Cursor.
+		appendHistory(t, path, deltaLine("2.100", "lo "))
+		appendHistory(t, path, deltaLine("2.150", "big "))
+		appendHistory(t, path, deltaLine("2.200", "world"))
+		appendHistory(t, path, `{"t":"agent","ts":2.300,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"Hello big world"}]}}}`)
+		r, cancel := historyStream(t, s, tk, b.Cursor, "")
+		t.Cleanup(cancel)
+		_ = assertStatsSnapshot(t, r)
+		// Suffix keeps its first root delta anchor at .4.0, elides .5 and .6,
+		// and emits the consolidated text at .7.0.
+		anchorFrame := readHistoryFrame(t, r)
+		if anchorFrame.event != "" || !strings.HasSuffix(anchorFrame.id, ".4.0") {
+			t.Fatalf("anchor frame = %+v, want first suffix delta at .4.0", anchorFrame)
+		}
+		var anchorEv v2.HistoryEvent
+		if err := json.Unmarshal([]byte(anchorFrame.data), &anchorEv); err != nil {
+			t.Fatal(err)
+		}
+		if anchorEv.Message.Kind != v2.EventKindTextDelta || anchorEv.Message.TextDelta == nil || anchorEv.Message.TextDelta.Text != "lo " {
+			t.Fatalf("anchor event = %+v, want textDelta 'lo '", anchorEv)
+		}
+		evFrame := readHistoryFrame(t, r)
+		if evFrame.event != "" || !strings.HasSuffix(evFrame.id, ".7.0") {
+			t.Fatalf("live frame = %+v, want consolidated text at .7.0", evFrame)
+		}
+		var liveEv v2.HistoryEvent
+		if err := json.Unmarshal([]byte(evFrame.data), &liveEv); err != nil {
+			t.Fatal(err)
+		}
+		if liveEv.Message.Kind != v2.EventKindText || liveEv.Message.Text == nil || liveEv.Message.Text.Text != "Hello big world" {
+			t.Fatalf("live event = %+v, want final text", liveEv)
+		}
+		checkpoint := readHistoryFrame(t, r)
+		if checkpoint.event != "checkpoint" || !strings.HasSuffix(checkpoint.id, ".7.end") {
+			t.Fatalf("checkpoint = %+v, want .7.end", checkpoint)
+		}
+		// Previously published slice 1..3 must remain unchanged.
+		reRead := historyRequest(t, s, b.ResourceBase+"/slice/1/0/3/end", "")
+		if reRead.Code != http.StatusOK || reRead.Body.String() != cachedSlice.Body.String() {
+			t.Fatalf("cached slice changed after suffix compaction: %d", reRead.Code)
+		}
+	})
+	t.Run("mid-chunk live-tail retirement mints fresh generation and resets stale slice and cursor", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			retire func(t *testing.T, s *testRouter, tk *taskrun.Task, path string)
+		}{
+			{
+				name: "prune",
+				retire: func(_ *testing.T, s *testRouter, _ *taskrun.Task, _ string) {
+					s.taskHandlers.taskSvc.history.prune(true)
+				},
+			},
+			{
+				name: "terminal compression path change",
+				retire: func(t *testing.T, s *testRouter, tk *taskrun.Task, path string) {
+					store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Dir(path)), agent.Backends{harness.Claude: claudecode.New()})
+					compressed, err := store.Compress(path, nil, task.StatePurged)
+					if err != nil {
+						t.Fatal(err)
+					}
+					entry, _ := s.taskMgr.GetEntry(tk.ID)
+					taskruntest.SetState(tk, task.StatePurged)
+					entry.LogPath.Set(compressed)
+					s.taskHandlers.taskSvc.history.prune(false)
+				},
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				s, tk, path := historyHTTPFixture(t)
+				deltaLine := func(ts, text string) string {
+					return `{"t":"agent","ts":` + ts + `,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":` + strconv.Quote(text) + `}}}}`
+				}
+				// historyHTTPFixture starts with 2 records (header + text). Append
+				// mid-chunk live deltas A and B at records 3 and 4 (through=4).
+				appendHistory(t, path, deltaLine("2.000", "A"))
+				appendHistory(t, path, deltaLine("2.100", "B"))
+				live := historyBootstrap(t, s, tk, "")
+				if live.Through != 4 {
+					t.Fatalf("live through = %d, want 4", live.Through)
+				}
+				cached := historyRequest(t, s, live.ResourceBase+"/slice/1/0/4/end", "")
+				if cached.Code != http.StatusOK {
+					t.Fatalf("live slice = %d %s", cached.Code, cached.Body)
+				}
+
+				// Append C, D, and a non-superseded error termination (records 5..7)
+				// so a cold rebuild coalesces deltas within chunk 0, then retire the Source.
+				appendHistory(t, path, deltaLine("2.200", "C"))
+				appendHistory(t, path, deltaLine("2.300", "D"))
+				appendHistory(t, path, `{"t":"exit","ts":2.400,"exit_code":1,"error":"interrupted"}`)
+				tc.retire(t, s, tk, path)
+
+				// 1. Stale mid-chunk slices under the retired ResourceBase must return 409 Conflict.
+				for _, stalePath := range []string{live.ResourceBase + "/slice/1/0/4/end", live.ResourceBase + "/slice/5/0/7/end"} {
+					if w := historyRequest(t, s, stalePath, ""); w.Code != http.StatusConflict {
+						t.Fatalf("stale slice %s = %d, want 409", stalePath, w.Code)
+					}
+				}
+
+				// 2. Stale SSE resume with live cursor .4.end must receive a reset frame.
+				r, cancel := historyStream(t, s, tk, live.Cursor, "")
+				t.Cleanup(cancel)
+				frame := readHistoryFrame(t, r)
+				if frame.event != "reset" {
+					t.Fatalf("stale cursor frame = %+v, want reset", frame)
+				}
+
+				// 3. Rediscovered manifest mints a new generation and serves exact duplicate-free "ABCD".
+				rebuilt := historyBootstrap(t, s, tk, "")
+				if live.Generation != tk.TimelineID() || rebuilt.Generation != tk.TimelineID()+"-1" || rebuilt.ResourceBase == live.ResourceBase {
+					t.Fatalf("retirement did not mint epoch 1 generation: live=%q rebuilt=%q", live.Generation, rebuilt.Generation)
+				}
+				if rebuilt.Through != 7 {
+					t.Fatalf("rebuilt through = %d, want 7", rebuilt.Through)
+				}
+				w := historyRequest(t, s, rebuilt.ResourceBase+"/slice/1/0/7/end", "")
+				if w.Code != http.StatusOK {
+					t.Fatalf("rebuilt slice = %d %s", w.Code, w.Body)
+				}
+				var evs []v2.HistoryEvent
+				if err := json.Unmarshal(w.Body.Bytes(), &evs); err != nil {
+					t.Fatal(err)
+				}
+				var text strings.Builder
+				for i := range evs {
+					if evs[i].Message.TextDelta != nil {
+						text.WriteString(evs[i].Message.TextDelta.Text)
+					}
+				}
+				if text.String() != "ABCD" {
+					t.Fatalf("rebuilt delta text = %q, want %q", text.String(), "ABCD")
+				}
+			})
+		}
+	})
 }
 
 func historyRequest(t testing.TB, s *testRouter, target, user string) *httptest.ResponseRecorder {
@@ -513,7 +673,7 @@ func TestHistoryResources(t *testing.T) {
 		b := historyBootstrap(t, s, tk, "")
 		first := historyRequest(t, s, recentHistoryURL(&b), "")
 		e, _ := s.taskMgr.GetEntry(tk.ID)
-		source, release, err := s.taskHandlers.taskSvc.history.acquire(t.Context(), e)
+		source, _, release, err := s.taskHandlers.taskSvc.history.acquire(t.Context(), e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1211,7 +1371,7 @@ func TestHistoryCompressionAndRevival(t *testing.T) {
 	original := historyRequest(t, s, recentHistoryURL(&initial), "")
 	entry, _ := s.taskMgr.GetEntry(tk.ID)
 	owner := s.taskHandlers.taskSvc.history
-	leased, release, err := owner.acquire(t.Context(), entry)
+	leased, _, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1264,7 +1424,7 @@ func TestHistoryCompressionAndRevival(t *testing.T) {
 }
 
 // TestHistorySettlementKeepsPositions pins the cache contract of terminal
-// stream trimming: elision keeps every record's position, so the immutable
+// stream trimming: elision keeps every record's position, so an immutable
 // slice a browser cached before settlement and the one served after it agree
 // on every event except the repeated stream deltas.
 func TestHistorySettlementKeepsPositions(t *testing.T) {
@@ -1274,7 +1434,8 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 		return `{"t":"agent","ts":3.000,"msg":{"type":"stream_event","event":` + event + `,"session_id":"s","parent_tool_use_id":null,"api_message_id":"m"}}`
 	}
 	appendHistory(t, path, stream(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hel"}}`))
-	appendHistory(t, path, stream(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"lo"}}`))
+	appendHistory(t, path, stream(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"l"}}`))
+	appendHistory(t, path, stream(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"o"}}`))
 	appendHistory(t, path, stream(`{"type":"content_block_stop","index":0}`))
 	appendHistory(t, path, `{"t":"agent","ts":3.000,"msg":{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"text","text":"Hello"}]},"session_id":"s","parent_tool_use_id":null}}`)
 	initial := historyBootstrap(t, s, tk, "")
@@ -1313,6 +1474,11 @@ func TestHistorySettlementKeepsPositions(t *testing.T) {
 	}
 	if len(repeated) == len(cached) {
 		t.Fatal("fixture streamed no text deltas")
+	}
+	// Cold untrimmed projection keeps only the first root delta anchor (record 3)
+	// and elides records 4-5, matching settled output on every non-delta event.
+	if len(cached) != len(served)+1 {
+		t.Fatalf("cold untrimmed len = %d, want %d (settled + 1 anchor delta)", len(cached), len(served)+1)
 	}
 	if !slices.EqualFunc(served, repeated, func(a, b v2.HistoryEvent) bool {
 		x, err := json.Marshal(a)
@@ -1390,7 +1556,7 @@ func TestHistoryStreamAcquisitionReplacement(t *testing.T) {
 	bootstrap := historyBootstrap(t, s, tk, "")
 	entry, _ := s.taskMgr.GetEntry(tk.ID)
 	owner := s.taskHandlers.taskSvc.history
-	source, release, err := owner.acquire(t.Context(), entry)
+	source, _, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
 		t.Fatal(err)
 	}

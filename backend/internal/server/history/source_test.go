@@ -374,6 +374,7 @@ func TestSource(t *testing.T) {
 		}
 	})
 	t.Run("TurnCosts", testSourceTurnCosts)
+	t.Run("DeltaCompaction", testSourceDeltaCompaction)
 	t.Run("physical identities and immutable partial ranges", func(t *testing.T) {
 		t.Parallel()
 		path := writeFixture(t, claudeHeader, noOutput, twoTexts)

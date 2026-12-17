@@ -16,6 +16,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -56,18 +57,19 @@ type Snapshot struct {
 // The task service owns its lifetime and calls Close on lifecycle replacement
 // or shutdown. A projection error is sticky: discard the source to recover.
 type Source struct {
-	gate       chan struct{}
-	cursor     *taskhistory.RecordCursor
-	tracker    *apiconv.ToolTimingTracker
-	spool      *os.File
-	writer     *bufio.Writer
-	starts     []int64
-	through    uint64
-	end        int64
-	journal    *costJournal
-	sections   sectionIndex
-	err        error
-	exitStatus task.ExitStatus
+	gate              chan struct{}
+	cursor            *taskhistory.RecordCursor
+	tracker           *apiconv.ToolTimingTracker
+	spool             *os.File
+	writer            *bufio.Writer
+	starts            []int64
+	through           uint64
+	end               int64
+	journal           *costJournal
+	sections          sectionIndex
+	err               error
+	exitStatus        task.ExitStatus
+	publishedLiveTail atomic.Bool
 }
 
 // NewSource creates a lazy projection source. No task-history replay occurs
@@ -106,6 +108,18 @@ func (s *Source) Snapshot(ctx context.Context) (Snapshot, error) {
 	return Snapshot{Through: s.through, MetadataRevision: s.sections.revision}, s.err
 }
 
+// PublishedLiveTail reports whether this source committed any open uncompacted
+// delta run at a Refresh tail. Rebuilding a replacement source after such a
+// publication may compact those records differently, so callers mint a new
+// projection epoch on retirement.
+func (s *Source) PublishedLiveTail() bool {
+	return s.publishedLiveTail.Load()
+}
+
+// emptyHistoryFrame is the canonical framed empty JSON array written for raw
+// records that project no surviving events.
+var emptyHistoryFrame = [...]byte{2, 0, 0, 0, 0, 0, 0, 0, '[', ']'}
+
 // Refresh projects newly appended complete records and returns their snapshot.
 // Concurrent refreshes share parser state; followers consume only a suffix
 // appended after the preceding caller's captured file size. Cancellation leaves
@@ -118,80 +132,24 @@ func (s *Source) Refresh(ctx context.Context) (Snapshot, error) {
 	if s.err != nil {
 		return Snapshot{}, s.err
 	}
-	var encoded bytes.Buffer
+	compactor := newDeltaCompactor(s)
 	for record, err := range s.cursor.Read(ctx) {
 		if err != nil {
-			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-				s.err = err
-			}
-			return Snapshot{}, err
-		}
-		var events []v2.HistoryEvent
-		for messageIndex, parsed := range record.Messages {
-			m := parsed.Message
-			index := uint32(len(events)) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
-			if fact := costFactFor(parsed, v2.HistoryPosition{RecordID: record.ID, Index: index}); fact != nil {
-				if err := s.journal.append(fact); err != nil {
-					s.err = err
-					return Snapshot{}, err
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				if flushErr := compactor.flushLiveTail(); flushErr != nil {
+					return Snapshot{}, flushErr
 				}
+				return Snapshot{}, err
 			}
-			var projected []v2.EventMessage
-			if _, settled := m.(*agent.MetaResultMessage); settled {
-				// The host settled the task, possibly after its container died
-				// without recording an exit: no open tool call can return.
-				projected = s.tracker.InterruptOpenTools(parsed.ProducerTime)
-			} else if s.exitStatus.Observe(m) {
-				projected = s.tracker.ConvertMessage(record.ID, messageIndex, m, parsed.ProducerTime)
-			}
-			first := len(events)
-			for i := range projected {
-				events = append(events, v2.HistoryEvent{RecordID: record.ID, Index: uint32(len(events)), Message: projected[i]}) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
-			}
-			// The context meter folds raw messages, as the task does, before
-			// their events can end a turn.
-			s.sections.observeContext(m)
-			for i := first; i < len(events); i++ {
-				s.sections.append(&events[i])
-			}
-			s.sections.observeTurnEnd(m)
-			// Every root exit ends the hosted cards, including one that projects
-			// no event: a clean exit or the exit of a requested stop. The
-			// settlement trailer ends them too: the agent process can die with
-			// its container without recording an exit.
-			if endsHost(m) {
-				s.sections.hostExited(historyTime(parsed.ProducerTime.UnixMilli()))
-			}
-		}
-		encoded.Reset()
-		encoded.WriteByte('[')
-		for i := range events {
-			if i != 0 {
-				encoded.WriteByte(',')
-			}
-			// Replace invalid UTF-8 bytes with valid UTF-8 U+FFFD so malformed
-			// harness output cannot permanently poison the projection spool.
-			if err := json.MarshalWrite(&encoded, &events[i], jsontext.AllowInvalidUTF8(true)); err != nil {
-				s.err = fmt.Errorf("encode projected history: %w", err)
-				return Snapshot{}, s.err
-			}
-			encoded.WriteByte('\n')
-		}
-		encoded.WriteByte(']')
-		payload := encoded.Bytes()
-		var frame [8]byte
-		binary.LittleEndian.PutUint64(frame[:], uint64(len(payload)))
-		if _, err := s.writer.Write(frame[:]); err != nil {
 			s.err = err
 			return Snapshot{}, err
 		}
-		if _, err := s.writer.Write(payload); err != nil {
-			s.err = err
+		if err := compactor.push(record); err != nil {
 			return Snapshot{}, err
 		}
-		s.starts = append(s.starts, s.end)
-		s.end += int64(len(frame)) + int64(len(payload))
-		s.through = record.ID
+	}
+	if err := compactor.flushLiveTail(); err != nil {
+		return Snapshot{}, err
 	}
 	if err := s.writer.Flush(); err != nil {
 		s.err = err

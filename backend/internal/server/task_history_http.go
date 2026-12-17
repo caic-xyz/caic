@@ -27,33 +27,49 @@ import (
 
 // historyProjectionVersion versions canonical normalized event bytes.
 // Change it whenever event conversion, serialization, or line framing changes.
-// Generation is the task object's random incarnation, invalidated on restart;
-// deterministic same-generation reconstruction can reuse published range URLs.
-const historyProjectionVersion = "4"
+// Generation is the task object's random incarnation (TimelineID), gaining a
+// monotonic -<epoch> suffix only when rebuilding a projector whose prior
+// instance published uncompacted live-tail deltas; clean eviction,
+// invalidation, revival, and terminal compression preserve the same generation
+// and immutable cache URLs.
+const historyProjectionVersion = "5"
 
 // historyHandlers serves task history for every task state.
 type historyHandlers struct{ *taskHandlers }
 
 // historySource uses normal task authorization and validates resource identity
 // before opening/projecting logs. Failed responses never enter the HTTP cache.
-func (h *historyHandlers) historySource(w http.ResponseWriter, r *http.Request, immutable bool) (*taskmgr.Entry, *history.Source, func(), error) {
+func (h *historyHandlers) historySource(w http.ResponseWriter, r *http.Request, immutable bool) (entry *taskmgr.Entry, src *history.Source, generation string, release func(), err error) {
 	historyCacheHeaders(w)
 	e, err := h.getTask(r)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, "", nil, err
 	}
+	var reqGen string
 	if immutable {
 		if r.PathValue("scope") != historyScope(r.Context()) {
-			return nil, nil, nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "history cache scope mismatch"}
+			return nil, nil, "", nil, &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "history cache scope mismatch"}
 		}
-		if r.PathValue("version") != historyProjectionVersion || r.PathValue("generation") != e.Task().TimelineID() {
-			return nil, nil, nil, historyConflict()
+		if r.PathValue("version") != historyProjectionVersion {
+			return nil, nil, "", nil, historyConflict()
 		}
-	} else if g := r.URL.Query().Get("generation"); g != "" && g != e.Task().TimelineID() {
-		return nil, nil, nil, historyConflict()
+		reqGen = r.PathValue("generation")
+	} else {
+		reqGen = r.URL.Query().Get("generation")
 	}
-	s, release, err := h.taskSvc.history.acquire(r.Context(), e)
-	return e, s, release, err
+	timelineID := e.Task().TimelineID()
+	if reqGen != "" && reqGen != timelineID && !strings.HasPrefix(reqGen, timelineID+"-") {
+		return nil, nil, "", nil, historyConflict()
+	}
+	s, projGen, release, err := h.taskSvc.history.acquire(r.Context(), e)
+	if err != nil {
+		return nil, nil, "", nil, err
+	}
+	if reqGen != "" && reqGen != projGen {
+		release()
+		return nil, nil, "", nil, historyConflict()
+	}
+	return e, s, projGen, release, nil
 }
 
 func (h *historyHandlers) historySnapshot(ctx context.Context, e *taskmgr.Entry, s *history.Source, through uint64, latest bool) (history.Snapshot, error) {
@@ -93,7 +109,7 @@ func writeHistoryJSON(w http.ResponseWriter, r *http.Request, value any) {
 }
 
 func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, false)
+	e, s, projGen, release, err := h.historySource(w, r, false)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -109,12 +125,12 @@ func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.R
 		writeError(r.Context(), w, err)
 		return
 	}
-	b := historyDiscovery(r.Context(), e, snap)
+	b := historyDiscovery(r.Context(), e, projGen, snap)
 	writeHistoryJSON(w, r, v2.HistoryManifest{Bootstrap: b, Sections: sections, Metadata: metadata})
 }
 
 func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -143,7 +159,7 @@ func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *historyHandlers) handleHistoryActivity(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -188,7 +204,7 @@ func (h *historyHandlers) handleHistoryActivity(w http.ResponseWriter, r *http.R
 }
 
 func (h *historyHandlers) handleHistorySetup(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -260,11 +276,11 @@ func immutableHistory(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func historyDiscovery(ctx context.Context, e *taskmgr.Entry, snap history.Snapshot) v2.HistoryBootstrap {
+func historyDiscovery(ctx context.Context, e *taskmgr.Entry, projGen string, snap history.Snapshot) v2.HistoryBootstrap {
 	t := e.Task()
 	scope := historyScope(ctx)
-	base := fmt.Sprintf("/api/caic/v2/tasks/%s/history/%s/%s/%s", t.ID, scope, historyProjectionVersion, t.TimelineID())
-	return v2.HistoryBootstrap{ProjectionVersion: historyProjectionVersion, Generation: t.TimelineID(), Scope: scope, RecordsPerChunk: history.RecordsPerChunk, Through: snap.Through, Cursor: historyCursor{generation: t.TimelineID(), record: snap.Through, end: true}.String(), ResourceBase: base}
+	base := fmt.Sprintf("/api/caic/v2/tasks/%s/history/%s/%s/%s", t.ID, scope, historyProjectionVersion, projGen)
+	return v2.HistoryBootstrap{ProjectionVersion: historyProjectionVersion, Generation: projGen, Scope: scope, RecordsPerChunk: history.RecordsPerChunk, Through: snap.Through, Cursor: historyCursor{generation: projGen, record: snap.Through, end: true}.String(), ResourceBase: base}
 }
 
 func historyEstimate(c history.TurnEstimate) v2.HistoryTurnEstimate {
@@ -272,7 +288,7 @@ func historyEstimate(c history.TurnEstimate) v2.HistoryTurnEstimate {
 }
 
 func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, false)
+	e, s, _, release, err := h.historySource(w, r, false)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -314,7 +330,7 @@ func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *historyHandlers) handleHistoryTurn(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, false)
+	e, s, _, release, err := h.historySource(w, r, false)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -372,7 +388,7 @@ func historyUint(value string) (uint64, error) {
 }
 
 func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Request) {
-	e, s, release, err := h.historySource(w, r, false)
+	e, s, projGen, release, err := h.historySource(w, r, false)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -397,7 +413,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 			h.log.DebugContext(ctx, "write history reset", "err", err)
 		}
 	}
-	if err != nil || cursor.generation != e.Task().TimelineID() || !h.taskSvc.history.isCurrent(e, s) {
+	if err != nil || cursor.generation != projGen || !h.taskSvc.history.isCurrent(e, s) {
 		reset(r.Context())
 		return
 	}
@@ -442,7 +458,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	if err := h.writeHistorySuffix(r.Context(), stream, e, s, snap, &cursor); err != nil {
+	if err := h.writeHistorySuffix(r.Context(), stream, e, s, projGen, snap, &cursor); err != nil {
 		h.historyStreamError(r, stream, err)
 		return
 	}
@@ -491,14 +507,14 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 		if cursor.end && cursor.record == snap.Through {
 			continue
 		}
-		if err := h.writeHistorySuffix(r.Context(), stream, e, s, snap, &cursor); err != nil {
+		if err := h.writeHistorySuffix(r.Context(), stream, e, s, projGen, snap, &cursor); err != nil {
 			h.historyStreamError(r, stream, err)
 			return
 		}
 	}
 }
 
-func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.Stream, e *taskmgr.Entry, s *history.Source, snapshot history.Snapshot, cursor *historyCursor) error {
+func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.Stream, e *taskmgr.Entry, s *history.Source, projGen string, snapshot history.Snapshot, cursor *historyCursor) error {
 	var manifest *v2.HistoryManifest
 	if !cursor.hasMetadata || snapshot.MetadataRevision != cursor.metadataRevision {
 		current, sections, metadata, err := s.Sections(ctx, e.Task().InitialPrompt.Text)
@@ -506,7 +522,7 @@ func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.St
 			return err
 		}
 		snapshot = current
-		bootstrap := historyDiscovery(ctx, e, snapshot)
+		bootstrap := historyDiscovery(ctx, e, projGen, snapshot)
 		manifest = &v2.HistoryManifest{Bootstrap: bootstrap, Sections: sections, Metadata: metadata}
 	}
 	first := cursor.record
@@ -520,13 +536,13 @@ func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.St
 		if event.RecordID == cursor.record && !cursor.end && event.Index <= cursor.index {
 			continue
 		}
-		next := historyCursor{generation: e.Task().TimelineID(), record: event.RecordID, index: event.Index}
+		next := historyCursor{generation: projGen, record: event.RecordID, index: event.Index}
 		if err := historyFrame(stream, "", next.String(), event); err != nil {
 			return err
 		}
 		*cursor = next
 	}
-	*cursor = historyCursor{generation: cursor.generation, record: snapshot.Through, end: true, metadataRevision: snapshot.MetadataRevision, hasMetadata: true}
+	*cursor = historyCursor{generation: projGen, record: snapshot.Through, end: true, metadataRevision: snapshot.MetadataRevision, hasMetadata: true}
 	if err := historyFrame(stream, "checkpoint", cursor.String(), v2.HistoryCheckpoint{Cursor: cursor.String(), Through: cursor.record}); err != nil {
 		return err
 	}

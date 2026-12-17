@@ -50,13 +50,13 @@ func TestTaskHistory(t *testing.T) {
 	workers := newBackgroundWorkers(ctx)
 	t.Cleanup(workers.Close)
 	owner := newTaskHistory(workers.ctx, s.log, s.taskMgr, t.TempDir(), workers)
-	first, release, err := owner.acquire(t.Context(), entry)
+	first, firstGen, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, againRelease, err := owner.acquire(t.Context(), entry)
-	if err != nil || again != first {
-		t.Fatalf("source not shared: %p/%p, %v", first, again, err)
+	again, againGen, againRelease, err := owner.acquire(t.Context(), entry)
+	if err != nil || again != first || againGen != firstGen {
+		t.Fatalf("source not shared: %p/%p (%q/%q), %v", first, again, firstGen, againGen, err)
 	}
 	snapshot, err := first.Refresh(t.Context())
 	if err != nil {
@@ -71,27 +71,27 @@ func TestTaskHistory(t *testing.T) {
 	if _, err := readHistoryRange(first, t.Context(), snapshot, 1, 2); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("invalidated source remains readable: %v", err)
 	}
-	second, secondRelease, err := owner.acquire(t.Context(), entry)
-	if err != nil || second == first {
-		t.Fatalf("source did not recover: %p/%p, %v", first, second, err)
+	second, secondGen, secondRelease, err := owner.acquire(t.Context(), entry)
+	if err != nil || second == first || secondGen != firstGen {
+		t.Fatalf("source did not recover with same generation: %p/%p (%q/%q), %v", first, second, firstGen, secondGen, err)
 	}
 	owner.invalidate(entry, first)
-	same, sameRelease, err := owner.acquire(t.Context(), entry)
-	if err != nil || same != second {
-		t.Fatalf("late invalidation removed replacement: %p/%p, %v", second, same, err)
+	same, sameGen, sameRelease, err := owner.acquire(t.Context(), entry)
+	if err != nil || same != second || sameGen != secondGen {
+		t.Fatalf("late invalidation removed replacement: %p/%p (%q/%q), %v", second, same, secondGen, sameGen, err)
 	}
 	sameRelease()
 	secondRelease()
 	taskruntest.SetState(tk, task.StatePurged)
 	owner.prune(false)
-	if same, release, err := owner.acquire(t.Context(), entry); err != nil || same != second {
+	if same, _, release, err := owner.acquire(t.Context(), entry); err != nil || same != second {
 		t.Fatalf("state-only transition lost projection: %v", err)
 	} else {
 		release()
 	}
 	taskruntest.SetState(tk, task.StateFailed)
 	cancel()
-	if _, _, err := owner.acquire(t.Context(), entry); !errors.Is(err, context.Canceled) {
+	if _, _, _, err := owner.acquire(t.Context(), entry); !errors.Is(err, context.Canceled) {
 		t.Fatalf("source created after shutdown: %v", err)
 	}
 }
@@ -140,7 +140,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	entry.LogPath.Set(path)
 	owner := testTaskHandlers(s).taskSvc.history
 	t.Cleanup(func() { owner.prune(true) })
-	first, release, err := owner.acquire(t.Context(), entry)
+	first, _, release, err := owner.acquire(t.Context(), entry)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 			owner.prune(false)
 			taskruntest.SetState(tk, task.StateWaiting)
 		}
-		rebuilt, release, err := owner.acquire(t.Context(), entry)
+		rebuilt, _, release, err := owner.acquire(t.Context(), entry)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +230,7 @@ func TestTaskHistoryBoundedLeases(t *testing.T) {
 		entry := s.taskMgr.NewEntry(tk, nil)
 		entry.LogPath.Set(path)
 		s.taskMgr.Insert(tk.ID, entry)
-		source, release, err := owner.acquire(t.Context(), entry)
+		source, _, release, err := owner.acquire(t.Context(), entry)
 		if err != nil {
 			t.Fatal(err)
 		}
