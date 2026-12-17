@@ -4,8 +4,10 @@ package history
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -2182,6 +2184,272 @@ func BenchmarkSource(b *testing.B) {
 	b.Run("Compressed", func(b *testing.B) { benchmarkSource(b, compressed, lines[1:]) })
 	// Cycle through complete varied turns, including their large output records.
 	benchmarkSource(b, path, lines[1:])
+	b.Run("PathologicalDiffStat", func(b *testing.B) {
+		benchmarkPathologicalSource(b, writeDiffStatFixture(b))
+	})
+	b.Run("PathologicalDeltas", func(b *testing.B) {
+		benchmarkPathologicalSource(b, writeDeltaFixture(b))
+	})
+}
+
+type byteCountWriter struct {
+	n int64
+}
+
+func (w *byteCountWriter) Write(p []byte) (int, error) {
+	w.n += int64(len(p))
+	return len(p), nil
+}
+
+// wireEventCounter streams newline-delimited WriteSlice output and counts total
+// wire bytes plus per-kind event counts and JSON byte lengths without retaining
+// event payloads.
+type wireEventCounter struct {
+	buf            bytes.Buffer
+	totalBytes     int64
+	diffStatEvents int64
+	diffStatBytes  int64
+	deltaEvents    int64
+	deltaBytes     int64
+}
+
+func (w *wireEventCounter) Write(p []byte) (int, error) {
+	written := len(p)
+	w.totalBytes += int64(written)
+	for len(p) > 0 {
+		idx := bytes.IndexByte(p, '\n')
+		if idx < 0 {
+			w.buf.Write(p)
+			break
+		}
+		if w.buf.Len() == 0 {
+			w.observeLine(p[:idx])
+		} else {
+			w.buf.Write(p[:idx])
+			w.observeLine(w.buf.Bytes())
+			w.buf.Reset()
+		}
+		p = p[idx+1:]
+	}
+	return written, nil
+}
+
+func (w *wireEventCounter) observeLine(line []byte) {
+	line = bytes.TrimSpace(line)
+	if len(line) == 0 || (len(line) == 1 && (line[0] == '[' || line[0] == ']')) {
+		return
+	}
+	if line[0] == ',' {
+		line = line[1:]
+	}
+	switch eventLineKind(line) {
+	case v2.EventKindDiffStat:
+		w.diffStatEvents++
+		w.diffStatBytes += int64(len(line))
+	case v2.EventKindTextDelta, v2.EventKindThinkingDelta:
+		w.deltaEvents++
+		w.deltaBytes += int64(len(line))
+	default:
+	}
+}
+
+func eventLineKind(line []byte) v2.EventKind {
+	dec := jsontext.NewDecoder(bytes.NewReader(line))
+	tok, err := dec.ReadToken()
+	if err != nil || tok.Kind() != '{' {
+		return ""
+	}
+	for dec.PeekKind() != '}' {
+		key, err := dec.ReadToken()
+		if err != nil || key.Kind() != '"' {
+			return ""
+		}
+		if key.String() != "message" {
+			if err := dec.SkipValue(); err != nil {
+				return ""
+			}
+			continue
+		}
+		tok, err := dec.ReadToken()
+		if err != nil || tok.Kind() != '{' {
+			return ""
+		}
+		for dec.PeekKind() != '}' {
+			innerKey, err := dec.ReadToken()
+			if err != nil || innerKey.Kind() != '"' {
+				return ""
+			}
+			if innerKey.String() == "kind" {
+				val, err := dec.ReadToken()
+				if err != nil || val.Kind() != '"' {
+					return ""
+				}
+				return v2.EventKind(val.String())
+			}
+			if err := dec.SkipValue(); err != nil {
+				return ""
+			}
+		}
+		return ""
+	}
+	return ""
+}
+
+func measureSliceWire(tb testing.TB, source *Source, snap Snapshot, body v2.HistorySlice) (wireBytes, chunks int64) {
+	var counter byteCountWriter
+	for first := body.First.RecordID; first <= body.Last.RecordID; {
+		last := min(((first-1)/RecordsPerChunk+1)*RecordsPerChunk, body.Last.RecordID)
+		firstIndex := uint32(0)
+		if first == body.First.RecordID {
+			firstIndex = body.First.Index
+		}
+		lastIndex := RecordEndIndex
+		if last == body.Last.RecordID {
+			lastIndex = body.Last.Index
+		}
+		slice := v2.HistorySlice{
+			First: v2.HistoryPosition{RecordID: first, Index: firstIndex},
+			Last:  v2.HistoryPosition{RecordID: last, Index: lastIndex},
+		}
+		if err := source.WriteSlice(tb.Context(), snap, slice, &counter); err != nil {
+			tb.Fatal(err)
+		}
+		chunks++
+		first = last + 1
+	}
+	return counter.n, chunks
+}
+
+func writeDiffStatFixture(tb testing.TB) string {
+	const (
+		turns           = 100
+		diffStatsPerTrn = 8
+		filesPerStat    = 40
+	)
+	stats := make(taskslogv4.DiffStat, filesPerStat)
+	for i := range filesPerStat {
+		if i < filesPerStat-2 {
+			stats[i] = taskslogv4.DiffFileStat{
+				Path:         fmt.Sprintf("backend/internal/service/module_%02d/handler_%02d.go", i/8, i),
+				LinesAdded:   12 + i*3,
+				LinesDeleted: 4 + i,
+			}
+		} else {
+			stats[i] = taskslogv4.DiffFileStat{
+				Path:    fmt.Sprintf("frontend/public/assets/preview_%02d.png", i),
+				Binary:  true,
+				OldSize: int64(4096 * (i + 1)),
+				NewSize: int64(4500 * (i + 1)),
+			}
+		}
+	}
+	repos := []taskslogv4.RepoState{{Branch: "caic-1", Ahead: 2, ChangedFiles: filesPerStat}}
+	lines := make([]string, 1, 1+turns*(8+diffStatsPerTrn))
+	lines[0] = claudeHeader
+	ts := 1.0
+	for turn := range turns {
+		lines = append(lines,
+			fmt.Sprintf(`{"t":"user_input","ts":%.3f,"text":%q}`, ts, fmt.Sprintf("Update module batch %d", turn)),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":%q}]}}}`, ts+0.1, "Inspecting repository changes and running checks."),
+		)
+		for call := range 2 {
+			id := fmt.Sprintf("tool-%d-%d", turn, call)
+			lines = append(lines,
+				fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":"Edit","input":{"file_path":"backend/internal/service/handler.go"}}]}}}`, ts+0.2+float64(call)*0.1, id),
+				fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"updated"}]}}}`, ts+0.25+float64(call)*0.1, id),
+			)
+		}
+		for s := range diffStatsPerTrn {
+			msg := &agent.DiffStatMessage{
+				DiffStat: stats,
+				Repos:    repos,
+				Ts:       ts + 0.4 + float64(s)*0.05,
+			}
+			encoded, err := agent.MarshalLogMessage(msg)
+			if err != nil {
+				tb.Fatal(err)
+			}
+			lines = append(lines, string(encoded))
+		}
+		lines = append(lines,
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":%q}],"usage":{"input_tokens":8000,"output_tokens":400}}}}`, ts+0.9, fmt.Sprintf("Completed turn %d edits and verified the diff summary.", turn)),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"result","subtype":"success","duration_ms":900,"total_cost_usd":0.01,"num_turns":1,"usage":{"input_tokens":8000,"output_tokens":400}}}`, ts+0.95),
+		)
+		ts += 1.0
+	}
+	return writeFixture(tb, lines...)
+}
+
+func writeDeltaFixture(tb testing.TB) string {
+	const (
+		turns          = 20
+		thinkingDeltas = 250
+		textDeltas     = 250
+		thinkingChunk  = "Analyzing projection boundaries and slice framing details. "
+		textChunk      = "Implementing incremental projection update for the current turn. "
+	)
+	fullThinking := strings.Repeat(thinkingChunk, thinkingDeltas)
+	fullText := strings.Repeat(textChunk, textDeltas)
+	lines := make([]string, 1, 1+turns*(4+thinkingDeltas+textDeltas))
+	lines[0] = claudeHeader
+	ts := 1.0
+	for turn := range turns {
+		lines = append(lines, fmt.Sprintf(`{"t":"user_input","ts":%.3f,"text":%q}`, ts, fmt.Sprintf("Explain turn %d", turn)))
+		for i := range thinkingDeltas {
+			lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":%q}}}}`, ts+float64(i+1)*0.001, thinkingChunk))
+		}
+		lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"thinking","thinking":%q}]}}}`, ts+0.3, fullThinking))
+		for i := range textDeltas {
+			lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"stream_event","event":{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":%q}}}}`, ts+0.31+float64(i+1)*0.001, textChunk))
+		}
+		lines = append(lines,
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":%q}],"usage":{"input_tokens":12000,"output_tokens":2000}}}}`, ts+0.8, fullText),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"result","subtype":"success","duration_ms":900,"total_cost_usd":0.02,"num_turns":1,"usage":{"input_tokens":12000,"output_tokens":2000}}}`, ts+0.9),
+		)
+		ts += 1.0
+	}
+	return writeFixture(tb, lines...)
+}
+
+func benchmarkPathologicalSource(b *testing.B, path string) {
+	resolver := backends.Default("", nil)
+	probe, err := NewSource(b.Context(), path, b.TempDir(), "", resolver)
+	if err != nil {
+		b.Fatal(err)
+	}
+	snap, err := probe.Refresh(b.Context())
+	if err != nil {
+		_ = probe.Close()
+		b.Fatal(err)
+	}
+	_, sections, _, err := probe.Sections(b.Context(), "")
+	if err != nil {
+		_ = probe.Close()
+		b.Fatal(err)
+	}
+	if len(sections) == 0 || sections[len(sections)-1].Body == nil {
+		_ = probe.Close()
+		b.Fatal("missing current section body")
+	}
+	spoolBytes := probe.end
+	wireBytes, chunks := measureSliceWire(b, probe, snap, *sections[len(sections)-1].Body)
+	if err := probe.Close(); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		source, err := NewSource(b.Context(), path, b.TempDir(), "", resolver)
+		if err != nil {
+			b.Fatal(err)
+		}
+		_, refreshErr := source.Refresh(b.Context())
+		if err := errors.Join(refreshErr, source.Close()); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportMetric(float64(spoolBytes), "spool-bytes/op")
+	b.ReportMetric(float64(wireBytes), "wire-bytes/op")
+	b.ReportMetric(float64(chunks), "chunks/op")
 }
 
 func benchmarkSource(b *testing.B, path string, appends []string) {
@@ -2462,6 +2730,205 @@ func TestSourceLocalChunkSizes(t *testing.T) {
 		p99 := (len(m.raw)*99+99)/100 - 1
 		t.Logf("records/chunk=%d chunks=%d JSON median=%d p99=%d max=%d gzip1 median=%d p99=%d max=%d bytes", count, len(m.raw), m.raw[median], m.raw[p99], m.raw[len(m.raw)-1], m.gzip[median], m.gzip[p99], m.gzip[len(m.gzip)-1])
 	}
+}
+
+// TestSourceLocalArchive measures projection health, latency, spool bytes, wire
+// bytes, chunk counts, and diffStat/delta volume across the largest local plain
+// and compressed logs without retaining or printing task IDs or transcript text.
+// Run with CAIC_HISTORY_LOG_DIRECTORY=$HOME/.cache/caic/tasks go test
+// ./backend/internal/server/history -run '^TestSourceLocalArchive$' -v.
+func TestSourceLocalArchive(t *testing.T) {
+	t.Parallel()
+	dir := os.Getenv("CAIC_HISTORY_LOG_DIRECTORY")
+	if dir == "" {
+		t.Skip("set CAIC_HISTORY_LOG_DIRECTORY for local archive baseline measurements")
+	}
+	const maxFiles = 20
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type candidate struct {
+		name       string
+		size       int64
+		compressed bool
+	}
+	var candidates []candidate
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		compressed := strings.HasSuffix(name, ".jsonl.zst")
+		if !compressed && !strings.HasSuffix(name, ".jsonl") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		candidates = append(candidates, candidate{name: name, size: info.Size(), compressed: compressed})
+	}
+	slices.SortFunc(candidates, func(a, b candidate) int {
+		if c := cmp.Compare(b.size, a.size); c != 0 {
+			return c
+		}
+		return strings.Compare(a.name, b.name)
+	})
+	if len(candidates) > maxFiles {
+		candidates = candidates[:maxFiles]
+	}
+	if len(candidates) == 0 {
+		t.Fatal("no .jsonl or .jsonl.zst logs found in CAIC_HISTORY_LOG_DIRECTORY")
+	}
+	dataset, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := dataset.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	resolver := backends.Default("", nil)
+	const mb = 1024 * 1024
+	var (
+		succeeded       int
+		failures        int
+		plainCount      int
+		compressedCount int
+		totalCold       time.Duration
+		maxCold         time.Duration
+		totalSpool      int64
+		maxSpool        int64
+		totalCurWire    int64
+		maxCurWire      int64
+		totalAllWire    int64
+		maxAllWire      int64
+		totalCurChunks  int64
+		maxCurChunks    int64
+		totalDiffEvents int64
+		totalDiffBytes  int64
+		maxDiffBytes    int64
+		totalDeltas     int64
+		totalDeltaBytes int64
+		maxDeltaBytes   int64
+	)
+	for i, item := range candidates {
+		ordinal := i + 1
+		if item.compressed {
+			compressedCount++
+		} else {
+			plainCount++
+		}
+		var path string
+		if item.compressed {
+			path = filepath.Join(dir, item.name)
+		} else {
+			// Keep source logs read-only and bound plain copies to the initial
+			// size so concurrent production appends do not race the measurement.
+			input, err := dataset.Open(item.name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			copyPath := filepath.Join(t.TempDir(), "task.jsonl")
+			copyFile, err := os.OpenFile(filepath.Clean(copyPath), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if err != nil {
+				_ = input.Close()
+				t.Fatal(err)
+			}
+			_, copyErr := io.CopyN(copyFile, input, item.size)
+			if err := errors.Join(copyErr, input.Close(), copyFile.Close()); err != nil {
+				t.Fatal(err)
+			}
+			path = copyPath
+		}
+		redact := func(e error) string {
+			msg := strings.ReplaceAll(e.Error(), item.name, "<log>")
+			msg = strings.ReplaceAll(msg, dir, "<dir>")
+			return msg
+		}
+		started := time.Now()
+		source, err := NewSource(t.Context(), path, t.TempDir(), "", resolver)
+		if err != nil {
+			failures++
+			t.Logf("local archive log=%d compressed=%t disk=%.2fMB error=%s", ordinal, item.compressed, float64(item.size)/mb, redact(err))
+			continue
+		}
+		snap, err := source.Refresh(t.Context())
+		cold := time.Since(started)
+		if err != nil {
+			failures++
+			t.Logf("local archive log=%d compressed=%t harness=%s disk=%.2fMB cold=%.1fms error=%s", ordinal, item.compressed, source.cursor.Harness, float64(item.size)/mb, float64(cold)/float64(time.Millisecond), redact(err))
+			_ = source.Close()
+			continue
+		}
+		_, sections, _, err := source.Sections(t.Context(), "")
+		if err != nil {
+			failures++
+			t.Logf("local archive log=%d compressed=%t harness=%s sections error=%s", ordinal, item.compressed, source.cursor.Harness, redact(err))
+			_ = source.Close()
+			continue
+		}
+		var curWire, curChunks int64
+		if len(sections) > 0 && sections[len(sections)-1].Body != nil {
+			curWire, curChunks = measureSliceWire(t, source, snap, *sections[len(sections)-1].Body)
+		}
+		var all wireEventCounter
+		for first := uint64(1); first <= snap.Through; {
+			last := min(((first-1)/RecordsPerChunk+1)*RecordsPerChunk, snap.Through)
+			slice := v2.HistorySlice{
+				First: v2.HistoryPosition{RecordID: first},
+				Last:  v2.HistoryPosition{RecordID: last, Index: RecordEndIndex},
+			}
+			if err := source.WriteSlice(t.Context(), snap, slice, &all); err != nil {
+				_ = source.Close()
+				t.Fatal(err)
+			}
+			first = last + 1
+		}
+		spool := source.end
+		h := source.cursor.Harness
+		if err := source.Close(); err != nil {
+			t.Fatal(err)
+		}
+		succeeded++
+		totalCold += cold
+		maxCold = max(maxCold, cold)
+		totalSpool += spool
+		maxSpool = max(maxSpool, spool)
+		totalCurWire += curWire
+		maxCurWire = max(maxCurWire, curWire)
+		totalAllWire += all.totalBytes
+		maxAllWire = max(maxAllWire, all.totalBytes)
+		totalCurChunks += curChunks
+		maxCurChunks = max(maxCurChunks, curChunks)
+		totalDiffEvents += all.diffStatEvents
+		totalDiffBytes += all.diffStatBytes
+		maxDiffBytes = max(maxDiffBytes, all.diffStatBytes)
+		totalDeltas += all.deltaEvents
+		totalDeltaBytes += all.deltaBytes
+		maxDeltaBytes = max(maxDeltaBytes, all.deltaBytes)
+		t.Logf(
+			"local archive log=%d compressed=%t harness=%s records=%d disk=%.2fMB cold=%.1fms spool=%.2fMB curWire=%.2fMB curChunks=%d totalWire=%.2fMB diffStat=%d(%.2fMB) deltas=%d(%.2fMB)",
+			ordinal, item.compressed, h, snap.Through, float64(item.size)/mb,
+			float64(cold)/float64(time.Millisecond), float64(spool)/mb,
+			float64(curWire)/mb, curChunks, float64(all.totalBytes)/mb,
+			all.diffStatEvents, float64(all.diffStatBytes)/mb,
+			all.deltaEvents, float64(all.deltaBytes)/mb,
+		)
+	}
+	t.Logf(
+		"ARCHIVE SUMMARY logs=%d (plain=%d compressed=%d) succeeded=%d failures=%d | cold total=%.1fms max=%.1fms | spool total=%.2fMB max=%.2fMB | curWire total=%.2fMB max=%.2fMB | totalWire total=%.2fMB max=%.2fMB | curChunks total=%d max=%d | diffStat events=%d total=%.2fMB max=%.2fMB | deltas events=%d total=%.2fMB max=%.2fMB",
+		len(candidates), plainCount, compressedCount, succeeded, failures,
+		float64(totalCold)/float64(time.Millisecond), float64(maxCold)/float64(time.Millisecond),
+		float64(totalSpool)/mb, float64(maxSpool)/mb,
+		float64(totalCurWire)/mb, float64(maxCurWire)/mb,
+		float64(totalAllWire)/mb, float64(maxAllWire)/mb,
+		totalCurChunks, maxCurChunks,
+		totalDiffEvents, float64(totalDiffBytes)/mb, float64(maxDiffBytes)/mb,
+		totalDeltas, float64(totalDeltaBytes)/mb, float64(maxDeltaBytes)/mb,
+	)
 }
 
 // readRange materializes test output through the same builder path used by the

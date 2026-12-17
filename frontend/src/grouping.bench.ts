@@ -21,6 +21,7 @@ const legacy: EventMessage[] = concurrent.map((event) =>
     : { ...event, source: undefined, textDelta: { text: "fragment " } },
 );
 const batches = Array.from({ length: concurrent.length / 50 }, (_, i) => concurrent.slice(0, (i + 1) * 50));
+const legacyBatches = Array.from({ length: legacy.length / 50 }, (_, i) => legacy.slice(0, (i + 1) * 50));
 const singleMessage: EventMessage[] = Array.from({ length: 10000 }, (_, i) => ({
   kind: "textDelta",
   ts: i + 1,
@@ -29,6 +30,14 @@ const singleMessage: EventMessage[] = Array.from({ length: 10000 }, (_, i) => ({
     text: "fragment ",
   },
 }));
+const legacySingleMessageBatches: EventMessage[][] = (() => {
+  const events: EventMessage[] = Array.from({ length: 10000 }, (_, i) => ({
+    kind: "textDelta",
+    ts: i + 1,
+    textDelta: { text: "fragment " },
+  }));
+  return Array.from({ length: events.length / 50 }, (_, i) => events.slice(0, (i + 1) * 50));
+})();
 const toolStream: EventMessage[] = [
   {
     kind: "toolUse",
@@ -90,6 +99,22 @@ bench(
   () => {
     const grouper = new IncrementalMessageGrouper();
     for (const batch of batches) grouper.group(batch);
+  },
+  { time: 500, warmupTime: 100 },
+);
+bench(
+  "legacy live (10k fragments, batches of 50)",
+  () => {
+    const grouper = new IncrementalMessageGrouper();
+    for (const batch of legacyBatches) grouper.group(batch);
+  },
+  { time: 500, warmupTime: 100 },
+);
+bench(
+  "legacy single message live (10k fragments, batches of 50)",
+  () => {
+    const grouper = new IncrementalMessageGrouper();
+    for (const batch of legacySingleMessageBatches) grouper.group(batch);
   },
   { time: 500, warmupTime: 100 },
 );
