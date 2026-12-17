@@ -3719,7 +3719,8 @@ describe("push timeline", () => {
   });
 });
 
-it("renders cached /end pages before /0 resolves and completes a split turn cleanly", async () => {
+it("renders cached /end pages after 1s before /0 resolves and completes a split turn cleanly", async () => {
+  vi.useFakeTimers();
   const events: HistoryEvent[] = [
     { recordID: 1, index: 0, message: { kind: "userInput", ts: 1, userInput: { text: "first prompt" } } },
     { recordID: 2, index: 0, message: { kind: "text", ts: 2, text: { text: "first answer" } } },
@@ -3739,9 +3740,13 @@ it("renders cached /end pages before /0 resolves and completes a split turn clea
     { recordID: 259, index: 0, message: resultEvent(8) },
   ];
   const tail = Promise.withResolvers<Response>();
+  let tailRequested = false;
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
-    if (url.includes("/slice/257/")) return tail.promise;
+    if (url.includes("/slice/257/")) {
+      tailRequested = true;
+      return tail.promise;
+    }
     return fixtureHistoryResponse(url, events, "");
   });
   window.history.replaceState(null, "", "/task/@abc+test-task");
@@ -3758,12 +3763,17 @@ it("renders cached /end pages before /0 resolves and completes a split turn clea
   ));
   try {
     const area = screen.getByTestId("task-message-area");
-    await waitFor(() => expect(area).toHaveTextContent("first answer"));
+    await vi.waitFor(() => expect(tailRequested).toBe(true));
+    // Buffered pages wait for the 1s progressive flush before mutating the DOM.
+    await vi.advanceTimersByTimeAsync(999);
+    expect(area).not.toHaveTextContent("first answer");
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() => expect(area).toHaveTextContent("first answer"));
     expect(area).toHaveAttribute("aria-busy", "true");
     // The split trailing turn ("159") is held back until /0 completes so no partial table paints.
     expect(area).not.toHaveTextContent("159");
     tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/259/0", events, ""));
-    await waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    await vi.waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
     expect(area).toHaveTextContent("159");
     expect(area).toHaveTextContent("42");
     expect(area).not.toHaveTextContent("first answer");
@@ -3771,6 +3781,7 @@ it("renders cached /end pages before /0 resolves and completes a split turn clea
   } finally {
     view.unmount();
     fetchMock.mockRestore();
+    vi.useRealTimers();
   }
 });
 

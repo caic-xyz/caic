@@ -905,7 +905,106 @@ function completedResult(recordID: number, index = 0): HistoryEvent {
   };
 }
 
-it("publishes the manifest and completed turns from /end while holding split trailing turns until /0 completes", async () => {
+it("commits multi-page loads that finish within 1s in a single publication", async () => {
+  vi.useFakeTimers();
+  const pageEvents = Array.from({ length: 4 }, (_, index) => [
+    text(index * 256 + 1, String(index), 0),
+    completedResult(index * 256 + 2, 0),
+  ]);
+  const events = pageEvents.flat();
+  const value = historyManifest(events, "");
+  const owner = fixture(events, value);
+  const original = defined(fetchMock.getMockImplementation());
+  const gates = Array.from({ length: 4 }, () => Promise.withResolvers<Response>());
+  let requested = 0;
+  fetchMock.mockImplementation((input, init) => {
+    const first = String(input).match(/\/slice\/(\d+)\//)?.[1];
+    if (!first) return original(input, init);
+    const index = Math.floor((Number(first) - 1) / 256);
+    requested++;
+    return defined(gates[index]).promise;
+  });
+  const publishedLengths: number[] = [];
+  const stop = createRoot((dispose) => {
+    createEffect(() => {
+      publishedLengths.push(owner.messages().length);
+    });
+    return dispose;
+  });
+  try {
+    for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
+    assert.equal(requested, 4);
+    for (let i = 0; i < 3; i++) {
+      defined(gates[i]).resolve(historyResponse(defined(pageEvents[i])));
+      await yieldToTasks();
+      vi.advanceTimersByTime(200);
+      assert.equal(owner.manifest(), null);
+      assert.deepEqual(values(owner), []);
+    }
+    defined(gates[3]).resolve(historyResponse(defined(pageEvents[3])));
+    await loaded(owner);
+    assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+    assert.deepEqual(publishedLengths, [0, 8]);
+    vi.advanceTimersByTime(5_000);
+    assert.deepEqual(publishedLengths, [0, 8]);
+  } finally {
+    stop();
+    owner.dispose();
+  }
+});
+
+it("coalesces multiple resolved pages into a single 1s flush and skips idle ticks", async () => {
+  vi.useFakeTimers();
+  const pageEvents = Array.from({ length: 4 }, (_, index) => [
+    text(index * 256 + 1, String(index), 0),
+    completedResult(index * 256 + 2, 0),
+  ]);
+  const events = pageEvents.flat();
+  const value = historyManifest(events, "");
+  const owner = fixture(events, value);
+  const original = defined(fetchMock.getMockImplementation());
+  const gates = Array.from({ length: 4 }, () => Promise.withResolvers<Response>());
+  let requested = 0;
+  fetchMock.mockImplementation((input, init) => {
+    const first = String(input).match(/\/slice\/(\d+)\//)?.[1];
+    if (!first) return original(input, init);
+    const index = Math.floor((Number(first) - 1) / 256);
+    requested++;
+    return defined(gates[index]).promise;
+  });
+  const publishedLengths: number[] = [];
+  const stop = createRoot((dispose) => {
+    createEffect(() => {
+      publishedLengths.push(owner.messages().length);
+    });
+    return dispose;
+  });
+  try {
+    for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
+    for (let i = 0; i < 3; i++) {
+      defined(gates[i]).resolve(historyResponse(defined(pageEvents[i])));
+      await yieldToTasks();
+    }
+    vi.advanceTimersByTime(999);
+    assert.deepEqual(publishedLengths, [0]);
+    vi.advanceTimersByTime(1);
+    assert.deepEqual(publishedLengths, [0, 6]);
+    assert.deepEqual(values(owner), ["0", "1", "2"]);
+    // Subsequent 1s ticks with no new completed turns must not publish again.
+    vi.advanceTimersByTime(2_000);
+    assert.deepEqual(publishedLengths, [0, 6]);
+    defined(gates[3]).resolve(historyResponse(defined(pageEvents[3])));
+    await loaded(owner);
+    assert.deepEqual(publishedLengths, [0, 6, 8]);
+    assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+  } finally {
+    stop();
+    owner.dispose();
+  }
+});
+
+it("publishes the manifest and completed turns from /end after 1s while holding split trailing turns until /0 completes", async () => {
+  vi.useFakeTimers();
   const events = [
     text(1, "cached turn", 0),
     completedResult(2, 0),
@@ -926,12 +1025,18 @@ it("publishes the manifest and completed turns from /end while holding split tra
     return original(input, init);
   });
   try {
-    for (let i = 0; (!tailRequested || owner.messages().length === 0) && i < 20; i++) await yieldToTasks();
+    for (let i = 0; !tailRequested && i < 20; i++) await yieldToTasks();
+    await yieldToTasks();
     assert.equal(tailRequested, true);
+    assert.equal(owner.loading(), true);
+    vi.advanceTimersByTime(999);
+    assert.equal(owner.manifest(), null);
+    assert.deepEqual(values(owner), []);
+    vi.advanceTimersByTime(1);
     assert.equal(owner.loading(), true);
     assert.equal(owner.manifest()?.bootstrap.through, 258);
     assert.equal(owner.through(), 258);
-    // Completed turn from /end streams immediately; trailing partial turn ("split prefix") waits for /0.
+    // Completed turn from /end flushes at 1s; trailing partial turn ("split prefix") waits for /0.
     assert.deepEqual(values(owner), ["cached turn"]);
     assert.equal(owner.messages().length, 2);
     assert.deepEqual(owner.position(defined(owner.messages()[0])), { recordID: 1, index: 0 });
@@ -990,6 +1095,7 @@ function permutations(valuesList: readonly number[]): number[][] {
 }
 
 it("publishes contiguous prefixes in order across all 24 completion orders of a 4-page batch", async () => {
+  vi.useFakeTimers();
   const pageEvents = Array.from({ length: 4 }, (_, index) => [
     text(index * 256 + 1, String(index), 0),
     completedResult(index * 256 + 2, 0),
@@ -1011,8 +1117,8 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
     try {
       for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
       assert.equal(requested, 4);
-      assert.equal(owner.manifest()?.bootstrap.through, 770);
       assert.equal(owner.loading(), true);
+      assert.equal(owner.manifest(), null);
       assert.deepEqual(values(owner), []);
       const initial = owner.messages();
       const beforeEpoch = owner.epoch();
@@ -1022,19 +1128,28 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
         defined(gates[pageIndex]).resolve(historyResponse(defined(pageEvents[pageIndex])));
         resolved.add(pageIndex);
         while (resolved.has(contiguous)) contiguous++;
-        for (let i = 0; owner.messages().length < contiguous * 2 && i < 20; i++) await yieldToTasks();
-        assert.deepEqual(
-          values(owner),
-          Array.from({ length: contiguous }, (_, index) => String(index)),
-          `order ${order.join(",")} after page ${pageIndex}`,
-        );
-        if (contiguous < 4) assert.equal(owner.loading(), true);
+        for (let i = 0; i < 6; i++) await yieldToTasks();
+        if (contiguous < 4) {
+          vi.advanceTimersByTime(1000);
+          assert.equal(owner.manifest()?.bootstrap.through, 770);
+          assert.equal(owner.loading(), true);
+          assert.deepEqual(
+            values(owner),
+            Array.from({ length: contiguous }, (_, index) => String(index)),
+            `order ${order.join(",")} after page ${pageIndex}`,
+          );
+        }
       }
       await loaded(owner);
       assert.equal(owner.loading(), false);
-      assert.equal(owner.messages(), initial);
       assert.equal(owner.epoch(), beforeEpoch);
-      assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+      if (order[3] === 0) {
+        // Pages 1..3 waited on page 0, so no turn flushed before completion.
+        assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+      } else {
+        assert.equal(owner.messages(), initial);
+        assert.deepEqual(values(owner), ["0", "1", "2", "3"]);
+      }
       for (let i = 0; i < 4; i++) {
         assert.deepEqual(owner.position(defined(owner.messages()[i * 2])), {
           recordID: i * 256 + 1,
@@ -1048,6 +1163,7 @@ it("publishes contiguous prefixes in order across all 24 completion orders of a 
 });
 
 it("recovers cleanly when any page slot fails after earlier pages streamed", async () => {
+  vi.useFakeTimers();
   const pageEvents = Array.from({ length: 4 }, (_, index) => [
     text(index * 256 + 1, String(index), 0),
     completedResult(index * 256 + 2, 0),
@@ -1079,7 +1195,9 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
     try {
       for (let i = 0; requested < 4 && i < 20; i++) await yieldToTasks();
       for (let i = 0; i < failIndex; i++) defined(gates[i]).resolve(historyResponse(defined(pageEvents[i])));
-      for (let i = 0; owner.messages().length < failIndex * 2 && i < 20; i++) await yieldToTasks();
+      for (let i = 0; i < 6; i++) await yieldToTasks();
+      vi.advanceTimersByTime(1000);
+      assert.equal(owner.messages().length, failIndex * 2);
       const streamedPrefix = [...owner.messages()];
       const beforeEpoch = owner.epoch();
       defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
@@ -1113,12 +1231,18 @@ it("handles live output, compaction, and generation reset arriving between /end 
     const owner = fixture(events, value);
     const original = defined(fetchMock.getMockImplementation());
     const tail = Promise.withResolvers<Response>();
+    let tailRequested = false;
     fetchMock.mockImplementation((input, init) => {
-      if (String(input).endsWith("/slice/257/0/258/0")) return tail.promise;
+      if (String(input).endsWith("/slice/257/0/258/0")) {
+        tailRequested = true;
+        return tail.promise;
+      }
       return original(input, init);
     });
     try {
-      for (let i = 0; owner.messages().length === 0 && i < 20; i++) await yieldToTasks();
+      for (let i = 0; !tailRequested && i < 20; i++) await yieldToTasks();
+      await yieldToTasks();
+      vi.advanceTimersByTime(1000);
       assert.deepEqual(values(owner), ["cached"]);
       const stream = defined(owner.connections[0]).handlers;
       stream.onMessage(text(259, "live", 0));
@@ -1138,6 +1262,7 @@ it("handles live output, compaction, and generation reset arriving between /end 
 
   // 2. Compaction boundary + new-section manifest between /end and /0 must abort /0 and replace cleanly.
   {
+    vi.useFakeTimers();
     const events = [text(1, "old cached", 0), completedResult(2, 0), text(257, "old tail", 0), completedResult(258, 0)];
     const value = historyManifest(events, "");
     const owner = fixture(events, value);
@@ -1151,7 +1276,9 @@ it("handles live output, compaction, and generation reset arriving between /end 
       return original(input, init);
     });
     try {
-      for (let i = 0; (owner.messages().length === 0 || !tailSignal) && i < 20; i++) await yieldToTasks();
+      for (let i = 0; !tailSignal && i < 20; i++) await yieldToTasks();
+      await yieldToTasks();
+      vi.advanceTimersByTime(1000);
       assert.deepEqual(values(owner), ["old cached"]);
       const beforeEpoch = owner.epoch();
       const boundary: HistoryEvent = {
@@ -1183,11 +1310,13 @@ it("handles live output, compaction, and generation reset arriving between /end 
       assert.deepEqual(values(owner), ["new context"]);
     } finally {
       owner.dispose();
+      vi.useRealTimers();
     }
   }
 
   // 3. Generation reset between /end and /0 must abort /0 and replace with the new generation.
   {
+    vi.useFakeTimers();
     const events = [
       text(1, "gen1 cached", 0),
       completedResult(2, 0),
@@ -1216,7 +1345,9 @@ it("handles live output, compaction, and generation reset arriving between /end 
       return original(input, init);
     });
     try {
-      for (let i = 0; (owner.messages().length === 0 || !tailSignal) && i < 20; i++) await yieldToTasks();
+      for (let i = 0; !tailSignal && i < 20; i++) await yieldToTasks();
+      await yieldToTasks();
+      vi.advanceTimersByTime(1000);
       assert.deepEqual(values(owner), ["gen1 cached"]);
       reset = true;
       defined(owner.connections[0]).handlers.onReset?.({ manifestURL: "/api/caic/v2/tasks/task/history/manifest" });
@@ -1226,6 +1357,7 @@ it("handles live output, compaction, and generation reset arriving between /end 
       assert.deepEqual(values(owner), ["gen2 body"]);
     } finally {
       owner.dispose();
+      vi.useRealTimers();
     }
   }
 });

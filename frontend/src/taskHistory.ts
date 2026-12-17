@@ -49,6 +49,7 @@ interface RetainedStats extends TaskResourceHistory {
 }
 
 const emptyStats: RetainedStats = { samples: [], retained: 0 };
+const progressiveFlushMs = 1000;
 
 // Keep the latest revision of each timestamp, bounded by the server ring size.
 function mergeStats(first: readonly EventStats[], latest: readonly EventStats[], retained: number): EventStats[] {
@@ -222,9 +223,11 @@ export function createTaskHistory(id: string): TaskHistory {
     owner.bootstrap = reading;
     const signal = AbortSignal.any([owner.controller.signal, reading.controller.signal]);
     const section = value.sections?.at(-1);
-    // Initial load renders the manifest and completed turns from contiguous
-    // resolved pages immediately so disk-cached /end slices paint before the
-    // uncached tail slice finishes, without showing a split trailing turn mid-output.
+    // Initial load buffers contiguous resolved pages and flushes the manifest
+    // plus completed turns at most once per second while loading continues,
+    // avoiding per-page DOM churn and throwaway expanded turns when slices
+    // finish quickly. Trailing events after the last root result wait until the
+    // slice load completes so a split turn never renders mid-output.
     // Rediscovery keeps the published snapshot intact until the replacement commits.
     const progressive = untrack(manifest) === null;
     let streamed = false;
@@ -240,12 +243,44 @@ export function createTaskHistory(id: string): TaskHistory {
         return existing;
       });
     };
-    if (progressive && !awaitingBoundary(owner))
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearFlush = () => {
+      if (flushTimer !== null) clearTimeout(flushTimer);
+      flushTimer = null;
+    };
+    const flushProgressive = () => {
+      if (!current(owner) || owner.bootstrap !== reading || awaitingBoundary(owner)) return;
+      let lastResult = -1;
+      for (let i = held.length - 1; i >= 0; i--) {
+        const candidate = held[i];
+        if (candidate && candidate.message.kind === "result" && !isChildEvent(candidate.message)) {
+          lastResult = i;
+          break;
+        }
+      }
+      const completed = lastResult >= 0 ? held.splice(0, lastResult + 1) : [];
+      if (completed.length === 0 && untrack(manifest) !== null) return;
       batch(() => {
-        setManifest(owner.manifest ?? value);
-        setResources(owner.incomingStats ?? emptyStats);
-        setThrough(owner.observedThrough);
+        if (untrack(manifest) === null) {
+          setManifest(owner.manifest ?? value);
+          setResources(owner.incomingStats ?? emptyStats);
+          setThrough(owner.observedThrough);
+        }
+        if (completed.length > 0) appendEvents(completed);
       });
+    };
+    const scheduleFlush = () => {
+      if (signal.aborted || !current(owner) || owner.bootstrap !== reading) return;
+      flushTimer = setTimeout(() => {
+        flushTimer = null;
+        flushProgressive();
+        scheduleFlush();
+      }, progressiveFlushMs);
+    };
+    if (progressive && section?.body) {
+      signal.addEventListener("abort", clearFlush, { once: true });
+      scheduleFlush();
+    }
     try {
       const events = section
         ? await sectionBody(
@@ -256,15 +291,6 @@ export function createTaskHistory(id: string): TaskHistory {
               ? (page) => {
                   if (!current(owner) || owner.bootstrap !== reading || awaitingBoundary(owner)) return;
                   for (const event of page) held.push(event);
-                  let lastResult = -1;
-                  for (let i = held.length - 1; i >= 0; i--) {
-                    const candidate = held[i];
-                    if (candidate && candidate.message.kind === "result" && !isChildEvent(candidate.message)) {
-                      lastResult = i;
-                      break;
-                    }
-                  }
-                  if (lastResult >= 0) appendEvents(held.splice(0, lastResult + 1));
                 }
               : null,
           )
@@ -325,6 +351,9 @@ export function createTaskHistory(id: string): TaskHistory {
       fail(err);
       setLoading(false);
       scheduleRetry(owner);
+    } finally {
+      signal.removeEventListener("abort", clearFlush);
+      clearFlush();
     }
   }
   function scheduleRetry(owner: HistoryAttempt) {
