@@ -195,6 +195,12 @@ func (r *router) parser(line []byte) agent.MessageParser {
 // step agy runs without a prompt, no response follows; [tools.wake] ends that
 // turn at the notice, and the rate limit precedes the turn end. The text stays
 // in the transcript. Any other record discards the notice.
+//
+// TODO: Give quota notices one owner. The router matches the raw line here,
+// and tools.wake matches the decoded text; both use quotaReset. The router
+// owns the notice only because it receives the producer time that resetsAt
+// needs. Moving it to tools requires agentacp.ToolParser to pass that time;
+// do so when another ACP harness needs it too.
 func (r *router) settleQuota(line []byte, msgs []agent.Message) []agent.Message {
 	pending := r.quota
 	r.quota = quotaNotice{}

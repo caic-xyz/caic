@@ -18,6 +18,12 @@ var quotaNoticeMarker = []byte("Individual quota reached")
 // quotaNoticeText matches one whole agent_message_chunk that agy 1.5.24 and
 // 1.5.25 send in place of a model call that the subscription quota refused.
 // Group 1 holds the time until reset as a Go duration, such as "1h25m8s".
+//
+// TODO: Detect wording drift. A notice this pattern misses leaves a prompt's
+// result successful and a woken turn running. agy 1.5.30 still matched in a
+// task log, but nothing flags a change. Make
+// internal/cmd/check-agent-logs report agent_message_chunk text that contains
+// quotaNoticeMarker and fails this pattern.
 var quotaNoticeText = regexp.MustCompile(`^\n⚠ Individual quota reached\. .*Resets in (\S+)\.\n$`)
 
 // quotaNotice is a quota notice that the next output record may settle.
