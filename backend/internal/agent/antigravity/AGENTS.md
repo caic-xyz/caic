@@ -96,9 +96,17 @@ that agy flattens a structured upstream error into this text.
 the prompt response is the next output record. Both parsers then emit a rejected `RateLimitMessage` for the
 `request` window, with the reset measured from the chunk's producer time, and
 fail the result with the notice; the text stays in the transcript.
-`testdata/evidence/quota-exhausted-v3.jsonl` is minimized from both logs. A
-notice in a step agy runs without a prompt has no response to settle, so it
-stays plain text.
+`testdata/evidence/quota-exhausted-v3.jsonl` is minimized from both logs.
+
+A step agy runs without a prompt can hit the quota too. In a task log, a
+prompt ended on the notice while a `run_command` ran in the background. 35 s
+later, a `tool_call_update` completed the command, and 0.7 s after that agy
+sent the notice again. No `usage_update`, prompt response, or other record
+followed. `tools.go` therefore ends a woken turn at the notice, and the router
+puts the rejected `RateLimitMessage` before the `TurnEndedMessage`.
+`testdata/evidence/quota-woken-v3.jsonl` is minimized from that log. The
+metadata projection brackets no woken turn, so it reports no rate limit for
+this notice.
 
 ## Compaction
 
@@ -197,7 +205,8 @@ Across the ACP recordings and task logs, 25 thought-only calls were followed
 by a tool call, and 19 calls that streamed text were followed by the prompt
 response, a new prompt, the end of the log, or another woken step, never by
 a tool call. The woken turn therefore ends at the `usage_update` of a call
-that streamed text. A prompt response ends the turn too.
+that streamed text, or at a quota notice; see [Quota
+exhaustion](#quota-exhaustion). A prompt response ends the turn too.
 
 ## Stream-json history
 

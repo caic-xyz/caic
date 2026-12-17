@@ -425,31 +425,21 @@ func (t *tools) settleDetached(i int, tool *acp.ToolCallUpdateUpdate, messages [
 // command ends or a child reports, as a turn. The turn starts before its first
 // activity. Each model call ends with a usage_update, which tool calls follow
 // when the model requested any; the turn ends at the usage_update of a call
-// that streamed text. A command still running then continues in the
-// background, as at a prompt's end_turn, and its card precedes the turn's end
-// so the task stays running until agy wakes again. See AGENTS.md.
+// that streamed text. A quota notice replaces the model call and no
+// usage_update follows it, so the turn ends at the notice. A command still
+// running then continues in the background, as at a prompt's end_turn, and its
+// card precedes the turn's end so the task stays running until agy wakes
+// again. See AGENTS.md.
 func (t *tools) wake(sid string, messages []agent.Message) []agent.Message {
 	for i := 0; i < len(messages); i++ {
-		switch messages[i].(type) {
+		refused := false
+		switch m := messages[i].(type) {
 		case *agent.TextDeltaMessage:
 			t.stepText = true
+			_, refused = quotaReset(m.Text)
 		case *agent.UsageMessage:
 			if t.woken && t.stepText {
-				t.woken, t.stepText = false, false
-				detached := t.detach(sid)
-				end := make([]agent.Message, 0, len(t.running)+len(detached)+1)
-				for j := range t.running {
-					s := t.running[j]
-					s.Status = agent.NativeSubagentStatusCompleted
-					end = append(end, &agent.NativeSubagentMessage{Subagent: s})
-				}
-				t.running = t.running[:0]
-				ended := &agent.TurnEndedMessage{Source: v4.MessageSource{ThreadID: sid}}
-				for j := range detached {
-					end = append(end, detached[j].message())
-					ended.PendingToolUseIDs = append(ended.PendingToolUseIDs, detached[j].ToolUseID)
-				}
-				end = append(end, ended)
+				end := t.endWoken(sid)
 				messages = slices.Insert(messages, i+1, end...)
 				i += len(end)
 			}
@@ -466,8 +456,34 @@ func (t *tools) wake(sid string, messages []agent.Message) []agent.Message {
 			messages = slices.Insert(messages, i, agent.Message(&agent.TurnStartedMessage{}))
 			i++
 		}
+		if refused {
+			end := t.endWoken(sid)
+			messages = slices.Insert(messages, i+1, end...)
+			i += len(end)
+		}
 	}
 	return messages
+}
+
+// endWoken ends the woken turn: it completes its delegation cards, detaches
+// its running commands, and returns their messages followed by the turn end.
+func (t *tools) endWoken(sid string) []agent.Message {
+	t.woken = false
+	t.stepText = false
+	detached := t.detach(sid)
+	end := make([]agent.Message, 0, len(t.running)+len(detached)+1)
+	for j := range t.running {
+		s := t.running[j]
+		s.Status = agent.NativeSubagentStatusCompleted
+		end = append(end, &agent.NativeSubagentMessage{Subagent: s})
+	}
+	t.running = t.running[:0]
+	ended := &agent.TurnEndedMessage{Source: v4.MessageSource{ThreadID: sid}}
+	for j := range detached {
+		end = append(end, detached[j].message())
+		ended.PendingToolUseIDs = append(ended.PendingToolUseIDs, detached[j].ToolUseID)
+	}
+	return append(end, ended)
 }
 
 // delegate replaces the invoke_subagent tool messages with a native card. The

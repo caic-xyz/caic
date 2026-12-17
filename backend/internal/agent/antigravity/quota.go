@@ -40,12 +40,8 @@ func parseQuotaNotice(line []byte, at time.Time) (quotaNotice, bool) {
 	if err != nil {
 		return quotaNotice{}, false
 	}
-	m := quotaNoticeText.FindStringSubmatch(text)
-	if m == nil {
-		return quotaNotice{}, false
-	}
-	d, err := time.ParseDuration(m[1])
-	if err != nil || d < 0 {
+	d, ok := quotaReset(text)
+	if !ok {
 		return quotaNotice{}, false
 	}
 	n := quotaNotice{text: text[1 : len(text)-1]}
@@ -53,4 +49,31 @@ func parseQuotaNotice(line []byte, at time.Time) (quotaNotice, bool) {
 		n.resetsAt = at.Add(d)
 	}
 	return n, true
+}
+
+// rateLimit is the rejected request-window limit that the notice reports.
+func (n *quotaNotice) rateLimit() *agent.RateLimitMessage {
+	return &agent.RateLimitMessage{
+		Status:        agent.RateLimitStatusRejected,
+		ResetsAt:      n.resetsAt,
+		RateLimitType: "individual",
+		Utilization:   1,
+		QuotaProvider: agent.QuotaProviderAntigravity,
+		QuotaLabel:    agent.QuotaProviderAntigravity.String(),
+		QuotaWindow:   agent.QuotaWindowRequest,
+	}
+}
+
+// quotaReset returns the time until reset that text, one whole
+// agent_message_chunk, reports when it is a quota notice.
+func quotaReset(text string) (time.Duration, bool) {
+	m := quotaNoticeText.FindStringSubmatch(text)
+	if m == nil {
+		return 0, false
+	}
+	d, err := time.ParseDuration(m[1])
+	if err != nil || d < 0 {
+		return 0, false
+	}
+	return d, true
 }

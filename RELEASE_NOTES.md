@@ -31,4 +31,5 @@
 - A canceled GitHub or GitLab request no longer delays the requests queued after it.
 - A failed scheduled image warmup no longer stops the caic server. caic logs the failure and tries again at the next interval. A scheduled warmup that runs longer than an hour is cancelled.
 - Task details buffer initial history slices and render once when loading completes within 1 second; slower loads flush the manifest and completed turns every second without waiting for the uncached tail slice to finish.
+- An Antigravity task that reaches its quota while agy works on its own, such as after a background command ends, now stops running and shows the quota rejection with its reset time. The task used to show as running until the next prompt.
 - Provider and harness logos are now bundled by the frontend as content-hashed immutable assets instead of served uncached from `/logos/`. API v2 drops `logoUrl` from `ProviderQuota` and `HarnessInfo`; API v1 remains served beside v2 for compatibility.

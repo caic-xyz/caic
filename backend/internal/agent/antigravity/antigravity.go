@@ -189,14 +189,23 @@ func (r *router) parser(line []byte) agent.MessageParser {
 // settleQuota applies the quota notice of the previous output record to msgs,
 // the messages of the current one, and records the notice line carries.
 //
-// agy reports quota exhaustion only as agent text that the prompt response
-// directly follows, with stopReason end_turn. When that response arrives, its
-// result fails with the notice and a rejected rate limit precedes it. The
-// text stays in the transcript. Any other record discards the notice.
+// agy reports quota exhaustion only as agent text. In a prompt, the response
+// directly follows it, with stopReason end_turn. When that response arrives,
+// its result fails with the notice and a rejected rate limit precedes it. In a
+// step agy runs without a prompt, no response follows; [tools.wake] ends that
+// turn at the notice, and the rate limit precedes the turn end. The text stays
+// in the transcript. Any other record discards the notice.
 func (r *router) settleQuota(line []byte, msgs []agent.Message) []agent.Message {
 	pending := r.quota
 	r.quota = quotaNotice{}
 	if n, ok := parseQuotaNotice(line, r.at); ok {
+		i := slices.IndexFunc(msgs, func(m agent.Message) bool {
+			_, ok := m.(*agent.TurnEndedMessage)
+			return ok
+		})
+		if i >= 0 {
+			return slices.Insert(msgs, i, agent.Message(n.rateLimit()))
+		}
 		r.quota = n
 		return msgs
 	}
@@ -216,15 +225,7 @@ func (r *router) settleQuota(line []byte, msgs []agent.Message) []agent.Message 
 	}
 	result.IsError = true
 	result.Result = pending.text
-	return slices.Insert(msgs, i, agent.Message(&agent.RateLimitMessage{
-		Status:        agent.RateLimitStatusRejected,
-		ResetsAt:      pending.resetsAt,
-		RateLimitType: "individual",
-		Utilization:   1,
-		QuotaProvider: agent.QuotaProviderAntigravity,
-		QuotaLabel:    agent.QuotaProviderAntigravity.String(),
-		QuotaWindow:   agent.QuotaWindowRequest,
-	}))
+	return slices.Insert(msgs, i, agent.Message(pending.rateLimit()))
 }
 
 // acpWire is shared ACP's wire, which also encodes compaction.

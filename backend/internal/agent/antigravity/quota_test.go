@@ -5,6 +5,7 @@ package antigravity
 import (
 	"bytes"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +105,48 @@ func TestQuotaNotice(t *testing.T) {
 				}
 			})
 		}
+		t.Run("woken turn", func(t *testing.T) {
+			t.Parallel()
+			// Minimized from a task log: the prompt ended on the quota while a
+			// command ran in the background; its end woke agy, whose next model
+			// call the quota refused with no usage_update or response after it.
+			// The metadata projection brackets no woken turn.
+			data, err := os.ReadFile("testdata/evidence/quota-woken-v3.jsonl")
+			if err != nil {
+				t.Fatal(err)
+			}
+			msgs := replay(t, data, New("", nil).NewWire())
+			if got := outcomes(msgs); len(got) != 1 || got[0].rateLimit == nil || !got[0].result.IsError {
+				t.Fatalf("prompt outcomes = %+v", got)
+			}
+			i := slices.IndexFunc(msgs, func(m agent.Message) bool {
+				_, ok := m.(*agent.ResultMessage)
+				return ok
+			})
+			var woken []string
+			var rl *agent.RateLimitMessage
+			for _, m := range msgs[i+1:] {
+				switch m := m.(type) {
+				case *agent.TurnStartedMessage:
+					woken = append(woken, "start")
+				case *agent.RateLimitMessage:
+					rl = m
+					woken = append(woken, "rate limit")
+				case *agent.TurnEndedMessage:
+					woken = append(woken, "end")
+				}
+			}
+			if !slices.Equal(woken, []string{"start", "rate limit", "end"}) {
+				t.Fatalf("woken turn = %q", woken)
+			}
+			if rl.Status != agent.RateLimitStatusRejected || rl.QuotaWindow != agent.QuotaWindowRequest {
+				t.Fatalf("rate limit = %+v", rl)
+			}
+			want := at(1797536503.226, 2*time.Hour+32*time.Minute+47*time.Second)
+			if d := rl.ResetsAt.Sub(want).Abs(); d > time.Millisecond {
+				t.Fatalf("resets at %v, want %v", rl.ResetsAt, want)
+			}
+		})
 		t.Run("transcript keeps the notice", func(t *testing.T) {
 			t.Parallel()
 			var texts []string
