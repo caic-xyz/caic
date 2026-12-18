@@ -381,9 +381,8 @@ export function createTaskHistory(id: string): TaskHistory {
         else if (held.length > 0) appendEvents(held.splice(0));
         publish(owner);
         setLoading(false);
-        setError(null);
+        if (streaming(owner)) recovered();
       });
-      retryDelay = 500;
     } catch (err) {
       if (signal.aborted || !current(owner)) return;
       owner.bootstrap = { kind: "failed" };
@@ -395,9 +394,28 @@ export function createTaskHistory(id: string): TaskHistory {
       clearFlush();
     }
   }
+  // streaming reports a live stream connection. A bootstrap that completes
+  // while the stream is down or reconnecting has not recovered: its next
+  // checkpoint will report it.
+  function streaming(owner: HistoryAttempt) {
+    return owner.source !== null && owner.source.readyState === owner.source.OPEN;
+  }
+  // recovered clears the reported failure and the retry backoff once both the
+  // snapshot and the stream are healthy.
+  function recovered() {
+    setError(null);
+    retryDelay = 500;
+  }
+  // scheduleRetry retires a failed attempt and rediscovers after the backoff.
   function scheduleRetry(owner: HistoryAttempt) {
     if (!current(owner) || (!localServer && !navigator.onLine)) return;
     retire();
+    rediscoverLater(owner);
+  }
+  // rediscoverLater keeps the attempt's snapshot load running, so a closed
+  // stream still publishes the snapshot it bootstrapped.
+  function rediscoverLater(owner: HistoryAttempt) {
+    if (owner.retryTimer !== null || (!localServer && !navigator.onLine)) return;
     owner.retryTimer = setTimeout(() => {
       owner.retryTimer = null;
       if (attempt === owner && !disposed) void discover();
@@ -460,10 +478,8 @@ export function createTaskHistory(id: string): TaskHistory {
     };
     attempt = owner;
     const signal = owner.controller.signal;
-    batch(() => {
-      setLoading(true);
-      setError(null);
-    });
+    // A failure stays reported until an attempt recovers.
+    setLoading(true);
     try {
       const value = await client(signal).getHistoryManifest(id);
       if (!current(owner)) return;
@@ -497,8 +513,10 @@ export function createTaskHistory(id: string): TaskHistory {
           if (!current(owner)) return;
           alive(owner);
           owner.observedThrough = Math.max(owner.observedThrough, checkpoint.through);
-          if (owner.bootstrap.kind === "live") setThrough(owner.observedThrough);
-          if (owner.bootstrap.kind === "live") setError(null);
+          if (owner.bootstrap.kind === "live") {
+            setThrough(owner.observedThrough);
+            recovered();
+          }
         },
         onStatsSnapshot: (snapshot) => {
           if (current(owner)) {
@@ -537,11 +555,15 @@ export function createTaskHistory(id: string): TaskHistory {
         },
       });
       owner.source.onerror = (event) => {
-        if (current(owner) && !(event instanceof MessageEvent)) {
-          // Keep the deadline while native reconnect waits for headers. A
-          // terminal HTTP/auth failure must not become a rediscovery loop.
-          if (owner.source?.readyState === owner.source?.CLOSED) clearWatchdog(owner);
-          setError("Task history stream disconnected");
+        if (!current(owner) || event instanceof MessageEvent) return;
+        setError("Task history stream disconnected");
+        // Native reconnect resumes through Last-Event-ID and keeps the
+        // deadline while it waits for headers. A non-200 reconnect response,
+        // such as a reverse proxy's 502 during a server restart, closes the
+        // source for good: rediscover with backoff instead.
+        if (owner.source?.readyState === owner.source?.CLOSED) {
+          clearWatchdog(owner);
+          rediscoverLater(owner);
         }
       };
       // A synchronous stream manifest can already have admitted a newer body.
@@ -591,9 +613,6 @@ export function createTaskHistory(id: string): TaskHistory {
     epoch,
     loading,
     error,
-    retry: () => {
-      void discover();
-    },
     position: (message) => positions.get(message) ?? null,
     readSection: (section, request) => {
       const { value, signal } = capture(request);

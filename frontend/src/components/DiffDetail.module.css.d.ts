@@ -37,7 +37,6 @@ declare const classes: {
   readonly "renameArrow": string;
   readonly "repoStatus": string;
   readonly "repositoryPicker": string;
-  readonly "retryError": string;
   readonly "selectionControls": string;
   readonly "sizes": string;
   readonly "statusBadge": string;

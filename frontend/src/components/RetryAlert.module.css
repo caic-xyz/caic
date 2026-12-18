@@ -1,0 +1,32 @@
+/* Inline failure row: the message wraps, the retry action reflows beside or below it, and its icon turns while pending. */
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.25rem;
+  align-items: center;
+  margin: 0.25rem 0;
+  font-size: 0.8rem;
+  color: var(--color-error);
+}
+
+.message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A running retry turns its icon. */
+[aria-busy="true"] .icon {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [aria-busy="true"] .icon {
+    animation: none;
+  }
+}

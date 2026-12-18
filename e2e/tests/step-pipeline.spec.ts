@@ -105,7 +105,7 @@ test.describe("streaming STEP", () => {
           source.finish();
           await expect(page.getByRole("alert")).toContainText("CRC");
           await expect(page.getByText("32 triangles", { exact: true })).toHaveCount(0);
-          await page.getByRole("button", { name: "Retry", exact: true }).click();
+          await page.getByRole("button", { name: "Retry model", exact: true }).click();
         } else {
           const closed = new Promise<void>((resolve) => worker.once("close", () => resolve()));
           await page.goBack();

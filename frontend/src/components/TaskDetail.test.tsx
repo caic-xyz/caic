@@ -3956,7 +3956,7 @@ it("keeps existing TurnRow DOM nodes mounted when toggling a past turn", async (
   }
 });
 
-it("shows a history error notice with retry when loading fails", async () => {
+it("reports a failed history load while it reconnects on its own", async () => {
   const events: HistoryEvent[] = [
     { recordID: 1, index: 0, message: { kind: "text", ts: 1, text: { text: "recovered" } } },
     { recordID: 2, index: 0, message: resultEvent(2) },
@@ -3972,19 +3972,21 @@ it("shows a history error notice with retry when loading fails", async () => {
     <Router>
       {taskRoutes(() => (
         <HostModeProvider>
-          <TaskTimelineProvider taskId="history-error-test">
-            <TaskDetail {...baseProps} taskId="history-error-test" />
+          <TaskTimelineProvider taskId="history-reconnect-test">
+            <TaskDetail {...baseProps} taskId="history-reconnect-test" />
           </TaskTimelineProvider>
         </HostModeProvider>
       ))}
     </Router>
   ));
   try {
-    const notice = await screen.findByTestId("history-error");
-    expect(notice).toHaveTextContent("History request failed (500)");
+    const status = await screen.findByTestId("history-reconnecting");
+    expect(status).toHaveTextContent("Reconnecting…");
+    expect(status).toHaveAttribute("title", "History request failed (500)");
     fail = false;
-    await userEvent.setup().click(screen.getByTestId("history-retry"));
-    await waitFor(() => expect(screen.queryByTestId("history-error")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId("history-reconnecting")).not.toBeInTheDocument(), {
+      timeout: 5_000,
+    });
     expect(screen.getByTestId("task-message-area")).toHaveTextContent("recovered");
   } finally {
     view.unmount();

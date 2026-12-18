@@ -333,36 +333,7 @@
 }
 
 .fileDiffError {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.5rem;
-  color: var(--color-error);
-}
-
-.fileDiffError button {
-  padding: 0.15rem 0.4rem;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-
-.retryError button {
-  padding: 0.25rem 0.5rem;
-  font: inherit;
-  color: var(--color-link);
-  cursor: pointer;
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-}
-
-.fileDiffError button:hover {
-  background: var(--color-bg-hover);
+  padding: 0 0.5rem;
 }
 
 .fileChangeButton[aria-expanded="true"] .fileChangePath {
@@ -391,11 +362,4 @@
 
 .comparisonModes a:hover {
   background: var(--color-bg-hover);
-}
-
-.retryError {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
 }

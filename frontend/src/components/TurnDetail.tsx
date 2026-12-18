@@ -12,8 +12,8 @@ import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTurnTimelineLoad } from "../turnTimelineLoad";
 import { runningAskMs, runningTurnTimeMs, turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
-import Button from "./Button";
 import { PerformanceBody, PerformanceSection, useArrowStepping } from "./PerformanceDetail";
+import RetryAlert from "./RetryAlert";
 import Table from "./Table";
 import TurnCalls from "./TurnCalls";
 import TurnResources from "./TurnResources";
@@ -232,10 +232,11 @@ export default function TurnDetail(props: {
           </p>
         </Show>
         <Show when={load.state() === "error"}>
-          <p class={styles.status} role="alert">
-            {timeline() ? "Timeline not updated" : "Timeline unavailable"}: {load.message()}{" "}
-            <Button onClick={load.retry}>Retry</Button>
-          </p>
+          <RetryAlert
+            message={`${timeline() ? "Timeline not updated" : "Timeline unavailable"}: ${load.message()}`}
+            label="Retry timeline"
+            onRetry={load.retry}
+          />
         </Show>
         <Show when={timeline()}>
           {(ready) => (

@@ -28,7 +28,6 @@ export interface TaskHistory {
   epoch: Accessor<number>;
   loading: Accessor<boolean>;
   error: Accessor<string | null>;
-  retry: () => void;
   position: (message: EventMessage) => HistoryPosition | null;
   readSection: (section: HistorySection, signal: AbortSignal) => Promise<HistoryEvent[]>;
   readSetup: (signal: AbortSignal) => Promise<HistoryEvent[]>;
@@ -65,7 +64,6 @@ export function createTaskEventTimeline(options: { taskId: Accessor<string> }): 
     epoch,
     loading: () => source().loading(),
     error: () => source().error(),
-    retry: () => source().retry(),
     position: (message) => source().position(message),
     readSection: (section, signal) => source().readSection(section, signal),
     readSetup: (signal) => source().readSetup(signal),

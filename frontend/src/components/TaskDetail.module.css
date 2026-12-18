@@ -1390,7 +1390,8 @@ a.ciStatus:hover {
     background: rgb(var(--color-bg-app-rgb));
   }
 
-  .header {
+  .header,
+  .historyStatus {
     padding: 0 0.5rem;
   }
 

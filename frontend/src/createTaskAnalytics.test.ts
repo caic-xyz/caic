@@ -24,7 +24,6 @@ function setup(readCosts: TaskHistory["readCosts"]) {
       epoch: () => 0,
       loading: () => false,
       error: () => null,
-      retry: () => {},
       position: () => null,
       readSection: async () => {
         throw new Error("Archives must stay unloaded");
@@ -98,10 +97,10 @@ describe("server task analytics", () => {
       state.setManifest(manifestValue());
       vi.advanceTimersByTime(250);
       await yieldToTasks();
-      assert.equal(state.error(), "price unavailable");
-      state.retry();
+      assert.equal(state.pricingError(), "price unavailable");
+      state.retryPricing();
       await yieldToTasks();
-      assert.equal(state.error(), null);
+      assert.equal(state.pricingError(), null);
       assert.equal(calls, 2);
     } finally {
       state.dispose();
@@ -134,7 +133,7 @@ describe("server task analytics", () => {
       state.setManifest(manifestValue());
       assert.equal(state.snapshot().costUSD, 500);
       assert.equal(calls, 1);
-      state.retry();
+      state.retryPricing();
       await yieldToTasks();
       assert.equal(state.pricing(), true);
       assert.equal(state.snapshot().costUSD, 500);
@@ -159,13 +158,13 @@ describe("server task analytics", () => {
       checkReplacement();
       replacement.reject(new Error("replacement prices unavailable"));
       await yieldToTasks();
-      assert.equal(state.error(), "replacement prices unavailable");
+      assert.equal(state.pricingError(), "replacement prices unavailable");
       assert.equal(state.pricing(), false);
       checkReplacement();
       const third = manifestValue();
       third.bootstrap.resourceBase = "/history/another/3/test";
       state.setManifest(third);
-      assert.equal(state.error(), null);
+      assert.equal(state.pricingError(), null);
       assert.equal(state.pricing(), false);
       assert.equal(state.snapshot().costComplete, false);
     } finally {
@@ -197,7 +196,7 @@ describe("server task analytics", () => {
       requests[1]?.finish([]);
       await yieldToTasks();
       assert.equal(state.snapshot().costUSD, 0);
-      assert.equal(state.error(), null);
+      assert.equal(state.pricingError(), null);
     } finally {
       state.dispose();
     }

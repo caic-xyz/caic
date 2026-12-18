@@ -4,11 +4,11 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from
 import { Dynamic } from "solid-js/web";
 import FileViewerHeader from "./FileViewerHeader";
 import ActionButton from "./ActionButton";
+import RetryAlert from "./RetryAlert";
 import CadViewControls from "./CadViewControls";
 import WireframeIcon from "@material-symbols/svg-400/outlined/view_in_ar.svg?solid";
 import SolidIcon from "@material-symbols/svg-400/outlined/deployed_code.svg?solid";
 import TranslucentIcon from "@material-symbols/svg-400/outlined/opacity.svg?solid";
-import RetryIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
 
 import styles from "./CadViewer.module.css";
 import type { CadModelInfo, CadScene, CadViewMode } from "../cad";
@@ -280,15 +280,18 @@ export default function CadViewer(props: Props) {
       </FileViewerHeader>
       <div class={styles.content} ref={contentRef} role="region" aria-label="Model viewer" tabIndex={-1}>
         <Show when={error()}>
-          <div class={styles.loading}>
-            <p class={styles.errorText} role="alert">
-              {error()}
-            </p>
-            <ActionButton ref={retryRef} label="Retry" onClick={() => void loadModelData(props.taskId, props.path)}>
-              <RetryIcon width={20} height={20} />
-              Retry
-            </ActionButton>
-          </div>
+          {(message) => (
+            <div class={styles.loading}>
+              <RetryAlert
+                message={message()}
+                label="Retry model"
+                onRetry={() => void loadModelData(props.taskId, props.path)}
+                ref={(el) => {
+                  retryRef = el;
+                }}
+              />
+            </div>
+          )}
         </Show>
         <Show when={loading()}>
           <div class={styles.loading}>

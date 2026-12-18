@@ -55,9 +55,12 @@ router hooks render inside a real `Router`. `tests/setup-dom.ts` provides jsdom
 globals, the Solid TSX transform, and CSS/asset stubs. jsdom is used instead of
 happy-dom for the select `value` fixup and the markdown sanitizer.
 
-Prefer semantic queries for user-visible interactions. Use stable
-`data-testid` contracts for internal component identities that should survive
-copy and layout changes.
+Query by role and accessible name when the name is part of the contract, such
+as controls, icon-only buttons, and landmarks. Scope queries to the owning
+region with `within`. Use a `data-testid` only for elements that users find by
+context rather than by name; when users need to find an element, give it an
+accessible name instead. Query by visible text only when the wording is the
+contract.
 
 Query portal-rendered content through `screen`.
 

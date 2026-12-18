@@ -258,7 +258,7 @@ describe("DiffDetail", () => {
     expect(retryButton).toBeEnabled();
     expect(retryButton).toHaveAttribute("aria-disabled", "true");
     expect(retryButton).toHaveFocus();
-    expect(screen.getByRole("status")).toHaveTextContent("Retrying file diff...");
+    expect(retryButton).toHaveAttribute("aria-busy", "true");
     resolveRetry({ diff: "@@ -1 +1 @@\n-old\n+retried" });
     expect(await screen.findByText("+retried")).toBeInTheDocument();
     await waitFor(() => expect(row).toHaveFocus());

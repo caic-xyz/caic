@@ -122,7 +122,7 @@ function SessionCheckPage() {
         <h1 class="login-title">caic</h1>
         <p class="login-subtitle">Checking your session…</p>
         <button type="button" class="login-button" onClick={() => window.location.reload()}>
-          Retry
+          Reload page
         </button>
       </div>
     </div>

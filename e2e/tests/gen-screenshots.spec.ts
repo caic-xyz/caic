@@ -939,7 +939,34 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-turn");
 
-  // Screenshot 13: A live voice session drives the showcase tasks. It runs last
+  // Screenshot 13: A failed load that recovers only on request shows its cause
+  // beside an icon-only retry action.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
+  await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
+  await page.reload();
+  await expect(turnView.getByRole("alert")).toHaveText(`Timeline unavailable: ${turnFailure.error.message}`);
+  await captureScreenshotPair(page, "desktop", "task-turn-retry");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-turn-retry");
+  await page.unroute("**/history/turns/1?**");
+
+  // Screenshot 14: A dropped history stream, such as during a server restart,
+  // shows one quiet line while it reconnects on its own.
+  // A reverse proxy answers 502 for the stream while the snapshot loads.
+  await resizeViewport(page, { width: 1280, height: 800 });
+  const historyEvents = `**/tasks/${turnId}/history/events?**`;
+  await page.route(historyEvents, (route) => route.fulfill({ status: 502, body: "Bad gateway" }));
+  await page.goto(`/task/@${turnId}`);
+  await expect(page.getByTestId("task-message-area")).toContainText("race tests");
+  await expect(page.getByTestId("history-reconnecting")).toHaveAttribute("title", "Task history stream disconnected");
+  await captureScreenshotPair(page, "desktop", "task-history-reconnecting");
+  await resizeViewport(page, { width: 390, height: 844 });
+  await captureScreenshotPair(page, "mobile", "task-history-reconnecting");
+  await page.unroute(historyEvents);
+  await expect(page.getByTestId("history-reconnecting")).toHaveCount(0, { timeout: 30_000 });
+
+  // Screenshot 15: A live voice session drives the showcase tasks. It runs last
   // because it creates a task and its task-scoped tools move every page's
   // focus. Stopping the later scenes' tasks leaves the showcase in the list.
   // The Stopped group orders by state time, in seconds, then by ID. Stopping

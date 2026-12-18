@@ -63,11 +63,6 @@
   color: var(--color-text-secondary);
 }
 
-.status p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .breadcrumb {
   min-width: 0;
 }

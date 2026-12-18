@@ -5,7 +5,7 @@ import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
 import { createActivityHistory } from "../historyDisclosure";
 import { NativeActivityTracker } from "../nativeSubagents";
-import Button from "./Button";
+import RetryAlert from "./RetryAlert";
 import Duration from "./Duration";
 import StatusIcon, { type StatusIconState } from "./StatusIcon";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -149,11 +149,7 @@ function NativeAgentDetails(props: { activity: HistoryActivity; renderTranscript
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => (
-          <p role="alert">
-            {error()} <Button onClick={body.retry}>Retry</Button>
-          </p>
-        )}
+        {(error) => <RetryAlert message={error()} label="Retry subagent history" onRetry={body.retry} />}
       </Show>
       <dl>
         <dt>Identity</dt>

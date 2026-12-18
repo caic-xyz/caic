@@ -1,0 +1,27 @@
+/* Quiet one-line reconnect status whose refresh icon turns while reconnecting. */
+.status {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin: 0.25rem 0;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+}
+
+.icon {
+  flex-shrink: 0;
+  fill: currentcolor;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon {
+    animation: none;
+  }
+}

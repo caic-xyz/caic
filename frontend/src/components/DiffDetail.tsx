@@ -26,6 +26,7 @@ import { formatBytes } from "../formatting";
 import { taskDiffCache } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
+import RetryAlert from "./RetryAlert";
 import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 
@@ -201,11 +202,12 @@ export default function DiffDetail(props: Props) {
         </Show>
         <Show when={refreshError()}>
           {(message) => (
-            <div class={`${styles.diffError} ${styles.retryError}`} role="alert">
-              <span>Diff may be out of date: {message()}</span>
-              <button type="button" onClick={() => void retryIndex()}>
-                Retry diff
-              </button>
+            <div class={styles.diffError}>
+              <RetryAlert
+                message={`Diff may be out of date: ${message()}`}
+                label="Retry diff"
+                onRetry={() => void retryIndex()}
+              />
             </div>
           )}
         </Show>
@@ -215,12 +217,11 @@ export default function DiffDetail(props: Props) {
           </div>
         </Show>
         <Show when={error()}>
-          <div class={`${styles.diffError} ${styles.retryError}`} role="alert">
-            <span>{error()}</span>
-            <button type="button" onClick={() => void retryIndex()}>
-              Retry diff
-            </button>
-          </div>
+          {(message) => (
+            <div class={styles.diffError}>
+              <RetryAlert message={message()} label="Retry diff" onRetry={() => void retryIndex()} />
+            </div>
+          )}
         </Show>
         <Show when={!loading() && !error()}>
           <Show when={repositories.length > 0} fallback={<p class={styles.cleanState}>No repositories.</p>}>
@@ -612,29 +613,16 @@ function FileDiffRow(props: FileDiffRowProps) {
           </Show>
           <Show when={loadError()}>
             {(message) => (
-              <div class={styles.fileDiffError} role="alert">
-                <span>{message()}</span>
-                <button
-                  type="button"
-                  aria-label={`Retry diff for ${pathLabel()}`}
-                  aria-disabled={loading()}
-                  onClick={() => void load(props.indexVersion, true)}
+              <div class={styles.fileDiffError}>
+                <RetryAlert
+                  message={message()}
+                  label={`Retry diff for ${pathLabel()}`}
+                  pending={loading()}
+                  onRetry={() => void load(props.indexVersion, true)}
                   ref={(el) => {
                     retryButton = el;
                   }}
-                >
-                  Retry
-                </button>
-                <Show when={loading()}>
-                  <span
-                    class={styles.diffLoading}
-                    role="status"
-                    aria-label={`Diff status for ${pathLabel()}`}
-                    aria-live="polite"
-                  >
-                    Retrying file diff...
-                  </span>
-                </Show>
+                />
               </div>
             )}
           </Show>

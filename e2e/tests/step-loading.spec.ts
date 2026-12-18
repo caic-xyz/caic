@@ -140,7 +140,7 @@ test("STEP worker startup errors are recoverable", async ({ page, context, api, 
   await expect(page.getByRole("alert")).toContainText("Failed to start STEP import worker", {
     timeout: STEP_IMPORT_TIMEOUT,
   });
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("button", { name: "Retry model", exact: true }).click();
   try {
     await expect(page.getByRole("status").filter({ hasText: "Preparing STEP parser" })).toBeVisible();
     await expect(page.getByText("File size: 8.1 KiB", { exact: true })).toBeVisible();

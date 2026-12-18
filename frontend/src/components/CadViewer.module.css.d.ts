@@ -6,7 +6,6 @@ declare const classes: {
   readonly "container": string;
   readonly "content": string;
   readonly "controlsHint": string;
-  readonly "errorText": string;
   readonly "hidden": string;
   readonly "loadFeedback": string;
   readonly "loading": string;

@@ -141,10 +141,10 @@ export function createTaskAnalytics(history: TaskHistory) {
     resources: history.resources,
     loading: () => history.manifest() === null,
     pricing: () => currentPricing()?.pending ?? false,
-    error: () => history.error() ?? currentPricing()?.error ?? null,
-    retry: () => {
-      if (history.error()) history.retry();
-      else void prices();
+    historyError: history.error,
+    pricingError: () => currentPricing()?.error ?? null,
+    retryPricing: () => {
+      void prices();
     },
   };
 }

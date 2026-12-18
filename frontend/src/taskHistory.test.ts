@@ -38,7 +38,7 @@ function fixture(
   const requests: string[] = [];
   streamMock.mockImplementation((_id, _cursor, handlers) => {
     const close = vi.fn();
-    const source = { close, readyState: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
+    const source = { close, readyState: 1, OPEN: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
     connections.push({ handlers, close, source });
     queueMicrotask(() => handlers.onHeartbeat?.(heartbeat));
     return source;
@@ -56,6 +56,10 @@ async function loaded(owner: TaskHistory) {
   for (let i = 0; owner.loading() && i < 30; i++) await yieldToTasks();
   assert.equal(owner.error(), null);
   assert.equal(owner.loading(), false);
+}
+// reset delivers the live stream's reset frame, which rediscovers history.
+function sendReset(owner: ReturnType<typeof fixture>) {
+  defined(owner.connections.at(-1)).handlers.onReset?.({ manifestURL: "" });
 }
 const values = (owner: TaskHistory) => owner.messages().flatMap((message) => (message.text ? [message.text.text] : []));
 describe("section history owner", () => {
@@ -149,7 +153,7 @@ describe("section history owner", () => {
       fetchMock.mockImplementation((input, init) =>
         String(input).endsWith("/manifest") ? gate.promise : original(input, init),
       );
-      owner.retry();
+      sendReset(owner);
       assert.deepEqual(values(owner), ["retained"]);
       assert.equal(owner.messages()[0], first);
       assert.equal(owner.manifest(), shown);
@@ -167,7 +171,7 @@ describe("section history owner", () => {
     }
   });
 
-  it("retains history through a failed rediscovery and an explicit retry", async () => {
+  it("retains history through a failed rediscovery and retries it automatically", async () => {
     vi.useFakeTimers();
     const events = [text(1, "retained", 0)];
     const owner = fixture(events, historyManifest(events, ""));
@@ -177,14 +181,14 @@ describe("section history owner", () => {
       const shown = owner.manifest();
       const original = defined(fetchMock.getMockImplementation());
       fetchMock.mockRejectedValueOnce(new Error("recovery read failed"));
-      owner.retry();
+      sendReset(owner);
       for (let i = 0; owner.loading() && i < 30; i++) await yieldToTasks();
       assert.equal(owner.loading(), false);
       assert.equal(owner.error(), "recovery read failed");
       assert.deepEqual(values(owner), ["retained"]);
       assert.equal(owner.manifest(), shown);
       fetchMock.mockImplementation(original);
-      owner.retry();
+      await vi.advanceTimersByTimeAsync(500);
       await loaded(owner);
       assert.equal(owner.messages()[0], first);
     } finally {
@@ -213,7 +217,7 @@ describe("section history owner", () => {
         fetchMock.mockImplementation(async (input) =>
           String(input).endsWith("/manifest") ? wireResponse(next) : gate.promise,
         );
-        owner.retry();
+        sendReset(owner);
         for (let i = 0; streamMock.mock.calls.length < 2 && i < 30; i++) await yieldToTasks();
         assert.deepEqual(values(owner), ["retired context"]);
         assert.equal(owner.manifest(), shown);
@@ -259,7 +263,7 @@ describe("section history owner", () => {
     const owner = fixture(events, historyManifest(events, ""));
     streamMock.mockImplementation((_id, _cursor, handlers) => {
       const close = vi.fn();
-      const source = { close, readyState: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
+      const source = { close, readyState: 1, OPEN: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
       owner.connections.push({ handlers, close, source });
       return source;
     });
@@ -471,7 +475,7 @@ describe("section history owner", () => {
                     signal,
                   );
         recovering = true;
-        owner.retry();
+        sendReset(owner);
         await loaded(owner);
         const aborted = (reading as AbortSignal | null)?.aborted;
         gate.resolve(kind === "pricing" ? wireResponse([]) : historyResponse(events));
@@ -508,7 +512,7 @@ describe("section history owner", () => {
       });
       const read = owner.readSection(defined(manifest.sections?.[0]), new AbortController().signal);
       recovering = true;
-      owner.retry();
+      sendReset(owner);
       for (let i = 0; owner.connections.length < 2 && i < 30; i++) await yieldToTasks();
       assert.equal((reading as AbortSignal | null)?.aborted, false);
       newBody.resolve(historyResponse([text(1, "new snapshot", 0)]));
@@ -520,8 +524,14 @@ describe("section history owner", () => {
       owner.dispose();
     }
   });
-  for (const state of [0, 2]) {
-    it(`keeps a native reconnect bounded but respects terminal state ${state}`, async () => {
+  // A native reconnect (CONNECTING) that never answers trips the watchdog. A
+  // closed source, such as after a proxy's 502 during a server restart,
+  // rediscovers after the retry backoff.
+  for (const [state, delay] of [
+    [0, 45_000],
+    [2, 500],
+  ] as const) {
+    it(`recovers from a stream error in ready state ${state}`, async () => {
       vi.useFakeTimers();
       const events = [text(1, "retained", 0)];
       const owner = fixture(events, historyManifest(events, ""));
@@ -530,16 +540,54 @@ describe("section history owner", () => {
         const first = defined(owner.connections[0]);
         Object.defineProperty(first.source, "readyState", { value: state });
         first.source.onerror?.call(first.source, new Event("error"));
-        await vi.advanceTimersByTimeAsync(45_000);
-        if (state === 0) await loaded(owner);
-        assert.equal(owner.connections.length, state === 0 ? 2 : 1);
+        assert.equal(owner.error(), "Task history stream disconnected");
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        assert.equal(owner.connections.length, 1);
+        await vi.advanceTimersByTimeAsync(1);
+        await loaded(owner);
+        assert.equal(owner.connections.length, 2);
+        assert.deepEqual(values(owner), ["retained"]);
       } finally {
         owner.dispose();
       }
       await vi.advanceTimersByTimeAsync(90_000);
-      assert.equal(owner.connections.length, state === 0 ? 2 : 1);
+      assert.equal(owner.connections.length, 2);
     });
   }
+  it("keeps reporting a stream that keeps closing and backs off its rediscovery", async () => {
+    vi.useFakeTimers();
+    const events = [text(1, "retained", 0)];
+    const owner = fixture(events, historyManifest(events, ""));
+    const close = (source: EventSource) => {
+      Object.defineProperty(source, "readyState", { value: 2 });
+      source.onerror?.call(source, new Event("error"));
+    };
+    try {
+      await loaded(owner);
+      // From now on every stream closes before its snapshot completes, as
+      // when only the stream route fails.
+      const open = defined(streamMock.getMockImplementation());
+      streamMock.mockImplementation((id, cursor, handlers) => {
+        const source = open(id, cursor, handlers);
+        queueMicrotask(() => close(source));
+        return source;
+      });
+      close(defined(owner.connections[0]).source);
+      for (const delay of [500, 1_000, 2_000]) {
+        const connections = owner.connections.length;
+        await vi.advanceTimersByTimeAsync(delay - 1);
+        assert.equal(owner.connections.length, connections);
+        await vi.advanceTimersByTimeAsync(1);
+        for (let i = 0; owner.loading() && i < 30; i++) await yieldToTasks();
+        assert.equal(owner.connections.length, connections + 1);
+        assert.equal(owner.loading(), false);
+        assert.equal(owner.error(), "Task history stream disconnected");
+        assert.deepEqual(values(owner), ["retained"]);
+      }
+    } finally {
+      owner.dispose();
+    }
+  });
   it("aborts pending disclosure reads and rejects retired publications on disposal", async () => {
     const events = [text(1, "current", 0)];
     const manifest = historyManifest(events, "");
@@ -840,29 +888,6 @@ it("retires a pending bootstrap body when the stream replaces its history genera
     assert.equal(owner.connections.length, 2);
   } finally {
     owner.dispose();
-  }
-});
-
-it("does not let a retired retry callback replace a recovered attempt", async () => {
-  vi.useFakeTimers();
-  const timers = vi.spyOn(globalThis, "setTimeout");
-  const events = [text(1, "retained", 0)];
-  const owner = fixture(events, historyManifest(events, ""));
-  try {
-    await loaded(owner);
-    defined(owner.connections[0]).handlers.onError?.(new Error("broken stream"));
-    const callback = defined(timers.mock.calls.find((call) => call[1] === 500)?.[0]);
-    assert.equal(typeof callback, "function");
-    owner.retry();
-    await loaded(owner);
-    assert.equal(owner.connections.length, 2);
-    if (typeof callback === "function") callback();
-    await yieldToTasks();
-    assert.equal(owner.connections.length, 2);
-    assert.deepEqual(values(owner), ["retained"]);
-  } finally {
-    owner.dispose();
-    timers.mockRestore();
   }
 });
 
@@ -1220,7 +1245,7 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
         Array.from({ length: failIndex }, (_, index) => String(index)),
       );
       failing = false;
-      owner.retry();
+      await vi.advanceTimersByTimeAsync(500);
       await loaded(owner);
       assert.equal(owner.error(), null);
       assert.equal(owner.epoch(), beforeEpoch);

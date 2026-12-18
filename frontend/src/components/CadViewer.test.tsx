@@ -211,13 +211,13 @@ endsolid sample
     const retry = Promise.withResolvers<Response>();
     fetchMock.mockRejectedValueOnce(new Error("Load failed")).mockReturnValueOnce(retry.promise);
     renderViewer("/models/assembly.3mf");
-    const retryButton = await screen.findByRole("button", { name: "Retry" });
+    const retryButton = await screen.findByRole("button", { name: "Retry model" });
     retryButton.focus();
     await user.keyboard("{Enter}");
     expect(screen.getByRole("region", { name: "Model viewer" })).toHaveFocus();
     retry.reject(new Error("Retry failed"));
     expect(await screen.findByRole("alert")).toHaveTextContent("Retry failed");
-    expect(screen.getByRole("button", { name: "Retry" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Retry model" })).toHaveFocus();
   });
 
   it("loads Bambu 3MF model metrics without WebGL", async () => {

@@ -113,6 +113,8 @@ import TaskViewControls, { useTaskFullscreenToggle } from "./TaskViewControls";
 import BackgroundStrip from "./BackgroundStrip";
 import { bindPromptSubmitShortcut } from "./promptSubmitShortcut";
 import Button from "./Button";
+import HistoryReconnecting from "./HistoryReconnecting";
+import RetryAlert from "./RetryAlert";
 import Markdown, { MarkdownRawToolbar, MarkdownTaskContext } from "./Markdown";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import ProgressPanel from "./ProgressPanel";
@@ -1883,15 +1885,11 @@ export default function TaskDetail(props: Props) {
               </Show>
             </div>
           </div>
-          <Show when={timeline.error()} keyed>
-            {(historyError) => (
-              <section class={styles.taskError} role="alert" data-testid="history-error">
-                <h4 class={styles.taskErrorTitle}>History unavailable</h4>
-                <pre class={styles.taskErrorText}>{historyError}</pre>
-                <Button type="button" onClick={() => timeline.retry()} data-testid="history-retry">
-                  Retry
-                </Button>
-              </section>
+          <Show when={timeline.error()}>
+            {(cause) => (
+              <div class={styles.historyStatus}>
+                <HistoryReconnecting cause={cause()} />
+              </div>
             )}
           </Show>
 
@@ -2239,11 +2237,7 @@ function ArchivedSessionBody(props: {
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => (
-          <p role="alert">
-            {error()} <Button onClick={body.retry}>Retry</Button>
-          </p>
-        )}
+        {(error) => <RetryAlert message={error()} label="Retry session history" onRetry={body.retry} />}
       </Show>
       <For each={turns()}>
         {(turn, index) => {
@@ -2343,11 +2337,7 @@ function SetupHistoryBody() {
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => (
-          <p role="alert">
-            {error()} <Button onClick={body.retry}>Retry</Button>
-          </p>
-        )}
+        {(error) => <RetryAlert message={error()} label="Retry setup logs" onRetry={body.retry} />}
       </Show>
       <pre class={styles.taskSetupLogs} data-testid="task-setup-logs">
         {body

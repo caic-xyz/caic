@@ -11,7 +11,8 @@ import TaskViewHeader from "../components/TaskViewHeader";
 import ContextDetail from "../components/ContextDetail";
 import TurnDetail, { type ViewedTurn } from "../components/TurnDetail";
 import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
-import Button from "../components/Button";
+import HistoryReconnecting from "../components/HistoryReconnecting";
+import RetryAlert from "../components/RetryAlert";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTaskAnalytics } from "../createTaskAnalytics";
 import { taskContextPath, taskPerformancePath, taskTurnPath } from "../taskPath";
@@ -109,14 +110,19 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
         <p class={styles.visuallyHidden} role="status" data-testid="performance-transient-status">
           {transient()}
         </p>
-        <Show when={analytics.error()}>
-          {(message) => (
-            <div class={styles.status}>
-              <p role="alert">
-                Performance data incomplete: {message()} <Button onClick={analytics.retry}>Retry</Button>
-              </p>
-            </div>
-          )}
+        <Show when={analytics.historyError() !== null || analytics.pricingError() !== null}>
+          <div class={styles.status}>
+            <Show when={analytics.historyError()}>{(cause) => <HistoryReconnecting cause={cause()} />}</Show>
+            <Show when={analytics.pricingError()}>
+              {(message) => (
+                <RetryAlert
+                  message={`Cost estimates incomplete: ${message()}`}
+                  label="Retry cost estimates"
+                  onRetry={analytics.retryPricing}
+                />
+              )}
+            </Show>
+          </div>
         </Show>
         {/* Until the history loads, the views have nothing to show, so the
             notice is the only content and clearing it moves nothing below. */}

@@ -333,7 +333,7 @@ test("file patch retry preserves keyboard focus", async ({ page, api }) => {
 
     await expect(retry).toHaveAttribute("aria-disabled", "true");
     await expect(retry).toBeFocused();
-    await expect(page.getByRole("status", { name: `Diff status for ${path}` })).toHaveText("Retrying file diff...");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
 
     retryGate.resolve();
     await expect(page.getByText("+retried")).toBeVisible();
