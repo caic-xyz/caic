@@ -106,10 +106,15 @@ function startupChunks(): Rolldown.CodeSplittingOptions {
     debugName: name,
     priority,
   });
+  const isGomode = (id: string) => id.includes("/node_modules/@gomodedev/gomode/");
   return {
     groups: [
-      group("gomode", 3, (id) => id.includes("/node_modules/@gomodedev/gomode/")),
-      group("vendor", 2, (id) => id.includes("/node_modules/")),
+      // A group also takes the dependencies of its modules that no group with
+      // a higher priority has taken. vendor goes first so that solid-js and
+      // @solidjs/router, which Go Mode imports too, stay out of the gomode
+      // chunk that each Go Mode roll renames.
+      group("vendor", 3, (id) => id.includes("/node_modules/") && !isGomode(id)),
+      group("gomode", 2, isGomode),
       // The entry stays its own chunk: when a group absorbs it, Vite drops
       // index.html from its manifest and leaves a dangling import map entry.
       group("app", 1, (id) => id !== entry),
