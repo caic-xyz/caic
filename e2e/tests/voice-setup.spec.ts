@@ -18,7 +18,7 @@ async function advertiseVoice(page: Page) {
     manifest.webShell.voiceGateway = { url: "/" };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [{ id: "test", label: "Test voice", transports: ["webrtc"] }],

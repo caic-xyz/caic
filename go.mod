@@ -4,20 +4,20 @@ go 1.27.3
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/buger/jsonparser v1.6.1
+	github.com/buger/jsonparser v1.7.0
 	github.com/caic-xyz/md v0.22.4-0.20261214050854-ec6588ad427c
 	github.com/coder/websocket v1.8.16
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gobwas/glob v1.1.0
 	github.com/gofrs/flock v0.13.2
-	github.com/gomodedev/gomode v0.7.2-0.20261215053822-1cf4332d6b7b
+	github.com/gomodedev/gomode v0.7.2-0.20261217232610-b1e8f2bed267
 	github.com/google/go-cmp v0.7.0
 	github.com/huin/goupnp v1.3.1
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/maruel/apisdkgen v0.5.1
-	github.com/maruel/genai v0.12.2-0.20261215051202-c4e7156c3e65
+	github.com/maruel/genai v0.12.2-0.20261217231943-ef2f5f416b2f
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.7.0
 	github.com/mattn/go-colorable v0.1.16
@@ -236,7 +236,7 @@ require (
 	github.com/tomarrell/wrapcheck/v2 v2.13.0 // indirect
 	github.com/tommy-muehle/go-mnd/v2 v2.5.1 // indirect
 	github.com/tphakala/go-opus v1.4.0 // indirect
-	github.com/tphakala/simd v1.16.0 // indirect
+	github.com/tphakala/simd v1.19.0 // indirect
 	github.com/ultraware/funlen v0.2.0 // indirect
 	github.com/ultraware/whitespace v0.2.0 // indirect
 	github.com/uudashr/gocognit v1.3.0 // indirect

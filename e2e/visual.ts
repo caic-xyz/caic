@@ -24,7 +24,7 @@ import {
   visualRecordStrideMs,
   visualTurnLengthMs,
 } from "./visual-fixtures";
-import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
+import type { VoiceChoicesResp } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 import { historyArray } from "../frontend/tests/history";
 import { toWire, type Wire } from "../frontend/tests/wire";
 
@@ -353,7 +353,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
         manifest.webShell.voiceGateway = { url: "/" };
         await route.fulfill({ response, json: manifest });
       });
-      await page.route("**/api/voicegateway/v2/voice/choices", (route) => route.fulfill({ json: choices }));
+      await page.route("**/api/voicegateway/v3/voice/choices", (route) => route.fulfill({ json: choices }));
     },
   };
 }

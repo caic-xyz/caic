@@ -52,7 +52,7 @@ test("browser voice setup reads focus from shared conversation context", async (
     manifest.webShell.voiceGateway = { url: "/" };
     await route.fulfill({ response, json: manifest });
   });
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [{ id: "test-text", label: "Test text voice", transports: ["text"] }],
@@ -60,7 +60,7 @@ test("browser voice setup reads focus from shared conversation context", async (
       },
     }),
   );
-  await page.route("**/api/voicegateway/v2/voice/text/ticket", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/text/ticket", (route) =>
     route.fulfill({ json: { ticket: "test-ticket" } }),
   );
   let conversation = "";
@@ -85,7 +85,7 @@ test("browser voice setup reads focus from shared conversation context", async (
     await route.fulfill({ response, json: body });
   });
   const setup = Promise.withResolvers<{ kind: string; context: { text: string } }>();
-  await page.routeWebSocket("**/api/voicegateway/v2/voice/text/browser", (socket) => {
+  await page.routeWebSocket("**/api/voicegateway/v3/voice/text/browser", (socket) => {
     socket.onMessage((message) => {
       const value = JSON.parse(String(message));
       if (value.kind === "session.setup") setup.resolve(value);
@@ -116,7 +116,7 @@ test("browser voice selects a text choice on mobile and displays a failed choice
   });
   await enableBrowserVoice(page);
   let includeTextChoice = true;
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [
@@ -187,7 +187,7 @@ test("browser voice selects a text choice on mobile and displays a failed choice
 test("browser voice explains an unavailable microphone without starting a connection", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "mediaDevices", { value: undefined }));
   await enableBrowserVoice(page);
-  await page.route("**/api/voicegateway/v2/voice/choices", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/choices", (route) =>
     route.fulfill({
       json: {
         choices: [{ id: "gemini", label: "Gemini Live", transports: ["webrtc"] }],
@@ -196,7 +196,7 @@ test("browser voice explains an unavailable microphone without starting a connec
     }),
   );
   let offers = 0;
-  await page.route("**/api/voicegateway/v2/voice/rtc/offer", (route) => {
+  await page.route("**/api/voicegateway/v3/voice/rtc/offer", (route) => {
     offers++;
     return route.abort();
   });

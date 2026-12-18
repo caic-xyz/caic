@@ -11,7 +11,7 @@ import type {
   TurnStatus,
   UserMessage,
   VoiceTextTicketResp,
-} from "@gomodedev/gomode/sdk/voicegateway/v2/types.gen.ts";
+} from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 
 /** Replaces the browser's speech services before the page loads. The
  *  microphone is a real silent track, so the level meter reads zero. Each
@@ -97,10 +97,10 @@ export async function scriptTextGateway(
   const setup = Promise.withResolvers<SessionSetup>();
   const played = Promise.withResolvers<PlayedTurn[]>();
   const sessionID = "visual-text-session";
-  await page.route("**/api/voicegateway/v2/voice/text/ticket", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/text/ticket", (route) =>
     route.fulfill({ json: { ticket: "visual-ticket" } satisfies VoiceTextTicketResp }),
   );
-  await page.routeWebSocket("**/api/voicegateway/v2/voice/text/browser", (socket) => {
+  await page.routeWebSocket("**/api/voicegateway/v3/voice/text/browser", (socket) => {
     const records: PlayedTurn[] = [];
     // Each user message and each tool result starts a model step; the gateway
     // numbers tool calls per session and hashes each step's response ID.

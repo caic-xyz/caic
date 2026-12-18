@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       '@gomodedev/gomode':
-        specifier: github:gomodedev/gomode#1cf4332d6b7ba5a1e374800b5660d9568def2742
-        version: https://codeload.github.com/gomodedev/gomode/tar.gz/1cf4332d6b7ba5a1e374800b5660d9568def2742(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
+        specifier: github:gomodedev/gomode#b1e8f2bed267371122dacca42b5523be9fa14914
+        version: https://codeload.github.com/gomodedev/gomode/tar.gz/b1e8f2bed267371122dacca42b5523be9fa14914(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
       '@material-symbols/svg-400':
         specifier: 0.49.0
         version: 0.49.0
@@ -720,8 +720,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/1cf4332d6b7ba5a1e374800b5660d9568def2742':
-    resolution: {gitHosted: true, integrity: sha512-SeQPgXOodeHTpPPpyTV/boebO1BueV16A7S9F5Jt5yEWimaIb+Be/v/MvbGmIo280Lls0fs/d+nm70p87JR7Ew==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/1cf4332d6b7ba5a1e374800b5660d9568def2742}
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/b1e8f2bed267371122dacca42b5523be9fa14914':
+    resolution: {gitHosted: true, integrity: sha512-OaXJZIuf+zQtbqBL/W+SuzlyBGvPheO6ofVVhvpmiN0xAK9mB4HrWxi7VDB2lo1JOXxV4uZrE1KWAHw+T2o7Kw==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/b1e8f2bed267371122dacca42b5523be9fa14914}
     version: 0.1.0
     engines: {node: '>=26 <27', pnpm: '>=12.17.0'}
     peerDependencies:
@@ -3210,7 +3210,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/1cf4332d6b7ba5a1e374800b5660d9568def2742(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/b1e8f2bed267371122dacca42b5523be9fa14914(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
     dependencies:
       '@material-symbols/svg-400': 0.49.0
       '@solidjs/router': 1.0.0(solid-js@1.9.18)

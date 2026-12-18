@@ -9,6 +9,13 @@
 - Glasses cards size their text at the text size the Go Mode client declares for the display, so they read like its own glasses screens; a client that declares none gets the display's shorter side over 16, at least 24 px. Cards hold as many rows as fit; stock Even G2 task lists now show 10 tasks, from its 20 px text. Halo task lists show 6 tasks per page in larger text, down from 8; larger displays show more rows. Text cards, as on stock Even G2, hold the rows the display fits, and a black-and-white display draws details in white. Image cards mark each task's state with a shape: a dot when it needs you, a ring while it works, a cross when it failed, and a dash when it stopped. Colour displays keep the state colours; greyscale displays such as Even G2 also show urgency as brightness, brightest when a task needs you or failed and dimmest when it stopped.
 - Diff review separates files from commit history, loads patches as needed, and gives mobile content more room. Repository selections and review positions survive navigation. Upstream commit SHAs link to GitHub or GitLab when caic knows the repository's forge. The comparison header puts the base ref, short SHA, and worktree status icon alongside the branch and uses the short diff badge's colors for its status indicators. File rows use smaller sans-serif text, and collapsed rows take up less vertical space. The History tab hides the uncommitted section when the worktree is clean.
 - Task costs include GPT-6.3 Astra and GLM-5.4 at their published rates. GPT-6.3 Astra applies its surcharge above 272,000 input tokens. GPT-5.6 Sol costs $5 input and $30 output per million tokens from 2026-12-14, up from $4 and $20; OpenAI did not announce the date of the increase.
+- Gateway voice calls caic's read-only MCP tools, such as `tasks_list`, `task_get_detail`, and `get_usage`, without holding its reply: the model may keep speaking while they run, and a call it cancels ends its MCP request. Tools that change state, such as `task_create`, still hold the reply.
+- The embedded voice gateway offers **MOSS-Live** as the `moss-live` realtime choice when `MOSS_API_KEY` is set. A copied `voice-choices.toml` adds the `[[realtime]]` entry with `provider = "moss"` to offer it.
+- Voice instructions end with the session language named in English, such as "The user speaks Canadian French. Reply in Canadian French." for `fr-CA`.
+
+## Upgrading
+
+- Browser voice speaks voice gateway v3. The embedded gateway serves `/api/voicegateway/v3/voice/` beside v2. Upgrade a separate voice gateway to a Go Mode release that serves v3 before, or with, caic: a gateway from Go Mode v0.7.1 or earlier serves only v2, and voice fails to connect to it.
 
 ## Fixes
 

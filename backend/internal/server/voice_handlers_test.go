@@ -14,7 +14,7 @@ import (
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev2 "github.com/gomodedev/gomode/voicegateway/api/v2"
+	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 )
 
 type fakeVoiceTokenIssuer struct {
@@ -44,11 +44,11 @@ func externalVoiceGateway(tokenMode VoiceTokenMode) *VoiceGatewayConfig {
 	return cfg
 }
 
-func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) (*httptest.ResponseRecorder, voicev2.ServiceAuthorization) {
+func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) (*httptest.ResponseRecorder, voicev3.ServiceAuthorization) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(localOperatorContext(testHTTPContext(t)), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
 	voiceTokenHandler(gateway, issuer)(w, req)
-	var service voicev2.ServiceAuthorization
+	var service voicev3.ServiceAuthorization
 	if w.Code == http.StatusOK {
 		if err := json.UnmarshalRead(w.Body, &service); err != nil {
 			t.Fatalf("decode service authorization: %v", err)
