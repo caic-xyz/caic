@@ -1093,7 +1093,7 @@ it("aborts sibling pages and surfaces the failing page error instead of AbortErr
   let firstSignal: AbortSignal | null = null;
   fetchMock.mockImplementation((input, init) => {
     const url = String(input);
-    if (url.endsWith("/slice/1/0/256/end")) {
+    if (url.endsWith("/slice/1/0/1/end")) {
       firstSignal = init?.signal ?? null;
       return new Promise<Response>((_, reject) => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), {

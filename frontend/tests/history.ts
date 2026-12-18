@@ -69,11 +69,14 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       .findLast((event) => event.result && !isChildEvent(event));
     const last =
       index === sessions.length - 1 ? events.length - 1 : events.findIndex((event) => event.message === lastResult);
+    const sectionEvents = first <= last ? events.slice(first, last + 1) : [];
+    const firstEvent = sectionEvents[0];
+    const lastEvent = sectionEvents.at(-1);
     const body: HistorySlice | undefined =
-      first <= last && events[first] && events[last]
+      firstEvent && lastEvent
         ? {
-            first: { recordID: events[first]!.recordID, index: events[first]!.index },
-            last: { recordID: events[last]!.recordID, index: events[last]!.index },
+            first: { recordID: firstEvent.recordID, index: firstEvent.index },
+            last: { recordID: lastEvent.recordID, index: lastEvent.index },
           }
         : undefined;
     first = last + 1;
@@ -82,7 +85,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
     return {
       id: String(index + 1),
       body,
-      slices: body ? fixtureSectionSlices(body, 256) : undefined,
+      slices: sectionEvents.length > 0 ? fixtureSectionSlices(sectionEvents) : undefined,
       boundary,
       endBoundary,
       turnCount: session.turns.length,
@@ -252,7 +255,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       projectionVersion: "3",
       generation: "test",
       scope: "owner",
-      recordsPerChunk: 256,
+      recordsPerChunk: fixtureRecordsPerChunk,
       through,
       cursor: `3.test.${through}.end`,
       resourceBase: "/history/owner/3/test",
@@ -362,16 +365,18 @@ export function defined<T>(value: T | null | undefined): T {
   return value;
 }
 
-function fixtureSectionSlices(body: HistorySlice, stride: number): HistorySlice[] {
+const fixtureRecordsPerChunk = 256;
+
+// Splits section events at fixture 256-record buckets into non-empty slices
+// whose endpoints are actual event positions, as server planSlices guarantees.
+function fixtureSectionSlices(events: readonly HistoryEvent[]): HistorySlice[] {
+  const bucketOf = (recordID: number) => Math.floor((recordID - 1) / fixtureRecordsPerChunk);
   const out: HistorySlice[] = [];
-  for (let first = body.first.recordID; first <= body.last.recordID;) {
-    const chunkEnd = (Math.floor((first - 1) / stride) + 1) * stride;
-    const last = Math.min(chunkEnd, body.last.recordID);
-    out.push({
-      first: { recordID: first, index: first === body.first.recordID ? body.first.index : 0 },
-      last: { recordID: last, index: last === body.last.recordID ? body.last.index : 0 },
-    });
-    first = last + 1;
+  for (const event of events) {
+    const pos = { recordID: event.recordID, index: event.index };
+    const prev = out.at(-1);
+    if (prev && bucketOf(prev.last.recordID) === bucketOf(event.recordID)) prev.last = pos;
+    else out.push({ first: pos, last: pos });
   }
   return out;
 }

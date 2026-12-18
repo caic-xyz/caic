@@ -358,7 +358,7 @@ it("automatically retries failed history and loads the full tool output", async 
   const view = await renderTaskDetail({});
   try {
     const manifests = () => requests.filter((url) => url.endsWith("/history/manifest")).length;
-    await vi.waitFor(() => expect(chunkRequests).toBe(3));
+    await vi.waitFor(() => expect(chunkRequests).toBe(2));
     await vi.waitFor(() => expect(screen.getByTestId("task-message-area")).toHaveAttribute("aria-busy", "false"));
     expect(manifests()).toBe(1);
     // The failed bootstrap schedules its own retry after the base backoff.
@@ -367,7 +367,7 @@ it("automatically retries failed history and loads the full tool output", async 
     await vi.waitFor(() => expect(screen.getByTestId("task-message-area")).toHaveAttribute("aria-busy", "false"));
     expect(screen.getAllByTestId("tool-call")).toHaveLength(1);
     expect(screen.getByTestId("tool-duration")).toBeInTheDocument();
-    expect(requests.some((url) => url.endsWith("/slice/2/0/256/end"))).toBe(true);
+    expect(requests.some((url) => url.endsWith("/slice/2/0/3/end"))).toBe(true);
     expect(screen.getByTestId("tool-call")).toHaveTextContent("old outputtail output");
   } finally {
     view.unmount();

@@ -38,28 +38,39 @@ interface SyntheticHistory {
 
 const RECORDS_PER_CHUNK = 256;
 
-// Build a deterministic multi-slice history fixture whose wire payloads pass
-// the generated v2 validators so schema drift fails the test immediately.
-function buildMultiSliceHistory(
-  taskId: string,
-  turnCount: number,
-  sliceCount: number,
-  activityCount: number,
-): SyntheticHistory {
-  const generation = `perf-${turnCount}-${sliceCount}`;
-  const resourceBase = `${API_PREFIX}/tasks/${taskId}/history/owner/3/${generation}`;
+interface BuiltSection {
+  sectionSlices: Record<string, unknown>[];
+  slices: Map<string, string>;
+  wireTurns: Record<string, unknown>[];
+  firstRecordID: number;
+  lastRecordID: number;
+  nextChunk: number;
+  nextTsMs: number;
+}
+
+// Build turn events and non-empty wire slices for one history section.
+function buildSectionTurns(opts: {
+  resourceBase: string;
+  sectionID: string;
+  startTurnNumber: number;
+  turnCount: number;
+  startChunk: number;
+  sliceCount: number;
+  startTsMs: number;
+}): BuiltSection {
+  const { resourceBase, sectionID, startTurnNumber, turnCount, startChunk, sliceCount } = opts;
   const eventsByChunk = Array.from({ length: sliceCount }, () => [] as Record<string, unknown>[]);
   const wireTurns: Record<string, unknown>[] = [];
-  const baseUnixSec = 1_770_000_000;
-  let tsMs = baseUnixSec * 1000;
+  let tsMs = opts.startTsMs;
   let lastRecordID = 0;
 
   for (let t = 0; t < turnCount; t++) {
     const chunk = Math.min(sliceCount - 1, Math.floor((t * sliceCount) / turnCount));
     const bucket = eventsByChunk[chunk];
     if (!bucket) throw new Error("Missing slice bucket");
-    const baseRecordID = chunk * RECORDS_PER_CHUNK + 1 + bucket.length;
-    const turnNumber = t + 1;
+    const absChunk = startChunk + chunk;
+    const baseRecordID = absChunk * RECORDS_PER_CHUNK + 1 + bucket.length;
+    const turnNumber = startTurnNumber + t;
     const startedSec = tsMs / 1000;
     const promptRecordID = baseRecordID;
     const thinkRecordID = baseRecordID + 1;
@@ -147,7 +158,7 @@ function buildMultiSliceHistory(
       recordID: resultRecordID,
       index: 0,
       number: turnNumber,
-      sectionID: "1",
+      sectionID,
       startedAt: startedSec,
       at: (tsMs + 500) / 1000,
       model: "test-model",
@@ -181,10 +192,61 @@ function buildMultiSliceHistory(
     tsMs += 1000;
   }
 
+  const sectionSlices: Record<string, unknown>[] = [];
+  const slices = new Map<string, string>();
+  const firstRecordID = startChunk * RECORDS_PER_CHUNK + 1;
+  for (let chunk = 0; chunk < sliceCount; chunk++) {
+    const absChunk = startChunk + chunk;
+    const first = absChunk * RECORDS_PER_CHUNK + 1;
+    const bucket = eventsByChunk[chunk];
+    const lastEvent = bucket?.at(-1);
+    if (!bucket || !lastEvent) throw new Error("Empty slice bucket");
+    const last = Number(lastEvent.recordID);
+    const lastIndex = chunk === sliceCount - 1 ? "0" : "end";
+    sectionSlices.push({ first: { recordID: first, index: 0 }, last: { recordID: last, index: 0 } });
+    const lines = bucket.map((ev, idx) => `${idx === 0 ? "" : ","}${JSON.stringify(ev)}`);
+    slices.set(`${resourceBase}/slice/${first}/0/${last}/${lastIndex}`, `[\n${lines.join("\n")}\n]\n`);
+  }
+
+  return {
+    sectionSlices,
+    slices,
+    wireTurns,
+    firstRecordID,
+    lastRecordID,
+    nextChunk: startChunk + sliceCount,
+    nextTsMs: tsMs,
+  };
+}
+
+// Build a deterministic multi-slice history fixture whose wire payloads pass
+// the generated v2 validators so schema drift fails the test immediately.
+function buildMultiSliceHistory(
+  taskId: string,
+  turnCount: number,
+  sliceCount: number,
+  activityCount: number,
+): SyntheticHistory {
+  const generation = `perf-${turnCount}-${sliceCount}`;
+  const resourceBase = `${API_PREFIX}/tasks/${taskId}/history/owner/3/${generation}`;
+  const baseUnixSec = 1_770_000_000;
+  const built = buildSectionTurns({
+    resourceBase,
+    sectionID: "1",
+    startTurnNumber: 1,
+    turnCount,
+    startChunk: 0,
+    sliceCount,
+    startTsMs: baseUnixSec * 1000,
+  });
+
   const activities: Record<string, unknown>[] = [];
   for (let a = 0; a < activityCount; a++) {
-    const atTurn = Math.min(wireTurns.length - 1, Math.floor(((a + 1) * wireTurns.length) / (activityCount + 1)));
-    const anchorSec = Number(wireTurns[atTurn]?.at ?? baseUnixSec);
+    const atTurn = Math.min(
+      built.wireTurns.length - 1,
+      Math.floor(((a + 1) * built.wireTurns.length) / (activityCount + 1)),
+    );
+    const anchorSec = Number(built.wireTurns[atTurn]?.at ?? baseUnixSec);
     const activity: Record<string, unknown> = {
       id: `agent-${a + 1}`,
       scope: "subagent",
@@ -195,8 +257,8 @@ function buildMultiSliceHistory(
       endedAt: anchorSec,
       anchorAt: anchorSec,
       first: { recordID: 1, index: 0 },
-      bodyThrough: lastRecordID,
-      ownershipThrough: lastRecordID,
+      bodyThrough: built.lastRecordID,
+      ownershipThrough: built.lastRecordID,
     } satisfies Record<
       keyof Pick<
         HistoryActivity,
@@ -217,34 +279,21 @@ function buildMultiSliceHistory(
     activities.push(activity);
   }
 
-  const sectionSlices: Record<string, unknown>[] = [];
-  const slices = new Map<string, string>();
-  for (let chunk = 0; chunk < sliceCount; chunk++) {
-    const first = chunk * RECORDS_PER_CHUNK + 1;
-    const isLast = chunk === sliceCount - 1;
-    const last = isLast ? lastRecordID : (chunk + 1) * RECORDS_PER_CHUNK;
-    const lastIndex = isLast ? "0" : "end";
-    sectionSlices.push({ first: { recordID: first, index: 0 }, last: { recordID: last, index: 0 } });
-    const bucket = eventsByChunk[chunk] ?? [];
-    const lines = bucket.map((ev, idx) => `${idx === 0 ? "" : ","}${JSON.stringify(ev)}`);
-    slices.set(`${resourceBase}/slice/${first}/0/${last}/${lastIndex}`, `[\n${lines.join("\n")}\n]\n`);
-  }
-
   const manifestWire: Record<string, unknown> = {
     bootstrap: {
       projectionVersion: "3",
       generation,
       scope: "owner",
       recordsPerChunk: RECORDS_PER_CHUNK,
-      through: lastRecordID,
-      cursor: `${generation}:${lastRecordID}:end`,
+      through: built.lastRecordID,
+      cursor: `${generation}:${built.lastRecordID}:end`,
       resourceBase,
     },
     sections: [
       {
         id: "1",
-        body: { first: { recordID: 1, index: 0 }, last: { recordID: lastRecordID, index: 0 } },
-        slices: sectionSlices,
+        body: { first: { recordID: built.firstRecordID, index: 0 }, last: { recordID: built.lastRecordID, index: 0 } },
+        slices: built.sectionSlices,
         turnCount,
         textCount: turnCount,
         toolCount: turnCount,
@@ -256,7 +305,7 @@ function buildMultiSliceHistory(
       hasInitialPrompt: true,
       routingRevision: 0,
       routing: [],
-      turns: wireTurns,
+      turns: built.wireTurns,
       tools: [],
       activities,
       backgroundCommands: [],
@@ -264,7 +313,103 @@ function buildMultiSliceHistory(
   } satisfies Record<keyof HistoryManifest, unknown>;
   validateHistoryManifest(manifestWire);
 
-  return { manifestWire, slices, lastRecordID, lastTs: tsMs };
+  return { manifestWire, slices: built.slices, lastRecordID: built.lastRecordID, lastTs: built.nextTsMs };
+}
+
+// Build a two-section history with a collapsed archived section of archivedTurnCount
+// turns followed by a small current section so archived section expansion can be profiled.
+function buildArchivedSectionHistory(
+  taskId: string,
+  archivedTurnCount: number,
+  archivedSliceCount: number,
+  currentTurnCount: number,
+): { manifestWire: Record<string, unknown>; slices: Map<string, string> } {
+  const generation = `perf-archived-${archivedTurnCount}-${archivedSliceCount}`;
+  const resourceBase = `${API_PREFIX}/tasks/${taskId}/history/owner/3/${generation}`;
+  const baseUnixSec = 1_770_000_000;
+  const archived = buildSectionTurns({
+    resourceBase,
+    sectionID: "1",
+    startTurnNumber: 1,
+    turnCount: archivedTurnCount,
+    startChunk: 0,
+    sliceCount: archivedSliceCount,
+    startTsMs: baseUnixSec * 1000,
+  });
+  const boundaryRecordID = archived.lastRecordID + 1;
+  const boundaryEvent: Record<string, unknown> = {
+    recordID: boundaryRecordID,
+    index: 0,
+    message: {
+      kind: "system",
+      ts: archived.nextTsMs,
+      system: { subtype: "context_cleared", detail: "Context cleared" },
+    },
+  };
+  validateHistoryEvent(boundaryEvent);
+  const current = buildSectionTurns({
+    resourceBase,
+    sectionID: "2",
+    startTurnNumber: archivedTurnCount + 1,
+    turnCount: currentTurnCount,
+    startChunk: archived.nextChunk,
+    sliceCount: 1,
+    startTsMs: archived.nextTsMs + 1000,
+  });
+  const slices = new Map<string, string>([...archived.slices, ...current.slices]);
+  const manifestWire: Record<string, unknown> = {
+    bootstrap: {
+      projectionVersion: "3",
+      generation,
+      scope: "owner",
+      recordsPerChunk: RECORDS_PER_CHUNK,
+      through: current.lastRecordID,
+      cursor: `${generation}:${current.lastRecordID}:end`,
+      resourceBase,
+    },
+    sections: [
+      {
+        id: "1",
+        body: {
+          first: { recordID: archived.firstRecordID, index: 0 },
+          last: { recordID: archived.lastRecordID, index: 0 },
+        },
+        slices: archived.sectionSlices,
+        endBoundary: boundaryEvent,
+        turnCount: archivedTurnCount,
+        textCount: archivedTurnCount,
+        toolCount: archivedTurnCount,
+        durationMs: archivedTurnCount * 500,
+        skills: [],
+      },
+      {
+        id: "2",
+        body: {
+          first: { recordID: current.firstRecordID, index: 0 },
+          last: { recordID: current.lastRecordID, index: 0 },
+        },
+        slices: current.sectionSlices,
+        boundary: boundaryEvent,
+        turnCount: currentTurnCount,
+        textCount: currentTurnCount,
+        toolCount: currentTurnCount,
+        durationMs: currentTurnCount * 500,
+        skills: [],
+      },
+    ],
+    metadata: {
+      hasInitialPrompt: true,
+      routingRevision: 0,
+      routing: [],
+      turns: [...archived.wireTurns, ...current.wireTurns],
+      tools: [],
+      activities: [],
+      backgroundCommands: [],
+    },
+  } satisfies Record<keyof HistoryManifest, unknown>;
+  validateHistoryManifest(manifestWire);
+
+  return { manifestWire, slices };
 }
 
 async function installPerfHarness(page: import("@playwright/test").Page, taskId: string) {
@@ -569,16 +714,7 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   await waitForTaskState(api, id, "waiting");
   const fixture = buildMultiSliceHistory(id, 24, 8, 2);
   await installPerfHarness(page, id);
-
-  await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
-    await route.fulfill({ json: fixture.manifestWire });
-  });
-  await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
-    const body = fixture.slices.get(pathname);
-    expect(body, `unexpected slice ${pathname}`).toBeDefined();
-    await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
-  });
+  await routeHistoryFixture(page, id, fixture);
 
   await page.goto(`/task/@${id}`);
   const area = page.getByTestId("task-message-area");
@@ -638,6 +774,78 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   expect(toggleCheck.metrics?.turnRowsRemoved).toBe(0);
 });
 
+async function routeHistoryFixture(
+  page: import("@playwright/test").Page,
+  taskId: string,
+  fixture: { manifestWire: Record<string, unknown>; slices: Map<string, string> },
+) {
+  await page.route(`**/tasks/${taskId}/history/manifest`, async (route) => {
+    await route.fulfill({ json: fixture.manifestWire });
+  });
+  await page.route(`**/tasks/${taskId}/history/**/slice/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body = fixture.slices.get(pathname);
+    expect(body, `unexpected slice ${pathname}`).toBeDefined();
+    await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+  });
+}
+
+function cdpDelta(before: Record<string, number>, after: Record<string, number>) {
+  return {
+    layoutCount: (after.LayoutCount ?? 0) - (before.LayoutCount ?? 0),
+    layoutDurationMs: Number((((after.LayoutDuration ?? 0) - (before.LayoutDuration ?? 0)) * 1000).toFixed(2)),
+    recalcStyleCount: (after.RecalcStyleCount ?? 0) - (before.RecalcStyleCount ?? 0),
+    recalcStyleDurationMs: Number(
+      (((after.RecalcStyleDuration ?? 0) - (before.RecalcStyleDuration ?? 0)) * 1000).toFixed(2),
+    ),
+    scriptDurationMs: Number((((after.ScriptDuration ?? 0) - (before.ScriptDuration ?? 0)) * 1000).toFixed(2)),
+  };
+}
+
+async function openCdpMetrics(page: import("@playwright/test").Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  await cdp.send("HeapProfiler.enable");
+  return {
+    metricMap: async () => {
+      const { metrics } = await cdp.send("Performance.getMetrics");
+      return Object.fromEntries(metrics.map((entry) => [entry.name, entry.value]));
+    },
+    heapUsedBytes: async () => {
+      await cdp.send("HeapProfiler.collectGarbage");
+      return (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    },
+    // Capture devtools.timeline Paint events around an interaction.
+    measurePaint: async (fn: () => Promise<void>) => {
+      let paintCount = 0;
+      let paintUs = 0;
+      const onData = (params: { value: Array<{ name?: string; ph?: string; dur?: number }> }) => {
+        for (const ev of params.value) {
+          if (ev.name === "Paint" && ev.ph === "X" && typeof ev.dur === "number") {
+            paintCount++;
+            paintUs += ev.dur;
+          }
+        }
+      };
+      const done = Promise.withResolvers<void>();
+      const onComplete = () => done.resolve();
+      cdp.on("Tracing.dataCollected", onData);
+      cdp.on("Tracing.tracingComplete", onComplete);
+      await cdp.send("Tracing.start", { categories: "devtools.timeline" });
+      try {
+        await fn();
+      } finally {
+        await cdp.send("Tracing.end");
+        await done.promise;
+        cdp.off("Tracing.dataCollected", onData);
+        cdp.off("Tracing.tracingComplete", onComplete);
+      }
+      return { paintCount, paintDurationMs: Number((paintUs / 1000).toFixed(2)) };
+    },
+    detach: () => cdp.detach(),
+  };
+}
+
 test(
   "benchmark multi-slice task detail loading and live streaming",
   { tag: "@benchmark" },
@@ -646,40 +854,23 @@ test(
     await waitForTaskState(api, id, "waiting");
     const fixture = buildMultiSliceHistory(id, 40, 12, 4);
     await installPerfHarness(page, id);
+    await routeHistoryFixture(page, id, fixture);
 
-    await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
-      await route.fulfill({ json: fixture.manifestWire });
-    });
-    await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
-      const pathname = new URL(route.request().url()).pathname;
-      const body = fixture.slices.get(pathname);
-      expect(body, `unexpected slice ${pathname}`).toBeDefined();
-      await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
-    });
+    const cdp = await openCdpMetrics(page);
 
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Performance.enable");
-    await cdp.send("HeapProfiler.enable");
-
-    const metricMap = async () => {
-      const { metrics } = await cdp.send("Performance.getMetrics");
-      return Object.fromEntries(metrics.map((entry) => [entry.name, entry.value]));
-    };
-
-    const beforeLoad = await metricMap();
+    const beforeLoad = await cdp.metricMap();
     const loadStart = performance.now();
     await page.goto(`/task/@${id}`);
     const area = page.getByTestId("task-message-area");
     await expect(area).toHaveAttribute("aria-busy", "false");
     await expect(area).toContainText("Turn 40 answer");
     const loadMs = performance.now() - loadStart;
-    const afterLoad = await metricMap();
-    await cdp.send("HeapProfiler.collectGarbage");
-    const heapAfterLoad = (await cdp.send("Runtime.getHeapUsage")).usedSize;
+    const afterLoad = await cdp.metricMap();
+    const heapAfterLoad = await cdp.heapUsedBytes();
     const loadDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
 
     await page.evaluate(() => window.__taskDetailPerf?.reset());
-    const beforeStream = await metricMap();
+    const beforeStream = await cdp.metricMap();
     const streamStart = performance.now();
     let recordID = fixture.lastRecordID;
     let ts = fixture.lastTs;
@@ -706,7 +897,7 @@ test(
       await expect(area).toContainText(`b${burst}-4`);
     }
     const streamMs = performance.now() - streamStart;
-    const afterStream = await metricMap();
+    const afterStream = await cdp.metricMap();
     const streamDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
 
     const result = {
@@ -714,8 +905,7 @@ test(
       slices: 12,
       load: {
         loadMs: Number(loadMs.toFixed(2)),
-        layoutCount: (afterLoad.LayoutCount ?? 0) - (beforeLoad.LayoutCount ?? 0),
-        recalcStyleCount: (afterLoad.RecalcStyleCount ?? 0) - (beforeLoad.RecalcStyleCount ?? 0),
+        ...cdpDelta(beforeLoad, afterLoad),
         domNodes: afterLoad.Nodes ?? 0,
         jsHeapUsedBytes: heapAfterLoad,
         dom: loadDom,
@@ -723,8 +913,7 @@ test(
       stream: {
         deltas: 100,
         streamMs: Number(streamMs.toFixed(2)),
-        layoutCount: (afterStream.LayoutCount ?? 0) - (beforeStream.LayoutCount ?? 0),
-        recalcStyleCount: (afterStream.RecalcStyleCount ?? 0) - (beforeStream.RecalcStyleCount ?? 0),
+        ...cdpDelta(beforeStream, afterStream),
         dom: streamDom,
       },
     };
@@ -737,5 +926,77 @@ test(
 
     expect(loadDom?.turnRowsRemoved).toBe(0);
     expect(streamDom?.turnRowsRemoved).toBe(0);
+  },
+);
+
+test(
+  "benchmark 120-turn archived section expansion and past-turn toggle",
+  { tag: "@benchmark" },
+  async ({ api, page }, testInfo) => {
+    const id = await createTaskAPI(api, "task detail 120-turn section benchmark");
+    await waitForTaskState(api, id, "waiting");
+    const fixture = buildArchivedSectionHistory(id, 120, 12, 2);
+    await installPerfHarness(page, id);
+    await routeHistoryFixture(page, id, fixture);
+
+    const cdp = await openCdpMetrics(page);
+
+    await page.goto(`/task/@${id}`);
+    const area = page.getByTestId("task-message-area");
+    await expect(area).toHaveAttribute("aria-busy", "false");
+    await expect(area).toContainText("Turn 122 answer");
+
+    await page.evaluate(() => window.__taskDetailPerf?.reset());
+    const beforeExpand = await cdp.metricMap();
+    const expandStart = performance.now();
+    const expandPaint = await cdp.measurePaint(async () => {
+      await page.locator('[data-anchor-key="session:1"] button').click();
+      await expect(page.getByRole("button", { name: /Prompt for turn 120\b/ })).toBeVisible();
+    });
+    const expandSectionMs = performance.now() - expandStart;
+    const afterExpand = await cdp.metricMap();
+    const heapAfterExpand = await cdp.heapUsedBytes();
+    const expandDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+
+    await page.evaluate(() => window.__taskDetailPerf?.reset());
+    const beforeToggle = await cdp.metricMap();
+    const toggleStart = performance.now();
+    const togglePaint = await cdp.measurePaint(async () => {
+      await page.getByRole("button", { name: /Prompt for turn 60\b/ }).click();
+      await expect(area).toContainText("Turn 60 answer");
+    });
+    const toggleTurnMs = performance.now() - toggleStart;
+    const afterToggle = await cdp.metricMap();
+    const toggleDom = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+
+    const result = {
+      archivedTurns: 120,
+      archivedSlices: 12,
+      expandSection: {
+        wallMs: Number(expandSectionMs.toFixed(2)),
+        ...cdpDelta(beforeExpand, afterExpand),
+        ...expandPaint,
+        domNodes: afterExpand.Nodes ?? 0,
+        jsHeapUsedBytes: heapAfterExpand,
+        dom: expandDom,
+      },
+      toggleTurn: {
+        wallMs: Number(toggleTurnMs.toFixed(2)),
+        ...cdpDelta(beforeToggle, afterToggle),
+        ...togglePaint,
+        domNodes: afterToggle.Nodes ?? 0,
+        dom: toggleDom,
+      },
+    };
+    console.log(JSON.stringify({ taskDetailArchivedExpandPerf: result }));
+    await testInfo.attach("task-detail-archived-expand-perf.json", {
+      body: JSON.stringify(result, null, 2),
+      contentType: "application/json",
+    });
+    await cdp.detach();
+
+    expect(expandDom?.turnRowsAdded).toBe(120);
+    expect(expandDom?.turnRowsRemoved).toBe(0);
+    expect(toggleDom?.turnRowsRemoved).toBe(0);
   },
 );
