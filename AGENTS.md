@@ -119,8 +119,9 @@ in the handoff; they are not a completion gate.
 
 Run `scripts/roll_gomode.sh <tag|commit>`. It pins the `github.com/gomodedev/gomode` Go module and the
 `@gomodedev/gomode` package in `package.json` to the same version, prints the Go Mode release notes since the
-previous pin, and rebuilds `backend/frontend/dist`. Apply each upgrade step they list, rerun `make frontend-build`
-if the script's build failed, and record the steps operators must apply in [RELEASE_NOTES.md](RELEASE_NOTES.md).
+previous pin, tidies `go.mod`, and rebuilds `backend/frontend/dist`. Apply each upgrade step they list, rerun
+`go mod tidy` and `make frontend-build` if the script failed at either, and record the steps operators must apply
+in [RELEASE_NOTES.md](RELEASE_NOTES.md).
 Then run `make fix`, `make verify`, `make test`, and `make test-e2e`. Commit the updated `backend/frontend/dist`.
 
 ## Python tools

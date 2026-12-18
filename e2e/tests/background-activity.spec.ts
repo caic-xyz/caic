@@ -68,14 +68,26 @@ for (const width of [390, 1280]) {
               expect(Math.abs(rowBox.top + rowBox.height / 2 - (tokensBox.top + tokensBox.height / 2))).toBeLessThan(2);
               expect(rowBox.right).toBeLessThanOrEqual(cardBox.right);
               if (name === "running") {
-                if (mobile) await row.tap();
-                else await row.hover();
                 const tooltip = page.getByRole("tooltip").filter({ hasText: "Review the API handlers" });
-                await expect(tooltip).toHaveText(
-                  /^• Command: Run fix, verify, and test\s+• general-purpose: Review the API handlers \((?:\d+ms|\d+:\d{2}(?::\d{2})?)\)\s+• Watch: fix\/verify\/test results$/,
-                );
-                if (mobile) await expect(page).toHaveURL(/\/$/);
-                const tooltipBox = await tooltip.boundingBox();
+                const tooltipText =
+                  /^• Command: Run fix, verify, and test\s+• general-purpose: Review the API handlers \((?:\d+ms|\d+:\d{2}(?::\d{2})?)\)\s+• Watch: fix\/verify\/test results$/;
+                let tooltipBox: { x: number; y: number; width: number; height: number } | null = null;
+                if (mobile) {
+                  await row.tap();
+                  await expect(tooltip).toHaveText(tooltipText);
+                  await expect(page).toHaveURL(/\/$/);
+                  tooltipBox = await tooltip.boundingBox();
+                } else {
+                  // A parallel test's task entering or leaving the list can
+                  // move the row from under the pointer, which closes the
+                  // tooltip; hover the row where it is now until it stays open.
+                  await expect(async () => {
+                    await row.hover();
+                    await expect(tooltip).toHaveText(tooltipText, { timeout: 1_000 });
+                    tooltipBox = await tooltip.boundingBox();
+                    ok(tooltipBox);
+                  }).toPass({ timeout: 15_000 });
+                }
                 ok(tooltipBox);
                 expect(tooltipBox.x).toBeGreaterThanOrEqual(0);
                 expect(tooltipBox.x + tooltipBox.width).toBeLessThanOrEqual(width);
@@ -85,8 +97,10 @@ for (const width of [390, 1280]) {
                   await row.click();
                   await expect(tooltip).toBeHidden();
                   await page.mouse.move(0, 843);
-                  await row.hover();
-                  await expect(tooltip).toBeVisible();
+                  await expect(async () => {
+                    await row.hover();
+                    await expect(tooltip).toBeVisible({ timeout: 1_000 });
+                  }).toPass({ timeout: 15_000 });
                 }
                 // Tasks from parallel tests reorder the list, which moves the
                 // row from under the pointer and closes the tooltip. Escape

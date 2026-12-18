@@ -744,7 +744,7 @@ func TestMCPTools(t *testing.T) {
 				if tool.Name != "get_system_stats" {
 					continue
 				}
-				if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !tool.Annotations.IdempotentHint || tool.Annotations.DestructiveHint || tool.Annotations.OpenWorldHint {
+				if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !tool.Annotations.IdempotentHint || tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint {
 					t.Fatalf("annotations: %+v", tool.Annotations)
 				}
 				if tool.OutputSchema == nil || tool.InputSchema == nil || tool.InputSchema.Type != "object" {

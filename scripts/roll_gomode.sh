@@ -6,11 +6,11 @@
 # A release tag pins both to the tag. A commit pins Go to its pseudo-version
 # and the browser package to the full commit hash. The script then prints the
 # GitHub release notes of every release after the previous pin up to the new
-# one, and the pending notes of an unreleased commit. package.json and
-# pnpm-lock.yaml are frontend build inputs, so it last rebuilds
-# backend/frontend/dist with make frontend-build. It does not tidy. A release
-# that removes an imported package fails the build until the upgrade steps the
-# notes list are applied; rerun make frontend-build after applying them.
+# one, and the pending notes of an unreleased commit. It then tidies go.mod
+# and go.sum. package.json and pnpm-lock.yaml are frontend build inputs, so it
+# last rebuilds backend/frontend/dist with make frontend-build. A release that
+# removes an imported package fails the tidy or the build until the upgrade
+# steps the notes list are applied; rerun the failed step after applying them.
 set -euo pipefail
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
@@ -77,6 +77,13 @@ if [[ "$new" == *-* ]]; then
   echo "## Pending at $ref"
   echo
   cat -- "$(jq -r .Dir <<<"$info")/RELEASE_NOTES.md"
+fi
+
+echo
+echo "# Tidying go.mod"
+if ! go mod tidy; then
+  echo "go mod tidy failed; apply the upgrade steps above, then rerun it and make frontend-build." >&2
+  exit 1
 fi
 
 echo

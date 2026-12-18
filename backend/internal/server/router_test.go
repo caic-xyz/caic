@@ -46,6 +46,7 @@ import (
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
+	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 
@@ -2355,8 +2356,8 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		}
 		cookie := sessionCookie(t, s, user)
 		// A bridge without a local-stack backend cannot serve text sessions.
-		// TODO(2026-12-24): delete v2 once this date has passed and two release tags contain v3.
-		for _, path := range []string{"/api/voicegateway/v2/voice/text", "/api/voicegateway/v3/voice/text"} {
+		for _, v := range voiceapi.ProtocolVersions() {
+			path := "/api/voicegateway/" + v.String() + "/voice/text"
 			if got := status(t, h, cookie, path); got != http.StatusServiceUnavailable {
 				t.Fatalf("%s = %d, want 503", path, got)
 			}
