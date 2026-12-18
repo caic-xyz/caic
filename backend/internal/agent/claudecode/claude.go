@@ -111,12 +111,14 @@ func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 		"--output-format", "stream-json",
 		"--verbose",
 		// The container is the isolation boundary, so tools run without
-		// approval. Auto mode is disabled so neither a mode switch nor plan
-		// approval can reintroduce a classifier. AskUserQuestion and the
-		// requests no mode auto-approves still reach the stdio prompt tool:
+		// approval and Claude Code's own sandbox is off: commands get the
+		// container's network and filesystem. Auto mode is disabled so neither
+		// a mode switch nor plan approval can reintroduce a classifier.
+		// AskUserQuestion and the requests no mode auto-approves still reach
+		// the stdio prompt tool:
 		// https://code.claude.com/docs/en/permission-modes#actions-no-mode-auto-approves
 		"--permission-mode", "bypassPermissions",
-		"--settings", `{"disableAutoMode":"disable"}`,
+		"--settings", `{"disableAutoMode":"disable","sandbox":{"enabled":false}}`,
 		"--permission-prompt-tool", "stdio",
 		"--include-partial-messages",
 		"--plugin-dir", agent.WidgetPluginDir,

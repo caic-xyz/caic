@@ -518,12 +518,18 @@ func TestBackend(t *testing.T) {
 		}
 		var settings struct {
 			DisableAutoMode string `json:"disableAutoMode"`
+			Sandbox         struct {
+				Enabled *bool `json:"enabled"`
+			} `json:"sandbox"`
 		}
 		if err := json.Unmarshal([]byte(got[i+1]), &settings); err != nil {
 			t.Fatal(err)
 		}
 		if settings.DisableAutoMode != "disable" {
 			t.Fatalf("--settings %s, want disableAutoMode disable", got[i+1])
+		}
+		if e := settings.Sandbox.Enabled; e == nil || *e {
+			t.Fatalf("--settings %s, want sandbox.enabled false", got[i+1])
 		}
 	})
 
