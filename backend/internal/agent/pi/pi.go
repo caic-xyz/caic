@@ -417,11 +417,16 @@ func (*piWireFormat) NewStreamTrim() agent.StreamTrim {
 // call when those reports already account for it. This state is reconstructed
 // from native records during replay, including result-only histories.
 func (w *piWireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
-	typ, err := decodeEventType(line)
+	env, err := decodeEventEnvelope(line)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal probe: %w", err)
 	}
-	msgs, err := w.parseNativeMessage(typ, line)
+	var msgs []agent.Message
+	if env.typ == pi.EventMessageUpdate {
+		msgs, err = w.handleMessageUpdate(env)
+	} else {
+		msgs, err = w.parseNativeMessage(env.typ, line)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +435,7 @@ func (w *piWireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	// https://github.com/earendil-works/pi/blob/d981de1229ef899957bbe968bc8dcda02a21f477/packages/agent/src/agent-loop.ts
 	// The turn ends at agent_settled, once Pi has no retry or queued
 	// continuation left, so results before it do not end the turn.
-	switch typ {
+	switch env.typ {
 	case pi.EventAgentStart:
 		w.usageSinceResult = false
 		w.unsettled = true
@@ -450,7 +455,7 @@ func (w *piWireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		}
 	}
 	w.applyMetadata(msgs)
-	w.markAccounting(typ, msgs)
+	w.markAccounting(env.typ, msgs)
 	return msgs, nil
 }
 
@@ -529,21 +534,6 @@ func (w *piWireFormat) parseNativeMessage(typ pi.EventType, line []byte) ([]agen
 	// Intercept message_end for consolidated assistant content or errors.
 	if typ == pi.EventMessageEnd {
 		return w.handleMessageEnd(line)
-	}
-
-	if typ == pi.EventMessageUpdate {
-		ev, err := decodeMessageUpdateEvent(line)
-		if err != nil {
-			return nil, fmt.Errorf("unmarshal message_update: %w", err)
-		}
-		switch ev.AssistantMessageEvent.Type {
-		case pi.DeltaDone:
-			return w.handleDone(&ev)
-		case pi.DeltaError:
-			return w.handleError(&ev)
-		default:
-			return messagesFromAssistantMessageEvent(&ev.AssistantMessageEvent, line)
-		}
 	}
 
 	msgs, record, err := parseMessageTyped(typ, line)
@@ -628,15 +618,30 @@ func (w *piWireFormat) resetToolOutputs() {
 	w.toolOutputBytes = 0
 }
 
+func (w *piWireFormat) handleMessageUpdate(env eventEnvelope) ([]agent.Message, error) {
+	delta, err := decodeAssistantMessageEvent(env.assistantRaw, env.assistantKind)
+	if err != nil {
+		return nil, fmt.Errorf("unmarshal message_update: %w", err)
+	}
+	switch delta.typ {
+	case pi.DeltaDone:
+		return w.handleDone(delta.full)
+	case pi.DeltaError:
+		return w.handleError(delta.full)
+	default:
+		return delta.messages(), nil
+	}
+}
+
 // handleDone converts a done delta into a ResultMessage. Pi currently does not
 // emit done deltas, so this path is not exercised in normal operation, but is
 // kept for protocol evolution.
-func (w *piWireFormat) handleDone(ev *pi.MessageUpdateEvent) ([]agent.Message, error) {
+func (w *piWireFormat) handleDone(delta *pi.AssistantMessageEvent) ([]agent.Message, error) {
 	rm := &agent.ResultMessage{
 		MessageType: "result",
 		Subtype:     "result",
 	}
-	if ev.AssistantMessageEvent.Reason == pi.StopReasonError {
+	if delta.Reason == pi.StopReasonError {
 		rm.IsError = true
 	}
 	return []agent.Message{rm}, nil
@@ -693,10 +698,10 @@ func resolvedModel(provider, responseModel, model string) string {
 }
 
 // handleError converts an error delta into a ResultMessage.
-func (w *piWireFormat) handleError(ev *pi.MessageUpdateEvent) ([]agent.Message, error) {
+func (w *piWireFormat) handleError(delta *pi.AssistantMessageEvent) ([]agent.Message, error) {
 	result := ""
-	if ev.AssistantMessageEvent.Error != nil && ev.AssistantMessageEvent.Error.ErrorMessage != "" {
-		result = ev.AssistantMessageEvent.Error.ErrorMessage
+	if delta.Error != nil && delta.Error.ErrorMessage != "" {
+		result = delta.Error.ErrorMessage
 	}
 	return w.errorResultMessages(result), nil
 }

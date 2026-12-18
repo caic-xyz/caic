@@ -934,24 +934,137 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
-			name, line string
-			want       int
+			name string
+			line string
+			want []agent.Message
 		}{
-			{"escaped key", `{"type":"message_update","assistantMessage\u0045vent":{"type":"text_delta","delta":"hello"}}`, 1},
-			{"null", `{"type":"message_update","assistantMessageEvent":null}`, 0},
-			{"missing", `{"type":"message_update","message":{"assistantMessageEvent":{"type":"text_delta","delta":"nested"}}}`, 0},
-			{"ignored tool delta", `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"partial"}}`, 0},
+			{
+				name: "escaped key",
+				line: `{"type":"message_update","assistantMessage\u0045vent":{"type":"text_delta","delta":"hello"}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: "hello"}},
+			},
+			{
+				name: "escaped delta type and key",
+				line: `{"type":"message_update","assistantMessageEvent":{"ty\u0070e":"text_\u0064elta","de\u006cta":"hi"}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: "hi"}},
+			},
+			{
+				name: "reversed field order",
+				line: `{"type":"message_update","assistantMessageEvent":{"delta":"hello","contentIndex":0,"type":"text_delta"}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: "hello"}},
+			},
+			{
+				name: "escaped and surrogate pair delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"line1\n\"quoted\"\t\uD83D\uDE00"}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: "line1\n\"quoted\"\t😀"}},
+			},
+			{
+				name: "multibyte utf8 delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"café — 🎉 résumé"}}`,
+				want: []agent.Message{&agent.ThinkingDeltaMessage{Text: "café — 🎉 résumé"}},
+			},
+			{
+				name: "missing delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"text_delta"}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: ""}},
+			},
+			{
+				name: "null delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":null}}`,
+				want: []agent.Message{&agent.ThinkingDeltaMessage{Text: ""}},
+			},
+			{
+				name: "empty delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":""}}`,
+				want: []agent.Message{&agent.TextDeltaMessage{Text: ""}},
+			},
+			{
+				name: "null",
+				line: `{"type":"message_update","assistantMessageEvent":null}`,
+			},
+			{
+				name: "missing",
+				line: `{"type":"message_update","message":{"assistantMessageEvent":{"type":"text_delta","delta":"nested"}}}`,
+			},
+			{
+				name: "empty object",
+				line: `{"type":"message_update","assistantMessageEvent":{}}`,
+			},
+			{
+				name: "unknown delta type",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"future_delta","delta":"ignored"}}`,
+			},
+			{
+				name: "ignored start",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"start"}}`,
+			},
+			{
+				name: "ignored text_start",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"text_start","contentIndex":0}}`,
+			},
+			{
+				name: "ignored text_end",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":0,"content":"full text"}}`,
+			},
+			{
+				name: "ignored thinking_start",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_start","contentIndex":0}}`,
+			},
+			{
+				name: "ignored thinking_end",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0,"content":"full thought"}}`,
+			},
+			{
+				name: "ignored toolcall_start",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":"c1","toolName":"bash"}}`,
+			},
+			{
+				name: "ignored tool delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"partial"}}`,
+			},
+			{
+				name: "ignored toolcall_end",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"ls"}}}}`,
+			},
+			{
+				name: "error delta",
+				line: `{"type":"message_update","assistantMessageEvent":{"type":"error","error":{"errorMessage":"provider failed"}}}`,
+				want: []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "error", IsError: true, Result: "provider failed"}},
+			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				msgs, err := New("", nil).NewWire().ParseOutput([]byte(tc.line))
-				if err != nil || len(msgs) != tc.want {
-					t.Fatalf("messages = %v, err = %v, want %d", msgs, err, tc.want)
+				buf := []byte(tc.line)
+				msgs, err := New("", nil).NewWire().ParseOutput(buf)
+				if err != nil {
+					t.Fatalf("ParseOutput(%s) error = %v", tc.line, err)
 				}
-				if tc.want == 1 {
-					msg, ok := msgs[0].(*agent.TextDeltaMessage)
-					if !ok || msg.Text != "hello" {
-						t.Fatalf("message = %#v", msgs[0])
+				// Overwrite input buffer to verify decoded delta text does not alias it.
+				for i := range buf {
+					buf[i] = 'Z'
+				}
+				if len(msgs) != len(tc.want) {
+					t.Fatalf("messages = %#v, want %#v", msgs, tc.want)
+				}
+				for i := range tc.want {
+					switch want := tc.want[i].(type) {
+					case *agent.TextDeltaMessage:
+						got, ok := msgs[i].(*agent.TextDeltaMessage)
+						if !ok || got.Text != want.Text {
+							t.Fatalf("msgs[%d] = %#v, want %#v", i, msgs[i], want)
+						}
+					case *agent.ThinkingDeltaMessage:
+						got, ok := msgs[i].(*agent.ThinkingDeltaMessage)
+						if !ok || got.Text != want.Text {
+							t.Fatalf("msgs[%d] = %#v, want %#v", i, msgs[i], want)
+						}
+					case *agent.ResultMessage:
+						got, ok := msgs[i].(*agent.ResultMessage)
+						if !ok || got.MessageType != want.MessageType || got.Subtype != want.Subtype || got.IsError != want.IsError || got.Result != want.Result {
+							t.Fatalf("msgs[%d] = %#v, want %#v", i, msgs[i], want)
+						}
+					default:
+						t.Fatalf("unexpected want type %T", want)
 					}
 				}
 			})
@@ -959,11 +1072,29 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 	})
 	t.Run("error", func(t *testing.T) {
 		t.Parallel()
-		for _, field := range []string{`false`, `1`, `"value"`, `[]`, `{"type":"toolcall_delta","delta":1}`} {
-			t.Run(field, func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			line string
+		}{
+			{name: "boolean", line: `{"type":"message_update","assistantMessageEvent":false}`},
+			{name: "number", line: `{"type":"message_update","assistantMessageEvent":1}`},
+			{name: "string", line: `{"type":"message_update","assistantMessageEvent":"value"}`},
+			{name: "array", line: `{"type":"message_update","assistantMessageEvent":[]}`},
+			{name: "non-string delta on toolcall_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":1}}`},
+			{name: "non-string delta on text_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":1}}`},
+			{name: "boolean delta on thinking_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":true}}`},
+			{name: "object delta on text_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":{}}}`},
+			{name: "non-string delta type", line: `{"type":"message_update","assistantMessageEvent":{"type":123,"delta":"x"}}`},
+			{name: "malformed inner json on toolcall_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","x":}}`},
+			{name: "malformed inner json on thinking_delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","x":}}`},
+			{name: "malformed outer remainder", line: `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","delta":"x"},"bad":}`},
+			{name: "malformed error delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"error","error":"not-an-object"}}`},
+			{name: "malformed done delta", line: `{"type":"message_update","assistantMessageEvent":{"type":"done","reason":1}}`},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				if _, err := New("", nil).NewWire().ParseOutput([]byte(`{"type":"message_update","assistantMessageEvent":` + field + `}`)); err == nil {
-					t.Fatal("expected error")
+				if _, err := New("", nil).NewWire().ParseOutput([]byte(tc.line)); err == nil {
+					t.Fatalf("ParseOutput(%q) succeeded, want error", tc.line)
 				}
 			})
 		}
@@ -1202,16 +1333,22 @@ func BenchmarkParseSubagentWaitEnd(b *testing.B) {
 // BenchmarkParseMessageUpdateDelta covers the small deltas that dominate long
 // Pi logs, including tool-call deltas that intentionally emit no messages.
 func BenchmarkParseMessageUpdateDelta(b *testing.B) {
+	const sampleUsage = `"usage":{"input":1234,"output":567,"cacheRead":89000,"cacheWrite":1200,"totalTokens":92001,"cost":{"input":0.001,"output":0.002,"cacheRead":0.003,"cacheWrite":0.004,"total":0.01}},`
 	for _, tc := range []struct {
-		typ  string
+		name string
+		line string
 		want int
 	}{
-		{"thinking_delta", 1},
-		{"text_delta", 1},
-		{"toolcall_delta", 0},
+		{"thinking_delta", `{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"a short streaming fragment"}}`, 1},
+		{"text_delta", `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"a short streaming fragment"}}`, 1},
+		{"toolcall_delta", `{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"a short streaming fragment"}}`, 0},
+		{"text_delta_escaped", `{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"line one\n\"quoted\" fragment"}}`, 1},
+		{"thinking_delta_with_usage", `{"type":"message_update",` + sampleUsage + `"assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"a short streaming fragment"}}`, 1},
+		{"toolcall_delta_with_usage", `{"type":"message_update",` + sampleUsage + `"assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"a short streaming fragment"}}`, 0},
+		{"toolcall_end", `{"type":"message_update",` + sampleUsage + `"assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"call_1","name":"bash","arguments":{"command":"go test ./..."}}}}`, 0},
 	} {
-		b.Run(tc.typ, func(b *testing.B) {
-			line := []byte(`{"type":"message_update","assistantMessageEvent":{"type":"` + tc.typ + `","contentIndex":0,"delta":"a short streaming fragment"}}`)
+		b.Run(tc.name, func(b *testing.B) {
+			line := []byte(tc.line)
 			parser := New("", nil).NewWire().ParseOutput
 			b.SetBytes(int64(len(line)))
 			b.ReportAllocs()

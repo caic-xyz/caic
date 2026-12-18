@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -18,71 +17,227 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
+// eventEnvelope holds the top-level dispatch fields extracted in a single scan
+// of a Pi JSONL record. assistantRaw borrows the input buffer.
+type eventEnvelope struct {
+	typ           pi.EventType
+	assistantRaw  []byte
+	assistantKind jsonparser.ValueType
+}
+
+// messageUpdateDelta holds the fast-path fields decoded from an
+// assistantMessageEvent. full is populated only for terminal delta types
+// (done, error) that require full struct decoding.
+type messageUpdateDelta struct {
+	typ   pi.DeltaType
+	delta string
+	full  *pi.AssistantMessageEvent
+}
+
+func (d *messageUpdateDelta) messages() []agent.Message {
+	switch d.typ {
+	case pi.DeltaTextDelta:
+		return []agent.Message{&agent.TextDeltaMessage{Text: d.delta}}
+	case pi.DeltaThinkDelta:
+		return []agent.Message{&agent.ThinkingDeltaMessage{Text: d.delta}}
+	default:
+		// Boundary markers (including toolcall_start, which precedes
+		// message_end and carries no arguments) and unknown delta types emit no
+		// messages; tool_execution_start is the authoritative ToolUse source.
+		return nil
+	}
+}
+
 // decodeEventType reads the event type before dispatch. ObjectEach borrows
 // values instead of copying skipped payloads. A null type reads as empty.
 func decodeEventType(line []byte) (pi.EventType, error) {
-	var typ pi.EventType
-	err := jsonparser.ObjectEach(line, func(key, value []byte, kind jsonparser.ValueType, _ int) error {
-		if string(key) != "type" {
-			return nil
-		}
-		switch kind {
-		case jsonparser.String:
-			decoded, err := jsonparser.ParseString(value)
-			typ = pi.EventType(decoded)
-			return err
-		case jsonparser.Null:
-			return nil
-		default:
-			return fmt.Errorf("event type is %v, want string or null", kind)
-		}
-	})
-	return typ, err
+	env, err := decodeEventEnvelope(line)
+	return env.typ, err
 }
 
-// decodeMessageUpdateEvent borrows the assistantMessageEvent field from an
-// event already checked against RFC 7493. Pi can resend the accumulated
-// message on each delta; skipping it avoids copies and quadratic decoding.
-func decodeMessageUpdateEvent(line []byte) (pi.MessageUpdateEvent, error) {
-	var ev pi.MessageUpdateEvent
-	raw, kind, _, err := jsonparser.Get(line, "assistantMessageEvent")
-	if errors.Is(err, jsonparser.KeyPathNotFoundError) {
-		return ev, nil
+// decodeEventEnvelope reads the top-level event type and borrows
+// assistantMessageEvent in one ObjectEach pass so message_update records do
+// not scan the outer line twice.
+func decodeEventEnvelope(line []byte) (eventEnvelope, error) {
+	var env eventEnvelope
+	err := jsonparser.ObjectEach(line, func(key, value []byte, kind jsonparser.ValueType, _ int) error {
+		switch string(key) {
+		case "type":
+			switch kind {
+			case jsonparser.String:
+				decoded, err := decodeEventTypeValue(value)
+				if err != nil {
+					return err
+				}
+				env.typ = decoded
+				return nil
+			case jsonparser.Null:
+				return nil
+			default:
+				return fmt.Errorf("event type is %v, want string or null", kind)
+			}
+		case "assistantMessageEvent":
+			env.assistantRaw = value
+			env.assistantKind = kind
+		}
+		return nil
+	})
+	return env, err
+}
+
+// decodeEventTypeValue resolves a borrowed JSON string token into a
+// pi.EventType without allocating for known unescaped event names.
+func decodeEventTypeValue(value []byte) (pi.EventType, error) {
+	switch string(value) {
+	case string(pi.EventMessageUpdate):
+		return pi.EventMessageUpdate, nil
+	case string(pi.EventMessageStart):
+		return pi.EventMessageStart, nil
+	case string(pi.EventMessageEnd):
+		return pi.EventMessageEnd, nil
+	case string(pi.EventTurnStart):
+		return pi.EventTurnStart, nil
+	case string(pi.EventTurnEnd):
+		return pi.EventTurnEnd, nil
+	case string(pi.EventAgentStart):
+		return pi.EventAgentStart, nil
+	case string(pi.EventAgentEnd):
+		return pi.EventAgentEnd, nil
+	case string(pi.EventAgentSettled):
+		return pi.EventAgentSettled, nil
+	case string(pi.EventToolExecStart):
+		return pi.EventToolExecStart, nil
+	case string(pi.EventToolExecUpdate):
+		return pi.EventToolExecUpdate, nil
+	case string(pi.EventToolExecEnd):
+		return pi.EventToolExecEnd, nil
+	case string(pi.EventResponse):
+		return pi.EventResponse, nil
+	case string(pi.EventExtensionUI):
+		return pi.EventExtensionUI, nil
+	case string(pi.EventCompactionStart):
+		return pi.EventCompactionStart, nil
+	case string(pi.EventCompactionEnd):
+		return pi.EventCompactionEnd, nil
+	case string(pi.CmdPrompt):
+		return pi.CmdPrompt, nil
+	case string(pi.CmdCompact):
+		return pi.CmdCompact, nil
+	case string(pi.CmdGetState):
+		return pi.CmdGetState, nil
 	}
+	decoded, err := jsonparser.ParseString(value)
+	return pi.EventType(decoded), err
+}
+
+// decodeDeltaTypeValue resolves a borrowed JSON string token into a
+// pi.DeltaType without allocating for known unescaped delta names.
+func decodeDeltaTypeValue(value []byte) (pi.DeltaType, error) {
+	switch string(value) {
+	case string(pi.DeltaThinkDelta):
+		return pi.DeltaThinkDelta, nil
+	case string(pi.DeltaToolDelta):
+		return pi.DeltaToolDelta, nil
+	case string(pi.DeltaTextDelta):
+		return pi.DeltaTextDelta, nil
+	case string(pi.DeltaTextStart):
+		return pi.DeltaTextStart, nil
+	case string(pi.DeltaTextEnd):
+		return pi.DeltaTextEnd, nil
+	case string(pi.DeltaThinkStart):
+		return pi.DeltaThinkStart, nil
+	case string(pi.DeltaThinkEnd):
+		return pi.DeltaThinkEnd, nil
+	case string(pi.DeltaToolStart):
+		return pi.DeltaToolStart, nil
+	case string(pi.DeltaToolEnd):
+		return pi.DeltaToolEnd, nil
+	case string(pi.DeltaStart):
+		return pi.DeltaStart, nil
+	case string(pi.DeltaDone):
+		return pi.DeltaDone, nil
+	case string(pi.DeltaError):
+		return pi.DeltaError, nil
+	}
+	decoded, err := jsonparser.ParseString(value)
+	return pi.DeltaType(decoded), err
+}
+
+// decodeAssistantMessageEvent decodes a borrowed assistantMessageEvent payload
+// from a message_update event already checked against RFC 7493. text_delta and
+// thinking_delta decode only delta; done and error decode the full struct; all
+// other delta types return without allocating.
+func decodeAssistantMessageEvent(raw []byte, kind jsonparser.ValueType) (messageUpdateDelta, error) {
+	if kind == jsonparser.NotExist || kind == jsonparser.Null {
+		return messageUpdateDelta{}, nil
+	}
+	if kind != jsonparser.Object {
+		return messageUpdateDelta{}, fmt.Errorf("assistantMessageEvent is %v, want object or null", kind)
+	}
+	var typ pi.DeltaType
+	var deltaRaw []byte
+	err := jsonparser.ObjectEach(raw, func(key, value []byte, fieldKind jsonparser.ValueType, _ int) error {
+		switch string(key) {
+		case "type":
+			switch fieldKind {
+			case jsonparser.String:
+				decoded, err := decodeDeltaTypeValue(value)
+				if err != nil {
+					return err
+				}
+				typ = decoded
+				return nil
+			case jsonparser.Null:
+				return nil
+			default:
+				return fmt.Errorf("assistantMessageEvent.type is %v, want string or null", fieldKind)
+			}
+		case "delta":
+			switch fieldKind {
+			case jsonparser.String:
+				deltaRaw = value
+				return nil
+			case jsonparser.Null:
+				return nil
+			default:
+				return fmt.Errorf("assistantMessageEvent.delta is %v, want string or null", fieldKind)
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return ev, err
+		return messageUpdateDelta{}, err
 	}
-	if kind != jsonparser.Object && kind != jsonparser.Null {
-		return ev, fmt.Errorf("assistantMessageEvent is %v, want object or null", kind)
+	switch typ {
+	case pi.DeltaTextDelta, pi.DeltaThinkDelta:
+		delta, err := jsonparser.ParseString(deltaRaw)
+		if err != nil {
+			return messageUpdateDelta{}, err
+		}
+		return messageUpdateDelta{typ: typ, delta: delta}, nil
+	case pi.DeltaDone, pi.DeltaError:
+		full := new(pi.AssistantMessageEvent)
+		if err := json.Unmarshal(raw, full); err != nil {
+			return messageUpdateDelta{}, err
+		}
+		return messageUpdateDelta{typ: full.Type, full: full}, nil
+	default:
+		return messageUpdateDelta{typ: typ}, nil
 	}
-	if err := json.Unmarshal(raw, &ev.AssistantMessageEvent); err != nil {
-		return ev, err
-	}
-	return ev, nil
 }
 
 // parseMessageTyped decodes a single JSONL line from Pi's stdout into one or
 // more typed agent.Messages, dispatching on typ (the line's "type" field,
-// already extracted by the caller via decodeEventType).
-//
-// The line is one of:
-//   - A Pi event dispatched by the "type" field (message_update, tool_execution_end, etc.)
-//   - A Pi response envelope (type:"response")
+// already extracted by the caller).
 //
 // Emitted agent.Message types:
-//   - TextDeltaMessage     — message_update (text_delta)
-//   - ThinkingDeltaMessage — message_update (thinking_delta)
-//   - ToolUseMessage       — tool_execution_start
-//   - ToolResultMessage    — tool_execution_end
+//   - ToolUseMessage         — tool_execution_start
+//   - ToolResultMessage      — tool_execution_end
 //   - ToolOutputDeltaMessage — tool_execution_update
-//   - SystemMessage        — compaction start/boundary/error
-//   - RawMessage           — unrecognised event types
+//   - SystemMessage          — compaction start/boundary/error
+//   - RawMessage             — unrecognised event types
 func parseMessageTyped(typ pi.EventType, line []byte) ([]agent.Message, decodedRecord, error) {
 	switch typ {
-	case pi.EventMessageUpdate:
-		msgs, err := parseMessageUpdate(line)
-		return msgs, decodedRecord{}, err
-
 	case pi.EventToolExecStart:
 		msgs, ev, err := parseToolExecStart(line)
 		return msgs, decodedRecord{start: ev}, err
@@ -186,45 +341,6 @@ func parseMessageTyped(typ pi.EventType, line []byte) ([]agent.Message, decodedR
 			Raw:         append([]byte(nil), line...),
 		}}, decodedRecord{}, nil
 	}
-}
-
-// parseMessageUpdate dispatches on the assistantMessageEvent delta type.
-func parseMessageUpdate(line []byte) ([]agent.Message, error) {
-	ev, err := decodeMessageUpdateEvent(line)
-	if err != nil {
-		return nil, fmt.Errorf("unmarshal message_update: %w", err)
-	}
-
-	return messagesFromAssistantMessageEvent(&ev.AssistantMessageEvent, line)
-}
-
-func messagesFromAssistantMessageEvent(delta *pi.AssistantMessageEvent, line []byte) ([]agent.Message, error) {
-	switch delta.Type {
-	case pi.DeltaTextDelta:
-		return []agent.Message{&agent.TextDeltaMessage{Text: delta.Delta}}, nil
-
-	case pi.DeltaThinkDelta:
-		return []agent.Message{&agent.ThinkingDeltaMessage{Text: delta.Delta}}, nil
-
-	case pi.DeltaTextStart, pi.DeltaTextEnd, pi.DeltaThinkStart, pi.DeltaThinkEnd,
-		pi.DeltaToolStart, pi.DeltaToolDelta, pi.DeltaToolEnd, pi.DeltaStart:
-		// Boundary markers; skip. DeltaToolStart is deliberately not a ToolUse
-		// source: it precedes message_end (which emits the consolidated text
-		// and thinking) and carries no arguments, so emitting it here would
-		// split the message's content across UI groups (duplicated assistant
-		// text) and duplicate the tool card that tool_execution_start — the
-		// authoritative source, with full arguments — already provides.
-		return nil, nil
-
-	case pi.DeltaDone, pi.DeltaError:
-		// Handled by wireFormat.ParseOutput; in stateless mode, pass through.
-		return []agent.Message{&agent.RawMessage{
-			MessageType: "message_update:" + string(delta.Type),
-			Raw:         append([]byte(nil), line...),
-		}}, nil
-	}
-
-	return nil, nil
 }
 
 // parseToolExecStart renders a tool start and returns the decoded record for the

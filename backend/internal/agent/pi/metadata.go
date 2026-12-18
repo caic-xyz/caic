@@ -45,10 +45,11 @@ func (w *piMetadata) ParseInput(line []byte) ([]agent.Message, error) {
 }
 
 func (w *piMetadata) ParseOutput(line []byte) ([]agent.Message, error) {
-	typ, err := decodeEventType(line)
+	env, err := decodeEventEnvelope(line)
 	if err != nil {
 		return nil, err
 	}
+	typ := env.typ
 	if typ == pi.EventAgentStart {
 		w.usageSinceResult = false
 	}
@@ -78,30 +79,30 @@ func (w *piMetadata) ParseOutput(line []byte) ([]agent.Message, error) {
 		}
 	case pi.EventMessageUpdate:
 		// Delta content is irrelevant; only a terminal error/done changes coverage.
-		kind, decodeErr := agent.JSONString(line, "assistantMessageEvent", "type")
+		if env.assistantKind != jsonparser.Object {
+			break
+		}
+		kind, decodeErr := agent.JSONString(env.assistantRaw, "type")
 		if decodeErr != nil {
 			return nil, decodeErr
 		}
 		switch pi.DeltaType(kind) {
 		case pi.DeltaTextDelta, pi.DeltaThinkDelta, pi.DeltaToolEnd:
 			msgs = []agent.Message{&agent.TextDeltaMessage{}}
+		case pi.DeltaError:
+			detail, err := agent.JSONString(env.assistantRaw, "error", "errorMessage")
+			if err != nil {
+				return nil, err
+			}
+			msgs = w.errorResultMessages(detail)
+		case pi.DeltaDone:
+			reason, err := agent.JSONString(env.assistantRaw, "reason")
+			if err != nil {
+				return nil, err
+			}
+			msgs = []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "result", IsError: pi.StopReason(reason) == pi.StopReasonError}}
 		default:
 			// Other deltas carry no accepted content boundary.
-		}
-		if pi.DeltaType(kind) == pi.DeltaError || pi.DeltaType(kind) == pi.DeltaDone {
-			if pi.DeltaType(kind) == pi.DeltaError {
-				detail, err := agent.JSONString(line, "assistantMessageEvent", "error", "errorMessage")
-				if err != nil {
-					return nil, err
-				}
-				msgs = w.errorResultMessages(detail)
-			} else {
-				reason, err := agent.JSONString(line, "assistantMessageEvent", "reason")
-				if err != nil {
-					return nil, err
-				}
-				msgs = []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "result", IsError: pi.StopReason(reason) == pi.StopReasonError}}
-			}
 		}
 	default:
 		// Conversation deltas and extension tool lifecycles have no root metadata.
@@ -125,6 +126,9 @@ func (w *piMetadata) beginPrompt() {
 }
 
 func (w *piMetadata) applyMetadata(msgs []agent.Message) {
+	if len(msgs) == 0 {
+		return
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, m := range msgs {
