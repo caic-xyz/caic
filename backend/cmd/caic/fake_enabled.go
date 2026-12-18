@@ -109,8 +109,9 @@ func useHarnessParsers(fakes agent.Backends) {
 //
 // All state lives under the "fake" directory of the configuration directory
 // and survives the process, so a server restarted with the same -config-dir
-// finds the same repositories, settings, and task logs. The caller owns the
-// directory's lifetime.
+// finds the same repositories, settings, task logs, and containers. Fake agents
+// run in this process, so adoption resumes each running task's session. The
+// caller owns the directory's lifetime.
 func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.Config, traceFile string) (retErr error) {
 	addr = localizeAddr(addr)
 
@@ -185,7 +186,11 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	// screenshots compare two renders and need a stable glyph.
 	fc.StreamStats = !visualFixtures
 	fc.FixtureDir = os.Getenv("CAIC_E2E_FIXTURE_DIR")
+	if err := fc.Persist(filepath.Join(stateDir, "instances.json")); err != nil {
+		return fmt.Errorf("restore fake instances: %w", err)
+	}
 	cfg.Agent.Backends = fakeAgentBackends()
+	cfg.Agent.Relay = smoketest.DeadRelay{}
 
 	// If a trace file is specified, link it into the tasks log directory so it
 	// gets loaded as a purged task on startup, parsed as its harness parses it.

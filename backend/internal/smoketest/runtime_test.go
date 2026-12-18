@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -26,6 +27,69 @@ import (
 
 func TestRuntimeBackend(t *testing.T) {
 	t.Parallel()
+
+	t.Run("Persist", func(t *testing.T) {
+		t.Parallel()
+
+		path := filepath.Join(t.TempDir(), "instances.json")
+		restart := func(t *testing.T) *RuntimeBackend {
+			b := NewRuntimeBackend(0)
+			if err := b.Persist(path); err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}
+		b := restart(t)
+		repos := []runtime.Repo{{GitRoot: "primary", ContainerPath: "/home/user/src/primary", Branch: "caic-1", BaseBranch: "main"}}
+		running, err := b.Launch(t.Context(), repos, &runtime.StartOptions{
+			LogWriter: io.Discard,
+			Metadata:  runtime.Metadata{runtime.MetadataTaskID: "task-1", runtime.MetadataHarness: "claude"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		stopped, err := b.Launch(t.Context(), []runtime.Repo{{GitRoot: "primary", Branch: "caic-2"}}, &runtime.StartOptions{LogWriter: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		purged, err := b.Launch(t.Context(), []runtime.Repo{{GitRoot: "primary", Branch: "caic-3"}}, &runtime.StartOptions{LogWriter: io.Discard})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Stop(t.Context(), stopped); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Purge(t.Context(), purged); err != nil {
+			t.Fatal(err)
+		}
+
+		b = restart(t)
+		instances, err := b.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		states := map[runtime.ID]runtime.InstanceState{}
+		for _, inst := range instances {
+			states[inst.ID] = inst.State
+			if inst.ID == running && (!slices.Equal(inst.Repos, repos) || inst.AgentTarget.SSHHost == "") {
+				t.Errorf("restored instance = %+v, want repos %+v and an agent target", inst, repos)
+			}
+		}
+		want := map[runtime.ID]runtime.InstanceState{running: runtime.InstanceRunning, stopped: runtime.InstanceExited}
+		if !maps.Equal(states, want) {
+			t.Errorf("restored states = %v, want %v", states, want)
+		}
+		if got, err := b.Metadata(t.Context(), running, runtime.MetadataTaskID); err != nil || got != "task-1" {
+			t.Errorf("task ID metadata = %q, %v; want task-1", got, err)
+		}
+
+		if err := b.Revive(t.Context(), stopped); err != nil {
+			t.Fatal(err)
+		}
+		if inspect, err := restart(t).Inspect(t.Context(), stopped); err != nil || inspect.State != runtime.InstanceRunning {
+			t.Errorf("revived instance state = %+v, %v; want running", inspect, err)
+		}
+	})
 
 	t.Run("RepositoryStatus", func(t *testing.T) {
 		t.Parallel()

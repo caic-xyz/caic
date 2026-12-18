@@ -13,6 +13,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
 // fakeScript is the fake agent that cycles through jokes in Claude Code streaming JSON format.
@@ -167,3 +168,21 @@ func (*fakeStartupConn) AcknowledgesStartup(m agent.Message) bool {
 	_, ok := m.(*agent.InitMessage)
 	return ok
 }
+
+// DeadRelay reports every agent relay as gone. Fake agents run in the server
+// process, so none survives a restart; adoption then resumes the session the
+// way it does when a container's relay died.
+type DeadRelay struct{}
+
+// Status reports the relay as stopped.
+func (DeadRelay) Status(context.Context, runtime.ConnectionTarget) (alive bool, diag string, err error) {
+	return false, "fake agents run in the server process", nil
+}
+
+// ReadTail reports no relay output.
+func (DeadRelay) ReadTail(context.Context, runtime.ConnectionTarget, int64) (agent.RelaySnapshot, int64, error) {
+	return agent.RelaySnapshot{}, 0, nil
+}
+
+// ReadLog reports no relay log.
+func (DeadRelay) ReadLog(context.Context, runtime.ConnectionTarget, int) string { return "" }

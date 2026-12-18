@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Instance": {
+      "type": "object",
+      "description": "Instance is one fake container.",
+      "properties": {
+        "exited": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Exited reports a stopped container."
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ID is the runtime instance ID, including the runtime name."
+        },
+        "metadata": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Repo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Instances": {
+      "type": "object",
+      "description": "Instances is the fake runtime's instance file.",
+      "properties": {
+        "instances": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Instance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Repo": {
+      "type": "object",
+      "description": "Repo is one repository mapped into a fake container.",
+      "properties": {
+        "baseBranch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "containerPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gitDir": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gitRoot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "remote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

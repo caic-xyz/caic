@@ -5,12 +5,14 @@ package smoketest
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"iter"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	stdruntime "runtime"
@@ -25,6 +27,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/gittest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	smoketestv1 "github.com/caic-xyz/caic/backend/internal/smoketest/data/v1"
 )
 
 // InitRepo creates two named fixture repositories in dir so that the
@@ -74,14 +77,44 @@ type RuntimeBackend struct {
 
 	vncPort int // non-zero when a fake VNC server is running.
 
-	mu       sync.Mutex
-	repos    map[runtime.ID][]runtime.Repo
-	statsSeq int
+	mu        sync.Mutex
+	instances map[runtime.ID]*fakeInstance
+	statePath string // Instance file that Persist set; empty keeps instances in memory.
+	statsSeq  int
 }
 
 // NewRuntimeBackend creates a fake runtime backend for smoke and e2e tests.
 func NewRuntimeBackend(vncPort int) *RuntimeBackend {
-	return &RuntimeBackend{vncPort: vncPort, repos: map[runtime.ID][]runtime.Repo{}}
+	return &RuntimeBackend{vncPort: vncPort, instances: map[runtime.ID]*fakeInstance{}}
+}
+
+// Persist loads the instances saved at path, if any, and saves every later
+// change there, so a restarted server lists and adopts the same containers.
+func (b *RuntimeBackend) Persist(path string) error {
+	raw, err := os.ReadFile(path) //nolint:gosec // The fake server owns its state directory.
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var file smoketestv1.Instances
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &file); err != nil {
+			return fmt.Errorf("read fake instances %s: %w", path, err)
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.statePath = path
+	for _, in := range file.Instances {
+		inst := &fakeInstance{exited: in.Exited, metadata: runtime.Metadata{}}
+		for _, r := range in.Repos {
+			inst.repos = append(inst.repos, runtime.Repo(r))
+		}
+		for k, v := range in.Metadata {
+			inst.metadata[runtime.MetadataKey(k)] = v
+		}
+		b.instances[runtime.ID(in.ID)] = inst
+	}
+	return nil
 }
 
 // Name returns the runtime backend name.
@@ -97,8 +130,11 @@ func (b *RuntimeBackend) Launch(_ context.Context, repos []runtime.Repo, opts *r
 		id = runtime.NewID(b.Name(), runtime.InstanceID("md-test-"+strings.ReplaceAll(repos[0].Branch, "/", "-")))
 	}
 	b.mu.Lock()
-	b.repos[id] = slices.Clone(repos)
-	b.mu.Unlock()
+	defer b.mu.Unlock()
+	b.instances[id] = &fakeInstance{repos: slices.Clone(repos), metadata: maps.Clone(opts.Metadata)}
+	if err := b.saveLocked(); err != nil {
+		return "", err
+	}
 	return id, nil
 }
 
@@ -218,9 +254,7 @@ func (*RuntimeBackend) FileDiff(_ context.Context, _ runtime.ID, repoIdx int, _,
 
 // RepositoryStatus implements [runtime.Repository].
 func (b *RuntimeBackend) RepositoryStatus(_ context.Context, id runtime.ID, repoIdx int) (runtime.RepositoryStatus, error) {
-	b.mu.Lock()
-	repos := slices.Clone(b.repos[id])
-	b.mu.Unlock()
+	repos := b.repos(id)
 	if repoIdx < 0 || repoIdx >= len(repos) {
 		return runtime.RepositoryStatus{}, fmt.Errorf("repo index %d out of range for %d repos", repoIdx, len(repos))
 	}
@@ -263,9 +297,7 @@ func (b *RuntimeBackend) CompactRepositoryStatus(ctx context.Context, id runtime
 
 // TurnSnapshot supplies fake branch summaries without container synchronization.
 func (b *RuntimeBackend) TurnSnapshot(ctx context.Context, id runtime.ID, previous []runtime.FetchedBranch) ([]runtime.TurnRepository, error) {
-	b.mu.Lock()
-	repos := slices.Clone(b.repos[id])
-	b.mu.Unlock()
+	repos := b.repos(id)
 	out := make([]runtime.TurnRepository, len(repos))
 	for i := range repos {
 		status, err := b.CompactRepositoryStatus(ctx, id, i)
@@ -277,9 +309,7 @@ func (b *RuntimeBackend) TurnSnapshot(ctx context.Context, id runtime.ID, previo
 // Fetch reports the fake runtime's existing host branch commits. Fake agents
 // produce fixture messages without pending filesystem edits to commit.
 func (b *RuntimeBackend) Fetch(ctx context.Context, id runtime.ID, _ runtime.FetchOpts) ([]runtime.FetchedBranch, error) {
-	b.mu.Lock()
-	repos := slices.Clone(b.repos[id])
-	b.mu.Unlock()
+	repos := b.repos(id)
 	branches := make([]runtime.FetchedBranch, 0, len(repos))
 	for _, rp := range repos {
 		g := &git.Checkout{Root: rp.GitRoot, Logger: slog.New(slog.DiscardHandler)}
@@ -337,9 +367,7 @@ var UnmappedFixture = []runtime.UnmappedRepo{
 // UnmappedRepos implements [runtime.Repository]. Instances report none unless
 // FixtureDir enables [UnmappedFixture] for their primary branch.
 func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runtime.UnmappedRepo, error) {
-	b.mu.Lock()
-	repos := b.repos[id]
-	b.mu.Unlock()
+	repos := b.repos(id)
 	if b.FixtureDir == "" || len(repos) == 0 {
 		return nil, nil
 	}
@@ -354,13 +382,20 @@ func (b *RuntimeBackend) UnmappedRepos(_ context.Context, id runtime.ID) ([]runt
 }
 
 // Stop implements [runtime.Lifecycle].
-func (*RuntimeBackend) Stop(_ context.Context, _ runtime.ID) error { return nil }
+func (b *RuntimeBackend) Stop(_ context.Context, id runtime.ID) error { return b.setExited(id, true) }
 
 // Purge implements [runtime.Lifecycle].
-func (*RuntimeBackend) Purge(_ context.Context, _ runtime.ID) error { return nil }
+func (b *RuntimeBackend) Purge(_ context.Context, id runtime.ID) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.instances, id)
+	return b.saveLocked()
+}
 
 // Revive implements [runtime.Lifecycle].
-func (*RuntimeBackend) Revive(_ context.Context, _ runtime.ID) error { return nil }
+func (b *RuntimeBackend) Revive(_ context.Context, id runtime.ID) error {
+	return b.setExited(id, false)
+}
 
 // Fork implements [runtime.Lifecycle].
 func (b *RuntimeBackend) Fork(_ context.Context, _ runtime.ID, _ *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {
@@ -380,19 +415,49 @@ func (*RuntimeBackend) Signal(_ context.Context, _ runtime.ID, _ int, _ string) 
 	return nil
 }
 
-// List implements [runtime.Inventory].
-func (*RuntimeBackend) List(context.Context) ([]runtime.Instance, error) {
-	return nil, nil
+// List implements [runtime.Inventory]. It reports the containers that
+// Launch recorded and Purge has not removed.
+func (b *RuntimeBackend) List(context.Context) ([]runtime.Instance, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]runtime.Instance, 0, len(b.instances))
+	for _, id := range slices.Sorted(maps.Keys(b.instances)) {
+		inst := b.instances[id]
+		state := runtime.InstanceRunning
+		if inst.exited {
+			state = runtime.InstanceExited
+		}
+		out = append(out, runtime.Instance{
+			ID:          id,
+			AgentTarget: runtime.ConnectionTarget{SSHHost: string(id.InstanceID())},
+			State:       state,
+			Repos:       slices.Clone(inst.repos),
+			VNCPort:     b.vncPort,
+		})
+	}
+	return out, nil
 }
 
-// Metadata implements [runtime.Inventory].
-func (*RuntimeBackend) Metadata(context.Context, runtime.ID, runtime.MetadataKey) (string, error) {
+// Metadata implements [runtime.Inventory]. It reports the metadata the
+// container was launched with.
+func (b *RuntimeBackend) Metadata(_ context.Context, id runtime.ID, key runtime.MetadataKey) (string, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if inst := b.instances[id]; inst != nil {
+		return inst.metadata[key], nil
+	}
 	return "", nil
 }
 
 // Inspect implements [runtime.Inventory].
-func (*RuntimeBackend) Inspect(_ context.Context, id runtime.ID) (*runtime.InstanceInspect, error) {
-	return &runtime.InstanceInspect{Runtime: "fake", ID: id, State: runtime.InstanceRunning, OS: "linux", CPUArchitecture: stdruntime.GOARCH}, nil
+func (b *RuntimeBackend) Inspect(_ context.Context, id runtime.ID) (*runtime.InstanceInspect, error) {
+	state := runtime.InstanceRunning
+	b.mu.Lock()
+	if inst := b.instances[id]; inst != nil && inst.exited {
+		state = runtime.InstanceExited
+	}
+	b.mu.Unlock()
+	return &runtime.InstanceInspect{Runtime: "fake", ID: id, State: state, OS: "linux", CPUArchitecture: stdruntime.GOARCH}, nil
 }
 
 // statsSampleInterval paces the fake resource history. The server stamps each
@@ -536,6 +601,60 @@ func (*RuntimeBackend) ReadDir(_ context.Context, _ runtime.ID, path string) ([]
 	return entries, false, nil
 }
 
+// saveLocked writes the instance file Persist set. The caller holds b.mu.
+func (b *RuntimeBackend) saveLocked() error {
+	if b.statePath == "" {
+		return nil
+	}
+	var file smoketestv1.Instances
+	for _, id := range slices.Sorted(maps.Keys(b.instances)) {
+		inst := b.instances[id]
+		out := smoketestv1.Instance{ID: string(id), Exited: inst.exited}
+		for _, r := range inst.repos {
+			out.Repos = append(out.Repos, smoketestv1.Repo(r))
+		}
+		if len(inst.metadata) > 0 {
+			out.Metadata = make(map[string]string, len(inst.metadata))
+			for k, v := range inst.metadata {
+				out.Metadata[string(k)] = v
+			}
+		}
+		file.Instances = append(file.Instances, out)
+	}
+	raw, err := json.Marshal(&file)
+	if err != nil {
+		return err
+	}
+	tmp := b.statePath + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, b.statePath)
+}
+
+// setExited records a container's state and saves it. Unknown IDs are
+// ignored: a fork or a container from before Persist has no record.
+func (b *RuntimeBackend) setExited(id runtime.ID, exited bool) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	inst := b.instances[id]
+	if inst == nil {
+		return nil
+	}
+	inst.exited = exited
+	return b.saveLocked()
+}
+
+// repos returns a copy of the repositories mapped into a container.
+func (b *RuntimeBackend) repos(id runtime.ID) []runtime.Repo {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if inst := b.instances[id]; inst != nil {
+		return slices.Clone(inst.repos)
+	}
+	return nil
+}
+
 // nextStatsSeq reserves the next CPU index for one streamed sample. The manager
 // resubscribes whenever a task changes state, so histories from several runs
 // land in the same retained ring; consecutive indices keep every CPU reading in
@@ -547,6 +666,13 @@ func (b *RuntimeBackend) nextStatsSeq() int {
 	seq := b.statsSeq
 	b.statsSeq++
 	return seq
+}
+
+// fakeInstance is one fake container.
+type fakeInstance struct {
+	repos    []runtime.Repo
+	metadata runtime.Metadata
+	exited   bool
 }
 
 var _ runtime.System = (*RuntimeBackend)(nil)

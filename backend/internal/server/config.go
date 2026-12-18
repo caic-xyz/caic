@@ -15,6 +15,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/gomodedev/gomode/autoupdate"
 	"github.com/gomodedev/gomode/httpserver"
@@ -115,6 +116,9 @@ type AgentConfig struct {
 	HarnessEnv map[string][]string // per-harness KEY=VALUE env vars for runtime instances
 	CoreEnv    map[string]string   // server-level KEY=VALUE env vars from [core.env]
 	Backends   agent.Backends      // optional agent backend override for smoke/e2e tests
+	// Relay optionally replaces the SSH relay probe for agents that the
+	// backends above run outside the instance, as in e2e tests.
+	Relay taskmgr.RelayReader
 }
 
 // LLMConfig configures title generation and commit-description LLM calls.

@@ -325,6 +325,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		Pricer:              usage.NewPricer(fetchers),
 		QuotaFetchers:       fetchers,
 		Rollup:              usageRollup,
+		Relay:               cfg.Agent.Relay,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("task manager: %w", err)

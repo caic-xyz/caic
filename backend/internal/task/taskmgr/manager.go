@@ -50,7 +50,9 @@ import (
 	"github.com/gomodedev/gomode/mcp"
 )
 
-type relayReader interface {
+// RelayReader probes the agent relay inside a runtime instance while startup
+// adopts the instance.
+type RelayReader interface {
 	Status(ctx context.Context, target runtime.ConnectionTarget) (bool, string, error)
 	ReadTail(ctx context.Context, target runtime.ConnectionTarget, maxBytes int64) (agent.RelaySnapshot, int64, error)
 	ReadLog(ctx context.Context, target runtime.ConnectionTarget, maxBytes int) string
@@ -109,6 +111,9 @@ type Config struct {
 	Rollup      task.RollupSink
 	Checkouts   *repo.Registry
 	OwnerPolicy task.OwnerPolicy // Required
+	// Relay probes adopted instances' agent relays. When nil, it reads them
+	// over SSH.
+	Relay RelayReader
 }
 
 // TaskMCPScoper derives a server-authorized MCP registry for a task.
@@ -188,7 +193,7 @@ type Manager struct {
 	rollup               task.RollupSink
 	taskMCPScoper        TaskMCPScoper
 	mcpExecutor          *agent.MCPExecutor
-	relay                relayReader
+	relay                RelayReader
 
 	// Guarded by eventMu.
 	eventMu              sync.Mutex
@@ -287,12 +292,15 @@ func New(cfg Config) (*Manager, error) { //nolint:gocritic // Config is a value 
 		rollup:               cfg.Rollup,
 		Checkouts:            cfg.Checkouts,
 		ownerPolicy:          cfg.OwnerPolicy,
-		relay:                agentRelayReader{},
+		relay:                cfg.Relay,
 		tasks:                make(map[ksid.ID]*Entry),
 		taskDescriptors:      make(map[ksid.ID]taskDescriptor),
 		preparationLocks:     make(map[string]*sync.Mutex),
 		changed:              make(chan struct{}),
 		quotaWatches:         make(map[*taskrun.Task]chan struct{}),
+	}
+	if m.relay == nil {
+		m.relay = agentRelayReader{}
 	}
 	inputs, err := m.logStore.Journal.LoadInputQueue()
 	if err != nil {
