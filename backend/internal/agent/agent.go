@@ -1042,6 +1042,9 @@ func StopRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 // a subsequent [StartRelay] begins with a clean output.jsonl. Used by fork to
 // prevent the source task's message history from leaking into the forked task.
 func CleanRelayState(ctx context.Context, target runtime.ConnectionTarget) error {
+	if target.SSHHost == "" {
+		return errors.New("agent connection target missing SSH host")
+	}
 	return SSHCommand(ctx, target, "rm", "-rf", RelayDir).Run()
 }
 

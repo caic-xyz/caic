@@ -231,7 +231,8 @@ func (f *FakeBackend) Revive(ctx context.Context, id runtime.ID) error {
 func (f *FakeBackend) Fork(ctx context.Context, id runtime.ID, opts *runtime.ForkOptions) (runtime.ID, runtime.ConnectionInfo, error) {
 	forkID := runtime.NewID(f.Name(), "fake-fork")
 	f.set(forkID, StatusRunning)
-	return forkID, runtime.ConnectionInfo{AgentTarget: runtime.ConnectionTarget{SSHHost: "fake-fork"}}, nil
+	// The fake instance has no SSH server or relay state to clean.
+	return forkID, runtime.ConnectionInfo{}, nil
 }
 
 // VNCPort implements [runtime.Lifecycle].
