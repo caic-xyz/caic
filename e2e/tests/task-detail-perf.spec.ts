@@ -1,7 +1,7 @@
 // Browser DOM-churn regression gates and CDP benchmarks for task-detail history loading and live streaming.
 // Run benchmarks: CI=1 CAIC_E2E_BENCHMARKS=1 make test-e2e FILES=e2e/tests/task-detail-perf.spec.ts ROUNDS=5.
 
-import { API_PREFIX, createTaskAPI, expect, test, waitForTaskState } from "../helpers";
+import { API_PREFIX, createTaskAPI, expect, pauseClockNow, test, waitForTaskState } from "../helpers";
 import type { HistoryActivity, HistoryEvent, HistoryManifest, HistoryTurn } from "../../sdk/caic/ts/v2/types.gen";
 import { validateHistoryEvent, validateHistoryManifest } from "../../sdk/caic/ts/v2/validate.gen";
 
@@ -25,6 +25,7 @@ declare global {
       emitHistoryMessage: (event: unknown) => void;
       savedTurnButtons: HTMLButtonElement[];
     };
+    __decodedHistorySlices?: () => number;
   }
 }
 
@@ -400,15 +401,55 @@ async function installPerfHarness(page: import("@playwright/test").Page, taskId:
   }, taskId);
 }
 
+// Track when each slice stream reaches EOF in the browser so the slow-tail test
+// can advance the virtual clock only after all cached /end slices decode,
+// without adding a ReadableStream wrapper to fast-load, live, or @benchmark runs.
+async function installSliceDecodeTracker(page: import("@playwright/test").Page, taskId: string) {
+  await page.addInitScript((id) => {
+    let decodedSlices = 0;
+    const NativeFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await NativeFetch(input, init);
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes(`/tasks/${id}/history/`) && url.includes("/slice/") && response.body) {
+        const reader = response.body.getReader();
+        const tracked = new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            const chunk = await reader.read();
+            if (chunk.done) {
+              controller.close();
+              decodedSlices++;
+              return;
+            }
+            controller.enqueue(chunk.value);
+          },
+          cancel(reason) {
+            return reader.cancel(reason);
+          },
+        });
+        return new Response(tracked, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: response.headers,
+        });
+      }
+      return response;
+    };
+    window.__decodedHistorySlices = () => decodedSlices;
+  }, taskId);
+}
+
 test("fast multi-slice initial load commits in one DOM flush without throwaway turns", async ({ api, page }) => {
   const id = await createTaskAPI(api, "fast multi-slice perf gate");
   await waitForTaskState(api, id, "waiting");
   const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await pauseClockNow(page);
   await installPerfHarness(page, id);
 
   let sliceRequests = 0;
   let inFlight = 0;
   let maxInFlight = 0;
+  const wave1Ready = Promise.withResolvers<void>();
   await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
     await route.fulfill({ json: fixture.manifestWire });
   });
@@ -420,26 +461,37 @@ test("fast multi-slice initial load commits in one DOM flush without throwaway t
     inFlight++;
     maxInFlight = Math.max(maxInFlight, inFlight);
     try {
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      // Hold the first wave until all 4 concurrent slots are occupied so the
+      // concurrency cap is observed without a wall-clock sleep.
+      if (sliceRequests <= 4) {
+        if (sliceRequests === 4) wave1Ready.resolve();
+        await wave1Ready.promise;
+      }
       await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
     } finally {
       inFlight--;
     }
   });
 
-  await page.goto(`/task/@${id}`);
-  const area = page.getByTestId("task-message-area");
-  await expect(area).toHaveAttribute("aria-busy", "false");
-  await expect(area).toContainText("Turn 24 answer");
+  try {
+    await page.goto(`/task/@${id}`);
+    const area = page.getByTestId("task-message-area");
+    await expect(area).toHaveAttribute("aria-busy", "false");
+    await expect(area).toContainText("Turn 24 answer");
+    // Advancing past the 1s progressive-flush interval must not add churn once loaded.
+    await page.clock.runFor(2000);
 
-  const metrics = await page.evaluate(() => window.__taskDetailPerf?.metrics());
-  expect(metrics).toBeDefined();
-  expect(sliceRequests).toBe(8);
-  expect(maxInFlight).toBe(4);
-  expect(metrics?.turnRowsAdded).toBe(23);
-  expect(metrics?.turnRowsRemoved).toBe(0);
-  expect(metrics?.topLevelRemoved).toBe(0);
-  expect(metrics?.mutationCallbacks, metrics?.mutationLog.join("\n")).toBeLessThanOrEqual(2);
+    const metrics = await page.evaluate(() => window.__taskDetailPerf?.metrics());
+    expect(metrics).toBeDefined();
+    expect(sliceRequests).toBe(8);
+    expect(maxInFlight).toBe(4);
+    expect(metrics?.turnRowsAdded).toBe(23);
+    expect(metrics?.turnRowsRemoved).toBe(0);
+    expect(metrics?.topLevelRemoved, metrics?.mutationLog.join("\n")).toBe(0);
+    expect(metrics?.mutationCallbacks, metrics?.mutationLog.join("\n")).toBeLessThanOrEqual(2);
+  } finally {
+    wave1Ready.resolve();
+  }
 });
 
 test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM nodes on completion", async ({
@@ -449,14 +501,13 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
   const id = await createTaskAPI(api, "slow tail progressive perf gate");
   await waitForTaskState(api, id, "waiting");
   const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await pauseClockNow(page);
   await installPerfHarness(page, id);
+  await installSliceDecodeTracker(page, id);
 
   const tailKey = [...fixture.slices.keys()].at(-1);
   if (!tailKey) throw new Error("Missing tail slice");
-  let releaseTail: () => void = () => {};
-  const tailGate = new Promise<void>((resolve) => {
-    releaseTail = resolve;
-  });
+  const tailGate = Promise.withResolvers<void>();
 
   await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
     await route.fulfill({ json: fixture.manifestWire });
@@ -465,15 +516,21 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
     const pathname = new URL(route.request().url()).pathname;
     const body = fixture.slices.get(pathname);
     expect(body, `unexpected slice ${pathname}`).toBeDefined();
-    if (pathname === tailKey) await tailGate;
+    if (pathname === tailKey) await tailGate.promise;
     await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
   });
 
   try {
     await page.goto(`/task/@${id}`);
     const area = page.getByTestId("task-message-area");
-    // Cached /end slices flush at 1s while the tail slice is still gated.
+    await expect.poll(() => page.evaluate(() => window.__decodedHistorySlices?.() ?? 0)).toBe(7);
+
+    // Cached /end slices hold until the 1s progressive flush timer fires.
+    await page.clock.runFor(999);
+    await expect(page.getByRole("button", { name: /Prompt for turn 1\b/ })).toHaveCount(0);
+    await page.clock.runFor(1);
     await expect(page.getByRole("button", { name: /Prompt for turn 1\b/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Prompt for turn 21\b/ })).toBeVisible();
     await expect(area).toHaveAttribute("aria-busy", "true");
     // Intermediate turns stay collapsed so no throwaway turn expands before /0 finishes.
     await expect(area).not.toContainText("Turn 21 answer");
@@ -483,7 +540,7 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
       window.__taskDetailPerf.savedTurnButtons = [btn];
     });
 
-    releaseTail();
+    tailGate.resolve();
     await expect(area).toHaveAttribute("aria-busy", "false");
     await expect(area).toContainText("Turn 24 answer");
 
@@ -497,10 +554,10 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
     });
     expect(check.preserved).toBe(true);
     expect(check.metrics?.turnRowsRemoved).toBe(0);
-    expect(check.metrics?.topLevelRemoved).toBe(0);
+    expect(check.metrics?.topLevelRemoved, check.metrics?.mutationLog.join("\n")).toBe(0);
     expect(check.metrics?.turnRowsAdded).toBe(23);
   } finally {
-    releaseTail();
+    tailGate.resolve();
   }
 });
 
