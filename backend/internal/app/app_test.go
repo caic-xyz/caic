@@ -96,7 +96,7 @@ func TestRuntimeRestoreMissingLog(t *testing.T) {
 	if a.taskMgr.TaskListComplete() {
 		t.Fatal("failed live-runtime restoration certified absence")
 	}
-	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"load live task logs failed; affected instances will not be imported"`) {
+	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"import runtime instances failed; affected instances will remain unmanaged"`) {
 		t.Fatalf("missing runtime log failure was not logged at error level: %s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"level":"ERROR","msg":"skipping unreadable task log"`) || !strings.Contains(logs.String(), corruptPath) {

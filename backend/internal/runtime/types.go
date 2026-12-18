@@ -218,11 +218,21 @@ type ConnectionInfo struct {
 	TailscaleFQDN string
 }
 
+// InstanceState is the container engine's lifecycle state of an instance,
+// such as "created", "running", "paused", or "exited".
+type InstanceState string
+
+// Instance states that caic acts on.
+const (
+	InstanceExited  InstanceState = "exited"
+	InstanceRunning InstanceState = "running"
+)
+
 // Instance describes a known runtime instance.
 type Instance struct {
 	ID            ID
 	AgentTarget   ConnectionTarget
-	State         string
+	State         InstanceState
 	Repos         []Repo
 	Tailscale     bool
 	TailscaleFQDN string
@@ -234,7 +244,7 @@ type Instance struct {
 
 // Exited reports whether the instance's container has stopped.
 func (i *Instance) Exited() bool {
-	return i.State == "exited"
+	return i.State == InstanceExited
 }
 
 // SortRunningFirst stably orders running instances before exited ones.
@@ -255,7 +265,7 @@ func SortRunningFirst(instances []Instance) {
 type InstanceInspect struct {
 	Runtime         string
 	ID              ID
-	State           string
+	State           InstanceState
 	ImageRef        string
 	ImageID         string
 	OS              string

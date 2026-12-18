@@ -41,7 +41,7 @@ func InstancesFromMD(ctx context.Context, mdContainers []*md.Container, controlP
 		out[i] = runtime.Instance{
 			ID:            runtime.ID(c.Name),
 			AgentTarget:   runtime.ConnectionTarget{SSHHost: c.Name, SSHControlPath: controlPath},
-			State:         c.State,
+			State:         runtime.InstanceState(c.State),
 			Repos:         fromMDRepos(c.Repos),
 			Tailscale:     c.Tailscale,
 			TailscaleFQDN: c.TailscaleNode(ctx).FQDN,

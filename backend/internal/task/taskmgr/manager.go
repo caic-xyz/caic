@@ -120,12 +120,20 @@ type TaskMCPScoper interface {
 
 const maxConcurrentTaskImports = 2
 
+// instanceImportJob is a runtime instance that caic started, with the
+// checkout that claims it and the task logs named after its task ID.
 type instanceImportJob struct {
-	checkout         *repo.Checkout
-	instance         *runtime.Instance
-	branch           string
-	taskID           string
-	metadataResolved bool
+	checkout *repo.Checkout // Nil for a no-repo instance.
+	instance *runtime.Instance
+	branch   string
+	taskID   ksid.ID
+	logs     []*taskhistory.LoadedTask // Import requires exactly one.
+}
+
+// stopped reports whether the job restores a stopped task: its container
+// exited or its log records the user's stop or purge.
+func (j *instanceImportJob) stopped() bool {
+	return j.instance.Exited() || (len(j.logs) == 1 && j.logs[0].State.IsShutdown())
 }
 
 // PendingInput is an immutable pending prompt and its delivery state.
@@ -792,16 +800,17 @@ func (m *Manager) SetTaskMonitorBranch(entry *Entry, branch string) {
 	entry.SetMonitorBranch(branch)
 }
 
-// ImportInstances registers preexisting runtime instances as tasks. It
+// ImportInstances registers preexisting runtime instances as tasks. It reads
+// each instance's task ID once, loads the task logs from the log store, and
 // imports alive tasks before stopped ones, otherwise in slice order. Failures
 // return an [ImportError] counting affected instances alongside successful
 // entries.
-func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Instance, allLogs []*taskhistory.LoadedTask) ([]*Entry, error) {
+func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Instance) ([]*Entry, error) {
 	defer m.completeRuntimeImport(ctx)
-	if instances == nil {
+	if len(instances) == 0 {
 		return nil, nil
 	}
-	resolvedTaskIDs, rejected, validationErr := m.resolveImportTaskIDs(ctx, instances)
+	jobs, failed, planErr := m.planImports(ctx, instances)
 
 	// Map repo+branch loaded from purged task logs to their ID.
 	branchIDs := make(map[string][]ksid.ID)
@@ -814,51 +823,9 @@ func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Insta
 	})
 
 	var errs []error
-	if validationErr != nil {
-		errs = append(errs, validationErr)
+	if planErr != nil {
+		errs = append(errs, planErr)
 	}
-	claimed := make(map[runtime.ID]struct{}, len(instances))
-	for id := range rejected {
-		claimed[id] = struct{}{}
-	}
-	logStates := make(map[string]task.State, len(allLogs))
-	for _, lt := range allLogs {
-		if lt != nil {
-			logStates[lt.TaskID] = lt.State
-		}
-	}
-
-	// Jobs for alive tasks come first, then jobs for stopped tasks, each in the
-	// order of instances. The first checkout by path claims an instance; an
-	// unclaimed md-agent instance imports without a repo.
-	jobs := make([]instanceImportJob, 0, len(instances)-len(claimed))
-	var stopped []instanceImportJob
-	checkouts := slices.Collect(m.Checkouts.Checkouts())
-	for i := range instances {
-		c := &instances[i]
-		if _, ok := claimed[c.ID]; ok {
-			continue
-		}
-		taskIDVal, metadataResolved := resolvedTaskIDs[c.ID]
-		job := instanceImportJob{instance: c, taskID: taskIDVal, metadataResolved: metadataResolved}
-		for _, checkout := range checkouts {
-			if branch, matched := primaryBranchForImport(checkout, c); matched {
-				job.checkout = checkout
-				job.branch = branch
-				break
-			}
-		}
-		if job.checkout == nil && !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
-			continue
-		}
-		if c.Exited() || logStates[taskIDVal].IsShutdown() {
-			stopped = append(stopped, job)
-		} else {
-			jobs = append(jobs, job)
-		}
-	}
-	jobs = append(jobs, stopped...)
-
 	jobsCh := make(chan instanceImportJob, len(jobs))
 	for _, job := range jobs {
 		jobsCh <- job
@@ -867,11 +834,10 @@ func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Insta
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var entries []*Entry
-	failed := len(rejected)
 	for range min(maxConcurrentTaskImports, len(jobs)) {
 		wg.Go(func() {
 			for job := range jobsCh {
-				entry, err := m.importInstance(ctx, job.checkout, job.instance, job.branch, job.taskID, job.metadataResolved, branchIDs, allLogs)
+				entry, err := m.importInstance(ctx, job, branchIDs)
 				mu.Lock()
 				if err != nil {
 					errs = append(errs, err)
@@ -1389,53 +1355,6 @@ func (m *Manager) endInterruptedSyncs(entries []*Entry) {
 	for _, e := range entries {
 		endInterruptedSync(m.serverCtx, m.log.With("task", e.task.ID), e, e.LoadedTask().OpenSync)
 	}
-}
-
-// resolveImportTaskIDs selects instances for configured checkouts, reads
-// their task IDs, and rejects candidates with unavailable or duplicate IDs.
-func (m *Manager) resolveImportTaskIDs(ctx context.Context, instances []runtime.Instance) (resolved map[runtime.ID]string, rejected map[runtime.ID]struct{}, retErr error) {
-	candidates := make(map[runtime.ID]struct{}, len(instances))
-	for checkout := range m.Checkouts.Checkouts() {
-		for j := range instances {
-			if _, matched := primaryBranchForImport(checkout, &instances[j]); matched {
-				candidates[instances[j].ID] = struct{}{}
-			}
-		}
-	}
-	for i := range instances {
-		if strings.HasPrefix(string(instances[i].ID.InstanceID()), "md-agent-") {
-			candidates[instances[i].ID] = struct{}{}
-		}
-	}
-
-	resolved = make(map[runtime.ID]string, len(candidates))
-	rejected = make(map[runtime.ID]struct{})
-	seen := make(map[string]runtime.ID, len(candidates))
-	var errs []error
-	for i := range instances {
-		instance := &instances[i]
-		if _, ok := candidates[instance.ID]; !ok {
-			continue
-		}
-		taskID, err := m.runtimeTaskID(ctx, instance.ID)
-		if err != nil {
-			rejected[instance.ID] = struct{}{}
-			errs = append(errs, fmt.Errorf("metadata check for %s: %w", instance.ID, err))
-			continue
-		}
-		resolved[instance.ID] = taskID
-		if taskID == "" {
-			continue
-		}
-		if previous, ok := seen[taskID]; ok {
-			rejected[previous] = struct{}{}
-			rejected[instance.ID] = struct{}{}
-			errs = append(errs, fmt.Errorf("duplicate runtime task ID %q on instances %s and %s", taskID, previous, instance.ID))
-			continue
-		}
-		seen[taskID] = instance.ID
-	}
-	return resolved, rejected, errors.Join(errs...)
 }
 
 func (m *Manager) containerPathForRepo(relPath string) string {
@@ -2043,7 +1962,7 @@ func (m *Manager) handleRuntimeInstanceExit(ctx context.Context, instanceID runt
 		m.log.WarnContext(ctx, "confirm runtime exit", "instance", instanceID, "err", err)
 		return
 	}
-	if info.State != "exited" {
+	if info.State != runtime.InstanceExited {
 		return
 	}
 	t := found.task
@@ -2455,503 +2374,118 @@ func applyLoadedSessionMetadata(t *taskrun.Task, lt *taskhistory.LoadedTask) {
 	t.SetSessionMetadata(m)
 }
 
-// importInstance investigates a single runtime instance and registers it as a task.
-func (m *Manager) importInstance(ctx context.Context, checkout *repo.Checkout, c *runtime.Instance, branch, taskIDVal string, metadataResolved bool, branchIDs map[string][]ksid.ID, allLogs []*taskhistory.LoadedTask) (*Entry, error) {
-	ctx, importTask := trace.NewTask(ctx, "import-instance")
-	defer importTask.End()
-	relPath := ""
-	if checkout != nil {
-		relPath = checkout.RelPath
-	}
-	trace.Logf(ctx, "instance", "%s repo=%s branch=%s", c.ID, relPath, branch)
-
-	// Only import runtime instances that caic started. MetadataTaskID is set at
-	// creation and is the authoritative proof of ownership.
-	if !metadataResolved {
-		var err error
-		taskIDVal, err = m.runtimeTaskID(ctx, c.ID)
-		if err != nil {
-			return nil, fmt.Errorf("metadata check for %s: %w", c.ID, err)
-		}
-	}
-	if taskIDVal == "" {
-		m.log.InfoContext(ctx, "instance", "msg", "skipping non-caic", "repo", relPath, "instance", c.ID, "br", branch)
-		return nil, nil //nolint:nilnil // non-caic runtime instances are intentionally skipped
-	}
-	taskID, err := ksid.Parse(taskIDVal)
-	if err != nil {
-		return nil, fmt.Errorf("parse caic metadata %q on %s: %w", taskIDVal, c.ID, err)
-	}
-	if taskID == 0 {
-		return nil, fmt.Errorf("caic metadata %q on %s parsed to a zero task ID", taskIDVal, c.ID)
-	}
-
-	isExited := c.Exited()
-	if isExited {
-		m.log.InfoContext(ctx, "instance", "msg", "importing exited instance as stopped", "instance", c.ID, "br", branch)
-	}
-
-	// Find the log file for this task.
-	var matchingLogs []*taskhistory.LoadedTask
-	for _, log := range allLogs {
-		if log != nil && log.TaskID == taskID.String() {
-			matchingLogs = append(matchingLogs, log)
-		}
-	}
-	switch len(matchingLogs) {
-	case 0:
-		return nil, fmt.Errorf("task log %s not found", taskID)
-	case 1:
-	default:
-		return nil, fmt.Errorf("multiple task logs found for task %s", taskID)
-	}
-	lt := matchingLogs[0]
-	ownerDisabled := false
-	if _, release, err := m.OwnerContext(ctx, lt.OwnerID); err != nil {
-		ownerDisabled = true
-		if !isExited {
-			if err := m.Runtimes.Stop(ctx, c.ID); err != nil {
-				return nil, fmt.Errorf("stop unavailable owner's runtime: %w", err)
+// planImports returns the import jobs for instances: alive tasks first, then
+// stopped ones, each in slice order. The first checkout by path claims an
+// instance; an unclaimed md-agent instance imports without a repo. It skips
+// instances without a task ID, since caic did not start them, and rejects
+// instances whose task ID is unreadable, invalid, or shared with another
+// instance. rejected counts them. A task log load failure is in err; the
+// import of each affected instance fails on its own.
+func (m *Manager) planImports(ctx context.Context, instances []runtime.Instance) (jobs []instanceImportJob, rejected int, err error) {
+	checkouts := slices.Collect(m.Checkouts.Checkouts())
+	var errs []error
+	candidates := make([]instanceImportJob, 0, len(instances))
+	for i := range instances {
+		c := &instances[i]
+		job := instanceImportJob{instance: c}
+		for _, checkout := range checkouts {
+			if branch, matched := primaryBranchForImport(checkout, c); matched {
+				job.checkout = checkout
+				job.branch = branch
+				break
 			}
-			isExited = true
 		}
-	} else {
-		release()
-	}
-	importLogPath := lt.LogPath()
-	lp := lt.Primary()
-	if branch == "" && relPath == "" {
-		if lp != nil {
-			return nil, fmt.Errorf("task log %s has repo %q but runtime has no repo", taskID, lp.Name)
+		if job.checkout == nil && !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
+			continue
 		}
-	} else if lp == nil || lp.Name != relPath || lp.Branch != branch {
-		return nil, fmt.Errorf("task log %s does not match runtime repo %q branch %q", taskID, relPath, branch)
-	}
-
-	prompt := branch
-	var startedAt time.Time
-	var stateUpdatedAt time.Time
-
-	// Read harness from runtime metadata only as corroboration. The persisted
-	// log header is the authority for any task with a local log.
-	harnessLabel, err := m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataHarness)
-	if err != nil {
-		return nil, fmt.Errorf("read harness metadata for %s: %w", c.ID, err)
-	}
-	if harnessLabel == "" {
-		harnessLabel, err = m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataLegacyHarness)
+		// MetadataTaskID is set at creation and is the authoritative proof of
+		// ownership.
+		value, err := m.runtimeTaskID(ctx, c.ID)
 		if err != nil {
-			return nil, fmt.Errorf("read legacy harness metadata for %s: %w", c.ID, err)
+			rejected++
+			errs = append(errs, fmt.Errorf("metadata check for %s: %w", c.ID, err))
+			continue
 		}
-	}
-	runtimeHarness := harness.Name(harnessLabel)
-	if lt.Harness == "" {
-		return nil, fmt.Errorf("task log %s has no harness authority", lt.LogPath())
-	}
-	if runtimeHarness != "" && runtimeHarness != lt.Harness {
-		return nil, fmt.Errorf("runtime harness %q does not match task log harness %q", runtimeHarness, lt.Harness)
-	}
-	backend, ok := m.Backends[lt.Harness]
-	if !ok || backend == nil {
-		return nil, fmt.Errorf("unknown harness %q for imported task %s", lt.Harness, taskID)
+		if value == "" {
+			relPath := ""
+			if job.checkout != nil {
+				relPath = job.checkout.RelPath
+			}
+			m.log.InfoContext(ctx, "instance", "msg", "skipping non-caic", "repo", relPath, "instance", c.ID, "br", job.branch)
+			continue
+		}
+		job.taskID, err = ksid.Parse(value)
+		if err == nil && job.taskID == 0 {
+			err = errors.New("zero task ID")
+		}
+		if err != nil {
+			rejected++
+			errs = append(errs, fmt.Errorf("parse caic metadata %q on %s: %w", value, c.ID, err))
+			continue
+		}
+		candidates = append(candidates, job)
 	}
 
-	// Persisted user shutdown intent does not need a readable relay snapshot.
-	// Skip probes so unavailable output cannot prevent completing that intent.
-	shutdownIntent := ownerDisabled || lt.State.IsShutdown()
-	// Check relay liveness.
-	var relayAlive bool
-	relayConfirmedDead := isExited
-	var relayTimeline agent.RelaySnapshot
-	var relaySize int64
-	var relayDiag string
-	var relaySnapshotRead bool
-	relayTarget := c.AgentTarget
-	if !isExited && !shutdownIntent {
-		var relayErr error
-		relayAlive, relayDiag, relayErr = m.relay.Status(ctx, relayTarget)
-		relayConfirmedDead = relayErr == nil && !relayAlive
-		if relayErr != nil {
-			m.log.WarnContext(ctx, "relay", "msg", "check failed during import", "repo", relPath, "br", branch, "instance", c.ID, "err", relayErr, "diag", relayDiag)
+	// An instance sharing its task ID with another is ambiguous: reject all.
+	owners := make(map[ksid.ID][]runtime.ID, len(candidates))
+	for i := range candidates {
+		owners[candidates[i].taskID] = append(owners[candidates[i].taskID], candidates[i].instance.ID)
+	}
+	ids := make([]string, 0, len(owners))
+	for i := range candidates {
+		id := candidates[i].taskID
+		switch instanceIDs := owners[id]; {
+		case len(instanceIDs) == 1:
+			ids = append(ids, id.String())
+		case instanceIDs[0] == candidates[i].instance.ID:
+			rejected += len(instanceIDs)
+			errs = append(errs, fmt.Errorf("duplicate runtime task ID %q on instances %v", id, instanceIDs))
 		}
-		readCtx, readCancel := context.WithTimeout(ctx, 30*time.Second)
-		relayTimeline, relaySize, relayErr = m.relay.ReadTail(readCtx, relayTarget, 10<<20) // 10 MiB tail
-		readCancel()
-		if relayErr != nil {
-			m.log.WarnContext(ctx, "relay", "msg", "read output failed", "repo", relPath, "br", branch, "instance", c.ID, "err", relayErr)
-			if !relayConfirmedDead {
-				// A live attachment must start at a verified snapshot boundary.
-				// Offset zero would replay records already in trusted history.
-				return nil, fmt.Errorf("read relay snapshot for %s: %w", c.ID, relayErr)
-			}
+	}
+
+	logs, loadErr := m.logStore.LoadForTaskIDs(ids)
+	if loadErr != nil {
+		errs = append(errs, fmt.Errorf("load task logs: %w", loadErr))
+	}
+	logsByID := make(map[string][]*taskhistory.LoadedTask, len(logs))
+	for _, lt := range logs {
+		logsByID[lt.TaskID] = append(logsByID[lt.TaskID], lt)
+	}
+	jobs = make([]instanceImportJob, 0, len(candidates))
+	var stopped []instanceImportJob
+	for _, job := range candidates {
+		if len(owners[job.taskID]) > 1 {
+			continue
+		}
+		job.logs = logsByID[job.taskID.String()]
+		if job.stopped() {
+			stopped = append(stopped, job)
 		} else {
-			relaySnapshotRead = true
+			jobs = append(jobs, job)
 		}
 	}
-
-	if lt.Prompt != "" {
-		prompt = lt.Prompt
-		startedAt = lt.StartedAt
-		// A log without a loadable timeline only knows its last activity. Seeding
-		// replaces this with the recorded transition time when it infers a state.
-		stateUpdatedAt = lt.LastActivityAt
-	}
-	if stateUpdatedAt.IsZero() {
-		stateUpdatedAt = time.Now().UTC()
-	}
-	var mounts []repo.Mount
-	if relPath != "" {
-		primaryBaseBranch := ""
-		if lp != nil {
-			primaryBaseBranch = lp.BaseBranch
-		}
-		// Derive ContainerPath from the runtime instance repo metadata.
-		var containerPath string
-		if len(c.Repos) > 0 && c.Repos[0].Branch == branch {
-			containerPath = c.Repos[0].ContainerPath
-		}
-		if containerPath == "" {
-			containerPath = m.containerPathForRepo(relPath)
-		}
-		mounts = []repo.Mount{{Name: relPath, BaseBranch: primaryBaseBranch, GitRoot: checkout.Dir, Branch: branch, ContainerPath: containerPath}}
-		// Build lookup of instance repos by branch for ContainerPath.
-		runtimeRepoByBranch := make(map[string]string, len(c.Repos))
-		for _, cr := range c.Repos {
-			runtimeRepoByBranch[cr.Branch] = cr.ContainerPath
-		}
-		for _, lm := range lt.Repos[1:] {
-			gitRoot := ""
-			if er, ok := m.Checkouts.Checkout(lm.Name); ok {
-				gitRoot = er.Dir
-			}
-			containerPath := runtimeRepoByBranch[lm.Branch]
-			if containerPath == "" {
-				containerPath = m.containerPathForRepo(lm.Name)
-			}
-			mounts = append(mounts, repo.Mount{Name: lm.Name, BaseBranch: lm.BaseBranch, Branch: lm.Branch, GitRoot: gitRoot, ContainerPath: containerPath})
-		}
-	}
-
-	forgeIssue := lt.ForgeIssue
-	rt := m.Runtimes.Runtimes[0].Name()
-	var forkedFromTaskID, parentTaskID ksid.ID
-	if lt.RuntimeName != "" {
-		rt = lt.RuntimeName
-	} else {
-		lt.RuntimeName = rt
-	}
-	if lt.ForkedFromTaskID != "" {
-		forkedFromTaskID, err = ksid.Parse(lt.ForkedFromTaskID)
-		if err != nil {
-			return nil, fmt.Errorf("import task %q: invalid forkedFromTaskID %q: %w", taskID.String(), lt.ForkedFromTaskID, err)
-		}
-	}
-	if lt.ParentTaskID != "" {
-		parentTaskID, err = ksid.Parse(lt.ParentTaskID)
-		if err != nil {
-			return nil, fmt.Errorf("import task %q: invalid parentTaskID %q: %w", taskID.String(), lt.ParentTaskID, err)
-		}
-	}
-	if c.ID.RuntimeName() != "" {
-		rt = c.ID.RuntimeName()
-	}
-
-	t, err := taskrun.NewTask(taskID, agent.Prompt{Text: prompt}, lt.Harness, lt.RequestedModel, lt.RequestedEffort, lt.BaseImage, lt.ContainerPlatform, lt.Title)
-	if err != nil {
-		return nil, fmt.Errorf("import task %q: %w", taskID.String(), err)
-	}
-	t.Pricer = m.pricer
-	t.Rollup = m.rollup
-	t.Repos = mounts
-	t.RuntimeName = rt
-	t.RequestedAutoCompactTokenLimit = lt.RequestedAutoCompactTokenLimit
-	t.RequestedCompactionBudget = lt.RequestedCompactionBudget
-	t.MaxCPUs = lt.MaxCPUs
-	t.CacheMounts = lt.CacheMounts
-	t.Mounts = lt.Mounts
-	t.StartedAt = startedAt
-	t.OwnerID = lt.OwnerID
-	t.ForkedFromTaskID = forkedFromTaskID
-	t.ParentTaskID = parentTaskID
-	t.CaicMCP = lt.CaicMCP
-	t.Tailscale = c.Tailscale
-	t.TailscaleFQDN = c.TailscaleFQDN
-	t.USB = c.USB
-	t.Display = c.Display
-	t.Sudo = c.Sudo
-	t.VNCPort = c.VNCPort
-	t.Provider = m.provider
-	t.ForgeIssue = forgeIssue
-	t.SetRuntimeConnectionInfo(c.ID, c.AgentTarget, c.TailscaleFQDN, c.VNCPort)
-	// Restore GitHub token flag from log trailer (primary) or runtime metadata (fallback).
-	gtLabel, _ := m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataGitHubToken)
-	if lt.GitHubToken || gtLabel == "true" {
-		t.SetGitHubTokenEnabled(true)
-	}
-	// Replay starts before the first turn; the timeline fold derives the
-	// activity the live task had.
-	t.Restore(task.StateStarting, stateUpdatedAt)
-	if c.Sudo {
-		if pw, err := m.Runtimes.SudoPassword(ctx, c.ID); err == nil {
-			t.SetSudoPassword(pw)
-		}
-	}
-	switch {
-	case lt.ForgePR > 0:
-		t.SetPR(lt.ForgeOwner, lt.ForgeRepo, lt.ForgePR)
-	case forgeIssue > 0 && checkout != nil && checkout.Repository != nil:
-		t.SetPR(checkout.Repository.ForgeOwner, checkout.Repository.ForgeRepo, 0)
-	}
-
-	// Reconcile physical history before restoring Task. Relay-only projections
-	// lack locally recorded inputs and provider state from before the bounded
-	// snapshot. The final ordered log is the semantic authority, including for
-	// responses received while caic was offline. Scan only physical boundaries
-	// for reconciliation, then decode the final history once in provider order.
-	var encoded []byte
-	if len(relayTimeline.RelayRecords) > 0 {
-		records, generation, err := m.logStore.LoadRelayBoundaries(importLogPath)
-		if err != nil {
-			return nil, fmt.Errorf("load imported relay boundaries %s: %w", taskID, err)
-		}
-		encoded, err = relaySnapshotAppend(records, generation, relayTimeline)
-		if err != nil {
-			return nil, fmt.Errorf("reconcile imported relay snapshot %s: %w", taskID, err)
-		}
-	}
-	if len(encoded) > 0 {
-		log, path, err := m.logStore.Reopen(filepath.Base(lt.LogPath()), t.LogHeader())
-		if err != nil {
-			return nil, fmt.Errorf("reopen imported task log %s: %w", taskID, err)
-		}
-		importLogPath = path
-		if err := errors.Join(log.AppendRecord(agent.PhysicalRecord{Encoded: encoded}), log.Close()); err != nil {
-			return nil, fmt.Errorf("persist imported relay snapshot %s: %w", taskID, err)
-		}
-		lt, err = m.logStore.LoadSource(path)
-		if err != nil {
-			return nil, fmt.Errorf("open reconciled task history %s: %w", taskID, err)
-		}
-	}
-	if err := lt.LoadMessages(); err != nil {
-		return nil, fmt.Errorf("load reconciled task history %s: %w", taskID, err)
-	}
-	t.SeedTimelineParts(lt.Timeline, nil, lt.Settlements)
-	t.GoLive()
-	m.log.DebugContext(ctx, "relay", "msg", "restored ordered history", "repo", relPath, "br", branch, "instance", c.ID, "alive", relayAlive, "msgs", len(lt.Timeline))
-	if relaySnapshotRead {
-		t.SetRelayOffset(relaySize)
-	}
-	var importFailure error
-	if lt.LogPath() != "" && lt.LastTrailer == nil && t.InitialPrompt.Text != "" && !t.HasAcceptedInputEvidence() && t.LastExitError() == "" {
-		importFailure = taskrun.ErrInitialPromptNotAccepted
-		t.Restore(task.StateFailed, stateUpdatedAt)
-		m.log.ErrorContext(ctx, "imported task startup incomplete", "task", t.ID, "instance", c.ID, "err", importFailure)
-		if !isExited {
-			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
-				m.log.ErrorContext(ctx, "stop incomplete imported task failed", "task", t.ID, "instance", c.ID, "err", err)
-			}
-		}
-	}
-	// The durable summary only retains a sticky diff-created signal. Restore
-	// the authoritative full branch diff and compact per-repo states before
-	// publishing the adopted task, including exited and mid-turn instances that
-	// do not run the post-reconnect refresh below. Without this restore its card
-	// stays blank until its next mutating tool call.
-	if checkout != nil {
-		snapshot, err := checkout.DiffStat(ctx, m.log, m.Runtimes, t.GitTarget())
-		if snapshot.Read.NewerThan(repo.GitRead{}) {
-			t.RestoreRepositorySummary(&snapshot)
-		}
-		if err != nil {
-			m.log.WarnContext(ctx, "adopt", "msg", "restore diff stat failed", "task", t.ID, "err", err)
-		}
-	}
-	applyLoadedSessionMetadata(t, lt)
-	// Restore the persisted diff signal. SeedTimelineParts recomputes diffCreated
-	// from replayed history, but that replay is skipped when neither the relay
-	// tail nor the log messages load; the summary flag (scanned from the log)
-	// carries it through regardless. Sticky: only ever set, never cleared.
-	if lt.DiffCreated {
-		t.MarkDiffCreated()
-	}
-	// SeedTimelineParts owns the transition time of a state inferred from the
-	// timeline: it uses recorded producer timestamps, so the adopted card keeps
-	// the waiting duration the live task showed before the restart. Recorded
-	// terminal results below override it with their own persisted time.
-	if importFailure == nil && lt.State == task.StateFailed {
-		t.Restore(lt.State, stateUpdatedAt)
-	}
-	if importFailure == nil && lt.State == task.StateCrashed && t.LastExitError() != "" {
-		t.Restore(lt.State, stateUpdatedAt)
-	}
-
-	// The validated full parse above may have recovered PR metadata.
-	if t.GetPR() == 0 {
-		if lt.ForgePR > 0 {
-			t.SetPR(lt.ForgeOwner, lt.ForgeRepo, lt.ForgePR)
-		}
-	}
-
-	if isExited {
-		if importFailure == nil && t.GetState() != task.StateCrashed {
-			if t.LastExitError() != "" {
-				t.MarkSessionCrashed()
-			} else {
-				t.Restore(task.StateStopped, time.Time{})
-			}
-		}
-	} else if relayConfirmedDead {
-		relayLog := m.relay.ReadLog(ctx, relayTarget, 4096)
-		if relayLog != "" {
-			m.log.WarnContext(ctx, "relay", "msg", "log from dead relay", "instance", c.ID, "br", branch, "diag", relayDiag, "log", relayLog)
-		}
-		trace.Logf(ctx, "import", "%s: relay-dead", c.ID)
-		if t.LastExitError() != "" {
-			t.MarkSessionCrashed()
-			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
-				m.log.ErrorContext(ctx, "stop failed after imported relay crash", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
-			}
-		} else if t.SessionLost(stateUpdatedAt) {
-			m.log.WarnContext(ctx, "relay", "msg", "dead, marking waiting",
-				"repo", relPath, "br", branch, "instance", c.ID,
-				"sess", t.GetSessionID(), "msgs", t.MessageCount())
-		}
-	}
-
-	if shutdownIntent {
-		t.Restore(task.StateStopped, time.Time{})
-		if !isExited {
-			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // completing persisted user intent uses the Manager lifetime
-				return nil, fmt.Errorf("complete persisted stop intent: %w", err)
-			}
-		}
-	}
-	recoverImported := !ownerDisabled && importFailure == nil && relayConfirmedDead && canRecoverImportedTask(t, lt)
-	if recoverImported {
-		t.Restore(task.StateProvisioning, time.Time{})
-	}
-	if r := lt.LastTrailer; r != nil && r.DiskUsedBytes != nil {
-		t.UpdateDiskUsage(t.DiskUsageTarget(), *r.DiskUsedBytes)
-	}
-	entry := m.NewEntry(t, lt)
-	entry.LogPath.Set(importLogPath)
-	// Import reconstructs the full timeline because the task may resume live;
-	// subsequent lookups must use that authoritative in-memory fold.
-	entry.historyInMemory = true
-	if t.GetState() == task.StateCrashed || t.GetState() == task.StateFailed {
-		resultErr := importFailure
-		if resultErr == nil {
-			resultErr = errors.New("agent session failed")
-		}
-		if t.GetState() == task.StateCrashed {
-			resultErr = errors.New("agent session crashed")
-		}
-		if exitErr := t.LastExitError(); exitErr != "" {
-			resultErr = errors.New(exitErr)
-		}
-		snapshot := t.Snapshot()
-		result := &task.Result{
-			State:        snapshot.State,
-			DiffStat:     snapshot.DiffStat,
-			CostUSD:      snapshot.CostUSD,
-			CostKnown:    snapshot.CostKnown,
-			CostComplete: snapshot.CostComplete,
-			Duration:     snapshot.Duration,
-			NumTurns:     snapshot.NumTurns,
-			Usage:        snapshot.Usage,
-			AgentResult:  t.LastAgentResult(),
-			Err:          resultErr,
-		}
-		entry.Finish(result)
-		if !recoverImported {
-			if err := entry.Lifecycle.agentRuntime.CommitSettledResult(ctx, t, result); err != nil {
-				m.log.WarnContext(ctx, "write imported result trailer failed", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
-			}
-		}
-	}
-
-	// Register the entry, replacing stale log entries for the same branch.
-	var displaced []*taskrun.Task
-	m.inputMu.Lock()
-	m.mu.Lock()
-	if relPath != "" || branch != "" {
-		for _, oldID := range branchIDs[relPath+"\x00"+branch] {
-			if oldID != t.ID {
-				if old := m.tasks[oldID]; old != nil {
-					displaced = append(displaced, old.Task())
-				}
-				delete(m.tasks, oldID)
-				m.taskChangedLocked(oldID)
-			}
-		}
-	}
-	if previous := m.replaceEntryLocked(t.ID, entry); previous != nil {
-		displaced = append(displaced, previous)
-	}
-	m.taskChangedLocked(t.ID)
-	m.mu.Unlock()
-	m.inputMu.Unlock()
-	m.updateRateLimitWatchers(t, displaced)
-	if lt.OpenSync != "" {
-		endInterruptedSync(ctx, m.log.With("task", t.ID), entry, lt.OpenSync)
-	}
-
-	m.log.InfoContext(ctx, "instance", "msg", "imported",
-		"repo", relPath, "instance", c.ID, "br", branch,
-		"relay", relayAlive, "state", t.GetState(), "sess", t.GetSessionID())
-
-	// Preserve saved titles on restart, including when new turns were restored.
-	if lt.Title == "" {
-		entry.Lifecycle.generateTitle(context.WithoutCancel(ctx))
-	}
-
-	// Recovery runs once during startup, only for a proven dead relay and
-	// trusted resumable history. Old failed revives lack a typed reason;
-	// recognize their persisted runtime-revive error without retrying other
-	// startup failures or deliberate stops.
-	if recoverImported {
-		entry.Lifecycle.scheduleImportedRecovery() //nolint:contextcheck // recovery uses the Manager lifetime
-		return entry, nil
-	}
-
-	// Auto-reconnect immediately so imported live tasks can accept input as
-	// soon as startup returns. The attach must not race the first user reply.
-	if importFailure == nil && t.GetState() != task.StateStopped && relayAlive {
-		entry.Lifecycle.reconnectImportedSession() //nolint:contextcheck // imported watcher uses the Manager lifetime.
-	} else if relayConfirmedDead && t.GetState() != task.StateStopped && t.GetState() != task.StateCrashed && t.GetState() != task.StateFailed {
-		m.log.ErrorContext(ctx, "relay dead, stopping instance",
-			"repo", relPath, "br", branch, "instance", c.ID,
-			"state", t.GetState())
-		t.Transition(task.StateStopping)
-		if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
-			m.log.ErrorContext(ctx, "stop failed", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
-		}
-		t.Transition(task.StateStopped)
-	}
-
-	return entry, nil
+	return append(jobs, stopped...), rejected, errors.Join(errs...)
 }
 
-// canRecoverImportedTask requires trusted resumable history and excludes
-// intentional stop/purge records and incomplete startup failures.
-func canRecoverImportedTask(t *taskrun.Task, lt *taskhistory.LoadedTask) bool {
-	if t.GetSessionID() == "" || !t.HasAcceptedInputEvidence() {
-		return false
+// importInstance restores one runtime instance as a task and registers it.
+func (m *Manager) importInstance(ctx context.Context, job instanceImportJob, branchIDs map[string][]ksid.ID) (*Entry, error) {
+	ctx, importTask := trace.NewTask(ctx, "import-instance")
+	defer importTask.End()
+	imp := &instanceImport{m: m, instanceImportJob: job}
+	if job.checkout != nil {
+		imp.relPath = job.checkout.RelPath
 	}
-	switch t.Harness {
-	case harness.Antigravity, harness.Claude, harness.Codex, harness.Dsh, harness.OpenCode, harness.Pi:
-	default:
-		return false
+	trace.Logf(ctx, "instance", "%s repo=%s branch=%s", job.instance.ID, imp.relPath, job.branch)
+	if err := imp.probe(ctx); err != nil {
+		return nil, err
 	}
-	switch lt.State {
-	case "", task.StateProvisioning, task.StateCrashed:
-		return lt.LastTrailer == nil || lt.LastTrailer.StartupFailure == nil
-	case task.StateFailed:
-		return lt.LastTrailer != nil && lt.LastTrailer.Err != nil && strings.HasPrefix(lt.LastTrailer.Err.Error(), "revive instance:")
-	default:
-		return false
+	if err := imp.build(ctx); err != nil {
+		return nil, err
 	}
+	if err := imp.settle(ctx); err != nil {
+		return nil, err
+	}
+	return imp.publish(ctx, branchIDs)
 }
 
 func (m *Manager) runtimeTaskID(ctx context.Context, id runtime.ID) (string, error) {
@@ -3067,6 +2601,516 @@ func (m *Manager) deliverQueuedInput(ctx context.Context, e *Entry, id ksid.ID, 
 		e.setPendingInput(&q)
 	}
 	m.NotifyTaskUpdate(e.Task().ID)
+}
+
+// instanceImport carries one instance's restoration across its steps.
+type instanceImport struct {
+	instanceImportJob
+
+	m       *Manager
+	relPath string
+
+	// Set by probe.
+	lt                 *taskhistory.LoadedTask // Replaced by build once it appends the relay snapshot.
+	isExited           bool
+	ownerDisabled      bool
+	shutdownIntent     bool
+	relayAlive         bool
+	relayConfirmedDead bool
+	relayTimeline      agent.RelaySnapshot
+	relaySize          int64
+	relayDiag          string
+	relaySnapshotRead  bool
+	importLogPath      string
+
+	// Set by build.
+	t              *taskrun.Task
+	stateUpdatedAt time.Time
+	importFailure  error
+
+	// Set by settle.
+	recoverImported bool
+}
+
+// probe checks the task log and harness against the instance, settles owner
+// suspension, and reads the relay unless the task is stopped or stopping.
+func (imp *instanceImport) probe(ctx context.Context) error {
+	m, c, branch, relPath := imp.m, imp.instance, imp.branch, imp.relPath
+	imp.isExited = c.Exited()
+	if imp.isExited {
+		m.log.InfoContext(ctx, "instance", "msg", "importing exited instance as stopped", "instance", c.ID, "br", branch)
+	}
+
+	switch len(imp.logs) {
+	case 0:
+		return fmt.Errorf("task log %s not found", imp.taskID)
+	case 1:
+	default:
+		return fmt.Errorf("multiple task logs found for task %s", imp.taskID)
+	}
+	imp.lt = imp.logs[0]
+	if _, release, err := m.OwnerContext(ctx, imp.lt.OwnerID); err != nil {
+		imp.ownerDisabled = true
+		if !imp.isExited {
+			if err := m.Runtimes.Stop(ctx, c.ID); err != nil {
+				return fmt.Errorf("stop unavailable owner's runtime: %w", err)
+			}
+			imp.isExited = true
+		}
+	} else {
+		release()
+	}
+	imp.importLogPath = imp.lt.LogPath()
+	lp := imp.lt.Primary()
+	if branch == "" && relPath == "" {
+		if lp != nil {
+			return fmt.Errorf("task log %s has repo %q but runtime has no repo", imp.taskID, lp.Name)
+		}
+	} else if lp == nil || lp.Name != relPath || lp.Branch != branch {
+		return fmt.Errorf("task log %s does not match runtime repo %q branch %q", imp.taskID, relPath, branch)
+	}
+
+	// Read harness from runtime metadata only as corroboration. The persisted
+	// log header is the authority for any task with a local log.
+	harnessLabel, err := m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataHarness)
+	if err != nil {
+		return fmt.Errorf("read harness metadata for %s: %w", c.ID, err)
+	}
+	if harnessLabel == "" {
+		harnessLabel, err = m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataLegacyHarness)
+		if err != nil {
+			return fmt.Errorf("read legacy harness metadata for %s: %w", c.ID, err)
+		}
+	}
+	runtimeHarness := harness.Name(harnessLabel)
+	if imp.lt.Harness == "" {
+		return fmt.Errorf("task log %s has no harness authority", imp.lt.LogPath())
+	}
+	if runtimeHarness != "" && runtimeHarness != imp.lt.Harness {
+		return fmt.Errorf("runtime harness %q does not match task log harness %q", runtimeHarness, imp.lt.Harness)
+	}
+	backend, ok := m.Backends[imp.lt.Harness]
+	if !ok || backend == nil {
+		return fmt.Errorf("unknown harness %q for imported task %s", imp.lt.Harness, imp.taskID)
+	}
+
+	// Persisted user shutdown intent does not need a readable relay snapshot.
+	// Skip probes so unavailable output cannot prevent completing that intent.
+	imp.shutdownIntent = imp.ownerDisabled || imp.lt.State.IsShutdown()
+	// Check relay liveness.
+	imp.relayConfirmedDead = imp.isExited
+	if !imp.isExited && !imp.shutdownIntent {
+		var relayErr error
+		imp.relayAlive, imp.relayDiag, relayErr = m.relay.Status(ctx, c.AgentTarget)
+		imp.relayConfirmedDead = relayErr == nil && !imp.relayAlive
+		if relayErr != nil {
+			m.log.WarnContext(ctx, "relay", "msg", "check failed during import", "repo", relPath, "br", branch, "instance", c.ID, "err", relayErr, "diag", imp.relayDiag)
+		}
+		readCtx, readCancel := context.WithTimeout(ctx, 30*time.Second)
+		imp.relayTimeline, imp.relaySize, relayErr = m.relay.ReadTail(readCtx, c.AgentTarget, 10<<20) // 10 MiB tail
+		readCancel()
+		if relayErr != nil {
+			m.log.WarnContext(ctx, "relay", "msg", "read output failed", "repo", relPath, "br", branch, "instance", c.ID, "err", relayErr)
+			if !imp.relayConfirmedDead {
+				// A live attachment must start at a verified snapshot boundary.
+				// Offset zero would replay records already in trusted history.
+				return fmt.Errorf("read relay snapshot for %s: %w", c.ID, relayErr)
+			}
+		} else {
+			imp.relaySnapshotRead = true
+		}
+	}
+
+	return nil
+}
+
+// build reconstructs the task from its log, appends the verified relay
+// snapshot to the log, and replays the reconciled history.
+func (imp *instanceImport) build(ctx context.Context) error {
+	m, c, checkout, branch, relPath := imp.m, imp.instance, imp.checkout, imp.branch, imp.relPath
+	lp := imp.lt.Primary()
+	prompt := branch
+	var startedAt time.Time
+	if imp.lt.Prompt != "" {
+		prompt = imp.lt.Prompt
+		startedAt = imp.lt.StartedAt
+		// A log without a loadable timeline only knows its last activity. Seeding
+		// replaces this with the recorded transition time when it infers a state.
+		imp.stateUpdatedAt = imp.lt.LastActivityAt
+	}
+	if imp.stateUpdatedAt.IsZero() {
+		imp.stateUpdatedAt = time.Now().UTC()
+	}
+	var mounts []repo.Mount
+	if relPath != "" {
+		primaryBaseBranch := ""
+		if lp != nil {
+			primaryBaseBranch = lp.BaseBranch
+		}
+		// Derive ContainerPath from the runtime instance repo metadata.
+		var containerPath string
+		if len(c.Repos) > 0 && c.Repos[0].Branch == branch {
+			containerPath = c.Repos[0].ContainerPath
+		}
+		if containerPath == "" {
+			containerPath = m.containerPathForRepo(relPath)
+		}
+		mounts = make([]repo.Mount, 0, len(imp.lt.Repos))
+		mounts = append(mounts, repo.Mount{Name: relPath, BaseBranch: primaryBaseBranch, GitRoot: checkout.Dir, Branch: branch, ContainerPath: containerPath})
+		// Build lookup of instance repos by branch for ContainerPath.
+		runtimeRepoByBranch := make(map[string]string, len(c.Repos))
+		for _, cr := range c.Repos {
+			runtimeRepoByBranch[cr.Branch] = cr.ContainerPath
+		}
+		for _, lm := range imp.lt.Repos[1:] {
+			gitRoot := ""
+			if er, ok := m.Checkouts.Checkout(lm.Name); ok {
+				gitRoot = er.Dir
+			}
+			containerPath := runtimeRepoByBranch[lm.Branch]
+			if containerPath == "" {
+				containerPath = m.containerPathForRepo(lm.Name)
+			}
+			mounts = append(mounts, repo.Mount{Name: lm.Name, BaseBranch: lm.BaseBranch, Branch: lm.Branch, GitRoot: gitRoot, ContainerPath: containerPath})
+		}
+	}
+
+	forgeIssue := imp.lt.ForgeIssue
+	rt := m.Runtimes.Runtimes[0].Name()
+	var forkedFromTaskID, parentTaskID ksid.ID
+	var err error
+	if imp.lt.RuntimeName != "" {
+		rt = imp.lt.RuntimeName
+	} else {
+		imp.lt.RuntimeName = rt
+	}
+	if imp.lt.ForkedFromTaskID != "" {
+		forkedFromTaskID, err = ksid.Parse(imp.lt.ForkedFromTaskID)
+		if err != nil {
+			return fmt.Errorf("import task %q: invalid forkedFromTaskID %q: %w", imp.taskID.String(), imp.lt.ForkedFromTaskID, err)
+		}
+	}
+	if imp.lt.ParentTaskID != "" {
+		parentTaskID, err = ksid.Parse(imp.lt.ParentTaskID)
+		if err != nil {
+			return fmt.Errorf("import task %q: invalid parentTaskID %q: %w", imp.taskID.String(), imp.lt.ParentTaskID, err)
+		}
+	}
+	if c.ID.RuntimeName() != "" {
+		rt = c.ID.RuntimeName()
+	}
+
+	t, err := taskrun.NewTask(imp.taskID, agent.Prompt{Text: prompt}, imp.lt.Harness, imp.lt.RequestedModel, imp.lt.RequestedEffort, imp.lt.BaseImage, imp.lt.ContainerPlatform, imp.lt.Title)
+	if err != nil {
+		return fmt.Errorf("import task %q: %w", imp.taskID.String(), err)
+	}
+	imp.t = t
+	t.Pricer = m.pricer
+	t.Rollup = m.rollup
+	t.Repos = mounts
+	t.RuntimeName = rt
+	t.RequestedAutoCompactTokenLimit = imp.lt.RequestedAutoCompactTokenLimit
+	t.RequestedCompactionBudget = imp.lt.RequestedCompactionBudget
+	t.MaxCPUs = imp.lt.MaxCPUs
+	t.CacheMounts = imp.lt.CacheMounts
+	t.Mounts = imp.lt.Mounts
+	t.StartedAt = startedAt
+	t.OwnerID = imp.lt.OwnerID
+	t.ForkedFromTaskID = forkedFromTaskID
+	t.ParentTaskID = parentTaskID
+	t.CaicMCP = imp.lt.CaicMCP
+	t.Tailscale = c.Tailscale
+	t.TailscaleFQDN = c.TailscaleFQDN
+	t.USB = c.USB
+	t.Display = c.Display
+	t.Sudo = c.Sudo
+	t.VNCPort = c.VNCPort
+	t.Provider = m.provider
+	t.ForgeIssue = forgeIssue
+	t.SetRuntimeConnectionInfo(c.ID, c.AgentTarget, c.TailscaleFQDN, c.VNCPort)
+	// Restore GitHub token flag from log trailer (primary) or runtime metadata (fallback).
+	gtLabel, _ := m.Runtimes.Metadata(ctx, c.ID, runtime.MetadataGitHubToken)
+	if imp.lt.GitHubToken || gtLabel == "true" {
+		t.SetGitHubTokenEnabled(true)
+	}
+	// Replay starts before the first turn; the timeline fold derives the
+	// activity the live task had.
+	t.Restore(task.StateStarting, imp.stateUpdatedAt)
+	if c.Sudo {
+		if pw, err := m.Runtimes.SudoPassword(ctx, c.ID); err == nil {
+			t.SetSudoPassword(pw)
+		}
+	}
+	switch {
+	case imp.lt.ForgePR > 0:
+		t.SetPR(imp.lt.ForgeOwner, imp.lt.ForgeRepo, imp.lt.ForgePR)
+	case forgeIssue > 0 && checkout != nil && checkout.Repository != nil:
+		t.SetPR(checkout.Repository.ForgeOwner, checkout.Repository.ForgeRepo, 0)
+	}
+
+	// Reconcile physical history before restoring Task. Relay-only projections
+	// lack locally recorded inputs and provider state from before the bounded
+	// snapshot. The final ordered log is the semantic authority, including for
+	// responses received while caic was offline. Scan only physical boundaries
+	// for reconciliation, then decode the final history once in provider order.
+	var encoded []byte
+	if len(imp.relayTimeline.RelayRecords) > 0 {
+		records, generation, err := m.logStore.LoadRelayBoundaries(imp.importLogPath)
+		if err != nil {
+			return fmt.Errorf("load imported relay boundaries %s: %w", imp.taskID, err)
+		}
+		encoded, err = relaySnapshotAppend(records, generation, imp.relayTimeline)
+		if err != nil {
+			return fmt.Errorf("reconcile imported relay snapshot %s: %w", imp.taskID, err)
+		}
+	}
+	if len(encoded) > 0 {
+		log, path, err := m.logStore.Reopen(filepath.Base(imp.lt.LogPath()), t.LogHeader())
+		if err != nil {
+			return fmt.Errorf("reopen imported task log %s: %w", imp.taskID, err)
+		}
+		imp.importLogPath = path
+		if err := errors.Join(log.AppendRecord(agent.PhysicalRecord{Encoded: encoded}), log.Close()); err != nil {
+			return fmt.Errorf("persist imported relay snapshot %s: %w", imp.taskID, err)
+		}
+		imp.lt, err = m.logStore.LoadSource(path)
+		if err != nil {
+			return fmt.Errorf("open reconciled task history %s: %w", imp.taskID, err)
+		}
+	}
+	if err := imp.lt.LoadMessages(); err != nil {
+		return fmt.Errorf("load reconciled task history %s: %w", imp.taskID, err)
+	}
+	t.SeedTimelineParts(imp.lt.Timeline, nil, imp.lt.Settlements)
+	t.GoLive()
+	m.log.DebugContext(ctx, "relay", "msg", "restored ordered history", "repo", relPath, "br", branch, "instance", c.ID, "alive", imp.relayAlive, "msgs", len(imp.lt.Timeline))
+	if imp.relaySnapshotRead {
+		t.SetRelayOffset(imp.relaySize)
+	}
+	if imp.lt.LastTrailer == nil && t.InitialPrompt.Text != "" && !t.HasAcceptedInputEvidence() && t.LastExitError() == "" {
+		imp.importFailure = taskrun.ErrInitialPromptNotAccepted
+		t.Restore(task.StateFailed, imp.stateUpdatedAt)
+		m.log.ErrorContext(ctx, "imported task startup incomplete", "task", t.ID, "instance", c.ID, "err", imp.importFailure)
+		if !imp.isExited {
+			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
+				m.log.ErrorContext(ctx, "stop incomplete imported task failed", "task", t.ID, "instance", c.ID, "err", err)
+			}
+		}
+	}
+	// The durable summary only retains a sticky diff-created signal. Restore
+	// the authoritative full branch diff and compact per-repo states before
+	// publishing the adopted task, including exited and mid-turn instances that
+	// do not run the post-reconnect refresh below. Without this restore its card
+	// stays blank until its next mutating tool call.
+	if checkout != nil {
+		snapshot, err := checkout.DiffStat(ctx, m.log, m.Runtimes, t.GitTarget())
+		if snapshot.Read.NewerThan(repo.GitRead{}) {
+			t.RestoreRepositorySummary(&snapshot)
+		}
+		if err != nil {
+			m.log.WarnContext(ctx, "adopt", "msg", "restore diff stat failed", "task", t.ID, "err", err)
+		}
+	}
+	applyLoadedSessionMetadata(t, imp.lt)
+	// Restore the persisted diff signal. SeedTimelineParts recomputes diffCreated
+	// from replayed history, but that replay is skipped when neither the relay
+	// tail nor the log messages load; the summary flag (scanned from the log)
+	// carries it through regardless. Sticky: only ever set, never cleared.
+	if imp.lt.DiffCreated {
+		t.MarkDiffCreated()
+	}
+	// SeedTimelineParts owns the transition time of a state inferred from the
+	// timeline: it uses recorded producer timestamps, so the adopted card keeps
+	// the waiting duration the live task showed before the restart. Recorded
+	// terminal results below override it with their own persisted time.
+	if imp.importFailure == nil && imp.lt.State == task.StateFailed {
+		t.Restore(imp.lt.State, imp.stateUpdatedAt)
+	}
+	if imp.importFailure == nil && imp.lt.State == task.StateCrashed && t.LastExitError() != "" {
+		t.Restore(imp.lt.State, imp.stateUpdatedAt)
+	}
+
+	// The validated full parse above may have recovered PR metadata.
+	if t.GetPR() == 0 {
+		if imp.lt.ForgePR > 0 {
+			t.SetPR(imp.lt.ForgeOwner, imp.lt.ForgeRepo, imp.lt.ForgePR)
+		}
+	}
+	return nil
+}
+
+// settle applies the instance's fate: an exited instance or a dead relay
+// ends the session, and a persisted stop intent stops the instance.
+func (imp *instanceImport) settle(ctx context.Context) error {
+	m, c, branch, relPath := imp.m, imp.instance, imp.branch, imp.relPath
+	t, lt := imp.t, imp.lt
+	if imp.isExited {
+		if imp.importFailure == nil && t.GetState() != task.StateCrashed {
+			if t.LastExitError() != "" {
+				t.MarkSessionCrashed()
+			} else {
+				t.Restore(task.StateStopped, time.Time{})
+			}
+		}
+	} else if imp.relayConfirmedDead {
+		relayLog := m.relay.ReadLog(ctx, c.AgentTarget, 4096)
+		if relayLog != "" {
+			m.log.WarnContext(ctx, "relay", "msg", "log from dead relay", "instance", c.ID, "br", branch, "diag", imp.relayDiag, "log", relayLog)
+		}
+		trace.Logf(ctx, "import", "%s: relay-dead", c.ID)
+		if t.LastExitError() != "" {
+			t.MarkSessionCrashed()
+			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
+				m.log.ErrorContext(ctx, "stop failed after imported relay crash", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
+			}
+		} else if t.SessionLost(imp.stateUpdatedAt) {
+			m.log.WarnContext(ctx, "relay", "msg", "dead, marking waiting",
+				"repo", relPath, "br", branch, "instance", c.ID,
+				"sess", t.GetSessionID(), "msgs", t.MessageCount())
+		}
+	}
+
+	if imp.shutdownIntent {
+		t.Restore(task.StateStopped, time.Time{})
+		if !imp.isExited {
+			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // completing persisted user intent uses the Manager lifetime
+				return fmt.Errorf("complete persisted stop intent: %w", err)
+			}
+		}
+	}
+	imp.recoverImported = !imp.ownerDisabled && imp.importFailure == nil && imp.relayConfirmedDead && canRecoverImportedTask(t, lt)
+	if imp.recoverImported {
+		t.Restore(task.StateProvisioning, time.Time{})
+	}
+	if r := lt.LastTrailer; r != nil && r.DiskUsedBytes != nil {
+		t.UpdateDiskUsage(t.DiskUsageTarget(), *r.DiskUsedBytes)
+	}
+	return nil
+}
+
+// publish registers the task, replacing stale entries for its branch, then
+// reconnects a live session, schedules recovery, or stops a dead instance.
+func (imp *instanceImport) publish(ctx context.Context, branchIDs map[string][]ksid.ID) (*Entry, error) {
+	m, c, branch, relPath := imp.m, imp.instance, imp.branch, imp.relPath
+	t, lt := imp.t, imp.lt
+	entry := m.NewEntry(t, lt)
+	entry.LogPath.Set(imp.importLogPath)
+	// Import reconstructs the full timeline because the task may resume live;
+	// subsequent lookups must use that authoritative in-memory fold.
+	entry.historyInMemory = true
+	if t.GetState() == task.StateCrashed || t.GetState() == task.StateFailed {
+		resultErr := imp.importFailure
+		if resultErr == nil {
+			resultErr = errors.New("agent session failed")
+		}
+		if t.GetState() == task.StateCrashed {
+			resultErr = errors.New("agent session crashed")
+		}
+		if exitErr := t.LastExitError(); exitErr != "" {
+			resultErr = errors.New(exitErr)
+		}
+		snapshot := t.Snapshot()
+		result := &task.Result{
+			State:        snapshot.State,
+			DiffStat:     snapshot.DiffStat,
+			CostUSD:      snapshot.CostUSD,
+			CostKnown:    snapshot.CostKnown,
+			CostComplete: snapshot.CostComplete,
+			Duration:     snapshot.Duration,
+			NumTurns:     snapshot.NumTurns,
+			Usage:        snapshot.Usage,
+			AgentResult:  t.LastAgentResult(),
+			Err:          resultErr,
+		}
+		entry.Finish(result)
+		if !imp.recoverImported {
+			if err := entry.Lifecycle.agentRuntime.CommitSettledResult(ctx, t, result); err != nil {
+				m.log.WarnContext(ctx, "write imported result trailer failed", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
+			}
+		}
+	}
+
+	// Register the entry, replacing stale log entries for the same branch.
+	var displaced []*taskrun.Task
+	m.inputMu.Lock()
+	m.mu.Lock()
+	if relPath != "" || branch != "" {
+		for _, oldID := range branchIDs[relPath+"\x00"+branch] {
+			if oldID != t.ID {
+				if old := m.tasks[oldID]; old != nil {
+					displaced = append(displaced, old.Task())
+				}
+				delete(m.tasks, oldID)
+				m.taskChangedLocked(oldID)
+			}
+		}
+	}
+	if previous := m.replaceEntryLocked(t.ID, entry); previous != nil {
+		displaced = append(displaced, previous)
+	}
+	m.taskChangedLocked(t.ID)
+	m.mu.Unlock()
+	m.inputMu.Unlock()
+	m.updateRateLimitWatchers(t, displaced)
+	if lt.OpenSync != "" {
+		endInterruptedSync(ctx, m.log.With("task", t.ID), entry, lt.OpenSync)
+	}
+
+	m.log.InfoContext(ctx, "instance", "msg", "imported",
+		"repo", relPath, "instance", c.ID, "br", branch,
+		"relay", imp.relayAlive, "state", t.GetState(), "sess", t.GetSessionID())
+
+	// Preserve saved titles on restart, including when new turns were restored.
+	if lt.Title == "" {
+		entry.Lifecycle.generateTitle(context.WithoutCancel(ctx))
+	}
+
+	// Recovery runs once during startup, only for a proven dead relay and
+	// trusted resumable history. Old failed revives lack a typed reason;
+	// recognize their persisted runtime-revive error without retrying other
+	// startup failures or deliberate stops.
+	if imp.recoverImported {
+		entry.Lifecycle.scheduleImportedRecovery() //nolint:contextcheck // recovery uses the Manager lifetime
+		return entry, nil
+	}
+
+	// Auto-reconnect immediately so imported live tasks can accept input as
+	// soon as startup returns. The attach must not race the first user reply.
+	if imp.importFailure == nil && t.GetState() != task.StateStopped && imp.relayAlive {
+		entry.Lifecycle.reconnectImportedSession() //nolint:contextcheck // imported watcher uses the Manager lifetime.
+	} else if imp.relayConfirmedDead && t.GetState() != task.StateStopped && t.GetState() != task.StateCrashed && t.GetState() != task.StateFailed {
+		m.log.ErrorContext(ctx, "relay dead, stopping instance",
+			"repo", relPath, "br", branch, "instance", c.ID,
+			"state", t.GetState())
+		t.Transition(task.StateStopping)
+		if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // import must outlive request
+			m.log.ErrorContext(ctx, "stop failed", "repo", relPath, "br", branch, "instance", c.ID, "err", err)
+		}
+		t.Transition(task.StateStopped)
+	}
+
+	return entry, nil
+}
+
+// canRecoverImportedTask requires trusted resumable history and excludes
+// intentional stop/purge records and incomplete startup failures.
+func canRecoverImportedTask(t *taskrun.Task, lt *taskhistory.LoadedTask) bool {
+	if t.GetSessionID() == "" || !t.HasAcceptedInputEvidence() {
+		return false
+	}
+	switch t.Harness {
+	case harness.Antigravity, harness.Claude, harness.Codex, harness.Dsh, harness.OpenCode, harness.Pi:
+	default:
+		return false
+	}
+	switch lt.State {
+	case "", task.StateProvisioning, task.StateCrashed:
+		return lt.LastTrailer == nil || lt.LastTrailer.StartupFailure == nil
+	case task.StateFailed:
+		return lt.LastTrailer != nil && lt.LastTrailer.Err != nil && strings.HasPrefix(lt.LastTrailer.Err.Error(), "revive instance:")
+	default:
+		return false
+	}
 }
 
 // relaySnapshotAppend returns only physically verified, unmatched relay bytes.

@@ -10,9 +10,9 @@ import (
 func TestSortRunningFirst(t *testing.T) {
 	t.Parallel()
 	instances := []Instance{
-		{ID: "a", State: "exited"},
-		{ID: "b", State: "running"},
-		{ID: "c", State: "exited"},
+		{ID: "a", State: InstanceExited},
+		{ID: "b", State: InstanceRunning},
+		{ID: "c", State: InstanceExited},
 		{ID: "d", State: "created"},
 	}
 	SortRunningFirst(instances)

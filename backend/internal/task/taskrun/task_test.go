@@ -2413,6 +2413,22 @@ func TestTask(t *testing.T) {
 				t.Errorf("state = %v, want %v (should infer waiting from trailing ResultMessage)", tk.GetState(), task.StateWaiting)
 			}
 		})
+		t.Run("PrefixIsFixed", func(t *testing.T) {
+			t.Parallel()
+			// Durable history from a log is shared; later messages must not
+			// write into its spare capacity.
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+			backing := make([]agent.TimedMessage, 2)
+			backing[0].Message = &agent.TextMessage{Text: "durable"}
+			tk.SeedTimelineParts(backing[:1], nil, nil)
+			addTaskMessage(tk, &agent.TextMessage{Text: "live"})
+			if got := backing[1].Message; got != nil {
+				t.Fatalf("durable history spare slot = %T, want untouched", got)
+			}
+			if got := tk.MessageCount(); got != 2 {
+				t.Fatalf("MessageCount = %d, want 2", got)
+			}
+		})
 		t.Run("TrailingMetadataKeepsTrailingResult", func(t *testing.T) {
 			t.Parallel()
 			// Session and model records are bookkeeping; they must not hide the

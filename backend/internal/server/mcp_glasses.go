@@ -407,12 +407,12 @@ func (l *glassesLayout) markColour(state v2.TaskState) color.RGBA {
 		return color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	}
 	y := uint8(0xff)
-	switch glassesStateMark(state) {
-	case glassesMarkRing:
+	switch taskAttentionOf(state) {
+	case taskAttentionWorking:
 		y = 0xb0
-	case glassesMarkBar:
+	case taskAttentionStopped:
 		y = 0x60
-	case glassesMarkDot, glassesMarkCross:
+	case taskAttentionInput, taskAttentionFailed:
 	}
 	return color.RGBA{R: y, G: y, B: y, A: 0xff}
 }
@@ -456,7 +456,7 @@ func (c *glassesCanvas) centered(text string) {
 // white, cut to the row.
 func (c *glassesCanvas) marked(y int, state v2.TaskState, text string) {
 	side := c.row / 2
-	drawGlassesMark(c.img, image.Rect(c.area.Min.X, y+(c.row-side)/2, c.area.Min.X+side, y+(c.row+side)/2), glassesStateMark(state), c.markColour(state))
+	drawGlassesMark(c.img, image.Rect(c.area.Min.X, y+(c.row-side)/2, c.area.Min.X+side, y+(c.row+side)/2), taskAttentionOf(state), c.markColour(state))
 	x := c.area.Min.X + side + side/2
 	c.text(x, y, image.White, fitGlassesText(c.face, text, c.area.Max.X-x))
 }
@@ -470,49 +470,18 @@ func (c *glassesCanvas) text(x, y int, src image.Image, text string) {
 	(&font.Drawer{Dst: c.img, Src: src, Face: c.face, Dot: fixed.P(x, y+c.baseline)}).DrawString(text)
 }
 
-// glassesMark is the shape that marks a task's state, so what the task needs
-// reads on displays without colour too.
-type glassesMark int
-
-const (
-	// glassesMarkDot is a filled disc: the task waits for the user.
-	glassesMarkDot glassesMark = iota
-	// glassesMarkRing is a circle outline: the task works.
-	glassesMarkRing
-	// glassesMarkCross is a diagonal cross: the task failed.
-	glassesMarkCross
-	// glassesMarkBar is a horizontal bar: the task stopped.
-	glassesMarkBar
-)
-
-// glassesStateMark groups states as glassesStateColor does.
-func glassesStateMark(state v2.TaskState) glassesMark {
-	switch state {
-	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
-		return glassesMarkDot
-	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
-		return glassesMarkRing
-	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
-		return glassesMarkCross
-	default:
-		// Stopping, stopped, purging, and purged.
-		return glassesMarkBar
-	}
-}
-
 // glassesStateColor shows what a task needs at a glance: amber when it waits
 // for the user, green while it works, red when it failed or is out of quota,
 // and grey when it stopped.
 func glassesStateColor(state v2.TaskState) color.RGBA {
-	switch state {
-	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
+	switch taskAttentionOf(state) {
+	case taskAttentionInput:
 		return color.RGBA{R: 0xff, G: 0xb0, A: 0xff}
-	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
+	case taskAttentionWorking:
 		return color.RGBA{R: 0x33, G: 0xcc, B: 0x33, A: 0xff}
-	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
+	case taskAttentionFailed:
 		return color.RGBA{R: 0xe0, G: 0x3c, B: 0x31, A: 0xff}
 	default:
-		// Stopping, stopped, purging, and purged.
 		return color.RGBA{R: 0x80, G: 0x80, B: 0x80, A: 0xff}
 	}
 }
@@ -570,9 +539,12 @@ func wrapGlassesText(face font.Face, text string, width, rows int) []string {
 	return lines
 }
 
-// drawGlassesMark draws mark in c inside the square r. Strokes are a fifth of
-// the side, at least a pixel.
-func drawGlassesMark(img *image.RGBA, r image.Rectangle, mark glassesMark, c color.RGBA) {
+// drawGlassesMark draws the shape that marks a, so what the task needs reads
+// on displays without colour too: a filled disc when it waits for the user, a
+// circle outline while it works, a diagonal cross when it failed, and a
+// horizontal bar when it stopped. It draws in c inside the square r. Strokes
+// are a fifth of the side, at least a pixel.
+func drawGlassesMark(img *image.RGBA, r image.Rectangle, a taskAttention, c color.RGBA) {
 	// Doubled coordinates of the pixel centre keep the tests in integers:
 	// radius is the doubled radius and stroke the doubled stroke width.
 	cx, cy := r.Min.X+r.Max.X, r.Min.Y+r.Max.Y
@@ -583,16 +555,16 @@ func drawGlassesMark(img *image.RGBA, r image.Rectangle, mark glassesMark, c col
 			dx, dy := 2*x+1-cx, 2*y+1-cy
 			disc := dx*dx+dy*dy <= radius*radius
 			var on bool
-			switch mark {
-			case glassesMarkDot:
+			switch a {
+			case taskAttentionInput:
 				on = disc
-			case glassesMarkRing:
+			case taskAttentionWorking:
 				inner := radius - stroke
 				on = disc && dx*dx+dy*dy > inner*inner
-			case glassesMarkCross:
+			case taskAttentionFailed:
 				// Within half a stroke of either diagonal: |dx ∓ dy|/√2 ≤ stroke/2.
 				on = 2*(dx-dy)*(dx-dy) <= stroke*stroke || 2*(dx+dy)*(dx+dy) <= stroke*stroke
-			case glassesMarkBar:
+			case taskAttentionStopped:
 				on = 4*dy*dy <= stroke*stroke
 			}
 			if on {

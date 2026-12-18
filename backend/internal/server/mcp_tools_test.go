@@ -110,7 +110,7 @@ func newMCPTaskCreateTestRouter(t *testing.T) *testRouter {
 	if err := s.taskMgr.Start(s.TaskMCPScoper); err != nil {
 		t.Fatalf("Start task manager: %v", err)
 	}
-	if _, err := s.taskMgr.ImportInstances(localOperatorContext(t.Context()), nil, nil); err != nil {
+	if _, err := s.taskMgr.ImportInstances(localOperatorContext(t.Context()), nil); err != nil {
 		t.Fatal(err)
 	}
 	registerRouterCheckout(t, s.taskMgr.Checkouts, "myrepo", newRouterTestCheckout(t.TempDir()))

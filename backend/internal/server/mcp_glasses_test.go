@@ -456,25 +456,25 @@ func TestDrawGlassesMark(t *testing.T) {
 	// lit reports which of the centre, the top centre, and the top-left
 	// corner, outside the inscribed circle, the mark lights in a side by side
 	// square.
-	lit := func(mark glassesMark) (centre, top, corner bool) {
+	lit := func(a taskAttention) (centre, top, corner bool) {
 		img := image.NewRGBA(image.Rect(0, 0, side, side))
-		drawGlassesMark(img, img.Bounds(), mark, color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
+		drawGlassesMark(img, img.Bounds(), a, color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff})
 		on := func(x, y int) bool { return img.RGBAAt(x, y).A != 0 }
 		return on(side/2, side/2), on(side/2, 0), on(2, 2)
 	}
 	for _, tc := range []struct {
 		name                string
-		mark                glassesMark
+		attention           taskAttention
 		centre, top, corner bool
 	}{
-		{"dot", glassesMarkDot, true, true, false},
-		{"ring", glassesMarkRing, false, true, false},
-		{"cross", glassesMarkCross, true, false, true},
-		{"bar", glassesMarkBar, true, false, false},
+		{"dot", taskAttentionInput, true, true, false},
+		{"ring", taskAttentionWorking, false, true, false},
+		{"cross", taskAttentionFailed, true, false, true},
+		{"bar", taskAttentionStopped, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if centre, top, corner := lit(tc.mark); centre != tc.centre || top != tc.top || corner != tc.corner {
+			if centre, top, corner := lit(tc.attention); centre != tc.centre || top != tc.top || corner != tc.corner {
 				t.Fatalf("lit centre %t, top %t, corner %t; want %t, %t, %t", centre, top, corner, tc.centre, tc.top, tc.corner)
 			}
 		})

@@ -102,10 +102,6 @@ func taskNeedsAttention(task *v2.Task) bool {
 	if task.Error != "" {
 		return true
 	}
-	switch task.State {
-	case v2.TaskStateWaiting, v2.TaskStateOutOfQuota, v2.TaskStateAsking, v2.TaskStateHasPlan, v2.TaskStateCrashed, v2.TaskStateFailed:
-		return true
-	default:
-		return false
-	}
+	a := taskAttentionOf(task.State)
+	return a == taskAttentionInput || a == taskAttentionFailed
 }

@@ -391,7 +391,7 @@ func (*RuntimeBackend) Metadata(context.Context, runtime.ID, runtime.MetadataKey
 
 // Inspect implements [runtime.Inventory].
 func (*RuntimeBackend) Inspect(_ context.Context, id runtime.ID) (*runtime.InstanceInspect, error) {
-	return &runtime.InstanceInspect{Runtime: "fake", ID: id, State: "running", OS: "linux", CPUArchitecture: stdruntime.GOARCH}, nil
+	return &runtime.InstanceInspect{Runtime: "fake", ID: id, State: runtime.InstanceRunning, OS: "linux", CPUArchitecture: stdruntime.GOARCH}, nil
 }
 
 // statsSampleInterval paces the fake resource history. The server stamps each

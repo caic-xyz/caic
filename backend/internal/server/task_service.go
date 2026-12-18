@@ -319,6 +319,35 @@ func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors ma
 	return tasks, replays, membership
 }
 
+// taskAttention groups task states by what they ask of the user.
+type taskAttention int
+
+const (
+	// taskAttentionInput: the task waits for the user's answer or plan approval.
+	taskAttentionInput taskAttention = iota
+	// taskAttentionWorking: the task works.
+	taskAttentionWorking
+	// taskAttentionFailed: the task failed, crashed, or ran out of quota.
+	taskAttentionFailed
+	// taskAttentionStopped: the task stopped or is being stopped or purged.
+	taskAttentionStopped
+)
+
+// taskAttentionOf returns the group of state.
+func taskAttentionOf(state v2.TaskState) taskAttention {
+	switch state {
+	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
+		return taskAttentionInput
+	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
+		return taskAttentionWorking
+	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
+		return taskAttentionFailed
+	default:
+		// Stopping, stopped, purging, and purged.
+		return taskAttentionStopped
+	}
+}
+
 func taskStateActive(state v2.TaskState) bool {
 	switch state {
 	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning,
@@ -548,7 +577,7 @@ func taskInfoObserved(in *runtime.InstanceInspect) v2.TaskInfoObservedRuntime {
 		RuntimeName:     string(in.ID.RuntimeName()),
 		Runtime:         in.Runtime,
 		ID:              string(in.ID),
-		State:           in.State,
+		State:           string(in.State),
 		ImageRef:        in.ImageRef,
 		ImageID:         in.ImageID,
 		OS:              in.OS,

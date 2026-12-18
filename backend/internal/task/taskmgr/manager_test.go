@@ -306,6 +306,31 @@ func recordTestTaskLog(t testing.TB, m *Manager, e *Entry) {
 	e.LogPath.Set(path)
 }
 
+// writeTaskLog writes a task log named filename to m's store: header, the
+// accepted initial prompt, then the encoded physical records in lines.
+func writeTaskLog(t testing.TB, m *Manager, filename string, header *agent.MetaMessage, lines ...string) {
+	log, _, err := m.logStore.Open(filename, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := make([]error, 0, len(lines)+2)
+	errs = append(errs, log.AppendMessage(&agent.UserInputMessage{Text: header.Prompt}))
+	for _, line := range lines {
+		errs = append(errs, log.AppendRecord(agent.PhysicalRecord{Encoded: []byte(line + "\n")}))
+	}
+	if err := errors.Join(append(errs, log.Close())...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeRepoTaskLog writes the log of a task with id, harness h, and a primary
+// repo name on branch to m's store, followed by lines.
+func writeRepoTaskLog(t testing.TB, m *Manager, id ksid.ID, h harness.Name, name, branch string, lines ...string) {
+	tk := mustNewTask(t, id, agent.Prompt{Text: "test"}, h, "")
+	tk.Repos = []repo.Mount{{Name: name, Branch: branch}}
+	writeTaskLog(t, m, tk.LogFilename(), tk.LogHeader(), lines...)
+}
+
 func awaitTaskCleanup(t *testing.T, m *Manager, id ksid.ID) {
 	t.Cleanup(func() {
 		e, ok := m.GetEntry(id)
@@ -823,11 +848,7 @@ sys.exit(subprocess.run(command, shell=True).returncode)
 					},
 					readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 				}
-				logs, err := store.LoadForTaskIDs([]string{id.String()})
-				if err != nil {
-					b.Fatal(err)
-				}
-				entries, err := m.ImportInstances(b.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-benchmark"), State: "running"}}, logs)
+				entries, err := m.ImportInstances(b.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-benchmark"), State: runtime.InstanceRunning}})
 				if err != nil || len(entries) != 1 {
 					b.Fatalf("import = %v, %v", entries, err)
 				}
@@ -1186,10 +1207,6 @@ func TestManager(t *testing.T) {
 		tk.OwnerID = owner.ID
 		e := m.NewEntry(tk, nil)
 		recordTestTaskLog(t, m, e)
-		logs, err := m.logStore.LoadForTaskIDs([]string{id.String()})
-		if err != nil {
-			t.Fatal(err)
-		}
 		if err := store.SetDisabled(owner.ID, true); err != nil {
 			t.Fatal(err)
 		}
@@ -1198,7 +1215,7 @@ func TestManager(t *testing.T) {
 			return false, "", nil
 		}}
 		instance := runtime.NewID("test-runtime", "md-agent-disabled")
-		entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instance, State: "running"}}, logs)
+		entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instance, State: runtime.InstanceRunning}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1681,7 +1698,7 @@ func TestManager(t *testing.T) {
 		if m.TaskListComplete() {
 			t.Fatal("runtime import fence certified missing tasks")
 		}
-		if _, err := m.ImportInstances(t.Context(), nil, nil); err != nil {
+		if _, err := m.ImportInstances(t.Context(), nil); err != nil {
 			t.Fatal(err)
 		}
 		if !m.TaskListComplete() {
@@ -5797,11 +5814,7 @@ func TestManager(t *testing.T) {
 					if err := log.Close(); err != nil {
 						t.Fatal(err)
 					}
-					logs, err := m.logStore.LoadForTaskIDs([]string{id.String()})
-					if err != nil {
-						t.Fatal(err)
-					}
-					entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: "running", AgentTarget: runtime.ConnectionTarget{SSHHost: "md-agent-retained-alert"}}}, logs)
+					entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtime.InstanceRunning, AgentTarget: runtime.ConnectionTarget{SSHHost: "md-agent-retained-alert"}}})
 					if err != nil || len(entries) != 1 {
 						t.Fatalf("entries=%v err=%v", entries, err)
 					}
@@ -5857,7 +5870,7 @@ func TestManager(t *testing.T) {
 				{ID: runtime.NewID("test-runtime", "md-agent-missing-two")},
 				{ID: runtime.NewID("test-runtime", "md-agent-unowned")},
 			}
-			entries, err := m.ImportInstances(t.Context(), instances, nil)
+			entries, err := m.ImportInstances(t.Context(), instances)
 			if len(entries) != 0 {
 				t.Fatalf("imported missing logs: %+v", entries)
 			}
@@ -5880,7 +5893,7 @@ func TestManager(t *testing.T) {
 				instances = append(instances, runtime.Instance{
 					ID:          runtime.NewID("test-runtime", runtime.InstanceID(name)),
 					AgentTarget: runtime.ConnectionTarget{SSHHost: name},
-					State:       "running",
+					State:       runtime.InstanceRunning,
 				})
 				tk := mustNewTask(t, taskID, agent.Prompt{Text: "accepted"}, harness.Codex, "")
 				log, _, err := store.Open(tk.LogFilename(), tk.LogHeader())
@@ -5890,10 +5903,6 @@ func TestManager(t *testing.T) {
 				if err := errors.Join(log.AppendMessage(&agent.UserInputMessage{Text: "accepted"}), log.Close()); err != nil {
 					t.Fatal(err)
 				}
-			}
-			logs, err := store.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
 			}
 			m := newTestManager(t, Config{
 				ServerCtx: t.Context(),
@@ -5932,7 +5941,7 @@ func TestManager(t *testing.T) {
 			done := make(chan error, 1)
 			var workers sync.WaitGroup
 			workers.Go(func() {
-				_, importErr := m.ImportInstances(t.Context(), instances, logs)
+				_, importErr := m.ImportInstances(t.Context(), instances)
 				done <- importErr
 			})
 			t.Cleanup(func() { releaseImports(); workers.Wait() })
@@ -5960,15 +5969,15 @@ func TestManager(t *testing.T) {
 			t.Parallel()
 			type instanceCase struct {
 				name      string
-				state     string
+				state     runtime.InstanceState
 				logState  task.State
 				repoBased bool
 			}
 			cases := []instanceCase{
-				{name: "md-agent-order-exited", state: "exited"},
-				{name: "md-agent-order-stopped", state: "running", logState: task.StateStopped},
-				{name: "md-agent-order-alive", state: "running"},
-				{name: "order-repo", state: "running", repoBased: true},
+				{name: "md-agent-order-exited", state: runtime.InstanceExited},
+				{name: "md-agent-order-stopped", state: runtime.InstanceRunning, logState: task.StateStopped},
+				{name: "md-agent-order-alive", state: runtime.InstanceRunning},
+				{name: "order-repo", state: runtime.InstanceRunning, repoBased: true},
 			}
 			gate := &metadataGateInfo{
 				FakeInfo: &runtimetest.FakeInfo{Meta: make(map[string]string, len(cases)*2)},
@@ -5979,7 +5988,6 @@ func TestManager(t *testing.T) {
 			logDir := t.TempDir()
 			store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil))
 			instances := make([]runtime.Instance, 0, len(cases))
-			logStates := make(map[string]task.State, len(cases))
 			for _, c := range cases {
 				taskID := ksid.NewID()
 				gate.Meta[c.name+"\x00caic.id"] = taskID.String()
@@ -5995,22 +6003,17 @@ func TestManager(t *testing.T) {
 					tk.Repos = []repo.Mount{{Name: "repo/a", Branch: "caic-1", ContainerPath: "/home/user/src/repo/a"}}
 				}
 				instances = append(instances, instance)
-				logStates[taskID.String()] = c.logState
 				log, _, err := store.Open(tk.LogFilename(), tk.LogHeader())
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := errors.Join(log.AppendMessage(&agent.UserInputMessage{Text: "accepted"}), log.Close()); err != nil {
+				errs := []error{log.AppendMessage(&agent.UserInputMessage{Text: "accepted"})}
+				if c.logState != "" {
+					errs = append(errs, log.AppendMessage(taskhistory.ResultMessage("", &task.Result{State: c.logState})))
+				}
+				if err := errors.Join(append(errs, log.Close())...); err != nil {
 					t.Fatal(err)
 				}
-			}
-			logs, err := store.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
-			// Stand in for a settlement trailer that records the user's stop.
-			for _, lt := range logs {
-				lt.State = logStates[lt.TaskID]
 			}
 			m := newTestManager(t, Config{
 				ServerCtx: t.Context(),
@@ -6029,7 +6032,7 @@ func TestManager(t *testing.T) {
 			done := make(chan error, 1)
 			var workers sync.WaitGroup
 			workers.Go(func() {
-				_, importErr := m.ImportInstances(t.Context(), instances, logs)
+				_, importErr := m.ImportInstances(t.Context(), instances)
 				done <- importErr
 			})
 			var releaseOnce sync.Once
@@ -6088,12 +6091,8 @@ func TestManager(t *testing.T) {
 			if err := log.Close(); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := m.logStore.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
-			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: "running"}}, logs)
+			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtime.InstanceRunning}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -6121,7 +6120,7 @@ func TestManager(t *testing.T) {
 				t.Run(fmt.Sprintf("compressed_%v", compressed), func(t *testing.T) {
 					t.Parallel()
 					id := ksid.NewID()
-					instance := runtime.Instance{ID: runtime.NewID("test-runtime", "md-agent-offline-error"), State: "running", AgentTarget: runtime.ConnectionTarget{SSHHost: "offline-error"}}
+					instance := runtime.Instance{ID: runtime.NewID("test-runtime", "md-agent-offline-error"), State: runtime.InstanceRunning, AgentTarget: runtime.ConnectionTarget{SSHHost: "offline-error"}}
 					store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil))
 					tk := mustNewTask(t, id, agent.Prompt{Text: "initial"}, harness.OpenCode, "")
 					log, path, err := store.Open(tk.LogFilename(), tk.LogHeader())
@@ -6174,11 +6173,7 @@ func TestManager(t *testing.T) {
 								},
 								readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 							}
-							logs, err := store.LoadForTaskIDs([]string{id.String()})
-							if err != nil {
-								t.Fatal(err)
-							}
-							entries, err := m.ImportInstances(t.Context(), []runtime.Instance{instance}, logs)
+							entries, err := m.ImportInstances(t.Context(), []runtime.Instance{instance})
 							if err != nil || len(entries) != 1 {
 								t.Fatalf("import = %v, %v", entries, err)
 							}
@@ -6264,11 +6259,7 @@ func TestManager(t *testing.T) {
 				},
 				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 			}
-			loaded, err := m.logStore.LoadSource(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-import-error"), State: "running"}}, []*taskhistory.LoadedTask{loaded})
+			entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-import-error"), State: runtime.InstanceRunning}})
 			if err == nil || !strings.Contains(err.Error(), parseErr.Error()) || len(entries) != 0 || m.Len() != 0 {
 				t.Fatalf("import = %v, %v; registered = %d", entries, err, m.Len())
 			}
@@ -6310,12 +6301,8 @@ func TestManager(t *testing.T) {
 			if err := log.Close(); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := m.logStore.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
-			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: "running"}}, logs)
+			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtime.InstanceRunning}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -6348,10 +6335,10 @@ func TestManager(t *testing.T) {
 			})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
 			instances := []runtime.Instance{
-				{ID: runtime.NewID("test-runtime", "duplicate-one"), State: "exited", Repos: []runtime.Repo{{ContainerPath: "/home/user/src/repo/a", Branch: "caic-1"}}},
-				{ID: runtime.NewID("test-runtime", "duplicate-two"), State: "exited", Repos: []runtime.Repo{{ContainerPath: "/home/user/src/repo/a", Branch: "caic-1"}}},
+				{ID: runtime.NewID("test-runtime", "duplicate-one"), State: runtime.InstanceExited, Repos: []runtime.Repo{{ContainerPath: "/home/user/src/repo/a", Branch: "caic-1"}}},
+				{ID: runtime.NewID("test-runtime", "duplicate-two"), State: runtime.InstanceExited, Repos: []runtime.Repo{{ContainerPath: "/home/user/src/repo/a", Branch: "caic-1"}}},
 			}
-			adopted, err := m.ImportInstances(t.Context(), instances, nil)
+			adopted, err := m.ImportInstances(t.Context(), instances)
 			if err == nil || !strings.Contains(err.Error(), "duplicate runtime task ID") {
 				t.Fatalf("AdoptInstances error = %v, want duplicate-task-ID error", err)
 			}
@@ -6378,14 +6365,11 @@ func TestManager(t *testing.T) {
 				Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
 			})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			writeRepoTaskLog(t, m, taskID, harness.Claude, "repo/a", "caic-1")
 			_, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 				ID:    runtime.NewID("test-runtime", "metadata-error"),
-				State: "exited",
+				State: runtime.InstanceExited,
 				Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-1", ContainerPath: "/home/user/src/repo/a"}},
-			}}, []*taskhistory.LoadedTask{{
-				TaskID:  taskID.String(),
-				Harness: harness.Claude,
-				Repos:   []repo.Mount{{Name: "repo/a", Branch: "caic-1"}},
 			}})
 
 			if err == nil || !strings.Contains(err.Error(), "harness metadata unavailable") {
@@ -6395,38 +6379,30 @@ func TestManager(t *testing.T) {
 		t.Run("valid_matches_only_primary_repo", func(t *testing.T) {
 			t.Parallel()
 			taskID := ksid.NewID()
-			resetAt := time.Now().Add(time.Hour).UTC()
+			resetAt := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 			fake := &runtimetest.FakeInfo{Meta: map[string]string{
 				"md-caic-caic-5\x00caic.id":      taskID.String(),
 				"md-caic-caic-5\x00caic.harness": string(harness.Claude),
 			}}
-			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}}})
+			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}, WireFactory: claudecode.New().NewWire}}})
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
 			registerCheckout(t, m.Checkouts, "caic-xyz/md", &repo.Checkout{Dir: "/home/user/src/caic-xyz/md"})
+			writeRepoTaskLog(t, m, taskID, harness.Claude, "caic-xyz/caic", "caic-5", fmt.Sprintf(
+				`{"t":"agent","ts":%d.000,"msg":{"type":"rate_limit_event","uuid":"u1","session_id":"s1","rate_limit_info":{"status":"rejected","resetsAt":%d,"rateLimitType":"five_hour","utilization":1}}}`,
+				time.Now().Unix(), resetAt.Unix()))
 
 			adopted, err := m.ImportInstances(t.Context(),
 
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "md-caic-caic-5"),
-						State: "exited",
+						State: runtime.InstanceExited,
 						Repos: []runtime.Repo{
 							{GitRoot: "/home/user/src/caic-xyz/caic", Branch: "caic-5", ContainerPath: "/home/user/src/caic-xyz/caic"},
 							{GitRoot: "/home/user/src/caic-xyz/md", Branch: "caic-0", ContainerPath: "/home/user/src/caic-xyz/md"},
 						},
 					},
-				}, []*taskhistory.LoadedTask{{
-					TaskID:  taskID.String(),
-					Harness: harness.Claude,
-					Repos:   []repo.Mount{{Name: "caic-xyz/caic", Branch: "caic-5"}},
-					Timeline: []agent.TimedMessage{{ProducerTime: time.Now(), Message: &agent.RateLimitMessage{
-						Status:        agent.RateLimitStatusRejected,
-						ResetsAt:      resetAt,
-						QuotaProvider: agent.QuotaProviderClaudeCode,
-						QuotaWindow:   "five_hour",
-						Utilization:   1,
-					}}},
-				}})
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -6475,16 +6451,13 @@ func TestManager(t *testing.T) {
 			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, runtimeBackend, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}}})
 			m.relay = deadRelayFixture()
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
+			writeRepoTaskLog(t, m, taskID, harness.Claude, "caic-xyz/caic", "caic-6")
 
 			adopted, err := m.ImportInstances(t.Context(),
 				[]runtime.Instance{{
 					ID:    runtime.NewID("test-runtime", "md-caic-caic-6"),
-					State: "running",
+					State: runtime.InstanceRunning,
 					Repos: []runtime.Repo{{GitRoot: "/home/user/src/caic-xyz/caic", Branch: "caic-6", ContainerPath: "/home/user/src/caic-xyz/caic"}},
-				}}, []*taskhistory.LoadedTask{{
-					TaskID:  taskID.String(),
-					Harness: harness.Claude,
-					Repos:   []repo.Mount{{Name: "caic-xyz/caic", Branch: "caic-6"}},
 				}})
 			if err != nil {
 				t.Fatalf("ImportInstances: %v", err)
@@ -6522,14 +6495,11 @@ func TestManager(t *testing.T) {
 			}}
 			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}}})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			writeRepoTaskLog(t, m, otherTaskID, harness.Claude, "repo/a", "caic-1")
 
 			_, err := m.ImportInstances(t.Context(), []runtime.Instance{{
-				ID: runtime.NewID("test-runtime", "repo-only-match"), State: "exited",
+				ID: runtime.NewID("test-runtime", "repo-only-match"), State: runtime.InstanceExited,
 				Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-1", ContainerPath: "/home/user/src/repo/a"}},
-			}}, []*taskhistory.LoadedTask{{
-				TaskID:  otherTaskID.String(),
-				Repos:   []repo.Mount{{Name: "repo/a", Branch: "caic-1"}},
-				Harness: harness.Claude,
 			}})
 
 			if err == nil || !strings.Contains(err.Error(), "task log "+taskID.String()+" not found") {
@@ -6545,14 +6515,11 @@ func TestManager(t *testing.T) {
 			}}
 			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{}})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			writeRepoTaskLog(t, m, taskID, "unknown", "repo/a", "caic-1")
 
 			_, err := m.ImportInstances(t.Context(), []runtime.Instance{{
-				ID: runtime.NewID("test-runtime", "unknown-harness"), State: "exited",
+				ID: runtime.NewID("test-runtime", "unknown-harness"), State: runtime.InstanceExited,
 				Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-1", ContainerPath: "/home/user/src/repo/a"}},
-			}}, []*taskhistory.LoadedTask{{
-				TaskID:  taskID.String(),
-				Repos:   []repo.Mount{{Name: "repo/a", Branch: "caic-1"}},
-				Harness: "unknown",
 			}})
 
 			if err == nil || !strings.Contains(err.Error(), `unknown harness "unknown"`) {
@@ -6611,10 +6578,10 @@ func TestManager(t *testing.T) {
 
 			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 				ID:    runtime.NewID("test-runtime", "md-agent-semantic-error"),
-				State: "running",
-			}}, []*taskhistory.LoadedTask{loaded})
+				State: runtime.InstanceRunning,
+			}})
 
-			if err == nil || !strings.Contains(err.Error(), "decode result") || !strings.Contains(err.Error(), "load reconciled task history "+taskID.String()) {
+			if err == nil || !strings.Contains(err.Error(), "decode result") || !strings.Contains(err.Error(), "task log "+taskID.String()+" not found") {
 				t.Fatalf("AdoptInstances error = %v, want malformed-control log rejection", err)
 			}
 			if adopted != nil || m.Len() != 0 {
@@ -6648,12 +6615,13 @@ func TestManager(t *testing.T) {
 					m := newTestManager(t, Config{
 						ServerCtx: t.Context(), Provider: provider,
 						Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake),
-						Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
+						Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire}},
 					})
-					adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-title"), State: "exited"}}, []*taskhistory.LoadedTask{{
-						TaskID: id.String(), Harness: harness.Claude, Prompt: "test", Title: saved,
-						Timeline: []agent.TimedMessage{{Message: &agent.ResultMessage{MessageType: "result", Result: "Completed work"}}},
-					}})
+					tk := mustNewTask(t, id, agent.Prompt{Text: "test"}, harness.Claude, "")
+					header := tk.LogHeader()
+					header.Title = saved
+					writeTaskLog(t, m, tk.LogFilename(), header, `{"t":"agent","ts":1.000,"msg":{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"num_turns":1,"result":"Completed work"}}`)
+					adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: runtime.NewID("test-runtime", "md-agent-title"), State: runtime.InstanceExited}})
 					if err != nil || len(adopted) != 1 {
 						t.Fatalf("ImportInstances = %v, %v", adopted, err)
 					}
@@ -6679,10 +6647,10 @@ func TestManager(t *testing.T) {
 				"md-agent-no-repo\x00caic.harness": string(harness.Claude),
 			}}
 			m := newTestManager(t, Config{ServerCtx: t.Context(), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}}}})
+			tk := mustNewTask(t, taskID, agent.Prompt{Text: "test"}, harness.Claude, "")
+			writeTaskLog(t, m, tk.LogFilename(), tk.LogHeader())
 
-			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: "exited"}}, []*taskhistory.LoadedTask{{
-				TaskID: taskID.String(), Harness: harness.Claude, Prompt: "test",
-			}})
+			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtime.InstanceExited}})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -6716,10 +6684,13 @@ func TestManager(t *testing.T) {
 						Runtimes:  newTestRuntime(t, &runtimetest.FakeBackend{}, fake),
 						Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
 					})
-					entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: id, State: "exited"}}, []*taskhistory.LoadedTask{{
-						TaskID: taskID.String(), Harness: harness.Claude, Prompt: "test", Title: "Saved task", State: task.StateStopped,
-						LastTrailer: &task.Result{State: task.StateStopped, DiskUsedBytes: tc.bytes},
-					}})
+					tk := mustNewTask(t, taskID, agent.Prompt{Text: "test"}, harness.Claude, "")
+					trailer := `{"t":"result","state":"stopped","title":"Saved task"}`
+					if tc.bytes != nil {
+						trailer = fmt.Sprintf(`{"t":"result","state":"stopped","title":"Saved task","disk_used_bytes":%d}`, *tc.bytes)
+					}
+					writeTaskLog(t, m, tk.LogFilename(), tk.LogHeader(), trailer)
+					entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: id, State: runtime.InstanceExited}})
 					if err != nil || len(entries) != 1 {
 						t.Fatalf("ImportInstances = %v, %v", entries, err)
 					}
@@ -6728,46 +6699,6 @@ func TestManager(t *testing.T) {
 						t.Fatalf("state = %s, disk usage = (%d, %t), want stopped with (0, %t)", s.State, s.DiskUsed, s.DiskKnown, tc.known)
 					}
 				})
-			}
-		})
-		t.Run("log_only_history_is_fixed_prefix", func(t *testing.T) {
-			t.Parallel()
-			taskID := ksid.NewID()
-			instanceID := runtime.NewID("test-runtime", "md-agent-log-only-prefix")
-			fake := &runtimetest.FakeInfo{Meta: map[string]string{
-				"md-agent-log-only-prefix\x00caic.id":      taskID.String(),
-				"md-agent-log-only-prefix\x00caic.harness": string(harness.Claude),
-			}}
-			m := newTestManager(t, Config{
-				ServerCtx: t.Context(),
-				Runtimes:  newTestRuntime(t, &runtimetest.FakeBackend{}, fake),
-				Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
-			})
-			backing := make([]agent.TimedMessage, 2)
-			backing[0].Message = &agent.TextMessage{Text: "durable"}
-			loaded := &taskhistory.LoadedTask{
-				TaskID: taskID.String(), Harness: harness.Claude, Prompt: "test", Timeline: backing[:1],
-			}
-
-			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
-				ID: instanceID, State: "exited",
-			}}, []*taskhistory.LoadedTask{loaded})
-			if err != nil {
-				t.Fatalf("ImportInstances: %v", err)
-			}
-			if len(adopted) != 1 {
-				t.Fatalf("adopted len = %d, want 1", len(adopted))
-			}
-
-			recordTestTaskLog(t, m, adopted[0])
-			if err := adopted[0].RecordHost(t.Context(), agent.ContextCleared()); err != nil {
-				t.Fatal(err)
-			}
-			if got := backing[1].Message; got != nil {
-				t.Fatalf("durable history spare slot = %T, want untouched", got)
-			}
-			if got := adopted[0].Task().MessageCount(); got != 2 {
-				t.Fatalf("MessageCount = %d, want 2", got)
 			}
 		})
 		t.Run("valid_restores_branch_diff_for_exited_instance", func(t *testing.T) {
@@ -6797,14 +6728,14 @@ func TestManager(t *testing.T) {
 				Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire}},
 			})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			tk := mustNewTask(t, taskID, agent.Prompt{Text: "restore diff"}, harness.Claude, "")
+			tk.Repos = []repo.Mount{{Name: "repo/a", BaseBranch: "main", Branch: "caic-9"}}
+			writeTaskLog(t, m, tk.LogFilename(), tk.LogHeader())
 
 			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 				ID:    instanceID,
-				State: "exited",
+				State: runtime.InstanceExited,
 				Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-9", ContainerPath: "/home/user/src/repo/a"}},
-			}}, []*taskhistory.LoadedTask{{
-				TaskID: taskID.String(), Harness: harness.Claude, Prompt: "restore diff",
-				Repos: []repo.Mount{{Name: "repo/a", BaseBranch: "main", Branch: "caic-9"}},
 			}})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
@@ -6867,14 +6798,10 @@ func TestManager(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+"-repo-a-caic-9.jsonl"), append(meta, '\n'), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil)).LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{
-				{ID: runtime.NewID("test-runtime", "restore-config"), State: "exited", Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-9", ContainerPath: "/home/user/src/repo/a"}}},
-			}, logs)
+				{ID: runtime.NewID("test-runtime", "restore-config"), State: runtime.InstanceExited, Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-9", ContainerPath: "/home/user/src/repo/a"}}},
+			})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -6970,19 +6897,15 @@ func TestManager(t *testing.T) {
 				},
 				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 			}
-			logs, err := store.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 				ID:    runtime.NewID("test-runtime", "persist-tail"),
-				State: "running",
+				State: runtime.InstanceRunning,
 				Repos: []runtime.Repo{{
 					GitRoot:       "/home/user/src/caic-xyz/caic",
 					Branch:        "caic-13",
 					ContainerPath: "/home/user/src/caic-xyz/caic",
 				}},
-			}}, logs)
+			}})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7078,17 +7001,13 @@ func TestManager(t *testing.T) {
 						},
 						readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 					}
-					logs, err := store.LoadUnsettled()
-					if err != nil {
-						t.Fatal(err)
-					}
 					adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 						ID:    runtime.NewID("test-runtime", "reject-tail"),
-						State: "running",
+						State: runtime.InstanceRunning,
 						Repos: []runtime.Repo{{
 							GitRoot: "/home/user/src/repo/a", Branch: "caic-reject", ContainerPath: "/home/user/src/repo/a",
 						}},
-					}}, logs)
+					}})
 					wantError := "reconcile imported relay snapshot"
 					if tc.readErr != nil {
 						wantError = "read relay snapshot"
@@ -7109,7 +7028,7 @@ func TestManager(t *testing.T) {
 				})
 			}
 		})
-		t.Run("missing_local_log_refuses_live_reconnect", func(t *testing.T) {
+		t.Run("error_missing_local_log_refuses_adoption", func(t *testing.T) {
 			t.Parallel()
 			taskID := ksid.NewID()
 			backend := &reconnectInputBackend{FakeBackend: &agenttest.FakeBackend{HarnessName: "reconnect", Images: true}}
@@ -7140,41 +7059,25 @@ func TestManager(t *testing.T) {
 					{
 						ID:          runtime.NewID("test-runtime", "ask-tail"),
 						AgentTarget: runtime.ConnectionTarget{SSHHost: "ask-tail"},
-						State:       "running",
+						State:       runtime.InstanceRunning,
 						Repos: []runtime.Repo{{
 							GitRoot:       "/home/user/src/repo/a",
 							Branch:        "caic-10",
 							ContainerPath: "/home/user/src/repo/a",
 						}},
 					},
-				}, []*taskhistory.LoadedTask{{
-					TaskID:  taskID.String(),
-					Harness: "reconnect",
-
-					Repos: []repo.Mount{{Name: "repo/a", Branch: "caic-10"}},
-				}})
-			if err != nil {
-				t.Fatalf("AdoptInstances: %v", err)
+				})
+			if err == nil || !strings.Contains(err.Error(), "task log "+taskID.String()+" not found") {
+				t.Fatalf("AdoptInstances error = %v, want missing task log", err)
 			}
-			if len(adopted) != 1 {
-				t.Fatalf("adopted len = %d, want 1", len(adopted))
+			if len(adopted) != 0 || m.Len() != 0 {
+				t.Fatalf("adopted = %d, registered = %d; want none without a local log", len(adopted), m.Len())
 			}
-
 			backend.mu.Lock()
 			attachCalls := backend.attachCalls
-			opts := backend.opts
 			backend.mu.Unlock()
 			if attachCalls != 0 {
 				t.Fatalf("AttachRelay calls = %d, want 0", attachCalls)
-			}
-			if opts != nil {
-				t.Fatalf("AttachRelay opts = %#v, want nil", opts)
-			}
-			if adopted[0].Task().HasSession() {
-				t.Fatal("adopted task attached without authoritative local log")
-			}
-			if adopted[0].LogPath.Get() != "" {
-				t.Fatalf("replacement LogPath = %q, want empty", adopted[0].LogPath.Get())
 			}
 		})
 		t.Run("valid_dead_relay_exit_error_crashes_adopted_task", func(t *testing.T) {
@@ -7210,24 +7113,20 @@ func TestManager(t *testing.T) {
 			if err := os.WriteFile(logPath, []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil)).LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			adopted, err := m.ImportInstances(ctx,
 
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "dead-relay"),
-						State: "running",
+						State: runtime.InstanceRunning,
 						Repos: []runtime.Repo{{
 							GitRoot:       "/home/user/src/caic-xyz/caic",
 							Branch:        "caic-7",
 							ContainerPath: "/home/user/src/caic-xyz/caic",
 						}},
 					},
-				}, logs)
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7267,10 +7166,6 @@ func TestManager(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, name), []byte(header+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := m.logStore.LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 			m.relay = fakeRelayReader{
 				statusFn: func(context.Context, runtime.ConnectionTarget) (bool, string, error) {
 					return false, "dead", nil
@@ -7294,14 +7189,14 @@ func TestManager(t *testing.T) {
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "dead-relay-tail"),
-						State: "running",
+						State: runtime.InstanceRunning,
 						Repos: []runtime.Repo{{
 							GitRoot:       "/home/user/src/caic-xyz/caic",
 							Branch:        "caic-8",
 							ContainerPath: "/home/user/src/caic-xyz/caic",
 						}},
 					},
-				}, logs)
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7334,25 +7229,21 @@ func TestManager(t *testing.T) {
 				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "relay exited" },
 			}
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
+			writeRepoTaskLog(t, m, taskID, harness.Claude, "caic-xyz/caic", "caic-9")
 
 			adopted, err := m.ImportInstances(t.Context(),
 
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "stale-tail"),
-						State: "running",
+						State: runtime.InstanceRunning,
 						Repos: []runtime.Repo{{
 							GitRoot:       "/home/user/src/caic-xyz/caic",
 							Branch:        "caic-9",
 							ContainerPath: "/home/user/src/caic-xyz/caic",
 						}},
 					},
-				}, []*taskhistory.LoadedTask{{
-					TaskID:  taskID.String(),
-					Harness: harness.Claude,
-
-					Repos: []repo.Mount{{Name: "caic-xyz/caic", Branch: "caic-9"}},
-				}})
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7401,24 +7292,20 @@ func TestManager(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(logs), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			loaded, err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil)).LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			adopted, err := m.ImportInstances(t.Context(),
 
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "stale-trailer"),
-						State: "exited",
+						State: runtime.InstanceExited,
 						Repos: []runtime.Repo{{
 							GitRoot:       "/home/user/src/caic-xyz/caic",
 							Branch:        "caic-10",
 							ContainerPath: "/home/user/src/caic-xyz/caic",
 						}},
 					},
-				}, loaded)
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7461,22 +7348,18 @@ func TestManager(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(string(meta)+"\n"+init+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			logs, err := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil)).LoadUnsettled()
-			if err != nil {
-				t.Fatal(err)
-			}
 
 			adopted, err := m.ImportInstances(t.Context(),
 
 				[]runtime.Instance{
 					{
 						ID:    runtime.NewID("test-runtime", "md-caic-caic-6"),
-						State: "exited",
+						State: runtime.InstanceExited,
 						Repos: []runtime.Repo{
 							{GitRoot: "/home/user/src/caic-xyz/caic", Branch: "caic-6", ContainerPath: "/home/user/src/caic-xyz/caic"},
 						},
 					},
-				}, logs)
+				})
 			if err != nil {
 				t.Fatalf("AdoptInstances: %v", err)
 			}
@@ -7847,7 +7730,7 @@ func TestManager(t *testing.T) {
 				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-import"), runtime.ConnectionTarget{SSHHost: "ctr-import"}, "", 0)
 				taskruntest.SetState(tk, task.StateRunning)
 				m.Insert(tk.ID, m.NewEntry(tk, nil))
-				if _, err := m.ImportInstances(t.Context(), []runtime.Instance{}, nil); err != nil {
+				if _, err := m.ImportInstances(t.Context(), []runtime.Instance{}); err != nil {
 					t.Fatal(err)
 				}
 				if got := tk.GetState(); got != task.StateStopped {
@@ -8411,16 +8294,12 @@ func TestManagerRestoresTaskTimes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(logs), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := m.logStore.LoadUnsettled()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 		ID:    instanceID,
-		State: "running",
+		State: runtime.InstanceRunning,
 		Repos: []runtime.Repo{{GitRoot: "/home/user/src/caic-xyz/caic", Branch: "caic-11", ContainerPath: "/home/user/src/caic-xyz/caic"}},
-	}}, loaded)
+	}})
 	if err != nil {
 		t.Fatalf("ImportInstances: %v", err)
 	}
@@ -8664,7 +8543,7 @@ func (b *importedRecoveryBackend) NewWire() agent.WireFormat {
 
 type importedRecoverySetup struct {
 	harness      harness.Name
-	runtimeState string
+	runtimeState runtime.InstanceState
 	statusErr    error
 	alive        bool
 	state        task.State // Settlement trailer state; empty leaves the log unsettled.
@@ -8689,7 +8568,7 @@ func setupImportedRecovery(t *testing.T, s *importedRecoverySetup) *importedReco
 	}
 	runtimeState := s.runtimeState
 	if runtimeState == "" {
-		runtimeState = "running"
+		runtimeState = runtime.InstanceRunning
 	}
 	id := ksid.NewID()
 	instanceID := runtime.NewID("test-runtime", "md-agent-recovery")
@@ -8744,11 +8623,7 @@ func setupImportedRecovery(t *testing.T, s *importedRecoverySetup) *importedReco
 			t.Fatal(err)
 		}
 	}
-	logs, err := store.LoadForTaskIDs([]string{id.String()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtimeState, AgentTarget: runtime.ConnectionTarget{SSHHost: "recovery"}}}, logs)
+	entries, err := m.ImportInstances(t.Context(), []runtime.Instance{{ID: instanceID, State: runtimeState, AgentTarget: runtime.ConnectionTarget{SSHHost: "recovery"}}})
 	return &importedRecoveryTestEnv{
 		m:          m,
 		backend:    backend,
@@ -8790,7 +8665,7 @@ func TestManagerImportedRecovery(t *testing.T) {
 		for _, tc := range []struct {
 			name         string
 			harness      harness.Name
-			runtimeState string
+			runtimeState runtime.InstanceState
 			sendInput    bool
 			statusErr    error
 			alive        bool
@@ -8802,10 +8677,10 @@ func TestManagerImportedRecovery(t *testing.T) {
 			{name: "success", state: task.StateFailed, reason: "revive instance: missing host branch", recover: true},
 			{name: "deliberately_stopped", state: task.StateStopped},
 			{name: "relay_crash", recover: true},
-			{name: "claude_oom_runtime_exit", harness: harness.Claude, runtimeState: "exited", state: task.StateCrashed, reason: "runtime instance ran out of memory", recover: true},
+			{name: "claude_oom_runtime_exit", harness: harness.Claude, runtimeState: runtime.InstanceExited, state: task.StateCrashed, reason: "runtime instance ran out of memory", recover: true},
 			{name: "codex_relay_crash", harness: harness.Codex, recover: true},
-			{name: "dsh_runtime_exit", harness: harness.Dsh, runtimeState: "exited", recover: true},
-			{name: "opencode_runtime_exit", harness: harness.OpenCode, runtimeState: "exited", recover: true},
+			{name: "dsh_runtime_exit", harness: harness.Dsh, runtimeState: runtime.InstanceExited, recover: true},
+			{name: "opencode_runtime_exit", harness: harness.OpenCode, runtimeState: runtime.InstanceExited, recover: true},
 			{name: "persisted_stop_intent", state: task.StateStopping},
 			{name: "live_persisted_stop_intent", alive: true, state: task.StateStopping},
 			{name: "uncertain_persisted_stop_intent", statusErr: errors.New("SSH unavailable"), state: task.StateStopping},
@@ -9154,9 +9029,9 @@ type observedRuntimeInfo struct {
 }
 
 func (i *observedRuntimeInfo) Inspect(_ context.Context, id runtime.ID) (*runtime.InstanceInspect, error) {
-	state := "exited"
+	state := runtime.InstanceExited
 	if i.backend.Status(id) == runtimetest.StatusRunning {
-		state = "running"
+		state = runtime.InstanceRunning
 	}
 	return &runtime.InstanceInspect{ID: id, State: state}, nil
 }

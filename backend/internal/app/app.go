@@ -509,14 +509,8 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	backgroundTasks = append(backgroundTasks, func(ctx context.Context) error {
 		started := time.Now()
 		appLog.InfoContext(ctx, "restoring runtime tasks")
-		region := trace.StartRegion(ctx, "load-live-task-logs")
-		liveLogs, loadErr := loadRuntimeTaskLogs(ctx, logStore, runtimes, instanceRes.instances)
-		if loadErr != nil {
-			appLog.ErrorContext(ctx, "load live task logs failed; affected instances will not be imported", "err", loadErr)
-		}
-		region.End()
-		region = trace.StartRegion(ctx, "import-runtime-instances")
-		imported, importErr := taskMgr.ImportInstances(ctx, instanceRes.instances, liveLogs)
+		region := trace.StartRegion(ctx, "import-runtime-instances")
+		imported, importErr := taskMgr.ImportInstances(ctx, instanceRes.instances)
 		if importErr != nil {
 			appLog.ErrorContext(ctx, "import runtime instances failed; affected instances will remain unmanaged", "err", importErr)
 		}
@@ -571,8 +565,8 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 				appLog.ErrorContext(ctx, "settled history pass failed", "err", err)
 			}
 		}
-		// Partial inventory, live logs, or import also leave membership incomplete.
-		taskMgr.CompleteRestoration(errors.Join(instanceRes.err, loadErr, importErr, historyErr))
+		// Partial inventory or import also leave membership incomplete.
+		taskMgr.CompleteRestoration(errors.Join(instanceRes.err, importErr, historyErr))
 
 		if err := usageRollup.Backfill(ctx, logStore.UsageRows(ctx)); err != nil {
 			if ctx.Err() != nil {
@@ -830,42 +824,6 @@ func runSettledHistory(ctx context.Context, log *slog.Logger, logStore *taskhist
 	}
 	log.InfoContext(startupCtx, "loaded settled task entries", "n", len(settled), "dur", time.Since(start))
 	return nil
-}
-
-func loadRuntimeTaskLogs(ctx context.Context, logStore *taskhistory.Store, inventory *runtime.Router, instances []runtime.Instance) ([]*taskhistory.LoadedTask, error) {
-	ids := make([]string, 0, len(instances))
-	var errs []error
-	for i := range instances {
-		id, err := runtimeTaskID(ctx, inventory, instances[i].ID)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if id == "" {
-			continue
-		}
-		ids = append(ids, id)
-	}
-	logs, err := logStore.LoadForTaskIDs(ids)
-	if err != nil {
-		errs = append(errs, err)
-	}
-	return logs, errors.Join(errs...)
-}
-
-func runtimeTaskID(ctx context.Context, inventory *runtime.Router, id runtime.ID) (string, error) {
-	value, err := inventory.Metadata(ctx, id, runtime.MetadataTaskID)
-	if err != nil {
-		return "", fmt.Errorf("metadata %s on %s: %w", runtime.MetadataTaskID, id, err)
-	}
-	if value != "" {
-		return value, nil
-	}
-	value, err = inventory.Metadata(ctx, id, runtime.MetadataLegacyTaskID)
-	if err != nil {
-		return "", fmt.Errorf("metadata %s on %s: %w", runtime.MetadataLegacyTaskID, id, err)
-	}
-	return value, nil
 }
 
 func initProvider(ctx context.Context, log *slog.Logger, cfg *server.Config) genai.Provider {

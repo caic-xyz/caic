@@ -155,7 +155,7 @@ func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*r
 		return nil, err
 	}
 	if info.ID != "" {
-		a.quotas.observe(string(id), target, at, info.ID, info.CPULimit, info.State == "running")
+		a.quotas.observe(string(id), target, at, info.ID, info.CPULimit, runtime.InstanceState(info.State) == runtime.InstanceRunning)
 	}
 	mounts := make([]runtime.Mount, len(info.Mounts))
 	for i, m := range info.Mounts {
@@ -179,7 +179,7 @@ func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*r
 	return &runtime.InstanceInspect{
 		Runtime:         info.Runtime,
 		ID:              inspectID,
-		State:           info.State,
+		State:           runtime.InstanceState(info.State),
 		ImageRef:        info.ImageRef,
 		ImageID:         info.ImageID,
 		OS:              info.OS,
@@ -444,7 +444,7 @@ func (a mdClientAdapter) readCPUInfo(ctx context.Context, names []string) map[st
 		ins, err := a.c.Runtime.InspectInfo(ctx, name)
 		if err == nil {
 			if ins.ID != "" {
-				a.quotas.observe(name, target, observedAt, ins.ID, ins.CPULimit, ins.State == "running")
+				a.quotas.observe(name, target, observedAt, ins.ID, ins.CPULimit, runtime.InstanceState(ins.State) == runtime.InstanceRunning)
 			}
 			c.quota = new(ins.CPULimit)
 			for _, limit := range []float64{ins.CPULimit, float64(len(ins.CPUSet))} {

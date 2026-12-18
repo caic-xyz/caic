@@ -148,7 +148,7 @@ func (r *AgentRuntime) EnsureSession(ctx context.Context, tlog *slog.Logger, t *
 			return nil, errors.Join(errors.New("agent session exited before becoming ready"), err)
 		}
 		tlog.Info("attached session exited, starting idle relay", "err", err)
-		if s := t.GetState(); s == task.StateStopping || s == task.StateStopped || s == task.StatePurged {
+		if s := t.GetState(); s.IsShutdown() {
 			return nil, fmt.Errorf("task is %s", s)
 		}
 		// The fresh relay outlives the verification context.
