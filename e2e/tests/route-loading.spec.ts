@@ -149,18 +149,24 @@ for (const resource of ["script", "stylesheet", "evaluation"] as const) {
 
 test("a failed nested chart download retries within the current document", async ({ page, api, uniquePrompt }) => {
   const id = await createTaskAPI(api, uniquePrompt("Inspect performance after chart loading recovers"));
-  let requests = 0;
+  // Fail every request until the retry: Vite preloads the chart chunk when
+  // the performance page loads and ignores a failed preload, so failing only
+  // the first request would let the import itself succeed.
+  let failing = true;
+  let served = 0;
   await page.route(/\/assets\/StatsCharts-[^/]+\.js$/, async (route) => {
-    if (++requests === 1) await route.abort("failed");
-    else await route.continue();
+    if (failing) return route.abort("failed");
+    served++;
+    return route.continue();
   });
   await page.goto(`/task/@${id}/perf`);
   const failure = page.getByTestId("error-fallback");
   await expect(failure).toContainText("Page content could not be loaded.");
   const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
+  failing = false;
   await failure.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByTestId("resource-charts")).toBeVisible();
   await expect(failure).toHaveCount(0);
-  expect(requests).toBe(2);
+  expect(served).toBeGreaterThan(0);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStartedAt);
 });

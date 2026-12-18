@@ -175,6 +175,29 @@ test("Brotli regressions fail even when decoded bodies remain within budget", as
   }
 });
 
+test("too many initial files fail even when their bytes remain within budget", async (t) => {
+  for (const [name, count] of [
+    ["JavaScript", 7],
+    ["CSS", 4],
+  ]) {
+    const isCSS = name === "CSS";
+    const parts = Array.from({ length: count }, (_, i) => `assets/part${i}.${isCSS ? "css" : "js"}`);
+    const manifest = {
+      "index.html": { isEntry: true, file: "assets/entry.js", ...(isCSS ? { css: parts } : { imports: parts }) },
+    };
+    if (!isCSS) for (const file of parts) manifest[file] = { file };
+    const { dist } = await fixture(
+      t,
+      manifest,
+      Object.fromEntries([["assets/entry.js", ""], ...parts.map((f) => [f, ""])]),
+    );
+    const result = run(["--dist", dist]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, new RegExp(`${name} files:.*over budget`));
+    assert.match(result.stderr, new RegExp(`${name} brotli:.*remaining`));
+  }
+});
+
 test("CLI supports help and rejects unknown or incomplete arguments", () => {
   for (const flag of ["--help", "-h"]) {
     const result = run([flag]);

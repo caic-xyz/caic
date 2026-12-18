@@ -117,7 +117,7 @@ test: frontend-deps
 	@./scripts/run-concurrently.sh \
 		go,frontend,python \
 		'go test -coverprofile=coverage.out ./...' \
-		'pnpm exec tsx --test $(QUIET_TEST_REPORTER) e2e/browser.test.ts && pnpm exec node --test $(QUIET_TEST_REPORTER) scripts/css_module_types.test.mjs scripts/startup_budget.test.mjs && $(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(FRONTEND_TEST_FILES)' \
+		'pnpm exec tsx --test $(QUIET_TEST_REPORTER) e2e/browser.test.ts && pnpm exec node --test $(QUIET_TEST_REPORTER) scripts/css_module_types.test.mjs scripts/frontend_dist.test.mjs scripts/startup_budget.test.mjs && $(FRONTEND_UNIT_TEST) $(FRONTEND_COVERAGE) $(FRONTEND_TEST_FILES)' \
 		'uv run --locked python scripts/run_python_tests.py'
 
 # Frontend unit tests without coverage or the build-script checks. FILES limits

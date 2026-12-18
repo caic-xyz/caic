@@ -9,7 +9,9 @@
 // The JavaScript budget is a ceiling about three times the current payload: it
 // catches a gross regression, such as an optional renderer pulled into the
 // initial chunks, without failing ordinary feature growth. The CSS budget
-// leaves about 5% above the current payload. Change a budget only with an
+// leaves about 5% above the current payload. The file counts cap the startup
+// requests: vite.config.ts lays startup code out as a few chunks, and a module
+// that slips out of that layout adds a file here. Change a budget only with an
 // intentional startup tradeoff, not by copying a new build's byte count.
 
 import { readFileSync, statSync } from "node:fs";
@@ -19,8 +21,8 @@ import { brotliDecompressSync } from "node:zlib";
 
 const usage = "Usage: node scripts/startup_budget.mjs --dist <built-directory> [--report]";
 const limits = {
-  JavaScript: { brotli: 500_000, decoded: 2_000_000 },
-  CSS: { brotli: 25_500, decoded: 140_000 },
+  JavaScript: { brotli: 500_000, decoded: 2_000_000, files: 6 },
+  CSS: { brotli: 25_500, decoded: 140_000, files: 3 },
 };
 // Build metadata and individual initial chunks must be small. Refuse malformed
 // or unexpectedly huge input rather than allocate unbounded decompression data.
@@ -87,6 +89,7 @@ export function measureStartup(dist) {
     return {
       name,
       assets,
+      files: assets.length,
       brotli: assets.reduce((total, asset) => total + asset.brotli, 0),
       decoded: assets.reduce((total, asset) => total + asset.decoded, 0),
     };
@@ -116,11 +119,12 @@ function main(rawArgs) {
   const lines = [];
   const measured = measureStartup(args[1]);
   for (const group of measured) {
-    for (const encoding of ["brotli", "decoded"]) {
-      const budget = limits[group.name][encoding];
-      const remaining = budget - group[encoding];
+    for (const measure of ["files", "brotli", "decoded"]) {
+      const budget = limits[group.name][measure];
+      const remaining = budget - group[measure];
+      const unit = measure === "files" ? "" : " bytes";
       lines.push(
-        `${group.name} ${encoding}: ${group[encoding]} / ${budget} bytes (${Math.abs(remaining)} ${remaining < 0 ? "over budget" : "remaining"})`,
+        `${group.name} ${measure}: ${group[measure]} / ${budget}${unit} (${Math.abs(remaining)} ${remaining < 0 ? "over budget" : "remaining"})`,
       );
       if (remaining < 0) exceeded = true;
     }
