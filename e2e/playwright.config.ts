@@ -20,6 +20,8 @@
 // The fake server embeds the last built bundle. This config checks the same
 // fingerprint that the frontend build uses to decide whether to rebuild.
 // CAIC_E2E_BENCHMARKS=1 selects only measurement cases and uses one worker.
+// CAIC_E2E_VISUALS=1 selects only the screenshot specs and uses one worker;
+// make screenshots-update runs them.
 // Local behavioral tests detect installed Chrome on Linux, macOS, and Windows.
 // CI and screenshot generation always use bundled Chromium for consistent rendering.
 //
@@ -41,6 +43,9 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
 
 const seed = process.env.CAIC_E2E_SEED ?? Date.now().toString(36);
 const includeVisuals = process.env.CAIC_E2E_VISUALS === "1";
+// Visual specs need visual fixtures and keep their tasks for later captures,
+// which the behavioral specs do not tolerate.
+const visualSpecs = ["**/gen-screenshots.spec.ts", "**/prompt-input.spec.ts"];
 const runBenchmarks = !includeVisuals && process.env.CAIC_E2E_BENCHMARKS === "1";
 const benchmarkTag = /@benchmark\b/;
 const executablePath = chromeExecutable();
@@ -89,7 +94,8 @@ if (process.env.TEST_WORKER_INDEX === undefined) {
 
 export default defineConfig({
   testDir: "./tests",
-  testIgnore: includeVisuals ? [] : ["**/gen-screenshots.spec.ts", "**/prompt-input.spec.ts"],
+  testMatch: includeVisuals ? visualSpecs : undefined,
+  testIgnore: includeVisuals ? [] : visualSpecs,
   grep: runBenchmarks ? benchmarkTag : undefined,
   grepInvert: runBenchmarks ? undefined : benchmarkTag,
   // A busy host (load average above 100) stretched waits past the 60 s test and

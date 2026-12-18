@@ -4,11 +4,13 @@ import { test as base, expect, type APIRequestContext, type BrowserContext, type
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
+import { createServer } from "node:http";
 import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
-import type { HistoryManifest, PreferencesResp, Task } from "../sdk/caic/ts/v2/types.gen";
+import type { HistoryManifest, PreferencesResp, Task, TaskListEvent } from "../sdk/caic/ts/v2/types.gen";
+import { wireJSON } from "../frontend/tests/wire";
 
 /** Shared versioned HTTP API prefix for browser route mocks and assertions. */
 export const API_PREFIX = "/api/caic/v2";
@@ -19,6 +21,30 @@ export function apiRoute(suffix: string): string {
 }
 
 // Record the host auth bridge used by device-login journeys and acknowledge native access.
+/**
+ * Serves the page's task-list stream from a local server that keeps it open, as
+ * caic does. A route fulfilled with a finished body ends the stream, and the app
+ * retries a failed stream after 500 ms, so the page would reopen it and apply the
+ * snapshot again about twice a second for the whole test. The server closes with
+ * the page.
+ */
+export async function holdTaskEvents(page: Page, events: TaskListEvent[]): Promise<void> {
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
+    for (const event of events) response.write(`data: ${wireJSON(event)}\n\n`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Task event server did not start");
+  page.once("close", () => {
+    server.closeAllConnections();
+    server.close();
+  });
+  await page.route(apiRoute("/tasks/events"), (route) =>
+    route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
+  );
+}
+
 export async function installDeviceLoginAuthBridge(context: BrowserContext, eventKey: string) {
   await context.addInitScript((storageKey) => {
     Object.defineProperty(window, "goModeFrontendDocument", { value: Promise.resolve("device-document") });

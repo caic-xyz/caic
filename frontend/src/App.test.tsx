@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSignal, Show, useContext } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { wireJSON } from "@tests/wire";
+import { FakeEventSource } from "@tests/eventSource";
 import { validateTaskListEvent, validateUsageResp } from "@sdk/validate.gen";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
@@ -68,69 +69,41 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-// Stub EventSource to prevent real SSE connections.
-// FakeEventSource captures message listeners so tests can push SSE events, and
-// unregisters them on close so a superseded subscription cannot keep receiving
-// events: the application closes its stream on cleanup and on every reconnect.
-type MessageListener = (e: { data: string }) => void;
-type OpenListener = () => void;
-const fakeESListeners: MessageListener[] = [];
-const fakeUsageESListeners: MessageListener[] = [];
-const fakeESOpenListeners: OpenListener[] = [];
+// Stub EventSource to prevent real SSE connections. The task and usage stream
+// mocks record each source they open; events reach only the sources still open,
+// because the application closes its stream on cleanup and on every reconnect.
+vi.stubGlobal("EventSource", FakeEventSource);
+const taskSources: FakeEventSource[] = [];
+const usageSources: FakeEventSource[] = [];
 
-class FakeEventSource {
-  /** Undo callbacks for this instance's live listeners. */
-  private readonly registered: Array<() => void> = [];
-
-  constructor(
-    _url = "",
-    private readonly messages: MessageListener[] = fakeESListeners,
-    private readonly opens: OpenListener[] = fakeESOpenListeners,
-  ) {}
-
-  addEventListener = vi.fn((type: string, handler: MessageListener | OpenListener) => {
-    if (type === "message") this.register(this.messages, handler as MessageListener);
-    if (type === "open") this.register(this.opens, handler as OpenListener);
-  });
-
-  close = vi.fn(() => {
-    for (const unregister of this.registered.splice(0)) unregister();
-  });
-
-  removeEventListener = vi.fn();
-
-  onerror: ((e: Event) => void) | null = null;
-
-  /** Add one handler and remember how to remove it again. */
-  private register<T>(list: T[], handler: T): void {
-    list.push(handler);
-    this.registered.push(() => {
-      const index = list.indexOf(handler);
-      if (index >= 0) list.splice(index, 1);
-    });
-  }
+function liveSources(sources: FakeEventSource[]): FakeEventSource[] {
+  return sources.filter((source) => source.readyState !== FakeEventSource.CLOSED);
 }
 
-vi.stubGlobal("EventSource", FakeEventSource);
+/** Deliver one SSE payload to each source, open or retired. */
+function deliver(sources: FakeEventSource[], data: unknown): void {
+  for (const source of sources) source.dispatchEvent(new MessageEvent("message", { data: wireJSON(data) }));
+}
 
 /** Task-event subscriptions the application opened since the last render. */
 let taskEventSubscriptions = 0;
 
 /** Fail loudly when an event is pushed to a stream no live subscription receives. */
-function requireLiveSubscription(listeners: unknown[], caller: string): void {
-  if (listeners.length === 0) {
+function requireLiveSubscription(sources: FakeEventSource[], caller: string): FakeEventSource[] {
+  const live = liveSources(sources);
+  if (live.length === 0) {
     throw new Error(`${caller} has no live subscription; await waitForTaskEventsSubscription() first.`);
   }
+  return live;
 }
 
 let initialTaskSnapshot: Task[] | null = [];
 
 function dispatchSSE(data: TaskListEvent) {
-  requireLiveSubscription(fakeESListeners, "dispatchSSE");
-  const payload = {
-    data: wireJSON(data.kind === "snapshot" ? { ...data, complete: data.complete ?? true } : data),
-  };
-  fakeESListeners.forEach((fn) => fn(payload));
+  deliver(
+    requireLiveSubscription(taskSources, "dispatchSSE"),
+    data.kind === "snapshot" ? { ...data, complete: data.complete ?? true } : data,
+  );
 }
 
 function dispatchWarning(warning: Warning) {
@@ -138,14 +111,13 @@ function dispatchWarning(warning: Warning) {
 }
 
 function dispatchUsageSSE(data: unknown) {
-  requireLiveSubscription(fakeUsageESListeners, "dispatchUsageSSE");
-  const payload = { data: wireJSON(data) };
-  fakeUsageESListeners.forEach((fn) => fn(payload));
+  deliver(requireLiveSubscription(usageSources, "dispatchUsageSSE"), data);
 }
 
 function dispatchOpen() {
-  requireLiveSubscription(fakeESOpenListeners, "dispatchOpen");
-  fakeESOpenListeners.forEach((fn) => fn());
+  for (const source of requireLiveSubscription([...taskSources, ...usageSources], "dispatchOpen")) {
+    source.dispatchEvent(new Event("open"));
+  }
 }
 
 async function waitForTaskEventsSubscription() {
@@ -309,7 +281,7 @@ function hideWithBrowserAlerts(): Array<{ title: string; tag: string | undefined
 beforeEach(() => {
   spySeams();
   vi.clearAllMocks();
-  vi.mocked(api.historyEvents).mockImplementation(() => new FakeEventSource("", []) as unknown as EventSource);
+  vi.mocked(api.historyEvents).mockImplementation(() => new FakeEventSource(""));
   fetchRouter.reset();
   fetchRouter.apiGet(/\/history\/stats$/, () => ({ samples: [] }));
   fetchRouter.apiGet(/\/history\/manifest$/, () => historyManifest([], ""));
@@ -319,30 +291,29 @@ beforeEach(() => {
     service: "caic",
     webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
   }));
-  fakeESListeners.length = 0;
-  fakeUsageESListeners.length = 0;
-  fakeESOpenListeners.length = 0;
+  taskSources.length = 0;
+  usageSources.length = 0;
   initialTaskSnapshot = [];
   window.__CAIC_BOOTSTRAP__ = { authProviders: [] };
   window.history.replaceState(null, "", "/");
   delete window.goModeHost;
   const taskEvents: typeof api.globalTaskEvents = (handlers) => {
-    const es = new FakeEventSource();
+    const es = new FakeEventSource("");
+    taskSources.push(es);
     // Mirror the real client: validate the SSE payload before invoking the handler.
-    es.addEventListener("message", (e: { data: string }) =>
-      handlers.onMessage(validateTaskListEvent(JSON.parse(e.data))),
-    );
+    es.addEventListener("message", (e) => handlers.onMessage(validateTaskListEvent(JSON.parse(e.data))));
     taskEventSubscriptions += 1;
     const initial = initialTaskSnapshot;
     if (initial !== null)
       queueMicrotask(() => handlers.onMessage({ kind: "snapshot", snapshot: initial, complete: true }));
-    return es as unknown as EventSource;
+    return es;
   };
   vi.mocked(api.globalTaskEvents).mockImplementation(taskEvents);
   vi.mocked(api.conversationTaskEvents).mockImplementation((_conversationID, handlers) => taskEvents(handlers));
   vi.mocked(api.globalUsageEvents).mockImplementation(((handlers: { onMessage: (event: unknown) => void }) => {
-    const es = new FakeEventSource("", fakeUsageESListeners);
-    es.addEventListener("message", (e: { data: string }) => handlers.onMessage(validateUsageResp(JSON.parse(e.data))));
+    const es = new FakeEventSource("");
+    usageSources.push(es);
+    es.addEventListener("message", (e) => handlers.onMessage(validateUsageResp(JSON.parse(e.data))));
     return es;
   }) as unknown as typeof api.globalUsageEvents);
   vi.mocked(api.listCaches).mockResolvedValue(null as never);
@@ -1210,7 +1181,7 @@ it("shares conversation and numeric statistics subscriptions across task switche
         diskUsed: -1,
       });
     });
-    return new FakeEventSource("", []) as unknown as EventSource;
+    return new FakeEventSource("");
   });
   const { history } = renderApp("/task/@first/perf");
   // Initial history loading shares the CI worker with the rest of the suite.
@@ -2488,7 +2459,7 @@ describe("App repo chips: No repository", () => {
 
     selectConversation("native-b");
     expect(vi.mocked(api.conversationTaskEvents).mock.calls.at(-1)?.[0]).toBe("native-b");
-    expect(fakeESListeners).toHaveLength(1);
+    expect(liveSources(taskSources)).toHaveLength(1);
     previous.onMessage({ kind: "focus", focus: "task2" });
     expect(history.get()).toBe(manualPath);
     dispatchSSE({ kind: "focus", focus: "task2" });
@@ -2499,7 +2470,7 @@ describe("App repo chips: No repository", () => {
 
     selectConversation(null);
     expect(api.globalTaskEvents).toHaveBeenCalledTimes(2);
-    expect(fakeESListeners).toHaveLength(1);
+    expect(liveSources(taskSources)).toHaveLength(1);
     current.onMessage({ kind: "focus", focus: "task1" });
     expect(history.get()).toBe(focusedPath);
   });
@@ -3967,10 +3938,11 @@ describe("App repo chip ordering", () => {
 describe("SSE test harness", () => {
   it("stops delivering events to a closed subscription", () => {
     const received: string[] = [];
-    const first = new FakeEventSource();
+    const first = new FakeEventSource("");
     first.addEventListener("message", () => received.push("first"));
-    const second = new FakeEventSource();
+    const second = new FakeEventSource("");
     second.addEventListener("message", () => received.push("second"));
+    taskSources.push(first, second);
 
     first.close();
     dispatchSSE({ kind: "upsert" });
@@ -4457,19 +4429,17 @@ it("preserves offline drafts through partial restoration, ignores the old connec
     await waitFor(() => expect(within(form).getByTestId("attach-images")).toBeEnabled());
     editDraft(within(form).getByRole("textbox"), "keep this offline draft");
     chooseDraftImage(form, new File(["private"], "private.png", { type: "image/png" }));
-    const oldMessages = [...fakeESListeners];
+    const oldSources = liveSources(taskSources);
     initialTaskSnapshot = null;
     networkOnline(false);
     networkOnline(true);
     await waitFor(() => expect(taskEventSubscriptions).toBe(3));
-    fakeESListeners.forEach((listener) =>
-      listener({ data: wireJSON({ kind: "snapshot", snapshot: [], complete: false }) }),
-    );
+    deliver(liveSources(taskSources), { kind: "snapshot", snapshot: [], complete: false });
     expect(revoke).not.toHaveBeenCalled();
     expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
     dispatchSSE({ kind: "snapshot", snapshot: [], complete: false });
     dispatchSSE({ kind: "status", status: { loading: false, error: "Runtime restoration incomplete" } });
-    oldMessages.forEach((listener) => listener({ data: wireJSON({ kind: "delete", delete: "task1" }) }));
+    deliver(oldSources, { kind: "delete", delete: "task1" });
     expect(revoke).not.toHaveBeenCalled();
     expect(within(form).getByRole("textbox")).toHaveTextContent("keep this offline draft");
     expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
@@ -4854,7 +4824,7 @@ it("retains health across task reconnects and ignores retired streams", async ()
   renderApp();
   await waitForTaskEventsSubscription();
   dispatchSSE({ kind: "health", health: highHealth });
-  const retired = [...fakeESListeners];
+  const retired = liveSources(taskSources);
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
   taskStream.onerror?.(new Event("error"));
   dispatchOpen();
@@ -4863,9 +4833,7 @@ it("retains health across task reconnects and ignores retired streams", async ()
   expect(screen.getByRole("tooltip")).toHaveTextContent("Updates unavailable");
   networkOnline(true);
   await waitFor(() => expect(taskEventSubscriptions).toBe(2));
-  retired.forEach((listener) =>
-    listener({ data: wireJSON({ kind: "health", health: { ...highHealth, cpuPerc: 0, memUsed: 0 } }) }),
-  );
+  deliver(retired, { kind: "health", health: { ...highHealth, cpuPerc: 0, memUsed: 0 } });
   expect(screen.getByRole("link", { name: "CPU high, memory high — open System" })).toBe(link);
   dispatchSSE({
     kind: "health",

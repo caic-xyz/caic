@@ -1,11 +1,20 @@
 // Browser review checks cover large patches, shifted locations, navigation, wrapping, and touch.
-import { toWire, wireJSON } from "../../frontend/tests/wire";
+import { toWire } from "../../frontend/tests/wire";
 // Opt-in timing/heap/captures: CAIC_DIFF_MEASUREMENTS=1 make test-e2e FILES="e2e/tests/diff-review.spec.ts --workers=1".
 // Measurement artifacts use per-test output paths; fake transport excludes SSH latency.
 import { writeFileSync } from "node:fs";
 import { ok } from "node:assert/strict";
-import { resizeViewport, test, expect, createTaskAPI, waitForTaskState, API_PREFIX, apiRoute } from "../helpers";
-import type { Task, TaskListEvent, TaskDiffIndexResp, FileDiffResp } from "../../sdk/caic/ts/v2/types.gen";
+import {
+  resizeViewport,
+  test,
+  expect,
+  createTaskAPI,
+  waitForTaskState,
+  API_PREFIX,
+  apiRoute,
+  holdTaskEvents,
+} from "../helpers";
+import type { Task, TaskDiffIndexResp, FileDiffResp } from "../../sdk/caic/ts/v2/types.gen";
 
 const measurements = process.env.CAIC_DIFF_MEASUREMENTS === "1";
 
@@ -75,12 +84,7 @@ for (const width of [320, 390, 1440]) {
         uncommittedFiles: 1,
       })),
     };
-    await page.route(apiRoute("/tasks/events"), (route) =>
-      route.fulfill({
-        contentType: "text/event-stream",
-        body: `data: ${wireJSON({ kind: "snapshot", snapshot: [task], complete: true } satisfies TaskListEvent)}\n\n`,
-      }),
-    );
+    await holdTaskEvents(page, [{ kind: "snapshot", snapshot: [task], complete: true }]);
     await page.route(apiRoute(`/tasks/${id}`), (route) => route.fulfill({ json: toWire(task) }));
     const index: TaskDiffIndexResp = {
       repositories: [
@@ -326,12 +330,7 @@ test("repository, file, history and wrapping round-trip through navigation", asy
       conflicts: 0,
     })),
   };
-  await page.route(apiRoute("/tasks/events"), (route) =>
-    route.fulfill({
-      contentType: "text/event-stream",
-      body: `data: ${wireJSON({ kind: "snapshot", snapshot: [task], complete: true } satisfies TaskListEvent)}\n\n`,
-    }),
-  );
+  await holdTaskEvents(page, [{ kind: "snapshot", snapshot: [task], complete: true }]);
   await page.route(apiRoute(`/tasks/${id}`), (route) => route.fulfill({ json: toWire(task) }));
   const indexGate = Promise.withResolvers<void>();
   await page.route(apiRoute(`/tasks/${id}/diff/index`), async (route) => {
