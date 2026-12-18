@@ -792,8 +792,10 @@ func (m *Manager) SetTaskMonitorBranch(entry *Entry, branch string) {
 	entry.SetMonitorBranch(branch)
 }
 
-// ImportInstances registers preexisting runtime instances as tasks. Failures
-// return an [ImportError] counting affected instances alongside successful entries.
+// ImportInstances registers preexisting runtime instances as tasks. It
+// imports alive tasks before stopped ones, otherwise in slice order. Failures
+// return an [ImportError] counting affected instances alongside successful
+// entries.
 func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Instance, allLogs []*taskhistory.LoadedTask) ([]*Entry, error) {
 	defer m.completeRuntimeImport(ctx)
 	if instances == nil {
@@ -819,33 +821,43 @@ func (m *Manager) ImportInstances(ctx context.Context, instances []runtime.Insta
 	for id := range rejected {
 		claimed[id] = struct{}{}
 	}
-	jobs := make([]instanceImportJob, 0, len(instances)-len(claimed))
-
-	for checkout := range m.Checkouts.Checkouts() {
-		for i := range instances {
-			c := &instances[i]
-			if _, ok := claimed[c.ID]; ok {
-				continue
-			}
-			branch, matched := primaryBranchForImport(checkout, c)
-			if !matched {
-				continue
-			}
-			claimed[c.ID] = struct{}{}
-			taskIDVal, metadataResolved := resolvedTaskIDs[c.ID]
-			jobs = append(jobs, instanceImportJob{checkout: checkout, instance: c, branch: branch, taskID: taskIDVal, metadataResolved: metadataResolved})
+	logStates := make(map[string]task.State, len(allLogs))
+	for _, lt := range allLogs {
+		if lt != nil {
+			logStates[lt.TaskID] = lt.State
 		}
 	}
 
-	// Import no-repo runtime instances.
+	// Jobs for alive tasks come first, then jobs for stopped tasks, each in the
+	// order of instances. The first checkout by path claims an instance; an
+	// unclaimed md-agent instance imports without a repo.
+	jobs := make([]instanceImportJob, 0, len(instances)-len(claimed))
+	var stopped []instanceImportJob
+	checkouts := slices.Collect(m.Checkouts.Checkouts())
 	for i := range instances {
 		c := &instances[i]
-		if _, ok := claimed[c.ID]; ok || !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
+		if _, ok := claimed[c.ID]; ok {
 			continue
 		}
 		taskIDVal, metadataResolved := resolvedTaskIDs[c.ID]
-		jobs = append(jobs, instanceImportJob{instance: c, taskID: taskIDVal, metadataResolved: metadataResolved})
+		job := instanceImportJob{instance: c, taskID: taskIDVal, metadataResolved: metadataResolved}
+		for _, checkout := range checkouts {
+			if branch, matched := primaryBranchForImport(checkout, c); matched {
+				job.checkout = checkout
+				job.branch = branch
+				break
+			}
+		}
+		if job.checkout == nil && !strings.HasPrefix(string(c.ID.InstanceID()), "md-agent-") {
+			continue
+		}
+		if c.Exited() || logStates[taskIDVal].IsShutdown() {
+			stopped = append(stopped, job)
+		} else {
+			jobs = append(jobs, job)
+		}
 	}
+	jobs = append(jobs, stopped...)
 
 	jobsCh := make(chan instanceImportJob, len(jobs))
 	for _, job := range jobs {
@@ -2474,7 +2486,7 @@ func (m *Manager) importInstance(ctx context.Context, checkout *repo.Checkout, c
 		return nil, fmt.Errorf("caic metadata %q on %s parsed to a zero task ID", taskIDVal, c.ID)
 	}
 
-	isExited := c.State == "exited"
+	isExited := c.Exited()
 	if isExited {
 		m.log.InfoContext(ctx, "instance", "msg", "importing exited instance as stopped", "instance", c.ID, "br", branch)
 	}
@@ -2546,7 +2558,7 @@ func (m *Manager) importInstance(ctx context.Context, checkout *repo.Checkout, c
 
 	// Persisted user shutdown intent does not need a readable relay snapshot.
 	// Skip probes so unavailable output cannot prevent completing that intent.
-	shutdownIntent := ownerDisabled || lt.State == task.StateStopping || lt.State == task.StatePurging || lt.State == task.StateStopped || lt.State == task.StatePurged
+	shutdownIntent := ownerDisabled || lt.State.IsShutdown()
 	// Check relay liveness.
 	var relayAlive bool
 	relayConfirmedDead := isExited

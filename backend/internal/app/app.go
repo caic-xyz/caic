@@ -472,6 +472,9 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		appLog.WarnContext(ctx, "runtime inventory incomplete", "err", instanceRes.err)
 	}
 
+	// Query live containers first. Task logs are not loaded yet, so the
+	// container state is the only liveness signal here.
+	runtime.SortRunningFirst(instanceRes.instances)
 	liveBranches := repo.LiveBranchesByRoot(instanceRes.instances)
 	checkouts := make(chan *repo.Checkout, len(repoRes.paths))
 	var wg sync.WaitGroup

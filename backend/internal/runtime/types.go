@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"iter"
+	"slices"
 	"strings"
 	"time"
 
@@ -229,6 +230,25 @@ type Instance struct {
 	Display       bool
 	Sudo          bool
 	VNCPort       int
+}
+
+// Exited reports whether the instance's container has stopped.
+func (i *Instance) Exited() bool {
+	return i.State == "exited"
+}
+
+// SortRunningFirst stably orders running instances before exited ones.
+func SortRunningFirst(instances []Instance) {
+	slices.SortStableFunc(instances, func(a, b Instance) int {
+		switch ae, be := a.Exited(), b.Exited(); {
+		case ae == be:
+			return 0
+		case be:
+			return -1
+		default:
+			return 1
+		}
+	})
 }
 
 // InstanceInspect describes observed runtime configuration for an instance.

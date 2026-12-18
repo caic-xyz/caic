@@ -69,6 +69,16 @@ func (s State) String() string {
 // IsTerminal reports whether the task cannot be revived.
 func (s State) IsTerminal() bool { return s == StateFailed || s == StatePurged }
 
+// IsShutdown reports whether the user asked to stop or purge the task.
+func (s State) IsShutdown() bool {
+	switch s {
+	case StateStopping, StateStopped, StatePurging, StatePurged:
+		return true
+	default:
+		return false
+	}
+}
+
 // IsIdle reports whether a live agent session ended its turn: it waits for
 // the user, an answer, plan approval, or its quota reset.
 func (s State) IsIdle() bool {

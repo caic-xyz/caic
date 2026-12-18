@@ -160,6 +160,23 @@ func (f *metadataErrorInfo) Metadata(ctx context.Context, id runtime.ID, key run
 	return f.FakeInfo.Metadata(ctx, id, key)
 }
 
+// metadataGateInfo blocks each lookup of key until release closes.
+type metadataGateInfo struct {
+	*runtimetest.FakeInfo
+
+	key     runtime.MetadataKey
+	started chan runtime.ID
+	release chan struct{}
+}
+
+func (f *metadataGateInfo) Metadata(ctx context.Context, id runtime.ID, key runtime.MetadataKey) (string, error) {
+	if key == f.key {
+		f.started <- id
+		<-f.release
+	}
+	return f.FakeInfo.Metadata(ctx, id, key)
+}
+
 type fakeTaskMCPScoper struct {
 	taskID   ksid.ID
 	registry mcp.Registry
@@ -5937,6 +5954,103 @@ func TestManager(t *testing.T) {
 			}
 			if got := peak.Load(); got != maxConcurrentTaskImports {
 				t.Errorf("peak imports = %d, want %d", got, maxConcurrentTaskImports)
+			}
+		})
+		t.Run("imports_alive_before_stopped", func(t *testing.T) {
+			t.Parallel()
+			type instanceCase struct {
+				name      string
+				state     string
+				logState  task.State
+				repoBased bool
+			}
+			cases := []instanceCase{
+				{name: "md-agent-order-exited", state: "exited"},
+				{name: "md-agent-order-stopped", state: "running", logState: task.StateStopped},
+				{name: "md-agent-order-alive", state: "running"},
+				{name: "order-repo", state: "running", repoBased: true},
+			}
+			gate := &metadataGateInfo{
+				FakeInfo: &runtimetest.FakeInfo{Meta: make(map[string]string, len(cases)*2)},
+				key:      runtime.MetadataHarness,
+				started:  make(chan runtime.ID, len(cases)),
+				release:  make(chan struct{}),
+			}
+			logDir := t.TempDir()
+			store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil))
+			instances := make([]runtime.Instance, 0, len(cases))
+			logStates := make(map[string]task.State, len(cases))
+			for _, c := range cases {
+				taskID := ksid.NewID()
+				gate.Meta[c.name+"\x00caic.id"] = taskID.String()
+				gate.Meta[c.name+"\x00caic.harness"] = string(harness.Claude)
+				instance := runtime.Instance{
+					ID:          runtime.NewID("test-runtime", runtime.InstanceID(c.name)),
+					AgentTarget: runtime.ConnectionTarget{SSHHost: c.name},
+					State:       c.state,
+				}
+				tk := mustNewTask(t, taskID, agent.Prompt{Text: "accepted"}, harness.Claude, "")
+				if c.repoBased {
+					instance.Repos = []runtime.Repo{{ContainerPath: "/home/user/src/repo/a", Branch: "caic-1"}}
+					tk.Repos = []repo.Mount{{Name: "repo/a", Branch: "caic-1", ContainerPath: "/home/user/src/repo/a"}}
+				}
+				instances = append(instances, instance)
+				logStates[taskID.String()] = c.logState
+				log, _, err := store.Open(tk.LogFilename(), tk.LogHeader())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(log.AppendMessage(&agent.UserInputMessage{Text: "accepted"}), log.Close()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			logs, err := store.LoadUnsettled()
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Stand in for a settlement trailer that records the user's stop.
+			for _, lt := range logs {
+				lt.State = logStates[lt.TaskID]
+			}
+			m := newTestManager(t, Config{
+				ServerCtx: t.Context(),
+				LogStore:  store,
+				Runtimes:  newTestRuntime(t, &runtimetest.FakeBackend{}, gate),
+				Backends:  map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{}},
+			})
+			m.relay = fakeRelayReader{
+				statusFn: func(context.Context, runtime.ConnectionTarget) (bool, string, error) { return true, "alive", nil },
+				readTailFn: func(context.Context, runtime.ConnectionTarget, int64) (agent.RelaySnapshot, int64, error) {
+					return agent.RelaySnapshot{}, 0, nil
+				},
+				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
+			}
+			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			done := make(chan error, 1)
+			var workers sync.WaitGroup
+			workers.Go(func() {
+				_, importErr := m.ImportInstances(t.Context(), instances, logs)
+				done <- importErr
+			})
+			var releaseOnce sync.Once
+			releaseImports := func() { releaseOnce.Do(func() { close(gate.release) }) }
+			t.Cleanup(func() { releaseImports(); workers.Wait() })
+			var first []runtime.ID
+			for range maxConcurrentTaskImports {
+				select {
+				case id := <-gate.started:
+					first = append(first, id)
+				case <-time.After(time.Second):
+					t.Fatal("timed out waiting for imports to start")
+				}
+			}
+			slices.Sort(first)
+			if want := []runtime.ID{instances[2].ID, instances[3].ID}; !slices.Equal(first, want) {
+				t.Fatalf("first imports = %v, want the alive tasks %v", first, want)
+			}
+			releaseImports()
+			if err := <-done; err != nil {
+				t.Fatal(err)
 			}
 		})
 		t.Run("marks_interrupted_startup_failed_before_reconnect", func(t *testing.T) {
