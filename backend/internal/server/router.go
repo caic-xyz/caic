@@ -356,7 +356,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		},
 		prefs: s.serverHandlers.prefs,
 	}
-	if err := registry.validateToolSchemas(); err != nil {
+	if err := registry.validateTools(); err != nil {
 		return nil, err
 	}
 	s.TaskMCPScoper = registry

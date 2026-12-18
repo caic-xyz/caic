@@ -970,9 +970,10 @@ func TestMCPTools(t *testing.T) {
 	t.Run("specs/schemas", func(t *testing.T) {
 		t.Parallel()
 
-		registry := &mcpTools{}
-		if err := registry.validateToolSchemas(); err != nil {
-			t.Fatalf("validateToolSchemas() error: %v", err)
+		// accounts enables the administrator tools so the whole catalog is checked.
+		registry := &mcpTools{accounts: &accountService{}}
+		if err := registry.validateTools(); err != nil {
+			t.Fatalf("validateTools() error: %v", err)
 		}
 
 		expectedHeaders := map[string]map[string]string{

@@ -241,30 +241,25 @@ func (m *mcpTools) specs() []mcp.ToolSpec {
 	return specs
 }
 
-// validateToolSchemas fails when any advertised tool schema is structurally
-// invalid, so a malformed catalog is caught at startup instead of on the
-// request path. It covers the static catalog plus the delegated schemas that
-// only task-scoped callers receive.
-func (m *mcpTools) validateToolSchemas() error {
-	specs := m.specs()
-	type namedSchema struct {
+// validateTools fails when an advertised tool is malformed, so the catalog is
+// checked at startup instead of on the request path. It covers the static
+// catalog plus the delegated schemas that only task-scoped callers receive.
+func (m *mcpTools) validateTools() error {
+	for _, spec := range m.specs() {
+		if err := spec.Validate(); err != nil {
+			return fmt.Errorf("MCP %w", err)
+		}
+	}
+	delegated := []struct {
 		name   string
 		schema *jsonschema.Schema
+	}{
+		{"task_create", buildDelegatedTaskCreateSchema()},
+		{"task_fork", buildDelegatedTaskForkSchema()},
 	}
-	schemas := make([]namedSchema, 0, 2*len(specs)+2)
-	for _, spec := range specs {
-		schemas = append(schemas,
-			namedSchema{spec.Name + " input", spec.InputSchema},
-			namedSchema{spec.Name + " output", spec.OutputSchema},
-		)
-	}
-	schemas = append(schemas,
-		namedSchema{"task_create (delegated) input", buildDelegatedTaskCreateSchema()},
-		namedSchema{"task_fork (delegated) input", buildDelegatedTaskForkSchema()},
-	)
-	for _, entry := range schemas {
-		if err := mcp.ValidateToolSchema(entry.schema); err != nil {
-			return fmt.Errorf("MCP tool %s schema: %w", entry.name, err)
+	for _, d := range delegated {
+		if err := mcp.ValidateToolSchema(d.schema); err != nil {
+			return fmt.Errorf("MCP tool %s delegated input schema: %w", d.name, err)
 		}
 	}
 	return nil
