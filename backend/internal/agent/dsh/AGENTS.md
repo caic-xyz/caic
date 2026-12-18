@@ -19,6 +19,10 @@ This proves native wire shape, not md container lifecycle.
 `@deepseek-ai/dsh` `0.2.2-rc.1`: read/edit/command execution, a failed read,
 an explicit harmless sandbox escalation with native permission request ID `0`,
 two prompts in one session, and process restart with `session/resume`.
+`Start` now runs dsh in `danger-full-access`, where approval policy `never`
+rejects requests inside dsh, so `record-trace`'s `native-permission` scenario no
+longer produces a permission exchange; keep the existing recording, which still
+covers `PermissionApprover` should a dsh release stop honoring the mode.
 `record-trace` owns regeneration and the corresponding exported discussion
 goldens. The resume recording uses the same persisted workspace and session as
 the two-turn recording, changes effort from `off` to `low`, recalls the earlier

@@ -89,7 +89,16 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 		}
 		args = append(args, "--patch", acpPatchPath)
 	}
-	return b.Backend.Start(ctx, opts, agentacp.Launch{Args: args})
+	// The container is the isolation boundary, so dsh's own Landlock sandbox is
+	// off: the default workspace-write mode denies writes outside the workspace
+	// and temporary directories. The shipped acp profile reads this variable for
+	// both its sandbox-policy mode and its approval policy, which becomes
+	// "never" (reject without asking). No mode is wider than
+	// danger-full-access, so no sandbox escalation asks for approval.
+	return b.Backend.Start(ctx, opts, agentacp.Launch{
+		Args: args,
+		Env:  []string{"DSH_PERMISSION_MODE=" + string(genaidsh.SandboxModeDangerFullAccess)},
+	})
 }
 
 func launchPatch(modelID string, budget agent.CompactionBudget) ([]byte, bool) {

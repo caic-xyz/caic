@@ -55,6 +55,7 @@
 - History sections now advertise deterministic byte- and event-bounded slice ranges (`HistorySection.slices`), eliminating hundreds of empty or tiny HTTP chunk requests on sparse and long histories while keeping immutable browser cache reuse on closed prefixes as active tasks grow. Temporary history spools also omit zero-output records, reducing disk and memory overhead on large logs.
 - Task history projection now also compacts superseded replace tool-output deltas and coalesces consecutive append tool-output deltas for completed tool calls while keeping live-tail updates untouched, and settled Pi log compression drops superseded and empty `tool_execution_update` records while preserving each tool call's final output.
 - Claude Code tasks start with Claude Code's own sandbox turned off (`sandbox.enabled: false`), since the task's container already isolates them; their commands reach the network and files the container allows.
+- DeepSeek Harness (dsh) tasks start with dsh's own sandbox turned off (`DSH_PERMISSION_MODE=danger-full-access`), since the task's container already isolates them; their commands can now write outside the workspace.
 
 ## Documentation updates
 
