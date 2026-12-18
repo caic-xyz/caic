@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 
@@ -15,8 +16,9 @@ import (
 
 // Wire is a configurable [agent.WireFormat] test double.
 //
-// Its zero value ignores prompts and parses no messages. Input handles recorded
-// client commands; Output handles native output.
+// Its zero value ignores recorded client commands and rejects native output,
+// so a fixture that needs a harness parser fails instead of losing records.
+// Input handles recorded client commands; Output handles native output.
 type Wire struct {
 	Output func([]byte) ([]agent.Message, error)
 	Input  func([]byte) ([]agent.Message, error)
@@ -42,7 +44,7 @@ func (*Wire) EncodePrompt(p agent.Prompt) ([]byte, error) {
 // ParseOutput implements [agent.WireFormat].
 func (w *Wire) ParseOutput(line []byte) ([]agent.Message, error) {
 	if w.Output == nil {
-		return nil, nil
+		return nil, fmt.Errorf("agenttest: Wire has no Output parser for %.80q", line)
 	}
 	return w.Output(line)
 }
@@ -60,9 +62,10 @@ type FakeBackend struct {
 	Compact         bool
 	// WireFactory, when set, backs NewWire. Set it (e.g. to a harness's real
 	// parser) for tests that replay stored wire output; the default is a fresh
-	// no-op Wire, since agenttest cannot import a specific harness without a
-	// cycle.
-	WireFactory     func() agent.WireFormat
+	// Wire that rejects native output, since agenttest cannot import a specific
+	// harness without a cycle.
+	WireFactory func() agent.WireFormat
+	// MetadataFactory, when set, backs NewMetadataParser; NewWire otherwise.
 	MetadataFactory func() agent.MessageParser
 }
 
@@ -105,7 +108,7 @@ func (f *FakeBackend) SetModelInventory(inventory agent.ModelInventory) {
 func (f *FakeBackend) AgentArgs(agent.HarnessArgs) []string { return nil }
 
 // NewWire implements [agent.Backend], delegating to WireFactory when set and
-// otherwise returning a no-op wire.
+// otherwise returning a [Wire] that rejects native output.
 func (f *FakeBackend) NewWire() agent.WireFormat {
 	if f.WireFactory != nil {
 		return f.WireFactory()
@@ -113,12 +116,13 @@ func (f *FakeBackend) NewWire() agent.WireFormat {
 	return &Wire{}
 }
 
-// NewMetadataParser implements [agent.Backend] with independent metadata state.
+// NewMetadataParser implements [agent.Backend] with independent metadata
+// state, falling back to [FakeBackend.NewWire].
 func (f *FakeBackend) NewMetadataParser() agent.MessageParser {
 	if f.MetadataFactory != nil {
 		return f.MetadataFactory()
 	}
-	return &Wire{}
+	return f.NewWire()
 }
 
 // Ensure the fake satisfies the interface at compile time.

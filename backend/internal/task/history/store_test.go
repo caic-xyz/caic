@@ -1894,8 +1894,8 @@ func TestStore(t *testing.T) {
 		})
 		t.Run("Missing", func(t *testing.T) {
 			t.Parallel()
-			if _, err := NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil)).LoadForTaskIDs([]string{"missing"}); err == nil || !strings.Contains(err.Error(), "missing task logs") {
-				t.Fatalf("LoadLogsForTaskIDs error = %v, want missing-log error", err)
+			if tasks, err := NewStore(logtest.New(t), taskslog.NewStore(t.TempDir()), backends.Default("", nil)).LoadForTaskIDs([]string{"missing"}); err != nil || len(tasks) != 0 {
+				t.Fatalf("LoadForTaskIDs = %v, %v; want no tasks and no error", tasks, err)
 			}
 		})
 		t.Run("Invalid", func(t *testing.T) {

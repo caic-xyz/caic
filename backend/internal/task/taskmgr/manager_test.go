@@ -193,10 +193,13 @@ func (f *fakeTaskMCPScoper) ForTask(id ksid.ID) mcp.Registry {
 // at most once per log identity.
 func newColdQueryManager(t *testing.T, dir string) (*Manager, *Entry, *int) {
 	scans := new(int)
-	agentBackends := agent.Backends{harness.Claude: &agenttest.FakeBackend{WireFactory: func() agent.WireFormat {
-		(*scans)++
-		return claudecode.New().NewWire()
-	}}}
+	agentBackends := agent.Backends{harness.Claude: &agenttest.FakeBackend{
+		WireFactory: func() agent.WireFormat {
+			(*scans)++
+			return claudecode.New().NewWire()
+		},
+		MetadataFactory: claudecode.New().NewMetadataParser,
+	}}
 	store := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(dir), agentBackends)
 	logs, err := store.LoadUnsettled()
 	if err != nil {
@@ -6921,13 +6924,7 @@ func TestManager(t *testing.T) {
 			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Join(cacheDir, "tasks")), backends.Default("", nil)), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}, WireFactory: claudecode.New().NewWire}}})
 			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
 
-			logDir := filepath.Join(cacheDir, "tasks")
-			if err := os.MkdirAll(logDir, 0o750); err != nil {
-				t.Fatal(err)
-			}
-			meta, err := json.Marshal(logdata.MetaMessage{
-				MessageType:       "caic_meta",
-				Version:           4,
+			writeTaskLog(t, m, taskID.String()+"-repo-a-caic-9.jsonl", &agent.MetaMessage{
 				Prompt:            "restore config",
 				Repos:             []logdata.MetaRepo{{Name: "repo/a", Branch: "caic-9"}},
 				Harness:           string(harness.Claude),
@@ -6938,12 +6935,6 @@ func TestManager(t *testing.T) {
 				Mounts:            []logdata.MetaMount{{HostPath: "/host/work", ContainerPath: "/workspace/work", ReadOnly: true}},
 				ParentTaskID:      parentTaskID.String(),
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+"-repo-a-caic-9.jsonl"), append(meta, '\n'), 0o600); err != nil {
-				t.Fatal(err)
-			}
 
 			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{
 				{ID: runtime.NewID("test-runtime", "restore-config"), State: runtime.InstanceExited, Repos: []runtime.Repo{{GitRoot: "/home/user/src/repo/a", Branch: "caic-9", ContainerPath: "/home/user/src/repo/a"}}},
@@ -7240,25 +7231,12 @@ func TestManager(t *testing.T) {
 			m.relay = deadRelayFixture()
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
 
-			logDir := filepath.Join(cacheDir, "tasks")
-			if err := os.MkdirAll(logDir, 0o750); err != nil {
-				t.Fatal(err)
-			}
-			meta, err := json.Marshal(logdata.MetaMessage{
-				MessageType: "caic_meta",
-				Version:     4,
-				Prompt:      "dead relay task",
-				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-7"}},
-				Harness:     string(harness.Claude),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			logPath := filepath.Join(logDir, taskID.String()+".jsonl")
-			body := string(meta) + "\n" + `{"t":"exit","exit_code":2,"error":"Unknown option: --approve"}` + "\n"
-			if err := os.WriteFile(logPath, []byte(body), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			logPath := filepath.Join(cacheDir, "tasks", taskID.String()+".jsonl")
+			writeTaskLog(t, m, filepath.Base(logPath), &agent.MetaMessage{
+				Prompt:  "dead relay task",
+				Repos:   []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-7"}},
+				Harness: string(harness.Claude),
+			}, `{"t":"exit","exit_code":2,"error":"Unknown option: --approve"}`)
 
 			adopted, err := m.ImportInstances(ctx,
 
@@ -7417,27 +7395,14 @@ func TestManager(t *testing.T) {
 			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Join(cacheDir, "tasks")), backends.Default("", nil)), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Claude: &agenttest.FakeBackend{Inventory: agent.ModelInventory{Models: []agent.Model{{ID: "m1"}}}, WireFactory: claudecode.New().NewWire}}})
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
 
-			logDir := filepath.Join(cacheDir, "tasks")
-			if err := os.MkdirAll(logDir, 0o750); err != nil {
-				t.Fatal(err)
-			}
-			meta, err := json.Marshal(logdata.MetaMessage{
-				MessageType: "caic_meta",
-				Version:     4,
-				Prompt:      "clean task with stale crash trailer",
-				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-10"}},
-				Harness:     string(harness.Claude),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			result := `{"t":"agent","ts":1.000,"msg":{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}}`
-			staleExit := `{"t":"exit","exit_code":2,"error":"stale crash"}`
-			staleTrailer := `{"t":"result","state":"crashed","error":"agent session crashed"}`
-			logs := string(meta) + "\n" + result + "\n" + staleExit + "\n" + staleTrailer + "\n"
-			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(logs), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			writeTaskLog(t, m, taskID.String()+".jsonl", &agent.MetaMessage{
+				Prompt:  "clean task with stale crash trailer",
+				Repos:   []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-10"}},
+				Harness: string(harness.Claude),
+			},
+				`{"t":"agent","ts":1.000,"msg":{"type":"result","subtype":"success","is_error":false,"duration_ms":1,"num_turns":1,"result":"done"}}`,
+				`{"t":"exit","exit_code":2,"error":"stale crash"}`,
+				`{"t":"result","state":"crashed","error":"agent session crashed"}`)
 
 			adopted, err := m.ImportInstances(t.Context(),
 
@@ -7476,24 +7441,11 @@ func TestManager(t *testing.T) {
 			m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: taskhistory.NewStore(logtest.New(t), taskslog.NewStore(filepath.Join(cacheDir, "tasks")), backends.Default("", nil)), Runtimes: newTestRuntime(t, &runtimetest.FakeBackend{}, fake), Backends: map[harness.Name]agent.Backend{harness.Codex: codex.New("", nil)}})
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
 
-			logDir := filepath.Join(cacheDir, "tasks")
-			if err := os.MkdirAll(logDir, 0o750); err != nil {
-				t.Fatal(err)
-			}
-			meta, err := json.Marshal(logdata.MetaMessage{
-				MessageType: "caic_meta",
-				Version:     4,
-				Prompt:      "legacy codex task",
-				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-6"}},
-				Harness:     string(harness.Codex),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			init := `{"t":"agent","ts":1.000,"msg":{"method":"thread/started","params":{"thread":{"id":"thread-from-started","cliVersion":"1.0","createdAt":1,"cwd":"/repo","modelProvider":"openai","path":"/repo","preview":"","source":"user","status":{"type":"idle"},"updatedAt":2}}}}`
-			if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(string(meta)+"\n"+init+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			writeTaskLog(t, m, taskID.String()+".jsonl", &agent.MetaMessage{
+				Prompt:  "legacy codex task",
+				Repos:   []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-6"}},
+				Harness: string(harness.Codex),
+			}, `{"t":"agent","ts":1.000,"msg":{"method":"thread/started","params":{"thread":{"id":"thread-from-started","cliVersion":"1.0","createdAt":1,"cwd":"/repo","modelProvider":"openai","path":"/repo","preview":"","source":"user","status":{"type":"idle"},"updatedAt":2}}}}`)
 
 			adopted, err := m.ImportInstances(t.Context(),
 
@@ -8421,25 +8373,13 @@ func TestManagerRestoresTaskTimes(t *testing.T) {
 
 	now := time.Now().UTC().Truncate(time.Second)
 	resultAt := now.Add(-2 * time.Minute)
-	if err := os.MkdirAll(logDir, 0o750); err != nil {
-		t.Fatal(err)
-	}
-	meta, err := json.Marshal(logdata.MetaMessage{
-		MessageType: "caic_meta",
-		Version:     4,
-		Prompt:      "do it",
-		Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-11"}},
-		Harness:     string(harness.Claude),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	text := fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"working"}]}}}`, float64(resultAt.UnixMilli()-60000)/1000)
 	result := fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"result","subtype":"success","is_error":false,"duration_ms":120000,"num_turns":1,"result":"done","session_id":"s","total_cost_usd":0.01,"usage":{}}}`, float64(resultAt.UnixMilli())/1000)
-	logs := string(meta) + "\n" + text + "\n" + result + "\n"
-	if err := os.WriteFile(filepath.Join(logDir, taskID.String()+".jsonl"), []byte(logs), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeTaskLog(t, m, taskID.String()+".jsonl", &agent.MetaMessage{
+		Prompt:  "do it",
+		Repos:   []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-11"}},
+		Harness: string(harness.Claude),
+	}, text, result)
 
 	adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
 		ID:    instanceID,

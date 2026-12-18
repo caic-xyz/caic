@@ -309,135 +309,14 @@ func (s *taskService) taskListSnapshotWithReplay(ctx context.Context, cursors ma
 		return true
 	})
 	sort.Slice(tasks, func(i, j int) bool {
-		iActive := taskStateActive(tasks[i].State)
-		jActive := taskStateActive(tasks[j].State)
+		iActive := taskAttentionOf(tasks[i].State).active()
+		jActive := taskAttentionOf(tasks[j].State).active()
 		if iActive != jActive {
 			return iActive
 		}
 		return tasks[i].ID < tasks[j].ID
 	})
 	return tasks, replays, membership
-}
-
-// taskAttention groups task states by what they ask of the user.
-type taskAttention int
-
-const (
-	// taskAttentionInput: the task waits for the user's answer or plan approval.
-	taskAttentionInput taskAttention = iota
-	// taskAttentionWorking: the task works.
-	taskAttentionWorking
-	// taskAttentionFailed: the task failed, crashed, or ran out of quota.
-	taskAttentionFailed
-	// taskAttentionStopped: the task stopped or is being stopped or purged.
-	taskAttentionStopped
-)
-
-// taskAttentionOf returns the group of state.
-func taskAttentionOf(state v2.TaskState) taskAttention {
-	switch state {
-	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
-		return taskAttentionInput
-	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
-		return taskAttentionWorking
-	case v2.TaskStateFailed, v2.TaskStateCrashed, v2.TaskStateOutOfQuota:
-		return taskAttentionFailed
-	default:
-		// Stopping, stopped, purging, and purged.
-		return taskAttentionStopped
-	}
-}
-
-func taskStateActive(state v2.TaskState) bool {
-	switch state {
-	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning,
-		v2.TaskStateStarting, v2.TaskStateRunning, v2.TaskStateWaiting, v2.TaskStateOutOfQuota,
-		v2.TaskStateAsking, v2.TaskStateHasPlan:
-		return true
-	case v2.TaskStateStopping, v2.TaskStateStopped, v2.TaskStatePurging,
-		v2.TaskStateCrashed, v2.TaskStateFailed, v2.TaskStatePurged:
-		return false
-	}
-	return false
-}
-
-// taskDTO resolves server-owned task data before projecting it to the API.
-func taskDTO(ctx context.Context, entry *taskmgr.Entry, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
-	snap := entry.Task().Snapshot()
-	return taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
-}
-
-// taskDTOWithReplay is taskDTO plus the task's retained state transitions
-// newer than after. It reads the snapshot and its history in one critical
-// section and keeps the large snapshot out of the snapshot loop's closure.
-func taskDTOWithReplay(ctx context.Context, entry *taskmgr.Entry, after uint64, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, taskStateReplay, error) {
-	snap, seq, history := entry.Task().SnapshotWithStateHistory(after)
-	dto, err := taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
-	if err != nil {
-		return v2.Task{}, taskStateReplay{}, err
-	}
-	return dto, taskStateReplay{seq: seq, history: history}, nil
-}
-
-// taskDTOFromSnapshot projects a pre-read snapshot so callers can read the
-// task's state transition history and DTO state in one critical section.
-func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskrun.Snapshot, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
-	t := entry.Task()
-
-	repos := make([]v2.TaskRepo, len(snap.Repos))
-	for i, repo := range snap.Repos {
-		if checkout, ok := checkouts.Checkout(repo.Name); ok && checkout.Repository != nil {
-			forgeKind, err := apiconv.RepoForge(checkout.Repository.ForgeKind)
-			if err != nil {
-				return v2.Task{}, fmt.Errorf("task %s repo %q forge: %w", t.ID, repo.Name, err)
-			}
-			repos[i] = v2.TaskRepo{
-				Name:       repo.Name,
-				BaseBranch: repo.BaseBranch,
-				Branch:     repo.Branch,
-				RemoteURL:  git.RemoteToHTTPS(checkout.Repository.Remote),
-				Forge:      forgeKind,
-			}
-			continue
-		}
-		repos[i] = v2.TaskRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch}
-	}
-	if len(repos) == 0 {
-		repos = nil
-	}
-
-	model := snap.ReportedModel
-	if model == "" {
-		model = snap.RequestedModel
-	}
-	var contextWindowLimit int
-	if snap.ContextWindowLimit == 0 {
-		if primary := t.Primary(); primary != nil {
-			if _, ok := taskMgr.Checkouts.Checkout(primary.Name); ok {
-				if b := taskMgr.Backends[t.Harness]; b != nil {
-					contextWindowLimit = b.ModelInventory().ContextWindowLimit(model)
-				}
-			}
-		}
-	}
-
-	var owner string
-	if t.OwnerID != "" {
-		if u, ok := authStore.FindByID(t.OwnerID); ok {
-			owner = u.Username
-		}
-	}
-
-	return apiconv.Task(&apiconv.TaskInput{
-		Task:               t,
-		Snapshot:           *snap,
-		Result:             entry.Result(),
-		Repos:              repos,
-		SudoPassword:       taskMgr.SudoPassword(ctx, t),
-		ContextWindowLimit: contextWindowLimit,
-		Owner:              owner,
-		PendingInput:       entry.PendingInput(),
-	})
 }
 
 // getTask returns a single task by id. The route resolves the entry (404 for
@@ -1625,4 +1504,128 @@ func (s *taskService) inheritedTailscale(ctx context.Context, source bool) bool 
 	}
 	_, err := s.tailscale.Until(ctx)
 	return err == nil
+}
+
+// taskAttention groups task states by what they ask of the user.
+type taskAttention int
+
+const (
+	// taskAttentionInput: the task waits for the user's answer or plan approval.
+	taskAttentionInput taskAttention = iota
+	// taskAttentionWorking: the task works.
+	taskAttentionWorking
+	// taskAttentionQuota: the task's session is alive but out of quota until
+	// its reset.
+	taskAttentionQuota
+	// taskAttentionFailed: the task failed or crashed.
+	taskAttentionFailed
+	// taskAttentionStopped: the task stopped or is being stopped or purged.
+	taskAttentionStopped
+)
+
+// taskAttentionOf returns the group of state.
+func taskAttentionOf(state v2.TaskState) taskAttention {
+	switch state {
+	case v2.TaskStateWaiting, v2.TaskStateAsking, v2.TaskStateHasPlan:
+		return taskAttentionInput
+	case v2.TaskStatePending, v2.TaskStateBranching, v2.TaskStateProvisioning, v2.TaskStateStarting, v2.TaskStateRunning:
+		return taskAttentionWorking
+	case v2.TaskStateOutOfQuota:
+		return taskAttentionQuota
+	case v2.TaskStateFailed, v2.TaskStateCrashed:
+		return taskAttentionFailed
+	default:
+		// Stopping, stopped, purging, and purged.
+		return taskAttentionStopped
+	}
+}
+
+// active reports whether the task's session is alive.
+func (a taskAttention) active() bool {
+	return a == taskAttentionInput || a == taskAttentionWorking || a == taskAttentionQuota
+}
+
+// needsUser reports whether the user should act: answer, approve, wait out
+// a quota, or recover a failure.
+func (a taskAttention) needsUser() bool {
+	return a == taskAttentionInput || a == taskAttentionQuota || a == taskAttentionFailed
+}
+
+// taskDTO resolves server-owned task data before projecting it to the API.
+func taskDTO(ctx context.Context, entry *taskmgr.Entry, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
+	snap := entry.Task().Snapshot()
+	return taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
+}
+
+// taskDTOWithReplay is taskDTO plus the task's retained state transitions
+// newer than after. It reads the snapshot and its history in one critical
+// section and keeps the large snapshot out of the snapshot loop's closure.
+func taskDTOWithReplay(ctx context.Context, entry *taskmgr.Entry, after uint64, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, taskStateReplay, error) {
+	snap, seq, history := entry.Task().SnapshotWithStateHistory(after)
+	dto, err := taskDTOFromSnapshot(ctx, entry, &snap, taskMgr, checkouts, authStore)
+	if err != nil {
+		return v2.Task{}, taskStateReplay{}, err
+	}
+	return dto, taskStateReplay{seq: seq, history: history}, nil
+}
+
+// taskDTOFromSnapshot projects a pre-read snapshot so callers can read the
+// task's state transition history and DTO state in one critical section.
+func taskDTOFromSnapshot(ctx context.Context, entry *taskmgr.Entry, snap *taskrun.Snapshot, taskMgr *taskmgr.Manager, checkouts *repo.Registry, authStore *auth.Store) (v2.Task, error) {
+	t := entry.Task()
+
+	repos := make([]v2.TaskRepo, len(snap.Repos))
+	for i, repo := range snap.Repos {
+		if checkout, ok := checkouts.Checkout(repo.Name); ok && checkout.Repository != nil {
+			forgeKind, err := apiconv.RepoForge(checkout.Repository.ForgeKind)
+			if err != nil {
+				return v2.Task{}, fmt.Errorf("task %s repo %q forge: %w", t.ID, repo.Name, err)
+			}
+			repos[i] = v2.TaskRepo{
+				Name:       repo.Name,
+				BaseBranch: repo.BaseBranch,
+				Branch:     repo.Branch,
+				RemoteURL:  git.RemoteToHTTPS(checkout.Repository.Remote),
+				Forge:      forgeKind,
+			}
+			continue
+		}
+		repos[i] = v2.TaskRepo{Name: repo.Name, BaseBranch: repo.BaseBranch, Branch: repo.Branch}
+	}
+	if len(repos) == 0 {
+		repos = nil
+	}
+
+	model := snap.ReportedModel
+	if model == "" {
+		model = snap.RequestedModel
+	}
+	var contextWindowLimit int
+	if snap.ContextWindowLimit == 0 {
+		if primary := t.Primary(); primary != nil {
+			if _, ok := taskMgr.Checkouts.Checkout(primary.Name); ok {
+				if b := taskMgr.Backends[t.Harness]; b != nil {
+					contextWindowLimit = b.ModelInventory().ContextWindowLimit(model)
+				}
+			}
+		}
+	}
+
+	var owner string
+	if t.OwnerID != "" {
+		if u, ok := authStore.FindByID(t.OwnerID); ok {
+			owner = u.Username
+		}
+	}
+
+	return apiconv.Task(&apiconv.TaskInput{
+		Task:               t,
+		Snapshot:           *snap,
+		Result:             entry.Result(),
+		Repos:              repos,
+		SudoPassword:       taskMgr.SudoPassword(ctx, t),
+		ContextWindowLimit: contextWindowLimit,
+		Owner:              owner,
+		PendingInput:       entry.PendingInput(),
+	})
 }

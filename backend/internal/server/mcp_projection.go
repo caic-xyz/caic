@@ -70,7 +70,7 @@ func taskKeys(ctx context.Context, svc *taskService) (keys []mcpTaskKey, revisio
 			svc.log.ErrorContext(ctx, "convert task state for MCP listing", "task", task.ID, "err", err)
 			continue
 		}
-		keys = append(keys, mcpTaskKey{ID: task.ID, Active: taskStateActive(state)})
+		keys = append(keys, mcpTaskKey{ID: task.ID, Active: taskAttentionOf(state).active()})
 	}
 	slices.SortFunc(keys, func(a, b mcpTaskKey) int {
 		if a.Active != b.Active {

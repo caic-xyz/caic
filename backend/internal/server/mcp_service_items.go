@@ -102,6 +102,5 @@ func taskNeedsAttention(task *v2.Task) bool {
 	if task.Error != "" {
 		return true
 	}
-	a := taskAttentionOf(task.State)
-	return a == taskAttentionInput || a == taskAttentionFailed
+	return taskAttentionOf(task.State).needsUser()
 }

@@ -194,6 +194,8 @@ type fakeMDClient struct {
 	diskIDs        []runtime.InstanceID
 	diskSizes      map[runtime.InstanceID]int64
 	diskErr        error
+	listed         []listedInstance
+	metadataCalls  int
 }
 
 func (f *fakeMDClient) Runtime() string {
@@ -237,11 +239,12 @@ func (f *fakeMDClient) Get(_ context.Context, name string) (mdContainer, error) 
 	return f.getResult, nil
 }
 
-func (*fakeMDClient) List(context.Context) ([]runtime.Instance, error) {
-	return []runtime.Instance{}, nil
+func (f *fakeMDClient) List(context.Context) ([]listedInstance, error) {
+	return f.listed, nil
 }
 
-func (*fakeMDClient) Metadata(context.Context, runtime.InstanceID, runtime.MetadataKey) (map[string]string, error) {
+func (f *fakeMDClient) Metadata(context.Context, runtime.InstanceID, runtime.MetadataKey) (map[string]string, error) {
+	f.metadataCalls++
 	return map[string]string{}, nil
 }
 
@@ -615,6 +618,30 @@ func TestMDClientAdapter(t *testing.T) {
 
 func TestBackend(t *testing.T) {
 	t.Parallel()
+	t.Run("List", func(t *testing.T) {
+		t.Parallel()
+		client := &fakeMDClient{listed: []listedInstance{
+			{instance: runtime.Instance{ID: "md-agent-a"}, labels: map[string]string{string(runtime.MetadataTaskID): "task-a"}},
+			{instance: runtime.Instance{ID: "md-other"}},
+		}}
+		b := newTestBackend(t, client)
+		instances, err := b.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(instances) != 2 {
+			t.Fatalf("instances = %+v, want 2", instances)
+		}
+		for i, want := range []string{"task-a", ""} {
+			got, err := b.Metadata(t.Context(), instances[i].ID, runtime.MetadataTaskID)
+			if err != nil || got != want {
+				t.Fatalf("Metadata(%s) = %q, %v; want %q", instances[i].ID, got, err, want)
+			}
+		}
+		if client.metadataCalls != 0 {
+			t.Fatalf("Metadata queried the client %d times after List", client.metadataCalls)
+		}
+	})
 	t.Run("MemoryLimit", func(t *testing.T) {
 		t.Parallel()
 		t.Run("valid", func(t *testing.T) {

@@ -36,6 +36,38 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 )
 
+func TestTaskAttentionOf(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		state             v2.TaskState
+		active, needsUser bool
+	}{
+		{v2.TaskStatePending, true, false},
+		{v2.TaskStateBranching, true, false},
+		{v2.TaskStateProvisioning, true, false},
+		{v2.TaskStateStarting, true, false},
+		{v2.TaskStateRunning, true, false},
+		{v2.TaskStateWaiting, true, true},
+		{v2.TaskStateAsking, true, true},
+		{v2.TaskStateHasPlan, true, true},
+		{v2.TaskStateOutOfQuota, true, true},
+		{v2.TaskStateCrashed, false, true},
+		{v2.TaskStateFailed, false, true},
+		{v2.TaskStateStopping, false, false},
+		{v2.TaskStateStopped, false, false},
+		{v2.TaskStatePurging, false, false},
+		{v2.TaskStatePurged, false, false},
+	} {
+		t.Run(string(tc.state), func(t *testing.T) {
+			t.Parallel()
+			a := taskAttentionOf(tc.state)
+			if a.active() != tc.active || a.needsUser() != tc.needsUser {
+				t.Fatalf("active %t, needsUser %t; want %t, %t", a.active(), a.needsUser(), tc.active, tc.needsUser)
+			}
+		})
+	}
+}
+
 func TestTaskInfoCompareWarnings(t *testing.T) {
 	t.Parallel()
 

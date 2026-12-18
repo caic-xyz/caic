@@ -17,6 +17,7 @@
 package taskmgr
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -138,6 +139,15 @@ type instanceImportJob struct {
 // exited or its log records the user's stop or purge.
 func (j *instanceImportJob) stopped() bool {
 	return j.instance.Exited() || (len(j.logs) == 1 && j.logs[0].State.IsShutdown())
+}
+
+// logSize returns the bytes the import replays.
+func (j *instanceImportJob) logSize() int64 {
+	var n int64
+	for _, lt := range j.logs {
+		n += lt.LogSize
+	}
+	return n
 }
 
 // PendingInput is an immutable pending prompt and its delivery state.
@@ -2468,6 +2478,11 @@ func (m *Manager) planImports(ctx context.Context, instances []runtime.Instance)
 			jobs = append(jobs, job)
 		}
 	}
+	// Start the largest logs first so the longest replay does not extend
+	// restoration past the other imports.
+	largestFirst := func(a, b instanceImportJob) int { return cmp.Compare(b.logSize(), a.logSize()) }
+	slices.SortStableFunc(jobs, largestFirst)
+	slices.SortStableFunc(stopped, largestFirst)
 	return append(jobs, stopped...), rejected, errors.Join(errs...)
 }
 
@@ -2656,7 +2671,7 @@ func (imp *instanceImport) probe(ctx context.Context) error {
 	if _, release, err := m.OwnerContext(ctx, imp.lt.OwnerID); err != nil {
 		imp.ownerDisabled = true
 		if !imp.isExited {
-			if err := m.Runtimes.Stop(ctx, c.ID); err != nil {
+			if err := m.Runtimes.Stop(m.serverCtx, c.ID); err != nil { //nolint:contextcheck // Completing a suspension uses the Manager lifetime.
 				return fmt.Errorf("stop unavailable owner's runtime: %w", err)
 			}
 			imp.isExited = true

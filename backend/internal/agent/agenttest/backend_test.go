@@ -14,12 +14,8 @@ func TestWire(t *testing.T) {
 
 	t.Run("zero_value", func(t *testing.T) {
 		t.Parallel()
-		messages, err := (&Wire{}).ParseOutput([]byte("native message"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if messages != nil {
-			t.Errorf("ParseMessage = %#v, want nil", messages)
+		if messages, err := (&Wire{}).ParseOutput([]byte("native message")); err == nil {
+			t.Fatalf("ParseOutput = %#v, want error", messages)
 		}
 	})
 	t.Run("parse", func(t *testing.T) {

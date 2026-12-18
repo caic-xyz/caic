@@ -412,7 +412,7 @@ func (l *glassesLayout) markColour(state v2.TaskState) color.RGBA {
 		y = 0xb0
 	case taskAttentionStopped:
 		y = 0x60
-	case taskAttentionInput, taskAttentionFailed:
+	case taskAttentionInput, taskAttentionQuota, taskAttentionFailed:
 	}
 	return color.RGBA{R: y, G: y, B: y, A: 0xff}
 }
@@ -479,7 +479,7 @@ func glassesStateColor(state v2.TaskState) color.RGBA {
 		return color.RGBA{R: 0xff, G: 0xb0, A: 0xff}
 	case taskAttentionWorking:
 		return color.RGBA{R: 0x33, G: 0xcc, B: 0x33, A: 0xff}
-	case taskAttentionFailed:
+	case taskAttentionQuota, taskAttentionFailed:
 		return color.RGBA{R: 0xe0, G: 0x3c, B: 0x31, A: 0xff}
 	default:
 		return color.RGBA{R: 0x80, G: 0x80, B: 0x80, A: 0xff}
@@ -541,9 +541,9 @@ func wrapGlassesText(face font.Face, text string, width, rows int) []string {
 
 // drawGlassesMark draws the shape that marks a, so what the task needs reads
 // on displays without colour too: a filled disc when it waits for the user, a
-// circle outline while it works, a diagonal cross when it failed, and a
-// horizontal bar when it stopped. It draws in c inside the square r. Strokes
-// are a fifth of the side, at least a pixel.
+// circle outline while it works, a diagonal cross when it failed or is out of
+// quota, and a horizontal bar when it stopped. It draws in c inside the square
+// r. Strokes are a fifth of the side, at least a pixel.
 func drawGlassesMark(img *image.RGBA, r image.Rectangle, a taskAttention, c color.RGBA) {
 	// Doubled coordinates of the pixel centre keep the tests in integers:
 	// radius is the doubled radius and stroke the doubled stroke width.
@@ -561,7 +561,7 @@ func drawGlassesMark(img *image.RGBA, r image.Rectangle, a taskAttention, c colo
 			case taskAttentionWorking:
 				inner := radius - stroke
 				on = disc && dx*dx+dy*dy > inner*inner
-			case taskAttentionFailed:
+			case taskAttentionQuota, taskAttentionFailed:
 				// Within half a stroke of either diagonal: |dx ∓ dy|/√2 ≤ stroke/2.
 				on = 2*(dx-dy)*(dx-dy) <= stroke*stroke || 2*(dx+dy)*(dx+dy) <= stroke*stroke
 			case taskAttentionStopped:

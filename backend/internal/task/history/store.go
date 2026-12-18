@@ -11,8 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -106,7 +104,9 @@ func (s *Store) LoadAllReadOnly() ([]*LoadedTask, error) {
 
 // LoadForTaskIDs loads plain or archived logs for retained runtime task IDs.
 // Plain sources take precedence over archives left by interrupted compression.
-// Unrelated historical tasks are excluded from startup restoration.
+// Unrelated historical tasks are excluded from startup restoration. An ID
+// without a log is absent from the result; the error reports only logs that
+// failed to load.
 func (s *Store) LoadForTaskIDs(taskIDs []string) ([]*LoadedTask, error) {
 	idSet := make(map[string]struct{}, len(taskIDs))
 	for _, id := range taskIDs {
@@ -126,23 +126,7 @@ func (s *Store) LoadForTaskIDs(taskIDs []string) ([]*LoadedTask, error) {
 		return nil, err
 	}
 	paths = append(paths, archives...)
-	found := make(map[string]struct{}, len(paths))
-	for _, path := range paths {
-		found[taskIDFromLogBase(taskslog.TrimExt(filepath.Base(path)))] = struct{}{}
-	}
-	missing := make([]string, 0)
-	for id := range idSet {
-		if _, ok := found[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
-	slices.Sort(missing)
-
-	tasks, loadErr := loadLogsFromPaths(s.log, paths, logLoadRequired, true, s.resolver)
-	if len(missing) > 0 {
-		loadErr = errors.Join(loadErr, fmt.Errorf("missing task logs for IDs: %s", strings.Join(missing, ", ")))
-	}
-	return tasks, loadErr
+	return loadLogsFromPaths(s.log, paths, logLoadRequired, true, s.resolver)
 }
 
 // ResultMessage projects terminal task accounting into its persisted control.

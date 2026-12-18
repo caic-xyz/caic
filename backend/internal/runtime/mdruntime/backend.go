@@ -62,13 +62,19 @@ type mdClient interface {
 	Info(ctx context.Context) (containers.Info, error)
 	Container(repos ...md.Repo) (mdContainer, error)
 	Get(ctx context.Context, name string) (mdContainer, error)
-	List(ctx context.Context) ([]runtime.Instance, error)
+	List(ctx context.Context) ([]listedInstance, error)
 	Metadata(ctx context.Context, id runtime.InstanceID, key runtime.MetadataKey) (map[string]string, error)
 	Inspect(ctx context.Context, id runtime.InstanceID) (*runtime.InstanceInspect, error)
 	DiskUsage(ctx context.Context, ids []runtime.InstanceID) (map[runtime.InstanceID]int64, error)
 	WatchStats(ctx context.Context, ids []runtime.InstanceID, mode runtime.StatsMode) (iter.Seq2[runtime.StatsSample, error], error)
 	WatchEvents(ctx context.Context, filter runtime.EventFilter) (iter.Seq2[runtime.Event, error], error)
 	SudoPassword(ctx context.Context, id runtime.InstanceID) (string, error)
+}
+
+// listedInstance is an instance with the labels its listing returned.
+type listedInstance struct {
+	instance runtime.Instance
+	labels   map[string]string
 }
 
 // mdContainer is the subset of *md.Container that Backend drives. It exposes
@@ -139,12 +145,17 @@ func (a mdClientAdapter) Get(ctx context.Context, name string) (mdContainer, err
 	return mdContainerAdapter{c: ct, controlPath: a.controlPath}, nil
 }
 
-func (a mdClientAdapter) List(ctx context.Context) ([]runtime.Instance, error) {
+func (a mdClientAdapter) List(ctx context.Context) ([]listedInstance, error) {
 	cts, err := a.c.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return InstancesFromMD(ctx, cts, a.controlPath), nil
+	instances := InstancesFromMD(ctx, cts, a.controlPath)
+	out := make([]listedInstance, len(instances))
+	for i := range instances {
+		out[i] = listedInstance{instance: instances[i], labels: cts[i].Labels}
+	}
+	return out, nil
 }
 
 func (a mdClientAdapter) Inspect(ctx context.Context, id runtime.InstanceID) (*runtime.InstanceInspect, error) {
@@ -1266,13 +1277,19 @@ func (b *Backend) Signal(ctx context.Context, id runtime.ID, pid int, sig string
 }
 
 // List returns known runtime instances.
+//
+// It caches each instance's labels, so a following [Backend.Metadata] lookup
+// skips a per-instance inspect.
 func (b *Backend) List(ctx context.Context) ([]runtime.Instance, error) {
-	instances, err := b.client.List(ctx)
+	listed, err := b.client.List(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for i := range instances {
+	instances := make([]runtime.Instance, len(listed))
+	for i := range listed {
+		instances[i] = listed[i].instance
 		instances[i].ID = runtime.NewID(b.Name(), instances[i].ID.InstanceID())
+		b.rememberLabelMap(instances[i].ID, listed[i].labels)
 	}
 	return instances, nil
 }

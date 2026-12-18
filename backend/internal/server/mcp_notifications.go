@@ -88,7 +88,7 @@ func (f *notificationFeed) notifications(ctx context.Context, svc *taskService, 
 	})
 	// Match task-list numbering without copying the full DTO into comparisons.
 	sort.Slice(tasks, func(i, j int) bool {
-		aa, ba := taskStateActive(tasks[i].State), taskStateActive(tasks[j].State)
+		aa, ba := taskAttentionOf(tasks[i].State).active(), taskAttentionOf(tasks[j].State).active()
 		if aa != ba {
 			return aa
 		}
