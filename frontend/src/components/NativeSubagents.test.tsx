@@ -12,6 +12,7 @@ import type { HistoryEventsHandlers } from "@sdk/api.gen";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { api } from "../api";
 import { BackgroundCommandStatusChip, NativeActivityStatus, NativeAgentCard } from "./NativeSubagents";
+import { FakeEventSource } from "@tests/eventSource";
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -31,7 +32,7 @@ function actorFixture(events: HistoryEvent[]) {
   const requests: string[] = [];
   vi.spyOn(api, "historyEvents").mockImplementation((_id, _cursor, value) => {
     handlers = value;
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);

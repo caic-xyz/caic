@@ -1,4 +1,4 @@
-// Tests that a turn timeline refreshes on task-stream changes only while it can still change, one request at a time and spaced, keeping unchanged spans, catches a completion its reads missed, and backs off failed refreshes.
+// Tests that a turn timeline refreshes on task-stream changes only while it can still change, one request at a time and spaced, keeping unchanged spans, catches a completion its reads missed, backs off failed refreshes, and reports a refresh in flight.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -198,6 +198,24 @@ describe("createTurnTimelineLoad", () => {
     }
   });
 
+  it("reports a refresh in flight until it settles", async () => {
+    vi.useFakeTimers();
+    const pending = Promise.withResolvers<HistoryTurnTimeline>();
+    const { load, requests, setRunning, dispose } = setup([timeline([], false), pending.promise]);
+    try {
+      await settle();
+      assert.equal(load.refreshing(), false);
+      setRunning(false);
+      await settle();
+      assert.equal(requests.length, 2);
+      assert.equal(load.refreshing(), true);
+      pending.resolve(timeline([], true));
+      await settle();
+      assert.equal(load.refreshing(), false);
+    } finally {
+      dispose();
+    }
+  });
   it("backs off failed refreshes from 1 s to 30 s, shows the error, and resets after a success", async () => {
     vi.useFakeTimers();
     assert.deepEqual(

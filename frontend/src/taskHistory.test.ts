@@ -5,6 +5,7 @@ import { afterEach, describe, it } from "node:test";
 import { setImmediate as yieldToTasks } from "node:timers/promises";
 import { createRoot, createEffect, createSignal } from "solid-js";
 import { vi } from "@tests/expect";
+import { FakeEventSource } from "@tests/eventSource";
 import { wireResponse } from "@tests/wire";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
@@ -32,14 +33,13 @@ function fixture(
 ) {
   const connections: {
     handlers: HistoryEventsHandlers;
-    close: ReturnType<typeof vi.fn>;
-    source: EventSource;
+    close: FakeEventSource["close"];
+    source: FakeEventSource;
   }[] = [];
   const requests: string[] = [];
   streamMock.mockImplementation((_id, _cursor, handlers) => {
-    const close = vi.fn();
-    const source = { close, readyState: 1, OPEN: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
-    connections.push({ handlers, close, source });
+    const source = new FakeEventSource("");
+    connections.push({ handlers, close: source.close, source });
     queueMicrotask(() => handlers.onHeartbeat?.(heartbeat));
     return source;
   });
@@ -262,9 +262,8 @@ describe("section history owner", () => {
     const events = [text(1, "retained", 0)];
     const owner = fixture(events, historyManifest(events, ""));
     streamMock.mockImplementation((_id, _cursor, handlers) => {
-      const close = vi.fn();
-      const source = { close, readyState: 1, OPEN: 1, CLOSED: 2, onerror: null } as unknown as EventSource;
-      owner.connections.push({ handlers, close, source });
+      const source = new FakeEventSource("");
+      owner.connections.push({ handlers, close: source.close, source });
       return source;
     });
     try {
@@ -528,8 +527,8 @@ describe("section history owner", () => {
   // closed source, such as after a proxy's 502 during a server restart,
   // rediscovers after the retry backoff.
   for (const [state, delay] of [
-    [0, 45_000],
-    [2, 500],
+    [FakeEventSource.CONNECTING, 45_000],
+    [FakeEventSource.CLOSED, 500],
   ] as const) {
     it(`recovers from a stream error in ready state ${state}`, async () => {
       vi.useFakeTimers();
@@ -538,8 +537,7 @@ describe("section history owner", () => {
       try {
         await loaded(owner);
         const first = defined(owner.connections[0]);
-        Object.defineProperty(first.source, "readyState", { value: state });
-        first.source.onerror?.call(first.source, new Event("error"));
+        first.source.fail(state);
         assert.equal(owner.error(), "Task history stream disconnected");
         await vi.advanceTimersByTimeAsync(delay - 1);
         assert.equal(owner.connections.length, 1);
@@ -554,14 +552,10 @@ describe("section history owner", () => {
       assert.equal(owner.connections.length, 2);
     });
   }
-  it("keeps reporting a stream that keeps closing and backs off its rediscovery", async () => {
+  it("keeps reporting a stream that keeps closing, without reloading, and backs off its rediscovery", async () => {
     vi.useFakeTimers();
     const events = [text(1, "retained", 0)];
     const owner = fixture(events, historyManifest(events, ""));
-    const close = (source: EventSource) => {
-      Object.defineProperty(source, "readyState", { value: 2 });
-      source.onerror?.call(source, new Event("error"));
-    };
     try {
       await loaded(owner);
       // From now on every stream closes before its snapshot completes, as
@@ -569,16 +563,18 @@ describe("section history owner", () => {
       const open = defined(streamMock.getMockImplementation());
       streamMock.mockImplementation((id, cursor, handlers) => {
         const source = open(id, cursor, handlers);
-        queueMicrotask(() => close(source));
+        queueMicrotask(() => defined(owner.connections.at(-1)).source.fail(FakeEventSource.CLOSED));
         return source;
       });
-      close(defined(owner.connections[0]).source);
+      defined(owner.connections[0]).source.fail(FakeEventSource.CLOSED);
       for (const delay of [500, 1_000, 2_000]) {
         const connections = owner.connections.length;
         await vi.advanceTimersByTimeAsync(delay - 1);
         assert.equal(owner.connections.length, connections);
-        await vi.advanceTimersByTimeAsync(1);
-        for (let i = 0; owner.loading() && i < 30; i++) await yieldToTasks();
+        vi.advanceTimersByTime(1);
+        // The reconnect status stands in for the loading indicator.
+        assert.equal(owner.loading(), false);
+        for (let i = 0; owner.connections.length === connections && i < 30; i++) await yieldToTasks();
         assert.equal(owner.connections.length, connections + 1);
         assert.equal(owner.loading(), false);
         assert.equal(owner.error(), "Task history stream disconnected");

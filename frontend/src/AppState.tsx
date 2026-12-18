@@ -899,6 +899,9 @@ function createAppStore() {
   // Pauses reconnection while hidden unless browser alerts can show, and while
   // the browser is offline unless the server is a loopback origin.
   const [connected, setConnected] = createSignal(true);
+  // offline reports a remote server the browser cannot reach while it has no
+  // network: the streams pause instead of reconnecting.
+  const [offline, setOffline] = createSignal(false);
   // Resource warnings retain the last observation; connection liveness is separate.
   const [serverHealth, setServerHealth] = createSignal<ServerHealth | null>(null);
   createEffect(() => {
@@ -1231,6 +1234,7 @@ function createAppStore() {
       .catch(() => {});
 
     function connectAll() {
+      setOffline(!localServer && !navigator.onLine);
       taskConnection.start();
       usageConnection.start();
       if ((!localServer && !navigator.onLine) || (document.hidden && !alertsWhileHidden())) setConnected(false);
@@ -2038,6 +2042,7 @@ function createAppStore() {
     // usage + connection
     usage,
     connected,
+    offline,
   };
 }
 

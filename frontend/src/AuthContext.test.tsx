@@ -325,3 +325,12 @@ it("keeps pending authentication bound to the page that started it", async () =>
   expect(replacementPost).not.toHaveBeenCalled();
   expect(authMessages).toHaveBeenCalledWith('{"authChanged":true,"nativeAccess":true}');
 });
+
+it("reports a session check that neither confirms nor rules out a session", async () => {
+  delete window.__CAIC_BOOTSTRAP__;
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ authProviders: ["github"] }));
+  vi.spyOn(api, "getMe").mockRejectedValue(new APIError(500, "INTERNAL_ERROR"));
+  renderAuth();
+  await waitFor(() => expect(currentAuth().checkFailed()).toBe(true));
+  expect(currentAuth().ready()).toBe(false);
+});

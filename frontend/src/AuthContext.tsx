@@ -10,6 +10,8 @@ import { createFrontendPreparationClient, type FrontendPreparation } from "@gomo
 interface AuthState {
   /** True once the initial auth check has completed. */
   ready: () => boolean;
+  /** True when the initial check could neither confirm a session nor its absence; only a reload retries it. */
+  checkFailed: () => boolean;
   /** Available OAuth providers, e.g. ["github", "gitlab"]; non-empty means auth is enabled. */
   providers: () => string[];
   /** The currently logged-in user, or null. */
@@ -41,6 +43,7 @@ function isConfirmedLoggedOut(error: unknown): boolean {
 export const AuthProvider: ParentComponent = (props) => {
   const nativeFrontend = createFrontendPreparationClient();
   const [ready, setReady] = createSignal(false);
+  const [checkFailed, setCheckFailed] = createSignal(false);
   const [providers, setProviders] = createSignal<string[]>([]);
   const [user, setUser] = createSignal<UserResp | null>(null);
   const [frontendPreparation, setFrontendPreparation] = createSignal<FrontendPreparation | null>(null);
@@ -106,6 +109,7 @@ export const AuthProvider: ParentComponent = (props) => {
       // Server unreachable; auth state stays null.
     } finally {
       if (settled) settleIdentity(user(), nativeAccess);
+      else if (!disposed) setCheckFailed(true);
     }
   });
 
@@ -180,6 +184,7 @@ export const AuthProvider: ParentComponent = (props) => {
     <AuthContext.Provider
       value={{
         ready,
+        checkFailed,
         providers,
         user,
         frontendPreparation,

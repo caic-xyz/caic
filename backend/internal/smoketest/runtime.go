@@ -27,17 +27,18 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 )
 
-// InitRepo creates two named fixture repositories in tmpDir so that the
+// InitRepo creates two named fixture repositories in dir so that the
 // add-repo button is visible after the first repo is auto-selected on load.
-// Returns the path to the primary clone.
-func InitRepo(ctx context.Context, tmpDir string, names [2]string) (string, error) {
-	if err := initOneRepo(ctx, tmpDir, filepath.Join("remotes", "remote.git"), filepath.Join("repos", names[0])); err != nil {
+// It keeps a clone that already exists, so a restarted server reuses its
+// repositories and their task branches. Returns the path to the primary clone.
+func InitRepo(ctx context.Context, dir string, names [2]string) (string, error) {
+	if err := initOneRepo(ctx, dir, filepath.Join("remotes", "remote.git"), filepath.Join("repos", names[0])); err != nil {
 		return "", err
 	}
-	if err := initOneRepo(ctx, tmpDir, filepath.Join("remotes", "remote2.git"), filepath.Join("repos", names[1])); err != nil {
+	if err := initOneRepo(ctx, dir, filepath.Join("remotes", "remote2.git"), filepath.Join("repos", names[1])); err != nil {
 		return "", err
 	}
-	return filepath.Join(tmpDir, "repos", names[0]), nil
+	return filepath.Join(dir, "repos", names[0]), nil
 }
 
 // InitHarnessCache pre-populates the harness model cache with fresh fixture
@@ -551,8 +552,14 @@ func (b *RuntimeBackend) nextStatsSeq() int {
 var _ runtime.System = (*RuntimeBackend)(nil)
 
 // initOneRepo initialises a bare remote and a clone under tmpDir.
-func initOneRepo(ctx context.Context, tmpDir, bareName, cloneName string) error {
-	return gittest.InitClonedRepo(ctx, filepath.Join(tmpDir, bareName), filepath.Join(tmpDir, cloneName), "main")
+func initOneRepo(ctx context.Context, dir, bareName, cloneName string) error {
+	clone := filepath.Join(dir, cloneName)
+	if _, err := os.Stat(clone); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return gittest.InitClonedRepo(ctx, filepath.Join(dir, bareName), clone, "main")
 }
 
 // fakeProcesses returns a canned process tree for e2e screenshots:

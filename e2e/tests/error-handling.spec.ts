@@ -96,6 +96,8 @@ test("network failure shows reconnect banner", async ({ page }) => {
   // The caic wordmark distinguishes disconnected and recovered states.
   const word = page.getByTestId("new-task-button");
   await expect(word).toHaveAttribute("data-status", "disconnected", { timeout: 15_000 });
+  // A loopback server keeps reconnecting while the browser reports no network.
+  await expect(page.locator("#connection-status")).toHaveText("Reconnecting…");
   const disconnectedColor = await word.evaluate((el) => getComputedStyle(el).color);
   await expect(word).toHaveCSS("animation-name", /connection-wave/);
   await expect(word).toHaveCSS("transform", "none");

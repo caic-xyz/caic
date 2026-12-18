@@ -344,6 +344,32 @@ func TestCleanupSmokeRunContainers(t *testing.T) {
 	})
 }
 
+func TestInitRepoKeepsExistingClones(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	names := [2]string{"clone", "clone2"}
+	clone, err := InitRepo(t.Context(), dir, names)
+	if err != nil {
+		t.Fatalf("InitRepo: %v", err)
+	}
+	// An uncommitted file stands for work a restarted server must keep.
+	work := filepath.Join(clone, "work.txt")
+	if err := os.WriteFile(work, []byte("work"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := InitRepo(t.Context(), dir, names)
+	if err != nil {
+		t.Fatalf("InitRepo again: %v", err)
+	}
+	if again != clone {
+		t.Errorf("InitRepo again = %q, want %q", again, clone)
+	}
+	if _, err := os.Stat(work); err != nil {
+		t.Errorf("work lost: %v", err)
+	}
+}
+
 func TestInitHarnessCache(t *testing.T) {
 	t.Parallel()
 

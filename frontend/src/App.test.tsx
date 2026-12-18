@@ -759,6 +759,19 @@ describe("App connection word settled states", () => {
     expect(status()).toHaveTextContent("Connected");
   });
 
+  it("says the dropped task stream is reconnecting", async () => {
+    renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [] });
+    await waitFor(() => expect(word().getAttribute("data-status")).toBe("connected"));
+    const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource | undefined;
+    if (!taskStream) throw new Error("Task stream did not start");
+    taskStream.onerror?.(new Event("error"));
+
+    await waitFor(() => expect(word().getAttribute("data-status")).toBe("disconnected"));
+    expect(status()).toHaveTextContent("Reconnecting…");
+  });
+
   it("shows loading while the pass is in progress and connected after completion", async () => {
     renderApp();
     await waitForTaskEventsSubscription();

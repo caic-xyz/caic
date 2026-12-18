@@ -1703,10 +1703,7 @@ export default function TaskDetail(props: Props) {
           </Show>
           <Show when={props.error} keyed>
             {(error) => (
-              <section class={styles.taskError} aria-labelledby="task-error-title">
-                <h4 id="task-error-title" class={styles.taskErrorTitle}>
-                  Task error
-                </h4>
+              <section class={styles.taskError} aria-label="Task error">
                 <pre class={styles.taskErrorText}>{error}</pre>
               </section>
             )}

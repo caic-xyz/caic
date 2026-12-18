@@ -235,6 +235,7 @@ export default function TurnDetail(props: {
           <RetryAlert
             message={`${timeline() ? "Timeline not updated" : "Timeline unavailable"}: ${load.message()}`}
             label="Retry timeline"
+            pending={load.refreshing()}
             onRetry={load.retry}
           />
         </Show>

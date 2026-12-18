@@ -13,6 +13,7 @@ import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline } from "@sdk/
 import { api } from "../api";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import TurnDetail, { type ViewedTurn } from "./TurnDetail";
+import { FakeEventSource } from "@tests/eventSource";
 
 function turn(number: number): HistoryTurn {
   return {
@@ -104,7 +105,7 @@ let requests: string[] = [];
 beforeEach(() => {
   responses = [];
   requests = [];
-  vi.spyOn(api, "historyEvents").mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
+  vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url.endsWith("/manifest")) return wireResponse(historyManifest([], ""));

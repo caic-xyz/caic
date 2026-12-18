@@ -18,6 +18,7 @@ import { toolIdentity } from "../grouping";
 import { toolLinkKey, type TranscriptLinks } from "../transcriptLinks";
 import { api } from "../api";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
+import { FakeEventSource } from "@tests/eventSource";
 
 // Spies on the real api singleton replace the former module mocks.
 let taskEventStreamMock = vi.spyOn(api, "historyEvents");
@@ -28,9 +29,7 @@ const getTaskDiffIndexMock = vi.spyOn(api, "getTaskDiffIndex");
 const getTaskFileDiffMock = vi.spyOn(api, "getTaskFileDiff");
 
 beforeEach(() => {
-  taskEventStreamMock = vi
-    .spyOn(api, "historyEvents")
-    .mockImplementation(() => ({ close: vi.fn(), onerror: null }) as unknown as EventSource);
+  taskEventStreamMock = vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
   fixtureEvents = [];
   fixtureRecord = 0;
   fixturePrompt = "";
@@ -164,7 +163,7 @@ it("shows a failed input attempt with its delivery error", async () => {
   let stream: HistoryEventsHandlers | undefined;
   taskEventStreamMock.mockImplementation((_id, _cursor, handlers) => {
     stream = handlers;
-    return { close: vi.fn(), onerror: null } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   const view = await renderTaskDetail();
   try {
@@ -244,9 +243,7 @@ it("updates only the task-owned root plan while preserving canonical history and
       toolUse: { toolUseID: "owned", name: "ExitPlanMode", input: {} },
     },
   ];
-  const stream = vi
-    .spyOn(api, "historyEvents")
-    .mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
+  const stream = vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
   const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
     fixtureHistoryResponse(
       String(input),
@@ -312,7 +309,7 @@ it("keeps a single-call plan dormant inside a collapsed past turn", async () => 
       resultEvent(5000),
     ] satisfies EventMessage[])
       emit(handlers, event);
-    return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({
     taskId: "plan-disclosure",
@@ -329,9 +326,7 @@ it("automatically retries failed history and loads the full tool output", async 
   const startedAt = Date.now() - 2_000;
   let chunkRequests = 0;
   const requests: string[] = [];
-  const historyStream = vi
-    .spyOn(api, "historyEvents")
-    .mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
+  const historyStream = vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
   const events: HistoryEvent[] = [
     {
       recordID: 2,
@@ -406,7 +401,7 @@ it("automatically restores completed activity timing while keeping live observat
   const streams: HistoryEventsHandlers[] = [];
   const historyStream = vi.spyOn(api, "historyEvents").mockImplementation((_id, _cursor, handlers) => {
     streams.push(handlers);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   const requests: string[] = [];
   const historyEvents = [...seeds, ...finishes.map((message, index) => ({ recordID: 257 + index, index: 0, message }))];
@@ -514,7 +509,7 @@ it("links a sent image to its document view at the conversation width", async ()
         ],
       },
     });
-    return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail();
   const image = await screen.findByRole("img", { name: "attached" });
@@ -535,7 +530,7 @@ it("keeps a child-first card mounted and open as parent content and lifecycle me
   taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
     send = (message) => emit(handlers, message);
     emit(handlers, { kind: "textDelta", ts: 1000, source, textDelta: { text: "Child first" } });
-    return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail();
   const card = screen.getByTestId("native-subagent-card");
@@ -579,7 +574,7 @@ it("keeps concurrent child Markdown and parent thinking stable through item and 
       { kind: "textDelta", ts: 1200, source: child, textDelta: { text: "- A **bow" } },
     ];
     initial.forEach((message) => emit(handlers, message));
-    return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail();
   const card = screen.getByTestId("native-subagent-card");
@@ -686,7 +681,7 @@ describe("TaskDetail", () => {
         resultEvent(8),
       ] satisfies EventMessage[])
         emit(handlers, message);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail({ taskId: "anchor-uniqueness" });
     await screen.findByText("unidentified answer", { exact: true });
@@ -749,7 +744,7 @@ describe("TaskDetail", () => {
         resultEvent(4),
       ] satisfies EventMessage[])
         emit(handlers, message);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail({ taskId: "separator-identity" });
     const separator = await screen.findByText(/^Session started · m/);
@@ -785,7 +780,7 @@ describe("TaskDetail", () => {
         resultEvent(6),
       ] satisfies EventMessage[])
         emit(handlers, message);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail({ taskId: "closed-context-identity" });
     const user = userEvent.setup();
@@ -850,7 +845,7 @@ describe("TaskDetail", () => {
         source: root,
         todo: { toolUseID: "todo", todos: [{ content: "Root todo", activeForm: "Root todo", status: "pending" }] },
       });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     const user = userEvent.setup();
@@ -939,7 +934,7 @@ describe("TaskDetail", () => {
         toolUse: { toolUseID: "verify", name: "Bash", input: { command: "make test" } },
       });
       emit(handlers, { kind: "textDelta", ts: 1000, source: answer, textDelta: { text: "Tests are running." } });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     expect(screen.getByText("Tests are running.").closest('[data-testid="stream-message"]')).toBeInTheDocument();
@@ -988,7 +983,7 @@ describe("TaskDetail", () => {
         ts: 1100,
         toolOutputDelta: { toolUseID: "watch", delta: "wait 59s func (r R…" },
       });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     assert.ok(send);
@@ -1034,7 +1029,7 @@ describe("TaskDetail", () => {
         },
       });
       emit(handlers, { kind: "text", ts: 2_000, text: { text: "Verification is running." } });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     expect(await screen.findByText("Session started · gemini-3.8-flash-high · session-one")).toBeInTheDocument();
@@ -1205,7 +1200,7 @@ describe("TaskDetail", () => {
           text: "[Screenshot: General](/home/user/src/caic/test-results/settings-general-desktop.png)",
         },
       });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     const link = screen.getByRole("link", { name: "Screenshot: General" });
@@ -1226,7 +1221,7 @@ describe("TaskDetail", () => {
           text: "[Skill](file:///home/user/skill%20notes.md) [Source](./src/App.tsx:12) [Website](https://example.com) [Mail](mailto:user@example.com) [Section](#section)",
         },
       });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     // Markdown documents open in the in-app viewer, not a new tab.
@@ -1260,7 +1255,7 @@ describe("TaskDetail", () => {
         ts: 1003,
         skillLoad: { skill: "review", path: "~/.agents/skills/review/SKILL.md" },
       });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     const nav = screen.getByRole("navigation", { name: "Loaded skills" });
@@ -1284,7 +1279,7 @@ describe("TaskDetail", () => {
           init: { sessionID: "skills-session", reportedModel: "m", agentVersion: "1", cwd: "/", harness: "claude" },
         });
         emit(handlers, { kind: "skillLoad", ts: 2, skillLoad: { skill: "review", path: "/a/SKILL.md" } });
-        return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+        return new FakeEventSource("");
       });
       await renderTaskDetail({ taskId: `prior-skills-${subtype}` });
       expect(screen.getByRole("navigation", { name: "Loaded skills" })).toBeInTheDocument();
@@ -1340,7 +1335,7 @@ describe("TaskDetail", () => {
         },
       ] as EventMessage[])
         emit(handlers, message);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     const user = userEvent.setup();
@@ -1419,7 +1414,7 @@ describe("TaskDetail", () => {
         },
       ];
       for (const event of events) emit(handlers, event);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail();
     expect(screen.getByText("Execute the new plan", { exact: true })).toBeVisible();
@@ -1438,7 +1433,7 @@ describe("TaskDetail", () => {
       });
       emit(handlers, { kind: "text", ts: 2, text: { text: "First response" } });
       emit(handlers, resultEvent(3));
-      return { close: vi.fn() } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail({ taskId: "boundary-contract" });
     const first = screen.getByText("First response", { exact: true });
@@ -1506,11 +1501,7 @@ describe("TaskDetail", () => {
             text: "Run this:\n\n```ts\nconst answer = 42;\n```\n\nThen continue.",
           },
         });
-        return {
-          addEventListener: vi.fn(),
-          close: vi.fn(),
-          onerror: null,
-        } as unknown as EventSource;
+        return new FakeEventSource("");
       });
 
       await renderTaskDetail();
@@ -1640,11 +1631,7 @@ describe("TaskDetail", () => {
         },
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByText, getByText } = await renderTaskDetail();
@@ -1669,7 +1656,7 @@ describe("TaskDetail", () => {
         },
       ];
       for (const event of events) emit(handlers, event);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText, getByTestId } = await renderTaskDetail();
@@ -1715,11 +1702,7 @@ describe("TaskDetail", () => {
         },
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText, getByTestId } = await renderTaskDetail();
@@ -1762,7 +1745,7 @@ describe("TaskDetail", () => {
         { kind: "toolResult", ts: 8_002, toolResult: { toolUseID: "bg-spawn", duration: 0.002 } },
       ];
       for (const event of events) emit(handlers, event);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     try {
       await renderTaskDetail();
@@ -1782,11 +1765,7 @@ describe("TaskDetail", () => {
         ts: 1_000,
         nativeSubagent: { id: "orphan", label: "Orphan", status: "running" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByTestId } = await renderTaskDetail();
@@ -1811,7 +1790,7 @@ describe("TaskDetail", () => {
           ts: 13_000,
           toolResult: { toolUseID: "live-shell", duration: 5 },
         });
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     try {
       await renderTaskDetail();
@@ -1838,11 +1817,7 @@ describe("TaskDetail", () => {
         ts: 2_500,
         text: { text: "response" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText } = await renderTaskDetail();
@@ -1869,11 +1844,7 @@ describe("TaskDetail", () => {
         ts: 5_000,
         text: { text: "legacy reply" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByLabelText } = await renderTaskDetail();
@@ -1897,11 +1868,7 @@ describe("TaskDetail", () => {
         ts: 2_000,
         thinking: { text: "checking the implementation" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByLabelText } = await renderTaskDetail();
@@ -1947,11 +1914,7 @@ describe("TaskDetail", () => {
         { kind: "text", ts: 9_000, text: { text: "done" } },
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByLabelText } = await renderTaskDetail();
@@ -1968,11 +1931,7 @@ describe("TaskDetail", () => {
       if (!event.result) throw new Error("result fixture is missing payload");
       event.result.duration = 0.125;
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText, queryByText } = await renderTaskDetail();
@@ -1993,11 +1952,7 @@ describe("TaskDetail", () => {
       if (!event.result) throw new Error("result fixture is missing payload");
       event.result.result = "Finished the requested change.";
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByText } = await renderTaskDetail();
@@ -2012,11 +1967,7 @@ describe("TaskDetail", () => {
       event.result.isError = true;
       event.result.result = "Provider request failed.";
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText } = await renderTaskDetail();
@@ -2033,11 +1984,7 @@ describe("TaskDetail", () => {
       event.result.pendingToolUseIDs = ["verify"];
       event.result.result = "";
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByText, queryByText } = await renderTaskDetail();
@@ -2054,11 +2001,7 @@ describe("TaskDetail", () => {
       event.result.usage.inputTokens = 1_000;
       event.result.usage.reportedModel = "turn-model";
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2075,11 +2018,7 @@ describe("TaskDetail", () => {
       if (!event.result) throw new Error("result fixture is missing payload");
       event.result.result = "**bold** result";
       emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2107,11 +2046,7 @@ describe("TaskDetail", () => {
         latestResult,
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2131,7 +2066,7 @@ describe("TaskDetail", () => {
         resultEvent(4_000),
       ];
       for (const event of events) emit(handlers, event);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     let links: TranscriptLinks | undefined;
     const Probe = () => {
@@ -2195,11 +2130,7 @@ describe("TaskDetail", () => {
         resultEvent(336_000),
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText } = await renderTaskDetail();
@@ -2222,11 +2153,7 @@ describe("TaskDetail", () => {
         resultEvent(12_000),
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2249,11 +2176,7 @@ describe("TaskDetail", () => {
         secondResult,
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getAllByText } = await renderTaskDetail();
@@ -2321,11 +2244,7 @@ describe("TaskDetail", () => {
         resultEvent(68_000),
       ];
       for (const event of events) emit(handlers, event);
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText, queryByText } = await renderTaskDetail();
@@ -2356,13 +2275,12 @@ describe("TaskDetail", () => {
 
   it("shows the complete task error", async () => {
     const error = "Error: failed to load extension from a very long runtime path";
-    const { getByRole, getByText } = await renderTaskDetail({
+    const { getByRole } = await renderTaskDetail({
       taskState: "failed",
       error,
     });
 
-    expect(getByRole("heading", { name: "Task error" })).toBeInTheDocument();
-    expect(getByText(error)).toBeInTheDocument();
+    expect(getByRole("region", { name: "Task error" })).toHaveTextContent(error);
   });
 
   it("keeps repeated prompts visible with line breaks while agent prose wraps normally", async () => {
@@ -2377,11 +2295,7 @@ describe("TaskDetail", () => {
         ts: 2,
         userInput: { text: "same\nprompt" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByRole, getAllByText, getByText } = await renderTaskDetail({ initialPrompt: "same\nprompt" });
@@ -2407,11 +2321,7 @@ describe("TaskDetail", () => {
         ts: 2,
         error: { err: "agent extension failed to load" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByRole, getByTestId, getByText } = await renderTaskDetail({
@@ -2446,11 +2356,7 @@ describe("TaskDetail", () => {
           harness: "test",
         },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByText } = await renderTaskDetail({
@@ -2478,11 +2384,7 @@ describe("TaskDetail", () => {
           harness: "test",
         },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     const { getByTestId, getByText } = await renderTaskDetail({
@@ -2500,11 +2402,7 @@ describe("TaskDetail", () => {
         ts: 1_000,
         system: { subtype: "compact_start", detail: "manual" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2523,11 +2421,7 @@ describe("TaskDetail", () => {
           contextTokensAfter: 20_000,
         },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2544,11 +2438,7 @@ describe("TaskDetail", () => {
         ts: 1_000,
         system: { subtype: "compact_error", detail: "summarizer unavailable" },
       });
-      return {
-        addEventListener: vi.fn(),
-        close: vi.fn(),
-        onerror: null,
-      } as unknown as EventSource;
+      return new FakeEventSource("");
     });
 
     await renderTaskDetail();
@@ -2557,25 +2447,14 @@ describe("TaskDetail", () => {
   });
 });
 
-// Helper type for a controllable fake EventSource.
-type FakeES = {
-  addEventListener: ReturnType<typeof vi.fn>;
-  close: ReturnType<typeof vi.fn>;
-  onerror: ((e: Event) => void) | null;
-};
-
 // Build a mock that fires the "ready" event synchronously so tests don't need
 // to advance timers just to get the component into live mode.
-function makeSyncReadyMock(created: FakeES[], capturedCb?: { value: ((ev: EventMessage) => void) | null }) {
+function makeSyncReadyMock(created: FakeEventSource[], capturedCb?: { value: ((ev: EventMessage) => void) | null }) {
   taskEventStreamMock.mockImplementation((_id, _cursor, handlers) => {
     if (capturedCb) capturedCb.value = (message) => emit(handlers, message);
-    const fakeES: FakeES = {
-      addEventListener: vi.fn(),
-      close: vi.fn(),
-      onerror: null,
-    };
+    const fakeES = new FakeEventSource("");
     created.push(fakeES);
-    return fakeES as unknown as EventSource;
+    return fakeES;
   });
 }
 
@@ -2637,7 +2516,7 @@ describe("streamed conversation", () => {
   it("multiple thinking blocks across tool calls are both visible", async () => {
     // Regression: ThinkingCard used findLast, so when thinking-1 → tool-1 → thinking-2 → tool-2
     // merged into one action group, only thinking-2 was rendered and thinking-1 was dropped.
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2675,7 +2554,7 @@ describe("streamed conversation", () => {
   });
 
   it("streams non-Codex thinking and text deltas live with preserved open state and timing", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2721,7 +2600,7 @@ describe("streamed conversation", () => {
   });
 
   it("labels overage as a reached 5h quota", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2749,7 +2628,7 @@ describe("streamed conversation", () => {
   });
 
   it("counts the local midnights crossed before a quota reset", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2773,7 +2652,7 @@ describe("streamed conversation", () => {
   });
 
   it("labels a native window by its canonical ID and a next-day reset as tomorrow", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2799,7 +2678,7 @@ describe("streamed conversation", () => {
   });
 
   it("omits the percentage when a warning reports no utilization", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2825,7 +2704,7 @@ describe("streamed conversation", () => {
   it("live textDelta events render before the turn ends", async () => {
     // Regression: initial task detail streaming must show output while the
     // first agent turn is still running, not only after the result event.
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2847,7 +2726,7 @@ describe("streamed conversation", () => {
   });
 
   it("renders every live textDelta batch after a follow-up prompt", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2879,7 +2758,7 @@ describe("streamed conversation", () => {
   });
 
   it("live ask events render immediately so the user can answer", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
     makeSyncReadyMock(created, capturedCb);
 
@@ -2908,7 +2787,7 @@ describe("streamed conversation", () => {
   it("opens and navigates the context menu with arrow keys", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     makeSyncReadyMock(created);
 
     const { getByLabelText, getByText, queryByText } = await renderTaskDetail({
@@ -2972,7 +2851,7 @@ describe("streamed conversation", () => {
   for (const taskState of ["pending", "running"]) {
     it(`answers a live ask before the ${taskState} list state updates`, async () => {
       vi.useRealTimers();
-      const created: FakeES[] = [];
+      const created: FakeEventSource[] = [];
       const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
       makeSyncReadyMock(created, capturedCb);
       const send = vi.fn(async (_steer: boolean) => {});
@@ -3188,7 +3067,7 @@ describe("streamed conversation", () => {
   it("context menu is visible but items are disabled when task is running", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     makeSyncReadyMock(created);
 
     const { getByLabelText, getByText } = await renderTaskDetail({
@@ -3212,7 +3091,7 @@ describe("streamed conversation", () => {
   it("compact item is hidden when supportsCompact is false", async () => {
     vi.useRealTimers();
     const user = userEvent.setup();
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     makeSyncReadyMock(created);
 
     const { getByLabelText, getByText, queryByText } = await renderTaskDetail({
@@ -3227,7 +3106,7 @@ describe("streamed conversation", () => {
   });
 
   it("shows initial prompt for failed task with no messages", async () => {
-    const created: FakeES[] = [];
+    const created: FakeEventSource[] = [];
     makeSyncReadyMock(created);
 
     const { getByText } = await renderTaskDetail({
@@ -3328,7 +3207,7 @@ it("keeps an open cross-context child focused when it completes, archiving it on
       { kind: "text", ts: 4000, text: { text: "Current conversation" } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "spanning-child-focus" });
   const card = screen.getByTestId("native-subagent-card");
@@ -3382,7 +3261,7 @@ it("settles background work on its archived tool row across equal-time compactio
       { kind: "text", ts: 2000, text: { text: "Current context" } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "background-origin" });
   expect(screen.queryByTestId("tool-call")).not.toBeInTheDocument();
@@ -3409,7 +3288,7 @@ it("leads a collapsed turn with its prompt and drops it once expanded", async ()
       resultEvent(2100),
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "turn-prompt", taskState: "waiting" });
   const toggle = await screen.findByRole("button", { name: "Turn Fix the login bug Read" });
@@ -3435,7 +3314,7 @@ it("leads a turn that an answer started with that answer", async () => {
       resultEvent(3100),
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "turn-answer", taskState: "waiting" });
   expect(await screen.findByRole("button", { name: "Turn Answer: B no tool calls" })).toHaveAttribute(
@@ -3453,7 +3332,7 @@ it("marks a call the server interrupted as finished without an error", async () 
       { kind: "toolResult", ts: 9000, toolResult: { toolUseID: "build-tool", duration: 7, interrupted: true } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "interrupted-tool", taskState: "stopped" });
   const summary = await screen.findByText(/^2\/2 tools: /);
@@ -3507,7 +3386,7 @@ it("shows Read and Edit paths trimmed by the harness start directory with start-
       { kind: "toolResult", ts: 1500, toolResult: { toolUseID: "read-out", duration: 0.1 } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "read-path", taskState: "stopped" });
   const relative = "frontend/src/components/TaskDetail.tsx";
@@ -3546,7 +3425,7 @@ it("counts a tool call as unfinished while its background command runs", async (
       { kind: "backgroundCommand", ts: 2000, backgroundCommand: { id: "lint", status: "completed" } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "background-count" });
   expect(await screen.findByText(/^1\/2 tools: /)).toBeInTheDocument();
@@ -3581,7 +3460,7 @@ it("links a TaskStop call to the background command it stopped", async () => {
       { kind: "toolResult", ts: 2005, toolResult: { toolUseID: "stop-tool", duration: 0 } },
     ] satisfies EventMessage[])
       emit(handlers, message);
-    return { close: vi.fn() } as unknown as EventSource;
+    return new FakeEventSource("");
   });
   await renderTaskDetail({ taskId: "task-stop-link" });
   const link = await within(toolRow("stop-tool")).findByRole("button", { name: "Command: Dev server" });
@@ -3640,7 +3519,7 @@ for (const { harness, start, finish } of unfinishedToolGroups) {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       send = (message) => emit(handlers, message);
       for (const message of start) send(message);
-      return { close: vi.fn() } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     const view = await renderTaskDetail({ taskId: `${harness}-group-timing` });
     try {
@@ -3707,7 +3586,7 @@ for (const boundary of ["compaction", "changed init"]) {
         },
       ] satisfies EventMessage[])
         emit(handlers, message);
-      return { close: vi.fn() } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     await renderTaskDetail({ taskId: `carried-${boundary}` });
     const card = screen.getByTestId("native-subagent-card");
@@ -3764,7 +3643,7 @@ describe("push timeline", () => {
         resultEvent(8000),
       ] satisfies EventMessage[])
         emit(handlers, event);
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
   }
 
@@ -3824,7 +3703,7 @@ describe("push timeline", () => {
       handlers = h;
       emit(h, { kind: "text", ts: 1000, text: { text: "Response" } });
       emit(h, resultEvent(2000));
-      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+      return new FakeEventSource("");
     });
     vi.spyOn(api, "syncTask").mockImplementation(async () => {
       assert.ok(handlers);
@@ -3981,8 +3860,9 @@ it("reports a failed history load while it reconnects on its own", async () => {
   ));
   try {
     const status = await screen.findByTestId("history-reconnecting");
-    expect(status).toHaveTextContent("Reconnecting…");
-    expect(status).toHaveAttribute("title", "History request failed (500)");
+    // The cause is reachable without hover: the status is a focusable disclosure.
+    fireEvent.focus(within(status).getByRole("button", { name: "Reconnecting…" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("History request failed (500)");
     fail = false;
     await waitFor(() => expect(screen.queryByTestId("history-reconnecting")).not.toBeInTheDocument(), {
       timeout: 5_000,

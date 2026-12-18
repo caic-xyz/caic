@@ -118,6 +118,7 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
                 <RetryAlert
                   message={`Cost estimates incomplete: ${message()}`}
                   label="Retry cost estimates"
+                  pending={analytics.pricing()}
                   onRetry={analytics.retryPricing}
                 />
               )}

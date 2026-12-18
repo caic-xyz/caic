@@ -15,6 +15,7 @@ import { toolIdentity } from "../grouping";
 import { TaskTimelineProvider, useTranscriptLinks } from "../TaskTimelineContext";
 import { toolLinkKey, type TranscriptLinks, type TranscriptTarget } from "../transcriptLinks";
 import TurnTimeline from "./TurnTimeline";
+import { FakeEventSource } from "@tests/eventSource";
 
 const startedAt = new Date("2026-01-01T00:00:00Z");
 const start = startedAt.getTime();
@@ -67,7 +68,7 @@ const timeline: HistoryTurnTimeline = {
 };
 
 beforeEach(() => {
-  vi.spyOn(api, "historyEvents").mockImplementation(() => ({ close: vi.fn() }) as unknown as EventSource);
+  vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => wireResponse(historyManifest([], "")));
 });
 

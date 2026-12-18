@@ -959,7 +959,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await page.route(historyEvents, (route) => route.fulfill({ status: 502, body: "Bad gateway" }));
   await page.goto(`/task/@${turnId}`);
   await expect(page.getByTestId("task-message-area")).toContainText("race tests");
-  await expect(page.getByTestId("history-reconnecting")).toHaveAttribute("title", "Task history stream disconnected");
+  await expect(page.getByTestId("history-reconnecting")).toHaveText("Reconnecting…");
   await captureScreenshotPair(page, "desktop", "task-history-reconnecting");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-history-reconnecting");

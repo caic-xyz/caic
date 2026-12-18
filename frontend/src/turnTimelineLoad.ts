@@ -27,6 +27,8 @@ interface Loaded {
   // timeline is the shown timeline: null while loading or after a failed
   // load, kept after a failed refresh.
   timeline: HistoryTurnTimeline | null;
+  // refreshing reports a refresh of the shown timeline in flight.
+  refreshing: boolean;
 }
 
 // changing reports a timeline that can still change: the turn had not ended
@@ -61,7 +63,7 @@ export function createTurnTimelineLoad(
   // repriced turn or the running turn completing, from reloading the timeline.
   const number = createMemo(turnNumber);
   const running = createMemo(turnRunning);
-  const [loaded, setLoaded] = createStore<Loaded>({ state: "loading", message: "", timeline: null });
+  const [loaded, setLoaded] = createStore<Loaded>({ state: "loading", message: "", timeline: null, refreshing: false });
   const [attempt, setAttempt] = createSignal(0);
   // A manifest change within one generation must not reload the timeline.
   const generation = createMemo(() => history.manifest()?.bootstrap.generation ?? "");
@@ -77,6 +79,7 @@ export function createTurnTimelineLoad(
   const stopRefresh = () => {
     refresh?.abort();
     refresh = null;
+    setLoaded("refreshing", false);
     if (timer !== null) clearTimeout(timer);
     timer = null;
     dirty = false;
@@ -88,6 +91,7 @@ export function createTurnTimelineLoad(
     nextStart = Date.now() + liveRefreshIntervalMs;
     const controller = new AbortController();
     refresh = controller;
+    setLoaded("refreshing", true);
     history
       .readTurn(untrack(number), controller.signal)
       .then(
@@ -114,6 +118,7 @@ export function createTurnTimelineLoad(
       .finally(() => {
         if (refresh !== controller) return;
         refresh = null;
+        setLoaded("refreshing", false);
         if (dirty) schedule();
       });
   };
@@ -175,6 +180,7 @@ export function createTurnTimelineLoad(
     state: () => loaded.state,
     message: () => loaded.message,
     timeline: () => loaded.timeline,
+    refreshing: () => loaded.refreshing,
     // retry reloads after a failed load, and refreshes at once after a
     // failed refresh.
     retry: () => {

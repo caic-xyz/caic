@@ -104,17 +104,18 @@ func useHarnessParsers(fakes agent.Backends) {
 	}
 }
 
-// serveFake starts the HTTP server with fake container/agent ops and a temp
-// git repo. Used for e2e testing without md CLI or SSH.
+// serveFake starts the HTTP server with fake container/agent ops and fixture
+// git repos. Used for e2e testing without md CLI or SSH.
+//
+// All state lives under the "fake" directory of the configuration directory
+// and survives the process, so a server restarted with the same -config-dir
+// finds the same repositories, settings, and task logs. The caller owns the
+// directory's lifetime.
 func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.Config, traceFile string) (retErr error) {
 	addr = localizeAddr(addr)
 
-	// Always create a temp git repo; fake mode doesn't use real repos.
-	tmpDir, err := os.MkdirTemp("", "caic-e2e-*")
-	if err != nil {
-		return err
-	}
-	defer func() { retErr = errors.Join(retErr, os.RemoveAll(tmpDir)) }()
+	stateDir := filepath.Join(cfg.Dirs.ConfigDir, "fake")
+	tmpDir := filepath.Join(stateDir, "repos")
 	visualFixtures := os.Getenv(visualFixturesEnv) == "1"
 	names := [2]string{"clone", "clone2"}
 	if visualFixtures {
@@ -130,22 +131,19 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	}
 	rootDir := filepath.Dir(clone)
 
-	// Use a temp dir for XDG_CONFIG_HOME so md can write its keys without
+	// Give md its own XDG_CONFIG_HOME so it can write its keys without
 	// hitting the read-only ~/.config/md mount in the dev container.
-	mdConfigDir, err := os.MkdirTemp("", "caic-e2e-md-*")
-	if err != nil {
-		return err
+	mdConfigDir := filepath.Join(stateDir, "md")
+	fakeConfigDir := filepath.Join(stateDir, "config")
+	fakeLogsDir := filepath.Join(stateDir, "cache")
+	for _, d := range []string{mdConfigDir, fakeConfigDir, fakeLogsDir} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			return err
+		}
 	}
-	defer func() { retErr = errors.Join(retErr, os.RemoveAll(mdConfigDir)) }()
 	if err := os.Setenv("XDG_CONFIG_HOME", mdConfigDir); err != nil {
 		return fmt.Errorf("set XDG_CONFIG_HOME: %w", err)
 	}
-	// Override config/cache dirs for the fake server.
-	fakeConfigDir, err := os.MkdirTemp("", "caic-e2e-cfg-*")
-	if err != nil {
-		return err
-	}
-	defer func() { retErr = errors.Join(retErr, os.RemoveAll(fakeConfigDir)) }()
 	cfg.Dirs.ConfigDir = fakeConfigDir
 	// Seed real preference storage so browser reloads and edits use the same
 	// settings path as production, including default and explicit mount targets.
@@ -171,11 +169,6 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	}); err != nil {
 		return fmt.Errorf("seed fake preferences: %w", err)
 	}
-	fakeLogsDir, err := os.MkdirTemp("", "caic-e2e-logs-*")
-	if err != nil {
-		return err
-	}
-	defer func() { retErr = errors.Join(retErr, os.RemoveAll(fakeLogsDir)) }()
 	cfg.Dirs.CacheDir = fakeLogsDir
 	cfg.LLM.Disable = true
 
@@ -210,6 +203,9 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 			return fmt.Errorf("create tasks dir: %w", err)
 		}
 		dst := filepath.Join(tasksDir, "trace-replay-fake-fake.jsonl")
+		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("replace trace link: %w", err)
+		}
 		if err := os.Symlink(absTrace, dst); err != nil {
 			return fmt.Errorf("symlink trace file: %w", err)
 		}

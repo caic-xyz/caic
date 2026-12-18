@@ -478,8 +478,9 @@ export function createTaskHistory(id: string): TaskHistory {
     };
     attempt = owner;
     const signal = owner.controller.signal;
-    // A failure stays reported until an attempt recovers.
-    setLoading(true);
+    // A failure stays reported until an attempt recovers, and its reconnect
+    // status replaces the loading indicator meanwhile.
+    if (untrack(error) === null) setLoading(true);
     try {
       const value = await client(signal).getHistoryManifest(id);
       if (!current(owner)) return;

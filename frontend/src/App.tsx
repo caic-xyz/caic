@@ -92,6 +92,7 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
 
 // ConnectionStatus is the worst-wins ordering of the navbar wordmark:
 // disconnected or failed (red) > loading (amber) > connected (black).
+// A disconnected stream reconnects on its own unless the browser is offline.
 type ConnectionStatus = "disconnected" | "settled-error" | "settled-loading" | "connected";
 
 function connectionStatus(connected: boolean, settledError: string, settledLoading: boolean): ConnectionStatus {
@@ -101,10 +102,10 @@ function connectionStatus(connected: boolean, settledError: string, settledLoadi
   return "connected";
 }
 
-function connectionStatusLabel(status: ConnectionStatus, settledError: string): string {
+function connectionStatusLabel(status: ConnectionStatus, settledError: string, offline: boolean): string {
   switch (status) {
     case "disconnected":
-      return "Disconnected";
+      return offline ? "Offline" : "Reconnecting…";
     case "settled-error":
       return settledError;
     case "settled-loading":
@@ -114,16 +115,19 @@ function connectionStatusLabel(status: ConnectionStatus, settledError: string): 
   }
 }
 
-/** Holds the screen while cookie identity is unresolved and offers a reload. */
+/** Holds the screen while cookie identity is unresolved, and offers a reload once the check fails. */
 function SessionCheckPage() {
+  const auth = useAuth();
   return (
     <div class="login-page">
       <div class="login-card" role="status">
         <h1 class="login-title">caic</h1>
-        <p class="login-subtitle">Checking your session…</p>
-        <button type="button" class="login-button" onClick={() => window.location.reload()}>
-          Reload page
-        </button>
+        <Show when={auth.checkFailed()} fallback={<p class="login-subtitle">Checking your session…</p>}>
+          <p class="login-subtitle">Could not check your session.</p>
+          <button type="button" class="login-button" onClick={() => window.location.reload()}>
+            Reload page
+          </button>
+        </Show>
       </div>
     </div>
   );
@@ -138,7 +142,7 @@ function Shell(props: { children?: JSX.Element }) {
   const auth = s.auth;
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const status = () => connectionStatus(s.connected(), s.settledError(), s.settledLoading());
-  const statusLabel = () => connectionStatusLabel(status(), s.settledError());
+  const statusLabel = () => connectionStatusLabel(status(), s.settledError(), s.offline());
   const mobileQuery = window.matchMedia("(max-width: 768px)");
   const [mobile, setMobile] = createSignal(mobileQuery.matches);
   const mobileVoice = () => mobile() && voiceConnected() && location.pathname === "/";

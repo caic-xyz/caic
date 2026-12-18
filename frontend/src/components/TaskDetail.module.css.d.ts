@@ -122,7 +122,6 @@ declare const classes: {
   readonly "systemMsg": string;
   readonly "taskError": string;
   readonly "taskErrorText": string;
-  readonly "taskErrorTitle": string;
   readonly "taskPrompt": string;
   readonly "taskPromptTitle": string;
   readonly "taskSetup": string;
