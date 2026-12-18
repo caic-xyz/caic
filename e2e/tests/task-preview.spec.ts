@@ -27,7 +27,7 @@ async function retainedChildOutputs(page: Page, cdp: CDPSession) {
     const count = await cdp.send("Runtime.callFunctionOn", {
       objectId: objects.objects.objectId,
       functionDeclaration:
-        "function () { const outputs = this.filter(o => o.kind === 'toolOutputDelta' && o.source?.threadID === 'child-a'); return { count: outputs.length, bytes: outputs.reduce((n, e) => n + JSON.stringify(e).length * 2, 0) }; }",
+        "function () { const outputs = this.filter(o => (o.kind === 'toolOutputDelta' || o.kind === 'text') && o.source?.threadID === 'child-a'); return { count: outputs.length, bytes: outputs.reduce((n, e) => n + JSON.stringify(e).length * 2, 0) }; }",
       returnByValue: true,
     });
     return count.result.value as { count: number; bytes: number };
@@ -42,7 +42,7 @@ test("compacted bodies stay unloaded until disclosure while the current session 
 }) => {
   const id = await createTaskAPI(api, "FAKE_SKILLS load section history");
   await waitForTaskState(api, id, "waiting");
-  await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS partial archive cancellation" } });
+  await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS MULTI_SLICE partial archive cancellation" } });
   await waitForTaskState(api, id, "running");
   for (const gate of ["CONTINUE", "RECONNECT", "A_COMPLETE", "FINISH", "ROOT_FINISH"])
     await api.sendInput(id, { prompt: { text: `FAKE_CONCURRENT_STREAMS_${gate}` } });
@@ -108,7 +108,7 @@ for (const { width, state } of [
       if (/\/history\/.*\/slice\//.test(request.url())) chunkRequests.push(request.url());
     });
     page.on("pageerror", (error) => errors.push(error.message));
-    const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS cached window");
+    const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS MULTI_SLICE cached window");
     // Running is published after the task opens its authoritative raw log.
     await waitForTaskState(api, id, "running");
     await expect.poll(async () => (await api.getHistoryManifest(id)).bootstrap.through).toBeGreaterThan(10);
@@ -246,7 +246,7 @@ for (const width of [390, 1280]) {
     page.on("request", (request) => {
       if (/\/history\/.*\/(slice|activity)\//.test(request.url())) requests.push(request.url());
     });
-    const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS archived cache and retention");
+    const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS MULTI_SLICE archived cache and retention");
     await waitForTaskState(api, id, "running");
     for (const gate of ["CONTINUE", "RECONNECT", "A_COMPLETE", "FINISH", "ROOT_FINISH"])
       await api.sendInput(id, { prompt: { text: `FAKE_CONCURRENT_STREAMS_${gate}` } });

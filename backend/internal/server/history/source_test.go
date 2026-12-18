@@ -645,50 +645,81 @@ func TestSource(t *testing.T) {
 	})
 	t.Run("Pi non-prefix tool output rewrite projects with replace", func(t *testing.T) {
 		t.Parallel()
-		path := writeFixture(t,
+		type wantDelta struct {
+			delta   string
+			replace bool
+		}
+		collectToolDeltas := func(t *testing.T, source *Source, snap Snapshot) []wantDelta {
+			body, err := readRange(source, t.Context(), snap, 1, snap.Through)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !utf8.ValidString(body) {
+				t.Fatalf("projected slice is not valid UTF-8: %q", body)
+			}
+			var events []v2.HistoryEvent
+			if err := json.Unmarshal([]byte(body), &events); err != nil {
+				t.Fatalf("json.Unmarshal: %v", err)
+			}
+			var got []wantDelta
+			for _, ev := range events {
+				if ev.Message.ToolOutputDelta != nil {
+					got = append(got, wantDelta{
+						delta:   ev.Message.ToolOutputDelta.Delta,
+						replace: ev.Message.ToolOutputDelta.Replace,
+					})
+				}
+			}
+			return got
+		}
+		lines := []string{
 			`{"t":"caic_meta","version":3,"harness":"pi","prompt":"run"}`,
 			`{"t":"agent","ts":1.000,"msg":{"type":"tool_execution_start","toolCallId":"t1","toolName":"bash","args":{"command":"watch"}}}`,
 			`{"t":"agent","ts":2.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 59s func (r R…"}]}}}`,
 			`{"t":"agent","ts":3.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 1m4s func (r R…"}]}}}`,
 			`{"t":"agent","ts":4.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 1m4s func (r R…\ndone"}]}}}`,
 			`{"t":"agent","ts":5.000,"msg":{"type":"tool_execution_end","toolCallId":"t1","toolName":"bash","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}}`,
-		)
-		source, _ := newFixtureSource(t, path)
-		snap, err := source.Refresh(t.Context())
+		}
+		// One-shot projection of a completed tool call elides superseded
+		// updates and coalesces trailing appends into one replace delta.
+		settledPath := writeFixture(t, lines...)
+		settledSource, _ := newFixtureSource(t, settledPath)
+		settledSnap, err := settledSource.Refresh(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, err := readRange(source, t.Context(), snap, 1, snap.Through)
+		if settledSource.PublishedLiveTail() {
+			t.Fatal("settled projection unexpectedly marked PublishedLiveTail")
+		}
+		wantSettled := []wantDelta{{delta: "wait 1m4s func (r R…\ndone", replace: true}}
+		if got := collectToolDeltas(t, settledSource, settledSnap); !slices.Equal(got, wantSettled) {
+			t.Fatalf("settled toolOutputDeltas = %+v, want %+v", got, wantSettled)
+		}
+
+		// Incremental live-tail refreshes emit every rewrite and append live.
+		livePath := writeFixture(t, lines[:3]...)
+		liveSource, _ := newFixtureSource(t, livePath)
+		liveSnap, err := liveSource.Refresh(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !utf8.ValidString(body) {
-			t.Fatalf("projected slice is not valid UTF-8: %q", body)
+		if !liveSource.PublishedLiveTail() {
+			t.Fatal("live-tail projection did not mark PublishedLiveTail")
 		}
-		var events []v2.HistoryEvent
-		if err := json.Unmarshal([]byte(body), &events); err != nil {
-			t.Fatalf("json.Unmarshal: %v", err)
-		}
-		type wantDelta struct {
-			delta   string
-			replace bool
-		}
-		var got []wantDelta
-		for _, ev := range events {
-			if ev.Message.ToolOutputDelta != nil {
-				got = append(got, wantDelta{
-					delta:   ev.Message.ToolOutputDelta.Delta,
-					replace: ev.Message.ToolOutputDelta.Replace,
-				})
+		for _, line := range lines[3:] {
+			appendFixture(t, livePath, line+"\n")
+			liveSnap, err = liveSource.Refresh(t.Context())
+			if err != nil {
+				t.Fatal(err)
 			}
 		}
-		want := []wantDelta{
+		wantLive := []wantDelta{
 			{delta: "wait 59s func (r R…", replace: true},
 			{delta: "wait 1m4s func (r R…", replace: true},
 			{delta: "\ndone", replace: false},
 		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("projected toolOutputDeltas = %+v, want %+v", got, want)
+		if got := collectToolDeltas(t, liveSource, liveSnap); !slices.Equal(got, wantLive) {
+			t.Fatalf("live toolOutputDeltas = %+v, want %+v", got, wantLive)
 		}
 	})
 	t.Run("spool cleanup", func(t *testing.T) {
@@ -2580,6 +2611,9 @@ func BenchmarkSource(b *testing.B) {
 	b.Run("PathologicalDeltas", func(b *testing.B) {
 		benchmarkPathologicalSource(b, writeDeltaFixture(b))
 	})
+	b.Run("PathologicalToolOutput", func(b *testing.B) {
+		benchmarkPathologicalSource(b, writeToolOutputFixture(b))
+	})
 }
 
 type byteCountWriter struct {
@@ -2783,6 +2817,44 @@ func writeDeltaFixture(tb testing.TB) string {
 		lines = append(lines,
 			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":%q}],"usage":{"input_tokens":12000,"output_tokens":2000}}}}`, ts+0.8, fullText),
 			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"result","subtype":"success","duration_ms":900,"total_cost_usd":0.02,"num_turns":1,"usage":{"input_tokens":12000,"output_tokens":2000}}}`, ts+0.9),
+		)
+		ts += 1.0
+	}
+	return writeFixture(tb, lines...)
+}
+
+func writeToolOutputFixture(tb testing.TB) string {
+	const (
+		turns           = 10
+		ticksPerTool    = 400
+		appendsPerTool  = 50
+		rollingTailBase = "Compiling backend/internal/server/history/compact.go and running package checks...\n"
+	)
+	tailBody := strings.Repeat(rollingTailBase, 24) // ~2 KiB rolling tail per tick
+	lines := make([]string, 1, 1+turns*(5+ticksPerTool+appendsPerTool))
+	lines[0] = `{"t":"caic_meta","version":3,"harness":"pi","prompt":"verify"}`
+	ts := 1.0
+	for turn := range turns {
+		toolID := fmt.Sprintf("tool-%d", turn)
+		lines = append(lines,
+			fmt.Sprintf(`{"t":"input","ts":%.3f,"msg":{"type":"prompt","message":%q}}`, ts, fmt.Sprintf("Run build %d", turn)),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"agent_start"}}`, ts+0.01),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"tool_execution_start","toolCallId":%q,"toolName":"bash","args":{"command":"make test"}}}`, ts+0.02, toolID),
+		)
+		var lastTick string
+		for tick := range ticksPerTool {
+			lastTick = fmt.Sprintf("[%03d/%d] %s", tick+1, ticksPerTool, tailBody)
+			lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"tool_execution_update","toolCallId":%q,"toolName":"bash","partialResult":{"content":[{"type":"text","text":%q}]}}}`, ts+0.05+float64(tick)*0.001, toolID, lastTick))
+		}
+		var acc strings.Builder
+		acc.WriteString(lastTick)
+		for step := range appendsPerTool {
+			fmt.Fprintf(&acc, "ok package-%02d\n", step)
+			lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"tool_execution_update","toolCallId":%q,"toolName":"bash","partialResult":{"content":[{"type":"text","text":%q}]}}}`, ts+0.5+float64(step)*0.001, toolID, acc.String()))
+		}
+		lines = append(lines,
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"tool_execution_end","toolCallId":%q,"toolName":"bash","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}}`, ts+0.8, toolID),
+			fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"agent_end","messages":[{"role":"assistant","usage":{"input":4000,"output":200,"totalTokens":4200,"cost":{"total":0.01}}}]}}`, ts+0.9),
 		)
 		ts += 1.0
 	}

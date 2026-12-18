@@ -1218,7 +1218,7 @@ def emit_live_turn(turns: int) -> None:
     emit_result(turns, "Live turn complete")
 
 
-def emit_concurrent_streams_turn(turns: int) -> None:
+def emit_concurrent_streams_turn(turns: int, *, multi_slice: bool = False) -> None:
     """Interleave independent items, advancing only after real user-input gates."""
 
     def record(payload: dict, thread: str, item: str) -> None:
@@ -1284,6 +1284,11 @@ def emit_concurrent_streams_turn(turns: int) -> None:
         "child-a",
         "command",
     )
+    if multi_slice:
+        # Distinct non-compactable child text records span multiple projected
+        # history slices even after tool-output delta compaction.
+        for i in range(1050):
+            message("text", "child-a", f"page-note-{i}", f"note {i}")
     if not gate("FAKE_CONCURRENT_STREAMS_RECONNECT"):
         return
     for thread in ("child-a", "child-b", "parent"):
@@ -1388,7 +1393,7 @@ def main() -> None:
 
         # Exact keyword triggers (for e2e tests).
         if line.startswith("FAKE_CONCURRENT_STREAMS"):
-            emit_concurrent_streams_turn(turns)
+            emit_concurrent_streams_turn(turns, multi_slice="MULTI_SLICE" in line)
             continue
         if line.startswith("FAKE_NATIVE_SKILL"):
             # Canonical DSH tool projection, not native protocol evidence.

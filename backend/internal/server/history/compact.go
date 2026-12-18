@@ -1,4 +1,4 @@
-// Compacts superseded and consecutive completed text and thinking deltas during history projection.
+// Compacts superseded and consecutive completed text, thinking, and tool output deltas during history projection.
 
 package history
 
@@ -12,6 +12,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
+	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 )
@@ -28,15 +29,18 @@ type deltaChannel uint8
 const (
 	deltaText deltaChannel = iota + 1
 	deltaThinking
+	deltaToolOutput
 )
 
 type deltaKey struct {
-	source  v2.EventMessageSource
-	channel deltaChannel
+	source    v2.EventMessageSource
+	channel   deltaChannel
+	toolUseID string
 }
 
 type deltaRun struct {
 	firstRec  int
+	keepFirst bool
 	eventIdxs []int // indexes into deltaCompactor.events
 }
 
@@ -63,13 +67,15 @@ type pendingRecord struct {
 }
 
 // deltaCompactor buffers delta runs within one Refresh suffix, eliding deltas
-// superseded by a consolidated final text/thinking block and coalescing
-// consecutive deltas for completed messages while leaving live tail deltas
-// untouched. Already committed records (<= prevThrough) are never modified.
+// superseded by a consolidated final text/thinking block or a later replace
+// tool-output delta, and coalescing consecutive deltas for completed messages
+// and tool calls while leaving live tail deltas untouched. Already committed
+// records (<= prevThrough) are never modified.
 //
-// Invariant: for a root run, the first delta is kept whenever it came from an
-// earlier record than a superseding final block (a same-record [TextDelta, Text]
-// elides the redundant delta because the final block occupies that exact record
+// Invariant: for a root run without an earlier same-turn anchor (text/thinking
+// runs, or tool-output runs before any root turnActivity in the current turn),
+// the first delta is kept whenever it came from an earlier record than a
+// superseding event (a same-record superseding event occupies that exact record
 // and timestamp). This leaves sectionIndex as the sole owner of turn-start and
 // fallback-duration timing.
 type deltaCompactor struct {
@@ -112,11 +118,15 @@ func (c *deltaCompactor) push(record taskhistory.Record) error {
 	for i := range evSlice {
 		evIdx := rec.eventStart + i
 		m := &c.events[evIdx].Message
+		root := !historyChild(&m.Source)
 		switch m.Kind {
 		case v2.EventKindTextDelta:
 			c.appendDelta(&m.Source, deltaText, recIdx, evIdx)
 		case v2.EventKindThinkingDelta:
 			c.appendDelta(&m.Source, deltaThinking, recIdx, evIdx)
+		case v2.EventKindToolOutputDelta:
+			c.coalesceSource(&m.Source)
+			c.appendToolOutputDelta(&m.Source, m.ToolOutputDelta, recIdx, evIdx)
 		case v2.EventKindText:
 			c.supersede(&deltaKey{source: m.Source, channel: deltaText}, recIdx)
 			if _, ok := hasFinalThinking[m.Source]; !ok {
@@ -125,12 +135,16 @@ func (c *deltaCompactor) push(record taskhistory.Record) error {
 		case v2.EventKindThinking:
 			c.supersede(&deltaKey{source: m.Source, channel: deltaThinking}, recIdx)
 		default:
-			c.handleNonDelta(m, !historyChild(&m.Source))
+			c.handleNonDelta(m, root)
+		}
+		if root && turnActivity(m.Kind) {
+			c.source.rootTurnActive = true
 		}
 	}
 
 	if rec.closesAll {
 		c.coalesceAll()
+		c.source.rootTurnActive = false
 	}
 
 	if len(c.records) >= maxCompactRecords || c.bufferedBytes >= maxCompactBytes {
@@ -189,8 +203,37 @@ func (c *deltaCompactor) appendDelta(src *v2.EventMessageSource, ch deltaChannel
 	key := deltaKey{source: *src, channel: ch}
 	run := c.runs[key]
 	if run == nil {
-		run = &deltaRun{firstRec: recIdx}
+		run = &deltaRun{firstRec: recIdx, keepFirst: !historyChild(src)}
 		c.runs[key] = run
+	}
+	run.eventIdxs = append(run.eventIdxs, evIdx)
+}
+
+func (c *deltaCompactor) appendToolOutputDelta(src *v2.EventMessageSource, d *v2.EventToolOutputDelta, recIdx, evIdx int) {
+	key := deltaKey{source: *src, channel: deltaToolOutput, toolUseID: d.ToolUseID}
+	run := c.runs[key]
+	if run == nil {
+		keepFirst := !historyChild(src) && !c.source.rootTurnActive
+		c.runs[key] = &deltaRun{
+			firstRec:  recIdx,
+			keepFirst: keepFirst,
+			eventIdxs: []int{evIdx},
+		}
+		return
+	}
+	if d.Replace {
+		start := 0
+		if run.keepFirst && run.firstRec != recIdx {
+			start = 1
+		}
+		for _, oldIdx := range run.eventIdxs[start:] {
+			c.events[oldIdx].Message = v2.EventMessage{}
+		}
+		run.eventIdxs = append(run.eventIdxs[:start], evIdx)
+		if start == 0 {
+			run.firstRec = recIdx
+		}
+		return
 	}
 	run.eventIdxs = append(run.eventIdxs, evIdx)
 }
@@ -202,11 +245,11 @@ func (c *deltaCompactor) supersede(key *deltaKey, finalRecIdx int) {
 	}
 	delete(c.runs, *key)
 	start := 0
-	if !historyChild(&key.source) && run.firstRec != finalRecIdx {
+	if run.keepFirst && run.firstRec != finalRecIdx {
 		start = 1
 	}
 	for _, evIdx := range run.eventIdxs[start:] {
-		c.events[evIdx].Message.Kind = ""
+		c.events[evIdx].Message = v2.EventMessage{}
 	}
 }
 
@@ -215,18 +258,28 @@ func (c *deltaCompactor) handleNonDelta(m *v2.EventMessage, root bool) {
 	case v2.EventKindResult, v2.EventKindInit, v2.EventKindUserInput, v2.EventKindError, v2.EventKindSystem:
 		if root {
 			c.coalesceAll()
+			c.source.rootTurnActive = false
 		} else {
 			c.coalesceActor(&m.Source)
 		}
-	case v2.EventKindToolUse, v2.EventKindToolResult, v2.EventKindToolOutputDelta,
-		v2.EventKindUsage, v2.EventKindAsk, v2.EventKindTodo,
+	case v2.EventKindToolUse:
+		c.coalesceSource(&m.Source)
+		if m.ToolUse != nil {
+			c.coalesceKey(&deltaKey{source: m.Source, channel: deltaToolOutput, toolUseID: m.ToolUse.ToolUseID})
+		}
+	case v2.EventKindToolResult:
+		c.coalesceSource(&m.Source)
+		if m.ToolResult != nil {
+			c.coalesceKey(&deltaKey{source: m.Source, channel: deltaToolOutput, toolUseID: m.ToolResult.ToolUseID})
+		}
+	case v2.EventKindUsage, v2.EventKindAsk, v2.EventKindTodo,
 		v2.EventKindSkillLoad, v2.EventKindWidget, v2.EventKindWidgetDelta:
 		c.coalesceSource(&m.Source)
 	default:
 		// Out-of-band lifecycle and metadata events (rateLimit, commitSnapshot,
 		// diffStat, log, syncActivity, nativeSubagent, backgroundCommand,
 		// backgroundRetired, subagentStart, subagentEnd) do not end an active
-		// text or thinking stream.
+		// text, thinking, or tool-output stream.
 	}
 }
 
@@ -259,17 +312,21 @@ func (c *deltaCompactor) coalesceAll() {
 }
 
 // coalesceRun merges consecutive deltas of a completed non-superseded run onto
-// its last surviving delta. For a root run with more than one delta, the first
-// delta stays untouched at its original record and timestamp so sectionIndex
-// observes the exact turn-start clock.
+// its last surviving delta. When run.keepFirst is set and more than one delta
+// is present, the first delta stays untouched at its original record and
+// timestamp so sectionIndex observes the exact turn-start clock.
 func (c *deltaCompactor) coalesceRun(key *deltaKey, run *deltaRun) {
 	start := 0
-	if !historyChild(&key.source) && len(run.eventIdxs) > 1 {
+	if run.keepFirst && len(run.eventIdxs) > 1 {
 		start = 1
 	}
 	idxs := run.eventIdxs[start:]
 	if len(idxs) <= 1 {
 		return
+	}
+	replace := false
+	if key.channel == deltaToolOutput {
+		replace = c.events[idxs[0]].Message.ToolOutputDelta.Replace
 	}
 	size := 0
 	for _, evIdx := range idxs {
@@ -284,10 +341,12 @@ func (c *deltaCompactor) coalesceRun(key *deltaKey, run *deltaRun) {
 			sb.WriteString(ev.Message.TextDelta.Text)
 		case deltaThinking:
 			sb.WriteString(ev.Message.ThinkingDelta.Text)
+		case deltaToolOutput:
+			sb.WriteString(ev.Message.ToolOutputDelta.Delta)
 		default:
 		}
 		if i < len(idxs)-1 {
-			ev.Message.Kind = ""
+			ev.Message = v2.EventMessage{}
 		}
 	}
 	lastEv := &c.events[idxs[len(idxs)-1]]
@@ -296,6 +355,11 @@ func (c *deltaCompactor) coalesceRun(key *deltaKey, run *deltaRun) {
 		lastEv.Message.TextDelta.Text = sb.String()
 	case deltaThinking:
 		lastEv.Message.ThinkingDelta.Text = sb.String()
+	case deltaToolOutput:
+		d := lastEv.Message.ToolOutputDelta
+		d.Delta = sb.String()
+		d.Replace = replace
+		d.ContentType, d.Formatted = apiconv.FormatToolOutput(d.Delta)
 	default:
 	}
 }
@@ -473,6 +537,8 @@ func deltaTextLen(m *v2.EventMessage) int {
 		return len(m.TextDelta.Text)
 	case v2.EventKindThinkingDelta:
 		return len(m.ThinkingDelta.Text)
+	case v2.EventKindToolOutputDelta:
+		return len(m.ToolOutputDelta.Delta)
 	default:
 		return 0
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
+	"github.com/caic-xyz/caic/backend/internal/agent/pi"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/history"
 	"github.com/caic-xyz/caic/backend/internal/task"
@@ -68,7 +69,7 @@ func TestTaskHistory(t *testing.T) {
 		t.Fatalf("retirement closed leased source: %v", err)
 	}
 	release()
-	if _, err := readHistoryRange(first, t.Context(), snapshot, 1, 2); !errors.Is(err, os.ErrClosed) {
+	if _, err := readHistoryRange(first, t.Context(), snapshot, 2); !errors.Is(err, os.ErrClosed) {
 		t.Fatalf("invalidated source remains readable: %v", err)
 	}
 	second, secondGen, secondRelease, err := owner.acquire(t.Context(), entry)
@@ -94,6 +95,86 @@ func TestTaskHistory(t *testing.T) {
 	if _, _, _, err := owner.acquire(t.Context(), entry); !errors.Is(err, context.Canceled) {
 		t.Fatalf("source created after shutdown: %v", err)
 	}
+
+	t.Run("retiring live-tail tool output advances projection generation", func(t *testing.T) {
+		t.Parallel()
+		s := newTestRouter(t, map[harness.Name]agent.Backend{harness.Pi: pi.New("", nil)})
+		id := ksid.NewID()
+		tk := mustNewTask(t, id, agent.Prompt{Text: "watch"}, harness.Pi)
+		taskruntest.SetState(tk, task.StateRunning)
+		insertTestTask(s, id, tk)
+		entry, ok := s.taskMgr.GetEntry(id)
+		if !ok {
+			t.Fatal("missing test task")
+		}
+		path := filepath.Join(t.TempDir(), "task.jsonl")
+		livePrefix := strings.Join([]string{
+			`{"t":"caic_meta","version":3,"harness":"pi","prompt":"watch"}`,
+			`{"t":"agent","ts":1.000,"msg":{"type":"tool_execution_start","toolCallId":"t1","toolName":"bash","args":{"command":"watch"}}}`,
+			`{"t":"agent","ts":1.100,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"step 1"}]}}}`,
+		}, "\n") + "\n"
+		if err := os.WriteFile(path, []byte(livePrefix), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		entry.LogPath.Set(path)
+		owner := testTaskHandlers(s).taskSvc.history
+		t.Cleanup(func() { owner.prune(true) })
+
+		first, firstGen, release, err := owner.acquire(t.Context(), entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := first.Refresh(t.Context()); err != nil {
+			release()
+			t.Fatal(err)
+		}
+		if !first.PublishedLiveTail() {
+			release()
+			t.Fatal("live-tail toolOutputDelta did not mark PublishedLiveTail")
+		}
+		release()
+
+		// Append final update and tool completion, then retire the source.
+		f, err := os.OpenFile(filepath.Clean(path), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, writeErr := f.WriteString(`{"t":"agent","ts":1.200,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"step 2"}]}}}` + "\n" + `{"t":"agent","ts":1.300,"msg":{"type":"tool_execution_end","toolCallId":"t1","toolName":"bash","result":{"content":[{"type":"text","text":"ok"}]}}}` + "\n")
+		if err := errors.Join(writeErr, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		owner.invalidate(entry, first)
+
+		rebuilt, rebuiltGen, rebuiltRelease, err := owner.acquire(t.Context(), entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(rebuiltRelease)
+		if rebuiltGen == firstGen {
+			t.Fatalf("projection generation did not advance after live-tail toolOutputDelta retirement: %q", rebuiltGen)
+		}
+		snap, err := rebuilt.Refresh(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := readHistoryRange(rebuilt, t.Context(), snap, snap.Through)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var events []v2.HistoryEvent
+		if err := json.Unmarshal([]byte(raw), &events); err != nil {
+			t.Fatal(err)
+		}
+		var deltas []string
+		for i := range events {
+			if d := events[i].Message.ToolOutputDelta; d != nil {
+				deltas = append(deltas, d.Delta)
+			}
+		}
+		if len(deltas) != 1 || deltas[0] != "step 2" {
+			t.Fatalf("rebuilt toolOutputDeltas = %v, want [step 2]", deltas)
+		}
+	})
 }
 
 type historyPricerSpy struct {
@@ -149,7 +230,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := readHistoryRange(first, t.Context(), snapshot, 1, snapshot.Through)
+	before, err := readHistoryRange(first, t.Context(), snapshot, snapshot.Through)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +276,7 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		after, err := readHistoryRange(rebuilt, t.Context(), rebuiltSnapshot, 1, snapshot.Through)
+		after, err := readHistoryRange(rebuilt, t.Context(), rebuiltSnapshot, snapshot.Through)
 		if err != nil || after != before || tk.TimelineID() != generation {
 			t.Fatalf("same-generation recovery changed published bytes: revive=%v err=%v", revive, err)
 		}
@@ -205,9 +286,9 @@ func TestTaskHistoryImmutableInputs(t *testing.T) {
 	}
 }
 
-func readHistoryRange(s *history.Source, ctx context.Context, snapshot history.Snapshot, first, last uint64) (string, error) {
+func readHistoryRange(s *history.Source, ctx context.Context, snapshot history.Snapshot, last uint64) (string, error) {
 	var result strings.Builder
-	if err := s.WriteSlice(ctx, snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: first}, Last: v2.HistoryPosition{RecordID: last, Index: history.RecordEndIndex}}, &result); err != nil {
+	if err := s.WriteSlice(ctx, snapshot, v2.HistorySlice{First: v2.HistoryPosition{RecordID: 1}, Last: v2.HistoryPosition{RecordID: last, Index: history.RecordEndIndex}}, &result); err != nil {
 		return "", err
 	}
 	return result.String(), nil

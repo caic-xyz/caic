@@ -70,6 +70,7 @@ type Source struct {
 	sections          sectionIndex
 	err               error
 	exitStatus        task.ExitStatus
+	rootTurnActive    bool
 	publishedLiveTail atomic.Bool
 }
 

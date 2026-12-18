@@ -320,11 +320,11 @@ func (*Store) LoadRelayBoundaries(path string) (records []agent.RelayRecordBound
 }
 
 // streamTrimElide selects the records a terminal log elides: no relay
-// reconciles it and no session resumes it, so streamed increments its harness
-// repeats in final records go. Elision keeps every record's history position,
-// so immutable history resources cached before settlement stay valid; they only
-// still carry the repeated increments. It returns nil, an exact copy, when the
-// source is
+// reconciles it and no session resumes it, so streamed records whose projected
+// effect a later record supersedes go while leaving the final visible history
+// unchanged. Elision keeps every record's history position, so immutable
+// history resources cached before settlement stay valid; they only still carry
+// the unelided increments. It returns nil, an exact copy, when the source is
 // already settled, its harness has no trim rule or is no longer configured, or
 // the rule rejects a record: a trim failure must not block settlement. Both
 // passes decode records identically, so a log the first pass accepts cannot
