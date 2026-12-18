@@ -318,8 +318,6 @@ func parseToolExecEnd(line []byte) ([]agent.Message, *pi.ToolExecEndEvent, error
 	var msgs []agent.Message
 	// On success the result body (review findings, plan, etc.) is the subagent's
 	// output; surface it in the tool card. Failures already render via res.Error.
-	// Relies on running-placeholder updates being suppressed so the output-length
-	// accounting in piWireFormat starts at zero for this tool call.
 	if !ev.IsError && resultText != "" {
 		msgs = append(msgs, &agent.ToolOutputDeltaMessage{ToolUseID: ev.ToolCallID, Delta: resultText})
 	}

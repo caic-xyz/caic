@@ -546,12 +546,13 @@ type EventBackgroundRetired struct {
 	ID string `json:"id"`
 }
 
-// EventToolOutputDelta is a streaming output fragment from a running tool.
-// Codex only: emitted for Bash stdout (item/commandExecution/outputDelta) and
-// MCP tool progress messages (item/mcpToolCall/progress).
+// EventToolOutputDelta is a streaming output update from a running tool.
+// When Replace is true, Delta replaces prior accumulated output for ToolUseID
+// rather than appending to it.
 type EventToolOutputDelta struct {
 	ToolUseID   string                `json:"toolUseID"`
 	Delta       string                `json:"delta"`
+	Replace     bool                  `json:"replace,omitzero"`
 	ContentType ToolOutputContentType `json:"contentType,omitempty"`
 	Formatted   string                `json:"formatted,omitempty"` // Pretty-printed JSON or other transformation.
 }

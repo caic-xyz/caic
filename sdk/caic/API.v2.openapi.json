@@ -5525,7 +5525,7 @@
       },
       "EventToolOutputDelta": {
         "type": "object",
-        "description": "EventToolOutputDelta is a streaming output fragment from a running tool.\nCodex only: emitted for Bash stdout (item/commandExecution/outputDelta) and\nMCP tool progress messages (item/mcpToolCall/progress).",
+        "description": "EventToolOutputDelta is a streaming output update from a running tool.\nWhen Replace is true, Delta replaces prior accumulated output for ToolUseID\nrather than appending to it.",
         "properties": {
           "contentType": {
             "$ref": "#/components/schemas/ToolOutputContentType"
@@ -5536,6 +5536,9 @@
           "formatted": {
             "type": "string",
             "description": "Pretty-printed JSON or other transformation."
+          },
+          "replace": {
+            "type": "boolean"
           },
           "toolUseID": {
             "type": "string"

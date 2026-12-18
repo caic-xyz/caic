@@ -3769,14 +3769,15 @@ data class EventSyncActivity(
 )
 
 /**
- * EventToolOutputDelta is a streaming output fragment from a running tool.
- * Codex only: emitted for Bash stdout (item/commandExecution/outputDelta) and
- * MCP tool progress messages (item/mcpToolCall/progress).
+ * EventToolOutputDelta is a streaming output update from a running tool.
+ * When Replace is true, Delta replaces prior accumulated output for ToolUseID
+ * rather than appending to it.
  */
 @Serializable
 data class EventToolOutputDelta(
     @SerialName("toolUseID") val toolUseID: String,
     val delta: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val replace: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val contentType: ToolOutputContentType? = null,
     /** Pretty-printed JSON or other transformation. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val formatted: String? = null,

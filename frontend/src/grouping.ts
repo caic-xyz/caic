@@ -3,6 +3,7 @@
 import type {
   EventMessage,
   EventMessageSource,
+  EventToolOutputDelta,
   EventToolUse,
   EventToolResult,
   EventAsk,
@@ -124,6 +125,11 @@ export function toolEventID(event: EventMessage): string | null {
   return null;
 }
 
+function applyToolOutputDelta(current: string | undefined, delta: EventToolOutputDelta | undefined): string {
+  if (!delta) return current ?? "";
+  return delta.replace ? delta.delta : (current ?? "") + delta.delta;
+}
+
 function appendScopedTool(group: MessageGroup, event: EventMessage, key: string, ended: boolean): void {
   const previous = group.tool;
   const range = previous?.range;
@@ -135,7 +141,7 @@ function appendScopedTool(group: MessageGroup, event: EventMessage, key: string,
     source: { ...previous?.source, ...event.source },
     use: event.toolUse ?? previous?.use,
     result: event.toolResult ?? previous?.result,
-    output: (previous?.output ?? "") + (event.toolOutputDelta?.delta ?? ""),
+    output: applyToolOutputDelta(previous?.output, event.toolOutputDelta),
     range:
       event.ts > 0
         ? { start: Math.min(range?.start ?? event.ts, event.ts), end: Math.max(range?.end ?? event.ts, event.ts) }
@@ -1139,7 +1145,7 @@ class RawGroupStream {
         return PUSH_APPENDED;
       }
       case "toolOutputDelta": {
-        // Append to the most recent action group that owns this tool call so
+        // Apply to the most recent action group that owns this tool call so
         // the accumulated output can be displayed inside its ToolCallCard.
         const id = ev.toolOutputDelta?.toolUseID;
         if (!id) return PUSH_NOOP;
@@ -1151,7 +1157,7 @@ class RawGroupStream {
             const mutable = this.mutableAt(i, publishedCount, dirty);
             mutable.toolCalls = mutable.toolCalls.map((call) =>
               matchesToolCall(call, ev.source, id)
-                ? { ...call, output: (call.output ?? "") + (ev.toolOutputDelta?.delta ?? "") }
+                ? { ...call, output: applyToolOutputDelta(call.output, ev.toolOutputDelta) }
                 : call,
             );
             return PUSH_STRUCTURAL;

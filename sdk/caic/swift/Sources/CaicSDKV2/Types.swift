@@ -4970,19 +4970,21 @@ public struct EventSyncActivity: Codable {
     }
 }
 
-/// EventToolOutputDelta is a streaming output fragment from a running tool.
-/// Codex only: emitted for Bash stdout (item/commandExecution/outputDelta) and
-/// MCP tool progress messages (item/mcpToolCall/progress).
+/// EventToolOutputDelta is a streaming output update from a running tool.
+/// When Replace is true, Delta replaces prior accumulated output for ToolUseID
+/// rather than appending to it.
 public struct EventToolOutputDelta: Codable {
     public let toolUseID: String
     public let delta: String
+    public let replace: Bool?
     public let contentType: ToolOutputContentType?
     /// Pretty-printed JSON or other transformation.
     public let formatted: String?
 
-    public init(toolUseID: String, delta: String, contentType: ToolOutputContentType? = nil, formatted: String? = nil) {
+    public init(toolUseID: String, delta: String, replace: Bool? = nil, contentType: ToolOutputContentType? = nil, formatted: String? = nil) {
         self.toolUseID = toolUseID
         self.delta = delta
+        self.replace = replace
         self.contentType = contentType
         self.formatted = formatted
     }

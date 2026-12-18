@@ -984,12 +984,13 @@ func TestCommittedPromptBoundary(t *testing.T) {
 			}
 			metadata.numTurns = 7
 			metadata.startTime = time.Unix(1, 0)
-			wire.toolOutputLen = map[string]int{"prior-tool": 100}
+			wire.toolOutput = map[string]string{"prior-tool": "prior"}
+			wire.toolOutputBytes = len("prior")
 			encoded, err := wire.EncodePrompt(agent.Prompt{Text: "next turn"})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if metadata.numTurns != 7 || metadata.startTime != time.Unix(1, 0) || wire.toolOutputLen["prior-tool"] != 100 {
+			if metadata.numTurns != 7 || metadata.startTime != time.Unix(1, 0) || wire.toolOutput["prior-tool"] != "prior" {
 				t.Fatal("encoding advanced the observed prompt boundary")
 			}
 			producedAt := time.Unix(2, 0)
@@ -997,7 +998,7 @@ func TestCommittedPromptBoundary(t *testing.T) {
 			if _, err := parser.ParseInput(encoded); err != nil {
 				t.Fatal(err)
 			}
-			if metadata.numTurns != 0 || !metadata.startTime.Equal(producedAt) || (projection == "full" && wire.toolOutputLen != nil) {
+			if metadata.numTurns != 0 || !metadata.startTime.Equal(producedAt) || (projection == "full" && (wire.toolOutput != nil || wire.toolOutputBytes != 0)) {
 				t.Fatal("committed prompt did not reset its owned turn state")
 			}
 			for _, line := range []string{

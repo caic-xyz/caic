@@ -500,6 +500,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			ev := &v2.EventToolOutputDelta{
 				ToolUseID: m.ToolUseID,
 				Delta:     m.Delta,
+				Replace:   m.Replace,
 			}
 			contentType, formatted := FormatToolOutput(m.Delta)
 			if contentType != "" {

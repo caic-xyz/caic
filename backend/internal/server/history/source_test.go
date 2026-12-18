@@ -643,6 +643,54 @@ func TestSource(t *testing.T) {
 			t.Fatalf("cost journal models = %q, want %q", models, want)
 		}
 	})
+	t.Run("Pi non-prefix tool output rewrite projects with replace", func(t *testing.T) {
+		t.Parallel()
+		path := writeFixture(t,
+			`{"t":"caic_meta","version":3,"harness":"pi","prompt":"run"}`,
+			`{"t":"agent","ts":1.000,"msg":{"type":"tool_execution_start","toolCallId":"t1","toolName":"bash","args":{"command":"watch"}}}`,
+			`{"t":"agent","ts":2.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 59s func (r R…"}]}}}`,
+			`{"t":"agent","ts":3.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 1m4s func (r R…"}]}}}`,
+			`{"t":"agent","ts":4.000,"msg":{"type":"tool_execution_update","toolCallId":"t1","toolName":"bash","partialResult":{"content":[{"type":"text","text":"wait 1m4s func (r R…\ndone"}]}}}`,
+			`{"t":"agent","ts":5.000,"msg":{"type":"tool_execution_end","toolCallId":"t1","toolName":"bash","result":{"content":[{"type":"text","text":"ok"}]},"isError":false}}`,
+		)
+		source, _ := newFixtureSource(t, path)
+		snap, err := source.Refresh(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := readRange(source, t.Context(), snap, 1, snap.Through)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !utf8.ValidString(body) {
+			t.Fatalf("projected slice is not valid UTF-8: %q", body)
+		}
+		var events []v2.HistoryEvent
+		if err := json.Unmarshal([]byte(body), &events); err != nil {
+			t.Fatalf("json.Unmarshal: %v", err)
+		}
+		type wantDelta struct {
+			delta   string
+			replace bool
+		}
+		var got []wantDelta
+		for _, ev := range events {
+			if ev.Message.ToolOutputDelta != nil {
+				got = append(got, wantDelta{
+					delta:   ev.Message.ToolOutputDelta.Delta,
+					replace: ev.Message.ToolOutputDelta.Replace,
+				})
+			}
+		}
+		want := []wantDelta{
+			{delta: "wait 59s func (r R…", replace: true},
+			{delta: "wait 1m4s func (r R…", replace: true},
+			{delta: "\ndone", replace: false},
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("projected toolOutputDeltas = %+v, want %+v", got, want)
+		}
+	})
 	t.Run("spool cleanup", func(t *testing.T) {
 		t.Parallel()
 		path := writeFixture(t, claudeHeader, twoTexts)

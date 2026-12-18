@@ -2551,13 +2551,14 @@ export interface EventSyncActivity {
 }
 
 /**
- * EventToolOutputDelta is a streaming output fragment from a running tool.
- * Codex only: emitted for Bash stdout (item/commandExecution/outputDelta) and
- * MCP tool progress messages (item/mcpToolCall/progress).
+ * EventToolOutputDelta is a streaming output update from a running tool.
+ * When Replace is true, Delta replaces prior accumulated output for ToolUseID
+ * rather than appending to it.
  */
 export interface EventToolOutputDelta {
   toolUseID: string;
   delta: string;
+  replace?: boolean;
   contentType?: ToolOutputContentType;
   /** Pretty-printed JSON or other transformation. */
   formatted?: string;

@@ -1491,4 +1491,58 @@ describe("non-Codex incremental grouping", () => {
     expect(text.content?.range).toEqual({ start: 1397, end: 1397 });
     expect(text.range).toBeUndefined();
   });
+
+  it("replaces accumulated tool output when replace is set across scoped, legacy, and orphan streams", () => {
+    const source = { threadID: "root", turnID: "turn" };
+    const scopedEvents: EventMessage[] = [
+      { ...toolUseEvent("s1", "Bash"), ts: 1, source },
+      { kind: "toolOutputDelta", ts: 2, source, toolOutputDelta: { toolUseID: "s1", delta: "wait 59s…" } },
+      {
+        kind: "toolOutputDelta",
+        ts: 3,
+        source,
+        toolOutputDelta: { toolUseID: "s1", delta: "wait 1m4s…", replace: true },
+      },
+      { kind: "toolOutputDelta", ts: 4, source, toolOutputDelta: { toolUseID: "s1", delta: "\ndone" } },
+      { ...toolResultEvent("s1"), ts: 5, source },
+    ];
+    const legacyEvents: EventMessage[] = [
+      { ...toolUseEvent("l1", "Bash"), ts: 1 },
+      { kind: "toolOutputDelta", ts: 2, toolOutputDelta: { toolUseID: "l1", delta: "line1\nline2\n" } },
+      { kind: "toolOutputDelta", ts: 3, toolOutputDelta: { toolUseID: "l1", delta: "line2\nline3\n", replace: true } },
+      { kind: "toolOutputDelta", ts: 4, toolOutputDelta: { toolUseID: "l1", delta: "line4\n" } },
+      { ...toolResultEvent("l1"), ts: 5 },
+    ];
+    const orphanEvents: EventMessage[] = [
+      { kind: "toolOutputDelta", ts: 2, toolOutputDelta: { toolUseID: "o1", delta: "step 1" } },
+      { kind: "toolOutputDelta", ts: 3, toolOutputDelta: { toolUseID: "o1", delta: "step 2", replace: true } },
+      { kind: "toolOutputDelta", ts: 4, toolOutputDelta: { toolUseID: "o1", delta: " ok" } },
+    ];
+
+    // Check both one-shot and incremental grouping across all three paths.
+    for (const [events, want] of [
+      [scopedEvents, "wait 1m4s…\ndone"],
+      [legacyEvents, "line2\nline3\nline4\n"],
+    ] as const) {
+      const oneshot = groupMessages(events);
+      expect(oneshot.flatMap((g) => g.toolCalls)[0]?.output).toBe(want);
+      const grouper = new IncrementalMessageGrouper();
+      let inc: ReturnType<typeof groupMessages> = [];
+      for (let i = 1; i <= events.length; i++) {
+        inc = grouper.group(events.slice(0, i));
+      }
+      expect(inc.flatMap((g) => g.toolCalls)[0]?.output).toBe(want);
+      expect(inc).toEqual(oneshot);
+    }
+
+    const orphanOneshot = groupMessages(orphanEvents);
+    expect(orphanOneshot[0]?.tool?.output).toBe("step 2 ok");
+    const orphanGrouper = new IncrementalMessageGrouper();
+    let orphanInc: ReturnType<typeof groupMessages> = [];
+    for (let i = 1; i <= orphanEvents.length; i++) {
+      orphanInc = orphanGrouper.group(orphanEvents.slice(0, i));
+    }
+    expect(orphanInc[0]?.tool?.output).toBe("step 2 ok");
+    expect(orphanInc).toEqual(orphanOneshot);
+  });
 });

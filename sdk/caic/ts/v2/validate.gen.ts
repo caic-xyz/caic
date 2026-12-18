@@ -969,6 +969,7 @@ export function validateEventToolOutputDelta(raw: ValidatorInput): EventToolOutp
   return {
     toolUseID: asString(obj["toolUseID"], "EventToolOutputDelta.toolUseID"),
     delta: asString(obj["delta"], "EventToolOutputDelta.delta"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "replace") ? { replace: asBoolean(obj["replace"], "EventToolOutputDelta.replace") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "contentType") ? { contentType: (asString(obj["contentType"], "EventToolOutputDelta.contentType") as ToolOutputContentType) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "formatted") ? { formatted: asString(obj["formatted"], "EventToolOutputDelta.formatted") } : {}),
   };

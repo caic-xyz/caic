@@ -2626,14 +2626,15 @@ Fields that the Phase does not own are absent.
 
 ### EventToolOutputDelta
 
-EventToolOutputDelta is a streaming output fragment from a running tool.
-Codex only: emitted for Bash stdout (item/commandExecution/outputDelta) and
-MCP tool progress messages (item/mcpToolCall/progress).
+EventToolOutputDelta is a streaming output update from a running tool.
+When Replace is true, Delta replaces prior accumulated output for ToolUseID
+rather than appending to it.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `toolUseID` | `string` |  | yes |
 | `delta` | `string` |  | yes |
+| `replace` | `boolean` |  |  |
 | `contentType` | `ToolOutputContentType` |  |  |
 | `formatted` | `string` | Pretty-printed JSON or other transformation. |  |
 

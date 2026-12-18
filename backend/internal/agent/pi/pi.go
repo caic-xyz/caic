@@ -23,7 +23,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
@@ -356,9 +355,13 @@ func extensionUIResponse(raw []byte) ([]byte, error) {
 	}
 }
 
-// maxTrackedToolOutputs bounds per-tool incremental output state while parsing
-// direct task history or a long-running Pi session.
-const maxTrackedToolOutputs = 1024
+const (
+	// maxTrackedToolOutputs and maxTrackedToolOutputBytes bound per-tool
+	// incremental output state while parsing task history or a long-running Pi
+	// session.
+	maxTrackedToolOutputs     = 1024
+	maxTrackedToolOutputBytes = 4 << 20
+)
 
 // piWireFormat implements agent.WireFormat and agent.CompactCommand for Pi's
 // type-dispatched JSONL protocol. It holds per-session state: a start time for
@@ -368,14 +371,14 @@ type piWireFormat struct {
 
 	nativeSubagents nativeSubagents
 
-	// Per-tool accumulated output length for computing incremental deltas.
-	// Pi's tool_execution_update events carry the full accumulated output;
-	// we track the previous length to emit only the new portion.
-	toolOutputLen map[string]int
-
 	// unsettled is set from agent_start until agent_settled: Pi may still retry
 	// a failed run or start a queued continuation.
 	unsettled bool
+
+	// Per-tool cumulative output snapshots used to compute incremental deltas
+	// or full replacements for Pi's tool_execution_update.
+	toolOutput      map[string]string
+	toolOutputBytes int
 }
 
 // EncodePrompt encodes a complete Pi prompt without changing decoder state.
@@ -465,7 +468,7 @@ func (w *piWireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 			return nil, fmt.Errorf("unmarshal prompt cmd: %w", err)
 		}
 		w.beginPrompt()
-		w.toolOutputLen = nil
+		w.resetToolOutputs()
 		ui := &agent.UserInputMessage{Text: cmd.Message}
 		for _, img := range cmd.Images {
 			ui.Images = append(ui.Images, v4.ImageData{
@@ -486,7 +489,7 @@ func (w *piWireFormat) ParseInput(line []byte) ([]agent.Message, error) {
 		// subagent extension's detached runs stay: the new process republishes
 		// their status.
 		w.unsettled = false
-		w.toolOutputLen = nil
+		w.resetToolOutputs()
 		clear(w.nativeSubagents.calls)
 		return []agent.Message{&agent.RawMessage{MessageType: string(typ), Raw: append([]byte(nil), line...)}}, nil
 
@@ -554,41 +557,15 @@ func (w *piWireFormat) parseNativeMessage(typ pi.EventType, line []byte) ([]agen
 	}
 	msgs = append(msgs, native...)
 
-	// For tool output deltas, compute incremental deltas since Pi's
-	// tool_execution_update events carry the full accumulated output.
+	// For tool output deltas, compute incremental suffix deltas when output
+	// grows by append, or full replacements when Pi rewrites in place or rolls
+	// a bounded tail buffer.
 	for _, msg := range msgs {
 		switch m := msg.(type) {
 		case *agent.ToolOutputDeltaMessage:
-			w.mu.Lock()
-			if w.toolOutputLen == nil {
-				w.toolOutputLen = make(map[string]int)
-			}
-			prev, found := w.toolOutputLen[m.ToolUseID]
-			if !found && len(w.toolOutputLen) == maxTrackedToolOutputs {
-				// An interrupted stream can leave arbitrary tool IDs unfinished.
-				// Drop old offsets rather than retaining unbounded parser state.
-				clear(w.toolOutputLen)
-				prev = 0
-			}
-			fullLen := len(m.Delta)
-			if prev < fullLen {
-				// Pi tool_execution_update payloads can roll or rewrite in place
-				// (e.g. elapsed timers or capped bash tails), so prev may land
-				// inside a multi-byte rune; advance to the next rune boundary.
-				start := prev
-				for start < fullLen && !utf8.RuneStart(m.Delta[start]) {
-					start++
-				}
-				m.Delta = m.Delta[start:]
-				w.toolOutputLen[m.ToolUseID] = fullLen
-			} else {
-				m.Delta = ""
-			}
-			w.mu.Unlock()
+			w.updateToolOutput(m)
 		case *agent.ToolResultMessage:
-			w.mu.Lock()
-			delete(w.toolOutputLen, m.ToolUseID)
-			w.mu.Unlock()
+			w.clearToolOutput(m.ToolUseID)
 		}
 	}
 	// Filter out empty messages after incremental delta computation.
@@ -601,6 +578,54 @@ func (w *piWireFormat) parseNativeMessage(typ pi.EventType, line []byte) ([]agen
 		n++
 	}
 	return msgs[:n], nil
+}
+
+// updateToolOutput converts Pi's cumulative partialResult snapshot into either
+// an incremental suffix delta (when output grew by append) or a replacement
+// update (on first observation, in-place rewrites, rolling tail buffers, or
+// after bounded-state eviction).
+func (w *piWireFormat) updateToolOutput(m *agent.ToolOutputDeltaMessage) {
+	full := m.Delta
+	prev, found := w.toolOutput[m.ToolUseID]
+	if found && strings.HasPrefix(full, prev) {
+		m.Delta = full[len(prev):]
+		if m.Delta == "" {
+			return
+		}
+	} else {
+		m.Replace = true
+	}
+
+	if found {
+		w.toolOutputBytes -= len(prev)
+		delete(w.toolOutput, m.ToolUseID)
+	}
+	if len(full) > maxTrackedToolOutputBytes {
+		return
+	}
+	if len(w.toolOutput) == maxTrackedToolOutputs || w.toolOutputBytes+len(full) > maxTrackedToolOutputBytes {
+		// An interrupted stream can leave arbitrary tool IDs unfinished.
+		// Drop old snapshots rather than retaining unbounded parser state.
+		clear(w.toolOutput)
+		w.toolOutputBytes = 0
+	}
+	if w.toolOutput == nil {
+		w.toolOutput = make(map[string]string)
+	}
+	w.toolOutput[m.ToolUseID] = full
+	w.toolOutputBytes += len(full)
+}
+
+func (w *piWireFormat) clearToolOutput(toolUseID string) {
+	if prev, ok := w.toolOutput[toolUseID]; ok {
+		w.toolOutputBytes -= len(prev)
+		delete(w.toolOutput, toolUseID)
+	}
+}
+
+func (w *piWireFormat) resetToolOutputs() {
+	w.toolOutput = nil
+	w.toolOutputBytes = 0
 }
 
 // handleDone converts a done delta into a ResultMessage. Pi currently does not

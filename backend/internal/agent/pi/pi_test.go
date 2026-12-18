@@ -628,8 +628,8 @@ func TestBackend(t *testing.T) {
 			if !ok {
 				t.Fatalf("update1: got %T, want ToolOutputDeltaMessage", msgs1[0])
 			}
-			if tod1.Delta != "hello" {
-				t.Errorf("update1 delta: got %q, want %q", tod1.Delta, "hello")
+			if tod1.Delta != "hello" || !tod1.Replace {
+				t.Errorf("update1 = %+v, want Delta=%q Replace=true", tod1, "hello")
 			}
 
 			msgs2, err := parser(update2)
@@ -644,8 +644,8 @@ func TestBackend(t *testing.T) {
 				t.Fatalf("update2: got %T, want ToolOutputDeltaMessage", msgs2[0])
 			}
 			// Should be only the incremental part, not the full accumulated text.
-			if tod2.Delta != " world" {
-				t.Errorf("update2 delta: got %q, want %q", tod2.Delta, " world")
+			if tod2.Delta != " world" || tod2.Replace {
+				t.Errorf("update2 = %+v, want Delta=%q Replace=false", tod2, " world")
 			}
 
 			// Third update with same text should produce empty delta (filtered out).
@@ -659,7 +659,125 @@ func TestBackend(t *testing.T) {
 			}
 		})
 
-		t.Run("tool_execution_update handles shifted and truncated multi-byte UTF-8", func(t *testing.T) {
+		t.Run("tool_execution_update emits replacements on non-prefix rewrites and rolling buffers", func(t *testing.T) {
+			t.Parallel()
+			type deltaResult struct {
+				delta   string
+				replace bool
+				emitted bool
+			}
+			update := func(id, text string) []byte {
+				line, err := json.Marshal(genaipi.ToolExecUpdateEvent{
+					Type:       genaipi.EventToolExecUpdate,
+					ToolCallID: id,
+					ToolName:   "bash",
+					PartialResult: genaipi.ToolExecResult{
+						Content: genaipi.ContentBlocks{{Type: genaipi.ContentText, Text: text}},
+					},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return line
+			}
+			parseDelta := func(parser func([]byte) ([]agent.Message, error), id, text string) deltaResult {
+				msgs, err := parser(update(id, text))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(msgs) == 0 {
+					return deltaResult{}
+				}
+				if len(msgs) != 1 {
+					t.Fatalf("got %d messages, want at most 1", len(msgs))
+				}
+				tod, ok := msgs[0].(*agent.ToolOutputDeltaMessage)
+				if !ok {
+					t.Fatalf("got %T, want *agent.ToolOutputDeltaMessage", msgs[0])
+				}
+				if !utf8.ValidString(tod.Delta) {
+					t.Fatalf("delta %q is not valid UTF-8", tod.Delta)
+				}
+				return deltaResult{delta: tod.Delta, replace: tod.Replace, emitted: true}
+			}
+
+			t.Run("valid growing multi-byte output preserves exact deltas", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "hello 🌍"); got != (deltaResult{delta: "hello 🌍", replace: true, emitted: true}) {
+					t.Fatalf("first = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "hello 🌍 café…"); got != (deltaResult{delta: " café…", emitted: true}) {
+					t.Fatalf("second = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "hello 🌍 café…🎉"); got != (deltaResult{delta: "🎉", emitted: true}) {
+					t.Fatalf("third = %+v", got)
+				}
+			})
+
+			t.Run("in-place timer rewrite emits full replacement then resumes append", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				// Minimized from a Pi status update: elapsed timer grew by 1 byte,
+				// rewriting the line in place while keeping a trailing 3-byte ellipsis.
+				first := "wait 59s func (r R…"
+				shifted := "wait 1m4s func (r R…"
+				if got := parseDelta(p, "t1", first); got != (deltaResult{delta: first, replace: true, emitted: true}) {
+					t.Fatalf("first = %+v", got)
+				}
+				if got := parseDelta(p, "t1", shifted); got != (deltaResult{delta: shifted, replace: true, emitted: true}) {
+					t.Fatalf("shifted = %+v, want full replacement", got)
+				}
+				// Exact repeat after replacement is suppressed.
+				if got := parseDelta(p, "t1", shifted); got.emitted {
+					t.Fatalf("repeat = %+v, want suppressed", got)
+				}
+				if got := parseDelta(p, "t1", shifted+"\ndone"); got != (deltaResult{delta: "\ndone", emitted: true}) {
+					t.Fatalf("appended = %+v", got)
+				}
+			})
+
+			t.Run("same-length in-place rewrite emits replacement", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "step 1/5 …"); got != (deltaResult{delta: "step 1/5 …", replace: true, emitted: true}) {
+					t.Fatalf("first = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "step 2/5 …"); got != (deltaResult{delta: "step 2/5 …", replace: true, emitted: true}) {
+					t.Fatalf("second = %+v", got)
+				}
+			})
+
+			t.Run("shorter rewrite emits replacement and resumes append", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "prefix 1234567890"); got != (deltaResult{delta: "prefix 1234567890", replace: true, emitted: true}) {
+					t.Fatalf("first = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "short …"); got != (deltaResult{delta: "short …", replace: true, emitted: true}) {
+					t.Fatalf("shorter = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "short …\n─→!"); got != (deltaResult{delta: "\n─→!", emitted: true}) {
+					t.Fatalf("regrown = %+v", got)
+				}
+			})
+
+			t.Run("rolling capped tail buffer emits replacement", func(t *testing.T) {
+				t.Parallel()
+				p := New("", nil).NewWire().ParseOutput
+				if got := parseDelta(p, "t1", "line1\nline2\n"); got != (deltaResult{delta: "line1\nline2\n", replace: true, emitted: true}) {
+					t.Fatalf("first = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "line2\nline3\n"); got != (deltaResult{delta: "line2\nline3\n", replace: true, emitted: true}) {
+					t.Fatalf("rolled = %+v", got)
+				}
+				if got := parseDelta(p, "t1", "line2\nline3\nline4\n"); got != (deltaResult{delta: "line4\n", emitted: true}) {
+					t.Fatalf("appended = %+v", got)
+				}
+			})
+		})
+
+		t.Run("tool output tracking is bounded and evicted on completion and resets", func(t *testing.T) {
 			t.Parallel()
 			update := func(id, text string) []byte {
 				line, err := json.Marshal(genaipi.ToolExecUpdateEvent{
@@ -675,115 +793,136 @@ func TestBackend(t *testing.T) {
 				}
 				return line
 			}
-			parseDelta := func(parser func([]byte) ([]agent.Message, error), id, text string) string {
-				msgs, err := parser(update(id, text))
+
+			t.Run("entry count cap", func(t *testing.T) {
+				t.Parallel()
+				wire := &piWireFormat{}
+				for i := range maxTrackedToolOutputs {
+					if _, err := wire.ParseOutput(update("tool-"+strconv.Itoa(i), "x")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := len(wire.toolOutput); got != maxTrackedToolOutputs {
+					t.Fatalf("tracked tool outputs = %d, want %d", got, maxTrackedToolOutputs)
+				}
+				if got := wire.toolOutputBytes; got != maxTrackedToolOutputs {
+					t.Fatalf("tracked bytes = %d, want %d", got, maxTrackedToolOutputs)
+				}
+				if _, err := wire.ParseOutput(update("overflow", "y")); err != nil {
+					t.Fatal(err)
+				}
+				if got := len(wire.toolOutput); got != 1 || wire.toolOutputBytes != 1 {
+					t.Fatalf("after eviction: len=%d bytes=%d, want 1/1", len(wire.toolOutput), wire.toolOutputBytes)
+				}
+				// An evicted tool that resumes must emit Replace=true to avoid duplicating prior output.
+				msgs, err := wire.ParseOutput(update("tool-0", "x-more"))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(msgs) == 0 {
-					return ""
-				}
 				if len(msgs) != 1 {
-					t.Fatalf("got %d messages, want at most 1", len(msgs))
+					t.Fatalf("evicted update msgs = %d, want 1", len(msgs))
 				}
 				tod, ok := msgs[0].(*agent.ToolOutputDeltaMessage)
-				if !ok {
-					t.Fatalf("got %T, want *agent.ToolOutputDeltaMessage", msgs[0])
+				if !ok || tod.Delta != "x-more" || !tod.Replace {
+					t.Fatalf("evicted update = %#v, want Delta=%q Replace=true", msgs[0], "x-more")
 				}
-				if !utf8.ValidString(tod.Delta) {
-					t.Fatalf("delta %q is not valid UTF-8", tod.Delta)
-				}
-				return tod.Delta
-			}
-
-			t.Run("valid growing multi-byte output preserves exact deltas", func(t *testing.T) {
-				t.Parallel()
-				p := New("", nil).NewWire().ParseOutput
-				if got := parseDelta(p, "t1", "hello 🌍"); got != "hello 🌍" {
-					t.Fatalf("first delta = %q, want %q", got, "hello 🌍")
-				}
-				if got := parseDelta(p, "t1", "hello 🌍 café…"); got != " café…" {
-					t.Fatalf("second delta = %q, want %q", got, " café…")
-				}
-			})
-
-			t.Run("in-place shift landing inside trailing ellipsis", func(t *testing.T) {
-				t.Parallel()
-				p := New("", nil).NewWire().ParseOutput
-				// Minimized from a Pi status update: timer grew by 1 byte,
-				// shifting the trailing 3-byte ellipsis across the prior offset.
-				first := "wait 59s func (r R…"
-				shifted := "wait 1m4s func (r R…"
-				if got := parseDelta(p, "t1", first); got != first {
-					t.Fatalf("first delta = %q, want %q", got, first)
-				}
-				if got := parseDelta(p, "t1", shifted); got != "" {
-					t.Fatalf("shifted delta = %q, want empty", got)
-				}
-				if got := parseDelta(p, "t1", shifted+"\ndone"); got != "\ndone" {
-					t.Fatalf("appended delta = %q, want %q", got, "\ndone")
-				}
-			})
-
-			t.Run("rolling buffer landing mid-rune advances to next rune", func(t *testing.T) {
-				t.Parallel()
-				p := New("", nil).NewWire().ParseOutput
-				// Prior length 2 lands inside the 4-byte emoji at bytes 0..3.
-				if got := parseDelta(p, "t1", "ab"); got != "ab" {
-					t.Fatalf("first delta = %q, want %q", got, "ab")
-				}
-				if got := parseDelta(p, "t1", "🎉ok"); got != "ok" {
-					t.Fatalf("rolled delta = %q, want %q", got, "ok")
-				}
-				if got := parseDelta(p, "t1", "🎉ok!"); got != "!" {
-					t.Fatalf("next delta = %q, want %q", got, "!")
-				}
-			})
-
-			t.Run("truncated output suppresses stale suffix and resumes cleanly", func(t *testing.T) {
-				t.Parallel()
-				p := New("", nil).NewWire().ParseOutput
-				if got := parseDelta(p, "t1", "prefix 1234567890"); got != "prefix 1234567890" {
-					t.Fatalf("first delta = %q", got)
-				}
-				if got := parseDelta(p, "t1", "short …"); got != "" {
-					t.Fatalf("truncated delta = %q, want empty", got)
-				}
-				// Growing past the high-water mark (17 bytes) inside a 3-byte rune
-				// advances cleanly to the next rune start.
-				grown := strings.Repeat("a", 16) + "─→!"
-				if got := parseDelta(p, "t1", grown); got != "→!" {
-					t.Fatalf("regrown delta = %q, want %q", got, "→!")
-				}
-			})
-		})
-
-		t.Run("tool output tracking is bounded and evicted on completion", func(t *testing.T) {
-			t.Parallel()
-			wire := &piWireFormat{}
-			update := func(id string) []byte {
-				return []byte(`{"type":"tool_execution_update","toolCallId":"` + id + `","partialResult":{"content":[{"type":"text","text":"x"}]}}`)
-			}
-			for i := range maxTrackedToolOutputs {
-				if _, err := wire.ParseOutput(update("tool-" + strconv.Itoa(i))); err != nil {
+				if _, err := wire.ParseOutput([]byte(`{"type":"tool_execution_end","toolCallId":"overflow"}`)); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if got := len(wire.toolOutputLen); got != maxTrackedToolOutputs {
-				t.Fatalf("tracked tool outputs = %d, want %d", got, maxTrackedToolOutputs)
-			}
-			if _, err := wire.ParseOutput(update("overflow")); err != nil {
-				t.Fatal(err)
-			}
-			if got := len(wire.toolOutputLen); got != 1 {
-				t.Fatalf("tracked tool outputs after reset = %d, want 1", got)
-			}
-			if _, err := wire.ParseOutput([]byte(`{"type":"tool_execution_end","toolCallId":"overflow"}`)); err != nil {
-				t.Fatal(err)
-			}
-			if got := len(wire.toolOutputLen); got != 0 {
-				t.Fatalf("tracked tool outputs after result = %d, want 0", got)
-			}
+				if _, err := wire.ParseOutput([]byte(`{"type":"tool_execution_end","toolCallId":"tool-0"}`)); err != nil {
+					t.Fatal(err)
+				}
+				if len(wire.toolOutput) != 0 || wire.toolOutputBytes != 0 {
+					t.Fatalf("after results: len=%d bytes=%d, want 0/0", len(wire.toolOutput), wire.toolOutputBytes)
+				}
+			})
+
+			t.Run("byte budget cap and single oversized update", func(t *testing.T) {
+				t.Parallel()
+				wire := &piWireFormat{}
+				halfPlus := strings.Repeat("a", maxTrackedToolOutputBytes/2+1)
+				if _, err := wire.ParseOutput(update("t1", halfPlus)); err != nil {
+					t.Fatal(err)
+				}
+				if wire.toolOutputBytes != len(halfPlus) {
+					t.Fatalf("bytes = %d, want %d", wire.toolOutputBytes, len(halfPlus))
+				}
+				// Second entry exceeding combined budget evicts t1 and retains t2.
+				if _, err := wire.ParseOutput(update("t2", halfPlus)); err != nil {
+					t.Fatal(err)
+				}
+				if len(wire.toolOutput) != 1 || wire.toolOutputBytes != len(halfPlus) {
+					t.Fatalf("after byte eviction: len=%d bytes=%d, want 1/%d", len(wire.toolOutput), wire.toolOutputBytes, len(halfPlus))
+				}
+				// Single update larger than the entire budget is not retained.
+				oversized := strings.Repeat("b", maxTrackedToolOutputBytes+1)
+				msgs, err := wire.ParseOutput(update("huge", oversized))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(msgs) != 1 {
+					t.Fatalf("first huge msgs = %d, want 1", len(msgs))
+				}
+				if tod, ok := msgs[0].(*agent.ToolOutputDeltaMessage); !ok || !tod.Replace || tod.Delta != oversized {
+					t.Fatalf("first huge = %T %+v", msgs[0], msgs[0])
+				}
+				if wire.toolOutputBytes > maxTrackedToolOutputBytes {
+					t.Fatalf("retained bytes = %d > cap %d", wire.toolOutputBytes, maxTrackedToolOutputBytes)
+				}
+				// Even after a steering prompt clears tracked state, the next update for
+				// an untracked oversized tool must emit Replace=true instead of appending.
+				if _, err := wire.ParseInput([]byte(`{"type":"prompt","message":"steer"}`)); err != nil {
+					t.Fatal(err)
+				}
+				msgs2, err := wire.ParseOutput(update("huge", oversized+"!"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				tod, ok := msgs2[0].(*agent.ToolOutputDeltaMessage)
+				if !ok || !tod.Replace || tod.Delta != oversized+"!" {
+					t.Fatalf("second huge = %+v, want Replace=true", msgs2[0])
+				}
+			})
+
+			t.Run("prompt and get_state cleanup", func(t *testing.T) {
+				t.Parallel()
+				wire := &piWireFormat{}
+				if _, err := wire.ParseOutput(update("t1", "first")); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := wire.ParseInput([]byte(`{"type":"prompt","message":"steer"}`)); err != nil {
+					t.Fatal(err)
+				}
+				if len(wire.toolOutput) != 0 || wire.toolOutputBytes != 0 {
+					t.Fatalf("after prompt: len=%d bytes=%d, want 0/0", len(wire.toolOutput), wire.toolOutputBytes)
+				}
+				msgs, err := wire.ParseOutput(update("t1", "first+more"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(msgs) != 1 {
+					t.Fatalf("steered msgs = %d, want 1", len(msgs))
+				}
+				if tod, ok := msgs[0].(*agent.ToolOutputDeltaMessage); !ok || !tod.Replace || tod.Delta != "first+more" {
+					t.Fatalf("steered update = %+v, want Replace=true", msgs[0])
+				}
+				if _, err := wire.ParseInput([]byte(`{"type":"get_state"}`)); err != nil {
+					t.Fatal(err)
+				}
+				if len(wire.toolOutput) != 0 || wire.toolOutputBytes != 0 {
+					t.Fatalf("after get_state: len=%d bytes=%d, want 0/0", len(wire.toolOutput), wire.toolOutputBytes)
+				}
+				msgs2, err := wire.ParseOutput(update("t2", "fresh"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(msgs2) != 1 {
+					t.Fatalf("fresh msgs = %d, want 1", len(msgs2))
+				}
+				if tod, ok := msgs2[0].(*agent.ToolOutputDeltaMessage); !ok || !tod.Replace || tod.Delta != "fresh" {
+					t.Fatalf("fresh update after get_state = %+v, want Replace=true", msgs2[0])
+				}
+			})
 		})
 
 		t.Run("prompt command parses to UserInputMessage", func(t *testing.T) {

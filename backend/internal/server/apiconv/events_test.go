@@ -1158,5 +1158,35 @@ func TestToolTimingTracker(t *testing.T) {
 				t.Fatalf("successful result events = %+v, want tool result then %+v", events, want)
 			}
 		})
+
+		t.Run("tool output delta replace propagation", func(t *testing.T) {
+			t.Parallel()
+			tracker := NewToolTimingTracker("", harness.Pi, "", nil)
+			at := time.Unix(1, 0)
+
+			appendEvs := tracker.ConvertMessage(1, 0, &agent.ToolOutputDeltaMessage{ToolUseID: "t1", Delta: "line 1\n"}, at)
+			if len(appendEvs) != 1 || appendEvs[0].ToolOutputDelta == nil || appendEvs[0].ToolOutputDelta.Replace {
+				t.Fatalf("append events = %+v", appendEvs)
+			}
+			appendJSON, err := json.Marshal(appendEvs[0].ToolOutputDelta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(appendJSON), `"replace"`) {
+				t.Fatalf("append JSON = %s, want replace omitted", appendJSON)
+			}
+
+			replaceEvs := tracker.ConvertMessage(2, 0, &agent.ToolOutputDeltaMessage{ToolUseID: "t1", Delta: "wait 1m4s …", Replace: true}, at)
+			if len(replaceEvs) != 1 || replaceEvs[0].ToolOutputDelta == nil || !replaceEvs[0].ToolOutputDelta.Replace || replaceEvs[0].ToolOutputDelta.Delta != "wait 1m4s …" {
+				t.Fatalf("replace events = %+v", replaceEvs)
+			}
+			replaceJSON, err := json.Marshal(replaceEvs[0].ToolOutputDelta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(replaceJSON), `"replace":true`) {
+				t.Fatalf("replace JSON = %s, want replace:true", replaceJSON)
+			}
+		})
 	})
 }

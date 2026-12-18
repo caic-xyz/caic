@@ -2929,25 +2929,12 @@ function ToolMessageGroup(props: {
     () => calls().filter((call) => !toolCallRunning(call, backgroundCommand(call), props.backgroundSettled())).length,
   );
   const durations = createMemo(() => toolCallDurations(props.events ?? []));
-  // Index any raw toolOutputDelta events once per group update instead of scanning per tool row.
-  const outputDeltasByTool = createMemo(() => {
-    const byTool = new Map<string, EventMessage[]>();
-    for (const ev of props.events ?? []) {
-      const id = ev.kind === "toolOutputDelta" ? ev.toolOutputDelta?.toolUseID : undefined;
-      if (!id) continue;
-      const list = byTool.get(id);
-      if (list) list.push(ev);
-      else byTool.set(id, [ev]);
-    }
-    return byTool;
-  });
   const Row = (row: { call: ToolCall; thinking?: EmbeddedThinking }) => (
     <ToolCallCard
       call={row.call}
       taskId={props.taskId}
       durationMs={row.call.durationMs ?? toolCallDurationMs(row.call, durations())}
       thinking={row.thinking}
-      outputDeltaEvents={outputDeltasByTool().get(row.call.use.toolUseID)}
       open={detailsOpenState.get(callKey(row.call)) ?? false}
       onToggle={(v) => detailsOpenState.set(callKey(row.call), v)}
       nativeActivity={props.nativeByToolUseID().get(toolIdentity(row.call.source, row.call.use.toolUseID))}
@@ -3182,7 +3169,6 @@ function ToolCallCard(props: {
   open: boolean;
   onToggle: (open: boolean) => void;
   thinking?: EmbeddedThinking;
-  outputDeltaEvents?: EventMessage[];
   nativeActivity?: HistoryActivity[];
   nativeSettled?: () => boolean;
   backgroundCommand?: HistoryBackgroundCommand;
@@ -3387,10 +3373,8 @@ function ToolCallCard(props: {
             {inputError()}
           </pre>
         </Show>
-        <Show when={props.call.output || (props.outputDeltaEvents?.length ?? 0) > 0}>
-          <pre class={styles.toolOutputDelta}>
-            {props.call.output ?? props.outputDeltaEvents?.map((e) => e.toolOutputDelta?.delta ?? "").join("")}
-          </pre>
+        <Show when={props.call.output}>
+          <pre class={styles.toolOutputDelta}>{props.call.output}</pre>
         </Show>
         <Show when={timedCommand()?.outputRef}>
           {(path) => (

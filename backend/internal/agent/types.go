@@ -723,14 +723,16 @@ type ThinkingDeltaMessage struct {
 // Type implements Message.
 func (m *ThinkingDeltaMessage) Type() string { return "thinking_delta" }
 
-// ToolOutputDeltaMessage is a streaming output fragment from a tool execution.
-// Codex only: emitted via item/commandExecution/outputDelta (Bash stdout) and
-// item/mcpToolCall/progress (MCP tool progress messages).
+// ToolOutputDeltaMessage is a streaming output update from a tool execution.
+// When Replace is true, Delta replaces prior accumulated output for the tool
+// call instead of appending to it (for example, Pi in-place progress rewrites
+// or rolling tail buffers).
 type ToolOutputDeltaMessage struct {
 	v4.MessageProvenance
 
 	ToolUseID string
 	Delta     string
+	Replace   bool
 }
 
 // Type implements Message.

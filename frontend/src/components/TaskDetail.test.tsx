@@ -974,6 +974,51 @@ describe("TaskDetail", () => {
     expect(within(call).getByTestId("tool-duration")).toBeInTheDocument();
   });
 
+  it("renders replaced tool output without duplicating prior text", async () => {
+    let send: ((ev: EventMessage) => void) | undefined;
+    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
+      send = (ev) => emit(handlers, ev);
+      emit(handlers, {
+        kind: "toolUse",
+        ts: 1000,
+        toolUse: { toolUseID: "watch", name: "Bash", input: { command: "watch" } },
+      });
+      emit(handlers, {
+        kind: "toolOutputDelta",
+        ts: 1100,
+        toolOutputDelta: { toolUseID: "watch", delta: "wait 59s func (r R…" },
+      });
+      return { addEventListener: vi.fn(), close: vi.fn(), onerror: null } as unknown as EventSource;
+    });
+    await renderTaskDetail();
+    assert.ok(send);
+    const user = userEvent.setup();
+    const call = toolRow("watch");
+    const summary = call.querySelector("summary");
+    assert.ok(summary);
+    await user.click(summary);
+    expect(await within(call).findByText("wait 59s func (r R…")).toBeInTheDocument();
+
+    send({
+      kind: "toolOutputDelta",
+      ts: 1200,
+      toolOutputDelta: { toolUseID: "watch", delta: "wait 1m4s func (r R…", replace: true },
+    });
+    send({
+      kind: "toolOutputDelta",
+      ts: 1300,
+      toolOutputDelta: { toolUseID: "watch", delta: "\ndone" },
+    });
+    send({ kind: "toolResult", ts: 1400, toolResult: { toolUseID: "watch", duration: 1 } });
+
+    await waitFor(() => {
+      const pre = call.querySelector("pre:last-of-type");
+      assert.ok(pre);
+      expect(pre.textContent).toBe("wait 1m4s func (r R…\ndone");
+      expect(pre.textContent).not.toContain("59s");
+    });
+  });
+
   it("omits empty session metadata without leaving extra separators", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       emit(handlers, {
