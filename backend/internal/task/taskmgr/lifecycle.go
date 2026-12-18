@@ -97,16 +97,22 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 
 	state := t.GetState()
 	runtimeState := task.StateStopping
+	// Agent output can change the activity before the journal processes this
+	// intent. All of these states take the same stop-before-purge path.
+	allowed := []task.State{task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateStopping}
 	switch state {
-	case task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateRunning, task.StateStopping:
 	case task.StateStopped:
 		runtimeState = task.StatePurging
+		allowed = []task.State{state}
 	case task.StateCrashed:
 		runtimeState = task.StateStopped
+		allowed = []task.State{state}
 	default:
-		return conflict("task is not running, waiting, stopped, or crashed")
+		if !slices.Contains(allowed, state) {
+			return conflict("task is not running, waiting, stopped, or crashed")
+		}
 	}
-	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StatePurging, runtimeState, state)
+	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StatePurging, runtimeState, allowed...)
 	if err != nil {
 		return fmt.Errorf("persist purge intent: %w", err)
 	}

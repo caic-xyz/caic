@@ -20,6 +20,7 @@
 
 ## Fixes
 
+- Purging an active task succeeds if the agent finishes its turn while the server is scheduling the purge.
 - A task conversation reconnects on its own after the caic server restarts behind a reverse proxy. A proxy answer such as HTTP 502 during the restart closed the history stream for good and left **History unavailable** with a **Retry** button on screen. A dropped history stream now shows a quiet **Reconnecting…** line with a turning refresh icon until history resumes; hover, focus, or tap it to see the cause.
 - Failed loads show their message with a compact refresh button beside it, named for what it reloads, such as **Retry diff** or **Retry timeline**, instead of a filled **Retry** button. This covers context and setup logs, subagent history, turn timelines, diffs, cost estimates, and CAD models. The refresh icon turns while a retry runs. The session check page shows **Reload page** only once the check fails, and the task error banner drops its generic **Task error** heading.
 - The navbar's connection status reads **Reconnecting…** instead of **Disconnected** while the app's streams reconnect, and **Offline** when the browser has no network for a remote server.
