@@ -3,6 +3,7 @@ import type {
   HistoryEvent,
   HistoryManifest,
   HistorySection,
+  HistorySlice,
   HistoryTurn,
   HistoryRoute,
   EventBackgroundCommand,
@@ -68,7 +69,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       .findLast((event) => event.result && !isChildEvent(event));
     const last =
       index === sessions.length - 1 ? events.length - 1 : events.findIndex((event) => event.message === lastResult);
-    const body =
+    const body: HistorySlice | undefined =
       first <= last && events[first] && events[last]
         ? {
             first: { recordID: events[first]!.recordID, index: events[first]!.index },
@@ -81,6 +82,7 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
     return {
       id: String(index + 1),
       body,
+      slices: body ? fixtureSectionSlices(body, 256) : undefined,
       boundary,
       endBoundary,
       turnCount: session.turns.length,
@@ -356,6 +358,20 @@ export function fixtureHistoryResponse(url: string, events: readonly HistoryEven
 export function defined<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("Missing fixture value");
   return value;
+}
+
+function fixtureSectionSlices(body: HistorySlice, stride: number): HistorySlice[] {
+  const out: HistorySlice[] = [];
+  for (let first = body.first.recordID; first <= body.last.recordID;) {
+    const chunkEnd = (Math.floor((first - 1) / stride) + 1) * stride;
+    const last = Math.min(chunkEnd, body.last.recordID);
+    out.push({
+      first: { recordID: first, index: first === body.first.recordID ? body.first.index : 0 },
+      last: { recordID: last, index: last === body.last.recordID ? body.last.index : 0 },
+    });
+    first = last + 1;
+  }
+  return out;
 }
 
 interface FixtureBackgroundCommand extends EventBackgroundCommand {

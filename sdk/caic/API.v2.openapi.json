@@ -6258,7 +6258,7 @@
       },
       "HistoryBootstrap": {
         "type": "object",
-        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart, task replacement,\nor rebuilding a projector whose prior instance published uncompacted\nlive-tail deltas; a stale reference returns 409 and requires manifest\nrediscovery. RecordsPerChunk defines fixed raw-record page alignment for\nsection slices.",
+        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart, task replacement,\nor rebuilding a projector whose prior instance published uncompacted\nlive-tail deltas; a stale reference returns 409 and requires manifest\nrediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained\nfor clients predating `HistorySection.Slices`.",
         "properties": {
           "cursor": {
             "type": "string"
@@ -6511,7 +6511,7 @@
       },
       "HistorySection": {
         "type": "object",
-        "description": "HistorySection describes one root context. Only the final section is current.\nBoundary and EndBoundary contain init/system metadata, never transcript text.\nDurationMS sums the context's turn durations; AskMS is the part of it that\nits turns only waited for the user's answers, as in `HistoryTurn`.",
+        "description": "HistorySection describes one root context. Only the final section is current.\nSlices is always present whenever Body is set. It partitions Body into\ndeterministic, non-empty slices targeting 256 KiB and 512 events whose closed\nprefixes stay immutable as the current context grows; a single record\nexceeding either target forms its own slice.\nBoundary and EndBoundary contain init/system metadata, never transcript text.\nDurationMS sums the context's turn durations; AskMS is the part of it that\nits turns only waited for the user's answers, as in `HistoryTurn`.",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -6540,6 +6540,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EventSkillLoad"
+            }
+          },
+          "slices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistorySlice"
             }
           },
           "textCount": {

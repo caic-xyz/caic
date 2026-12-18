@@ -15,7 +15,7 @@ import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
 import { api, streamSilenceLimitMs } from "./api";
 import { readHistoryBatches } from "./historyStream";
-import { compareHistoryPosition, historyChunkFirst } from "./historyPosition";
+import { compareHistoryPosition } from "./historyPosition";
 
 type Bootstrap =
   | { kind: "discovering" }
@@ -122,17 +122,14 @@ export function createTaskHistory(id: string): TaskHistory {
     const events: HistoryEvent[] = [];
     if (!section.body) return events;
     const body = section.body;
-    const size = value.bootstrap.recordsPerChunk;
-    // Stable raw-record pages share browser cache entries as the current context grows.
-    // Only the first and last pages use exact section output boundaries.
-    const urls: string[] = [];
-    for (let first = body.first.recordID; first <= body.last.recordID;) {
-      const last = Math.min(historyChunkFirst(first, size) + size - 1, body.last.recordID);
-      const firstIndex = first === body.first.recordID ? body.first.index : 0;
-      const lastIndex = last === body.last.recordID ? String(body.last.index) : "end";
-      urls.push(`${value.bootstrap.resourceBase}/slice/${first}/${firstIndex}/${last}/${lastIndex}`);
-      first = last + 1;
-    }
+    const slices = section.slices;
+    if (!slices || slices.length === 0) throw new Error("History section is missing slice ranges");
+    // Server-advertised slices skip empty raw-record spans while keeping
+    // closed prefix URLs stable as the current context grows.
+    const urls = slices.map((slice, i) => {
+      const lastIndex = i === slices.length - 1 ? String(slice.last.index) : "end";
+      return `${value.bootstrap.resourceBase}/slice/${slice.first.recordID}/${slice.first.index}/${slice.last.recordID}/${lastIndex}`;
+    });
     const group = new AbortController();
     const reading = AbortSignal.any([signal, group.signal]);
     // Fail fast if any in-flight request rejects while earlier pages are still

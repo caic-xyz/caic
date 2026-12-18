@@ -2110,6 +2110,168 @@ func TestSource(t *testing.T) {
 			t.Fatalf("turn metadata ChangeStat = %+v, want %+v", metadata.Turns[0].ChangeStat, wantChange)
 		}
 	})
+	t.Run("section slice plans", func(t *testing.T) {
+		t.Parallel()
+		t.Run("sparse zero-output spans collapse into one slice", func(t *testing.T) {
+			t.Parallel()
+			lines := make([]string, 0, 2_004)
+			lines = append(lines, claudeHeader, twoTexts)
+			for range 2_000 {
+				lines = append(lines, noOutput)
+			}
+			lines = append(lines, `{"t":"agent","ts":4.000,"msg":{"type":"result","subtype":"success","duration_ms":100,"usage":{"input_tokens":10}}}`)
+			source, _ := newFixtureSource(t, writeFixture(t, lines...))
+			snap, err := source.Refresh(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, sections, _, err := source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sections) != 1 || sections[0].Body == nil {
+				t.Fatalf("sections = %+v", sections)
+			}
+			if len(sections[0].Slices) != 1 || sections[0].Slices[0] != *sections[0].Body {
+				t.Fatalf("sparse slices = %+v, want single slice matching body %+v", sections[0].Slices, *sections[0].Body)
+			}
+			if len(source.records) != 2 {
+				t.Fatalf("indexed non-empty records = %d, want 2", len(source.records))
+			}
+			var buf bytes.Buffer
+			if err := source.WriteSlice(t.Context(), snap, sections[0].Slices[0], &buf); err != nil {
+				t.Fatal(err)
+			}
+			var got []v2.HistoryEvent
+			if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 3 || got[0].RecordID != 2 || got[2].RecordID != 2_003 {
+				t.Fatalf("slice events = %+v", got)
+			}
+		})
+		t.Run("byte bounds, oversized records, and prefix immutability", func(t *testing.T) {
+			t.Parallel()
+			chunk := strings.Repeat("x", 100<<10)
+			oversized := strings.Repeat("y", 300<<10)
+			textLine := func(ts float64, body string) string {
+				return fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":%q}]}}}`, ts, body)
+			}
+			path := writeFixture(t, claudeHeader, textLine(1, chunk), textLine(2, chunk))
+			source, _ := newFixtureSource(t, path)
+			if _, err := source.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_, before, _, err := source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(before[0].Slices) != 1 {
+				t.Fatalf("200 KiB slices = %+v, want 1", before[0].Slices)
+			}
+			// Appending a 300 KiB record freezes slice 0 at records 2..3 and
+			// isolates the oversized record in slice 1 without bloating neighbors.
+			appendFixture(t, path, textLine(3, oversized)+"\n"+textLine(4, chunk)+"\n")
+			if _, err := source.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_, mid, _, err := source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(mid[0].Slices) != 3 {
+				t.Fatalf("mid slices = %+v, want 3", mid[0].Slices)
+			}
+			if mid[0].Slices[0] != before[0].Slices[0] {
+				t.Fatalf("slice 0 shifted after append: got %+v, want %+v", mid[0].Slices[0], before[0].Slices[0])
+			}
+			if mid[0].Slices[1].First.RecordID != 4 || mid[0].Slices[1].Last.RecordID != 4 {
+				t.Fatalf("oversized record was not isolated: %+v", mid[0].Slices[1])
+			}
+			// Further appends leave closed prefix slices 0 and 1 identical.
+			appendFixture(t, path, textLine(5, chunk)+"\n"+textLine(6, chunk)+"\n")
+			snap, err := source.Refresh(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, after, _, err := source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(after[0].Slices) != 4 || !slices.Equal(after[0].Slices[:2], mid[0].Slices[:2]) {
+				t.Fatalf("closed prefix slices mutated: mid=%+v after=%+v", mid[0].Slices, after[0].Slices)
+			}
+			// Concatenating all slices reproduces Events(1..through) exactly.
+			fromSlices := make([]v2.HistoryEvent, 0, len(after[0].Slices))
+			for i, sl := range after[0].Slices {
+				req := sl
+				if i < len(after[0].Slices)-1 {
+					req.Last.Index = RecordEndIndex
+				}
+				var buf bytes.Buffer
+				if err := source.WriteSlice(t.Context(), snap, req, &buf); err != nil {
+					t.Fatal(err)
+				}
+				var part []v2.HistoryEvent
+				if err := json.Unmarshal(buf.Bytes(), &part); err != nil {
+					t.Fatal(err)
+				}
+				if len(part) == 0 {
+					t.Fatalf("slice %d is empty", i)
+				}
+				fromSlices = append(fromSlices, part...)
+			}
+			var all []v2.HistoryEvent
+			for ev, err := range source.Events(t.Context(), snap, 1, snap.Through) {
+				if err != nil {
+					t.Fatal(err)
+				}
+				all = append(all, ev)
+			}
+			if !reflect.DeepEqual(fromSlices, all) {
+				t.Fatalf("sliced events (%d) differ from Events (%d)", len(fromSlices), len(all))
+			}
+		})
+		t.Run("event bounds and section rewind", func(t *testing.T) {
+			t.Parallel()
+			lines := make([]string, 0, 620)
+			lines = append(lines, claudeHeader, `{"t":"agent","ts":0.500,"msg":{"type":"system","subtype":"init","session_id":"s1","model":"claude"}}`)
+			for i := range 600 {
+				lines = append(lines, fmt.Sprintf(`{"t":"agent","ts":%.3f,"msg":{"type":"assistant","message":{"content":[{"type":"text","text":"m%d"}]}}}`, float64(i+1)*0.01, i))
+			}
+			lines = append(lines, `{"t":"agent","ts":10.000,"msg":{"type":"result","subtype":"success","duration_ms":100,"usage":{"input_tokens":10}}}`)
+			path := writeFixture(t, lines...)
+			source, _ := newFixtureSource(t, path)
+			if _, err := source.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			// A post-result prompt initially lands on section 1, then moves to
+			// section 2 when compact_boundary rewinds section 1 to its result.
+			appendFixture(t, path, `{"t":"user_input","ts":11.000,"text":"carry"}`+"\n")
+			if _, err := source.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			appendFixture(t, path, `{"t":"agent","ts":12.000,"msg":{"type":"system","subtype":"compact_boundary"}}`+"\n"+twoTexts+"\n")
+			if _, err := source.Refresh(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			_, sections, _, err := source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sections) != 2 {
+				t.Fatalf("section count = %d, want 2 (%+v)", len(sections), sections)
+			}
+			if len(sections[0].Slices) != 2 || len(sections[1].Slices) != 1 {
+				t.Fatalf("unexpected section slice counts: s0=%+v s1=%+v", sections[0].Slices, sections[1].Slices)
+			}
+			for i := range sections {
+				if sections[i].Slices[0].First != sections[i].Body.First || sections[i].Slices[len(sections[i].Slices)-1].Last != sections[i].Body.Last {
+					t.Fatalf("section %d slices %+v do not match body %+v", i, sections[i].Slices, sections[i].Body)
+				}
+			}
+		})
+	})
 }
 
 func TestSourceSpoolProcessExit(t *testing.T) {
@@ -2308,13 +2470,13 @@ func TestSourceStickyFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 		end := source.end
-		offsets := len(source.starts)
+		offsets := len(source.records)
 		appendFixture(t, path, `{"t":"agent","ts":1,"msg":{"type":"invalid_cost"}}`+"\n")
 		_, err = source.Refresh(t.Context())
 		if err == nil {
 			t.Fatal("accepted unencodable native cost")
 		}
-		if source.through != 256 || len(source.starts) != offsets || source.end != end {
+		if source.through != 256 || len(source.records) != offsets || source.end != end {
 			t.Fatal("failed frame published an offset or progress")
 		}
 		assertSourcePoisoned(t, source, snapshot, err)
@@ -2470,27 +2632,20 @@ func eventLineKind(line []byte) v2.EventKind {
 	return ""
 }
 
-func measureSliceWire(tb testing.TB, source *Source, snap Snapshot, body v2.HistorySlice) (wireBytes, chunks int64) {
+func measureSliceWire(tb testing.TB, source *Source, snap Snapshot, section *v2.HistorySection) (wireBytes, chunks int64) {
 	var counter byteCountWriter
-	for first := body.First.RecordID; first <= body.Last.RecordID; {
-		last := min(((first-1)/RecordsPerChunk+1)*RecordsPerChunk, body.Last.RecordID)
-		firstIndex := uint32(0)
-		if first == body.First.RecordID {
-			firstIndex = body.First.Index
+	if section.Body == nil {
+		return 0, 0
+	}
+	for i, slice := range section.Slices {
+		req := slice
+		if i < len(section.Slices)-1 {
+			req.Last.Index = RecordEndIndex
 		}
-		lastIndex := RecordEndIndex
-		if last == body.Last.RecordID {
-			lastIndex = body.Last.Index
-		}
-		slice := v2.HistorySlice{
-			First: v2.HistoryPosition{RecordID: first, Index: firstIndex},
-			Last:  v2.HistoryPosition{RecordID: last, Index: lastIndex},
-		}
-		if err := source.WriteSlice(tb.Context(), snap, slice, &counter); err != nil {
+		if err := source.WriteSlice(tb.Context(), snap, req, &counter); err != nil {
 			tb.Fatal(err)
 		}
 		chunks++
-		first = last + 1
 	}
 	return counter.n, chunks
 }
@@ -2607,7 +2762,7 @@ func benchmarkPathologicalSource(b *testing.B, path string) {
 		b.Fatal("missing current section body")
 	}
 	spoolBytes := probe.end
-	wireBytes, chunks := measureSliceWire(b, probe, snap, *sections[len(sections)-1].Body)
+	wireBytes, chunks := measureSliceWire(b, probe, snap, &sections[len(sections)-1])
 	if err := probe.Close(); err != nil {
 		b.Fatal(err)
 	}
@@ -3044,7 +3199,7 @@ func TestSourceLocalArchive(t *testing.T) {
 		}
 		var curWire, curChunks int64
 		if len(sections) > 0 && sections[len(sections)-1].Body != nil {
-			curWire, curChunks = measureSliceWire(t, source, snap, *sections[len(sections)-1].Body)
+			curWire, curChunks = measureSliceWire(t, source, snap, &sections[len(sections)-1])
 		}
 		var all wireEventCounter
 		for first := uint64(1); first <= snap.Through; {

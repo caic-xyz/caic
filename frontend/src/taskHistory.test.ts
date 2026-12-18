@@ -285,6 +285,7 @@ describe("section history owner", () => {
       {
         id: "1",
         body: { first: defined(events[0]), last: defined(events[0]) },
+        slices: [{ first: defined(events[0]), last: defined(events[0]) }],
         turnCount: 1,
         textCount: 1,
         toolCount: 0,
@@ -294,6 +295,7 @@ describe("section history owner", () => {
       {
         id: "2",
         body: { first: defined(events[1]), last: defined(events[2]) },
+        slices: [{ first: defined(events[1]), last: defined(events[2]) }],
         turnCount: 1,
         textCount: 2,
         toolCount: 0,
@@ -328,7 +330,12 @@ describe("section history owner", () => {
       text(257, "excluded after", 1),
     ];
     const manifest = historyManifest(events, "");
-    defined(defined(manifest.sections)[0]).body = { first: defined(events[1]), last: defined(events[2]) };
+    const section = defined(defined(manifest.sections)[0]);
+    section.body = { first: defined(events[1]), last: defined(events[2]) };
+    section.slices = [
+      { first: defined(events[1]), last: defined(events[1]) },
+      { first: defined(events[2]), last: defined(events[2]) },
+    ];
     const owner = fixture(events, manifest);
     try {
       await loaded(owner);
@@ -373,6 +380,7 @@ describe("section history owner", () => {
       defined(next.sections).push({
         id: "2",
         body: { first: boundary, last: current },
+        slices: [{ first: boundary, last: current }],
         boundary,
         turnCount: 1,
         textCount: 1,
@@ -588,6 +596,7 @@ it("waits for a split root-boundary manifest despite timers, checkpoints, and im
     defined(next.sections).push({
       id: "2",
       body: { first: boundary, last: ask },
+      slices: [{ first: boundary, last: ask }],
       boundary,
       turnCount: 1,
       textCount: 0,
@@ -777,6 +786,7 @@ it("waits for the paired boundary manifest without rereading an obsolete bootstr
     defined(next.sections).push({
       id: "2",
       body: { first: boundary, last: current },
+      slices: [{ first: boundary, last: current }],
       boundary,
       turnCount: 1,
       textCount: 1,
@@ -1293,6 +1303,7 @@ it("handles live output, compaction, and generation reset arriving between /end 
       defined(next.sections).push({
         id: "2",
         body: { first: boundary, last: nextEvent },
+        slices: [{ first: boundary, last: nextEvent }],
         boundary,
         turnCount: 1,
         textCount: 1,
@@ -1427,5 +1438,27 @@ it("yields to the event loop when decoding a large multi-batch slice exceeds the
   } finally {
     owner.dispose();
     nowSpy.mockRestore();
+  }
+});
+
+it("fetches server-advertised section slices across sparse spans with stable non-final end edges", async () => {
+  const events = [text(2, "first", 1), text(4_000, "middle", 0), text(9_000, "last", 2)];
+  const value = historyManifest(events, "");
+  const section = defined(value.sections?.[0]);
+  section.body = { first: { recordID: 2, index: 1 }, last: { recordID: 9_000, index: 2 } };
+  section.slices = [
+    { first: { recordID: 2, index: 1 }, last: { recordID: 4_000, index: 0 } },
+    { first: { recordID: 9_000, index: 0 }, last: { recordID: 9_000, index: 2 } },
+  ];
+  const owner = fixture(events, value);
+  try {
+    await loaded(owner);
+    assert.deepEqual(values(owner), ["first", "middle", "last"]);
+    assert.deepEqual(
+      owner.requests.filter((url) => url.includes("/slice/")),
+      ["/history/owner/3/test/slice/2/1/4000/end", "/history/owner/3/test/slice/9000/0/9000/2"],
+    );
+  } finally {
+    owner.dispose();
   }
 });

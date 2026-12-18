@@ -1247,6 +1247,7 @@ export function validateHistorySection(raw: ValidatorInput): HistorySection {
   return {
     id: asString(obj["id"], "HistorySection.id"),
     ...(Object.prototype.hasOwnProperty.call(obj, "body") ? { body: validateHistorySlice(obj["body"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "slices") ? { slices: validateArray(obj["slices"], "HistorySection.slices", (v) => validateHistorySlice(v)) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "boundary") ? { boundary: validateHistoryEvent(obj["boundary"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "endBoundary") ? { endBoundary: validateHistoryEvent(obj["endBoundary"]) } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "reportedModel") ? { reportedModel: asString(obj["reportedModel"], "HistorySection.reportedModel") } : {}),

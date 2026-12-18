@@ -2247,8 +2247,8 @@ ResourceBase scopes immutable resources to the account, projection version,
 and task generation. Generation changes on server restart, task replacement,
 or rebuilding a projector whose prior instance published uncompacted
 live-tail deltas; a stale reference returns 409 and requires manifest
-rediscovery. RecordsPerChunk defines fixed raw-record page alignment for
-section slices.
+rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
+for clients predating `HistorySection.Slices`.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
@@ -2766,6 +2766,10 @@ projection version and timeline generation supplied by `HistoryBootstrap`.
 ### HistorySection
 
 HistorySection describes one root context. Only the final section is current.
+Slices is always present whenever Body is set. It partitions Body into
+deterministic, non-empty slices targeting 256 KiB and 512 events whose closed
+prefixes stay immutable as the current context grows; a single record
+exceeding either target forms its own slice.
 Boundary and EndBoundary contain init/system metadata, never transcript text.
 DurationMS sums the context's turn durations; AskMS is the part of it that
 its turns only waited for the user's answers, as in `HistoryTurn`.
@@ -2774,6 +2778,7 @@ its turns only waited for the user's answers, as in `HistoryTurn`.
 |-------|------|-------------|----------|
 | `id` | `string` |  | yes |
 | `body` | `HistorySlice` |  |  |
+| `slices` | `HistorySlice[]` |  |  |
 | `boundary` | `HistoryEvent` |  |  |
 | `endBoundary` | `HistoryEvent` |  |  |
 | `reportedModel` | `string` |  |  |

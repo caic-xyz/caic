@@ -216,6 +216,19 @@ function buildMultiSliceHistory(
     activities.push(activity);
   }
 
+  const sectionSlices: Record<string, unknown>[] = [];
+  const slices = new Map<string, string>();
+  for (let chunk = 0; chunk < sliceCount; chunk++) {
+    const first = chunk * RECORDS_PER_CHUNK + 1;
+    const isLast = chunk === sliceCount - 1;
+    const last = isLast ? lastRecordID : (chunk + 1) * RECORDS_PER_CHUNK;
+    const lastIndex = isLast ? "0" : "end";
+    sectionSlices.push({ first: { recordID: first, index: 0 }, last: { recordID: last, index: 0 } });
+    const bucket = eventsByChunk[chunk] ?? [];
+    const lines = bucket.map((ev, idx) => `${idx === 0 ? "" : ","}${JSON.stringify(ev)}`);
+    slices.set(`${resourceBase}/slice/${first}/0/${last}/${lastIndex}`, `[\n${lines.join("\n")}\n]\n`);
+  }
+
   const manifestWire: Record<string, unknown> = {
     bootstrap: {
       projectionVersion: "3",
@@ -230,6 +243,7 @@ function buildMultiSliceHistory(
       {
         id: "1",
         body: { first: { recordID: 1, index: 0 }, last: { recordID: lastRecordID, index: 0 } },
+        slices: sectionSlices,
         turnCount,
         textCount: turnCount,
         toolCount: turnCount,
@@ -248,17 +262,6 @@ function buildMultiSliceHistory(
     },
   } satisfies Record<keyof HistoryManifest, unknown>;
   validateHistoryManifest(manifestWire);
-
-  const slices = new Map<string, string>();
-  for (let chunk = 0; chunk < sliceCount; chunk++) {
-    const first = chunk * RECORDS_PER_CHUNK + 1;
-    const isLast = chunk === sliceCount - 1;
-    const last = isLast ? lastRecordID : (chunk + 1) * RECORDS_PER_CHUNK;
-    const lastIndex = isLast ? "0" : "end";
-    const bucket = eventsByChunk[chunk] ?? [];
-    const lines = bucket.map((ev, idx) => `${idx === 0 ? "" : ","}${JSON.stringify(ev)}`);
-    slices.set(`${resourceBase}/slice/${first}/0/${last}/${lastIndex}`, `[\n${lines.join("\n")}\n]\n`);
-  }
 
   return { manifestWire, slices, lastRecordID, lastTs: tsMs };
 }

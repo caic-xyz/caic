@@ -42,17 +42,18 @@ test("SDK task lifecycle keeps concurrent tasks isolated", async ({ api, uniqueP
 
     await api.restartTask(id, { prompt: { text: "start over" } });
     const restarted = await waitForTaskState(api, id, "waiting");
-    const bootstrap = (await api.getHistoryManifest(id)).bootstrap;
-    const recent = recentHistoryPage(bootstrap);
+    const manifest = await api.getHistoryManifest(id);
+    const bootstrap = manifest.bootstrap;
+    const recent = recentHistoryPage(manifest);
     const events = await api.getHistorySlice(
       id,
       bootstrap.scope,
       bootstrap.projectionVersion,
       bootstrap.generation,
       String(recent.first),
-      "0",
+      recent.firstIndex,
       String(recent.last),
-      "end",
+      recent.lastIndex,
     );
     // Reaching waiting alone could pass without a restart. The first joke
     // proves that the agent's session-local turn counter started over.

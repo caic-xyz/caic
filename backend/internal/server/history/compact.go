@@ -4,7 +4,6 @@ package history
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -425,12 +424,6 @@ func (c *deltaCompactor) commitRecord(rec *pendingRecord) error {
 		return err
 	}
 	if len(out) == 0 {
-		if _, err := s.writer.Write(emptyHistoryFrame[:]); err != nil {
-			s.err = err
-			return err
-		}
-		s.starts = append(s.starts, s.end)
-		s.end += int64(len(emptyHistoryFrame))
 		s.through = rec.id
 		return nil
 	}
@@ -450,18 +443,16 @@ func (c *deltaCompactor) commitRecord(rec *pendingRecord) error {
 	}
 	c.encoded.WriteByte(']')
 	payload := c.encoded.Bytes()
-	var frame [8]byte
-	binary.LittleEndian.PutUint64(frame[:], uint64(len(payload)))
-	if _, err := s.writer.Write(frame[:]); err != nil {
-		s.err = err
-		return err
-	}
 	if _, err := s.writer.Write(payload); err != nil {
 		s.err = err
 		return err
 	}
-	s.starts = append(s.starts, s.end)
-	s.end += int64(len(frame)) + int64(len(payload))
+	s.records = append(s.records, spoolRecord{
+		id:     rec.id,
+		offset: s.end,
+		events: uint32(len(out)), //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
+	})
+	s.end += int64(len(payload))
 	s.through = rec.id
 	return nil
 }

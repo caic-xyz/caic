@@ -4392,8 +4392,8 @@ public struct WebFetchResp: Codable {
 /// and task generation. Generation changes on server restart, task replacement,
 /// or rebuilding a projector whose prior instance published uncompacted
 /// live-tail deltas; a stale reference returns 409 and requires manifest
-/// rediscovery. RecordsPerChunk defines fixed raw-record page alignment for
-/// section slices.
+/// rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
+/// for clients predating `HistorySection.Slices`.
 public struct HistoryBootstrap: Codable {
     public let projectionVersion: String
     public let generation: String
@@ -5217,12 +5217,17 @@ public struct HistoryEvent: Codable {
 }
 
 /// HistorySection describes one root context. Only the final section is current.
+/// Slices is always present whenever Body is set. It partitions Body into
+/// deterministic, non-empty slices targeting 256 KiB and 512 events whose closed
+/// prefixes stay immutable as the current context grows; a single record
+/// exceeding either target forms its own slice.
 /// Boundary and EndBoundary contain init/system metadata, never transcript text.
 /// DurationMS sums the context's turn durations; AskMS is the part of it that
 /// its turns only waited for the user's answers, as in `HistoryTurn`.
 public struct HistorySection: Codable {
     public let id: String
     public let body: HistorySlice?
+    public let slices: [HistorySlice]?
     public let boundary: HistoryEvent?
     public let endBoundary: HistoryEvent?
     public let reportedModel: String?
@@ -5233,9 +5238,10 @@ public struct HistorySection: Codable {
     public let askMs: Int?
     public let skills: [EventSkillLoad]
 
-    public init(id: String, body: HistorySlice? = nil, boundary: HistoryEvent? = nil, endBoundary: HistoryEvent? = nil, reportedModel: String? = nil, turnCount: Int, textCount: Int, toolCount: Int, durationMs: Int, askMs: Int? = nil, skills: [EventSkillLoad]) {
+    public init(id: String, body: HistorySlice? = nil, slices: [HistorySlice]? = nil, boundary: HistoryEvent? = nil, endBoundary: HistoryEvent? = nil, reportedModel: String? = nil, turnCount: Int, textCount: Int, toolCount: Int, durationMs: Int, askMs: Int? = nil, skills: [EventSkillLoad]) {
         self.id = id
         self.body = body
+        self.slices = slices
         self.boundary = boundary
         self.endBoundary = endBoundary
         self.reportedModel = reportedModel

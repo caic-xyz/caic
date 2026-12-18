@@ -4,9 +4,9 @@ package history
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -31,9 +31,8 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
-// RecordsPerChunk partitions one-based physical record IDs independently of
-// normalized output cardinality. Every nonempty record, including the header
-// and zero-output controls, occupies one position.
+// RecordsPerChunk is the fixed v2 raw-record alignment advertised in
+// [v2.HistoryBootstrap] for clients predating [v2.HistorySection.Slices].
 const RecordsPerChunk uint64 = 256
 
 // RecordEndIndex selects all outputs of a physical record in slice requests.
@@ -51,18 +50,20 @@ type Snapshot struct {
 // private disk spool. Request callers share serialized incremental recovery;
 // ranges read the projected spool without re-reading or parsing raw prefixes.
 // Only one raw record and one requested range are materialized at a time.
-// One integer offset per physical record permits direct indexed reads without
-// retaining decoded events. Activity/setup indexes retain record IDs only.
-// Compact context, invocation, and activity indexes serve discovery separately.
-// The task service owns its lifetime and calls Close on lifecycle replacement
-// or shutdown. A projection error is sticky: discard the source to recover.
+// A sparse index of non-empty physical records permits direct indexed reads
+// and byte/event-bounded section slicing without retaining decoded events or
+// storing zero-output records on disk. Activity/setup indexes retain record
+// IDs only. Compact context, invocation, and activity indexes serve discovery
+// separately. The task service owns its lifetime and calls Close on lifecycle
+// replacement or shutdown. A projection error is sticky: discard the source to
+// recover.
 type Source struct {
 	gate              chan struct{}
 	cursor            *taskhistory.RecordCursor
 	tracker           *apiconv.ToolTimingTracker
 	spool             *os.File
 	writer            *bufio.Writer
-	starts            []int64
+	records           []spoolRecord
 	through           uint64
 	end               int64
 	journal           *costJournal
@@ -116,10 +117,6 @@ func (s *Source) PublishedLiveTail() bool {
 	return s.publishedLiveTail.Load()
 }
 
-// emptyHistoryFrame is the canonical framed empty JSON array written for raw
-// records that project no surviving events.
-var emptyHistoryFrame = [...]byte{2, 0, 0, 0, 0, 0, 0, 0, '[', ']'}
-
 // Refresh projects newly appended complete records and returns their snapshot.
 // Concurrent refreshes share parser state; followers consume only a suffix
 // appended after the preceding caller's captured file size. Cancellation leaves
@@ -167,34 +164,30 @@ func (s *Source) Events(ctx context.Context, snapshot Snapshot, first, last uint
 			yield(v2.HistoryEvent{}, err)
 			return
 		}
-		for first <= last {
-			end := min(last, ((first-1)/RecordsPerChunk+1)*RecordsPerChunk)
-			for encoded, err := range s.frames(ctx, snapshot, first, end) {
-				if err != nil {
+		for frame, err := range s.frames(ctx, snapshot, first, last) {
+			if err != nil {
+				yield(v2.HistoryEvent{}, err)
+				return
+			}
+			dec := jsontext.NewDecoder(bytes.NewReader(frame.data))
+			if _, err := dec.ReadToken(); err != nil {
+				yield(v2.HistoryEvent{}, err)
+				return
+			}
+			for dec.PeekKind() != ']' {
+				if err := ctx.Err(); err != nil {
 					yield(v2.HistoryEvent{}, err)
 					return
 				}
-				dec := jsontext.NewDecoder(bytes.NewReader(encoded))
-				if _, err := dec.ReadToken(); err != nil {
+				var event v2.HistoryEvent
+				if err := json.UnmarshalDecode(dec, &event); err != nil {
 					yield(v2.HistoryEvent{}, err)
 					return
 				}
-				for dec.PeekKind() != ']' {
-					if err := ctx.Err(); err != nil {
-						yield(v2.HistoryEvent{}, err)
-						return
-					}
-					var event v2.HistoryEvent
-					if err := json.UnmarshalDecode(dec, &event); err != nil {
-						yield(v2.HistoryEvent{}, err)
-						return
-					}
-					if !yield(event, nil) {
-						return
-					}
+				if !yield(event, nil) {
+					return
 				}
 			}
-			first = end + 1
 		}
 	}
 }
@@ -273,6 +266,7 @@ func (s *Source) Sections(ctx context.Context, initialPrompt string) (Snapshot, 
 		return Snapshot{}, nil, v2.HistoryMetadata{}, s.err
 	}
 	sections, metadata := s.sections.snapshot()
+	s.populateSectionSlices(sections)
 	metadata.HasInitialPrompt = s.sections.initialEligible && s.sections.initialDigest == sha256.Sum256([]byte(initialPrompt))
 	return Snapshot{Through: s.through, MetadataRevision: s.sections.revision}, sections, metadata, nil
 }
@@ -294,19 +288,19 @@ func (s *Source) CheckSlice(ctx context.Context, snap Snapshot, body v2.HistoryS
 			positions = append(positions, body.Last)
 		}
 	}
+	if err := s.lock(ctx); err != nil {
+		return err
+	}
+	defer s.unlock()
+	if s.err != nil {
+		return s.err
+	}
+	if snap.Through > s.through {
+		return errors.New("invalid projected history range")
+	}
 	for _, p := range positions {
-		found := false
-		for frame, err := range s.frames(ctx, snap, p.RecordID, p.RecordID) {
-			if err != nil {
-				return err
-			}
-			// The spool encoder emits exactly one newline per normalized output.
-			if int64(bytes.Count(frame, []byte{'\n'})) > int64(p.Index) {
-				found = true
-				break
-			}
-		}
-		if !found {
+		i, found := slices.BinarySearchFunc(s.records, p.RecordID, compareSpoolRecordID)
+		if !found || s.records[i].events <= p.Index {
 			return errors.New("history slice endpoint does not exist")
 		}
 	}
@@ -326,42 +320,36 @@ func (s *Source) WriteSlice(ctx context.Context, snap Snapshot, body v2.HistoryS
 		return err
 	}
 	comma := false
-	for first := body.First.RecordID; first <= body.Last.RecordID; {
-		last := min(body.Last.RecordID, ((first-1)/RecordsPerChunk+1)*RecordsPerChunk)
-		record := first
-		for frame, err := range s.frames(ctx, snap, first, last) {
-			if err != nil {
+	for frame, err := range s.frames(ctx, snap, body.First.RecordID, body.Last.RecordID) {
+		if err != nil {
+			return err
+		}
+		index := uint32(0)
+		for line := range bytes.SplitSeq(frame.data[1:len(frame.data)-1], []byte{'\n'}) {
+			if len(line) == 0 {
+				continue
+			}
+			selected := (frame.id != body.First.RecordID || index >= body.First.Index) && (frame.id != body.Last.RecordID || index <= body.Last.Index)
+			index++
+			if !selected {
+				continue
+			}
+			if line[0] == ',' {
+				line = line[1:]
+			}
+			if comma {
+				if err := writer.WriteByte(','); err != nil {
+					return err
+				}
+			}
+			if _, err := writer.Write(line); err != nil {
 				return err
 			}
-			index := uint32(0)
-			for line := range bytes.SplitSeq(frame[1:len(frame)-1], []byte{'\n'}) {
-				if len(line) == 0 {
-					continue
-				}
-				selected := (record != body.First.RecordID || index >= body.First.Index) && (record != body.Last.RecordID || index <= body.Last.Index)
-				index++
-				if !selected {
-					continue
-				}
-				if line[0] == ',' {
-					line = line[1:]
-				}
-				if comma {
-					if err := writer.WriteByte(','); err != nil {
-						return err
-					}
-				}
-				if _, err := writer.Write(line); err != nil {
-					return err
-				}
-				if err := writer.WriteByte('\n'); err != nil {
-					return err
-				}
-				comma = true
+			if err := writer.WriteByte('\n'); err != nil {
+				return err
 			}
-			record++
+			comma = true
 		}
-		first = last + 1
 	}
 	if _, err := writer.WriteString("]\n"); err != nil {
 		return err
@@ -589,65 +577,157 @@ func (s *Source) selectedEvents(ctx context.Context, snap Snapshot, records []ui
 	}
 }
 
-// frames reads one record at a time from its direct offset. Refresh only
-// appends, so the captured prefix remains immutable after the lock is released.
-func (s *Source) frames(ctx context.Context, snapshot Snapshot, first, last uint64) iter.Seq2[[]byte, error] {
-	return func(yield func([]byte, error) bool) {
-		if err := s.lock(ctx); err != nil {
-			yield(nil, err)
-			return
+func (s *Source) populateSectionSlices(sections []v2.HistorySection) {
+	for i := range sections {
+		sections[i].Slices = s.planSlices(sections[i].Body)
+	}
+}
+
+func (s *Source) planSlices(body *v2.HistorySlice) []v2.HistorySlice {
+	if body == nil {
+		return nil
+	}
+	start, _ := slices.BinarySearchFunc(s.records, body.First.RecordID, compareSpoolRecordID)
+	var out []v2.HistorySlice
+	var tailBytes int64
+	var tailEvents uint64
+	for i := start; i < len(s.records); i++ {
+		rec := s.records[i]
+		if rec.id > body.Last.RecordID {
+			break
 		}
-		if s.err != nil {
-			err := s.err
+		firstIdx := uint32(0)
+		if rec.id == body.First.RecordID {
+			firstIdx = body.First.Index
+		}
+		lastIdx := rec.events - 1
+		if rec.id == body.Last.RecordID {
+			lastIdx = body.Last.Index
+		}
+		evCount := uint64(lastIdx - firstIdx + 1)
+		nextOffset := s.end
+		if i+1 < len(s.records) {
+			nextOffset = s.records[i+1].offset
+		}
+		recBytes := max(nextOffset-rec.offset-2, 0)
+		if len(out) == 0 || tailBytes+recBytes > sliceTargetBytes || tailEvents+evCount > sliceTargetEvents {
+			out = append(out, v2.HistorySlice{
+				First: v2.HistoryPosition{RecordID: rec.id, Index: firstIdx},
+				Last:  v2.HistoryPosition{RecordID: rec.id, Index: lastIdx},
+			})
+			tailBytes = recBytes
+			tailEvents = evCount
+			continue
+		}
+		out[len(out)-1].Last = v2.HistoryPosition{RecordID: rec.id, Index: lastIdx}
+		tailBytes += recBytes
+		tailEvents += evCount
+	}
+	return out
+}
+
+// frames reads non-empty records in [first, last] in bounded batches. Refresh
+// only appends, so the captured spans remain immutable after the lock is
+// released. Yielded frame slices are valid until the next iteration.
+func (s *Source) frames(ctx context.Context, snapshot Snapshot, first, last uint64) iter.Seq2[spoolFrame, error] {
+	return func(yield func(spoolFrame, error) bool) {
+		var scratch []byte
+		var batchBuf [frameBatchSize]spoolRecord
+		for first <= last {
+			if err := s.lock(ctx); err != nil {
+				yield(spoolFrame{}, err)
+				return
+			}
+			if s.err != nil {
+				err := s.err
+				s.unlock()
+				yield(spoolFrame{}, err)
+				return
+			}
+			if first == 0 || last < first || last > snapshot.Through || snapshot.Through > s.through {
+				s.unlock()
+				yield(spoolFrame{}, errors.New("invalid projected history range"))
+				return
+			}
+			if err := s.writer.Flush(); err != nil {
+				s.err = err
+				s.unlock()
+				yield(spoolFrame{}, err)
+				return
+			}
+			start, _ := slices.BinarySearchFunc(s.records, first, compareSpoolRecordID)
+			end, found := slices.BinarySearchFunc(s.records[start:], last, compareSpoolRecordID)
+			end += start
+			if found {
+				end++
+			}
+			take := min(end-start, frameBatchSize)
+			batch := batchBuf[:take]
+			copy(batch, s.records[start:start+take])
+			more := start+take < end
+			batchEnd := s.end
+			if start+take < len(s.records) {
+				batchEnd = s.records[start+take].offset
+			}
 			s.unlock()
-			yield(nil, err)
-			return
-		}
-		if first == 0 || last < first || last > snapshot.Through || snapshot.Through > s.through || (first-1)/RecordsPerChunk != (last-1)/RecordsPerChunk {
-			s.unlock()
-			yield(nil, errors.New("invalid projected history range"))
-			return
-		}
-		if err := s.writer.Flush(); err != nil {
-			s.err = err
-			s.unlock()
-			yield(nil, err)
-			return
-		}
-		offset, end := s.starts[first-1], s.end
-		s.unlock()
-		for id := first; id <= last; id++ {
-			if err := ctx.Err(); err != nil {
-				yield(nil, err)
+			for i, rec := range batch {
+				if err := ctx.Err(); err != nil {
+					yield(spoolFrame{}, err)
+					return
+				}
+				nextOffset := batchEnd
+				if i+1 < len(batch) {
+					nextOffset = batch[i+1].offset
+				}
+				size := nextOffset - rec.offset
+				var encoded []byte
+				switch {
+				case int(size) <= cap(scratch):
+					encoded = scratch[:size]
+				case size <= sliceTargetBytes:
+					scratch = make([]byte, size)
+					encoded = scratch
+				default:
+					encoded = make([]byte, size)
+				}
+				if _, err := s.spool.ReadAt(encoded, rec.offset); err != nil {
+					yield(spoolFrame{}, fmt.Errorf("read projected history: %w", err))
+					return
+				}
+				if !yield(spoolFrame{id: rec.id, data: encoded}, nil) {
+					return
+				}
+			}
+			if !more {
 				return
 			}
-			var frame [8]byte
-			if _, err := s.spool.ReadAt(frame[:], offset); err != nil {
-				yield(nil, fmt.Errorf("read projected history frame: %w", err))
-				return
-			}
-			length := binary.LittleEndian.Uint64(frame[:])
-			if length > math.MaxInt64 {
-				yield(nil, errors.New("invalid projected history frame length"))
-				return
-			}
-			size := int64(length)
-			offset += int64(len(frame))
-			if size > end-offset || size < 2 {
-				yield(nil, errors.New("invalid projected history frame"))
-				return
-			}
-			encoded := make([]byte, size)
-			if _, err := s.spool.ReadAt(encoded, offset); err != nil {
-				yield(nil, fmt.Errorf("read projected history: %w", err))
-				return
-			}
-			if !yield(encoded, nil) {
-				return
-			}
-			offset += size
+			first = batch[len(batch)-1].id + 1
 		}
 	}
+}
+
+const (
+	// sliceTargetBytes and sliceTargetEvents bound each advertised section
+	// slice so dense histories stay cacheable and fast to decode while sparse
+	// histories skip long spans of zero-output records.
+	sliceTargetBytes  int64  = 256 << 10
+	sliceTargetEvents uint64 = 512
+	frameBatchSize           = 256
+)
+
+type spoolRecord struct {
+	id     uint64
+	offset int64
+	events uint32
+}
+
+type spoolFrame struct {
+	id   uint64
+	data []byte
+}
+
+func compareSpoolRecordID(rec spoolRecord, id uint64) int {
+	return cmp.Compare(rec.id, id)
 }
 
 // endsHost reports whether m ends the root harness process: its exit, clean or

@@ -101,17 +101,18 @@ test("background work counts follow each notification turn", async ({ api, uniqu
   await api.sendInput(id, { prompt: { text: "FAKE_BACKGROUND_SETTLE_WATCH" } });
   await expect.poll(listed).toEqual({ state: "waiting", turns: 6, background: null });
   // Each notification turn ends with its own result after the user's turn.
-  const bootstrap = (await api.getHistoryManifest(id)).bootstrap;
-  const recent = recentHistoryPage(bootstrap);
+  const manifest = await api.getHistoryManifest(id);
+  const bootstrap = manifest.bootstrap;
+  const recent = recentHistoryPage(manifest);
   const events = await api.getHistorySlice(
     id,
     bootstrap.scope,
     bootstrap.projectionVersion,
     bootstrap.generation,
     String(recent.first),
-    "0",
+    recent.firstIndex,
     String(recent.last),
-    "end",
+    recent.lastIndex,
   );
   expect(
     (events ?? []).filter((event) => event.message.kind === "result").map((event) => event.message.result?.result),

@@ -175,17 +175,18 @@ for (const mobile of [false, true]) {
     await waitForTaskState(api, id, "waiting");
     const task = await api.getTask(id);
     expect(task.pendingInput).toBeNull();
-    const bootstrap = (await api.getHistoryManifest(id)).bootstrap;
-    const recent = recentHistoryPage(bootstrap);
+    const manifest = await api.getHistoryManifest(id);
+    const bootstrap = manifest.bootstrap;
+    const recent = recentHistoryPage(manifest);
     const events = await api.getHistorySlice(
       id,
       bootstrap.scope,
       bootstrap.projectionVersion,
       bootstrap.generation,
       String(recent.first),
-      "0",
+      recent.firstIndex,
       String(recent.last),
-      "end",
+      recent.lastIndex,
     );
     const inputs = (events ?? [])
       .filter((event) => event.message.kind === "userInput")

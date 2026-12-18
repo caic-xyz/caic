@@ -483,7 +483,8 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 		s.activityHomesDirty = false
 	}
 	out := make([]v2.HistorySection, 0, len(s.closed)+1)
-	for _, section := range s.closed {
+	for i := range s.closed {
+		section := s.closed[i]
 		section.Skills = resolvedSkills(section.Skills)
 		out = append(out, section)
 	}

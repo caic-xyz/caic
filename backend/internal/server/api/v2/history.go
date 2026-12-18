@@ -25,8 +25,8 @@ type HistoryEvent struct {
 // and task generation. Generation changes on server restart, task replacement,
 // or rebuilding a projector whose prior instance published uncompacted
 // live-tail deltas; a stale reference returns 409 and requires manifest
-// rediscovery. RecordsPerChunk defines fixed raw-record page alignment for
-// section slices.
+// rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
+// for clients predating [HistorySection.Slices].
 type HistoryBootstrap struct {
 	ProjectionVersion string `json:"projectionVersion"`
 	Generation        string `json:"generation"`
@@ -99,12 +99,17 @@ type HistorySlice struct {
 }
 
 // HistorySection describes one root context. Only the final section is current.
+// Slices is always present whenever Body is set. It partitions Body into
+// deterministic, non-empty slices targeting 256 KiB and 512 events whose closed
+// prefixes stay immutable as the current context grows; a single record
+// exceeding either target forms its own slice.
 // Boundary and EndBoundary contain init/system metadata, never transcript text.
 // DurationMS sums the context's turn durations; AskMS is the part of it that
 // its turns only waited for the user's answers, as in [HistoryTurn].
 type HistorySection struct {
 	ID            string           `json:"id"`
 	Body          *HistorySlice    `json:"body,omitzero"`
+	Slices        []HistorySlice   `json:"slices,omitempty"`
 	Boundary      *HistoryEvent    `json:"boundary,omitzero"`
 	EndBoundary   *HistoryEvent    `json:"endBoundary,omitzero"`
 	ReportedModel string           `json:"reportedModel,omitempty"`

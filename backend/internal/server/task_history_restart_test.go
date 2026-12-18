@@ -116,30 +116,33 @@ func TestHistoryProcessRestart(t *testing.T) {
 		}
 		return response.StatusCode, body
 	}
-	bootstrap := func() v2.HistoryBootstrap {
+	manifest := func() v2.HistoryManifest {
 		status, body := request("/tasks/" + ksid.ID(1).String() + "/history/manifest")
 		if status != http.StatusOK {
 			t.Fatalf("bootstrap %d: %s", status, body)
 		}
-		var manifest v2.HistoryManifest
-		if err := json.Unmarshal(body, &manifest); err != nil {
+		var m v2.HistoryManifest
+		if err := json.Unmarshal(body, &m); err != nil {
 			t.Fatal(err)
 		}
-		return manifest.Bootstrap
+		return m
 	}
-	before := bootstrap()
-	_, original := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v2"))
+	beforeManifest := manifest()
+	before := beforeManifest.Bootstrap
+	beforeURL := recentHistoryURL(t, &beforeManifest)
+	_, original := request(strings.TrimPrefix(beforeURL, "/api/caic/v2"))
 	stop()
 	address, _ = start(address)
-	status, _ := request(strings.TrimPrefix(recentHistoryURL(&before), "/api/caic/v2"))
+	status, _ := request(strings.TrimPrefix(beforeURL, "/api/caic/v2"))
 	if status != http.StatusConflict {
 		t.Fatalf("old generation status %d", status)
 	}
-	after := bootstrap()
+	afterManifest := manifest()
+	after := afterManifest.Bootstrap
 	if after.Generation == before.Generation || after.Through != before.Through {
 		t.Fatal("restart did not rediscover a new generation over the same raw prefix")
 	}
-	_, recovered := request(strings.TrimPrefix(recentHistoryURL(&after), "/api/caic/v2"))
+	_, recovered := request(strings.TrimPrefix(recentHistoryURL(t, &afterManifest), "/api/caic/v2"))
 	if !bytes.Equal(recovered, original) {
 		t.Fatal("process reconstruction changed canonical bytes")
 	}

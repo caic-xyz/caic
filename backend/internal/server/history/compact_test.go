@@ -1098,6 +1098,20 @@ func testSourceDeltaCompaction(t *testing.T) {
 				if countDeltaEvents(gotEvents) >= countDeltaEvents(ref.events) {
 					t.Fatalf("compacted deltas = %d, want < uncompacted %d", countDeltaEvents(gotEvents), countDeltaEvents(ref.events))
 				}
+				// projectUncompacted builds raw sectionIndex summaries without
+				// Source's byte/event-bounded slice plan; verify slice edges
+				// separately before comparing semantic section metadata.
+				for i := range gotSections {
+					sec := &gotSections[i]
+					if sec.Body == nil {
+						if len(sec.Slices) != 0 {
+							t.Fatalf("empty section %s has slices %+v", sec.ID, sec.Slices)
+						}
+					} else if len(sec.Slices) == 0 || sec.Slices[0].First != sec.Body.First || sec.Slices[len(sec.Slices)-1].Last != sec.Body.Last {
+						t.Fatalf("section %s slices %+v do not match body %+v", sec.ID, sec.Slices, sec.Body)
+					}
+					sec.Slices = nil
+				}
 				if !reflect.DeepEqual(gotSections, ref.sections) {
 					t.Fatalf("sections mismatch:\ngot:  %+v\nwant: %+v", gotSections, ref.sections)
 				}

@@ -8,7 +8,7 @@ import { readdirSync, unlinkSync } from "node:fs";
 import path from "node:path";
 import { APIError, type FetchFn } from "../sdk/caic/ts/v2/api.gen";
 import { createPromptClient } from "../frontend/src/api";
-import type { HistoryBootstrap, PreferencesResp, Task } from "../sdk/caic/ts/v2/types.gen";
+import type { HistoryManifest, PreferencesResp, Task } from "../sdk/caic/ts/v2/types.gen";
 
 /** Shared versioned HTTP API prefix for browser route mocks and assertions. */
 export const API_PREFIX = "/api/caic/v2";
@@ -381,7 +381,18 @@ export async function convertPngsToWebp(dir: string): Promise<void> {
   );
 }
 
-export function recentHistoryPage(bootstrap: HistoryBootstrap) {
-  const first = Math.floor((bootstrap.through - 1) / bootstrap.recordsPerChunk) * bootstrap.recordsPerChunk + 1;
-  return { first, last: bootstrap.through, url: `${bootstrap.resourceBase}/slice/${first}/0/${bootstrap.through}/end` };
+export function recentHistoryPage(manifest: HistoryManifest) {
+  const slice = manifest.sections?.at(-1)?.slices?.at(-1);
+  if (!slice) throw new Error("History manifest has no current section slices");
+  const first = slice.first.recordID;
+  const firstIndex = String(slice.first.index);
+  const last = slice.last.recordID;
+  const lastIndex = String(slice.last.index);
+  return {
+    first,
+    firstIndex,
+    last,
+    lastIndex,
+    url: `${manifest.bootstrap.resourceBase}/slice/${first}/${firstIndex}/${last}/${lastIndex}`,
+  };
 }
