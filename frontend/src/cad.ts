@@ -403,9 +403,16 @@ export function createCadScene(canvas: HTMLCanvasElement): CadScene {
   axes.location.top = 8;
   axes.location.right = 8;
 
+  // Damping keeps the camera drifting after input ends, which reduced motion
+  // excludes; without it the camera stops on the last input frame.
   const controls = new OrbitControls(camera, canvas);
-  controls.enableDamping = true;
   controls.dampingFactor = 0.05;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function updateDamping() {
+    controls.enableDamping = !reducedMotion.matches;
+  }
+  updateDamping();
+  reducedMotion.addEventListener("change", updateDamping);
   controls.screenSpacePanning = true;
 
   // Materials share the annotation color. Recoloring changes neither the scene
@@ -590,6 +597,7 @@ export function createCadScene(canvas: HTMLCanvasElement): CadScene {
     destroy() {
       isDestroyed = true;
       themePreference.removeEventListener("change", updateAnnotationInk);
+      reducedMotion.removeEventListener("change", updateDamping);
       if (animId !== null) {
         cancelAnimationFrame(animId);
         animId = null;
