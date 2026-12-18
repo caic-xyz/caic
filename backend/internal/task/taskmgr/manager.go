@@ -118,7 +118,11 @@ type TaskMCPScoper interface {
 	ForTask(id ksid.ID) mcp.Registry
 }
 
-const maxConcurrentTaskImports = 2
+// maxConcurrentTaskImports bounds startup imports. An import mixes SSH round
+// trips with log replay, so it gains from more workers than CPUs.
+// BenchmarkManager/ImportInstancesRealCorpus on 31 live logs (466 MB) leveled
+// off at 8 from 2 to 24 CPUs, with peak heap flat across 1 to 32 workers.
+const maxConcurrentTaskImports = 8
 
 // instanceImportJob is a runtime instance that caic started, with the
 // checkout that claims it and the task logs named after its task ID.

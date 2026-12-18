@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	rtmetrics "runtime/metrics"
 	"slices"
 	"strings"
 	"sync"
@@ -306,6 +307,75 @@ func recordTestTaskLog(t testing.TB, m *Manager, e *Entry) {
 	e.LogPath.Set(path)
 }
 
+// allowOwners admits every task owner.
+type allowOwners struct{}
+
+func (allowOwners) BindOwner(ctx context.Context, _ string) (context.Context, context.CancelFunc, error) {
+	return ctx, func() {}, nil
+}
+
+func (allowOwners) WaitOwner(context.Context, string) error { return nil }
+
+// delayedHarnessInfo sleeps delay on each harness lookup, once per import.
+type delayedHarnessInfo struct {
+	*runtimetest.FakeInfo
+
+	delay time.Duration
+}
+
+func (f *delayedHarnessInfo) Metadata(ctx context.Context, id runtime.ID, key runtime.MetadataKey) (string, error) {
+	if key == runtime.MetadataHarness && f.delay > 0 {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(f.delay):
+		}
+	}
+	return f.FakeInfo.Metadata(ctx, id, key)
+}
+
+// heapSampler records the peak heap object bytes until stop.
+type heapSampler struct {
+	done chan struct{}
+	wg   sync.WaitGroup
+	max  atomic.Uint64
+}
+
+func sampleHeap() *heapSampler {
+	s := &heapSampler{done: make(chan struct{})}
+	sample := []rtmetrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	s.wg.Go(func() {
+		for {
+			rtmetrics.Read(sample)
+			if v := sample[0].Value.Uint64(); v > s.max.Load() {
+				s.max.Store(v)
+			}
+			select {
+			case <-s.done:
+				return
+			case <-time.After(2 * time.Millisecond):
+			}
+		}
+	})
+	return s
+}
+
+func (s *heapSampler) stop() uint64 {
+	close(s.done)
+	s.wg.Wait()
+	return s.max.Load()
+}
+
+func copyFile(b *testing.B, from, to string) {
+	data, err := os.ReadFile(from) //nolint:gosec // Benchmark corpus chosen by the operator.
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := os.WriteFile(to, data, 0o600); err != nil { //nolint:gosec // Destination is in the benchmark's temporary directory.
+		b.Fatal(err)
+	}
+}
+
 // writeTaskLog writes a task log named filename to m's store: header, the
 // accepted initial prompt, then the encoded physical records in lines.
 func writeTaskLog(t testing.TB, m *Manager, filename string, header *agent.MetaMessage, lines ...string) {
@@ -393,6 +463,72 @@ func checkPublishedTaskLog(t *testing.T, m *Manager, create func() (ksid.ID, err
 }
 
 func BenchmarkManager(b *testing.B) {
+	// Requires the local live task-log corpus: set CAIC_REAL_TASK_LOG_DIR to a
+	// caic tasks directory. Each import also sleeps the ssh delay to stand in
+	// for the relay and git round trips of a live container.
+	b.Run("ImportInstancesRealCorpus", func(b *testing.B) {
+		src := os.Getenv("CAIC_REAL_TASK_LOG_DIR")
+		if src == "" {
+			b.Skip("CAIC_REAL_TASK_LOG_DIR unset")
+		}
+		paths, err := filepath.Glob(filepath.Join(src, "*.jsonl"))
+		if err != nil || len(paths) == 0 {
+			b.Fatalf("no live task logs in %s: %v", src, err)
+		}
+		discard := slog.New(slog.DiscardHandler)
+		for _, delay := range []time.Duration{0, 50 * time.Millisecond, 200 * time.Millisecond} {
+			b.Run("ssh="+delay.String(), func(b *testing.B) {
+				var peak, imported float64
+				for range b.N {
+					b.StopTimer()
+					dir := b.TempDir()
+					for _, p := range paths {
+						copyFile(b, p, filepath.Join(dir, filepath.Base(p)))
+					}
+					store := taskhistory.NewStore(discard, taskslog.NewStore(dir), backends.Default("", nil))
+					loaded, err := store.LoadUnsettled()
+					if err != nil {
+						b.Log(err)
+					}
+					info := &delayedHarnessInfo{FakeInfo: &runtimetest.FakeInfo{Meta: make(map[string]string, 2*len(loaded))}, delay: delay}
+					m := newTestManager(b, Config{
+						ServerCtx: b.Context(), Log: discard, LogStore: store, OwnerPolicy: allowOwners{},
+						Runtimes: newTestRuntime(b, &runtimetest.FakeBackend{}, info), Backends: backends.Default("", nil),
+					})
+					if err := m.Start(&fakeTaskMCPScoper{}); err != nil {
+						b.Fatal(err)
+					}
+					registered := make(map[string]struct{})
+					instances := make([]runtime.Instance, 0, len(loaded))
+					for i, lt := range loaded {
+						name := fmt.Sprintf("md-agent-bench-%d", i)
+						info.Meta[name+"\x00caic.id"] = lt.TaskID
+						info.Meta[name+"\x00caic.harness"] = string(lt.Harness)
+						instance := runtime.Instance{ID: runtime.NewID("test-runtime", runtime.InstanceID(name)), State: runtime.InstanceExited}
+						if p := lt.Primary(); p != nil {
+							instance.Repos = []runtime.Repo{{ContainerPath: "/home/user/src/" + p.Name, Branch: p.Branch}}
+							if _, ok := registered[p.Name]; !ok {
+								registered[p.Name] = struct{}{}
+								registerCheckout(b, m.Checkouts, p.Name, &repo.Checkout{Dir: "/home/user/src/" + p.Name})
+							}
+						}
+						instances = append(instances, instance)
+					}
+					sampler := sampleHeap()
+					b.StartTimer()
+					entries, _ := m.ImportInstances(b.Context(), instances)
+					b.StopTimer()
+					peak += float64(sampler.stop()) / (1 << 20)
+					imported += float64(len(entries))
+					if err := m.Close(); err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportMetric(peak/float64(b.N), "peak-heap-MiB")
+				b.ReportMetric(imported/float64(b.N), "imported")
+			})
+		}
+	})
 	b.Run("Create", func(b *testing.B) {
 		m := newTestManager(b, Config{ServerCtx: b.Context(), Backends: agent.Backends{"fake": &agenttest.FakeBackend{}}})
 		b.Cleanup(func() {
@@ -5973,12 +6109,17 @@ func TestManager(t *testing.T) {
 				logState  task.State
 				repoBased bool
 			}
-			cases := []instanceCase{
-				{name: "md-agent-order-exited", state: runtime.InstanceExited},
-				{name: "md-agent-order-stopped", state: runtime.InstanceRunning, logState: task.StateStopped},
-				{name: "md-agent-order-alive", state: runtime.InstanceRunning},
-				{name: "order-repo", state: runtime.InstanceRunning, repoBased: true},
+			// Stopped tasks come first, then one alive task per import slot.
+			cases := make([]instanceCase, 0, 2+maxConcurrentTaskImports)
+			cases = append(cases,
+				instanceCase{name: "md-agent-order-exited", state: runtime.InstanceExited},
+				instanceCase{name: "md-agent-order-stopped", state: runtime.InstanceRunning, logState: task.StateStopped},
+				instanceCase{name: "order-repo", state: runtime.InstanceRunning, repoBased: true},
+			)
+			for i := range maxConcurrentTaskImports - 1 {
+				cases = append(cases, instanceCase{name: fmt.Sprintf("md-agent-order-alive-%d", i), state: runtime.InstanceRunning})
 			}
+			const stoppedCount = 2
 			gate := &metadataGateInfo{
 				FakeInfo: &runtimetest.FakeInfo{Meta: make(map[string]string, len(cases)*2)},
 				key:      runtime.MetadataHarness,
@@ -6048,7 +6189,12 @@ func TestManager(t *testing.T) {
 				}
 			}
 			slices.Sort(first)
-			if want := []runtime.ID{instances[2].ID, instances[3].ID}; !slices.Equal(first, want) {
+			want := make([]runtime.ID, 0, maxConcurrentTaskImports)
+			for i := range instances[stoppedCount:] {
+				want = append(want, instances[stoppedCount+i].ID)
+			}
+			slices.Sort(want)
+			if !slices.Equal(first, want) {
 				t.Fatalf("first imports = %v, want the alive tasks %v", first, want)
 			}
 			releaseImports()

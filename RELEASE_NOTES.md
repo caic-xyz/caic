@@ -11,7 +11,7 @@
 - Task costs include GPT-6.3 Astra and GLM-5.4 at their published rates. GPT-6.3 Astra applies its surcharge above 272,000 input tokens. GPT-5.6 Sol costs $5 input and $30 output per million tokens from 2026-12-14, up from $4 and $20; OpenAI did not announce the date of the increase.
 - Gateway voice calls caic's read-only MCP tools, such as `tasks_list`, `task_get_detail`, and `get_usage`, without holding its reply: the model may keep speaking while they run, and a call it cancels ends its MCP request. Tools that change state, such as `task_create`, still hold the reply, and so do `tasks_show_on_glasses` and `task_show_on_glasses`: the model speaks only once the glasses show the card.
 - The embedded voice gateway offers **MOSS-Live** as the `moss-live` realtime choice when `MOSS_API_KEY` is set. A copied `voice-choices.toml` adds the `[[realtime]]` entry with `provider = "moss"` to offer it.
-- On server start, alive tasks, such as running, waiting, or asking ones, restore before stopped tasks, so they become usable first.
+- On server start, alive tasks, such as running, waiting, or asking ones, restore before stopped tasks, so they become usable first. The server restores 8 tasks at a time instead of 2; on 31 live task logs, restoration takes about 1.2 s instead of 3.2 s.
 - Voice instructions end with the session language named in English, such as "The user speaks Canadian French. Reply in Canadian French." for `fr-CA`.
 
 ## Upgrading
