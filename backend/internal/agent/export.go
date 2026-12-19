@@ -7,20 +7,26 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"strings"
+
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // RenderDiscussion assembles a self-contained markdown document from task-owned
 // parsed log data. It performs no physical log loading or harness parsing.
+// Each native subagent renders once, with its final status, at its first
+// report; the messages it produced render inside it rather than as the parent's.
 func RenderDiscussion(meta *MetaMessage, result *MetaResultMessage, pr *MetaPRMessage, msgs []Message) string {
 	var b strings.Builder
-
-	b.WriteString("# Task Discussion\n\n")
+	title := meta.Title
+	if title == "" {
+		title = "Task Discussion"
+	}
+	fmt.Fprintf(&b, "# %s\n\n", title)
 
 	// Metadata
 	b.WriteString("## Metadata\n\n")
-	fmt.Fprintf(&b, "- **Prompt**: %s\n", meta.Prompt)
-	if meta.Title != "" {
-		fmt.Fprintf(&b, "- **Title**: %s\n", meta.Title)
+	if !promptInTranscript(meta.Prompt, msgs) {
+		fmt.Fprintf(&b, "- **Prompt**: %s\n", meta.Prompt)
 	}
 	fmt.Fprintf(&b, "- **Harness**: %s\n", meta.Harness)
 	reportedModel, reportedEffort := discussionReportedSettings(msgs)
@@ -37,7 +43,9 @@ func RenderDiscussion(meta *MetaMessage, result *MetaResultMessage, pr *MetaPRMe
 		}
 		fmt.Fprintf(&b, "- **Repo**: %s (`%s`)\n", r.Name, branch)
 	}
-	fmt.Fprintf(&b, "- **Started**: %s\n", meta.StartedAt.AsTime().Format("2006-01-02 15:04:05"))
+	if started := meta.StartedAt.AsTime(); !started.IsZero() {
+		fmt.Fprintf(&b, "- **Started**: %s\n", started.Format("2006-01-02 15:04:05"))
+	}
 
 	var flags []string
 	if meta.Tailscale {
@@ -88,39 +96,19 @@ func RenderDiscussion(meta *MetaMessage, result *MetaResultMessage, pr *MetaPRMe
 	}
 
 	b.WriteString("\n---\n\n")
+	newDiscussion(msgs).render(&b, "", 0)
+	return b.String()
+}
 
-	// Reported skill reads precede their machinery. Inferred file reads remain
-	// ordinary visible tools, even when their contents confirm a loaded skill.
-	var skillTools SkillToolTracker
-	var skills SkillReadTracker
-	// Conversation
-	seenTools := make(map[ToolKey]struct{}) // Track tool IDs to skip duplicates.
+// promptInTranscript reports whether a root user message repeats prompt.
+func promptInTranscript(prompt string, msgs []Message) bool {
+	prompt = strings.TrimSpace(prompt)
 	for _, msg := range msgs {
-		countable, confirmed := skills.Confirm(msg)
-		if _, load := msg.(*SkillLoadMessage); load && !countable {
-			continue
-		}
-		hidden := skillTools.Observe(msg)
-		if hidden {
-			for _, load := range confirmed {
-				renderMsg(&b, load)
-			}
-			continue
-		}
-		if tu, ok := msg.(*ToolUseMessage); ok && !isInputEmpty(tu.Input) {
-			key := ToolKeyForSource(tu.Provenance(), tu.ToolUseID)
-			if _, seen := seenTools[key]; seen {
-				continue
-			}
-			seenTools[key] = struct{}{}
-		}
-		renderMsg(&b, msg)
-		for _, load := range confirmed {
-			renderMsg(&b, load)
+		if m, ok := msg.(*UserInputMessage); ok && !m.Provenance().IsChild() && strings.TrimSpace(m.Text) == prompt {
+			return true
 		}
 	}
-
-	return b.String()
+	return false
 }
 
 func discussionReportedSettings(msgs []Message) (model, effort string) {
@@ -131,14 +119,228 @@ func discussionReportedSettings(msgs []Message) (model, effort string) {
 	return metadata.ReportedModel, metadata.ReportedEffort
 }
 
+// discussion splits a task's messages into the root transcript and one
+// transcript per native agent. Stream "" is the root.
+type discussion struct {
+	streams map[string][]discussionItem
+	agents  map[string]*discussionAgent
+	outputs map[ToolKey]string
+}
+
+func newDiscussion(msgs []Message) *discussion {
+	d := &discussion{
+		streams: make(map[string][]discussionItem),
+		agents:  make(map[string]*discussionAgent),
+		outputs: make(map[ToolKey]string),
+	}
+	delegations := make(map[string]string)
+	for _, msg := range msgs {
+		switch m := msg.(type) {
+		case *NativeSubagentMessage:
+			d.fold(&m.Subagent)
+			if m.Subagent.ToolUseID != "" {
+				delegations[m.Subagent.ToolUseID] = m.Subagent.ID
+			}
+		case *ToolOutputDeltaMessage:
+			key := ToolKeyForSource(m.Provenance(), m.ToolUseID)
+			if m.Replace {
+				d.outputs[key] = m.Delta
+			} else {
+				d.outputs[key] += m.Delta
+			}
+		}
+	}
+	owner := func(s *v4.MessageSource, self string) string {
+		id := s.AgentID
+		if id == "" && s.DelegationToolUseID != "" {
+			id = delegations[s.DelegationToolUseID]
+		}
+		if id == "" && s.IsChild() {
+			id = "thread:" + s.ThreadID
+		}
+		if id == self {
+			return ""
+		}
+		return id
+	}
+	// Reported skill reads precede their machinery. Inferred file reads remain
+	// ordinary visible tools, even when their contents confirm a loaded skill.
+	var skillTools SkillToolTracker
+	var skills SkillReadTracker
+	seenTools := make(map[ToolKey]struct{})
+	for _, msg := range msgs {
+		countable, confirmed := skills.Confirm(msg)
+		if _, load := msg.(*SkillLoadMessage); load && !countable {
+			continue
+		}
+		var self string
+		if m, ok := msg.(*NativeSubagentMessage); ok {
+			self = m.Subagent.ID
+		}
+		stream := owner(msg.Provenance(), self)
+		if skillTools.Observe(msg) {
+			d.add(stream, confirmed...)
+			continue
+		}
+		if tu, ok := msg.(*ToolUseMessage); ok && !isInputEmpty(tu.Input) {
+			key := ToolKeyForSource(tu.Provenance(), tu.ToolUseID)
+			if _, seen := seenTools[key]; seen {
+				continue
+			}
+			seenTools[key] = struct{}{}
+		}
+		d.add(stream, msg)
+		d.add(stream, confirmed...)
+	}
+	return d
+}
+
+// fold merges a lifecycle update into its agent. A later update keeps the
+// earlier model, effort, prompt, and result when it omits them.
+func (d *discussion) fold(sub *NativeSubagent) {
+	a := d.agents[sub.ID]
+	if a == nil {
+		d.agents[sub.ID] = &discussionAgent{sub: *sub, reported: true}
+		return
+	}
+	prev := a.sub
+	a.sub = *sub
+	a.reported = true
+	for _, f := range []struct{ dst, src *string }{
+		{&a.sub.Label, &prev.Label},
+		{&a.sub.Kind, &prev.Kind},
+		{&a.sub.Model, &prev.Model},
+		{&a.sub.Effort, &prev.Effort},
+		{&a.sub.Prompt, &prev.Prompt},
+		{&a.sub.Result, &prev.Result},
+	} {
+		if *f.dst == "" {
+			*f.dst = *f.src
+		}
+	}
+}
+
+// add appends msgs to stream. A native agent's messages also anchor the agent
+// in the stream that first reports it.
+func (d *discussion) add(stream string, msgs ...Message) {
+	for _, msg := range msgs {
+		if m, ok := msg.(*NativeSubagentMessage); ok {
+			d.anchor(stream, m.Subagent.ID)
+			continue
+		}
+		d.ensure(stream)
+		d.streams[stream] = append(d.streams[stream], discussionItem{msg: msg})
+	}
+}
+
+// ensure anchors a non-root stream's agent, creating one for a child thread
+// without a reported agent.
+func (d *discussion) ensure(stream string) {
+	if stream == "" {
+		return
+	}
+	if d.agents[stream] == nil {
+		label := strings.TrimPrefix(stream, "thread:")
+		d.agents[stream] = &discussionAgent{sub: NativeSubagent{ID: label, Label: label}}
+	}
+	d.anchor("", stream)
+}
+
+func (d *discussion) anchor(stream, id string) {
+	a := d.agents[id]
+	if a.anchored {
+		return
+	}
+	a.anchored = true
+	d.ensure(stream)
+	d.streams[stream] = append(d.streams[stream], discussionItem{agent: id})
+}
+
+func (d *discussion) render(b *strings.Builder, stream string, depth int) {
+	for _, item := range d.streams[stream] {
+		if item.agent != "" {
+			d.renderAgent(b, item.agent, depth)
+			continue
+		}
+		d.renderMsg(b, item.msg, depth)
+	}
+}
+
+// heading returns the markdown heading prefix for a root level nested depth
+// agents deep.
+func heading(level, depth int) string {
+	if depth > 0 {
+		level = 3 + depth
+	}
+	return strings.Repeat("#", min(level, 6))
+}
+
+func (d *discussion) renderAgent(b *strings.Builder, id string, depth int) {
+	a := d.agents[id]
+	sub := a.sub
+	kind := "agent"
+	if sub.Scope == NativeSubagentScopeBatch {
+		kind = "batch"
+	} else if !a.reported {
+		kind = "thread"
+	}
+	label := sub.Label
+	if label == "" {
+		label = sub.ID
+	}
+	status := string(sub.Status)
+	if sub.Status == NativeSubagentStatusUnknown {
+		status = "completion not reported"
+	}
+	var parts []string
+	if a.reported {
+		parts = append(parts, status)
+	}
+	for _, s := range []string{sub.Kind, sub.Model, sub.Effort} {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	fmt.Fprintf(b, "%s 🤖 Native %s: %s", heading(3, depth), kind, label)
+	if len(parts) > 0 {
+		fmt.Fprintf(b, " — %s", strings.Join(parts, " · "))
+	}
+	b.WriteString("\n\n")
+	if a.reported && sub.Status == NativeSubagentStatusUnknown {
+		fmt.Fprintf(b, "**Identity**: `%s`\n\n", sub.ID)
+	}
+	if sub.Prompt != "" {
+		fmt.Fprintf(b, "**Prompt**: %s\n\n", sub.Prompt)
+	}
+	d.render(b, id, depth+1)
+	switch {
+	case sub.Result != "" && !d.saidResult(id, sub.Result):
+		fmt.Fprintf(b, "**Result**: %s\n\n", sub.Result)
+	case sub.Result == "" && a.reported && sub.Status == NativeSubagentStatusUnknown:
+		b.WriteString("No result reported by the harness.\n\n")
+	}
+}
+
+// saidResult reports whether the agent's own transcript already contains its
+// result as text.
+func (d *discussion) saidResult(id, result string) bool {
+	result = strings.TrimSpace(result)
+	for _, item := range d.streams[id] {
+		if m, ok := item.msg.(*TextMessage); ok && strings.TrimSpace(m.Text) == result {
+			return true
+		}
+	}
+	return false
+}
+
 // renderMsg writes a single message to the markdown builder.
-func renderMsg(b *strings.Builder, msg Message) {
+func (d *discussion) renderMsg(b *strings.Builder, msg Message, depth int) {
 	switch m := msg.(type) {
 	case *UserInputMessage:
 		if m.Text == "" && len(m.Images) == 0 {
 			return
 		}
-		b.WriteString("## User\n\n")
+		fmt.Fprintf(b, "%s User\n\n", heading(2, depth))
 		if m.Text != "" {
 			b.WriteString(m.Text)
 			b.WriteString("\n")
@@ -153,7 +355,7 @@ func renderMsg(b *strings.Builder, msg Message) {
 		if text == "" {
 			return
 		}
-		b.WriteString("## Assistant\n\n")
+		fmt.Fprintf(b, "%s Assistant\n\n", heading(2, depth))
 		b.WriteString(text)
 		b.WriteString("\n\n")
 
@@ -178,45 +380,20 @@ func renderMsg(b *strings.Builder, msg Message) {
 		if isInputEmpty(m.Input) {
 			return
 		}
-		fmt.Fprintf(b, "### 🔧 Tool: `%s`\n", m.Name)
+		fmt.Fprintf(b, "%s 🔧 Tool: `%s`\n", heading(3, depth), m.Name)
 		renderToolInput(b, m.Name, m.Input)
 		b.WriteString("\n")
 
 	case *ToolResultMessage:
 		if m.Error != "" {
 			fmt.Fprintf(b, "⚠️ Tool error: %s\n\n", m.Error)
+		} else if out := d.outputs[ToolKeyForSource(m.Provenance(), m.ToolUseID)]; strings.TrimSpace(out) != "" {
+			writeFenced(b, "text", outputExcerpt(out))
+			b.WriteString("\n")
 		}
 
 	case *SkillLoadMessage:
 		fmt.Fprintf(b, "**Loaded skill**: `%s`\n\n", m.Skill)
-
-	case *NativeSubagentMessage:
-		// Canonical native activity carries the harness-reported facts; render
-		// the observed status, not an inferred outcome.
-		kind := "agent"
-		if m.Subagent.Scope == NativeSubagentScopeBatch {
-			kind = "batch"
-		}
-		label := m.Subagent.Label
-		if label == "" {
-			label = m.Subagent.ID
-		}
-		status := string(m.Subagent.Status)
-		if m.Subagent.Status == NativeSubagentStatusUnknown {
-			status = "completion not reported"
-		}
-		fmt.Fprintf(b, "### 🤖 Native %s: %s — %s\n\n", kind, label, status)
-		if m.Subagent.Status == NativeSubagentStatusUnknown {
-			fmt.Fprintf(b, "**Identity**: `%s`\n\n", m.Subagent.ID)
-			if m.Subagent.Prompt != "" {
-				fmt.Fprintf(b, "**Prompt**: %s\n\n", m.Subagent.Prompt)
-			}
-		}
-		if m.Subagent.Result != "" {
-			fmt.Fprintf(b, "%s\n\n", m.Subagent.Result)
-		} else if m.Subagent.Status == NativeSubagentStatusUnknown {
-			b.WriteString("No result reported by the harness.\n\n")
-		}
 
 	case *SystemMessage:
 		if m.Subtype == "compact_boundary" {
@@ -227,10 +404,58 @@ func renderMsg(b *strings.Builder, msg Message) {
 		*ToolOutputDeltaMessage, *WidgetDeltaMessage, *WidgetMessage,
 		*RateLimitMessage, *RawMessage, *PendingUserActionMessage, *MetaTitleMessage,
 		*LogMessage, *SyncActivityMessage, *DiffStatMessage, *UnmappedReposMessage, *ExitMessage,
-		*AskMessage, *TodoMessage:
-		// Skip: already captured in metadata, streaming deltas, or not
-		// useful for the exported discussion.
+		*AskMessage, *TodoMessage, *NativeSubagentMessage:
+		// Skip: already captured in metadata, streaming deltas, folded into
+		// the agent section, or not useful for the exported discussion.
 	}
+}
+
+// discussionItem is a message to render, or the anchor of a native agent.
+type discussionItem struct {
+	msg   Message
+	agent string
+}
+
+// discussionAgent is the folded state of one native agent or, when the harness
+// reports none, of the child thread that produced messages.
+type discussionAgent struct {
+	sub      NativeSubagent
+	reported bool
+	anchored bool
+}
+
+// outputExcerpt keeps the first lines of a tool's output.
+func outputExcerpt(out string) string {
+	const maxLines, maxRunes = 12, 800
+	out = strings.TrimRight(out, "\n")
+	lines := strings.Split(out, "\n")
+	cut := len(lines) > maxLines
+	if cut {
+		lines = lines[:maxLines]
+	}
+	excerpt := strings.Join(lines, "\n")
+	if r := []rune(excerpt); len(r) > maxRunes {
+		excerpt, cut = string(r[:maxRunes]), true
+	}
+	if cut {
+		excerpt += "\n..."
+	}
+	return excerpt
+}
+
+// writeFenced writes body in a code fence longer than any backtick run in it.
+func writeFenced(b *strings.Builder, lang, body string) {
+	run, longest := 0, 0
+	for _, c := range body {
+		if c == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(3, longest+1))
+	fmt.Fprintf(b, "%s%s\n%s\n%s\n", fence, lang, body, fence)
 }
 
 // renderToolInput writes a human-readable summary of tool arguments.

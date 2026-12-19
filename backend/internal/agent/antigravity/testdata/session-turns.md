@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Remember the marker cobalt-otter. Reply with exactly FIRST-TURN.
 - **Harness**: antigravity
 - **Model**: gemini-3.8-flash
 - **Effort**: high

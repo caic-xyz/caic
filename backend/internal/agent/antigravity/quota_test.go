@@ -59,7 +59,7 @@ func TestQuotaNotice(t *testing.T) {
 		// Minimized from two task logs: the quota was exhausted before the
 		// turn's first model call, then after a tool call, where the response
 		// still reports the earlier calls' usage.
-		data, err := os.ReadFile("testdata/evidence/quota-exhausted-v3.jsonl")
+		data, err := os.ReadFile("testdata/quota-exhausted-excerpt.jsonl")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestQuotaNotice(t *testing.T) {
 			// command ran in the background; its end woke agy, whose next model
 			// call the quota refused with no usage_update or response after it.
 			// The metadata projection brackets no woken turn.
-			data, err := os.ReadFile("testdata/evidence/quota-woken-v3.jsonl")
+			data, err := os.ReadFile("testdata/quota-woken-excerpt.jsonl")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -27,7 +27,7 @@ notification whose `codexErrorInfo` is `"usageLimitExceeded"`, then a failed
 as "try again at 2:13 PM". In 11 refusals across 7 local task logs, that time is
 the `resetsAt` of the most used window in the latest snapshot, which can be
 from an earlier turn and report 98%.
-`testdata/evidence/usage-limit-exceeded-v3.jsonl` is minimized from two of
+`testdata/usage-limit-exceeded-excerpt.jsonl` is minimized from two of
 those logs.
 
 ## Settled stream trimming
@@ -81,7 +81,7 @@ spawned agent"); no local log has shown such values yet. In a live Codex
 `gpt-5.6-luna` at `high` for its child: the values appear only on the `started`
 `subAgentActivity`, and there is no `spawnAgent` item. In a recorded multi-agent
 task, the children ran `gpt-6.2-sol` at `medium` under a `gpt-6.3-astra`
-parent; `testdata/evidence/native-subagent-model-v3.jsonl` is minimized from
+parent; `testdata/native-subagent-model-excerpt.jsonl` is minimized from
 it.
 
 Neither item type names an agent role. Codex's `Thread` carries `agentRole`

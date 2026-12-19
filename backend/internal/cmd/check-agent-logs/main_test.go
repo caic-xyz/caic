@@ -1220,31 +1220,19 @@ func TestClaudeControlRequests(t *testing.T) {
 func TestRecordedFixtures(t *testing.T) {
 	t.Parallel()
 	root := filepath.Join("..", "..", "agent")
-	var paths []string
-	for _, pattern := range []string{"*/testdata/*.jsonl", "*/testdata/evidence/*.jsonl"} {
-		m, err := filepath.Glob(filepath.Join(root, pattern))
-		if err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, m...)
+	paths, err := filepath.Glob(filepath.Join(root, "*", "testdata", "*.jsonl"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	checked := 0
+	if len(paths) == 0 {
+		t.Fatal("no recorded task logs found")
+	}
 	for _, path := range paths {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rel = filepath.ToSlash(rel)
-		header, err := firstLine(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := inspectHeader(header); err != nil {
-			// A record fragment without a task-log header.
-			continue
-		}
-		checked++
-		t.Run(rel, func(t *testing.T) {
+		t.Run(filepath.ToSlash(rel), func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
 			if err := run([]string{path}, &out); err != nil {
@@ -1252,16 +1240,4 @@ func TestRecordedFixtures(t *testing.T) {
 			}
 		})
 	}
-	if checked == 0 {
-		t.Fatal("no recorded task logs found")
-	}
-}
-
-func firstLine(path string) ([]byte, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // Test fixture under the repository.
-	if err != nil {
-		return nil, err
-	}
-	line, _, _ := bytes.Cut(data, []byte("\n"))
-	return line, nil
 }

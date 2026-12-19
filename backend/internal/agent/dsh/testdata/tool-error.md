@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Read the file nonexistent_file.txt
 - **Harness**: dsh
 - **Model**: deepseek-official/deepseek-v4-flash
 - **Effort**: high
@@ -42,6 +41,15 @@ Maybe list the workspace to show what does exist? Terse. The instruction: call o
 ### 🔧 Tool: `Glob`
 
 **Pattern**: `*`
+
+```text
+README.md
+relay/relay.py
+main.go
+relay/pid
+relay/relay.log
+relay/output.jsonl
+```
 
 ## Assistant
 

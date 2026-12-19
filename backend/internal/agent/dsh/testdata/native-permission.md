@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Run exactly printf 'permission-ok\n' with the bash tool, setting sandbox_permissions to danger-full-access and justification to "Exercise the native ACP permission exchange with a harmless command". Return its output.
 - **Harness**: dsh
 - **Model**: deepseek-official/deepseek-v4-flash
 - **Effort**: off
@@ -19,6 +18,10 @@ Run exactly printf 'permission-ok\n' with the bash tool, setting sandbox_permiss
 
 ```bash
 printf 'permission-ok\n'
+```
+
+```text
+permission-ok
 ```
 
 ## Assistant

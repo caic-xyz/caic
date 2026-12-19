@@ -30,11 +30,7 @@ import (
 // The retained handshake comes from genai providers/dsh's native
 // GenSync_session_turn1.ndjson recording, through the third config response.
 func dshHandshakeFixture(t *testing.T) string {
-	data, err := os.ReadFile("testdata/dsh-handshake.ndjson")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
+	return agenttest.NativeRecords(t, "testdata/handshake-excerpt.jsonl")
 }
 
 func TestNew(t *testing.T) {
@@ -313,10 +309,7 @@ func TestDSHModelRouteErrors(t *testing.T) {
 func TestDSHCompletedToolOutput(t *testing.T) {
 	t.Parallel()
 	// Native genai dsh GenStream-Tools-SquareRoot-1 records output only at completion.
-	data, err := os.ReadFile("testdata/dsh-tool-completed.ndjson")
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := []byte(agenttest.NativeRecords(t, "testdata/tool-completed-excerpt.jsonl"))
 	msgs, err := New("", nil).NewWire().ParseOutput(data)
 	if err != nil {
 		t.Fatal(err)
@@ -361,7 +354,7 @@ func TestSkillToolRead(t *testing.T) {
 // response that dsh sends only after the child tree goes idle.
 func TestSubagentTool(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("testdata/subagent.jsonl")
+	data, err := os.ReadFile("testdata/subagent-excerpt.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,8 +445,8 @@ func TestSubagentMachinery(t *testing.T) {
 		evidence string
 		want     []agent.NativeSubagentStatus
 	}{
-		{"WaitAgent", "native-subagent-joke", "call_00_x59S6yNKUB3XSD8TepDQ7757", `"title":"wait_agent"`, []agent.NativeSubagentStatus{agent.NativeSubagentStatusRunning, agent.NativeSubagentStatusCompleted}},
-		{"RejectedModelSelection", "native-subagent-model", "call_00_b1mJHsiX1qCDynRpipbG4340", `"status":"failed","content":[{"type":"content","content":{"type":"text","text":"Error: child model selection is disabled for this tool instance"}}]`, nil},
+		{"WaitAgent", "native-subagent-joke", "call_00_FSmtxv0AQL5UaVu1vPGi8801", `"title":"wait_agent"`, []agent.NativeSubagentStatus{agent.NativeSubagentStatusRunning, agent.NativeSubagentStatusCompleted}},
+		{"RejectedModelSelection", "native-subagent-model", "call_00_OsIRw30zuGrUI8lreJrZ6717", `"status":"failed","content":[{"type":"content","content":{"type":"text","text":"Error: child model selection is disabled for this tool instance"}}]`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

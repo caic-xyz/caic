@@ -20,5 +20,5 @@ No result reported by the harness.
 
 **Identity**: `child-2`
 
-Work is still in progress
+**Result**: Work is still in progress
 

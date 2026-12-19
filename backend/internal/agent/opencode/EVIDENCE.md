@@ -24,7 +24,7 @@ The child session ID and parent session ID appear in the run trace.
 The completed or failed update's `rawOutput.metadata` names the child model as
 `{modelID, providerID}`. Earlier updates carry no metadata. The model variant,
 which selects the reasoning effort, never reaches the wire.
-`testdata/evidence/native-subagent-model-v3.jsonl` is minimized from a
+`testdata/native-subagent-model-excerpt.jsonl` is minimized from a
 recorded task whose child ran `opencode/big-pickle`.
 
 The authoritative ACP projection is

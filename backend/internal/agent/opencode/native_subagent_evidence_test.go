@@ -17,7 +17,7 @@ import (
 // in-progress update, and its completion with the ACP-reported output.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -77,7 +77,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // never reaches the wire.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	want := []agent.NativeSubagent{
@@ -159,7 +159,7 @@ func TestTaskResultText(t *testing.T) {
 // wire must settle the restored identity instead of leaving it running.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	history, tail := evidence.Payloads[:2], evidence.Payloads[2:]
@@ -223,7 +223,7 @@ func TestNativeSubagentRequiresDelegationEvidence(t *testing.T) {
 // child's internal tool stream or ownership inferred from result prose.
 func TestDelegationTransportOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()

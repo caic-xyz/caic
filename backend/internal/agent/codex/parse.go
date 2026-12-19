@@ -7,7 +7,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -544,7 +546,7 @@ func parseItemStarted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex.I
 		if toolName == "" {
 			toolName = "collabAgent"
 		}
-		input, err := json.Marshal(map[string]string{"prompt": item.Prompt})
+		input, err := json.Marshal(newCollabInput(&item))
 		if err != nil {
 			return nil, fmt.Errorf("marshal collabAgent input: %w", err)
 		}
@@ -807,4 +809,20 @@ func fileChangeInputView(changes []codex.FileUpdateChange) agent.ToolInputView {
 		files = append(files, agent.FileChange{Path: c.Path, Patch: c.Diff})
 	}
 	return agent.FileChangesInputView(files)
+}
+
+// collabInput is the tool input caic shows for a collaboration tool call.
+type collabInput struct {
+	Prompt string   `json:"prompt,omitempty"`
+	Agents []string `json:"agents,omitempty"`
+}
+
+// newCollabInput names the agents a call targets. wait reports no receivers,
+// only the states of the agents it waits on.
+func newCollabInput(item *codex.CollabAgentToolCallItem) collabInput {
+	in := collabInput{Prompt: item.Prompt, Agents: item.ReceiverThreadIDs}
+	if len(in.Agents) == 0 {
+		in.Agents = slices.Sorted(maps.Keys(item.AgentsStates))
+	}
+	return in
 }

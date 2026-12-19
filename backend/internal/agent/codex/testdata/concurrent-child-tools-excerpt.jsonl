@@ -1,3 +1,4 @@
+{"t":"caic_meta","version":3,"prompt":"(excerpt; the prompt was not retained)","repos":[],"harness":"codex"}
 {"t":"agent","ts":1.000,"msg":{"method":"thread/started","params":{"thread":{"id":"root","model":"root-model"}}}}
 {"t":"agent","ts":1.001,"msg":{"method":"item/started","params":{"threadId":"root","turnId":"root-turn","item":{"id":"spawn","type":"subAgentActivity","agentThreadId":"child","agentPath":"/root/worker","kind":"started"}}}}
 {"t":"agent","ts":1.002,"msg":{"method":"thread/tokenUsage/updated","params":{"threadId":"child","turnId":"child-turn","tokenUsage":{"total":{"totalTokens":12,"inputTokens":10,"outputTokens":2},"last":{"totalTokens":12,"inputTokens":10,"outputTokens":2}}}}}

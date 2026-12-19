@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Read the file nonexistent_file.txt
 - **Harness**: opencode
 - **Model**: opencode/deepseek-v4.1-flash-free
 - **Effort**: low

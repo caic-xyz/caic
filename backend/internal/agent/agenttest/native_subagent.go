@@ -41,7 +41,12 @@ type NativeSubagentEvidence struct {
 // The fixture's control records (the metadata header and result trailer)
 // never reach the native parser, so one fixture serves live and replay.
 func LoadNativeSubagentEvidence(t testing.TB, path string, newWire func() agent.WireFormat) NativeSubagentEvidence {
-	prompt, native := nativeSubagentPayloads(t, path)
+	prompt, native, ok := nativePayloads(t, path)
+	// The one client record an evidence fixture may hold is the prompt request,
+	// ahead of every agent record, as the harness received it.
+	if !ok {
+		t.Fatalf("%s holds a client record other than one leading prompt request", path)
+	}
 	evidence := NativeSubagentEvidence{Prompt: prompt, Payloads: native}
 	evidence.PerPayload, evidence.Live = liveSubagents(t, prompt, native, newWire())
 	evidence.Replay = replaySubagents(t, prompt, native, newWire())
@@ -74,10 +79,22 @@ func (e *NativeSubagentEvidence) Contract(t testing.TB) NativeSubagentContract {
 	return live
 }
 
-// nativeSubagentPayloads returns the native prompt request a fixture records
-// before its agent records, if any, and its native harness payloads in file
-// order.
-func nativeSubagentPayloads(t testing.TB, path string) (prompt []byte, payloads [][]byte) {
+// NativeRecords returns a task log's native harness records as the harness
+// wrote them, one per line, without caic's requests.
+func NativeRecords(t testing.TB, path string) string {
+	_, payloads, _ := nativePayloads(t, path)
+	var b strings.Builder
+	for _, p := range payloads {
+		b.Write(p)
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+// nativePayloads returns the last client request a fixture records, its native
+// harness payloads in file order, and whether that request is the only client
+// record and precedes every payload.
+func nativePayloads(t testing.TB, path string) (prompt []byte, payloads [][]byte, leading bool) {
 	file, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +105,7 @@ func nativeSubagentPayloads(t testing.TB, path string) (prompt []byte, payloads 
 		}
 	})
 	var inputs int
+	leading = true
 	parser, err := agent.NewLogRecordParser(&Wire{
 		Output: func(line []byte) ([]agent.Message, error) {
 			payloads = append(payloads, append([]byte(nil), line...))
@@ -116,10 +134,8 @@ func nativeSubagentPayloads(t testing.TB, path string) (prompt []byte, payloads 
 		if record.Control || record.Provenance.Source == agent.RecordSourceRelay {
 			continue
 		}
-		// The one client record a fixture may hold is the prompt request, ahead
-		// of every agent record, as the harness received it.
 		if inputs != 1 || before != 0 {
-			t.Fatalf("%s holds a client record other than one leading prompt request", path)
+			leading = false
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -128,7 +144,7 @@ func nativeSubagentPayloads(t testing.TB, path string) (prompt []byte, payloads 
 	if len(payloads) == 0 {
 		t.Fatalf("%s has no native harness records", path)
 	}
-	return prompt, payloads
+	return prompt, payloads, leading
 }
 
 // liveSubagents parses raw harness payloads exactly as a live session does and

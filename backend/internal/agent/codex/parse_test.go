@@ -1228,7 +1228,7 @@ func TestWireFormat(t *testing.T) {
 		// rateLimitReachedType; its "try again at" time is the reset of the
 		// most used window, even when the last snapshot is from an earlier
 		// turn and reports 98%.
-		msgs := agenttest.ParseJSONL(t, "testdata/evidence/usage-limit-exceeded-v3.jsonl", New("", nil).NewWire())
+		msgs := agenttest.ParseJSONL(t, "testdata/usage-limit-exceeded-excerpt.jsonl", New("", nil).NewWire())
 		type rejection struct {
 			turn, window string
 			resetsAt     int64
@@ -2261,7 +2261,7 @@ func BenchmarkParseToolLifecycle(b *testing.B) {
 // BenchmarkReplayConcurrentChildTools measures recorded raw history through the
 // same stateful wire and canonical record parser used to warm a reattachment.
 func BenchmarkReplayConcurrentChildTools(b *testing.B) {
-	data, err := os.ReadFile("testdata/evidence/concurrent-child-tools-v3.jsonl")
+	data, err := os.ReadFile("testdata/concurrent-child-tools-excerpt.jsonl")
 	if err != nil {
 		b.Fatal(err)
 	}

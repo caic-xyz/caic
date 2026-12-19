@@ -103,7 +103,7 @@ func ownershipParser(t *testing.T, physical bool, wire agent.WireFormat) func(st
 
 func TestClaudeRecordedChildPromptOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat { return New().NewWire() })
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New().NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()

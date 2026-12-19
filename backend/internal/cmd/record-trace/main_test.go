@@ -28,9 +28,9 @@ import (
 // without --no-log-stdin would classify those bytes as agent output instead.
 func TestSanitizeHost(t *testing.T) {
 	t.Parallel()
-	identity := newHostReplacer("/tmp/caic-record-123", "jdoe@example.org", "Jane Doe", "root", "md-7f3a")
-	in := `{"file":"/tmp/caic-record-123/main.go","cwd":"/home/jdoe/.cache/go-build","author":"Jane Doe <jdoe@example.org>","text":"Design jdoe's frames on md-7f3a","session_id":"abc"}`
-	want := `{"file":"/workspace/main.go","cwd":"/workspace/.cache/go-build","author":"Test User <user@example.com>","text":"Design user's frames on host","session_id":"test-session"}`
+	identity := newHostReplacer("/tmp/caic-record-123", "/tmp/home.x7", "jdoe@example.org", "Jane Doe", "root", "md-7f3a")
+	in := `{"file":"/tmp/caic-record-123/main.go","cwd":"/home/jdoe/.cache/go-build","codexHome":"/tmp/home.x7/.codex","author":"Jane Doe <jdoe@example.org>","text":"Design jdoe's frames on md-7f3a","session_id":"abc"}`
+	want := `{"file":"/workspace/main.go","cwd":"/workspace/.cache/go-build","codexHome":"/workspace/.codex","author":"Test User <user@example.com>","text":"Design user's frames on host","session_id":"test-session"}`
 	if got := sanitize(in, identity); got != want {
 		t.Errorf("sanitize =\n%s\nwant\n%s", got, want)
 	}

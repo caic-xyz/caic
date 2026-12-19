@@ -156,7 +156,7 @@ func TestMetadataParser(t *testing.T) {
 				for _, m := range agenttest.ParseJSONL(t, "testdata/read-edit-bash.jsonl", newParser()) {
 					metadata.Apply(m)
 				}
-				if metadata != (agent.SessionMetadata{SessionID: "01a2903f-52a4-72e0-9fed-321e64396b3c", ReportedModel: "gpt-6-luna", AgentVersion: "0.177.3"}) {
+				if metadata != (agent.SessionMetadata{SessionID: "01a29049-79b6-74f2-9848-72fa54449967", ReportedModel: "gpt-6-luna", AgentVersion: "0.177.3"}) {
 					t.Fatalf("recorded native metadata = %+v", metadata)
 				}
 			})

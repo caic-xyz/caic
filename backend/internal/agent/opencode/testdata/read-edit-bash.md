@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Read main.go, edit the greeting on line 3 from "Hello" to "Hi", then run cat main.go.
 - **Harness**: opencode
 - **Model**: opencode/deepseek-v4.1-flash-free
 - **Effort**: low
@@ -41,6 +40,16 @@ Now run cat main.go. Note the tool says avoid cat unless explicitly instructedâ€
 </details>
 
 ### ðŸ”§ Tool: `Bash`
+
+```text
+package main
+
+import "fmt"
+
+func main() {
+	fmt.Println("Hi, World!")
+}
+```
 
 ## Assistant
 

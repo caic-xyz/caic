@@ -18,7 +18,7 @@ import (
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
 	newWire := func() agent.WireFormat { return New("", nil).NewWire() }
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", newWire)
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", newWire)
 	for _, test := range []struct {
 		name         string
 		observations []agent.NativeSubagent
@@ -57,7 +57,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 		t.Parallel()
 		// A cleared context starts a new dsh session in the same task log, and
 		// dsh names that session's first child agent-1 again.
-		data, err := os.ReadFile("testdata/evidence/native-subagent-joke-v3.jsonl")
+		data, err := os.ReadFile("testdata/native-subagent-joke-excerpt.jsonl")
 		if err != nil {
 			t.Fatal(err)
 		}

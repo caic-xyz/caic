@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: What marker did I ask you to remember? Reply with only that marker.
 - **Harness**: dsh
 - **Model**: deepseek-official/deepseek-v4-flash
 - **Effort**: low

@@ -13,7 +13,7 @@ import (
 func TestTaskLifecycleEvidence(t *testing.T) {
 	t.Parallel()
 
-	f, err := os.Open("testdata/evidence/task-lifecycle.jsonl")
+	f, err := os.Open("testdata/task-lifecycle-excerpt.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}

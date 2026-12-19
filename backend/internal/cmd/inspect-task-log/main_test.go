@@ -14,14 +14,13 @@ func TestRun(t *testing.T) {
 	t.Parallel()
 	// The Codex usage-limit refusal ends with an expired block: the task waits
 	// without a turn error.
-	evidence, err := os.ReadFile(filepath.Join("..", "..", "agent", "codex", "testdata", "evidence", "usage-limit-exceeded-v3.jsonl"))
+	evidence, err := os.ReadFile(filepath.Join("..", "..", "agent", "codex", "testdata", "usage-limit-exceeded-excerpt.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	header := `{"t":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"codex"}` + "\n"
 	// #nosec G703 -- The path is fixed inside this test's private temporary directory.
-	if err := os.WriteFile(filepath.Join(dir, "ABC-repo-1.jsonl"), append([]byte(header), evidence...), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "ABC-repo-1.jsonl"), evidence, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

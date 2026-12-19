@@ -3,6 +3,7 @@ package agenttest
 
 import (
 	"bufio"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,32 +89,41 @@ func ParseJSONL(t testing.TB, path string, parser agent.MessageParser) []agent.M
 // DiscussionExporter loads and renders one physical task log.
 type DiscussionExporter func(string, agent.Backends) (string, error)
 
-// RunExportDiscussionGolden runs golden-file tests for task-owned physical
-// export loading against all .jsonl files in testdata/.
+// updateExports rewrites each recording's Markdown export instead of
+// comparing it.
+var updateExports = flag.Bool("update-exports", false, "rewrite testdata/*.md from the task logs beside them")
+
+// RunExportDiscussionGolden compares the Markdown export of every task log in
+// testdata/ with the .md file beside it. Run the test with -args
+// -update-exports to rewrite them, then review the diff.
 func RunExportDiscussionGolden(t *testing.T, export DiscussionExporter, backend agent.Backend) {
 	files, err := filepath.Glob("testdata/*.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(files) == 0 {
-		t.Skip("no .jsonl files in testdata")
+		t.Fatal("no .jsonl files in testdata")
 	}
-
 	for _, f := range files {
-		base := strings.TrimSuffix(filepath.Base(f), ".jsonl")
-		t.Run(base, func(t *testing.T) {
+		t.Run(strings.TrimSuffix(filepath.Base(f), ".jsonl"), func(t *testing.T) {
 			t.Parallel()
 			got, err := export(f, agent.Backends{backend.Harness(): backend})
 			if err != nil {
 				t.Fatal(err)
 			}
 			golden := strings.TrimSuffix(f, ".jsonl") + ".md"
+			if *updateExports {
+				if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
 			want, err := os.ReadFile(filepath.Clean(golden))
 			if err != nil {
-				t.Fatalf("golden file %s not found; run go generate to create", golden)
+				t.Fatalf("%v; run with -args -update-exports to create it", err)
 			}
 			if got != string(want) {
-				t.Errorf("mismatch; run go generate to regenerate\n--- got ---\n%s", got)
+				t.Errorf("%s is stale; run with -args -update-exports to rewrite it\n--- got ---\n%s", golden, got)
 			}
 		})
 	}

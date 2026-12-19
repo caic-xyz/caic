@@ -73,7 +73,7 @@ completion's `results[]` carry only `model`. The async-status widget reports
 no model. In the 4 local Pi logs that report a child model, 26 synchronous runs
 and 1 wait completion ran `deepseek/deepseek-flash`, mostly at `high`; no batch
 reported one.
-`testdata/evidence/native-subagent-model-v3.jsonl` is minimized from two
+`testdata/native-subagent-model-excerpt.jsonl` is minimized from two
 recorded tasks.
 
 A completion can report the structured `error` and the artifact paths where the

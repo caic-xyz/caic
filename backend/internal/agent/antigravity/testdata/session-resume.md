@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: What marker did I ask you to remember? Reply with only that marker.
 - **Harness**: antigravity
 - **Model**: gemini-3.8-flash
 - **Effort**: high

@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Remember the marker cobalt-otter. Reply with exactly FIRST-TURN.
 - **Harness**: dsh
 - **Model**: deepseek-official/deepseek-v4-pro
 - **Effort**: max

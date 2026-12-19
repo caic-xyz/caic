@@ -5,7 +5,6 @@ package antigravity
 import (
 	"bufio"
 	"bytes"
-	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -48,10 +47,7 @@ func TestStreamWire(t *testing.T) {
 		t.Parallel()
 		t.Run("recorded turn", func(t *testing.T) {
 			t.Parallel()
-			data, err := os.ReadFile("testdata/turn.ndjson")
-			if err != nil {
-				t.Fatal(err)
-			}
+			data := []byte(agenttest.NativeRecords(t, "testdata/turn-excerpt.jsonl"))
 			w := New("", nil).NewWire()
 			sc := bufio.NewScanner(bytes.NewReader(data))
 			var text string
@@ -120,15 +116,7 @@ func TestStreamWire(t *testing.T) {
 			// Session IDs and workspace paths are sanitized in this recording.
 			// Retain native cached usage, command output, task
 			// status, scheduling, streamed text, and conversation-wide result.
-			f, err := os.Open("testdata/cached-tools.ndjson")
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := f.Close(); err != nil {
-					t.Error(err)
-				}
-			})
+			f := strings.NewReader(agenttest.NativeRecords(t, "testdata/cached-tools-excerpt.jsonl"))
 			w := New("", nil).NewWire()
 			sc := bufio.NewScanner(f)
 			uses := make(map[string]string)

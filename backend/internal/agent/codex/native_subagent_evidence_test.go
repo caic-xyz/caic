@@ -21,7 +21,7 @@ import (
 // one agent that runs and completes.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -75,7 +75,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // keep them.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	contract := evidence.Contract(t)
@@ -128,7 +128,7 @@ func TestNativeSubagentModelRecording(t *testing.T) {
 // enclosing actor, child tool failure and suppressed child completion remain.
 func TestConcurrentChildToolsEvidence(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("testdata/evidence/concurrent-child-tools-v3.jsonl")
+	data, err := os.ReadFile("testdata/concurrent-child-tools-excerpt.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,10 +144,14 @@ func TestConcurrentChildToolsEvidence(t *testing.T) {
 			for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
 				if !physical {
 					var raw struct {
+						Kind    string         `json:"t"`
 						Message jsontext.Value `json:"msg"`
 					}
 					if err := json.Unmarshal(line, &raw); err != nil {
 						t.Fatal(err)
+					}
+					if raw.Kind != "agent" {
+						continue
 					}
 					msgs, err := wire.ParseOutput(raw.Message)
 					if err != nil {
@@ -167,7 +171,7 @@ func TestConcurrentChildToolsEvidence(t *testing.T) {
 			var starts, results, output, usage, observations int
 			for _, m := range messages {
 				switch m := m.(type) {
-				case *agent.InitMessage:
+				case *agent.InitMessage, *agent.MetaMessage:
 					continue
 				case *agent.RawMessage:
 					continue

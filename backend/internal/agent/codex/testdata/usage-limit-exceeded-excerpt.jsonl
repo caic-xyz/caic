@@ -1,3 +1,4 @@
+{"t":"caic_meta","version":3,"prompt":"(excerpt; the prompt was not retained)","repos":[],"harness":"codex"}
 {"t":"agent","ts":1793127000.000,"msg":{"method":"thread/started","params":{"thread":{"id":"root","model":"gpt-5.5"}}}}
 {"t":"agent","ts":1793127000.100,"msg":{"method":"turn/started","params":{"threadId":"root","turn":{"id":"turn-1","items":[],"status":"inProgress"}}}}
 {"t":"agent","ts":1793127451.394,"msg":{"method":"account/rateLimits/updated","params":{"rateLimits":{"limitId":"codex","limitName":null,"normalModelSlug":null,"primary":{"usedPercent":98,"windowDurationMins":10080,"resetsAt":1793621294},"secondary":null,"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"individualLimit":null,"spendControlReached":null,"planType":"prolite","rateLimitReachedType":null}}}}

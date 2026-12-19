@@ -43,13 +43,13 @@ import (
 // and dsh recordings settle on their prompt response, so they carry the native
 // prompt request it answers.
 var smokeReplayRecordings = []smokeReplayRecording{
-	{harness.Antigravity, "native-subagent-joke-v3.jsonl"},
-	{harness.Claude, "native-subagent-joke-v3.jsonl"},
-	{harness.Codex, "native-subagent-joke-v3.jsonl"},
-	{harness.Dsh, "native-subagent-joke-v3.jsonl"},
-	{harness.OpenCode, "native-subagent-joke-v3.jsonl"},
-	{harness.Pi, "native-subagent-joke-v3.jsonl"},
-	{harness.Pi, "native-subagent-workflow-v3.jsonl"},
+	{harness.Antigravity, "native-subagent-joke-excerpt.jsonl"},
+	{harness.Claude, "native-subagent-joke-excerpt.jsonl"},
+	{harness.Codex, "native-subagent-joke-excerpt.jsonl"},
+	{harness.Dsh, "native-subagent-joke-excerpt.jsonl"},
+	{harness.OpenCode, "native-subagent-joke-excerpt.jsonl"},
+	{harness.Pi, "native-subagent-joke-excerpt.jsonl"},
+	{harness.Pi, "native-subagent-workflow-excerpt.jsonl"},
 }
 
 // smokeReplayRecording is one retained recording to deliver through a container.
@@ -60,7 +60,7 @@ type smokeReplayRecording struct {
 
 // name is the subtest name for this recording, for example "pi/workflow".
 func (r smokeReplayRecording) name() string {
-	return string(r.harness) + "/" + strings.TrimSuffix(strings.TrimPrefix(r.file, "native-subagent-"), "-v3.jsonl")
+	return string(r.harness) + "/" + strings.TrimSuffix(strings.TrimPrefix(r.file, "native-subagent-"), "-excerpt.jsonl")
 }
 
 // smokeReplayEvidenceDir maps each harness to the package holding its recordings.
@@ -84,7 +84,7 @@ type smokeReplayCase struct {
 // newSmokeReplayCase loads one retained recording into a replay recording.
 func newSmokeReplayCase(t *testing.T, h harness.Name, file string) smokeReplayCase {
 	newWire := func() agent.WireFormat { return smokeReplayWire(h) }
-	path := filepath.Join("..", "..", "internal", "agent", smokeReplayEvidenceDir[h], "testdata", "evidence", file)
+	path := filepath.Join("..", "..", "internal", "agent", smokeReplayEvidenceDir[h], "testdata", file)
 	evidence := agenttest.LoadNativeSubagentEvidence(t, path, newWire)
 	split := evidence.RunningSplit(t)
 	if split >= len(evidence.Payloads) {

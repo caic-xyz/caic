@@ -17,7 +17,7 @@ import (
 // spawn, and the subagent_wait completion that settles it.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -79,7 +79,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // reports the run does.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	contract := evidence.Contract(t)
@@ -117,7 +117,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 // leaving it running and adding a run-keyed duplicate.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	// History through the async acknowledgement; the tail is the wait.
@@ -145,7 +145,7 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 // no per-agent lifecycle for its steps.
 func TestNativeSubagentWorkflowEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-workflow-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-workflow-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -199,7 +199,7 @@ func TestNativeSubagentWorkflowEvidence(t *testing.T) {
 // child's internal tool stream or ownership inferred from result prose.
 func TestDelegationTransportOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()

@@ -601,7 +601,7 @@ func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout
 	return waitForFile(ctx, ctr, agent.RelayOutputPath, 20*time.Second)
 }
 
-// recordObserver detects committed completion and encodes recorder-specific
+// recordObserver detects committed completion of the root turn and encodes recorder-specific
 // Claude question answers and native protocol replies; the transport queues
 // and commits the returned bytes.
 type recordObserver struct {
@@ -616,7 +616,7 @@ func (*recordObserver) PrepareRecords(context.Context, []agent.TimedMessage) ([]
 }
 func (o *recordObserver) ApplyRecords(_ context.Context, messages []agent.TimedMessage) error {
 	for _, event := range messages {
-		if _, ok := event.Message.(*agent.ResultMessage); ok {
+		if rootTurnEnded(event.Message) {
 			select {
 			case o.done <- struct{}{}:
 			default:
@@ -625,6 +625,22 @@ func (o *recordObserver) ApplyRecords(_ context.Context, messages []agent.TimedM
 	}
 	return nil
 }
+
+// rootTurnEnded reports whether m ends the root turn. A result after which
+// the turn continues, such as Pi agent_end before agent_settled, does not.
+func rootTurnEnded(m agent.Message) bool {
+	if m.Provenance().IsChild() {
+		return false
+	}
+	switch m := m.(type) {
+	case *agent.ResultMessage:
+		return !m.TurnContinues
+	case *agent.TurnEndedMessage:
+		return true
+	}
+	return false
+}
+
 func (o *recordObserver) HandleMessage(m agent.Message) (response []byte, handled bool, err error) {
 	if provenance := m.Provenance(); provenance != nil && provenance.IsChild() {
 		return nil, false, nil
@@ -900,22 +916,25 @@ func hostReplacer(ctx context.Context, workDir string) *strings.Replacer {
 	if h, err := os.Hostname(); err == nil {
 		host = h
 	}
-	return newHostReplacer(workDir, gitConfig(ctx, "user.email"), gitConfig(ctx, "user.name"), osUser, host)
+	home, _ := os.UserHomeDir()
+	return newHostReplacer(workDir, home, gitConfig(ctx, "user.email"), gitConfig(ctx, "user.name"), osUser, host)
 }
 
-// newHostReplacer also replaces the email's local part, which is often the
-// account name in home paths. Empty, short and generic values are skipped:
+// newHostReplacer maps home to the container's home so host and container
+// recordings agree. It also replaces the email's local part, which is often
+// the account name in home paths. Empty, short and generic values are skipped:
 // they would replace unrelated text.
-func newHostReplacer(workDir, email, name, osUser, host string) *strings.Replacer {
+func newHostReplacer(workDir, home, email, name, osUser, host string) *strings.Replacer {
 	var pairs []string
 	add := func(s, with string) {
-		if len(s) >= 3 && s != with && s != "root" && s != "user" {
+		if len(s) >= 3 && s != with && s != "/root" && s != "root" && s != "user" {
 			pairs = append(pairs, s, with)
 		}
 	}
 	// strings.Replacer prefers earlier pairs at the same position, so the
-	// work directory and the email go before the names they contain.
+	// work directory, home and email go before the names they contain.
 	add(workDir, containerWorkDir)
+	add(home, "/home/user")
 	add(email, "user@example.com")
 	add(name, "Test User")
 	if local, _, ok := strings.Cut(email, "@"); ok {

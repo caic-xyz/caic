@@ -1052,10 +1052,9 @@ func TestPiWireFormat(t *testing.T) {
 		if got := agenttest.TurnBoundaries(msgs); got != "SQESSQE" {
 			t.Errorf("boundaries = %q, want %q", got, "SQESSQE")
 		}
-		// These recordings predate agent_settled; the host exit ends their turn.
 		for _, name := range []string{"read-edit-bash", "tool-error"} {
-			if got := agenttest.TurnBoundaries(agenttest.ParseJSONL(t, filepath.Join("testdata", name+".jsonl"), New("", nil).NewWire())); got != "ISQ" {
-				t.Errorf("%s: boundaries = %q, want %q", name, got, "ISQ")
+			if got := agenttest.TurnBoundaries(agenttest.ParseJSONL(t, filepath.Join("testdata", name+".jsonl"), New("", nil).NewWire())); got != "ISQE" {
+				t.Errorf("%s: boundaries = %q, want %q", name, got, "ISQE")
 			}
 		}
 	})

@@ -4,10 +4,11 @@ package antigravity
 
 import (
 	"bufio"
-	"os"
+	"strings"
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
 
 func TestMetadataParser(t *testing.T) {
@@ -25,21 +26,13 @@ func TestMetadataParser(t *testing.T) {
 				file, model string
 				usage       agent.Usage
 			}{
-				{"turn.ndjson", "gemini-3.8-flash-low", agent.Usage{InputTokens: 12260, OutputTokens: 40, ReasoningOutputTokens: 38}},
-				{"cached-tools.ndjson", "", agent.Usage{InputTokens: 7897, OutputTokens: 1127, ReasoningOutputTokens: 452, CacheReadInputTokens: 191461}},
+				{"turn-excerpt.jsonl", "gemini-3.8-flash-low", agent.Usage{InputTokens: 12260, OutputTokens: 40, ReasoningOutputTokens: 38}},
+				{"cached-tools-excerpt.jsonl", "", agent.Usage{InputTokens: 7897, OutputTokens: 1127, ReasoningOutputTokens: 452, CacheReadInputTokens: 191461}},
 			} {
 				t.Run("recorded "+tc.file, func(t *testing.T) {
 					t.Parallel()
 					p := newParser()
-					f, err := os.Open("testdata/" + tc.file)
-					if err != nil {
-						t.Fatal(err)
-					}
-					t.Cleanup(func() {
-						if err := f.Close(); err != nil {
-							t.Error(err)
-						}
-					})
+					f := strings.NewReader(agenttest.NativeRecords(t, "testdata/"+tc.file))
 					var metadata agent.SessionMetadata
 					var results []agent.Usage
 					scanner := bufio.NewScanner(f)

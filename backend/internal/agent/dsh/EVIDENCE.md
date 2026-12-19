@@ -2,7 +2,7 @@
 
 ## Recordings
 
-`testdata/dsh-handshake.ndjson` retains the initialization and configuration
+`testdata/handshake-excerpt.jsonl` retains the initialization and configuration
 responses from genai's `providers/dsh/testdata/GenSync_session_turn1.ndjson`.
 This proves native wire shape, not md container lifecycle.
 
@@ -53,13 +53,13 @@ outlives a cancelled prompt and its end reaches no ACP record. The child's
 result is not an ACP record either. The parent model sees that result, but the
 journal does not.
 
-`testdata/subagent.jsonl` trims and anonymizes records of a local dsh task
+`testdata/subagent-excerpt.jsonl` trims and anonymizes records of a local dsh task
 (not a `record-trace` recording) from a dsh that predates names, so its spawn
 output carries the child's Session ID.
 `testdata/native-subagent-joke.jsonl` records the standardized delegation with
 dsh 0.2.2-rc.5, which then waits with `wait_agent`. That tool waits for any
 input to the caller's inbox, names no child, and returns only
-`{"timedOut":false}`. `testdata/evidence/native-subagent-joke-v3.jsonl`
+`{"timedOut":false}`. `testdata/native-subagent-joke-excerpt.jsonl`
 minimizes it to the `session/prompt` request, the spawn, and the prompt
 response. The request lets the wire correlate the response; the smoke replay
 sends it as the task's prompt.

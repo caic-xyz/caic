@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: do a silly task as a subagent
 - **Harness**: dsh
 - **Started**: 2026-11-08 00:00:00
 
@@ -12,7 +11,9 @@
 
 do a silly task as a subagent
 
-### 🤖 Native agent: Silly duck task — running
+### 🤖 Native agent: Silly duck task — completed
+
+**Prompt**: act as a rubber duck
 
 <details><summary>💭 Thinking</summary>
 
@@ -43,6 +44,4 @@ Acknowledge.
 ## Assistant
 
 Confirmed.
-
-### 🤖 Native agent: Silly duck task — completed
 

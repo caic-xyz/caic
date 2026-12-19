@@ -105,7 +105,7 @@ const delta = `{"t":"agent","ts":3.000,"msg":{"type":"stream_event","event":{"ty
 
 func TestAntigravityAsyncCommand(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile("testdata/antigravity-async-command.jsonl")
+	data, err := os.ReadFile(filepath.Join("..", "..", "agent", "antigravity", "testdata", "async-command-excerpt.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}

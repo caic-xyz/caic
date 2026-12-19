@@ -76,13 +76,13 @@ the quota was exhausted before the turn's first model call, the response has
 no `usage`; after a tool call, it reports the earlier calls' usage. The agy
 binary holds `RESOURCE_EXHAUSTED` and `individual quota reached`, which suggests
 that agy flattens a structured upstream error into this text.
-`testdata/evidence/quota-exhausted-v3.jsonl` is minimized from both logs.
+`testdata/quota-exhausted-excerpt.jsonl` is minimized from both logs.
 
 A step agy runs without a prompt can hit the quota too. In a task log, a
 prompt ended on the notice while a `run_command` ran in the background. 35 s
 later, a `tool_call_update` completed the command, and 0.7 s after that agy
 sent the notice again. No `usage_update`, prompt response, or other record
-followed. `testdata/evidence/quota-woken-v3.jsonl` is minimized from that log.
+followed. `testdata/quota-woken-excerpt.jsonl` is minimized from that log.
 
 ## Compaction
 
@@ -125,7 +125,7 @@ stayed in its turn: reports arriving in batches started further steps ("25 of
 33 subagents have reported back"), and the turn ended after the last report.
 ACP cannot tell these apart. The woken parent step reports no token usage.
 
-`testdata/evidence/native-subagent-joke-v3.jsonl` minimizes that recording to
+`testdata/native-subagent-joke-excerpt.jsonl` minimizes that recording to
 the `session/prompt` request, the spawn, its acknowledgment, and the prompt
 response. The request lets the wire correlate the response; the smoke replay
 sends it as the task's prompt.
@@ -164,10 +164,10 @@ The stream-json DTOs and `~/src/genai/providers/antigravity/AGENTS.md`
 describe agy 1.5.9. A failed tool step ends in state `ERROR` with
 `tool_info.error` set and never reaches `DONE`.
 
-`testdata/turn.ndjson` comes from genai's `GenSync_session_turn1.ndjson`.
+`testdata/turn-excerpt.jsonl` comes from genai's `GenSync_session_turn1.ndjson`.
 The session ID and temporary workspace path are sanitized. It pins init,
 streamed text, DONE-step usage, and the terminal result.
-`testdata/cached-tools.ndjson` is a minimized recording with sanitized session
+`testdata/cached-tools-excerpt.jsonl` is a minimized recording with sanitized session
 IDs and workspace paths. Its init event omits the model.
 
 Tests using the `subagent_info.subagents[].conversation_id` DTO shape are

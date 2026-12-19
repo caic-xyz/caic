@@ -111,9 +111,31 @@ func TestRenderDiscussion(t *testing.T) {
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", Label: "analyze logs", Status: NativeSubagentStatusRunning}},
 			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", Scope: NativeSubagentScopeBatch, Status: NativeSubagentStatusPaused, Result: "awaiting input"}},
 		})
-		assertContains(t, md, "### 🤖 Native agent: analyze logs — running")
-		assertContains(t, md, "### 🤖 Native batch: child-1 — paused")
-		assertContains(t, md, "awaiting input")
+		assertContains(t, md, "### 🤖 Native batch: analyze logs — paused\n\n**Result**: awaiting input")
+		if strings.Contains(md, "running") {
+			t.Errorf("superseded status rendered:\n%s", md)
+		}
+	})
+
+	t.Run("native_agent_transcript", func(t *testing.T) {
+		t.Parallel()
+		child := v4.MessageProvenance{Source: v4.MessageSource{AgentID: "child-1", ThreadID: "t-child", RootThreadID: "t-root"}}
+		delegated := v4.MessageProvenance{Source: v4.MessageSource{DelegationToolUseID: "spawn-1"}}
+		orphan := v4.MessageProvenance{Source: v4.MessageSource{ThreadID: "t-orphan", RootThreadID: "t-root"}}
+		md := RenderDiscussion(&MetaMessage{Prompt: "delegate", Harness: "codex", StartedAt: apidto.FromTime(time.Date(2025, 1, 15, 10, 0, 0, 0, time.UTC))}, nil, nil, []Message{
+			&UserInputMessage{Text: "delegate"},
+			&TextMessage{Text: "Delegating."},
+			&NativeSubagentMessage{Subagent: NativeSubagent{ID: "child-1", ToolUseID: "spawn-1", Label: "joker", Prompt: "Tell a joke", Model: "small-model", Effort: "high", Status: NativeSubagentStatusRunning}},
+			&ToolUseMessage{MessageProvenance: child, ToolUseID: "cmd-1", Name: ToolBash, Input: jsontext.Value(`{"command":"cat README.md"}`)},
+			&ToolOutputDeltaMessage{MessageProvenance: child, ToolUseID: "cmd-1", Delta: "# Demo\n"},
+			&ToolOutputDeltaMessage{MessageProvenance: child, ToolUseID: "cmd-1", Delta: "A ``` fence\n"},
+			&ToolResultMessage{MessageProvenance: child, ToolUseID: "cmd-1"},
+			&TextMessage{MessageProvenance: delegated, Text: "Why did README.md blush?"},
+			&NativeSubagentMessage{MessageProvenance: child, Subagent: NativeSubagent{ID: "child-1", Status: NativeSubagentStatusCompleted, Result: "Why did README.md blush?"}},
+			&TextMessage{MessageProvenance: orphan, Text: "Unclaimed child output."},
+			&TextMessage{Text: "Why did README.md blush?"},
+		})
+		assertDiscussionGolden(t, "native-agent-transcript.md", md)
 	})
 
 	t.Run("unreported_native_result", func(t *testing.T) {
@@ -228,7 +250,7 @@ func TestRenderDiscussion(t *testing.T) {
 			StartedAt: apidto.FromTime(time.Date(2025, 6, 1, 12, 0, 0, 0, time.UTC)),
 		}
 		md := RenderDiscussion(meta, nil, nil, nil)
-		if !strings.Contains(md, "**Title**: My Task Title") {
+		if !strings.HasPrefix(md, "# My Task Title\n") {
 			t.Errorf("missing title in output:\n%s", md)
 		}
 	})

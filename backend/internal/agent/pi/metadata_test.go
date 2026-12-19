@@ -51,7 +51,7 @@ func TestMetadataParser(t *testing.T) {
 				for _, msg := range agenttest.ParseJSONL(t, "testdata/read-edit-bash.jsonl", parser) {
 					got.Apply(msg)
 				}
-				want := agent.SessionMetadata{SessionID: "01a2903e-f4a5-7037-8e4b-641e4dd89e08", ReportedModel: "openai-codex/gpt-6-luna", ReportedEffort: "medium"}
+				want := agent.SessionMetadata{SessionID: "01a29049-2879-731c-8342-78bc07943e17", ReportedModel: "openai-codex/gpt-6-luna", ReportedEffort: "medium"}
 				if got != want {
 					t.Fatalf("session = %+v, want %+v", got, want)
 				}

@@ -1,0 +1,2 @@
+{"t":"caic_meta","version":3,"prompt":"(excerpt; the prompt was not retained)","repos":[],"harness":"dsh"}
+{"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"64e3847f-0206-4149-b7b5-673f16ff6127","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_00_x2YWB2YsbalkgXrYonwJ0023","status":"completed","content":[{"type":"content","content":{"type":"text","text":"363.88597115030416\n[stderr]\nlandlock-run: partial enforcement (older Landlock ABI)\n"}}]}}}}

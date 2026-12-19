@@ -31,6 +31,23 @@ protocol capabilities caic does not expose. A shared ACP fact goes in the
 comment of the `acp` declaration that depends on it; keep each ACP harness
 package independent.
 
+## Recorded Task Logs
+
+Each harness package keeps its task logs flat in `testdata/` as `<name>.jsonl`,
+each a complete v3 or v4 task log with a `caic_meta` header, beside its
+Markdown export `<name>.md`:
+
+- `<scenario>.jsonl` is a `record-trace` recording; the package's
+  `generate.go` lists the command that re-records it, or explains the steps
+  when one command cannot.
+- `<name>-excerpt.jsonl` is minimized by hand from a task log or a genai
+  recording, or synthesized. Its IDs are anonymized and no command reproduces
+  it.
+
+`TestExportDiscussionGolden` compares every export; run it with
+`-args -update-exports` to rewrite them, then review the diff.
+`check-agent-logs` `TestRecordedFixtures` validates every log.
+
 <!-- BEGIN FILE INDEX -->
 ## File Index
 

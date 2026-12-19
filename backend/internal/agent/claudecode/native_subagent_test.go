@@ -58,7 +58,7 @@ func TestNativeSubagentSendMessageResume(t *testing.T) {
 // task_updated, task_notification, and the parent tool result.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
 
@@ -117,7 +117,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // task_notification adds the summary, and the stream reports no subagent effort.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
 	want := []agent.NativeSubagent{
@@ -161,7 +161,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 // second card and leaving the first one running.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-joke-v3.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
 	// History through task_started; the tail continues with the child stream

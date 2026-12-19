@@ -2,7 +2,6 @@
 
 ## Metadata
 
-- **Prompt**: Use a native subagent to tell a joke about README.md. Do not perform the task yourself; delegate it and return the subagent's result.
 - **Harness**: antigravity
 - **Model**: gemini-3.8-flash
 - **Effort**: low
@@ -15,13 +14,13 @@
 
 Use a native subagent to tell a joke about README.md. Do not perform the task yourself; delegate it and return the subagent's result.
 
-### 🤖 Native agent: Comedian — running
+### 🤖 Native agent: Comedian — completed · self
+
+**Prompt**: Tell a funny, clever joke about README.md. Reply directly with the joke.
 
 ## Assistant
 
 I have delegated the task to a native subagent. Waiting for its response...
-
-### 🤖 Native agent: Comedian — completed
 
 ## Assistant
 
