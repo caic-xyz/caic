@@ -99,8 +99,11 @@
   border: none;
 }
 
-.header .headerTitleInput {
-  flex: 1 1 8rem;
+/* The field takes the whole row so a long title does not scroll inside a
+   narrow box; the metadata wraps below until editing ends. */
+.header .headerTitle.headerTitleInput {
+  flex: 1 1 100%;
+  max-inline-size: none;
   height: 1.4em;
   font-weight: 500;
 }

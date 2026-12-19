@@ -1,6 +1,6 @@
 // Inline task title editing shared by task cards and the task detail header.
 
-import { createEffect, createSignal, on } from "solid-js";
+import { createEffect, createSignal, on, untrack } from "solid-js";
 import type { JSX } from "solid-js";
 
 import styles from "./TaskTitleEditor.module.css";
@@ -54,7 +54,9 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
           })
         }
         class={`${styles.field} ${props.class ?? ""}`}
-        value={title()}
+        // Read once: task stream updates, even with the same title, would
+        // otherwise overwrite what the user types.
+        value={untrack(title)}
         maxLength={80}
         placeholder="Automatic title"
         aria-label="Task title"

@@ -106,6 +106,20 @@ describe("TaskCard", () => {
       expect(screen.getByText("Task")).toBeInTheDocument();
     });
 
+    it("keeps typed text when the task updates during editing", async () => {
+      // Minimized from a phone where task updates reset a cleared field.
+      const [cost, setCost] = createSignal(0);
+      const [title, setTitle] = createSignal("Task");
+      renderCard(() => <TaskCard {...props({ selected: true, costUSD: cost(), title: title() })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      const input = screen.getByRole("textbox", { name: "Task title" });
+      await user.clear(input);
+      setCost(1);
+      setTitle("Generated elsewhere");
+      expect(input).toHaveValue("");
+    });
+
     it("clears a manual title to return to automatic titling", async () => {
       const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
       renderCard(() => <TaskCard {...props({ selected: true, titleManual: true })} />);

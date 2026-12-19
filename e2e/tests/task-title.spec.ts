@@ -30,7 +30,8 @@ test.describe("phone", () => {
   test.use({ hasTouch: true });
 
   test("tapping the task header title renames the task", async ({ page, api, uniquePrompt }) => {
-    await resizeViewport(page, { width: 390, height: 844 });
+    // Wide enough for the metadata to fit beside a narrow field.
+    await resizeViewport(page, { width: 480, height: 844 });
     // Long enough to be cut short, which turns on the title's tooltip.
     const prompt = uniquePrompt("rename on phone with a title too long for the header");
     const id = await createTaskAPI(api, prompt);
@@ -44,7 +45,16 @@ test.describe("phone", () => {
     const field = header.getByRole("textbox", { name: "Task title" });
     await expect(field).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveCount(0);
-    await field.fill("Renamed on the phone");
+    // The field spans the header row, so deleting a long title does not
+    // scroll it within a narrow box.
+    const row = await page.getByTestId("task-detail-header-content").evaluate((el) => el.clientWidth);
+    await expect.poll(() => field.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(row * 0.9);
+    await field.fill("");
+    // A task update while editing must not restore the old title.
+    await api.sendInput(id, { prompt: { text: "keep going" } });
+    await waitForTaskState(api, id, "waiting");
+    await expect(field).toHaveValue("");
+    await field.pressSequentially("Renamed on the phone");
     await field.press("Enter");
     await expect(header.getByRole("button", { name: "Rename task: Renamed on the phone" })).toBeVisible();
     await expect.poll(async () => (await api.getTask(id)).title).toBe("Renamed on the phone");
