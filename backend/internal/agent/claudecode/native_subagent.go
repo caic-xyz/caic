@@ -1,4 +1,4 @@
-// Resolves Claude native ownership, correlates Agent invocations with task updates, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
+// Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's reported model, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
 
 package claudecode
 
@@ -54,7 +54,8 @@ type nativeSubagents struct {
 }
 
 // parse folds one decoded line: a delegation tool use records the metadata that
-// the task records and tool results settle.
+// the task records and tool results settle, and a subagent's assistant record
+// reports the model it runs.
 func (n *nativeSubagents) parse(record *decodedLine, messages []agent.Message) ([]agent.Message, error) {
 	if err := n.parseToolUses(messages, record.source.ThreadID); err != nil {
 		return nil, err
@@ -64,9 +65,30 @@ func (n *nativeSubagents) parse(record *decodedLine, messages []agent.Message) (
 		return n.parseTask(record.system, record.source.ThreadID)
 	case record.user != nil:
 		return n.parseToolResult(record.user, record.source.ThreadID)
+	case record.model != "" && record.source.AgentID != "":
+		return n.parseModel(record.source.AgentID, record.model), nil
 	default:
 		return nil, nil
 	}
+}
+
+// syntheticModel is the model of an assistant record that Claude Code writes
+// itself, such as an authentication or spend-limit error, instead of a model.
+const syntheticModel = "<synthetic>"
+
+// parseModel records the model that a subagent's assistant record reports on
+// the card that owns the record; resolveOwner sets the record's AgentID only
+// for a known card. The stream reports no subagent effort. Only a change emits
+// an observation, so the first record of a card sets its model and later
+// records with the same model are free.
+func (n *nativeSubagents) parseModel(id, model string) []agent.Message {
+	s := n.tasks[id]
+	if s.Model == model || model == syntheticModel {
+		return nil
+	}
+	s.Model = model
+	n.tasks[id] = s
+	return n.timeline.Observe(&s)
 }
 
 // parseToolUses remembers the delegation metadata of an Agent invocation and

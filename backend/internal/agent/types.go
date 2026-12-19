@@ -805,7 +805,13 @@ type NativeSubagent struct {
 	Label     string              `json:"label,omitempty"`
 	// Kind names the agent definition the harness reports running the
 	// delegation, such as Claude's subagent_type or a pi-subagents agent name.
-	Kind   string               `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Model and Effort name the model and reasoning effort the harness reported
+	// for this delegation, such as "gpt-6.2-sol" and "medium". Each stays empty
+	// when the harness reports none; caic never infers it from the parent task.
+	// A batch card carries a value only when every child reports the same one.
+	Model  string               `json:"model,omitempty"`
+	Effort string               `json:"effort,omitempty"`
 	Prompt string               `json:"prompt,omitempty"`
 	Status NativeSubagentStatus `json:"status"`
 	Result string               `json:"result,omitempty"`

@@ -457,6 +457,8 @@ func nativeSubagent(e *v2.EventNativeSubagent) agent.NativeSubagent {
 		GroupID:    e.GroupID,
 		Label:      e.Label,
 		Kind:       e.Kind,
+		Model:      e.Model,
+		Effort:     e.Effort,
 		Prompt:     e.Prompt,
 		Status:     agent.NativeSubagentStatus(e.Status),
 		Result:     e.Result,

@@ -2563,6 +2563,8 @@ when the harness did not expose them.
 | `groupID` | `string` |  |  |
 | `label` | `string` |  |  |
 | `kind` | `string` | Kind names the agent definition the harness reports, such as Claude's subagent_type. It is absent when the harness reports none. |  |
+| `model` | `string` | Model and Effort name the model and reasoning effort the harness reported for this delegation, such as "gpt-6.2-sol" and "medium". Each is absent when the harness reports none. A later report replaces an earlier one. |  |
+| `effort` | `string` |  |  |
 | `prompt` | `string` |  |  |
 | `status` | `EventNativeSubagentStatus` |  | yes |
 | `result` | `string` |  |  |
@@ -2899,6 +2901,8 @@ ownership revisions from new actor output.
 | `groupID` | `string` |  |  |
 | `label` | `string` |  |  |
 | `kind` | `string` | Kind names the agent definition the harness reports, such as Claude's subagent_type. It is absent when the harness reports none. |  |
+| `model` | `string` | Model and Effort are the latest model and reasoning effort the harness reported for this delegation. Each is absent when the harness reports none. |  |
+| `effort` | `string` |  |  |
 | `status` | `string` |  | yes |
 | `background` | `boolean` |  |  |
 | `startedAt` | `time (seconds)` |  |  |

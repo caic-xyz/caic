@@ -114,6 +114,14 @@ func (n *nativeSubagents) parseActivity(item *codex.SubAgentActivityItem) []agen
 		}
 		s.Background = true
 	}
+	// Codex reports the settings it resolved when it created the agent; later
+	// activities omit them.
+	if item.Model != "" {
+		s.Model = item.Model
+	}
+	if item.ReasoningEffort != "" {
+		s.Effort = string(item.ReasoningEffort)
+	}
 	s.Status = subAgentActivityStatus(item.Kind)
 	n.remember(item.AgentThreadID, &s)
 	return n.timeline.Observe(&s)
@@ -226,7 +234,13 @@ func (n *nativeSubagents) observeCollabToolCall(item *codex.CollabAgentToolCallI
 			if id == "" {
 				continue
 			}
-			s := agent.NativeSubagent{ID: codexThreadIdentity(id), ToolUseID: item.ID, GroupID: item.ID, Prompt: item.Prompt, Status: agent.NativeSubagentStatusUnknown, Background: true}
+			s := agent.NativeSubagent{ID: codexThreadIdentity(id), ToolUseID: item.ID, GroupID: item.ID, Prompt: item.Prompt, Model: item.Model, Effort: string(item.ReasoningEffort), Status: agent.NativeSubagentStatusUnknown, Background: true}
+			// The spawn call reports the model and effort the agent requested; the
+			// values a started activity resolved take precedence.
+			if prior, ok := n.known(id); ok {
+				s.Model = cmp.Or(prior.Model, s.Model)
+				s.Effort = cmp.Or(prior.Effort, s.Effort)
+			}
 			n.remember(id, &s)
 			out = append(out, n.timeline.Observe(&s)...)
 		}

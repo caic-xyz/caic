@@ -66,6 +66,15 @@ waits for any input to the caller's inbox, names no child, and returns only
 `session/prompt` request, the spawn, and the prompt response. The request lets
 the wire correlate the response; the smoke replay sends it as the task's prompt.
 
+Cards never show a child model or effort. The `subagent` tool selects the
+child's `provider`, `model`, and `reasoning_effort` only when its plugin
+config sets `modelSelection`. The `acp` profile loads `tool-subagent` without
+it, so dsh rejects a call carrying any of them before it creates a child. A
+call without them keeps the configured or parent route, which never reaches
+ACP. `testdata/native-subagent-model.jsonl` records dsh 0.2.2-rc.5 receiving
+`model` and `reasoning_effort` anyway: the call fails with `Error: child model
+selection is disabled for this tool instance` and no card appears.
+
 Upstream follow-up: dsh should emit child subagent start and end session
 updates over ACP so each card reports its own end.
 
@@ -130,6 +139,8 @@ summaries, or another harness. The facts below are from `dsh-v0.2.2-rc.5`:
 | --- | --- |
 | `tool_call` title is the tool name, `kind` is `other`, `rawInput` is the parsed arguments | `packages/acp/acp/src/updates.ts` |
 | `subagent` takes `description`, `prompt`, and an optional `name`; it outputs `started subagent <name>` | `packages/subagent/tool-subagent/src/index.ts` |
+| `subagent` advertises `provider`, `model`, and `reasoning_effort` only with `modelSelection`; otherwise a call with any of them fails before a child exists | `packages/subagent/tool-subagent/src/index.ts`, `requestedAgentOptions` in `packages/subagent/tool-subagent/src/model-selection.ts` |
+| The `acp` profile stacks the `base` and `acp-app` bundles; `base` loads `tool-subagent` without `modelSelection` | `packages/util/official-bundles/src/bundles.ts`, `packages/bundle/base/cordis.patch.yml` |
 | A name is `agent-N` or the model's choice, unique among one parent session's children | `packages/subagent/subagent/src/names.ts`, `catalog.ts` |
 | A child from before names reports its Session ID as its name | `agentAddress` in `packages/subagent/subagent/src/names.ts` |
 | `wait_agent` waits for any inbox input and returns only `{"timedOut":…}` | `packages/subagent/tool-subagent-control/src/wait-agent.ts` |

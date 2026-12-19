@@ -16,7 +16,7 @@ func TestNativeSubagentResumedRun(t *testing.T) {
 	t.Parallel()
 	// A Claude 2.1.319 task completed a child while its shell
 	// checks ran, then woke the same child with a newer run_id.
-	observations := wireSubagents(t,
+	observations := agenttest.ParseNativeSubagents(t, New().NewWire(),
 		`{"type":"system","subtype":"task_started","task_type":"local_agent","task_id":"child","run_id":"001","is_backgrounded":true}`,
 		`{"type":"system","subtype":"task_notification","task_id":"child","run_id":"001","status":"completed","summary":"Waiting for checks"}`,
 		`{"type":"system","subtype":"task_started","task_type":"local_agent","task_id":"child","run_id":"002","is_backgrounded":true}`,
@@ -33,7 +33,7 @@ func TestNativeSubagentSendMessageResume(t *testing.T) {
 	// A Claude task resumed a completed background agent with
 	// SendMessage. The new run's task_started names the SendMessage tool use, and
 	// its tool result only acknowledges the resumption while the run continues.
-	got := wireSubagents(t,
+	got := agenttest.ParseNativeSubagents(t, New().NewWire(),
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Implement","prompt":"Implement","subagent_type":"general-purpose","run_in_background":true}}]}}`,
 		`{"type":"system","subtype":"task_started","task_id":"child","run_id":"001","tool_use_id":"spawn","is_backgrounded":true,"task_type":"local_agent"}`,
 		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"spawn","type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully."}]}]},"tool_use_result":{"status":"async_launched"}}`,
@@ -111,6 +111,49 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 	}
 }
 
+// TestNativeSubagentModelEvidence replays records minimized from a recorded
+// task: an Opus parent delegates to a background web-fetch subagent whose
+// assistant records report Haiku. The second Haiku record changes nothing, the
+// task_notification adds the summary, and the stream reports no subagent effort.
+func TestNativeSubagentModelEvidence(t *testing.T) {
+	t.Parallel()
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+		return New().NewWire()
+	})
+	want := []agent.NativeSubagent{
+		{Status: agent.NativeSubagentStatusRunning},
+		{Status: agent.NativeSubagentStatusRunning, Model: "claude-haiku-5-5"},
+		{Status: agent.NativeSubagentStatusCompleted, Model: "claude-haiku-5-5"},
+		{Status: agent.NativeSubagentStatusCompleted, Model: "claude-haiku-5-5"},
+	}
+	for _, test := range []struct {
+		name         string
+		observations []agent.NativeSubagent
+	}{
+		{"live", evidence.Live},
+		{"v3 replay", evidence.Replay},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			if len(test.observations) != len(want) {
+				t.Fatalf("observations = %#v, want %d", test.observations, len(want))
+			}
+			for i, o := range test.observations {
+				if o.Status != want[i].Status || o.Model != want[i].Model || o.Effort != "" {
+					t.Fatalf("observation %d = %#v, want status %q and model %q without effort", i, o, want[i].Status, want[i].Model)
+				}
+			}
+			cards, active := agenttest.FoldNativeSubagents(test.observations)
+			if len(cards) != 1 || active != 0 {
+				t.Fatalf("cards = %#v active = %d, want one settled agent", cards, active)
+			}
+			if c := cards[0]; c.ID != "claude:task:test-agent" || c.Kind != "web-fetch" || c.Model != "claude-haiku-5-5" || c.Effort != "" {
+				t.Fatalf("card = %#v, want the web-fetch agent's Haiku model without effort", c)
+			}
+		})
+	}
+}
+
 // TestNativeSubagentRestartSettlesSameCard models a server restart or relay
 // adoption between the recorded spawn and the recorded completion: the restored
 // history shows the running card, and the live tail continues on a fresh wire
@@ -124,13 +167,13 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	// History through task_started; the tail continues with the child stream
 	// message, task_updated, task_notification, and the parent tool result.
 	history, tail := evidence.Payloads[:2], evidence.Payloads[2:]
-	restored, restoredActive := agenttest.FoldNativeSubagents(wireSubagents(t, history...))
+	restored, restoredActive := agenttest.FoldNativeSubagents(agenttest.ParseNativeSubagents(t, New().NewWire(), history...))
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning || restoredActive != 1 {
 		t.Fatalf("restored = %#v active = %d, want one running card", restored, restoredActive)
 	}
 	live := agenttest.RestartNativeSubagents(t, nil, history, tail, New().NewWire())
 
-	observations := append(wireSubagents(t, history...), live...)
+	observations := append(agenttest.ParseNativeSubagents(t, New().NewWire(), history...), live...)
 	cards, active := agenttest.FoldNativeSubagents(observations)
 	if len(cards) != 1 || cardStatus(cards) != agent.NativeSubagentStatusCompleted || active != 0 {
 		t.Fatalf("cards = %#v active = %d, want one completed card after restart", cards, active)
@@ -138,26 +181,6 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	if cards[0].ID != restored[0].ID {
 		t.Fatalf("card ID = %q, want the restored identity %q", cards[0].ID, restored[0].ID)
 	}
-}
-
-// historyObservations returns the canonical observations of a record prefix.
-// wireSubagents parses records through one fresh live wire and returns every
-// native-subagent observation it emits, in order.
-func wireSubagents[T string | []byte](t *testing.T, records ...T) []agent.NativeSubagent {
-	wire := New().NewWire()
-	var out []agent.NativeSubagent
-	for index, record := range records {
-		messages, err := wire.ParseOutput([]byte(record))
-		if err != nil {
-			t.Fatalf("record %d: %v", index, err)
-		}
-		for _, message := range messages {
-			if native, ok := message.(*agent.NativeSubagentMessage); ok {
-				out = append(out, native.Subagent)
-			}
-		}
-	}
-	return out
 }
 
 func cardStatus(cards []agent.NativeSubagent) agent.NativeSubagentStatus {
@@ -204,14 +227,14 @@ func TestNativeSubagentBackground(t *testing.T) {
 			`{"type":"system","subtype":"task_started","task_id":"` + id + `","tool_use_id":"spawn","subagent_type":"general-purpose","task_type":"local_agent"}`,
 		}
 	}
-	if got := wireSubagents(t, toolUse("bg-input", "true")...); len(got) != 1 || !got[0].Background {
+	if got := agenttest.ParseNativeSubagents(t, New().NewWire(), toolUse("bg-input", "true")...); len(got) != 1 || !got[0].Background {
 		t.Fatalf("tool input = %#v, want one detached card", got)
 	}
-	if got := wireSubagents(t, toolUse("fg", "false")...); len(got) != 1 || got[0].Background {
+	if got := agenttest.ParseNativeSubagents(t, New().NewWire(), toolUse("fg", "false")...); len(got) != 1 || got[0].Background {
 		t.Fatalf("foreground = %#v, want one attached card", got)
 	}
 	taskRecord := `{"type":"system","subtype":"task_started","task_id":"bg-record","tool_use_id":"spawn","subagent_type":"general-purpose","is_backgrounded":true,"task_type":"local_agent"}`
-	if got := wireSubagents(t,
+	if got := agenttest.ParseNativeSubagents(t, New().NewWire(),
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Joke","prompt":"Tell a joke","subagent_type":"general-purpose"}}]}}`,
 		taskRecord,
 	); len(got) != 1 || !got[0].Background {
@@ -242,7 +265,7 @@ func TestNativeSubagentKind(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			if got := wireSubagents(t, test.lines...); len(got) != 1 || got[0].Kind != test.want {
+			if got := agenttest.ParseNativeSubagents(t, New().NewWire(), test.lines...); len(got) != 1 || got[0].Kind != test.want {
 				t.Fatalf("observations = %#v, want one card of kind %q", got, test.want)
 			}
 		})
@@ -254,7 +277,7 @@ func TestNativeSubagentKind(t *testing.T) {
 // carries a tool result for the same tool use ID.
 func TestNativeSubagentChildStreamCannotSettle(t *testing.T) {
 	t.Parallel()
-	got := wireSubagents(t,
+	got := agenttest.ParseNativeSubagents(t, New().NewWire(),
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"test-spawn","name":"Agent","input":{"description":"Joke","prompt":"Tell a joke","subagent_type":"general-purpose"}}]}}`,
 		`{"type":"system","subtype":"task_started","task_id":"test-agent","tool_use_id":"test-spawn","task_type":"local_agent"}`,
 		`{"type":"user","message":{"role":"user","content":[{"tool_use_id":"test-spawn","type":"tool_result","content":[{"type":"text","text":"child noise"}]}]},"parent_tool_use_id":"test-spawn"}`,
@@ -264,11 +287,25 @@ func TestNativeSubagentChildStreamCannotSettle(t *testing.T) {
 	}
 }
 
+// TestNativeSubagentModel guards against Claude Code's own <synthetic> error
+// records replacing a subagent's model.
+func TestNativeSubagentModel(t *testing.T) {
+	t.Parallel()
+	got := agenttest.ParseNativeSubagents(t, New().NewWire(),
+		`{"type":"assistant","message":{"model":"claude-opus-5-5","role":"assistant","content":[{"type":"tool_use","id":"test-spawn","name":"Agent","input":{"description":"Fetch","prompt":"Fetch the docs","subagent_type":"web-fetch"}}]}}`,
+		`{"type":"system","subtype":"task_started","task_id":"test-agent","tool_use_id":"test-spawn","task_type":"local_agent"}`,
+		`{"type":"assistant","message":{"model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Failed to authenticate"}]},"parent_tool_use_id":"test-spawn"}`,
+	)
+	if len(got) != 1 || got[0].Model != "" {
+		t.Fatalf("observations = %#v, want one card without a model", got)
+	}
+}
+
 func TestNativeSubagentStringContentUserMessage(t *testing.T) {
 	t.Parallel()
 	// A Claude task resumed after compaction with a user record whose
 	// content is a string, not a block list.
-	got := wireSubagents(t,
+	got := agenttest.ParseNativeSubagents(t, New().NewWire(),
 		`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Joke","prompt":"Tell a joke","subagent_type":"general-purpose"}}]}}`,
 		`{"type":"system","subtype":"task_started","task_id":"child","tool_use_id":"spawn","task_type":"local_agent"}`,
 		`{"type":"user","message":{"role":"user","content":"This session is being continued from a previous conversation."}}`,

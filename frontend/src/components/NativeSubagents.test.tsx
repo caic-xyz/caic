@@ -1,8 +1,8 @@
-// Tests scope icons, disclosure-only actor fetches, suffix updates, cancellation, and payload-free lifecycle summaries.
+// Tests scope icons, reported model and effort, disclosure-only actor fetches, suffix updates, cancellation, and payload-free lifecycle summaries.
 import { defined } from "@tests/history";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { render, screen, cleanup, waitFor, within } from "@solidjs/testing-library";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import { expect, vi } from "@tests/expect";
@@ -95,6 +95,56 @@ describe("native disclosures", () => {
       const card = screen.getByTestId("native-subagent-card");
       expect(within(card).getByRole("img", { name })).toBeInTheDocument();
       expect(card).toHaveTextContent("Review");
+      cleanup();
+    }
+  });
+  it("shows the reported model and effort, and nothing when the harness reports neither", () => {
+    const long = "ft:gpt-6.2-sol:example-org:regression-review-with-a-very-long-suffix:9f3c2a1b";
+    // [reported, visible text, rendered width (scroll, client), title on hover]
+    for (const [reported, text, width, title] of [
+      // Fully visible without a prefix: a title would only repeat the text.
+      [{ model: "gpt-6.2-sol", effort: "medium" }, "gpt-6.2-sol · medium", [120, 120], null],
+      [{ model: "gpt-6.2-sol" }, "gpt-6.2-sol", [80, 80], null],
+      [{ model: "openai/gpt-6.2-sol", effort: "high" }, "gpt-6.2-sol · high", [110, 110], "openai/gpt-6.2-sol · high"],
+      // An ellipsis hides the end of the ID.
+      [{ model: long }, long, [520, 240], long],
+      [{}, null, [0, 0], null],
+    ] as const) {
+      const events: HistoryEvent[] = [
+        {
+          recordID: 1,
+          index: 0,
+          message: {
+            kind: "nativeSubagent",
+            ts: 1000,
+            nativeSubagent: { id: "child", label: "Review", status: "running", ...reported },
+          },
+        },
+        // The settling update omits the model and effort; the card keeps them.
+        {
+          recordID: 2,
+          index: 0,
+          message: { kind: "nativeSubagent", ts: 2000, nativeSubagent: { id: "child", status: "completed" } },
+        },
+      ];
+      const activity = defined(historyManifest(events, "").metadata.activities?.[0]);
+      render(() => (
+        <TaskTimelineProvider taskId="task">
+          <NativeAgentCard activity={activity} settled={false} />
+        </TaskTimelineProvider>
+      ));
+      const card = screen.getByTestId("native-subagent-card");
+      if (text === null) {
+        expect(card).not.toHaveTextContent("gpt-");
+        expect(card).not.toHaveTextContent("·");
+      } else {
+        const label = within(card).getByText(text, { exact: true });
+        Object.defineProperty(label, "scrollWidth", { value: width[0] });
+        Object.defineProperty(label, "clientWidth", { value: width[1] });
+        fireEvent.pointerEnter(label);
+        if (title === null) expect(label).not.toHaveAttribute("title");
+        else expect(label).toHaveAttribute("title", title);
+      }
       cleanup();
     }
   });

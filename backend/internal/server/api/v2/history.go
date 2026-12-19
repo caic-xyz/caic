@@ -361,7 +361,11 @@ type HistoryActivity struct {
 	Label     string                   `json:"label,omitempty"`
 	// Kind names the agent definition the harness reports, such as Claude's
 	// subagent_type. It is absent when the harness reports none.
-	Kind             string          `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Model and Effort are the latest model and reasoning effort the harness
+	// reported for this delegation. Each is absent when the harness reports none.
+	Model            string          `json:"model,omitempty"`
+	Effort           string          `json:"effort,omitempty"`
 	Status           string          `json:"status"`
 	Background       bool            `json:"background,omitzero"`
 	StartedAt        apidto.Time     `json:"startedAt,omitzero"`

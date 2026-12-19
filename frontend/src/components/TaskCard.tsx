@@ -44,7 +44,15 @@ import TailscaleIcon from "./tailscale.svg?solid";
 import TokenIcon from "./github.svg?solid";
 import styles from "./TaskCard.module.css";
 import { backgroundCounts, backgroundLabel, backgroundTooltip } from "../backgroundActivity";
-import { formatElapsed, formatTokens, tokenColor, stateColor, staleStateColor, isCacheStale } from "../formatting";
+import {
+  formatElapsed,
+  formatTokens,
+  isCacheStale,
+  modelName,
+  stateColor,
+  staleStateColor,
+  tokenColor,
+} from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatQuotaCountdown } from "../quota";
 import { idleTaskStates } from "../taskStates";
@@ -567,8 +575,8 @@ export default function TaskCard(props: TaskCardProps) {
                 {(model) => (
                   <>
                     <Show when={props.harness && !props.harnessLogoUrl}>{" · "}</Show>
-                    <Tooltip text={model} disabled={!model.includes("/")} stopActivationPropagation>
-                      <span>{model.slice(model.lastIndexOf("/") + 1)}</span>
+                    <Tooltip text={model} disabled={!modelName(model).prefixed} stopActivationPropagation>
+                      <span>{modelName(model).short}</span>
                     </Tooltip>
                   </>
                 )}

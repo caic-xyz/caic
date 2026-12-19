@@ -1,8 +1,9 @@
-// Correlates Pi extension delegation calls with synchronous results and asynchronous run completions.
+// Correlates Pi extension delegation calls with synchronous results and asynchronous run completions, and attaches the model and effort the children report.
 
 package pi
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"strings"
 
@@ -11,13 +12,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-// nativeSubagents folds the extension's delegation evidence into canonical
-// lifecycles.
-//
-// The canonical identity is the extension's run ID whenever a record reports
-// one, because completions only carry the run ID. A card keyed by the tool call
-// ID instead would leave the restored card running and add a second card when a
-// session resumes from history the wire has not seen.
 // decodedRecord carries the tool execution record the native-subagent adapter
 // correlates on. The canonical conversion decodes every tool start and end, and
 // the adapter is the only reader of the extension details it drops, so the parser
@@ -28,6 +22,14 @@ type decodedRecord struct {
 	extensionUI *pi.ExtensionUIRequest
 }
 
+// nativeSubagents folds the extension's delegation evidence into canonical
+// lifecycles.
+//
+// The canonical identity is the extension's run ID whenever a record reports
+// one, because completions only carry the run ID. A card keyed by the tool call
+// ID instead would leave the restored card running and add a second card when a
+// session resumes from history the wire has not seen.
+//
 // The spawn map is allocated with the wire, created once per session, instead of
 // by the first delegation that needs it.
 type nativeSubagents struct {
@@ -106,6 +108,11 @@ func (n *nativeSubagents) parseEnd(ev *pi.ToolExecEndEvent) ([]agent.Message, er
 			s.Status = resultStatus(d.Results, ev.IsError, d.Stopped)
 			s.Result = ev.Result.Text()
 		}
+		var m childModels
+		for i := range d.Results {
+			m.add(d.Results[i].Model, d.Results[i].Thinking)
+		}
+		m.set(&s)
 		out = append(out, n.timeline.Observe(&s)...)
 	}
 	for _, c := range d.Completions {
@@ -130,6 +137,13 @@ func (n *nativeSubagents) parseEnd(ev *pi.ToolExecEndEvent) ([]agent.Message, er
 		}
 		s.Status = completionStatus(c.State, c.Success, c.Results)
 		s.Result = completionResult(c.Results)
+		// The wait projection drops each child's thinking level; the model's
+		// thinking suffix still reports it.
+		var m childModels
+		for _, r := range c.Results {
+			m.add(r.Model, "")
+		}
+		m.set(&s)
 		out = append(out, n.timeline.Observe(&s)...)
 	}
 	return out, nil
@@ -174,6 +188,62 @@ func (n *nativeSubagents) parseExtensionUI(ev *pi.ExtensionUIRequest) ([]agent.M
 		}
 	}
 	return out, nil
+}
+
+// childModels accumulates the model and effort the children of one card
+// report. A batch card shows them only when every child reports the same
+// values; a single run has one child.
+type childModels struct {
+	model  string
+	effort string
+	seen   bool
+	mixed  bool
+}
+
+// add folds one child's reported model, such as "deepseek/deepseek-flash:high",
+// and thinking level. The model drops a known thinking suffix, as pi-subagents
+// splitKnownThinkingSuffix does. The effort is the reported thinking level, or
+// else that suffix: pi-subagents resolveEffectiveThinking returns the suffix
+// before the configured level, so the two agree when both are present.
+// https://github.com/nicobailon/pi-subagents/blob/f8248a7d0851df3dec8313764bd0be89d261003d/src/shared/model-info.ts
+func (c *childModels) add(model string, thinking pi.ThinkingLevel) {
+	base, suffix := splitThinkingSuffix(model)
+	effort := string(cmp.Or(thinking, suffix))
+	switch {
+	case !c.seen:
+		c.model = base
+		c.effort = effort
+		c.seen = true
+	case c.model != base || c.effort != effort:
+		c.mixed = true
+	}
+}
+
+// set records the shared values on s. Children that disagree leave the card
+// without a model or effort, and the timeline keeps what it observed earlier
+// when s carries none.
+func (c *childModels) set(s *agent.NativeSubagent) {
+	if c.mixed {
+		return
+	}
+	s.Model = c.model
+	s.Effort = c.effort
+}
+
+// splitThinkingSuffix splits a trailing ":<level>" from a pi-subagents model
+// when level is one of its THINKING_LEVELS; any other suffix stays part of the
+// model.
+func splitThinkingSuffix(model string) (string, pi.ThinkingLevel) {
+	before, after, ok := strings.CutLast(model, ":")
+	if !ok {
+		return model, ""
+	}
+	switch level := pi.ThinkingLevel(after); level {
+	case pi.ThinkingOff, pi.ThinkingMinimal, pi.ThinkingLow, pi.ThinkingMedium, pi.ThinkingHigh, pi.ThinkingXHigh, pi.ThinkingMax:
+		return before, level
+	default:
+		return model, ""
+	}
 }
 
 // subagentRunIdentity returns the canonical identity for a delegated run: the
@@ -279,9 +349,9 @@ func asyncSnapshotStatus(state pi.SubagentRunState) agent.NativeSubagentStatus {
 
 // resultStatus maps a synchronous call's child runs to the canonical lifecycle.
 func resultStatus(results []pi.SubagentResult, failed, stopped bool) agent.NativeSubagentStatus {
-	for _, r := range results {
-		stopped = stopped || r.Interrupted || r.Stopped
-		failed = failed || r.ExitCode != 0
+	for i := range results {
+		stopped = stopped || results[i].Interrupted || results[i].Stopped
+		failed = failed || results[i].ExitCode != 0
 	}
 	if stopped {
 		return agent.NativeSubagentStatusInterrupted

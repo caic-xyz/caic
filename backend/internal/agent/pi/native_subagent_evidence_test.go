@@ -71,6 +71,46 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 	}
 }
 
+// TestNativeSubagentModelEvidence replays records minimized from two recorded
+// tasks with pi-subagents v0.90.0. A synchronous worker's update and result
+// report the launch model with its thinking suffix and the thinking level. A
+// detached reviewer's wait completion reports only the suffixed model, so the
+// suffix supplies the effort. The update creates no card: the result that
+// reports the run does.
+func TestNativeSubagentModelEvidence(t *testing.T) {
+	t.Parallel()
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+		return New("", nil).NewWire()
+	})
+	contract := evidence.Contract(t)
+	for _, card := range contract.Cards {
+		if !card.Model || !card.Effort {
+			t.Fatalf("contract = %s, want the reported model and effort on every card", contract)
+		}
+	}
+	for _, test := range []struct {
+		name         string
+		observations []agent.NativeSubagent
+	}{
+		{"live", evidence.Live},
+		{"v3 replay", evidence.Replay},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			cards, active := agenttest.FoldNativeSubagents(test.observations)
+			if len(cards) != 2 || active != 0 {
+				t.Fatalf("cards = %#v active = %d, want two settled agents", cards, active)
+			}
+			for i, id := range []string{"pi:run:test-sync-run", "pi:run:test-async-run"} {
+				c := cards[i]
+				if c.ID != id || c.Status != agent.NativeSubagentStatusCompleted || c.Model != "deepseek/deepseek-flash" || c.Effort != "high" {
+					t.Fatalf("card %d = %#v, want %s completed on deepseek/deepseek-flash at high effort", i, c, id)
+				}
+			}
+		})
+	}
+}
+
 // TestNativeSubagentRestartSettlesSameCard models a restart or relay adoption
 // between the recorded async spawn acknowledgement and the recorded wait
 // completion. The warmed wire must settle the restored identity instead of
@@ -82,19 +122,7 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	})
 	// History through the async acknowledgement; the tail is the wait.
 	history, tail := evidence.Payloads[:4], evidence.Payloads[4:]
-	restoredWire := New("", nil).NewWire()
-	var restoredObservations []agent.NativeSubagent
-	for index, payload := range history {
-		messages, err := restoredWire.ParseOutput(payload)
-		if err != nil {
-			t.Fatalf("history record %d: %v", index, err)
-		}
-		for _, message := range messages {
-			if native, ok := message.(*agent.NativeSubagentMessage); ok {
-				restoredObservations = append(restoredObservations, native.Subagent)
-			}
-		}
-	}
+	restoredObservations := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), history...)
 	restored, restoredActive := agenttest.FoldNativeSubagents(restoredObservations)
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning || restoredActive != 1 {
 		t.Fatalf("restored = %#v active = %d, want one running card", restored, restoredActive)

@@ -433,6 +433,8 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				GroupID:    m.Subagent.GroupID,
 				Label:      m.Subagent.Label,
 				Kind:       m.Subagent.Kind,
+				Model:      m.Subagent.Model,
+				Effort:     m.Subagent.Effort,
 				Prompt:     m.Subagent.Prompt,
 				Status:     v2.EventNativeSubagentStatus(m.Subagent.Status),
 				Result:     m.Subagent.Result,

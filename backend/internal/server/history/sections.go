@@ -3,6 +3,7 @@
 package history
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -735,6 +736,8 @@ func (s *sectionIndex) observeActivity(e *v2.HistoryEvent) {
 		if a.Kind == "" {
 			a.Kind = n.Kind
 		}
+		a.Model = cmp.Or(n.Model, a.Model)
+		a.Effort = cmp.Or(n.Effort, a.Effort)
 		a.Background = a.Background || n.Background
 		if !terminal(a.Status) && n.Status != v2.EventNativeSubagentStatusUnknown {
 			a.Status = string(n.Status)

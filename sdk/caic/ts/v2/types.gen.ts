@@ -2474,6 +2474,13 @@ export interface EventNativeSubagent {
    * subagent_type. It is absent when the harness reports none.
    */
   kind?: string;
+  /**
+   * Model and Effort name the model and reasoning effort the harness reported
+   * for this delegation, such as "gpt-6.2-sol" and "medium". Each is absent
+   * when the harness reports none. A later report replaces an earlier one.
+   */
+  model?: string;
+  effort?: string;
   prompt?: string;
   status: EventNativeSubagentStatus;
   result?: string;
@@ -2816,6 +2823,12 @@ export interface HistoryActivity {
    * subagent_type. It is absent when the harness reports none.
    */
   kind?: string;
+  /**
+   * Model and Effort are the latest model and reasoning effort the harness
+   * reported for this delegation. Each is absent when the harness reports none.
+   */
+  model?: string;
+  effort?: string;
   status: string;
   background?: boolean;
   startedAt?: Date;

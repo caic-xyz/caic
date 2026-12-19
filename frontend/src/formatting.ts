@@ -10,6 +10,13 @@ import {
   EventToolNameWrite,
 } from "@sdk/types.gen";
 
+// modelName splits a model ID into the name compact labels show, without a
+// provider prefix such as "openai/", and whether the ID had such a prefix.
+export function modelName(model: string): { short: string; prefixed: boolean } {
+  const slash = model.lastIndexOf("/");
+  return { short: model.slice(slash + 1), prefixed: slash >= 0 };
+}
+
 // countLabel pairs a count with its noun, pluralized with "s".
 export function countLabel(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;

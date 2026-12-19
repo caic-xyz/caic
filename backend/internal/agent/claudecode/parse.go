@@ -146,6 +146,7 @@ type decodedLine struct {
 	reasoningEstimate int                                 // Nonnegative thinking-token estimate from a system record.
 	system            *claudecode.OutputSystemMsg         // Set for a task lifecycle record or a background-task snapshot.
 	user              *claudecode.OutputUserMsg           // Set for a decoded user record.
+	model             string                              // Set for an assistant record: the model that wrote it.
 	source            v4.MessageSource                    // Actual session and delegating tool metadata of this record.
 	askControl        bool                                // Native Ask controls match actual Ask ownership before session fallback.
 	controlAgentID    string                              // Agent named by a can_use_tool request, when reported.
@@ -224,7 +225,7 @@ func parseMessageWithTracker(line []byte, wt *WidgetTracker) (msgs []agent.Messa
 		msgs, err := parseSystem(line, subtype, &record)
 		return msgs, record, err
 	case claudecode.OutputAssistant:
-		msgs, err := parseAssistant(line)
+		msgs, err := parseAssistant(line, &record)
 		return msgs, record, err
 	case claudecode.OutputUser:
 		msgs, err := parseUser(line, &record)
@@ -520,11 +521,12 @@ func jsonStringOrRaw(raw jsontext.Value) string {
 	return string(raw)
 }
 
-func parseAssistant(line []byte) ([]agent.Message, error) {
+func parseAssistant(line []byte, record *decodedLine) ([]agent.Message, error) {
 	var w claudecode.OutputAssistantMsg
 	if err := json.Unmarshal(line, &w); err != nil {
 		return nil, err
 	}
+	record.model = w.Message.Model
 	var msgs []agent.Message
 	for i := range w.Message.Content {
 		b := &w.Message.Content[i]

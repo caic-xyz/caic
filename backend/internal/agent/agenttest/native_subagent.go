@@ -1,4 +1,4 @@
-// Replays native-subagent evidence fixtures through the live wire parser and v3 task logs, and projects the harness-neutral contract each fixture pins.
+// Parses records into native-subagent observations, replays evidence fixtures through the live wire parser and v3 task logs, and projects the harness-neutral contract each fixture pins.
 
 package agenttest
 
@@ -145,7 +145,7 @@ func liveSubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.Wi
 		if err != nil {
 			t.Fatalf("live parse of native record %d: %v", index, err)
 		}
-		group := nativeSubagents(messages)
+		group := NativeSubagents(messages)
 		perPayload = append(perPayload, group)
 		all = append(all, group...)
 	}
@@ -155,20 +155,7 @@ func liveSubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.Wi
 // replaySubagents replays the same native payloads as physical task-log records
 // which is the restart and settled-history path.
 func replaySubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.WireFormat) []agent.NativeSubagent {
-	parser := promptedLogParser(t, prompt, wire)
-	out := make([]agent.NativeSubagent, 0, len(payloads))
-	for index, payload := range payloads {
-		record, err := parser.ParseRecord(v3Record("agent", payload))
-		if err != nil {
-			t.Fatalf("replay of native record %d: %v", index, err)
-		}
-		for _, message := range record.Messages {
-			if subagent, ok := message.Message.(*agent.NativeSubagentMessage); ok {
-				out = append(out, subagent.Subagent)
-			}
-		}
-	}
-	return out
+	return replayRecords(t, promptedLogParser(t, prompt, wire), "replay of native record", payloads)
 }
 
 // RestartNativeSubagents models a restart or relay adoption: the prompt
@@ -183,11 +170,17 @@ func RestartNativeSubagents(t testing.TB, prompt []byte, history, tail [][]byte,
 			t.Fatalf("warm history record %d: %v", index, err)
 		}
 	}
-	out := make([]agent.NativeSubagent, 0, len(tail))
-	for index, payload := range tail {
+	return replayRecords(t, parser, "live tail record", tail)
+}
+
+// replayRecords parses native payloads as physical v3 agent records and
+// returns the native-subagent observations they produce, in order.
+func replayRecords(t testing.TB, parser *agent.LogRecordParser, what string, payloads [][]byte) []agent.NativeSubagent {
+	out := make([]agent.NativeSubagent, 0, len(payloads))
+	for index, payload := range payloads {
 		record, err := parser.ParseRecord(v3Record("agent", payload))
 		if err != nil {
-			t.Fatalf("live tail record %d: %v", index, err)
+			t.Fatalf("%s %d: %v", what, index, err)
 		}
 		for _, message := range record.Messages {
 			if subagent, ok := message.Message.(*agent.NativeSubagentMessage); ok {
@@ -223,7 +216,23 @@ func v3Record(kind string, payload []byte) []byte {
 	return buf.Bytes()
 }
 
-func nativeSubagents(messages []agent.Message) []agent.NativeSubagent {
+// ParseNativeSubagents parses records through wire as a live session does and
+// returns every native-subagent observation it emits, in order.
+func ParseNativeSubagents[T string | []byte](t testing.TB, wire agent.WireFormat, records ...T) []agent.NativeSubagent {
+	out := make([]agent.NativeSubagent, 0, len(records))
+	for index, record := range records {
+		messages, err := wire.ParseOutput([]byte(record))
+		if err != nil {
+			t.Fatalf("record %d: %v", index, err)
+		}
+		out = append(out, NativeSubagents(messages)...)
+	}
+	return out
+}
+
+// NativeSubagents returns the native-subagent observations among messages, in
+// order.
+func NativeSubagents(messages []agent.Message) []agent.NativeSubagent {
 	var out []agent.NativeSubagent
 	for _, message := range messages {
 		if subagent, ok := message.(*agent.NativeSubagentMessage); ok {
@@ -258,6 +267,8 @@ type NativeSubagentContractCard struct {
 	ToolUseID  bool
 	Label      bool
 	Kind       bool
+	Model      bool
+	Effort     bool
 	Prompt     bool
 	Result     bool
 }
@@ -297,6 +308,8 @@ func Contract(observations []agent.NativeSubagent) NativeSubagentContract {
 			ToolUseID:  cards[i].ToolUseID != "",
 			Label:      cards[i].Label != "",
 			Kind:       cards[i].Kind != "",
+			Model:      cards[i].Model != "",
+			Effort:     cards[i].Effort != "",
 			Prompt:     cards[i].Prompt != "",
 			Result:     cards[i].Result != "",
 		})
@@ -326,8 +339,8 @@ func (c NativeSubagentContract) String() string {
 	}
 	parts := make([]string, 0, len(c.Cards))
 	for _, card := range c.Cards {
-		parts = append(parts, fmt.Sprintf("{identity:%s scope:%q status:%q group:%t background:%t tool:%t label:%t kind:%t prompt:%t result:%t}",
-			card.Identity, card.Scope, card.Status, card.GroupID, card.Background, card.ToolUseID, card.Label, card.Kind, card.Prompt, card.Result))
+		parts = append(parts, fmt.Sprintf("{identity:%s scope:%q status:%q group:%t background:%t tool:%t label:%t kind:%t model:%t effort:%t prompt:%t result:%t}",
+			card.Identity, card.Scope, card.Status, card.GroupID, card.Background, card.ToolUseID, card.Label, card.Kind, card.Model, card.Effort, card.Prompt, card.Result))
 	}
 	return fmt.Sprintf("cards:[%s] statuses:[%s] active:%d", strings.Join(parts, " "), strings.Join(statuses, " "), c.Active)
 }

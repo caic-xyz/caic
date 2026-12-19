@@ -13,7 +13,8 @@ type NativeSubagentTimeline struct {
 
 // Apply records an observation. Empty identities cannot be correlated safely
 // and are ignored. Repeated observations enrich missing optional information,
-// except that a terminal observation's result upgrades an earlier interim one;
+// except that a reported model or effort replaces an earlier one and a
+// terminal observation's result upgrades an earlier interim one;
 // terminal outcomes are retained within a run. A newer ordered RunID reopens
 // the same card with that run's prompt; observations from older runs cannot
 // change it.
@@ -60,6 +61,15 @@ func (t *NativeSubagentTimeline) Apply(s *NativeSubagent) {
 	}
 	if old.Prompt == "" {
 		old.Prompt = observed.Prompt
+	}
+	// A later report replaces the model and effort, so a value the harness
+	// resolved supersedes one the agent only requested; an update that omits
+	// them keeps the earlier values.
+	if observed.Model != "" {
+		old.Model = observed.Model
+	}
+	if observed.Effort != "" {
+		old.Effort = observed.Effort
 	}
 	// Detachment is monotonic: once a harness launched a delegation detached from
 	// the parent turn, a later observation cannot make it foreground again.

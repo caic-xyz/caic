@@ -1,8 +1,10 @@
-// Recognizes OpenCode task delegation only from ACP task identity and structured delegation input.
+// Recognizes OpenCode task delegation only from ACP task identity and structured delegation input, and attaches the child model a settled task reports.
 
 package opencode
 
 import (
+	"cmp"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"strings"
 
@@ -40,9 +42,6 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 		return nil, nil
 	}
 	if !known {
-		if _, task := n.taskTools[toolCall.ToolCallID]; !task {
-			return nil, nil
-		}
 		var input opencode.TaskToolInput
 		if len(toolCall.RawInput) == 0 {
 			return nil, nil
@@ -62,14 +61,47 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 		// Queued does not establish active execution.
 	case acp.StatusInProgress:
 		s.Status = agent.NativeSubagentStatusRunning
-	case acp.StatusCompleted:
-		s.Status = agent.NativeSubagentStatusCompleted
-		s.Result = taskResultText(agentacp.ToolOutput(toolCall, rawOutput))
-	case acp.StatusFailed:
-		s.Status = agent.NativeSubagentStatusFailed
-		s.Result = agentacp.ToolError(toolCall, rawOutput)
+	case acp.StatusCompleted, acp.StatusFailed:
+		var out opencode.ToolRawOutput
+		// Like rawOutput, a malformed rawOutput falls back to content blocks.
+		_ = json.Unmarshal(toolCall.RawOutput, &out)
+		if toolCall.Status == acp.StatusCompleted {
+			s.Status = agent.NativeSubagentStatusCompleted
+			s.Result = taskResultText(cmp.Or(out.Output, agentacp.ToolOutput(toolCall, nil)))
+		} else {
+			s.Status = agent.NativeSubagentStatusFailed
+			s.Result = cmp.Or(out.Error, agentacp.ToolError(toolCall, nil))
+		}
+		model, err := taskModel(out.Metadata)
+		if err != nil {
+			return nil, err
+		}
+		s.Model = model
 	}
 	return n.timeline.Observe(&s), nil
+}
+
+// taskModel returns the provider-qualified child model, such as
+// "opencode/big-pickle", from the task tool's rawOutput metadata. OpenCode
+// sends that metadata only when the task completes or fails:
+// https://github.com/anomalyco/opencode/blob/v1.18.31/packages/opencode/src/acp/tool.ts.
+// The metadata omits the model variant, which selects the reasoning effort, so
+// the card has no effort.
+//
+// Upstream tool/task.ts always sets both IDs; a model missing either is not
+// reported.
+func taskModel(metadata jsontext.Value) (string, error) {
+	if len(metadata) == 0 {
+		return "", nil
+	}
+	var m opencode.TaskToolMetadata
+	if err := json.Unmarshal(metadata, &m); err != nil {
+		return "", err
+	}
+	if m.Model.ProviderID == "" || m.Model.ModelID == "" {
+		return "", nil
+	}
+	return m.Model.ProviderID + "/" + m.Model.ModelID, nil
 }
 
 // taskResultText extracts the child's report from the OpenCode task tool output,

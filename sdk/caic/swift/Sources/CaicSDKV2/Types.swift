@@ -4862,6 +4862,11 @@ public struct EventNativeSubagent: Codable {
     /// Kind names the agent definition the harness reports, such as Claude's
     /// subagent_type. It is absent when the harness reports none.
     public let kind: String?
+    /// Model and Effort name the model and reasoning effort the harness reported
+    /// for this delegation, such as "gpt-6.2-sol" and "medium". Each is absent
+    /// when the harness reports none. A later report replaces an earlier one.
+    public let model: String?
+    public let effort: String?
     public let prompt: String?
     public let status: EventNativeSubagentStatus
     public let result: String?
@@ -4869,7 +4874,7 @@ public struct EventNativeSubagent: Codable {
     /// the parent turn, so it can outlive that turn's result.
     public let background: Bool?
 
-    public init(runID: String? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, id: String, groupID: String? = nil, label: String? = nil, kind: String? = nil, prompt: String? = nil, status: EventNativeSubagentStatus, result: String? = nil, background: Bool? = nil) {
+    public init(runID: String? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, id: String, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, prompt: String? = nil, status: EventNativeSubagentStatus, result: String? = nil, background: Bool? = nil) {
         self.runID = runID
         self.toolUseID = toolUseID
         self.scope = scope
@@ -4877,6 +4882,8 @@ public struct EventNativeSubagent: Codable {
         self.groupID = groupID
         self.label = label
         self.kind = kind
+        self.model = model
+        self.effort = effort
         self.prompt = prompt
         self.status = status
         self.result = result
@@ -5482,6 +5489,10 @@ public struct HistoryActivity: Codable {
     /// Kind names the agent definition the harness reports, such as Claude's
     /// subagent_type. It is absent when the harness reports none.
     public let kind: String?
+    /// Model and Effort are the latest model and reasoning effort the harness
+    /// reported for this delegation. Each is absent when the harness reports none.
+    public let model: String?
+    public let effort: String?
     public let status: String
     public let background: Bool?
     public let startedAt: Date?
@@ -5501,6 +5512,8 @@ public struct HistoryActivity: Codable {
         case groupID
         case label
         case kind
+        case model
+        case effort
         case status
         case background
         case startedAt
@@ -5511,7 +5524,7 @@ public struct HistoryActivity: Codable {
         case ownershipThrough
     }
 
-    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int) {
+    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int) {
         self.id = id
         self.runID = runID
         self.sectionID = sectionID
@@ -5521,6 +5534,8 @@ public struct HistoryActivity: Codable {
         self.groupID = groupID
         self.label = label
         self.kind = kind
+        self.model = model
+        self.effort = effort
         self.status = status
         self.background = background
         self.startedAt = startedAt
@@ -5542,6 +5557,8 @@ public struct HistoryActivity: Codable {
         self.groupID = try c.decodeIfPresent(String.self, forKey: .groupID)
         self.label = try c.decodeIfPresent(String.self, forKey: .label)
         self.kind = try c.decodeIfPresent(String.self, forKey: .kind)
+        self.model = try c.decodeIfPresent(String.self, forKey: .model)
+        self.effort = try c.decodeIfPresent(String.self, forKey: .effort)
         self.status = try c.decode(String.self, forKey: .status)
         self.background = try c.decodeIfPresent(Bool.self, forKey: .background)
         self.startedAt = try c.decodeIfPresent(Double.self, forKey: .startedAt).map { Date(apiSeconds: $0) }
@@ -5563,6 +5580,8 @@ public struct HistoryActivity: Codable {
         try c.encodeIfPresent(self.groupID, forKey: .groupID)
         try c.encodeIfPresent(self.label, forKey: .label)
         try c.encodeIfPresent(self.kind, forKey: .kind)
+        try c.encodeIfPresent(self.model, forKey: .model)
+        try c.encodeIfPresent(self.effort, forKey: .effort)
         try c.encode(self.status, forKey: .status)
         try c.encodeIfPresent(self.background, forKey: .background)
         try c.encodeIfPresent(self.startedAt.map { $0.apiSeconds }, forKey: .startedAt)

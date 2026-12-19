@@ -436,39 +436,64 @@ func TestSubagentTool(t *testing.T) {
 	}
 }
 
-// TestWaitAgentTool replays the recorded delegation, in which the parent waits
-// for its child with wait_agent. The wait reports only {"timedOut":false}, so
-// no tool card remains for it, and the prompt response still settles the card.
-func TestWaitAgentTool(t *testing.T) {
+// TestSubagentMachinery replays recorded subagent tool calls that start no card
+// of their own. In the delegation, the parent waits for its child with
+// wait_agent, which reports only {"timedOut":false}; the prompt response still
+// settles the spawned card. dsh rejects a subagent call that selects the child's
+// model, because caic's acp profile leaves selection disabled, so the failed
+// call starts no child and leaves no card.
+func TestSubagentMachinery(t *testing.T) {
 	t.Parallel()
-	const wait = "call_00_x59S6yNKUB3XSD8TepDQ7757"
-	data, err := os.ReadFile("testdata/native-subagent-joke.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(data, []byte(`"toolCallId":"`+wait+`","title":"wait_agent"`)) {
-		t.Fatal("recording has no wait_agent call")
-	}
-	parser, err := agent.NewLogRecordParser(New("", nil).NewWire())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var lifecycle []agent.Message
-	for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
-		record, err := parser.ParseRecord(line)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, event := range record.Messages {
-			if len(agentacp.DropToolMessages([]agent.Message{event.Message}, wait)) == 0 {
-				t.Fatalf("wait_agent left %#v", event.Message)
+	for _, tc := range []struct {
+		name string
+		file string
+		call string
+		// evidence follows the call's toolCallId in the recording.
+		evidence string
+		want     []agent.NativeSubagentStatus
+	}{
+		{"WaitAgent", "native-subagent-joke", "call_00_x59S6yNKUB3XSD8TepDQ7757", `"title":"wait_agent"`, []agent.NativeSubagentStatus{agent.NativeSubagentStatusRunning, agent.NativeSubagentStatusCompleted}},
+		{"RejectedModelSelection", "native-subagent-model", "call_00_b1mJHsiX1qCDynRpipbG4340", `"status":"failed","content":[{"type":"content","content":{"type":"text","text":"Error: child model selection is disabled for this tool instance"}}]`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			data, err := os.ReadFile("testdata/" + tc.file + ".jsonl")
+			if err != nil {
+				t.Fatal(err)
 			}
-			lifecycle = append(lifecycle, subagentLifecycle([]agent.Message{event.Message})...)
-		}
-	}
-	last, ok := lifecycle[len(lifecycle)-1].(*agent.NativeSubagentMessage)
-	if len(lifecycle) != 2 || !ok || last.Subagent.Status != agent.NativeSubagentStatusCompleted {
-		t.Fatalf("lifecycle = %s, want the card running then completed", lifecycleString(lifecycle))
+			// Tie the evidence to the call so a re-recording with other call IDs
+			// cannot pass the replay check below trivially.
+			evidence := `"toolCallId":"` + tc.call + `",` + tc.evidence
+			if !bytes.Contains(data, []byte(evidence)) {
+				t.Fatalf("recording lacks %s", evidence)
+			}
+			parser, err := agent.NewLogRecordParser(New("", nil).NewWire())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lifecycle []agent.Message
+			for line := range bytes.SplitSeq(bytes.TrimSpace(data), []byte{'\n'}) {
+				record, err := parser.ParseRecord(line)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, event := range record.Messages {
+					if len(agentacp.DropToolMessages([]agent.Message{event.Message}, tc.call)) == 0 {
+						t.Fatalf("tool call left %#v", event.Message)
+					}
+					lifecycle = append(lifecycle, subagentLifecycle([]agent.Message{event.Message})...)
+				}
+			}
+			var got []agent.NativeSubagentStatus
+			for _, m := range lifecycle {
+				if s, ok := m.(*agent.NativeSubagentMessage); ok {
+					got = append(got, s.Subagent.Status)
+				}
+			}
+			if len(got) != len(lifecycle) || !slices.Equal(got, tc.want) {
+				t.Fatalf("lifecycle = %s, want statuses %v", lifecycleString(lifecycle), tc.want)
+			}
+		})
 	}
 }
 

@@ -4,6 +4,7 @@ import type { EventMessage, EventMessageSource, EventNativeSubagent } from "@sdk
 
 import type { MessageGroup, MsgItem, Turn } from "./grouping";
 import { childAgentID } from "./grouping";
+import { modelName } from "./formatting";
 
 export interface NativeActivity extends EventNativeSubagent {
   source?: EventMessageSource;
@@ -15,6 +16,20 @@ export interface NativeActivity extends EventNativeSubagent {
   // stays at its spawn while heartbeats arrive, and moves once when it settles.
   // 0 when no observation carried a timestamp.
   anchorTs: number;
+}
+
+// nativeModelEffort formats the model and effort a harness reported for a card.
+// text is `model · effort` without the model's provider prefix; full keeps the
+// prefix, and prefixed reports whether text hides one. It returns null when the
+// harness reported neither.
+export function nativeModelEffort(activity: {
+  model?: string;
+  effort?: string;
+}): { text: string; full: string; prefixed: boolean } | null {
+  if (!activity.model && !activity.effort) return null;
+  const name = modelName(activity.model ?? "");
+  const join = (model: string) => [model, activity.effort ?? ""].filter(Boolean).join(" · ");
+  return { text: join(name.short), full: join(activity.model ?? ""), prefixed: name.prefixed };
 }
 
 export function nativeTerminal(status: string): boolean {
@@ -152,6 +167,9 @@ export class NativeActivityTracker {
         scope: old?.scope || s.scope,
         groupID: old?.groupID || s.groupID,
         label: old?.label || s.label,
+        // A later report replaces the model and effort; an omission keeps them.
+        model: s.model || old?.model,
+        effort: s.effort || old?.effort,
         // A resumed run carries its own prompt.
         prompt: resumed ? s.prompt : old?.prompt || s.prompt,
         // A terminal observation upgrades an interim result, but terminal

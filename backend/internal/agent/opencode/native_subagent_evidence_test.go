@@ -71,6 +71,63 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 	}
 }
 
+// TestNativeSubagentModelEvidence replays records minimized from a recorded
+// OpenCode 1.18.31 task. Only the completed update carries the task metadata
+// that names the child model; the model variant, which selects the effort,
+// never reaches the wire.
+func TestNativeSubagentModelEvidence(t *testing.T) {
+	t.Parallel()
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+		return New("", nil).NewWire()
+	})
+	want := []agent.NativeSubagent{
+		{Status: agent.NativeSubagentStatusRunning},
+		{Status: agent.NativeSubagentStatusCompleted, Model: "opencode/big-pickle"},
+	}
+	for _, test := range []struct {
+		name         string
+		observations []agent.NativeSubagent
+	}{
+		{"live", evidence.Live},
+		{"v3 replay", evidence.Replay},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			if len(test.observations) != len(want) {
+				t.Fatalf("observations = %#v, want %d", test.observations, len(want))
+			}
+			for i, o := range test.observations {
+				if o.Status != want[i].Status || o.Model != want[i].Model || o.Effort != "" {
+					t.Fatalf("observation %d = %#v, want status %q and model %q without effort", i, o, want[i].Status, want[i].Model)
+				}
+			}
+			cards, active := agenttest.FoldNativeSubagents(test.observations)
+			if len(cards) != 1 || active != 0 {
+				t.Fatalf("cards = %#v active = %d, want one settled agent", cards, active)
+			}
+			if c := cards[0]; c.ID != "opencode:tool:test-task-call" || c.Model != "opencode/big-pickle" || c.Effort != "" {
+				t.Fatalf("card = %#v, want the task's model without effort", c)
+			}
+		})
+	}
+}
+
+// TestNativeSubagentFailedTaskModel pins that a failed task keeps the model its
+// metadata reports; acp/tool.ts sends the metadata on failure too. No recorded
+// task failed, so the records are synthetic.
+func TestNativeSubagentFailedTaskModel(t *testing.T) {
+	t.Parallel()
+	observations := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(),
+		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c1","title":"task","kind":"think","status":"pending","rawInput":{}}}}`,
+		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"in_progress","kind":"think","title":"Joke","rawInput":{"description":"Joke","subagent_type":"general","prompt":"Tell a joke"}}}}`,
+		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"c1","status":"failed","kind":"think","title":"Joke","content":[{"type":"content","content":{"type":"text","text":"Aborted"}}],"rawOutput":{"error":"Aborted","metadata":{"parentSessionId":"s","sessionId":"child","model":{"modelID":"big-pickle","providerID":"opencode"},"interrupted":true}}}}}`,
+	)
+	cards, _ := agenttest.FoldNativeSubagents(observations)
+	if len(cards) != 1 || cards[0].Status != agent.NativeSubagentStatusFailed || cards[0].Model != "opencode/big-pickle" {
+		t.Fatalf("cards = %#v, want one failed card on opencode/big-pickle", cards)
+	}
+}
+
 // TestTaskResultText unwraps the task tool's session envelope and preserves an
 // unrecognized payload instead of dropping it.
 func TestTaskResultText(t *testing.T) {
@@ -106,7 +163,8 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 		return New("", nil).NewWire()
 	})
 	history, tail := evidence.Payloads[:2], evidence.Payloads[2:]
-	restoredObservations, restored := liveSubagents(t, history)
+	restoredObservations := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), history...)
+	restored, _ := agenttest.FoldNativeSubagents(restoredObservations)
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning {
 		t.Fatalf("restored = %#v, want one running card", restored)
 	}
@@ -119,24 +177,6 @@ func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	if cards[0].ID != restored[0].ID {
 		t.Fatalf("card ID = %q, want the restored identity %q", cards[0].ID, restored[0].ID)
 	}
-}
-
-// liveSubagents parses native payloads on one wire and returns the observations.
-func liveSubagents(t *testing.T, payloads [][]byte) (observations, cards []agent.NativeSubagent) {
-	wire := New("", nil).NewWire()
-	for index, payload := range payloads {
-		messages, err := wire.ParseOutput(payload)
-		if err != nil {
-			t.Fatalf("payload %d: %v", index, err)
-		}
-		for _, message := range messages {
-			if native, ok := message.(*agent.NativeSubagentMessage); ok {
-				observations = append(observations, native.Subagent)
-			}
-		}
-	}
-	cards, _ = agenttest.FoldNativeSubagents(observations)
-	return observations, cards
 }
 
 // TestNativeSubagentRequiresDelegationEvidence guards the adapter's trust
@@ -171,17 +211,8 @@ func TestNativeSubagentRequiresDelegationEvidence(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			wire := New("", nil).NewWire()
-			for _, line := range test.lines {
-				msgs, err := wire.ParseOutput([]byte(line))
-				if err != nil {
-					t.Fatalf("ParseMessage(%s): %v", line, err)
-				}
-				for _, message := range msgs {
-					if native, ok := message.(*agent.NativeSubagentMessage); ok {
-						t.Fatalf("unexpected native subagent %#v", native.Subagent)
-					}
-				}
+			if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), test.lines...); len(got) != 0 {
+				t.Fatalf("unexpected native subagents %#v", got)
 			}
 		})
 	}

@@ -1,4 +1,4 @@
-// Verifies the minimized Codex 0.154.0 native-subagent protocol evidence.
+// Verifies minimized Codex 0.154.0 native-subagent protocol evidence and a live Codex 0.177.3 model-request recording.
 
 package codex
 
@@ -66,6 +66,60 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 				t.Fatalf("card = %#v, want a detached agent", card)
 			}
 		})
+	}
+}
+
+// TestNativeSubagentModelEvidence replays records minimized from a recorded
+// multi-agent task. Codex reports the child's resolved model and effort only on
+// its started activity. Later activities omit both, so the settled card must
+// keep them.
+func TestNativeSubagentModelEvidence(t *testing.T) {
+	t.Parallel()
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/evidence/native-subagent-model-v3.jsonl", func() agent.WireFormat {
+		return New("", nil).NewWire()
+	})
+	contract := evidence.Contract(t)
+	for _, card := range contract.Cards {
+		if !card.Model || !card.Effort {
+			t.Fatalf("contract = %s, want the reported model and effort on every card", contract)
+		}
+	}
+	for _, test := range []struct {
+		name         string
+		observations []agent.NativeSubagent
+	}{
+		{"live", evidence.Live},
+		{"v3 replay", evidence.Replay},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			cards, active := agenttest.FoldNativeSubagents(test.observations)
+			if len(cards) != 2 || active != 0 {
+				t.Fatalf("cards = %#v active = %d, want two settled agents", cards, active)
+			}
+			for _, card := range cards {
+				if card.Model != "gpt-6.2-sol" || card.Effort != "medium" || card.Status != agent.NativeSubagentStatusCompleted {
+					t.Fatalf("card = %#v, want the completed agent's reported model and effort", card)
+				}
+			}
+		})
+	}
+}
+
+// TestNativeSubagentModelRecording pins that an explicitly requested child
+// model and effort reach the card from the started activity. In this live
+// multi-agent v2 recording, the parent asks for a model other than its own and
+// high effort. The recording has no spawnAgent item, and the completed
+// activities carry no model.
+func TestNativeSubagentModelRecording(t *testing.T) {
+	t.Parallel()
+	messages := agenttest.ParseJSONL(t, "testdata/native-subagent-model.jsonl", New("", nil).NewWire())
+	cards, active := agenttest.FoldNativeSubagents(agenttest.NativeSubagents(messages))
+	if len(cards) != 1 || active != 0 {
+		t.Fatalf("cards = %#v active = %d, want one settled agent", cards, active)
+	}
+	if card := cards[0]; card.Status != agent.NativeSubagentStatusCompleted || card.Model != "gpt-5.6-luna" || card.Effort != "high" {
+		t.Fatalf("card = %#v, want the completed agent's requested model and effort", card)
 	}
 }
 

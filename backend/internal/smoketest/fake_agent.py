@@ -1127,6 +1127,14 @@ def emit_native_subagents_turn(turns: int) -> None:
                     if visual
                     else "Tell a README joke",
                     "tool_use_id": f"fake-native-{identity}",
+                    # One card reports a provider-prefixed model and an effort,
+                    # the other a model alone, long enough to overflow a narrow
+                    # card; the batches report neither.
+                    **(
+                        {"model": "openai/gpt-6.2-sol", "effort": "medium"}
+                        if identity == "joker"
+                        else {"model": "ft:gpt-6.2-sol:example-org:regression-review-with-a-very-long-suffix:9f3c2a1b"}
+                    ),
                     "status": "running",
                 },
             }

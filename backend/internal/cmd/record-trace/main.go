@@ -102,6 +102,12 @@ var scenarios = map[string]scenario{
 		prompt:     `Use a native subagent to tell a joke about README.md. Do not perform the task yourself; delegate it and return the subagent's result.`,
 		wantNative: true,
 	},
+	// native-subagent-model asks the delegation tool to select the child's
+	// model and effort. It leaves wantNative unset: a harness that rejects the
+	// selection starts no child, and the recorded rejection is the evidence.
+	"native-subagent-model": {
+		prompt: `Use a native subagent to tell a joke about README.md. When you start it, use the delegation tool's own parameters to select a model other than your own and set its reasoning effort to high. Do not perform the task yourself; delegate it and return the subagent's result. If the tool rejects the model or effort selection, return the exact error instead of retrying without them.`,
+	},
 	"native-subagent-workflow": {
 		prompt:     `Call the subagent tool exactly once with a workflowScript that runs one 'delegate' agent to tell a short original joke about README.md, then return the agent result. Do not call the tool more than once and do not tell the joke yourself.`,
 		wantNative: true,

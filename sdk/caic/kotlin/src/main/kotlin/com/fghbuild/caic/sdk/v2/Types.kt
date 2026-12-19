@@ -3692,6 +3692,13 @@ data class EventNativeSubagent(
      * subagent_type. It is absent when the harness reports none.
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val kind: String? = null,
+    /**
+     * Model and Effort name the model and reasoning effort the harness reported
+     * for this delegation, such as "gpt-6.2-sol" and "medium". Each is absent
+     * when the harness reports none. A later report replaces an earlier one.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val model: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val effort: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val prompt: String? = null,
     val status: EventNativeSubagentStatus,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val result: String? = null,
@@ -4052,6 +4059,12 @@ data class HistoryActivity(
      * subagent_type. It is absent when the harness reports none.
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val kind: String? = null,
+    /**
+     * Model and Effort are the latest model and reasoning effort the harness
+     * reported for this delegation. Each is absent when the harness reports none.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val model: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val effort: String? = null,
     val status: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val background: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val startedAt: Instant? = null,

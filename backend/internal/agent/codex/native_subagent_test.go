@@ -92,22 +92,6 @@ type codexAgentState struct {
 	Message *string `json:"message,omitzero"`
 }
 
-func collectNative(t *testing.T, wire agent.WireFormat, lines ...[]byte) []agent.NativeSubagent {
-	var got []agent.NativeSubagent
-	for _, line := range lines {
-		msgs, err := wire.ParseOutput(line)
-		if err != nil {
-			t.Fatalf("parse %s: %v", line, err)
-		}
-		for _, m := range msgs {
-			if n, ok := m.(*agent.NativeSubagentMessage); ok {
-				got = append(got, n.Subagent)
-			}
-		}
-	}
-	return got
-}
-
 func TestCodexNativeSubagentAdapter(t *testing.T) {
 	t.Parallel()
 	t.Run("spawn maps receivers and states settle known threads", func(t *testing.T) {
@@ -119,7 +103,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 			"th1": {Status: "completed", Message: &msg},
 			"th2": {Status: "errored"},
 		})
-		got := collectNative(t, wire, spawn, done)
+		got := agenttest.ParseNativeSubagents(t, wire, spawn, done)
 		byThread := map[string]agent.NativeSubagent{}
 		for _, s := range got {
 			byThread[s.ID] = s
@@ -140,7 +124,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		wait := collabItem("item/started", "wait", "item2", nil, "", map[string]codexAgentState{
 			"unknown-thread": {Status: "completed"},
 		})
-		if got := collectNative(t, wire, wait); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, wire, wait); len(got) != 0 {
 			t.Fatalf("wait produced %d cards, want 0: %#v", len(got), got)
 		}
 	})
@@ -154,7 +138,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 			"th1": {Status: "completed", Message: new("done")},
 		})
 		warmWire := New("", nil).NewWire()
-		restored := collectNative(t, warmWire, history)
+		restored := agenttest.ParseNativeSubagents(t, warmWire, history)
 		if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusUnknown {
 			t.Fatalf("restored = %#v, want one spawned receiver", restored)
 		}
@@ -195,7 +179,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		interacted := activityItem("interacted", "msg_1", "th1")
 		interrupted := activityItem("interrupted", "msg_2", "th1")
 		completed := activityItem("completed", "subagent-completed-1", "th1")
-		got := collectNative(t, wire, started, interacted, interrupted, completed)
+		got := agenttest.ParseNativeSubagents(t, wire, started, interacted, interrupted, completed)
 		// interacted repeats running, and a terminal interruption cannot be
 		// reopened by a later completion.
 		want := []agent.NativeSubagentStatus{
@@ -217,22 +201,22 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		// completion cannot invent an agent the wire has not seen start, and the
 		// root thread must never become a card even though children interact with
 		// it.
-		if got := collectNative(t, New("", nil).NewWire(), activityItem("", "call_1", "th1")); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), activityItem("", "call_1", "th1")); len(got) != 0 {
 			t.Fatalf("unknown kind = %#v, want none without a spawn", got)
 		}
-		if got := collectNative(t, New("", nil).NewWire(), activityItem("interacted", "msg_1", "th1")); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), activityItem("interacted", "msg_1", "th1")); len(got) != 0 {
 			t.Fatalf("interaction without spawn = %#v, want none", got)
 		}
-		if got := collectNative(t, New("", nil).NewWire(), activityItemAt("started", "call_1", "root", codexRootAgentPath)); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), activityItemAt("started", "call_1", "root", codexRootAgentPath)); len(got) != 0 {
 			t.Fatalf("root activity = %#v, want none", got)
 		}
 		// A started activity is detached, so an active card can outlive the
 		// parent turn.
-		if got := collectNative(t, New("", nil).NewWire(), activityItem("started", "call_1", "th1")); len(got) != 1 || !got[0].Background {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), activityItem("started", "call_1", "th1")); len(got) != 1 || !got[0].Background {
 			t.Fatalf("started activity = %#v, want one background card", got)
 		}
 		// An activity without an agent thread identity cannot be correlated.
-		if got := collectNative(t, New("", nil).NewWire(), activityItem("started", "call_1", "")); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), activityItem("started", "call_1", "")); len(got) != 0 {
 			t.Fatalf("identity-less activity = %#v, want none", got)
 		}
 	})
@@ -242,7 +226,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		// after a restart settles the identity the history already shows.
 		history := activityItem("started", "call_1", "th1")
 		tail := activityItem("completed", "subagent-completed-1", "th1")
-		restored := collectNative(t, New("", nil).NewWire(), history)
+		restored := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), history)
 		if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning {
 			t.Fatalf("restored = %#v, want one running agent", restored)
 		}
@@ -268,7 +252,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		settle := collabItem("item/completed", "wait", "item2", []string{"th1"}, "", map[string]codexAgentState{
 			"th1": {Status: "completed", Message: new("joke delivered")},
 		})
-		got := collectNative(t, wire, spawn, settle)
+		got := agenttest.ParseNativeSubagents(t, wire, spawn, settle)
 		if len(got) != 2 || got[0].Status != agent.NativeSubagentStatusRunning || got[1].Status != agent.NativeSubagentStatusCompleted {
 			t.Fatalf("observations = %#v, want running then completed", got)
 		}
@@ -280,17 +264,39 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 			t.Fatalf("cards = %#v active = %d, want one settled agent", cards, active)
 		}
 		// The reverse order must correlate the same way.
-		reversed := collectNative(t, New("", nil).NewWire(), collabItem("item/completed", "spawnAgent", "item1", []string{"th2"}, "Do work", nil),
+		reversed := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), collabItem("item/completed", "spawnAgent", "item1", []string{"th2"}, "Do work", nil),
 			activityItem("completed", "subagent-completed-1", "th2"))
 		if len(reversed) != 2 || reversed[1].Status != agent.NativeSubagentStatusCompleted || reversed[0].ID != reversed[1].ID {
 			t.Fatalf("reversed observations = %#v, want one settled agent", reversed)
+		}
+	})
+	t.Run("resolved model and effort supersede the requested ones", func(t *testing.T) {
+		t.Parallel()
+		// A spawn call reports what the agent requested; the started activity
+		// reports what Codex resolved, whichever order they arrive in.
+		requested := func(method string) []byte {
+			return []byte(`{"method":"` + method + `","params":{"item":{"id":"spawn","type":"collabAgentToolCall","tool":"spawnAgent","senderThreadId":"parent","receiverThreadIds":["th1"],"model":"gpt-requested","reasoningEffort":"low"},"threadId":"parent"}}`)
+		}
+		resolved := []byte(`{"method":"item/started","params":{"item":{"id":"spawn","type":"subAgentActivity","kind":"started","agentThreadId":"th1","agentPath":"/root/work","model":"gpt-resolved","reasoningEffort":"high"},"threadId":"parent"}}`)
+		for name, lines := range map[string][][]byte{
+			"resolved last":  {requested("item/started"), resolved},
+			"resolved first": {resolved, requested("item/completed")},
+		} {
+			cards, _ := agenttest.FoldNativeSubagents(agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), lines...))
+			if len(cards) != 1 || cards[0].Model != "gpt-resolved" || cards[0].Effort != "high" {
+				t.Errorf("%s: cards = %#v, want the resolved model and effort", name, cards)
+			}
+		}
+		cards, _ := agenttest.FoldNativeSubagents(agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), requested("item/started")))
+		if len(cards) != 1 || cards[0].Model != "gpt-requested" || cards[0].Effort != "low" {
+			t.Errorf("cards = %#v, want the requested model and effort before Codex resolves them", cards)
 		}
 	})
 	t.Run("unknown agent states produce no cards", func(t *testing.T) {
 		t.Parallel()
 		// A coordination call only settles a thread the wire has already seen as a
 		// spawn, so a completed state for an unknown thread produces no card.
-		got := collectNative(t, New("", nil).NewWire(), []byte(`{"method":"item/completed","params":{"item":{"id":"i","type":"collabAgentToolCall","tool":"spawnAgent","agentsStates":{"ghost":{"status":"completed"}}}}}`))
+		got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), []byte(`{"method":"item/completed","params":{"item":{"id":"i","type":"collabAgentToolCall","tool":"spawnAgent","agentsStates":{"ghost":{"status":"completed"}}}}}`))
 		if len(got) != 0 {
 			t.Fatalf("unknown thread produced %d cards, want 0", len(got))
 		}
@@ -300,7 +306,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 		// A spawned child's own thread status reports whether it is working.
 		// Idle is resumable, so it stays non-terminal; a failed turn is terminal
 		// and a later idle cannot reopen it. The root thread's status is ignored.
-		got := collectNative(t, New("", nil).NewWire(),
+		got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(),
 			activityItem("started", "call_1", "th1"),
 			threadStatusItem("th1", "idle"),
 			threadStatusItem("th1", "active"),
@@ -323,7 +329,7 @@ func TestCodexNativeSubagentAdapter(t *testing.T) {
 				t.Fatalf("observation %d = %#v, want %q with a background card", i, observation, want[i])
 			}
 		}
-		if got := collectNative(t, New("", nil).NewWire(), threadStatusItem("parent", "active")); len(got) != 0 {
+		if got := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), threadStatusItem("parent", "active")); len(got) != 0 {
 			t.Fatalf("root status = %#v, want no card", got)
 		}
 	})
@@ -471,7 +477,7 @@ func TestCodexWaitLabel(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			wire := New("", nil).NewWire()
-			collectNative(t, wire, tc.before...)
+			agenttest.ParseNativeSubagents(t, wire, tc.before...)
 			msgs, err := wire.ParseOutput(collabItem("item/started", "wait", "wait1", nil, "", nil))
 			if err != nil {
 				t.Fatal(err)

@@ -1,4 +1,4 @@
-// Native activity disclosures show scope and status icons, keep summaries mounted, and build child transcripts and results only while open.
+// Native activity disclosures show scope and status icons and the reported model and effort, keep summaries mounted, and build child transcripts and results only while open.
 
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 
@@ -12,7 +12,7 @@ import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.sv
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
 import BatchIcon from "@material-symbols/svg-400/outlined/groups.svg?solid";
 import NamedIcon from "./NamedIcon";
-import { backgroundCommandStatus, nativeActivityStatus, nativeTerminal } from "../nativeSubagents";
+import { backgroundCommandStatus, nativeActivityStatus, nativeModelEffort, nativeTerminal } from "../nativeSubagents";
 import { formatTimingDuration } from "../timing";
 import { createLiveDuration } from "../liveDuration";
 import styles from "./NativeSubagents.module.css";
@@ -49,8 +49,8 @@ export function NativeActivityStatus(props: { activity: Pick<HistoryActivity, "s
   );
 }
 
-// NativeAgentCard renders one folded lifecycle: identity, lifecycle status, and
-// the result the harness reported. It is a details/summary so keyboard users can
+// NativeAgentCard renders one folded lifecycle: identity, lifecycle status, the
+// model and effort, and the result the harness reported. It is a details/summary so keyboard users can
 // expand it without a pointer.
 export function NativeAgentCard(props: {
   activity: HistoryActivity;
@@ -94,6 +94,7 @@ export function NativeAgentCard(props: {
             {activity().label || "Unnamed"}
           </span>
           <NativeActivityStatus activity={activity()} settled={props.settled} />
+          <Show when={nativeModelEffort(activity())}>{(value) => <ModelEffort value={value()} />}</Show>
           <Show when={activity().background}>
             <span class={styles.background}>background</span>
           </Show>
@@ -108,6 +109,24 @@ export function NativeAgentCard(props: {
         <NativeAgentDetails activity={activity()} renderTranscript={props.renderTranscript} />
       </Show>
     </details>
+  );
+}
+
+// ModelEffort shows the reported model and effort. Its hover title shows the
+// full value only when the text hides part of it: a provider prefix, or an
+// ellipsis, measured when the pointer enters because the row width changes. It
+// is a native title, not Tooltip: a focusable trigger inside the summary would
+// nest a control in the disclosure's button.
+function ModelEffort(props: { value: { text: string; full: string; prefixed: boolean } }) {
+  const [cut, setCut] = createSignal(false);
+  return (
+    <span
+      class={styles.model}
+      title={props.value.prefixed || cut() ? props.value.full : undefined}
+      onPointerEnter={(event) => setCut(event.currentTarget.scrollWidth > event.currentTarget.clientWidth)}
+    >
+      {props.value.text}
+    </span>
   );
 }
 

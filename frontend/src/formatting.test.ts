@@ -11,10 +11,18 @@ import {
   formatElapsed,
   formatPercent,
   formatTokens,
+  modelName,
   staleStateColor,
   stateColor,
   trimPathPrefix,
 } from "./formatting";
+
+describe("modelName", () => {
+  it("drops everything through the last slash and reports that a prefix existed", () => {
+    expect(modelName("openrouter/openai/gpt-6.2-sol")).toEqual({ short: "gpt-6.2-sol", prefixed: true });
+    expect(modelName("gpt-6.2-sol")).toEqual({ short: "gpt-6.2-sol", prefixed: false });
+  });
+});
 
 describe("formatPercent", () => {
   it("drops the fraction at or above 100%", () => {

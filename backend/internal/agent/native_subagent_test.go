@@ -47,6 +47,18 @@ func TestNativeSubagentTimeline(t *testing.T) {
 		}
 	})
 
+	t.Run("a later model and effort replace earlier ones and omissions keep them", func(t *testing.T) {
+		t.Parallel()
+		var timeline NativeSubagentTimeline
+		timeline.Apply(&NativeSubagent{ID: "child-1", Model: "requested", Effort: "low", Status: NativeSubagentStatusRunning})
+		timeline.Apply(&NativeSubagent{ID: "child-1", Model: "resolved", Status: NativeSubagentStatusRunning})
+		timeline.Apply(&NativeSubagent{ID: "child-1", Status: NativeSubagentStatusCompleted})
+		got := timeline.Subagents()
+		if len(got) != 1 || got[0].Model != "resolved" || got[0].Effort != "low" {
+			t.Fatalf("subagents = %#v, want the latest reported model and the effort no update replaced", got)
+		}
+	})
+
 	t.Run("concurrent agents retain grouping and independent lifecycles", func(t *testing.T) {
 		t.Parallel()
 		var timeline NativeSubagentTimeline

@@ -460,7 +460,12 @@ type EventNativeSubagent struct {
 	Label     string                   `json:"label,omitempty"`
 	// Kind names the agent definition the harness reports, such as Claude's
 	// subagent_type. It is absent when the harness reports none.
-	Kind   string                    `json:"kind,omitempty"`
+	Kind string `json:"kind,omitempty"`
+	// Model and Effort name the model and reasoning effort the harness reported
+	// for this delegation, such as "gpt-6.2-sol" and "medium". Each is absent
+	// when the harness reports none. A later report replaces an earlier one.
+	Model  string                    `json:"model,omitempty"`
+	Effort string                    `json:"effort,omitempty"`
 	Prompt string                    `json:"prompt,omitempty"`
 	Status EventNativeSubagentStatus `json:"status"`
 	Result string                    `json:"result,omitempty"`

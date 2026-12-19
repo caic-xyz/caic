@@ -4918,6 +4918,9 @@
             "type": "boolean",
             "description": "Background reports that the harness launched the delegation detached from\nthe parent turn, so it can outlive that turn's result."
           },
+          "effort": {
+            "type": "string"
+          },
           "groupID": {
             "type": "string"
           },
@@ -4930,6 +4933,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model and Effort name the model and reasoning effort the harness reported\nfor this delegation, such as \"gpt-6.2-sol\" and \"medium\". Each is absent\nwhen the harness reports none. A later report replaces an earlier one."
           },
           "prompt": {
             "type": "string"
@@ -6152,6 +6159,9 @@
             "type": "integer",
             "minimum": 0
           },
+          "effort": {
+            "type": "string"
+          },
           "endedAt": {
             "type": "number",
             "description": "Seconds since the Unix epoch, with millisecond precision."
@@ -6171,6 +6181,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "description": "Model and Effort are the latest model and reasoning effort the harness\nreported for this delegation. Each is absent when the harness reports none."
           },
           "ownershipThrough": {
             "type": "integer",

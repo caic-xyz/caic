@@ -295,6 +295,8 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
         scope: activity.scope,
         groupID: activity.groupID,
         label: activity.label,
+        model: activity.model,
+        effort: activity.effort,
         background: activity.background,
         startedAt: activity.startedAt !== null ? new Date(activity.startedAt) : undefined,
         endedAt: activity.endedAt !== null ? new Date(activity.endedAt) : undefined,

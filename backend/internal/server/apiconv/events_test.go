@@ -413,6 +413,8 @@ func TestToolTimingTracker(t *testing.T) {
 				Scope:     agent.NativeSubagentScopeBatch,
 				RunID:     "002",
 				Label:     "Explore code",
+				Model:     "gpt-6.2-sol",
+				Effort:    "medium",
 				Prompt:    "Explore the repository",
 				Status:    agent.NativeSubagentStatusPaused,
 				Result:    "paused for input",
@@ -427,7 +429,7 @@ func TestToolTimingTracker(t *testing.T) {
 			if got.RunID != "002" {
 				t.Fatalf("RunID = %q, want 002", got.RunID)
 			}
-			if got.ID != "child-1" || got.ToolUseID != "spawn-1" || got.Scope != v2.EventNativeSubagentScopeBatch || got.Label != "Explore code" || got.Prompt != "Explore the repository" || got.Status != v2.EventNativeSubagentStatusPaused || got.Result != "paused for input" {
+			if got.ID != "child-1" || got.ToolUseID != "spawn-1" || got.Scope != v2.EventNativeSubagentScopeBatch || got.Label != "Explore code" || got.Model != "gpt-6.2-sol" || got.Effort != "medium" || got.Prompt != "Explore the repository" || got.Status != v2.EventNativeSubagentStatusPaused || got.Result != "paused for input" {
 				t.Fatalf("native subagent = %#v", got)
 			}
 		})

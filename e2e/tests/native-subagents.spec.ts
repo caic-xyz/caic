@@ -32,6 +32,32 @@ for (const width of [390, 1280]) {
     await expect(cards.getByRole("img", { name: "Failed", exact: true })).toBeVisible();
     await expect(cards.getByText("Completion not reported", { exact: true })).toBeVisible();
     await expect(cards.getByRole("img", { name: "Paused", exact: true })).toBeVisible();
+    // The settled cards keep the model and effort only their spawn reported.
+    await expect(cards.nth(0).getByText("gpt-6.2-sol · medium", { exact: true })).toHaveAttribute(
+      "title",
+      "openai/gpt-6.2-sol · medium",
+    );
+    const longModel = "ft:gpt-6.2-sol:example-org:regression-review-with-a-very-long-suffix:9f3c2a1b";
+    const long = cards.nth(1).getByText(longModel, { exact: true });
+    await expect(cards.nth(2).getByText(/gpt-/)).toHaveCount(0);
+    // A model ID wider than the card ends in an ellipsis inside it, and only
+    // then does hovering it show the full ID.
+    const [cardRight, longRight] = await Promise.all([
+      cards.nth(1).evaluate((el) => el.getBoundingClientRect().right),
+      long.evaluate((el) => el.getBoundingClientRect().right),
+    ]);
+    expect(longRight).toBeLessThanOrEqual(cardRight);
+    await long.hover();
+    if (width < 600) {
+      expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await expect(long).toHaveAttribute("title", longModel);
+    } else {
+      expect(await long.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+      await expect(long).not.toHaveAttribute("title");
+    }
+    for (const card of await cards.all()) {
+      expect(await card.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+    }
     await page.screenshot({ path: testInfo.outputPath("native-subagents.png") });
   });
 }

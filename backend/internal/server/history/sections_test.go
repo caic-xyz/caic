@@ -319,7 +319,7 @@ func TestSectionIndex(t *testing.T) {
 			{Kind: v2.EventKindInit, Init: &v2.EventInit{SessionID: "first", ReportedModel: "model"}},
 			{Kind: v2.EventKindToolUse, Ts: 100, ToolUse: &v2.EventToolUse{ToolUseID: "child-tool", Name: "Bash", Input: jsontext.Value(`{"command":"large"}`)}, Source: v2.EventMessageSource{AgentID: "child"}},
 			{Kind: v2.EventKindToolResult, Ts: 200, ToolResult: &v2.EventToolResult{ToolUseID: "child-tool", Error: strings.Repeat("payload", 100)}, Source: v2.EventMessageSource{AgentID: "child"}},
-			{Kind: v2.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Prompt: strings.Repeat("prompt", 100), Status: v2.EventNativeSubagentStatusRunning}},
+			{Kind: v2.EventKindNativeSubagent, Ts: 100, NativeSubagent: &v2.EventNativeSubagent{ID: "child", ToolUseID: "spawn", Kind: "general-purpose", Model: "gpt-6.2-sol", Effort: "medium", Prompt: strings.Repeat("prompt", 100), Status: v2.EventNativeSubagentStatusRunning}},
 			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality"}},
 			{Kind: v2.EventKindSkillLoad, SkillLoad: &v2.EventSkillLoad{Skill: "quality", Path: "/quality/SKILL.md"}},
 			{Kind: v2.EventKindResult, Ts: 300, Result: &v2.EventResult{Result: strings.Repeat("result", 100), Duration: 0.1, DurationAPI: 0.05, Usage: v2.EventUsage{InputTokens: 10}}},
@@ -336,8 +336,8 @@ func TestSectionIndex(t *testing.T) {
 		if len(metadata.Tools) != 1 || metadata.Tools[0].Name != "Bash" || metadata.Tools[0].Calls != 1 || metadata.Tools[0].DurationMS != 100 {
 			t.Fatalf("tool totals = %#v", metadata.Tools)
 		}
-		// The kind survives the terminal update that does not repeat it.
-		if len(metadata.Activities) != 1 || metadata.Activities[0].Status != "completed" || metadata.Activities[0].Kind != "general-purpose" || metadata.Activities[0].StartedAt.IsZero() || metadata.Activities[0].EndedAt.IsZero() {
+		// The kind, model, and effort survive the terminal update that does not repeat them.
+		if len(metadata.Activities) != 1 || metadata.Activities[0].Status != "completed" || metadata.Activities[0].Kind != "general-purpose" || metadata.Activities[0].Model != "gpt-6.2-sol" || metadata.Activities[0].Effort != "medium" || metadata.Activities[0].StartedAt.IsZero() || metadata.Activities[0].EndedAt.IsZero() {
 			t.Fatalf("activities = %#v", metadata.Activities)
 		}
 		encoded, err := json.Marshal(v2.HistoryManifest{Sections: sections, Metadata: metadata})
