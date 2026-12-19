@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -53,6 +54,9 @@ type fileCheck struct {
 	harness  string
 	// agentVersions lists each harness version the log's processes reported.
 	agentVersions []string
+	// untypedTools counts the log's ACP tool calls whose payloads were not
+	// checked, per tool name.
+	untypedTools map[string]int
 }
 
 // newestVersion tracks the newest version a harness reported across logs.
@@ -71,7 +75,7 @@ type finding struct {
 	hint    string
 }
 
-func checkMessage(path string, line int, harness string, message []byte, input bool, openCodeRequests *openCodeRequests) *finding {
+func checkMessage(path string, line int, harness string, message []byte, input bool, state *acpState) *finding {
 	if len(message) != 0 && message[0] == '"' {
 		var reason string
 		if err := json.Unmarshal(message, &reason); err == nil {
@@ -91,7 +95,7 @@ func checkMessage(path string, line int, harness string, message []byte, input b
 	case "antigravity":
 		// agy runs in ACP mode; earlier tasks recorded stream-json.
 		if v, probeErr := agent.JSONField(message, "jsonrpc"); probeErr == nil && v != nil {
-			dto, err = checkOpenCode(message, input, harness, openCodeRequests)
+			dto, err = checkACP(message, input, harness, state)
 			hint = acpHint(harness, dto)
 		} else if input {
 			// caic's record, unlike the genai DTO, has no lenient custom unmarshaler.
@@ -121,7 +125,7 @@ func checkMessage(path string, line int, harness string, message []byte, input b
 			dto, err = checkPi(message)
 		}
 	case "dsh", "opencode":
-		dto, err = checkOpenCode(message, input, harness, openCodeRequests)
+		dto, err = checkACP(message, input, harness, state)
 		hint = acpHint(harness, dto)
 	default:
 		return &finding{
@@ -183,6 +187,7 @@ func run(args []string, out io.Writer) (runErr error) {
 	var findings []finding
 	var checked int
 	newest := map[string]*newestVersion{}
+	untyped := map[untypedTool]int{}
 	prices := newPriceAudit()
 	resolver := backends.Default("", nil)
 	store := history.NewStore(slog.New(slog.DiscardHandler), taskslog.NewStore(cfg.dir), resolver)
@@ -238,6 +243,9 @@ func run(args []string, out io.Writer) (runErr error) {
 				n.latest = path
 			}
 		}
+		for name, n := range result.untypedTools {
+			untyped[untypedTool{result.harness, name}] += n
+		}
 		findings = append(findings, result.findings...)
 	}
 	findings = dedupe(findings)
@@ -256,6 +264,11 @@ func run(args []string, out io.Writer) (runErr error) {
 			runErr = errors.Join(runErr, err)
 		}
 	}
+	for _, k := range slices.SortedFunc(maps.Keys(untyped), compareUntypedTools) {
+		if _, err := fmt.Fprintf(out, "harness=%s tool %s unchecked in %d calls; add its input to ~/src/genai/providers/%s/dto.go\n", k.harness, k.name, untyped[k], k.harness); err != nil {
+			runErr = errors.Join(runErr, err)
+		}
+	}
 	if _, err := fmt.Fprintf(out, "checked %d v3 and v4 task logs; found %d issues\n", checked, len(findings)); err != nil {
 		runErr = errors.Join(runErr, err)
 	}
@@ -263,6 +276,15 @@ func run(args []string, out io.Writer) (runErr error) {
 		runErr = errors.Join(runErr, errors.New("agent log validation failed"))
 	}
 	return runErr
+}
+
+// untypedTool names a harness tool whose ACP payloads genai does not type.
+type untypedTool struct {
+	harness, name string
+}
+
+func compareUntypedTools(a, b untypedTool) int {
+	return cmp.Or(cmp.Compare(a.harness, b.harness), cmp.Compare(a.name, b.name))
 }
 
 // logWorkers bounds concurrently checked logs; replaying a large log needs GiBs.
@@ -426,7 +448,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 		}
 	}
 
-	checker := &messageChecker{path: path, harness: harnessID, line: 1, openCodeRequests: newOpenCodeRequests(), claudeTools: claudeBackgroundTools{names: make(map[claudeToolKey]string)}, claudeControls: claudeControlRequests{subtypes: make(map[string]claudedto.ControlSubtype)}}
+	checker := &messageChecker{path: path, harness: harnessID, line: 1, acp: newACPState(), claudeTools: claudeBackgroundTools{names: make(map[claudeToolKey]string)}, claudeControls: claudeControlRequests{subtypes: make(map[string]claudedto.ControlSubtype)}}
 	parser, err := agent.NewLogRecordParser(checker)
 	if err != nil {
 		return fileCheck{}, fmt.Errorf("create task-log parser: %w", err)
@@ -471,7 +493,7 @@ func checkFile(path string, cutoff time.Time, resolver agent.Backends) (result f
 			findings = append(findings, finding{path: path, line: r.line, harness: harnessID, dto: r.dto, err: r.err, hint: "fix: caic's " + harnessID + " parser under backend/internal/agent"})
 		}
 	}
-	return fileCheck{findings: findings, checked: true, harness: harnessID, agentVersions: versions.seen}, nil
+	return fileCheck{findings: findings, checked: true, harness: harnessID, agentVersions: versions.seen, untypedTools: checker.acp.untypedTools}, nil
 }
 
 // replay runs one caic parser over a log. A rejected record would fail the
@@ -529,13 +551,13 @@ func (v *versionCollector) parse(record []byte, line int) {
 
 // messageChecker validates native DTOs in the direction selected by the log parser.
 type messageChecker struct {
-	path             string
-	harness          string
-	line             int
-	openCodeRequests *openCodeRequests
-	claudeTools      claudeBackgroundTools
-	claudeControls   claudeControlRequests
-	findings         []finding
+	path           string
+	harness        string
+	line           int
+	acp            *acpState
+	claudeTools    claudeBackgroundTools
+	claudeControls claudeControlRequests
+	findings       []finding
 }
 
 func (c *messageChecker) ParseInput(message []byte) ([]agent.Message, error) {
@@ -545,7 +567,7 @@ func (c *messageChecker) ParseOutput(message []byte) ([]agent.Message, error) {
 	return c.check(message, false)
 }
 func (c *messageChecker) check(message []byte, input bool) ([]agent.Message, error) {
-	if f := checkMessage(c.path, c.line, c.harness, message, input, c.openCodeRequests); f != nil {
+	if f := checkMessage(c.path, c.line, c.harness, message, input, c.acp); f != nil {
 		c.findings = append(c.findings, *f)
 	}
 	if c.harness == "claude" {
@@ -568,9 +590,10 @@ func (c *messageChecker) check(message []byte, input bool) ([]agent.Message, err
 	return nil, nil
 }
 
-// openCodeRequests correlates OpenCode JSON-RPC responses with their requests.
+// acpState is one log's ACP state: it correlates JSON-RPC responses with their
+// requests and names tool calls.
 //
-// TODO: Only OpenCode responses are correlated, so relay re-sends in other
+// TODO: Only ACP responses are correlated, so relay re-sends in other
 // harnesses go unnoticed. Codex and Pi logs written 2026-09-21 to 2026-09-23
 // (before handshake relay records were persisted) hold whole re-sends after a
 // relay_generation marker, and 23 newer Codex and Pi logs hold short runs of
@@ -578,27 +601,31 @@ func (c *messageChecker) check(message []byte, input bool) ([]agent.Message, err
 // the newer runs are re-sends or legitimately repeated lines. Compare the
 // records after each marker with those before it and report duplicates that
 // the harness parser would fold twice.
-type openCodeRequests struct {
-	pending map[openCodeRequestKey]acp.Method
+type acpState struct {
+	pending map[acpRequestKey]acp.Method
 	// matched holds a digest of each key's matched response. After the relay
 	// reconnects it re-sends output whose records were not yet persisted, so a
 	// later byte-identical response is a re-send rather than drift.
-	matched map[openCodeRequestKey][sha256.Size]byte
+	matched map[acpRequestKey][sha256.Size]byte
 	// toolNames maps a tool call ID to its tool name, which OpenCode and dsh
 	// send only on the announcement.
 	toolNames map[string]string
+	// untypedTools counts announced calls per tool name that genai does not
+	// type, so the payload check skips them.
+	untypedTools map[string]int
 }
 
-func newOpenCodeRequests() *openCodeRequests {
-	return &openCodeRequests{
-		pending:   make(map[openCodeRequestKey]acp.Method),
-		matched:   make(map[openCodeRequestKey][sha256.Size]byte),
-		toolNames: make(map[string]string),
+func newACPState() *acpState {
+	return &acpState{
+		pending:      make(map[acpRequestKey]acp.Method),
+		matched:      make(map[acpRequestKey][sha256.Size]byte),
+		toolNames:    make(map[string]string),
+		untypedTools: make(map[string]int),
 	}
 }
 
-// openCodeRequestKey keeps client and server request IDs in separate namespaces.
-type openCodeRequestKey struct {
+// acpRequestKey keeps client and server request IDs in separate namespaces.
+type acpRequestKey struct {
 	input bool
 	id    string
 }
@@ -810,7 +837,7 @@ func checkPiInput(data []byte) (string, error) {
 	return fmt.Sprintf("%T", dst), strictDecode(data, dst)
 }
 
-func checkOpenCode(data []byte, input bool, harness string, requests *openCodeRequests) (string, error) {
+func checkACP(data []byte, input bool, harness string, state *acpState) (string, error) {
 	var probe acp.MessageProbe
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return "MessageProbe", err
@@ -825,59 +852,59 @@ func checkOpenCode(data []byte, input bool, harness string, requests *openCodeRe
 	}
 	if msg.Method != "" {
 		if isEmptyJSON(msg.Params) {
-			return "JSONRPCMessage", fmt.Errorf("OpenCode request or notification %q is missing params", msg.Method)
+			return "JSONRPCMessage", fmt.Errorf("ACP request or notification %q is missing params", msg.Method)
 		}
 		if msg.Method.FromAgent() == input {
-			return "JSONRPCMessage", fmt.Errorf("OpenCode method %q in the wrong direction", msg.Method)
+			return "JSONRPCMessage", fmt.Errorf("ACP method %q in the wrong direction", msg.Method)
 		}
-		dto, err := checkOpenCodeParams(msg.Method, msg.Params, harness, requests)
+		dto, err := checkACPParams(msg.Method, msg.Params, harness, state)
 		if err != nil || msg.ID == nil {
 			return dto, err
 		}
-		key := openCodeRequestKey{input: input, id: string(msg.ID)}
-		requests.pending[key] = msg.Method
-		delete(requests.matched, key)
+		key := acpRequestKey{input: input, id: string(msg.ID)}
+		state.pending[key] = msg.Method
+		delete(state.matched, key)
 		return dto, nil
 	}
 	if msg.ID == nil {
-		return "JSONRPCMessage", errors.New("OpenCode JSON-RPC message is missing method and id")
+		return "JSONRPCMessage", errors.New("ACP JSON-RPC message is missing method and id")
 	}
-	key := openCodeRequestKey{input: !input, id: string(msg.ID)}
+	key := acpRequestKey{input: !input, id: string(msg.ID)}
 	digest := sha256.Sum256(data)
-	method, ok := requests.pending[key]
+	method, ok := state.pending[key]
 	if !ok {
-		prior, matched := requests.matched[key]
+		prior, matched := state.matched[key]
 		if !matched {
-			return "JSONRPCMessage", fmt.Errorf("unmatched OpenCode response id %s", msg.ID)
+			return "JSONRPCMessage", fmt.Errorf("unmatched ACP response id %s", msg.ID)
 		}
 		if prior != digest {
-			return "JSONRPCMessage", fmt.Errorf("OpenCode response id %s differs from its matched response", msg.ID)
+			return "JSONRPCMessage", fmt.Errorf("ACP response id %s differs from its matched response", msg.ID)
 		}
 		return "JSONRPCMessage", nil
 	}
-	delete(requests.pending, key)
-	requests.matched[key] = digest
+	delete(state.pending, key)
+	state.matched[key] = digest
 	if msg.Error != nil {
 		return "JSONRPCMessage", nil
 	}
 	if isEmptyJSON(msg.Result) {
-		return "JSONRPCMessage", fmt.Errorf("OpenCode response for %q is missing result", method)
+		return "JSONRPCMessage", fmt.Errorf("ACP response for %q is missing result", method)
 	}
-	return checkOpenCodeResponse(method, msg.Result)
+	return checkACPResponse(method, msg.Result)
 }
 
 func isEmptyJSON(raw jsontext.Value) bool {
 	return len(raw) == 0 || bytes.Equal(bytes.TrimSpace(raw), []byte("null"))
 }
 
-// checkOpenCodeParams validates the params of a request or notification in
+// checkACPParams validates the params of a request or notification in
 // either direction, the variant inside a session/update, and the tool payloads
 // of a tool update.
-func checkOpenCodeParams(method acp.Method, params jsontext.Value, harness string, requests *openCodeRequests) (string, error) {
+func checkACPParams(method acp.Method, params jsontext.Value, harness string, state *acpState) (string, error) {
 	if method != acp.MethodSessionUpdate {
 		dst := acp.NewParams(method)
 		if dst == nil {
-			return "JSONRPCMessage", fmt.Errorf("unrecognized OpenCode request method %q; add its DTO to acp.NewParams", method)
+			return "JSONRPCMessage", fmt.Errorf("unrecognized ACP request method %q; add its DTO to acp.NewParams", method)
 		}
 		return fmt.Sprintf("%T", dst), strictDecode(params, dst)
 	}
@@ -894,7 +921,7 @@ func checkOpenCodeParams(method acp.Method, params jsontext.Value, harness strin
 	}
 	dst := acp.NewSessionUpdate(probe.SessionUpdate)
 	if dst == nil {
-		return "UpdateProbe", fmt.Errorf("unrecognized OpenCode session update %q; add its DTO to acp.NewSessionUpdate", probe.SessionUpdate)
+		return "UpdateProbe", fmt.Errorf("unrecognized ACP session update %q; add its DTO to acp.NewSessionUpdate", probe.SessionUpdate)
 	}
 	if err := strictDecode(updateParams.Update, dst); err != nil {
 		return fmt.Sprintf("%T", dst), err
@@ -907,12 +934,15 @@ func checkOpenCodeParams(method acp.Method, params jsontext.Value, harness strin
 		if name == "" && harness != "antigravity" {
 			name = u.Title
 		}
-		requests.toolNames[u.ToolCallID] = name
+		state.toolNames[u.ToolCallID] = name
+		if newToolInput(harness, name) == nil && !isMCPTool(name) {
+			state.untypedTools[name]++
+		}
 		return checkToolPayloads(dto, harness, name, u.RawInput, u.RawOutput)
 	case *acp.ToolCallUpdateUpdate:
 		name := u.Name
 		if name == "" {
-			name = requests.toolNames[u.ToolCallID]
+			name = state.toolNames[u.ToolCallID]
 		}
 		return checkToolPayloads(dto, harness, name, u.RawInput, u.RawOutput)
 	}
@@ -950,6 +980,8 @@ func newToolInput(harness, name string) any {
 	switch harness {
 	case "antigravity":
 		switch name {
+		case antigravitydto.ToolCallMCPTool:
+			return &antigravitydto.CallMCPToolInput{}
 		case antigravitydto.ToolEditFile:
 			return &antigravitydto.EditFileInput{}
 		case antigravitydto.ToolInvokeSubagent:
@@ -964,6 +996,8 @@ func newToolInput(harness, name string) any {
 			return &antigravitydto.ReadFileInput{}
 		case antigravitydto.ToolRunCommand:
 			return &antigravitydto.RunCommandInput{}
+		case antigravitydto.ToolSearchWeb:
+			return &antigravitydto.SearchWebInput{}
 		case antigravitydto.ToolSendMessage:
 			return &antigravitydto.SendMessageInput{}
 		case antigravitydto.ToolUpdateSteps:
@@ -975,12 +1009,34 @@ func newToolInput(harness, name string) any {
 		switch name {
 		case dshdto.ToolBash:
 			return &dshdto.BashToolInput{}
+		case dshdto.ToolEdit:
+			return &dshdto.EditToolInput{}
+		case dshdto.ToolGlob:
+			return &dshdto.GlobToolInput{}
+		case dshdto.ToolGrep:
+			return &dshdto.GrepToolInput{}
+		case dshdto.ToolJobKill:
+			return &dshdto.JobKillToolInput{}
+		case dshdto.ToolJobList:
+			return &dshdto.JobListToolInput{}
+		case dshdto.ToolJobOutput:
+			return &dshdto.JobOutputToolInput{}
 		case dshdto.ToolRead:
 			return &dshdto.ReadToolInput{}
+		case dshdto.ToolReadImage:
+			return &dshdto.ReadImageToolInput{}
+		case dshdto.ToolSkill:
+			return &dshdto.SkillToolInput{}
 		case dshdto.ToolSubagent:
 			return &dshdto.SubagentToolInput{}
 		case dshdto.ToolWaitAgent:
 			return &dshdto.WaitAgentToolInput{}
+		case dshdto.ToolWebFetch:
+			return &dshdto.WebFetchToolInput{}
+		case dshdto.ToolWebSearch:
+			return &dshdto.WebSearchToolInput{}
+		case dshdto.ToolWrite:
+			return &dshdto.WriteToolInput{}
 		}
 	case "opencode":
 		switch name {
@@ -995,14 +1051,20 @@ func newToolInput(harness, name string) any {
 	return nil
 }
 
+// isMCPTool reports an MCP server's tool as agy (mcp_<server>_<tool>) or dsh
+// (mcp__<server>__<tool>) names it. Its input is the server's own schema.
+func isMCPTool(name string) bool {
+	return strings.HasPrefix(name, "mcp_")
+}
+
 func isJSONObject(raw jsontext.Value) bool {
 	return raw.Kind() == '{'
 }
 
-func checkOpenCodeResponse(method acp.Method, result jsontext.Value) (string, error) {
+func checkACPResponse(method acp.Method, result jsontext.Value) (string, error) {
 	dst := acp.NewResult(method)
 	if dst == nil {
-		return "JSONRPCMessage", fmt.Errorf("unrecognized OpenCode response method %q; add its DTO to acp.NewResult", method)
+		return "JSONRPCMessage", fmt.Errorf("unrecognized ACP response method %q; add its DTO to acp.NewResult", method)
 	}
 	return fmt.Sprintf("%T", dst), strictDecode(result, dst)
 }

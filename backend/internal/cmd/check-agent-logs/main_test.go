@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -711,12 +712,12 @@ func TestCheckPi(t *testing.T) {
 	})
 }
 
-func TestCheckOpenCode(t *testing.T) {
+func TestCheckACP(t *testing.T) {
 	t.Parallel()
 	t.Run("valid session update", func(t *testing.T) {
 		t.Parallel()
 		data := []byte(`{"method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}`)
-		if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err != nil {
+		if _, err := checkACP(data, false, "opencode", newACPState()); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -724,54 +725,54 @@ func TestCheckOpenCode(t *testing.T) {
 	t.Run("missing notification params", func(t *testing.T) {
 		t.Parallel()
 		data := []byte(`{"method":"session/update"}`)
-		if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "missing params") {
-			t.Fatalf("checkOpenCode error = %v, want missing params", err)
+		if _, err := checkACP(data, false, "opencode", newACPState()); err == nil || !strings.Contains(err.Error(), "missing params") {
+			t.Fatalf("checkACP error = %v, want missing params", err)
 		}
 	})
 
 	t.Run("requests", func(t *testing.T) {
 		t.Parallel()
-		methods := newOpenCodeRequests()
+		methods := newACPState()
 		valid := []byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}`)
-		if _, err := checkOpenCode(valid, true, "opencode", methods); err != nil {
+		if _, err := checkACP(valid, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		permission := []byte(`{"jsonrpc":"2.0","id":2,"method":"session/request_permission","params":{"sessionId":"session","toolCall":{"toolCallId":"call","status":"pending","title":"title","kind":"other","locations":[]},"options":[]}}`)
-		if _, err := checkOpenCode(permission, false, "opencode", methods); err != nil {
+		if _, err := checkACP(permission, false, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":3,"method":"future/request","params":{}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), "unrecognized OpenCode request method") {
+		if _, err := checkACP([]byte(`{"jsonrpc":"2.0","id":3,"method":"future/request","params":{}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), "unrecognized ACP request method") {
 			t.Fatalf("unknown request error = %v", err)
 		}
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+		if _, err := checkACP([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("malformed request error = %v", err)
 		}
 	})
 
 	t.Run("unmatched response", func(t *testing.T) {
 		t.Parallel()
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":99,"result":{"stopReason":"end_turn"}}`), false, "opencode", newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "unmatched OpenCode response") {
-			t.Fatalf("checkOpenCode error = %v, want unmatched response", err)
+		if _, err := checkACP([]byte(`{"jsonrpc":"2.0","id":99,"result":{"stopReason":"end_turn"}}`), false, "opencode", newACPState()); err == nil || !strings.Contains(err.Error(), "unmatched ACP response") {
+			t.Fatalf("checkACP error = %v, want unmatched response", err)
 		}
 	})
 
 	t.Run("strict response result", func(t *testing.T) {
 		t.Parallel()
-		methods := newOpenCodeRequests()
+		methods := newACPState()
 		request := []byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}`)
-		if _, err := checkOpenCode(request, true, "opencode", methods); err != nil {
+		if _, err := checkACP(request, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		response := []byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}`)
-		if _, err := checkOpenCode(response, false, "opencode", methods); err != nil {
+		if _, err := checkACP(response, false, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := checkOpenCode(request, true, "opencode", methods); err != nil {
+		if _, err := checkACP(request, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		invalidResponse := []byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn","unexpected":true}}`)
-		if _, err := checkOpenCode(invalidResponse, false, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
-			t.Fatalf("checkOpenCode error = %v, want strict PromptResult error", err)
+		if _, err := checkACP(invalidResponse, false, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+			t.Fatalf("checkACP error = %v, want strict PromptResult error", err)
 		}
 	})
 
@@ -779,7 +780,7 @@ func TestCheckOpenCode(t *testing.T) {
 		t.Parallel()
 		for _, update := range []string{`{"sessionUpdate":"session_info_update","title":"DSH task"}`, `{"sessionUpdate":"config_option_update","configOptions":[]}`} {
 			data := []byte(`{"method":"session/update","params":{"sessionId":"session","update":` + update + `}}`)
-			if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err != nil {
+			if _, err := checkACP(data, false, "opencode", newACPState()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -812,30 +813,50 @@ func TestCheckOpenCode(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				requests := newOpenCodeRequests()
+				requests := newACPState()
 				var dto string
 				var err error
 				for _, u := range tc.updates {
-					if dto, err = checkOpenCode(update(u), false, tc.harness, requests); err != nil {
+					if dto, err = checkACP(update(u), false, tc.harness, requests); err != nil {
 						break
 					}
 				}
 				if err == nil || !strings.Contains(err.Error(), `unknown object member name "newField"`) || dto != tc.wantDTO {
-					t.Fatalf("checkOpenCode = %q, %v; want %s newField error", dto, err, tc.wantDTO)
+					t.Fatalf("checkACP = %q, %v; want %s newField error", dto, err, tc.wantDTO)
 				}
 			})
 		}
 		t.Run("untyped tools and string inputs are skipped", func(t *testing.T) {
 			t.Parallel()
+			state := newACPState()
 			for _, u := range []string{
-				`{"sessionUpdate":"tool_call","toolCallId":"a","title":"glob","kind":"search","status":"pending","rawInput":{"anything":1}}`,
-				`{"sessionUpdate":"tool_call","toolCallId":"b","title":"bash","kind":"execute","status":"pending","rawInput":"{not json"}`,
+				`{"sessionUpdate":"tool_call","toolCallId":"a","title":"future_tool","kind":"other","status":"pending","rawInput":{"anything":1}}`,
+				`{"sessionUpdate":"tool_call","toolCallId":"b","title":"mcp__caic__task_get_detail","kind":"other","status":"pending","rawInput":{"task":"t"}}`,
+				`{"sessionUpdate":"tool_call","toolCallId":"c","title":"bash","kind":"execute","status":"pending","rawInput":"{not json"}`,
 			} {
-				if _, err := checkOpenCode(update(u), false, "dsh", newOpenCodeRequests()); err != nil {
+				if _, err := checkACP(update(u), false, "dsh", state); err != nil {
 					t.Fatal(err)
 				}
 			}
+			if want := map[string]int{"future_tool": 1}; !maps.Equal(state.untypedTools, want) {
+				t.Errorf("untypedTools = %v, want %v", state.untypedTools, want)
+			}
 		})
+	})
+
+	t.Run("untyped tools are reported", func(t *testing.T) {
+		t.Parallel()
+		path := writeLog(t, filepath.Join(t.TempDir(), "task.jsonl"), []string{
+			taskMeta("opencode"),
+			`{"t":"agent","ts":1.000,"msg":{"method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"tool_call","toolCallId":"c","title":"grep","kind":"search","status":"pending","rawInput":{}}}}}`,
+		}, false)
+		var out bytes.Buffer
+		if err := run([]string{path}, &out); err != nil {
+			t.Fatalf("run: %v\n%s", err, out.String())
+		}
+		if want := "harness=opencode tool grep unchecked in 1 calls"; !strings.Contains(out.String(), want) {
+			t.Errorf("output missing %q:\n%s", want, out.String())
+		}
 	})
 
 	t.Run("unknown update field", func(t *testing.T) {
@@ -968,11 +989,11 @@ func TestCheckFile(t *testing.T) {
 			{"OpenCode prompt response as input", "opencode", []string{
 				`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}}`,
 				`{"t":"input","ts":2.000,"msg":{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}}`,
-			}, "unmatched OpenCode response"},
+			}, "unmatched ACP response"},
 			{"OpenCode permission response as output", "opencode", []string{
 				`{"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","id":1,"method":"session/request_permission","params":{"sessionId":"session","toolCall":{"toolCallId":"call"},"options":[]}}}`,
 				`{"t":"agent","ts":2.000,"msg":{"jsonrpc":"2.0","id":1,"result":{"outcome":{"outcome":"selected","optionId":"allow"}}}}`,
-			}, "unmatched OpenCode response"},
+			}, "unmatched ACP response"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -1144,7 +1165,7 @@ func TestCheckDSH(t *testing.T) {
 	t.Parallel()
 	t.Run("resume and configuration", func(t *testing.T) {
 		t.Parallel()
-		methods := newOpenCodeRequests()
+		methods := newACPState()
 		for _, record := range []struct {
 			input bool
 			data  string
@@ -1161,7 +1182,7 @@ func TestCheckDSH(t *testing.T) {
 
 	t.Run("unknown resume field", func(t *testing.T) {
 		t.Parallel()
-		finding := checkMessage("dsh.jsonl", 2, "dsh", []byte(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"persisted","cwd":"/workspace","unexpected":true}}`), true, newOpenCodeRequests())
+		finding := checkMessage("dsh.jsonl", 2, "dsh", []byte(`{"jsonrpc":"2.0","id":1,"method":"session/resume","params":{"sessionId":"persisted","cwd":"/workspace","unexpected":true}}`), true, newACPState())
 		if finding == nil || !strings.Contains(finding.String(), `unknown object member name "unexpected"`) || !strings.Contains(finding.String(), "acp/dto.go") {
 			t.Fatalf("finding = %v, want strict ACP field diagnostic", finding)
 		}
