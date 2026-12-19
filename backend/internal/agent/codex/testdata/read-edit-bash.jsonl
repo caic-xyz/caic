@@ -91,5 +91,4 @@
 {"t":"agent","ts":1.000,"msg":{"method":"item/fileChange/requestApproval","id":0,"params":{"threadId":"019e7427-b074-7033-9074-7e87794ca5bd","turnId":"019e7427-b0ac-75e2-8971-2e61851ecdac","itemId":"call_2KUyrZ9uwK8no6BvSetb6rIA","startedAtMs":1780065223272,"reason":null,"grantRoot":null}}}
 {"diff_stat":[],"ts":1780065225.2784324,"t":"git_summary"}
 {"exit_code":0,"ts":1780065338.8649867,"t":"exit"}
-
 {"state":"completed","t":"result"}

@@ -62,5 +62,4 @@
 {"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_18eff6b41ffep35NN0emP24QO5","update":{"sessionUpdate":"usage_update","used":8104,"size":200000,"cost":{"amount":0,"currency":"USD"}}}}}
 {"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"totalTokens":8131,"inputTokens":40,"outputTokens":15,"thoughtTokens":12,"cachedReadTokens":8064},"_meta":{}}}}
 {"exit_code":-1,"ts":1780012327.0867589,"t":"exit"}
-
 {"state":"completed","t":"result"}

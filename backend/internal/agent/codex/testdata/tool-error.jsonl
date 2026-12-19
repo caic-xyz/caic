@@ -92,5 +92,4 @@
 {"t":"agent","ts":1.000,"msg":{"method":"thread/status/changed","params":{"threadId":"019e7429-b4fb-7550-af03-c1bf87351871","status":{"type":"idle"}}}}
 {"t":"agent","ts":1.000,"msg":{"method":"turn/completed","params":{"threadId":"019e7429-b4fb-7550-af03-c1bf87351871","turn":{"id":"019e7429-b50f-7072-ba7b-0a9c3ae7247f","items":[],"itemsView":"notLoaded","status":"completed","error":null,"startedAt":1780065350,"completedAt":1780065354,"durationMs":3259}}}}
 {"exit_code":0,"ts":1780065354.20971,"t":"exit"}
-
 {"state":"completed","t":"result"}

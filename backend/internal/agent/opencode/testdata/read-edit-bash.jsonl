@@ -402,5 +402,4 @@
 {"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_18effbc8effePX3MNj9OckdALX","update":{"sessionUpdate":"usage_update","used":8652,"size":200000,"cost":{"amount":0,"currency":"USD"}}}}}
 {"t":"agent","ts":1.000,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"totalTokens":8722,"inputTokens":76,"outputTokens":30,"thoughtTokens":40,"cachedReadTokens":8576},"_meta":{}}}}
 {"exit_code":-1,"ts":1780012311.5856225,"t":"exit"}
-
 {"state":"completed","t":"result"}

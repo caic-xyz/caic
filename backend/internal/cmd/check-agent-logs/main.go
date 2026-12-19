@@ -791,12 +791,15 @@ func checkCodex(data []byte) (string, error) {
 		}
 		return "JSONRPCMessage", errors.New("codex JSON-RPC message is missing method")
 	}
-	if isEmptyJSON(msg.Params) {
-		return "JSONRPCMessage", fmt.Errorf("codex notification %q is missing params", msg.Method)
+	kind, dst, newFunc := "notification", codexdto.NewNotificationParams(msg.Method), "codex.NewNotificationParams"
+	if msg.ID != nil {
+		kind, dst, newFunc = "server request", codexdto.NewServerRequestParams(msg.Method), "codex.NewServerRequestParams"
 	}
-	dst := codexdto.NewNotificationParams(msg.Method)
+	if isEmptyJSON(msg.Params) {
+		return "JSONRPCMessage", fmt.Errorf("codex %s %q is missing params", kind, msg.Method)
+	}
 	if dst == nil {
-		return "JSONRPCMessage", fmt.Errorf("unrecognized Codex notification method %q; add its DTO to codex.NewNotificationParams", msg.Method)
+		return "JSONRPCMessage", fmt.Errorf("unrecognized Codex %s method %q; add its DTO to %s", kind, msg.Method, newFunc)
 	}
 	return fmt.Sprintf("%T", dst), strictDecode(msg.Params, dst)
 }
@@ -979,76 +982,14 @@ func checkToolPayloads(dto, harness, name string, rawInput, rawOutput jsontext.V
 func newToolInput(harness, name string) any {
 	switch harness {
 	case "antigravity":
-		switch name {
-		case antigravitydto.ToolCallMCPTool:
-			return &antigravitydto.CallMCPToolInput{}
-		case antigravitydto.ToolEditFile:
-			return &antigravitydto.EditFileInput{}
-		case antigravitydto.ToolInvokeSubagent:
-			return &antigravitydto.InvokeSubagentInput{}
-		case antigravitydto.ToolListResources:
-			return &antigravitydto.ListResourcesInput{}
-		case antigravitydto.ToolManageSubagents:
-			return &antigravitydto.ManageSubagentsInput{}
-		case antigravitydto.ToolManageTask:
-			return &antigravitydto.ManageTaskInput{}
-		case antigravitydto.ToolReadFile:
-			return &antigravitydto.ReadFileInput{}
-		case antigravitydto.ToolRunCommand:
-			return &antigravitydto.RunCommandInput{}
-		case antigravitydto.ToolSearchWeb:
-			return &antigravitydto.SearchWebInput{}
-		case antigravitydto.ToolSendMessage:
-			return &antigravitydto.SendMessageInput{}
-		case antigravitydto.ToolUpdateSteps:
-			return &antigravitydto.UpdateStepsInput{}
-		case antigravitydto.ToolWriteFile:
-			return &antigravitydto.WriteFileInput{}
-		}
+		return antigravitydto.NewToolInput(name)
 	case "dsh":
-		switch name {
-		case dshdto.ToolBash:
-			return &dshdto.BashToolInput{}
-		case dshdto.ToolEdit:
-			return &dshdto.EditToolInput{}
-		case dshdto.ToolGlob:
-			return &dshdto.GlobToolInput{}
-		case dshdto.ToolGrep:
-			return &dshdto.GrepToolInput{}
-		case dshdto.ToolJobKill:
-			return &dshdto.JobKillToolInput{}
-		case dshdto.ToolJobList:
-			return &dshdto.JobListToolInput{}
-		case dshdto.ToolJobOutput:
-			return &dshdto.JobOutputToolInput{}
-		case dshdto.ToolRead:
-			return &dshdto.ReadToolInput{}
-		case dshdto.ToolReadImage:
-			return &dshdto.ReadImageToolInput{}
-		case dshdto.ToolSkill:
-			return &dshdto.SkillToolInput{}
-		case dshdto.ToolSubagent:
-			return &dshdto.SubagentToolInput{}
-		case dshdto.ToolWaitAgent:
-			return &dshdto.WaitAgentToolInput{}
-		case dshdto.ToolWebFetch:
-			return &dshdto.WebFetchToolInput{}
-		case dshdto.ToolWebSearch:
-			return &dshdto.WebSearchToolInput{}
-		case dshdto.ToolWrite:
-			return &dshdto.WriteToolInput{}
-		}
+		return dshdto.NewToolInput(name)
 	case "opencode":
-		switch name {
-		case opencodedto.ToolBash:
-			return &opencodedto.BashToolInput{}
-		case opencodedto.ToolRead:
-			return &opencodedto.ReadToolInput{}
-		case opencodedto.ToolTask:
-			return &opencodedto.TaskToolInput{}
-		}
+		return opencodedto.NewToolInput(name)
+	default:
+		return nil
 	}
-	return nil
 }
 
 // isMCPTool reports an MCP server's tool as agy (mcp_<server>_<tool>) or dsh

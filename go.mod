@@ -17,7 +17,7 @@ require (
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/maruel/apisdkgen v0.5.1
-	github.com/maruel/genai v0.12.2-0.20261219025818-332ae4d5b2e6
+	github.com/maruel/genai v0.12.2-0.20261219205337-6cdac86f9ca6
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.7.0
 	github.com/mattn/go-colorable v0.1.16

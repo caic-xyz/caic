@@ -848,13 +848,13 @@ func TestCheckACP(t *testing.T) {
 		t.Parallel()
 		path := writeLog(t, filepath.Join(t.TempDir(), "task.jsonl"), []string{
 			taskMeta("opencode"),
-			`{"t":"agent","ts":1.000,"msg":{"method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"tool_call","toolCallId":"c","title":"grep","kind":"search","status":"pending","rawInput":{}}}}}`,
+			`{"t":"agent","ts":1.000,"msg":{"method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"tool_call","toolCallId":"c","title":"future_tool","kind":"other","status":"pending","rawInput":{}}}}}`,
 		}, false)
 		var out bytes.Buffer
 		if err := run([]string{path}, &out); err != nil {
 			t.Fatalf("run: %v\n%s", err, out.String())
 		}
-		if want := "harness=opencode tool grep unchecked in 1 calls"; !strings.Contains(out.String(), want) {
+		if want := "harness=opencode tool future_tool unchecked in 1 calls"; !strings.Contains(out.String(), want) {
 			t.Errorf("output missing %q:\n%s", want, out.String())
 		}
 	})
@@ -1213,4 +1213,87 @@ func TestClaudeControlRequests(t *testing.T) {
 			t.Fatalf("observe error = %v, want strict initialize response error", err)
 		}
 	})
+}
+
+// TestRecordedFixtures validates the harness task logs recorded under
+// agent/*/testdata, so a genai DTO change that breaks a recording fails here.
+func TestRecordedFixtures(t *testing.T) {
+	t.Parallel()
+	// TODO: Re-record these fixtures with `go generate` in their package
+	// (record-trace) on current harness releases, then delete this table.
+	// They were recorded on 2026-05-28 and 2026-05-29 and keep inputs that
+	// caic no longer sends and the harness rejected: Codex 0.133.0 answers a
+	// model/list without params with "missing field `params`", OpenCode
+	// 1.15.10 answers unstable_setSessionModel with "Method not found", and Pi
+	// answers a set_model carrying model_id with "Model not found". That Pi release also
+	// sent assistantMessageEvent.partial, which current Pi logs omit.
+	stale := map[string][]string{
+		"codex/testdata/read-edit-bash.jsonl":    {`codex request "model/list" is missing id or params`},
+		"codex/testdata/tool-error.jsonl":        {`codex request "model/list" is missing id or params`},
+		"opencode/testdata/read-edit-bash.jsonl": {`unrecognized ACP request method "unstable_setSessionModel"`, "unmatched ACP response id 3"},
+		"opencode/testdata/tool-error.jsonl":     {`unrecognized ACP request method "unstable_setSessionModel"`, "unmatched ACP response id 3"},
+		"pi/testdata/read-edit-bash.jsonl":       {`unknown object member name "model_id"`, `unknown object member name "partial"`},
+		"pi/testdata/tool-error.jsonl":           {`unknown object member name "partial"`},
+	}
+	root := filepath.Join("..", "..", "agent")
+	var paths []string
+	for _, pattern := range []string{"*/testdata/*.jsonl", "*/testdata/evidence/*.jsonl"} {
+		m, err := filepath.Glob(filepath.Join(root, pattern))
+		if err != nil {
+			t.Fatal(err)
+		}
+		paths = append(paths, m...)
+	}
+	checked := 0
+	for _, path := range paths {
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel = filepath.ToSlash(rel)
+		header, err := firstLine(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := inspectHeader(header); err != nil {
+			// A record fragment without a task-log header.
+			continue
+		}
+		checked++
+		t.Run(rel, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			err := run([]string{path}, &out)
+			want, ok := stale[rel]
+			if !ok {
+				if err != nil {
+					t.Fatalf("run: %v\n%s", err, out.String())
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("run succeeded; delete %s from the stale table", rel)
+			}
+			for _, w := range want {
+				if !strings.Contains(out.String(), w) {
+					t.Errorf("output missing %q:\n%s", w, out.String())
+				}
+			}
+			if w := fmt.Sprintf("found %d issues", len(want)); !strings.Contains(out.String(), w) {
+				t.Errorf("output missing %q:\n%s", w, out.String())
+			}
+		})
+	}
+	if checked == 0 {
+		t.Fatal("no recorded task logs found")
+	}
+}
+
+func firstLine(path string) ([]byte, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // Test fixture under the repository.
+	if err != nil {
+		return nil, err
+	}
+	line, _, _ := bytes.Cut(data, []byte("\n"))
+	return line, nil
 }
