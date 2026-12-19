@@ -18,6 +18,8 @@ import (
 
 	"github.com/gomodedev/gomode/sse"
 
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
@@ -39,7 +41,7 @@ type historyHandlers struct{ *taskHandlers }
 
 // historySource uses normal task authorization and validates resource identity
 // before opening/projecting logs. Failed responses never enter the HTTP cache.
-func (h *historyHandlers) historySource(w http.ResponseWriter, r *http.Request, immutable bool) (entry *taskmgr.Entry, src *history.Source, generation string, release func(), err error) {
+func (h *historyHandlers) historySource(w http.ResponseWriter, r *http.Request, immutable bool, responseType string) (entry *taskmgr.Entry, src *history.Source, generation string, release func(), err error) {
 	historyCacheHeaders(w)
 	e, err := h.getTask(r)
 	if err != nil {
@@ -60,6 +62,9 @@ func (h *historyHandlers) historySource(w http.ResponseWriter, r *http.Request, 
 	timelineID := e.Task().TimelineID()
 	if reqGen != "" && reqGen != timelineID && !strings.HasPrefix(reqGen, timelineID+"-") {
 		return nil, nil, "", nil, historyConflict()
+	}
+	if err := contentNegotiationError(w.Header(), r, nil, responseType); err != nil {
+		return nil, nil, "", nil, err
 	}
 	s, projGen, release, err := h.taskSvc.history.acquire(r.Context(), e)
 	if err != nil {
@@ -109,7 +114,7 @@ func writeHistoryJSON(w http.ResponseWriter, r *http.Request, value any) {
 }
 
 func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.Request) {
-	e, s, projGen, release, err := h.historySource(w, r, false)
+	e, s, projGen, release, err := h.historySource(w, r, false, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -130,7 +135,7 @@ func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.R
 }
 
 func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Request) {
-	e, s, _, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -159,7 +164,7 @@ func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *historyHandlers) handleHistoryActivity(w http.ResponseWriter, r *http.Request) {
-	e, s, _, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -204,7 +209,7 @@ func (h *historyHandlers) handleHistoryActivity(w http.ResponseWriter, r *http.R
 }
 
 func (h *historyHandlers) handleHistorySetup(w http.ResponseWriter, r *http.Request) {
-	e, s, _, release, err := h.historySource(w, r, true)
+	e, s, _, release, err := h.historySource(w, r, true, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -288,7 +293,7 @@ func historyEstimate(c history.TurnEstimate) v2.HistoryTurnEstimate {
 }
 
 func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Request) {
-	e, s, _, release, err := h.historySource(w, r, false)
+	e, s, _, release, err := h.historySource(w, r, false, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -330,7 +335,7 @@ func (h *historyHandlers) handleHistoryCosts(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *historyHandlers) handleHistoryTurn(w http.ResponseWriter, r *http.Request) {
-	e, s, _, release, err := h.historySource(w, r, false)
+	e, s, _, release, err := h.historySource(w, r, false, apidto.MediaTypeJSON)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return
@@ -388,7 +393,7 @@ func historyUint(value string) (uint64, error) {
 }
 
 func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Request) {
-	e, s, projGen, release, err := h.historySource(w, r, false)
+	e, s, projGen, release, err := h.historySource(w, r, false, apidto.MediaTypeSSE)
 	if err != nil {
 		writeError(r.Context(), w, err)
 		return

@@ -216,15 +216,24 @@ function makeRequester(fetchFn: FetchFn) {
     signal.throwIfAborted();
     // A new X-Request-ID for each call and, on a write, a new Idempotency-Key, which a retry
     // resending this request keeps, so the server can recognize a repeated write.
-    const ids: Record<string, string> = { "X-Request-ID": randomID() };
-    if (method !== "GET" && method !== "HEAD") ids["Idempotency-Key"] = `"${randomID()}"`;
-    const init: RequestInit = { method, headers: { "Content-Type": "application/json", ...ids, ...headers }, signal };
-    if (body !== undefined) init.body = JSON.stringify(body);
+    const requestHeaders: Record<string, string> = { Accept: "application/json", "X-Request-ID": randomID() };
+    if (method !== "GET" && method !== "HEAD") requestHeaders["Idempotency-Key"] = `"${randomID()}"`;
+    const init: RequestInit = { method, signal };
+    const jsonBody = JSON.stringify(body);
+    if (jsonBody !== undefined) {
+      requestHeaders["Content-Type"] = "application/json";
+      init.body = jsonBody;
+    }
+    const byName = new globalThis.Map<string, [string, string]>();
+    for (const [name, value] of [...Object.entries(requestHeaders), ...Object.entries(headers ?? {})]) {
+      byName.set(name.toLowerCase(), [name, value]);
+    }
+    init.headers = Object.fromEntries(byName.values());
     const res = await fetchFn(path, init);
     if (!res.ok) {
       // A body that is not the error model, such as a proxy's plain-text 429, keeps its status.
       const retryAfter = res.headers.get("Retry-After");
-      const requestId = res.headers.get("X-Request-ID") ?? new Headers(init.headers).get("X-Request-ID");
+      const requestId = res.headers.get("X-Request-ID") ?? new globalThis.Headers(init.headers).get("X-Request-ID");
       const text = await res.text();
       let e: APIError;
       try {

@@ -1,4 +1,4 @@
-// Streams multipart prompt submissions into agent image payloads.
+// Negotiates JSON and multipart prompts, and streams uploaded images into agent payloads.
 
 package server
 
@@ -17,12 +17,16 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
+
+const promptFormMediaType = "multipart/form-data"
 
 func handlePrompt[In any, PtrIn interface {
 	*In
@@ -62,9 +66,12 @@ func readPromptRequest[In any, PtrIn interface {
 	validatable
 }](w http.ResponseWriter, r *http.Request) (PtrIn, []logv4.ImageData, bool) {
 	in := PtrIn(new(In))
+	if !negotiateContent(w, r, []string{apidto.MediaTypeJSON, promptFormMediaType}, apidto.MediaTypeJSON) {
+		return in, nil, false
+	}
 	var images []logv4.ImageData
 	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if mediaType == "multipart/form-data" && err == nil {
+	if mediaType == promptFormMediaType && err == nil {
 		images, err = readPromptMultipart(r, params["boundary"], in)
 		if err != nil {
 			if _, ok := errors.AsType[*api.Error](err); !ok {

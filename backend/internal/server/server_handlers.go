@@ -573,6 +573,9 @@ func (h *serverHandlers) listRepos(_ context.Context, _ *api.EmptyReq) (*[]v2.Re
 }
 
 func (h *serverHandlers) handleListRepoBranches(w http.ResponseWriter, r *http.Request) {
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	repoPath := r.URL.Query().Get("repo")
 	if repoPath == "" {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "repo is required"})
@@ -825,6 +828,17 @@ func (h *serverHandlers) authorizeAdmin(ctx context.Context) error {
 	return &api.Error{Status: http.StatusForbidden, Code: api.CodeForbidden, Message: "administrator authority required"}
 }
 
+// adminRoute checks authority before the typed handler can inspect media headers.
+func (h *serverHandlers) adminRoute(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := h.authorizeAdmin(r.Context()); err != nil {
+			writeError(r.Context(), w, err)
+			return
+		}
+		next(w, r)
+	}
+}
+
 // routes returns the handler for server configuration, preferences, and repo
 // endpoints. Patterns are relative to the /api/caic/v1 version prefix, stripped
 // at mount time. config and version are also registered publicly on the root
@@ -837,10 +851,10 @@ func (h *serverHandlers) routes() http.Handler {
 	m.HandleFunc("POST /server/preferences", handle(h.updatePreferences))
 	m.HandleFunc("GET /server/harnesses", handle(h.listHarnesses))
 	m.HandleFunc("POST /server/harnesses/{harness}/refresh", handle(h.refreshHarness))
-	m.HandleFunc("GET /server/tailscale-key", handle(h.getTailscaleKey))
-	m.HandleFunc("POST /server/tailscale-key", handle(h.setTailscaleKey))
-	m.HandleFunc("POST /server/tailscale-key/remove", handle(h.removeTailscaleKey))
-	m.HandleFunc("POST /server/tailscale-tags", handle(h.setTailscaleTags))
+	m.HandleFunc("GET /server/tailscale-key", h.adminRoute(handle(h.getTailscaleKey)))
+	m.HandleFunc("POST /server/tailscale-key", h.adminRoute(handle(h.setTailscaleKey)))
+	m.HandleFunc("POST /server/tailscale-key/remove", h.adminRoute(handle(h.removeTailscaleKey)))
+	m.HandleFunc("POST /server/tailscale-tags", h.adminRoute(handle(h.setTailscaleTags)))
 	m.HandleFunc("POST /server/runtimes/{runtime}/image/refresh", handle(h.startImageRefresh))
 	m.HandleFunc("GET /server/runtimes/{runtime}/image/refresh", handle(h.getImageRefresh))
 	m.HandleFunc("GET /server/caches", handle(h.listCaches))
@@ -858,8 +872,8 @@ func (h *serverHandlers) routes() http.Handler {
 // before login for auth provider discovery and frontend bootstrap.
 func (h *serverHandlers) discoveryRoutes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("GET /server-info/config", handle(h.getConfig))
-	m.HandleFunc("GET /server-info/version", handle(h.getVersion))
+	m.HandleFunc("GET /server-info/config", handleJSON(h.getConfig, false))
+	m.HandleFunc("GET /server-info/version", handleJSON(h.getVersion, false))
 	// Unmatched /server-info/ paths must not fall through to the SPA.
 	m.Handle("/server-info/", http.NotFoundHandler())
 	m.Handle("/server-info", http.NotFoundHandler())

@@ -165,8 +165,8 @@ func oauthGrantResponse(grant *oauthserver.Grant, now time.Time) v2.OAuthGrantRe
 func oauthGrantRoutes(s *oauthserver.Server) http.Handler {
 	h := &oauthGrantHandlers{oauthServer: s}
 	m := http.NewServeMux()
-	m.HandleFunc("GET /oauth/grants", handle(h.listOAuthGrants))
-	m.HandleFunc("POST /oauth/grants/{grantID}/revoke", handle(h.revokeOAuthGrant))
+	m.HandleFunc("GET /oauth/grants", handleJSON(h.listOAuthGrants, false))
+	m.HandleFunc("POST /oauth/grants/{grantID}/revoke", handleJSON(h.revokeOAuthGrant, false))
 	return m
 }
 

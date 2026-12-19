@@ -208,7 +208,10 @@ for (const { width, state } of [
     await page.reload();
     await expect(page.getByTestId("task-message-area")).toHaveAttribute("aria-busy", "false");
     await expectWarmChunks();
-    const cachedBody = await page.evaluate(async (url) => (await fetch(url)).text(), chunkURL);
+    // Match the app's Accept header so this probe reads the same Vary: Accept cache entry.
+    const readChunk = () =>
+      page.evaluate(async (url) => (await fetch(url, { headers: { Accept: "application/json" } })).text(), chunkURL);
+    const cachedBody = await readChunk();
     // Evict the real HTTP cache without interception. Reload must recover the
     // identical transcript from the server, then ordinary switching warms it.
     await cdp.send("Network.clearBrowserCache");
@@ -217,7 +220,7 @@ for (const { width, state } of [
     const evictedTransferBytes = await transferred();
     expect(evictedTransferBytes).toBeGreaterThan(0);
     await expect(page.getByText("Concurrent review finished", { exact: true })).toBeVisible();
-    expect(await page.evaluate(async (url) => (await fetch(url)).text(), chunkURL)).toBe(cachedBody);
+    expect(await readChunk()).toBe(cachedBody);
     await open(other);
     await open(id);
     await expectWarmChunks();

@@ -20,6 +20,13 @@
 
 ## Upgrading
 
+- Building caic now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
+- If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
+  `gpt-live` and `gemini-live-1`.
+- Custom clients of the embedded voice gateway should allow JSON on v2 and v3 voice info, choices,
+  and text-ticket requests. Send ticket bodies as JSON. Unsupported body types return HTTP 415 and
+  an `Accept` header that excludes JSON returns HTTP 406. Omitted headers still default to JSON.
+- The CAIC v1 and v2 typed API routes now return HTTP 415 for unsupported `Content-Type` on a declared request body and HTTP 406 when `Accept` excludes the successful response format. Send JSON bodies as `application/json` or omit `Content-Type` to use the JSON default. Task create, input, restart, and fork also accept `multipart/form-data` for attachments. Allow `application/json` for unary successes and `text/event-stream` for streams, or omit `Accept` to use the route's default. The error envelope remains JSON.
 - Browser voice speaks voice gateway v3. The embedded gateway serves `/api/voicegateway/v3/voice/` beside v2. Upgrade a separate voice gateway to a Go Mode release that serves v3 before, or with, caic: a gateway from Go Mode v0.7.1 or earlier serves only v2, and voice fails to connect to it.
 
 ## Fixes

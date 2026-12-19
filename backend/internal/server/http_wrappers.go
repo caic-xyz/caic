@@ -1,4 +1,4 @@
-// Generic HTTP handler wrappers: bound and decode JSON bodies, validate typed inputs, encode JSON responses or structured errors, and pace API SSE liveness heartbeats.
+// Generic HTTP handler wrappers: negotiate media types, decode and validate JSON bodies, encode responses or errors, and pace API SSE liveness heartbeats.
 
 package server
 
@@ -30,15 +30,25 @@ type validatable interface {
 	Validate() error
 }
 
-// handle wraps a typed handler function into an http.HandlerFunc. It reads the
-// JSON body (with DisallowUnknownFields), populates path parameters via struct
-// tags, validates, calls fn, and writes the JSON response or structured error.
+// handle wraps a typed JSON API handler with content negotiation.
 func handle[In any, PtrIn interface {
 	*In
 	validatable
 }, Out any](fn func(context.Context, PtrIn) (*Out, error)) http.HandlerFunc {
+	return handleJSON(fn, true)
+}
+
+// handleJSON decodes the JSON body, fills path parameters, validates the input,
+// and writes the handler's JSON result. Discovery and OAuth use fixed formats.
+func handleJSON[In any, PtrIn interface {
+	*In
+	validatable
+}, Out any](fn func(context.Context, PtrIn) (*Out, error), negotiate bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		in := PtrIn(new(In))
+		if negotiate && !negotiateContent(w, r, jsonRequestTypes(r, in), apidto.MediaTypeJSON) {
+			return
+		}
 		if !readAndDecodeBody(w, r, in) {
 			return
 		}
@@ -69,6 +79,9 @@ func handleWithTask[In any, PtrIn interface {
 			return
 		}
 		in := PtrIn(new(In))
+		if !negotiateContent(w, r, jsonRequestTypes(r, in), apidto.MediaTypeJSON) {
+			return
+		}
 		if !readAndDecodeBody(w, r, in) {
 			return
 		}
@@ -79,6 +92,35 @@ func handleWithTask[In any, PtrIn interface {
 		}
 		out, err := fn(r.Context(), entry, in)
 		writeJSONResponse(r.Context(), w, out, err)
+	}
+}
+
+// jsonRequestTypes skips payload negotiation for reads and requests whose
+// contract has no body.
+func jsonRequestTypes(r *http.Request, in any) []string {
+	if _, empty := in.(*api.EmptyReq); empty || r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return nil
+	}
+	return []string{apidto.MediaTypeJSON}
+}
+
+func negotiateContent(w http.ResponseWriter, r *http.Request, requestTypes []string, responseType string) bool {
+	if err := contentNegotiationError(w.Header(), r, requestTypes, responseType); err != nil {
+		writeError(r.Context(), w, err)
+		return false
+	}
+	return true
+}
+
+func contentNegotiationError(h http.Header, r *http.Request, requestTypes []string, responseType string) error {
+	_, _, status := apidto.Negotiate(h, r, requestTypes, []string{responseType})
+	switch status {
+	case http.StatusUnsupportedMediaType:
+		return &api.Error{Status: status, Code: api.CodeBadRequest, Message: "unsupported request Content-Type"}
+	case http.StatusNotAcceptable:
+		return &api.Error{Status: status, Code: api.CodeBadRequest, Message: "Accept does not allow " + responseType}
+	default:
+		return nil
 	}
 }
 

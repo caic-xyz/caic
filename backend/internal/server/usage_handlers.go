@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
@@ -67,6 +69,9 @@ func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *usageHandlers) streamEvents(w http.ResponseWriter, r *http.Request, v1Compat bool) {
+	if !negotiateContent(w, r, nil, apidto.MediaTypeSSE) {
+		return
+	}
 	stream := sse.New(w)
 	if err := stream.Flush(); err != nil {
 		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "streaming not supported"})
@@ -155,6 +160,9 @@ func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *usageHandlers) writeUsage(w http.ResponseWriter, r *http.Request, v1Compat bool) {
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	data, err := marshalUsage(h.buildResp(r.Context()), v1Compat)
 	if err != nil {
 		h.log.WarnContext(r.Context(), "encode usage response", "err", err)
@@ -183,6 +191,9 @@ func marshalUsage(resp v2.UsageResp, v1Compat bool) ([]byte, error) {
 // It intentionally never reads task logs: the rollup is the one cross-task
 // aggregation surface.
 func (h *usageHandlers) handleGetDashboard(w http.ResponseWriter, r *http.Request) {
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	resp := apiconv.UsageDashboard(h.rollup.Days())
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.MarshalWrite(w, resp); err != nil {

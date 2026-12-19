@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/runtime"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -27,6 +29,9 @@ func (h *runtimeProcessHandlers) HandleGetProcesses(w http.ResponseWriter, r *ht
 	entry, err := h.getTask(r)
 	if err != nil {
 		writeError(r.Context(), w, err)
+		return
+	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
 	t := entry.Task()
@@ -51,6 +56,9 @@ func (h *runtimeProcessHandlers) HandleSignalProcess(w http.ResponseWriter, r *h
 	entry, err := h.getTask(r)
 	if err != nil {
 		writeError(r.Context(), w, err)
+		return
+	}
+	if !negotiateContent(w, r, []string{apidto.MediaTypeJSON}, apidto.MediaTypeJSON) {
 		return
 	}
 	req := &v2.SignalProcessReq{}

@@ -671,7 +671,7 @@ func TestHistoryResources(t *testing.T) {
 		// Warm Alice's immutable resource before changing the request identity.
 		// Authorization still runs for the same URL under Bob's credentials.
 		warmed := historyRequest(t, s, recentHistoryURL(t, &am), "alice")
-		if warmed.Code != 200 || !strings.Contains(warmed.Header().Get("Cache-Control"), "private") || strings.Join(warmed.Header().Values("Vary"), ",") != "Cookie,Authorization" {
+		if warmed.Code != 200 || !strings.Contains(warmed.Header().Get("Cache-Control"), "private") || strings.Join(warmed.Header().Values("Vary"), ",") != "Cookie,Authorization,Accept" {
 			t.Fatalf("authenticated chunk cache contract: %d %v", warmed.Code, warmed.Header())
 		}
 		w := historyRequest(t, s, recentHistoryURL(t, &am), "bob")

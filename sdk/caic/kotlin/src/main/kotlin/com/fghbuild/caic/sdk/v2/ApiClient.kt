@@ -18,7 +18,6 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -50,7 +49,6 @@ class ApiClient(
     init { require(maxSSEEventBytes == null || maxSSEEventBytes >= 0) }
     private val baseURL: String = baseURL.trimEnd('/')
     private val json = Json { ignoreUnknownKeys = true }
-    private val jsonMediaType = "application/json".toMediaType()
     private val secureRandom = java.security.SecureRandom()
 
     /** 16 random bytes in unpadded base64url: 22 characters. */
@@ -59,13 +57,14 @@ class ApiClient(
     private suspend inline fun <reified T> request(method: String, path: String, body: String? = null, headers: Map<String, String> = emptyMap(), crossinline decode: (String) -> T = { json.decodeFromString<T>(it) }): T {
         val url = "$baseURL$path"
         val needsBody = method in listOf("POST", "PUT", "PATCH")
-        val requestBody = body?.toRequestBody(jsonMediaType)
-            ?: if (needsBody) "".toRequestBody(jsonMediaType) else null
+        // OkHttp replaces the request header when the body declares its own media type.
+        val requestBody = body?.toRequestBody() ?: if (needsBody) "".toRequestBody() else null
         val request = Request.Builder()
             .url(url)
             .method(method, requestBody)
-            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
             .apply {
+                if (body != null) header("Content-Type", "application/json")
                 header("X-Request-ID", randomID())
                 if (method != "GET" && method != "HEAD") header("Idempotency-Key", "\"${randomID()}\"")
                 headers.forEach { (name, value) -> header(name, value) }
@@ -266,8 +265,8 @@ class ApiClient(
 
     /** Opens a cold event stream, decoding each data frame with the supplied function. */
     fun <T> stream(path: String, method: String = "GET", body: String? = null, headers: Map<String, String> = emptyMap(), decode: (String) -> T): Flow<T> = callbackFlow {
-        val requestBody = body?.toRequestBody(jsonMediaType)
-            ?: if (method in listOf("PATCH", "POST", "PROPPATCH", "PUT", "REPORT")) "".toRequestBody(null) else null
+        val requestBody = body?.toRequestBody()
+            ?: if (method in listOf("PATCH", "POST", "PROPPATCH", "PUT", "REPORT")) "".toRequestBody() else null
         val request = Request.Builder()
             .url("$baseURL$path")
             .header("Accept", "text/event-stream")

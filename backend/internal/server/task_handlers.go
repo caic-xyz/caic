@@ -28,6 +28,8 @@ import (
 
 	"github.com/gomodedev/gomode/sse"
 
+	"github.com/maruel/apisdkgen/apidto"
+
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/ci"
 	"github.com/caic-xyz/caic/backend/internal/forge/forgemgr"
@@ -83,6 +85,9 @@ func (h *taskHandlers) handleConversationTaskEvents(w http.ResponseWriter, r *ht
 }
 
 func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Request) {
+	if !negotiateContent(w, r, nil, apidto.MediaTypeSSE) {
+		return
+	}
 	ctx := r.Context()
 	conversation := mcpClientSessionFromContext(ctx) != ""
 	stream := sse.New(w)
@@ -374,6 +379,9 @@ func (h *taskHandlers) handleTaskToolInput(w http.ResponseWriter, r *http.Reques
 		writeError(r.Context(), w, err)
 		return
 	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	q := r.URL.Query()
 	scope := v2.TaskToolInputQuery{AgentID: q.Get("agentID"), DelegationToolUseID: q.Get("delegationToolUseID"), ThreadID: q.Get("threadID"), TurnID: q.Get("turnID")}
 	resp, err := h.taskSvc.taskToolInput(r.Context(), entry, r.PathValue("toolUseID"), scope)
@@ -386,6 +394,9 @@ func (h *taskHandlers) handleGetDiff(w http.ResponseWriter, r *http.Request) {
 		writeError(r.Context(), w, err)
 		return
 	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	resp, err := h.taskSvc.taskDiff(r.Context(), entry, r.URL.Query().Get("path"))
 	writeJSONResponse(r.Context(), w, resp, err)
 }
@@ -394,6 +405,9 @@ func (h *taskHandlers) handleGetDiffIndex(w http.ResponseWriter, r *http.Request
 	entry, err := h.getTask(r)
 	if err != nil {
 		writeError(r.Context(), w, err)
+		return
+	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
 	resp, err := h.taskSvc.taskDiffIndex(r.Context(), entry)
@@ -422,6 +436,9 @@ func (h *taskHandlers) handleGetFileDiff(w http.ResponseWriter, r *http.Request)
 		writeError(r.Context(), w, err)
 		return
 	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	resp, err := h.taskSvc.taskFileDiff(r.Context(), entry, v2.FileDiffReq{
 		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Commit: r.URL.Query().Get("commit"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
 	})
@@ -434,6 +451,9 @@ func (h *taskHandlers) handleGetRangeDiff(w http.ResponseWriter, r *http.Request
 		writeError(r.Context(), w, err)
 		return
 	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
+		return
+	}
 	resp, err := h.taskSvc.taskRangeDiff(r.Context(), entry, v2.RangeDiffReq{
 		Repository: repository, Submodule: r.URL.Query().Get("submodule"), Base: r.URL.Query().Get("base"), Path: r.URL.Query().Get("path"), OriginalPath: r.URL.Query().Get("originalPath"),
 	})
@@ -444,6 +464,9 @@ func (h *taskHandlers) handleTaskRepoStatus(w http.ResponseWriter, r *http.Reque
 	entry, err := h.getTask(r)
 	if err != nil {
 		writeError(r.Context(), w, err)
+		return
+	}
+	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
 	resp, err := h.taskSvc.taskRepoStatus(r.Context(), entry)

@@ -292,7 +292,13 @@ public final class ApiClient {
     private func request<T: Decodable>(_ method: String, path: String, body: Data? = nil, headers: [String: String] = [:]) async throws -> T {
         var req = URLRequest(url: URL(string: baseURL + path)!)
         req.httpMethod = method
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = body
+        } else if ["POST", "PUT", "PATCH"].contains(method) {
+            req.httpBody = Data()
+        }
         req.setValue(Self.randomID(), forHTTPHeaderField: "X-Request-ID")
         if method != "GET" && method != "HEAD" {
             req.setValue("\"\(Self.randomID())\"", forHTTPHeaderField: "Idempotency-Key")
@@ -303,11 +309,6 @@ public final class ApiClient {
         req.timeoutInterval = 60
         if let token = tokenProvider?() {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        if let body {
-            req.httpBody = body
-        } else if ["POST", "PUT", "PATCH"].contains(method) {
-            req.httpBody = Data()
         }
         let (data, response) = try await urlSession.data(for: req)
         let httpResponse = response as! HTTPURLResponse
