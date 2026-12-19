@@ -8,5 +8,5 @@
 
 package opencode
 
-//go:generate go run ../../cmd/record-trace --harness opencode --scenario read-edit-bash --model opencode/deepseek-v4-flash-free
-//go:generate go run ../../cmd/record-trace --harness opencode --scenario tool-error --model opencode/deepseek-v4-flash-free
+//go:generate go run ../../cmd/record-trace --harness opencode --scenario read-edit-bash --model opencode/deepseek-v4.1-flash-free
+//go:generate go run ../../cmd/record-trace --harness opencode --scenario tool-error --model opencode/deepseek-v4.1-flash-free

@@ -67,7 +67,7 @@ func TestBackend(t *testing.T) {
 				for _, msg := range agenttest.ParseJSONL(t, "testdata/read-edit-bash.jsonl", parser) {
 					got.Apply(msg)
 				}
-				want := agent.SessionMetadata{SessionID: "ses_18effbc8effePX3MNj9OckdALX", ReportedModel: "opencode/big-pickle", AgentVersion: "1.15.10"}
+				want := agent.SessionMetadata{SessionID: "ses_d6fc136b4ffeCgxlBgOETM6fqE", ReportedModel: "opencode/deepseek-v4.1-flash-free", ReportedEffort: "low", AgentVersion: "1.19.6"}
 				if got != want {
 					t.Fatalf("session metadata = %+v, want %+v", got, want)
 				}

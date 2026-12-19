@@ -4,7 +4,7 @@ package opencode
 
 import (
 	"encoding/json/v2"
-	"strings"
+	"regexp"
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -75,7 +75,7 @@ func TestTools(t *testing.T) {
 			t.Fatalf("files = %#v, want one file", use.InputView.Files)
 		}
 		file := use.InputView.Files[0]
-		if file.Path != "/workspace/main.go" || !strings.Contains(file.Patch, "-Hello") || !strings.Contains(file.Patch, "+Hi") {
+		if file.Path != "/workspace/main.go" || !removedHello.MatchString(file.Patch) || !addedHi.MatchString(file.Patch) {
 			t.Fatalf("file change = %#v", file)
 		}
 	})
@@ -117,3 +117,9 @@ func mustJSON(t *testing.T, v any) []byte {
 	}
 	return data
 }
+
+// The model chooses how much of the greeting line its edit replaces.
+var (
+	removedHello = regexp.MustCompile(`(?m)^-.*Hello`)
+	addedHi      = regexp.MustCompile(`(?m)^\+.*Hi`)
+)

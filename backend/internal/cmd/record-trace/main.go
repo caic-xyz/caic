@@ -34,6 +34,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -325,7 +326,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	if err := records.Close(); err != nil {
 		return err
 	}
-	return writeGoldenFile(ctx, journalPath, b, sc, outputPath)
+	return writeGoldenFile(ctx, journalPath, b, sc, outputPath, workDir)
 }
 
 // localOutputPath returns the host path of the recording's output.jsonl.
@@ -758,7 +759,7 @@ func askUserQuestionUpdatedInput(raw map[string]jsontext.Value, answer string) (
 
 // writeGoldenFile publishes the complete closed recording journal as sanitized
 // JSONL evidence and renders its golden discussion.
-func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, sc scenario, outputPath string) error {
+func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, sc scenario, outputPath, workDir string) error {
 	raw, err := os.ReadFile(filepath.Clean(journalPath))
 	if err != nil {
 		return fmt.Errorf("read recording: %w", err)
@@ -770,7 +771,7 @@ func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, s
 		return errors.New("recording has no metadata header")
 	}
 
-	sanitized, err := buildGoldenContent(raw, b.Harness(), sc.prompt)
+	sanitized, err := buildGoldenContent(raw, b.Harness(), sc.prompt, hostReplacer(ctx, workDir))
 	if err != nil {
 		return err
 	}
@@ -841,7 +842,7 @@ func validateGoldenRecording(path, sanitized string, b agent.Backend, wantNative
 }
 
 // buildGoldenContent prepends a caic_meta header and appends a caic_result footer.
-func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string) (string, error) {
+func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string, identity *strings.Replacer) (string, error) {
 	meta := v4.MetaMessage{
 		MessageType: "caic_meta",
 		Version:     agent.LogVersion,
@@ -864,7 +865,7 @@ func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string)
 		return "", fmt.Errorf("marshal result: %w", err)
 	}
 
-	return sanitize(string(metaJSON) + "\n" + string(raw) + string(resultJSON) + "\n"), nil
+	return sanitize(string(metaJSON)+"\n"+string(raw)+string(resultJSON)+"\n", identity), nil
 }
 
 var (
@@ -874,13 +875,64 @@ var (
 	reContainer = regexp.MustCompile(`"container"\s*:\s*"[^"]*"`)
 )
 
-func sanitize(text string) string {
+// sanitize replaces the recording host's identity, then volatile IDs and
+// secrets.
+func sanitize(text string, identity *strings.Replacer) string {
+	text = identity.Replace(text)
 	text = reSessionID.ReplaceAllString(text, `"session_id":"test-session"`)
 	text = reUUID.ReplaceAllString(text, `"uuid":"test-uuid"`)
 	text = strings.ReplaceAll(text, "/home/user/", "/workspace/")
 	text = reSecret.ReplaceAllString(text, `$1:"REDACTED"`)
 	text = reContainer.ReplaceAllString(text, `"container":"test-container"`)
 	return text
+}
+
+// hostReplacer replaces what differs between recording hosts: the host work
+// directory, which a local recording exposes and a container mounts at
+// containerWorkDir, and the host's identity: the Git user email and name, and
+// the OS user and host names. Harnesses echo them in workspace roots, prompts
+// and skill catalogs.
+func hostReplacer(ctx context.Context, workDir string) *strings.Replacer {
+	var osUser, host string
+	if u, err := user.Current(); err == nil {
+		osUser = u.Username
+	}
+	if h, err := os.Hostname(); err == nil {
+		host = h
+	}
+	return newHostReplacer(workDir, gitConfig(ctx, "user.email"), gitConfig(ctx, "user.name"), osUser, host)
+}
+
+// newHostReplacer also replaces the email's local part, which is often the
+// account name in home paths. Empty, short and generic values are skipped:
+// they would replace unrelated text.
+func newHostReplacer(workDir, email, name, osUser, host string) *strings.Replacer {
+	var pairs []string
+	add := func(s, with string) {
+		if len(s) >= 3 && s != with && s != "root" && s != "user" {
+			pairs = append(pairs, s, with)
+		}
+	}
+	// strings.Replacer prefers earlier pairs at the same position, so the
+	// work directory and the email go before the names they contain.
+	add(workDir, containerWorkDir)
+	add(email, "user@example.com")
+	add(name, "Test User")
+	if local, _, ok := strings.Cut(email, "@"); ok {
+		add(local, "user")
+	}
+	add(osUser, "user")
+	add(host, "host")
+	return strings.NewReplacer(pairs...)
+}
+
+// gitConfig returns a Git configuration value, or "" when it is unset.
+func gitConfig(ctx context.Context, key string) string {
+	out, err := exec.CommandContext(ctx, "git", "config", "--get", key).Output() //nolint:gosec // key is a constant config name
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 func runPodman(ctx context.Context, args ...string) error {

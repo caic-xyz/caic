@@ -49,7 +49,8 @@ func TestNew(t *testing.T) {
 			t.Fatalf("files = %#v, want one file", use.InputView.Files)
 		}
 		file := use.InputView.Files[0]
-		if file.Path != "/workspace/main.go" || !strings.Contains(file.Patch, `-fmt.Println("Hello, World!")`) || !strings.Contains(file.Patch, `+fmt.Println("Hi, World!")`) {
+		// The model chooses an absolute or a relative path.
+		if !strings.HasSuffix(file.Path, "main.go") || !strings.Contains(file.Patch, `-fmt.Println("Hello, World!")`) || !strings.Contains(file.Patch, `+fmt.Println("Hi, World!")`) {
 			t.Fatalf("file change = %#v", file)
 		}
 	})

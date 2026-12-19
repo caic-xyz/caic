@@ -8,5 +8,5 @@
 
 package codex
 
-//go:generate go run ../../cmd/record-trace --harness codex --scenario read-edit-bash --model gpt-5.4-mini
-//go:generate go run ../../cmd/record-trace --harness codex --scenario tool-error --model gpt-5.4-mini
+//go:generate go run ../../cmd/record-trace --harness codex --scenario read-edit-bash --model gpt-6-luna
+//go:generate go run ../../cmd/record-trace --harness codex --scenario tool-error --model gpt-6-luna
