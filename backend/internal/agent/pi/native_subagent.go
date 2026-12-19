@@ -222,7 +222,7 @@ func subagentRunMode(mode pi.SubagentRunMode) bool {
 // unrecognised state stays unknown instead of being invented.
 func completionStatus(state pi.SubagentRunState, success *bool, results []pi.SubagentWaitChildRun) agent.NativeSubagentStatus {
 	switch state {
-	case pi.SubagentRunComplete, "completed", "succeeded":
+	case pi.SubagentRunComplete:
 		failed := success != nil && !*success
 		for _, r := range results {
 			failed = failed || (r.Success != nil && !*r.Success)
@@ -241,20 +241,19 @@ func completionStatus(state pi.SubagentRunState, success *bool, results []pi.Sub
 
 // runStateStatus maps the extension's non-completion run-state vocabulary onto
 // the canonical lifecycle. It reports ok=false for a state that is not
-// lifecycle evidence. The untyped literals are older extension versions'
-// vocabulary.
+// lifecycle evidence.
 func runStateStatus(state pi.SubagentRunState) (agent.NativeSubagentStatus, bool) {
 	switch state {
-	case pi.SubagentRunFailed, pi.SubagentRunPartial, pi.SubagentRunRejected, "error", "errored":
+	case pi.SubagentRunFailed, pi.SubagentRunPartial, pi.SubagentRunRejected:
 		// partial finished with failed children; rejected never ran.
 		return agent.NativeSubagentStatusFailed, true
-	case pi.SubagentRunStopped, "interrupted", "cancelled", "canceled":
+	case pi.SubagentRunStopped:
 		return agent.NativeSubagentStatusInterrupted, true
 	case pi.SubagentRunPaused:
 		return agent.NativeSubagentStatusPaused, true
 	case pi.SubagentRunRunning:
 		return agent.NativeSubagentStatusRunning, true
-	case pi.SubagentRunQueued, "pending":
+	case pi.SubagentRunQueued:
 		// The extension reported a run that is not executing yet: it proves the
 		// run exists but not that it is active.
 		return agent.NativeSubagentStatusUnknown, true
@@ -268,7 +267,7 @@ func runStateStatus(state pi.SubagentRunState) (agent.NativeSubagentStatus, bool
 // the card without inventing a result; that stays a wait completion's job.
 func asyncSnapshotStatus(state pi.SubagentRunState) agent.NativeSubagentStatus {
 	switch state {
-	case pi.SubagentRunComplete, "completed", "succeeded":
+	case pi.SubagentRunComplete:
 		return agent.NativeSubagentStatusCompleted
 	default:
 		if status, ok := runStateStatus(state); ok {

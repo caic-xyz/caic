@@ -716,7 +716,7 @@ func TestCheckOpenCode(t *testing.T) {
 	t.Run("valid session update", func(t *testing.T) {
 		t.Parallel()
 		data := []byte(`{"method":"session/update","params":{"sessionId":"session","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}}}`)
-		if _, err := checkOpenCode(data, false, newOpenCodeRequests()); err != nil {
+		if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -724,7 +724,7 @@ func TestCheckOpenCode(t *testing.T) {
 	t.Run("missing notification params", func(t *testing.T) {
 		t.Parallel()
 		data := []byte(`{"method":"session/update"}`)
-		if _, err := checkOpenCode(data, false, newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "missing params") {
+		if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "missing params") {
 			t.Fatalf("checkOpenCode error = %v, want missing params", err)
 		}
 	})
@@ -733,24 +733,24 @@ func TestCheckOpenCode(t *testing.T) {
 		t.Parallel()
 		methods := newOpenCodeRequests()
 		valid := []byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}`)
-		if _, err := checkOpenCode(valid, true, methods); err != nil {
+		if _, err := checkOpenCode(valid, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		permission := []byte(`{"jsonrpc":"2.0","id":2,"method":"session/request_permission","params":{"sessionId":"session","toolCall":{"toolCallId":"call","status":"pending","title":"title","kind":"other","locations":[]},"options":[]}}`)
-		if _, err := checkOpenCode(permission, false, methods); err != nil {
+		if _, err := checkOpenCode(permission, false, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":3,"method":"future/request","params":{}}`), true, methods); err == nil || !strings.Contains(err.Error(), "unrecognized OpenCode request method") {
+		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":3,"method":"future/request","params":{}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), "unrecognized OpenCode request method") {
 			t.Fatalf("unknown request error = %v", err)
 		}
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"session","prompt":[],"unexpected":true}}`), true, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("malformed request error = %v", err)
 		}
 	})
 
 	t.Run("unmatched response", func(t *testing.T) {
 		t.Parallel()
-		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":99,"result":{"stopReason":"end_turn"}}`), false, newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "unmatched OpenCode response") {
+		if _, err := checkOpenCode([]byte(`{"jsonrpc":"2.0","id":99,"result":{"stopReason":"end_turn"}}`), false, "opencode", newOpenCodeRequests()); err == nil || !strings.Contains(err.Error(), "unmatched OpenCode response") {
 			t.Fatalf("checkOpenCode error = %v, want unmatched response", err)
 		}
 	})
@@ -759,18 +759,18 @@ func TestCheckOpenCode(t *testing.T) {
 		t.Parallel()
 		methods := newOpenCodeRequests()
 		request := []byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"session","prompt":[]}}`)
-		if _, err := checkOpenCode(request, true, methods); err != nil {
+		if _, err := checkOpenCode(request, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		response := []byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn"}}`)
-		if _, err := checkOpenCode(response, false, methods); err != nil {
+		if _, err := checkOpenCode(response, false, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := checkOpenCode(request, true, methods); err != nil {
+		if _, err := checkOpenCode(request, true, "opencode", methods); err != nil {
 			t.Fatal(err)
 		}
 		invalidResponse := []byte(`{"jsonrpc":"2.0","id":1,"result":{"stopReason":"end_turn","unexpected":true}}`)
-		if _, err := checkOpenCode(invalidResponse, false, methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
+		if _, err := checkOpenCode(invalidResponse, false, "opencode", methods); err == nil || !strings.Contains(err.Error(), `unknown object member name "unexpected"`) {
 			t.Fatalf("checkOpenCode error = %v, want strict PromptResult error", err)
 		}
 	})
@@ -779,10 +779,63 @@ func TestCheckOpenCode(t *testing.T) {
 		t.Parallel()
 		for _, update := range []string{`{"sessionUpdate":"session_info_update","title":"DSH task"}`, `{"sessionUpdate":"config_option_update","configOptions":[]}`} {
 			data := []byte(`{"method":"session/update","params":{"sessionId":"session","update":` + update + `}}`)
-			if _, err := checkOpenCode(data, false, newOpenCodeRequests()); err != nil {
+			if _, err := checkOpenCode(data, false, "opencode", newOpenCodeRequests()); err != nil {
 				t.Fatal(err)
 			}
 		}
+	})
+
+	t.Run("tool payloads", func(t *testing.T) {
+		t.Parallel()
+		update := func(u string) []byte {
+			return []byte(`{"method":"session/update","params":{"sessionId":"session","update":` + u + `}}`)
+		}
+		for _, tc := range []struct {
+			name, harness string
+			updates       []string
+			wantDTO       string
+		}{
+			{"opencode input on update named by announcement", "opencode", []string{
+				`{"sessionUpdate":"tool_call","toolCallId":"c","title":"bash","kind":"execute","status":"pending","rawInput":{}}`,
+				`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"in_progress","rawInput":{"command":"ls","newField":1}}`,
+			}, "*opencode.BashToolInput"},
+			{"opencode output", "opencode", []string{
+				`{"sessionUpdate":"tool_call","toolCallId":"c","title":"grep","kind":"search","status":"pending","rawInput":{}}`,
+				`{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed","rawOutput":{"output":"x","newField":1}}`,
+			}, "*opencode.ToolRawOutput"},
+			{"antigravity input named on update", "antigravity", []string{
+				`{"sessionUpdate":"tool_call_update","toolCallId":"c","name":"read_file","status":"in_progress","rawInput":{"Path":"/a","newField":1}}`,
+			}, "*antigravity.ReadFileInput"},
+			{"dsh input named by announcement title", "dsh", []string{
+				`{"sessionUpdate":"tool_call","toolCallId":"c","title":"read","kind":"read","status":"pending","rawInput":{"file_path":"/a","newField":1}}`,
+			}, "*dsh.ReadToolInput"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				requests := newOpenCodeRequests()
+				var dto string
+				var err error
+				for _, u := range tc.updates {
+					if dto, err = checkOpenCode(update(u), false, tc.harness, requests); err != nil {
+						break
+					}
+				}
+				if err == nil || !strings.Contains(err.Error(), `unknown object member name "newField"`) || dto != tc.wantDTO {
+					t.Fatalf("checkOpenCode = %q, %v; want %s newField error", dto, err, tc.wantDTO)
+				}
+			})
+		}
+		t.Run("untyped tools and string inputs are skipped", func(t *testing.T) {
+			t.Parallel()
+			for _, u := range []string{
+				`{"sessionUpdate":"tool_call","toolCallId":"a","title":"glob","kind":"search","status":"pending","rawInput":{"anything":1}}`,
+				`{"sessionUpdate":"tool_call","toolCallId":"b","title":"bash","kind":"execute","status":"pending","rawInput":"{not json"}`,
+			} {
+				if _, err := checkOpenCode(update(u), false, "dsh", newOpenCodeRequests()); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
 	})
 
 	t.Run("unknown update field", func(t *testing.T) {

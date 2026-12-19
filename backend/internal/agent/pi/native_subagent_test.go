@@ -25,19 +25,15 @@ func TestSubagentCompletionStatus(t *testing.T) {
 		want agent.NativeSubagentStatus
 	}{
 		{"complete", pi.SubagentWaitCompletion{State: "complete", Success: &succeeded}, agent.NativeSubagentStatusCompleted},
-		{"completed without success flag", pi.SubagentWaitCompletion{State: "completed"}, agent.NativeSubagentStatusCompleted},
 		{"complete with aggregate failure", pi.SubagentWaitCompletion{State: "complete", Success: &failed}, agent.NativeSubagentStatusFailed},
 		{"child failure", pi.SubagentWaitCompletion{State: "complete", Success: &succeeded, Results: []pi.SubagentWaitChildRun{{Success: &failed}}}, agent.NativeSubagentStatusFailed},
 		{"failed", pi.SubagentWaitCompletion{State: "failed"}, agent.NativeSubagentStatusFailed},
-		{"errored", pi.SubagentWaitCompletion{State: "errored"}, agent.NativeSubagentStatusFailed},
 		{"partial", pi.SubagentWaitCompletion{State: pi.SubagentRunPartial}, agent.NativeSubagentStatusFailed},
 		{"rejected", pi.SubagentWaitCompletion{State: pi.SubagentRunRejected}, agent.NativeSubagentStatusFailed},
 		{"stopped", pi.SubagentWaitCompletion{State: "stopped"}, agent.NativeSubagentStatusInterrupted},
-		{"cancelled", pi.SubagentWaitCompletion{State: "cancelled"}, agent.NativeSubagentStatusInterrupted},
 		{"paused", pi.SubagentWaitCompletion{State: "paused"}, agent.NativeSubagentStatusPaused},
 		{"running", pi.SubagentWaitCompletion{State: "running"}, agent.NativeSubagentStatusRunning},
 		{"queued", pi.SubagentWaitCompletion{State: "queued"}, agent.NativeSubagentStatusUnknown},
-		{"pending", pi.SubagentWaitCompletion{State: "pending"}, agent.NativeSubagentStatusUnknown},
 		{"unrecognized", pi.SubagentWaitCompletion{State: "reticulating"}, agent.NativeSubagentStatusUnknown},
 	} {
 		t.Run(test.name, func(t *testing.T) {

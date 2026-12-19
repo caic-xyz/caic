@@ -33,6 +33,8 @@ import (
 	antigravitydto "github.com/maruel/genai/providers/antigravity"
 	claudedto "github.com/maruel/genai/providers/claudecode"
 	codexdto "github.com/maruel/genai/providers/codex"
+	dshdto "github.com/maruel/genai/providers/dsh"
+	opencodedto "github.com/maruel/genai/providers/opencode"
 	pidto "github.com/maruel/genai/providers/pi"
 	"golang.org/x/mod/semver"
 )
@@ -89,8 +91,8 @@ func checkMessage(path string, line int, harness string, message []byte, input b
 	case "antigravity":
 		// agy runs in ACP mode; earlier tasks recorded stream-json.
 		if v, probeErr := agent.JSONField(message, "jsonrpc"); probeErr == nil && v != nil {
-			dto, err = checkOpenCode(message, input, openCodeRequests)
-			hint = "update: ~/src/genai/acp/dto.go"
+			dto, err = checkOpenCode(message, input, harness, openCodeRequests)
+			hint = acpHint(harness, dto)
 		} else if input {
 			// caic's record, unlike the genai DTO, has no lenient custom unmarshaler.
 			dto = "InputMessage"
@@ -119,7 +121,8 @@ func checkMessage(path string, line int, harness string, message []byte, input b
 			dto, err = checkPi(message)
 		}
 	case "dsh", "opencode":
-		dto, err = checkOpenCode(message, input, openCodeRequests)
+		dto, err = checkOpenCode(message, input, harness, openCodeRequests)
+		hint = acpHint(harness, dto)
 	default:
 		return &finding{
 			path:    path,
@@ -137,13 +140,19 @@ func checkMessage(path string, line int, harness string, message []byte, input b
 
 func (f finding) String() string {
 	hint := f.hint
-	if hint == "" && (f.harness == "opencode" || f.harness == "dsh") {
-		hint = "update: ~/src/genai/acp/dto.go"
-	}
 	if hint == "" {
 		hint = "update: ~/src/genai/providers/" + providerDir(f.harness) + "/dto.go"
 	}
 	return fmt.Sprintf("%s:%d: harness=%s dto=%s: %v\n  %s", f.path, f.line, f.harness, f.dto, f.err, hint)
+}
+
+// acpHint points an ACP finding at the file owning its DTO: the harness's
+// provider package owns tool payloads, the acp package the rest.
+func acpHint(harness, dto string) string {
+	if strings.HasPrefix(dto, "*"+harness+".") {
+		return "update: ~/src/genai/providers/" + harness + "/dto.go"
+	}
+	return "update: ~/src/genai/acp/dto.go"
 }
 
 func providerDir(harness string) string {
@@ -575,12 +584,16 @@ type openCodeRequests struct {
 	// reconnects it re-sends output whose records were not yet persisted, so a
 	// later byte-identical response is a re-send rather than drift.
 	matched map[openCodeRequestKey][sha256.Size]byte
+	// toolNames maps a tool call ID to its tool name, which OpenCode and dsh
+	// send only on the announcement.
+	toolNames map[string]string
 }
 
 func newOpenCodeRequests() *openCodeRequests {
 	return &openCodeRequests{
-		pending: make(map[openCodeRequestKey]acp.Method),
-		matched: make(map[openCodeRequestKey][sha256.Size]byte),
+		pending:   make(map[openCodeRequestKey]acp.Method),
+		matched:   make(map[openCodeRequestKey][sha256.Size]byte),
+		toolNames: make(map[string]string),
 	}
 }
 
@@ -797,7 +810,7 @@ func checkPiInput(data []byte) (string, error) {
 	return fmt.Sprintf("%T", dst), strictDecode(data, dst)
 }
 
-func checkOpenCode(data []byte, input bool, requests *openCodeRequests) (string, error) {
+func checkOpenCode(data []byte, input bool, harness string, requests *openCodeRequests) (string, error) {
 	var probe acp.MessageProbe
 	if err := json.Unmarshal(data, &probe); err != nil {
 		return "MessageProbe", err
@@ -817,7 +830,7 @@ func checkOpenCode(data []byte, input bool, requests *openCodeRequests) (string,
 		if msg.Method.FromAgent() == input {
 			return "JSONRPCMessage", fmt.Errorf("OpenCode method %q in the wrong direction", msg.Method)
 		}
-		dto, err := checkOpenCodeParams(msg.Method, msg.Params)
+		dto, err := checkOpenCodeParams(msg.Method, msg.Params, harness, requests)
 		if err != nil || msg.ID == nil {
 			return dto, err
 		}
@@ -858,8 +871,9 @@ func isEmptyJSON(raw jsontext.Value) bool {
 }
 
 // checkOpenCodeParams validates the params of a request or notification in
-// either direction, and the variant inside a session/update.
-func checkOpenCodeParams(method acp.Method, params jsontext.Value) (string, error) {
+// either direction, the variant inside a session/update, and the tool payloads
+// of a tool update.
+func checkOpenCodeParams(method acp.Method, params jsontext.Value, harness string, requests *openCodeRequests) (string, error) {
 	if method != acp.MethodSessionUpdate {
 		dst := acp.NewParams(method)
 		if dst == nil {
@@ -882,7 +896,107 @@ func checkOpenCodeParams(method acp.Method, params jsontext.Value) (string, erro
 	if dst == nil {
 		return "UpdateProbe", fmt.Errorf("unrecognized OpenCode session update %q; add its DTO to acp.NewSessionUpdate", probe.SessionUpdate)
 	}
-	return fmt.Sprintf("%T", dst), strictDecode(updateParams.Update, dst)
+	if err := strictDecode(updateParams.Update, dst); err != nil {
+		return fmt.Sprintf("%T", dst), err
+	}
+	dto := fmt.Sprintf("%T", dst)
+	switch u := dst.(type) {
+	case *acp.ToolCallUpdate:
+		// OpenCode and dsh name the tool only in the announcement's title.
+		name := u.Name
+		if name == "" && harness != "antigravity" {
+			name = u.Title
+		}
+		requests.toolNames[u.ToolCallID] = name
+		return checkToolPayloads(dto, harness, name, u.RawInput, u.RawOutput)
+	case *acp.ToolCallUpdateUpdate:
+		name := u.Name
+		if name == "" {
+			name = requests.toolNames[u.ToolCallID]
+		}
+		return checkToolPayloads(dto, harness, name, u.RawInput, u.RawOutput)
+	}
+	return dto, nil
+}
+
+// checkToolPayloads strictly decodes an ACP tool's rawInput and rawOutput with
+// the harness's genai types. ACP leaves both shapes to each agent. Tools
+// without a genai type and non-object payloads are skipped: dsh sends the raw
+// argument string when the arguments do not parse.
+func checkToolPayloads(dto, harness, name string, rawInput, rawOutput jsontext.Value) (string, error) {
+	if in := newToolInput(harness, name); in != nil && isJSONObject(rawInput) {
+		if err := strictDecode(rawInput, in); err != nil {
+			return fmt.Sprintf("%T", in), err
+		}
+	}
+	var out any
+	switch harness {
+	case "antigravity":
+		out = &antigravitydto.ToolRawOutput{}
+	case "opencode":
+		out = &opencodedto.ToolRawOutput{}
+	}
+	if out != nil && isJSONObject(rawOutput) {
+		if err := strictDecode(rawOutput, out); err != nil {
+			return fmt.Sprintf("%T", out), err
+		}
+	}
+	return dto, nil
+}
+
+// newToolInput returns the genai rawInput type for a harness's tool, or nil
+// when genai does not type it.
+func newToolInput(harness, name string) any {
+	switch harness {
+	case "antigravity":
+		switch name {
+		case antigravitydto.ToolEditFile:
+			return &antigravitydto.EditFileInput{}
+		case antigravitydto.ToolInvokeSubagent:
+			return &antigravitydto.InvokeSubagentInput{}
+		case antigravitydto.ToolListResources:
+			return &antigravitydto.ListResourcesInput{}
+		case antigravitydto.ToolManageSubagents:
+			return &antigravitydto.ManageSubagentsInput{}
+		case antigravitydto.ToolManageTask:
+			return &antigravitydto.ManageTaskInput{}
+		case antigravitydto.ToolReadFile:
+			return &antigravitydto.ReadFileInput{}
+		case antigravitydto.ToolRunCommand:
+			return &antigravitydto.RunCommandInput{}
+		case antigravitydto.ToolSendMessage:
+			return &antigravitydto.SendMessageInput{}
+		case antigravitydto.ToolUpdateSteps:
+			return &antigravitydto.UpdateStepsInput{}
+		case antigravitydto.ToolWriteFile:
+			return &antigravitydto.WriteFileInput{}
+		}
+	case "dsh":
+		switch name {
+		case dshdto.ToolBash:
+			return &dshdto.BashToolInput{}
+		case dshdto.ToolRead:
+			return &dshdto.ReadToolInput{}
+		case dshdto.ToolSubagent:
+			return &dshdto.SubagentToolInput{}
+		case dshdto.ToolWaitAgent:
+			return &dshdto.WaitAgentToolInput{}
+		}
+	case "opencode":
+		switch name {
+		case opencodedto.ToolBash:
+			return &opencodedto.BashToolInput{}
+		case opencodedto.ToolRead:
+			return &opencodedto.ReadToolInput{}
+		case opencodedto.ToolTask:
+			return &opencodedto.TaskToolInput{}
+		}
+	}
+	return nil
+}
+
+func isJSONObject(raw jsontext.Value) bool {
+	return raw.Kind() == '{'
 }
 
 func checkOpenCodeResponse(method acp.Method, result jsontext.Value) (string, error) {

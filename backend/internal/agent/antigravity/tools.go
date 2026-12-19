@@ -165,16 +165,16 @@ func (t *tools) project(sid string, tool *acp.ToolCallUpdateUpdate, messages []a
 		use.Input = input
 		use.Name = toolName(tool.Name, use.Name)
 		if use.Name == agent.ToolRead {
-			if use.Input, err = readLines(use.Input); err != nil {
+			if use.Input, err = readLines(use.Input, tool.RawInput); err != nil {
 				return nil, err
 			}
 		}
 		use.Detail = toolDetail(tool.Name, tool.RawInput)
 		agentacp.AddEditInputView(use)
 		if use.Name == agent.ToolEdit && use.InputView.Kind == "" {
-			use.InputView = editsInputView(input)
+			use.InputView = editsInputView(tool.RawInput)
 		}
-		messages = slices.Insert(messages, i+1, inferredSkillReads(use.Name, input, tool.ToolCallID)...)
+		messages = slices.Insert(messages, i+1, inferredSkillReads(use.Name, tool.RawInput, tool.ToolCallID)...)
 		break
 	}
 	if tool.Status == acp.StatusCompleted {
@@ -218,27 +218,29 @@ func toolName(native, derived string) string {
 	return native
 }
 
-// readLines restates read_file's inclusive StartLine and EndLine as the
-// canonical 1-based offset and line limit.
-func readLines(input jsontext.Value) (jsontext.Value, error) {
+// readLines restates read_file's inclusive StartLine and EndLine in the
+// canonical input as the 1-based offset and line limit.
+func readLines(input, native jsontext.Value) (jsontext.Value, error) {
+	var read antigravity.ReadFileInput
+	if err := json.Unmarshal(native, &read); err != nil {
+		return input, nil //nolint:nilerr // Keep an input that is not a read_file object as agy sent it.
+	}
+	if read.StartLine == nil && read.EndLine == nil {
+		return input, nil
+	}
 	var in map[string]jsontext.Value
 	if err := json.Unmarshal(input, &in); err != nil {
 		return input, nil //nolint:nilerr // Keep an input that is not an object as agy sent it.
 	}
-	var start, end int
-	hasStart := json.Unmarshal(in["StartLine"], &start) == nil
-	hasEnd := json.Unmarshal(in["EndLine"], &end) == nil
-	if !hasStart && !hasEnd {
-		return input, nil
-	}
 	delete(in, "StartLine")
 	delete(in, "EndLine")
-	if !hasStart {
-		start = 1
+	start := int64(1)
+	if read.StartLine != nil {
+		start = *read.StartLine
 	}
-	in["offset"] = jsontext.Value(strconv.Itoa(start))
-	if hasEnd && end >= start {
-		in["limit"] = jsontext.Value(strconv.Itoa(end - start + 1))
+	in["offset"] = jsontext.Value(strconv.FormatInt(start, 10))
+	if read.EndLine != nil && *read.EndLine >= start {
+		in["limit"] = jsontext.Value(strconv.FormatInt(*read.EndLine-start+1, 10))
 	}
 	// Sorted members keep replayed history bytes stable.
 	return json.Marshal(in, json.Deterministic(true))
@@ -291,16 +293,10 @@ func plan(sid string, tool *acp.ToolCallUpdateUpdate, messages []agent.Message) 
 }
 
 // editsInputView renders an edit_file call that lists several replacements in
-// Edits, each with agy's Target and Replacement keys; shared ACP renders only a
-// single replacement.
-func editsInputView(input jsontext.Value) agent.ToolInputView {
-	p, err := agent.JSONString(input, "filePath")
-	if err != nil || p == "" {
-		return agent.ToolInputView{}
-	}
-	// canonicalInput renamed Path to filePath; Edits keeps agy's keys.
+// Edits; shared ACP renders only a single replacement.
+func editsInputView(native jsontext.Value) agent.ToolInputView {
 	var in antigravity.EditFileInput
-	if json.Unmarshal(input, &in) != nil || in.Edits == nil {
+	if json.Unmarshal(native, &in) != nil || in.Path == "" || in.Edits == nil {
 		return agent.ToolInputView{}
 	}
 	replacements := make([]agent.TextReplacement, 0, len(in.Edits))
@@ -310,7 +306,7 @@ func editsInputView(input jsontext.Value) agent.ToolInputView {
 		}
 		replacements = append(replacements, agent.TextReplacement{OldText: edit.Target, NewText: edit.Replacement})
 	}
-	return agent.FileChangesInputViewFromReplacements(p, replacements)
+	return agent.FileChangesInputViewFromReplacements(in.Path, replacements)
 }
 
 // trackCommand records a running run_command call until agy settles it.
@@ -523,20 +519,21 @@ func canonicalInput(raw jsontext.Value) (jsontext.Value, error) {
 }
 
 // inferredSkillReads reports the skill a read_file or run_command call opens.
-func inferredSkillReads(name string, input jsontext.Value, sourceID string) []agent.Message {
+// name is the canonical tool name; native is agy's input.
+func inferredSkillReads(name string, native jsontext.Value, sourceID string) []agent.Message {
 	switch name {
 	case agent.ToolRead:
-		p, err := agent.JSONString(input, "filePath")
-		if err != nil {
+		var in antigravity.ReadFileInput
+		if json.Unmarshal(native, &in) != nil {
 			return nil
 		}
-		return agent.InferredSkillReadFromPath(p, sourceID)
+		return agent.InferredSkillReadFromPath(in.Path, sourceID)
 	case agent.ToolBash:
-		cmd, err := agent.JSONString(input, "command")
-		if err != nil {
+		var in antigravity.RunCommandInput
+		if json.Unmarshal(native, &in) != nil {
 			return nil
 		}
-		return agent.InferredSkillReadsFromCommand(cmd, "", sourceID)
+		return agent.InferredSkillReadsFromCommand(in.CommandLine, "", sourceID)
 	}
 	return nil
 }

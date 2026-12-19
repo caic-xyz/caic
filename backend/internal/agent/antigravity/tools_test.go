@@ -92,6 +92,29 @@ func TestTools(t *testing.T) {
 				})
 			}
 		})
+		t.Run("skill reads come from native inputs", func(t *testing.T) {
+			t.Parallel()
+			for _, update := range []string{
+				`"name":"read_file","kind":"read","title":"File SKILL.md","rawInput":{"Path":"/home/user/.agents/skills/code-quality/SKILL.md"}`,
+				`"name":"run_command","kind":"execute","title":"cat","rawInput":{"CommandLine":"cat ~/.agents/skills/code-quality/SKILL.md","WaitMsBeforeAsync":500}`,
+			} {
+				w := New("", nil).NewWire()
+				if _, err := w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[]}}`)); err != nil {
+					t.Fatal(err)
+				}
+				msgs, err := w.ParseOutput([]byte(`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c","status":"in_progress",` + update + `}}}`))
+				if err != nil {
+					t.Fatal(err)
+				}
+				i := slices.IndexFunc(msgs, func(m agent.Message) bool {
+					r, ok := m.(*agent.SkillReadMessage)
+					return ok && r.Skill == "code-quality" && r.Inferred
+				})
+				if i < 0 {
+					t.Errorf("%s: msgs = %#v, want an inferred code-quality skill read", update, msgs)
+				}
+			}
+		})
 		t.Run("update_steps is a todo list", func(t *testing.T) {
 			t.Parallel()
 			// Step shape minimized from a task log.
