@@ -103,6 +103,18 @@ func (e *Entry) RecordHost(ctx context.Context, m agent.Message) error {
 	return e.Lifecycle.agentRuntime.RecordHost(ctx, e.task, m)
 }
 
+// SetTitle records a user-chosen title and turns off automatic titling. An
+// empty title turns automatic titling back on and generates a title now.
+func (e *Entry) SetTitle(ctx context.Context, title string) error {
+	if err := e.RecordHost(ctx, agent.NewMetaTitleMessage(title)); err != nil {
+		return err
+	}
+	if title == "" {
+		e.Lifecycle.generateTitle(ctx)
+	}
+	return nil
+}
+
 // RecordRepositorySummary commits a fresh repository observation before publishing it.
 func (e *Entry) RecordRepositorySummary(ctx context.Context, read *repo.GitSnapshot) (bool, error) {
 	return e.Lifecycle.agentRuntime.RecordRepositorySummary(ctx, e.task, read)

@@ -353,6 +353,7 @@ export function validateTask(raw: ValidatorInput): Task {
     id: asString(obj["id"], "Task.id"),
     initialPrompt: asString(obj["initialPrompt"], "Task.initialPrompt"),
     title: asString(obj["title"], "Task.title"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "titleManual") ? { titleManual: asBoolean(obj["titleManual"], "Task.titleManual") } : {}),
     ...(Object.prototype.hasOwnProperty.call(obj, "repos") ? { repos: validateArray(obj["repos"], "Task.repos", (v) => validateTaskRepo(v)) } : {}),
     state: (asString(obj["state"], "Task.state") as TaskState),
     stateUpdatedAt: asTime(obj["stateUpdatedAt"], "Task.stateUpdatedAt"),

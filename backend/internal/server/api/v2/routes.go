@@ -305,6 +305,15 @@ var Routes = []apispec.Route{
 		Resp:     reflect.TypeFor[StatusResp](),
 	},
 	{
+		Name:     "setTaskTitle",
+		Doc:      "Sets the task title and turns off automatic titling for the task. A blank title turns automatic titling back on.",
+		Method:   "POST",
+		Category: "Tasks",
+		Path:     "/api/caic/v2/tasks/{id}/title",
+		Req:      reflect.TypeFor[SetTaskTitleReq](),
+		Resp:     reflect.TypeFor[StatusResp](),
+	},
+	{
 		Name:     "stopTask",
 		Doc:      "Requests graceful stop of a running task.",
 		Method:   "POST",

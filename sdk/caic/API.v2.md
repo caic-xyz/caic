@@ -70,6 +70,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v2/tasks/{id}/restart` | Restarts a completed or errored task with a new prompt. Images use multipart/form-data; see InputImage. | `RestartReq` | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/clear-context` | Clears context and restarts the agent session without a prompt. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/compact` | Sends a compact command to reduce the agent's context window usage. | `CompactReq` | `StatusResp` |
+| POST | `/api/caic/v2/tasks/{id}/title` | Sets the task title and turns off automatic titling for the task. A blank title turns automatic titling back on. | `SetTaskTitleReq` | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/stop` | Requests graceful stop of a running task. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/purge` | Stops a task, then deletes its runtime instance after the configured recovery window unless revived. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/revive` | Reconnects to an orphaned task runtime instance. |  | `StatusResp` |
@@ -1387,6 +1388,7 @@ Task is the JSON representation sent to the frontend.
 | `id` | `string` |  | yes |
 | `initialPrompt` | `string` |  | yes |
 | `title` | `string` |  | yes |
+| `titleManual` | `boolean` | A user set the title; caic does not generate it. |  |
 | `repos` | `TaskRepo[]` |  |  |
 | `state` | `TaskState` |  | yes |
 | `stateUpdatedAt` | `time (seconds)` | When the task state last changed. | yes |
@@ -1576,6 +1578,7 @@ CreateTaskReq is the request body for POST /api/caic/v2/tasks.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `initialPrompt` | `Prompt` |  | yes |
+| `title` | `string` | User-chosen title; blank generates one automatically. |  |
 | `repos` | `RepoSpec[]` |  |  |
 | `model` | `string` |  |  |
 | `effort` | `string` | Thinking effort (e.g. "low", "medium", "high", "max"). Empty = default. |  |
@@ -1621,6 +1624,14 @@ CompactReq is the request body for POST /api/caic/v2/tasks/{id}/compact.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `instructions` | `string` |  |  |
+
+### SetTaskTitleReq
+
+SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `title` | `string` | Blank turns automatic titling back on. | yes |
 
 ### CILogResp
 

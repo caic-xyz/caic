@@ -1,0 +1,15 @@
+/* Inline task title field shared by task cards and the task detail header. */
+
+/* The shared focus ring outlines the field, so it has no border that would
+   change the row height. */
+.field {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0 0.2rem;
+  margin: 0 0.25rem 0 -0.2rem;
+  font: inherit;
+  color: inherit;
+  background: var(--color-bg-input);
+  border: none;
+  border-radius: var(--radius-sm);
+}

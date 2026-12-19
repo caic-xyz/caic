@@ -478,6 +478,42 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				t.Fatalf("lines = %v", lines)
 			}
 		})
+		t.Run("title", func(t *testing.T) {
+			t.Parallel()
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
+			tk.SetManualTitle("Chosen")
+			r, _ := mustTaskRun(t, tk)
+			for _, step := range []struct {
+				record, want string
+				manual       bool
+			}{
+				{"", "Chosen", true}, // The header alone.
+				{"Renamed", "Renamed", true},
+				{"", "Renamed", false},
+			} {
+				if step.record != "" || !step.manual {
+					if err := r.RecordHost(t.Context(), tk, agent.NewMetaTitleMessage(step.record)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if title, manual := tk.TitleState(); title != step.want || manual != step.manual {
+					t.Fatalf("TitleState = %q, %t; want %q, %t", title, manual, step.want, step.manual)
+				}
+				rows, err := r.LogStore.LoadAllReadOnly()
+				if err != nil || len(rows) != 1 {
+					t.Fatalf("load = %v, %v", rows, err)
+				}
+				if rows[0].Title != step.want || rows[0].TitleManual != step.manual {
+					t.Fatalf("loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.want, step.manual)
+				}
+				if err := rows[0].LoadMessages(); err != nil {
+					t.Fatal(err)
+				}
+				if rows[0].Title != step.want || rows[0].TitleManual != step.manual {
+					t.Fatalf("messages loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.want, step.manual)
+				}
+			}
+		})
 		t.Run("context_boundary", func(t *testing.T) {
 			t.Parallel()
 			t.Run("ResetsPlanState", func(t *testing.T) {
@@ -2022,11 +2058,10 @@ else:
 				stub := &fetchRecorder{FakeBackend: testContainer()}
 				r := newTestAgentRuntime(t, newTestCheckout(t, "", "/repo", stub), "", nil)
 
-				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "Stable title"}, "", "", "")
 				tk.Repos = []repo.Mount{{Branch: "caic-0"}}
 				tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 				setState(tk, task.StateRunning)
-				tk.SetTitle("Stable title")
 				tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{&agent.ResultMessage{}, &agent.ResultMessage{}}), nil)
 				provider := &titleProviderSpy{calls: make(chan struct{}, 4)}
 				tk.Provider = provider
@@ -3174,7 +3209,10 @@ else:
 			backend := &testBackend{FakeBackend: &agenttest.FakeBackend{}}
 			stub := &fetchRecorder{FakeBackend: testContainer()}
 			r := newTestAgentRuntime(t, newTestCheckout(t, "", "/repo", stub), t.TempDir(), map[harness.Name]agent.Backend{"test": backend})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "accepted"}, "test", "", "")
+			tk, err := NewTask(ksid.NewID(), agent.Prompt{Text: "accepted"}, "test", "", "", "", "", "existing title")
+			if err != nil {
+				t.Fatal(err)
+			}
 			tk.Repos = []repo.Mount{{Branch: "caic-0", ContainerPath: "/repo"}}
 			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 			tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "session-1"})
@@ -3184,7 +3222,6 @@ else:
 				&agent.ResultMessage{},
 			}), nil)
 			setState(tk, task.StateStopped)
-			tk.SetTitle("existing title")
 			provider := &titleProviderSpy{calls: make(chan struct{}, 1)}
 			tk.Provider = provider
 

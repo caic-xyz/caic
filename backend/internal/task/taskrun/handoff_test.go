@@ -30,7 +30,7 @@ func TestBuildHandoffPrompt(t *testing.T) {
 		t.Parallel()
 
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "Add quota-aware task recovery."}, harness.Codex, "gpt-5.2-codex", "high")
-		tk.SetTitle("Add quota-aware recovery")
+		tk.SetManualTitle("Add quota-aware recovery")
 		tk.Repos = []repo.Mount{{Name: "caic", BaseBranch: "main", Branch: "caic-42"}}
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.UserInputMessage{Text: "Add quota-aware task recovery."},
@@ -61,7 +61,7 @@ func TestBuildHandoffPrompt(t *testing.T) {
 		t.Parallel()
 
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "Diagnose OPENAI_API_KEY=sk-original-secret without exposing it."}, harness.Claude, "claude-sonnet", "")
-		tk.SetTitle("Token ghp_title_secret investigation")
+		tk.SetManualTitle("Token ghp_title_secret investigation")
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.UserInputMessage{Text: tk.InitialPrompt.Text},
 			&agent.ThinkingMessage{Text: "hidden-thought ghp_thinking_secret"},

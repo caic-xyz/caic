@@ -450,9 +450,12 @@ func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 	mounts := make([]repo.Mount, len(sourceRepos), len(sourceRepos)+len(extraMounts))
 	copy(mounts, sourceRepos)
 	mounts = append(mounts, extraMounts...)
-	t, err := r.manager.newTask(p.Prompt, forkHarness, forkModel, forkEffort, source.BaseImage, source.ContainerPlatform, "")
+	t, err := r.manager.newTask(p.Prompt, forkHarness, forkModel, forkEffort, source.BaseImage, source.ContainerPlatform)
 	if err != nil {
 		return 0, badRequestf("%v", err)
+	}
+	if p.Title != "" {
+		t.SetManualTitle(p.Title)
 	}
 	t.Repos = mounts
 	t.RuntimeName = source.RuntimeName

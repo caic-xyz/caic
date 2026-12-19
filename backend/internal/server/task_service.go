@@ -584,6 +584,7 @@ func (s *taskService) createTask(ctx context.Context, req *v2.CreateTaskReq, ima
 	id, err := s.taskMgr.Create(ctx, taskmgr.CreateParams{
 		OwnerID:               ownerID,
 		Prompt:                prompt,
+		Title:                 strings.TrimSpace(req.Title),
 		Repos:                 taskRepos,
 		Harness:               harnessName,
 		ResumeSessionID:       req.ResumeSessionID,
@@ -666,7 +667,7 @@ func (s *taskService) createDelegatedTask(ctx context.Context, sourceID ksid.ID,
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delegated task requires a text prompt"}
 	}
 	if req.ResumeSessionID != "" || len(req.Repos) != 0 || req.Harness != "" || req.Model != "" || req.Effort != "" || req.RuntimeName != "" || req.Tailscale || req.USB || req.Display || req.Sudo || req.GitHubToken || req.CaicMCP {
-		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delegated task may only set initialPrompt"}
+		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "delegated task may only set initialPrompt and title"}
 	}
 	sourceEntry, ok := s.taskMgr.GetEntry(sourceID)
 	if !ok {
@@ -680,6 +681,7 @@ func (s *taskService) createDelegatedTask(ctx context.Context, sourceID ksid.ID,
 	newID, err := sourceEntry.Lifecycle.ForkDelegated(ctx, &taskmgr.ForkParams{
 		OwnerID:             source.OwnerID,
 		Prompt:              agent.Prompt{Text: req.InitialPrompt.Text},
+		Title:               strings.TrimSpace(req.Title),
 		GitHubToken:         githubToken,
 		ResolvedGitHubToken: s.resolveGitHubTokenForOwner(source.OwnerID, githubToken),
 		Tailscale:           s.inheritedTailscale(ctx, source.Tailscale),
@@ -837,6 +839,13 @@ func (s *taskService) compactContext(ctx context.Context, entry *taskmgr.Entry, 
 		return nil, toDTO(err)
 	}
 	return &v2.StatusResp{Status: "compacting"}, nil
+}
+
+func (s *taskService) setTaskTitle(ctx context.Context, entry *taskmgr.Entry, req *v2.SetTaskTitleReq) (*v2.StatusResp, error) {
+	if err := entry.SetTitle(ctx, strings.TrimSpace(req.Title)); err != nil {
+		return nil, toDTO(err)
+	}
+	return &v2.StatusResp{Status: "ok"}, nil
 }
 
 func (s *taskService) stopTask(ctx context.Context, entry *taskmgr.Entry, _ *api.EmptyReq) (*v2.StatusResp, error) {

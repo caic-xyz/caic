@@ -2568,6 +2568,8 @@ data class Task(
     val id: String,
     val initialPrompt: String,
     val title: String,
+    /** A user set the title; caic does not generate it. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val titleManual: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val repos: List<TaskRepo>? = null,
     val state: TaskState,
     /** When the task state last changed. */
@@ -2759,6 +2761,8 @@ data class RepoSpec(val name: String, @kotlinx.serialization.EncodeDefault(kotli
 @Serializable
 data class CreateTaskReq(
     val initialPrompt: Prompt,
+    /** User-chosen title; blank generates one automatically. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val title: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val repos: List<RepoSpec>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val model: String? = null,
     /** Thinking effort (e.g. "low", "medium", "high", "max"). Empty = default. */
@@ -2795,6 +2799,13 @@ data class RestartReq(val prompt: Prompt)
 /** CompactReq is the request body for POST /api/caic/v2/tasks/{id}/compact. */
 @Serializable
 data class CompactReq(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val instructions: String? = null)
+
+/** SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title. */
+@Serializable
+data class SetTaskTitleReq(
+    /** Blank turns automatic titling back on. */
+    val title: String,
+)
 
 /**
  * CILogResp is the response for GET /api/caic/v2/tasks/{id}/ci-log.

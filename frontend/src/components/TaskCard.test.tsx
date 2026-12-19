@@ -1,6 +1,6 @@
 // Tests for the compact task card summary.
 
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import { ok } from "node:assert/strict";
 import { fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { MemoryRouter, Route } from "@solidjs/router";
@@ -65,6 +65,72 @@ function renderCard(card: () => JSX.Element) {
 }
 
 describe("TaskCard", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe("title editing", () => {
+    it("opens the task when the card is not selected", async () => {
+      const onClick = vi.fn();
+      renderCard(() => <TaskCard {...props({ onClick })} />);
+      await userEvent.setup().click(screen.getByText("Task"));
+      expect(onClick).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("textbox", { name: "Task title" })).not.toBeInTheDocument();
+    });
+
+    it("saves a trimmed title on Enter and shows it until the stream delivers it", async () => {
+      const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
+      const onClick = vi.fn();
+      renderCard(() => <TaskCard {...props({ selected: true, onClick })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      const input = screen.getByRole("textbox", { name: "Task title" });
+      await user.clear(input);
+      await user.type(input, "  Renamed task  {Enter}");
+      expect(setTaskTitle).toHaveBeenCalledWith("1", { title: "Renamed task" });
+      expect(onClick).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox", { name: "Task title" })).not.toBeInTheDocument();
+      expect(screen.getByText("Renamed task")).toBeInTheDocument();
+    });
+
+    it("cancels on Escape and skips an unchanged title or clearing an automatic one", async () => {
+      const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
+      renderCard(() => <TaskCard {...props({ selected: true })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      await user.type(screen.getByRole("textbox", { name: "Task title" }), " more{Escape}");
+      await user.click(screen.getByText("Task"));
+      await user.keyboard("{Enter}");
+      await user.click(screen.getByText("Task"));
+      await user.clear(screen.getByRole("textbox", { name: "Task title" }));
+      await user.keyboard("{Enter}");
+      expect(setTaskTitle).not.toHaveBeenCalled();
+      expect(screen.getByText("Task")).toBeInTheDocument();
+    });
+
+    it("clears a manual title to return to automatic titling", async () => {
+      const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
+      renderCard(() => <TaskCard {...props({ selected: true, titleManual: true })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      const input = screen.getByRole("textbox", { name: "Task title" });
+      expect(input).toHaveAttribute("placeholder", "Automatic title");
+      await user.clear(input);
+      await user.keyboard("{Enter}");
+      expect(setTaskTitle).toHaveBeenCalledWith("1", { title: "" });
+      expect(screen.getByText("Task")).toBeInTheDocument();
+    });
+
+    it("restores the title and reports a failed save", async () => {
+      vi.spyOn(api, "setTaskTitle").mockRejectedValue(new Error("task access denied"));
+      const onError = vi.fn();
+      renderCard(() => <TaskCard {...props({ selected: true, onError })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      await user.type(screen.getByRole("textbox", { name: "Task title" }), " renamed{Enter}");
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("rename failed: task access denied"));
+      expect(screen.getByText("Task")).toBeInTheDocument();
+    });
+  });
+
   it("shows container-relative resource levels, unknown capacity, stale samples, and terminal state", () => {
     const [sample, setSample] = createSignal<EventStats | undefined>();
     const [state, setState] = createSignal<TaskCardProps["state"]>("running");

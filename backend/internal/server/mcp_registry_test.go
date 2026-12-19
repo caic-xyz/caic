@@ -373,8 +373,8 @@ func TestMCPRegistry(t *testing.T) {
 			if err := json.Unmarshal(schema, &decoded); err != nil {
 				t.Fatalf("decode delegated schema: %v", err)
 			}
-			if len(decoded.Properties) != 1 || decoded.Properties["prompt"] == nil {
-				t.Fatalf("delegated input schema = %s, want prompt only", schema)
+			if len(decoded.Properties) != 2 || decoded.Properties["prompt"] == nil || decoded.Properties["title"] == nil {
+				t.Fatalf("delegated input schema = %s, want prompt and title only", schema)
 			}
 			detailSchema, err := json.Marshal(detail.InputSchema)
 			if err != nil {

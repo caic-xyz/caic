@@ -306,6 +306,7 @@ export default function TaskList(props: TaskListProps) {
       <TaskCard
         id={t().id}
         title={t().title}
+        titleManual={t().titleManual}
         forkedFromTaskID={t().forkedFromTaskID}
         parentTaskID={t().parentTaskID}
         state={t().state}

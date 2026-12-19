@@ -25,6 +25,7 @@ var Storage = apispec.Storage{
 		reflect.TypeFor[MetaSessionMessage](),
 		reflect.TypeFor[ModelInfoMessage](),
 		reflect.TypeFor[MetaPRMessage](),
+		reflect.TypeFor[MetaTitleMessage](),
 		reflect.TypeFor[MetaResultMessage](),
 		reflect.TypeFor[TurnCommitSnapshotMessage](),
 		reflect.TypeFor[UnmappedReposMessage](),

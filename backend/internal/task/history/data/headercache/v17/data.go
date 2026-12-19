@@ -19,6 +19,7 @@ type Task struct {
 	TaskID                         string           `json:"task_id"`
 	Prompt                         string           `json:"prompt"`
 	Title                          string           `json:"title"`
+	TitleManual                    bool             `json:"title_manual,omitzero"`
 	Repos                          []Repo           `json:"repos,omitzero"`
 	Harness                        string           `json:"harness"`
 	StartedAt                      apidto.Time      `json:"started_at"`

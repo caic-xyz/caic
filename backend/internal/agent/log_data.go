@@ -76,6 +76,10 @@ func MarshalLogMessage(m Message) ([]byte, error) {
 		r := v4.MetaPRMessage(*m)
 		r.MessageType = string(token)
 		record = r
+	case *MetaTitleMessage:
+		r := v4.MetaTitleMessage(*m)
+		r.MessageType = string(token)
+		record = r
 	case *TurnCommitSnapshotMessage:
 		r := v4.TurnCommitSnapshotMessage(*m)
 		r.MessageType = string(token)

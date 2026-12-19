@@ -31,6 +31,7 @@ const (
 	messageTypeSession               = "caic_session"
 	messageTypeModelInfo             = "caic_model_info"
 	messageTypePR                    = "caic_pr"
+	messageTypeTitle                 = "caic_title"
 	messageTypeResult                = "caic_result"
 	messageTypeTurnCommitSnapshot    = "caic_turn_commit_snapshot"
 	messageTypeUnmappedRepos         = "caic_unmapped_repos"
@@ -1435,6 +1436,19 @@ type MetaPRMessage v4.MetaPRMessage
 // Type implements Message.
 func (m *MetaPRMessage) Type() string { return messageTypePR }
 
+// MetaTitleMessage is written to the JSONL log when a user sets the task
+// title. Automatic titling stays off afterward, including after a restart. An
+// empty title turns automatic titling back on.
+type MetaTitleMessage v4.MetaTitleMessage
+
+// NewMetaTitleMessage creates a user-set title record.
+func NewMetaTitleMessage(title string) *MetaTitleMessage {
+	return &MetaTitleMessage{MessageType: messageTypeTitle, Title: title}
+}
+
+// Type implements Message.
+func (m *MetaTitleMessage) Type() string { return messageTypeTitle }
+
 func v3ControlToken(m Message) (taskslog.Kind, error) {
 	switch m.Type() {
 	case messageTypeDiffStat:
@@ -1449,6 +1463,8 @@ func v3ControlToken(m Message) (taskslog.Kind, error) {
 		return taskslog.KindModelInfo, nil
 	case messageTypePR:
 		return taskslog.KindPR, nil
+	case messageTypeTitle:
+		return taskslog.KindTitle, nil
 	case messageTypeResult:
 		return taskslog.KindResult, nil
 	case messageTypeTurnCommitSnapshot:

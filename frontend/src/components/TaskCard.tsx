@@ -1,4 +1,4 @@
-// Compact sidebar task card with an out-of-quota state, container resource levels, background-work counts and tooltip, and per-repository Git markers, including clones the agent made outside mapped repositories.
+// Compact sidebar task card with an editable title, an out-of-quota state, container resource levels, background-work counts and tooltip, and per-repository Git markers, including clones the agent made outside mapped repositories.
 
 import { For, Index, Show, createEffect, createMemo, createSignal, onMount, onCleanup } from "solid-js";
 import type { Accessor, JSX } from "solid-js";
@@ -39,6 +39,7 @@ import RepoStateIcons, {
 } from "./RepoStateIcons";
 import TaskActionsMenu from "./TaskActionsMenu";
 import TaskResourceIndicator from "./TaskResourceIndicator";
+import { createTaskTitleEditor } from "./TaskTitleEditor";
 import Tooltip from "./Tooltip";
 import TailscaleIcon from "./tailscale.svg?solid";
 import TokenIcon from "./github.svg?solid";
@@ -64,6 +65,8 @@ import { purgeConfirmation, unmappedRepoName } from "../unmappedRepos";
 export interface TaskCardProps {
   id: string;
   title: string;
+  /** A user set the title; clearing it turns automatic titling back on. */
+  titleManual?: boolean;
   forkedFromTaskID?: string;
   parentTaskID?: string;
   state: TaskState;
@@ -153,6 +156,12 @@ export default function TaskCard(props: TaskCardProps) {
   const stale = () =>
     !terminalStates.has(props.state) && props.state !== "running" && isCacheStale(props.now(), props.cacheExpiresAt);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
+  const titleEditor = createTaskTitleEditor({
+    taskId: () => props.id,
+    title: () => props.title,
+    titleManual: () => props.titleManual === true,
+    onError: (message) => props.onError(message),
+  });
   const displayHarness = () => props.harness && harnessLabel(props.harness);
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{ x: number; y: number } | undefined>();
   const [menuActionPending, setMenuActionPending] = createSignal(false);
@@ -173,7 +182,6 @@ export default function TaskCard(props: TaskCardProps) {
   const contextUsed = () => props.contextUsed ?? props.activeInputTokens + props.activeCacheReadTokens;
   const hasRepositoryRuntime = () => Boolean(props.runtime?.id) && props.state !== "purged";
   let cardRef: HTMLDivElement | undefined;
-  let titleRef: HTMLElement | undefined;
   let contextMenuRef: HTMLDivElement | undefined;
 
   const repositoryState = (repo: TaskRepo) => {
@@ -262,17 +270,14 @@ export default function TaskCard(props: TaskCardProps) {
     });
   }
 
-  onMount(() => {
-    const check = () => {
-      if (titleRef) setTitleTruncated(titleRef.scrollWidth > titleRef.clientWidth);
-    };
-    check();
-    if (titleRef) {
-      const ro = new ResizeObserver(check);
-      ro.observe(titleRef);
-      onCleanup(() => ro.disconnect());
-    }
-  });
+  // The title element is recreated after each edit, so observe each instance.
+  function observeTitle(el: HTMLElement) {
+    const check = () => setTitleTruncated(el.scrollWidth > el.clientWidth);
+    onMount(check);
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    onCleanup(() => ro.disconnect());
+  }
 
   return (
     <>
@@ -303,11 +308,27 @@ export default function TaskCard(props: TaskCardProps) {
           <Show when={props.voiceNumber !== undefined}>
             <span class={styles.voiceNumber}>#{props.voiceNumber}</span>
           </Show>
-          <Tooltip text={props.title} class={styles.titleWrapper} disabled={!titleTruncated()}>
-            <strong ref={titleRef} class={styles.title}>
-              {props.title}
-            </strong>
-          </Tooltip>
+          <Show
+            when={titleEditor.editing()}
+            fallback={
+              <Tooltip text={titleEditor.title()} class={styles.titleWrapper} disabled={!titleTruncated()}>
+                <strong
+                  ref={observeTitle}
+                  class={`${styles.title} ${props.selected ? styles.titleEditable : ""}`}
+                  onClick={(event) => {
+                    // Like a file rename: clicking the title of the selected card edits it.
+                    if (!props.selected) return;
+                    event.stopPropagation();
+                    titleEditor.start();
+                  }}
+                >
+                  {titleEditor.title()}
+                </strong>
+              </Tooltip>
+            }
+          >
+            <titleEditor.Field class={styles.titleInput} onClose={() => cardRef?.focus()} />
+          </Show>
           <span class={styles.stateGroup}>
             <Show when={props.gitHubToken}>
               <StatusBadge class={styles.featureIconBadge} label="GitHub token">

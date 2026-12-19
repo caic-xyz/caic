@@ -109,6 +109,7 @@ import type { EmbeddedThinking, ToolCall } from "../grouping";
 import AutoResizeTextarea from "./AutoResizeTextarea";
 import PromptInput from "./PromptInput";
 import Tooltip from "./Tooltip";
+import { createTaskTitleEditor } from "./TaskTitleEditor";
 import TaskViewControls, { useTaskFullscreenToggle } from "./TaskViewControls";
 import BackgroundStrip from "./BackgroundStrip";
 import { bindPromptSubmitShortcut } from "./promptSubmitShortcut";
@@ -180,6 +181,8 @@ interface Props {
   autoFocusPrompt: boolean;
   startedAt?: Date;
   title?: string;
+  /** A user set the title; clearing it turns automatic titling back on. */
+  titleManual?: boolean;
   error?: string;
   initialPrompt?: string;
   inPlanMode?: boolean;
@@ -361,8 +364,14 @@ export default function TaskDetail(props: Props) {
   const repoStates = () => props.repoStates ?? [];
   const [elideHeaderGitStats, setElideHeaderGitStats] = createSignal(false);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
+  const titleEditor = createTaskTitleEditor({
+    taskId: () => props.taskId,
+    title: () => props.title ?? "",
+    titleManual: () => props.titleManual === true,
+    onError: (message) => props.onError(message),
+  });
   let headerContentRef: HTMLDivElement | undefined;
-  let headerTitleRef: HTMLSpanElement | undefined;
+  let headerTitleRef: HTMLButtonElement | undefined;
   let headerMetaRef: HTMLSpanElement | undefined;
   let headerLayoutFrame: number | undefined;
 
@@ -1386,11 +1395,40 @@ export default function TaskDetail(props: Props) {
               }}
             >
               <Show when={props.title}>
-                <Tooltip text={props.title} class={styles.headerTitle} disabled={!titleTruncated()}>
-                  <span class={styles.headerTitleText} ref={headerTitleRef}>
-                    {props.title}
-                  </span>
-                </Tooltip>
+                <Show
+                  when={titleEditor.editing()}
+                  fallback={
+                    // The title is the tooltip's own trigger, so a tap edits
+                    // instead of competing with a separate tooltip toggle.
+                    <Tooltip
+                      text={titleEditor.title()}
+                      disabled={!titleTruncated()}
+                      trigger={(tip) => (
+                        <button
+                          {...tip}
+                          ref={(el) => {
+                            tip.ref(el);
+                            headerTitleRef = el;
+                          }}
+                          type="button"
+                          class={`${styles.headerTitle} ${styles.headerTitleText}`}
+                          aria-label={`Rename task: ${titleEditor.title()}`}
+                          onClick={() => {
+                            tip.onClick();
+                            titleEditor.start();
+                          }}
+                        >
+                          {titleEditor.title()}
+                        </button>
+                      )}
+                    />
+                  }
+                >
+                  <titleEditor.Field
+                    class={`${styles.headerTitle} ${styles.headerTitleInput}`}
+                    onClose={scheduleHeaderLayout}
+                  />
+                </Show>
               </Show>
               <span
                 class={styles.headerMeta}

@@ -2583,6 +2583,8 @@ public struct Task: Codable {
     public let id: String
     public let initialPrompt: String
     public let title: String
+    /// A user set the title; caic does not generate it.
+    public let titleManual: Bool?
     public let repos: [TaskRepo]?
     public let state: TaskState
     /// When the task state last changed.
@@ -2670,6 +2672,7 @@ public struct Task: Codable {
         case id
         case initialPrompt
         case title
+        case titleManual
         case repos
         case state
         case stateUpdatedAt
@@ -2728,11 +2731,12 @@ public struct Task: Codable {
         case gitHubToken
     }
 
-    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, unmappedRepos: [UnmappedRepository]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
+    public init(pendingInput: PendingInput?, id: String, initialPrompt: String, title: String, titleManual: Bool? = nil, repos: [TaskRepo]? = nil, state: TaskState, stateUpdatedAt: Date, diffStat: DiffStat? = nil, repoStates: [GitRepositoryState]? = nil, unmappedRepos: [UnmappedRepository]? = nil, costUSD: Double, costKnown: Bool, costComplete: Bool, duration: Double, numTurns: Int, cumulativeInputTokens: Int, cumulativeOutputTokens: Int, cumulativeCacheCreationInputTokens: Int, cumulativeCacheReadInputTokens: Int, activeInputTokens: Int, activeCacheReadTokens: Int, cacheTTLSeconds: Int? = nil, cacheExpiresAt: Date? = nil, stoppedDiskUsedBytes: Int, contextUsed: Int? = nil, contextWindowLimit: Int, autoCompactTokenLimit: Int, error: String? = nil, turnError: String? = nil, startupFailure: TaskStartupFailure? = nil, result: String? = nil, forgeOwner: String? = nil, forgeRepo: String? = nil, forgePR: Int? = nil, forgePRState: ForgePRState? = nil, forgeIssue: Int? = nil, ciStatus: CIStatus? = nil, ciChecks: [ForgeCheck]? = nil, owner: String? = nil, forkedFromTaskID: String? = nil, parentTaskID: String? = nil, caicMCP: Bool? = nil, harness: Harness, requestedModel: String? = nil, requestedEffort: String? = nil, reportedModel: String? = nil, reportedEffort: String? = nil, agentVersion: String? = nil, sessionID: String? = nil, startedAt: Date? = nil, turnStartedAt: Date? = nil, inPlanMode: Bool? = nil, currentPlan: TaskPlan? = nil, runtime: RuntimeInstance, resourceUsage: EventStats? = nil, cpuThrottled: Bool? = nil, rateLimit: TaskRateLimit? = nil, background: TaskBackground? = nil, backgroundItems: [TaskBackgroundItem]? = nil, gitHubToken: Bool? = nil) {
         self.pendingInput = pendingInput
         self.id = id
         self.initialPrompt = initialPrompt
         self.title = title
+        self.titleManual = titleManual
         self.repos = repos
         self.state = state
         self.stateUpdatedAt = stateUpdatedAt
@@ -2797,6 +2801,7 @@ public struct Task: Codable {
         self.id = try c.decode(String.self, forKey: .id)
         self.initialPrompt = try c.decode(String.self, forKey: .initialPrompt)
         self.title = try c.decode(String.self, forKey: .title)
+        self.titleManual = try c.decodeIfPresent(Bool.self, forKey: .titleManual)
         self.repos = try c.decodeIfPresent([TaskRepo].self, forKey: .repos)
         self.state = try c.decode(TaskState.self, forKey: .state)
         self.stateUpdatedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .stateUpdatedAt))
@@ -2861,6 +2866,7 @@ public struct Task: Codable {
         try c.encode(self.id, forKey: .id)
         try c.encode(self.initialPrompt, forKey: .initialPrompt)
         try c.encode(self.title, forKey: .title)
+        try c.encodeIfPresent(self.titleManual, forKey: .titleManual)
         try c.encodeIfPresent(self.repos, forKey: .repos)
         try c.encode(self.state, forKey: .state)
         try c.encode(self.stateUpdatedAt.apiSeconds, forKey: .stateUpdatedAt)
@@ -3186,6 +3192,8 @@ public struct RepoSpec: Codable {
 /// CreateTaskReq is the request body for POST /api/caic/v2/tasks.
 public struct CreateTaskReq: Codable {
     public let initialPrompt: Prompt
+    /// User-chosen title; blank generates one automatically.
+    public let title: String?
     public let repos: [RepoSpec]?
     public let model: String?
     /// Thinking effort (e.g. "low", "medium", "high", "max"). Empty = default.
@@ -3202,8 +3210,9 @@ public struct CreateTaskReq: Codable {
     /// Enables task-scoped CAIC MCP delegation.
     public let caicMCP: Bool?
 
-    public init(initialPrompt: Prompt, repos: [RepoSpec]? = nil, model: String? = nil, effort: String? = nil, harness: Harness, runtimeName: String? = nil, resumeSessionID: String? = nil, tailscale: Bool? = nil, usb: Bool? = nil, display: Bool? = nil, sudo: Bool? = nil, gitHubToken: Bool? = nil, caicMCP: Bool? = nil) {
+    public init(initialPrompt: Prompt, title: String? = nil, repos: [RepoSpec]? = nil, model: String? = nil, effort: String? = nil, harness: Harness, runtimeName: String? = nil, resumeSessionID: String? = nil, tailscale: Bool? = nil, usb: Bool? = nil, display: Bool? = nil, sudo: Bool? = nil, gitHubToken: Bool? = nil, caicMCP: Bool? = nil) {
         self.initialPrompt = initialPrompt
+        self.title = title
         self.repos = repos
         self.model = model
         self.effort = effort
@@ -3255,6 +3264,16 @@ public struct CompactReq: Codable {
 
     public init(instructions: String? = nil) {
         self.instructions = instructions
+    }
+}
+
+/// SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title.
+public struct SetTaskTitleReq: Codable {
+    /// Blank turns automatic titling back on.
+    public let title: String
+
+    public init(title: String) {
+        self.title = title
     }
 }
 

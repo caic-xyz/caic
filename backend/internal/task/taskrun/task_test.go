@@ -454,7 +454,7 @@ func TestTask(t *testing.T) {
 		})
 		t.Run("RecentTurns", func(t *testing.T) {
 			t.Parallel()
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "obsolete original subject"}, "", "", "")
+			tk := mustNewTitledTask(t, ksid.NewID(), agent.Prompt{Text: "obsolete original subject"}, "Current title")
 			var history []agent.Message
 			for n := 1; n <= 12; n++ {
 				history = append(history,
@@ -465,7 +465,6 @@ func TestTask(t *testing.T) {
 				)
 			}
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages(history), nil)
-			tk.SetTitle("Current title")
 			p := &titleSequenceProvider{replies: []string{"Recent subject"}}
 			tk.Provider = p
 			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
@@ -505,8 +504,7 @@ func TestTask(t *testing.T) {
 			for _, replies := range [][]string{nil, {strings.Repeat("x", 81)}, {strings.Repeat("x", 81), strings.Repeat("y", 81)}} {
 				t.Run(strconv.Itoa(len(replies)), func(t *testing.T) {
 					t.Parallel()
-					tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-					tk.SetTitle("Previous title")
+					tk := mustNewTitledTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "Previous title")
 					p := &titleSequenceProvider{replies: replies}
 					tk.Provider = p
 					tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
@@ -1055,7 +1053,7 @@ func TestTask(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "persist me"}, harness.Claude, "requested", "high")
 		tk.BaseImage = "image"
 		tk.ContainerPlatform = "linux/amd64"
-		tk.SetTitle("title")
+		tk.SetManualTitle("title")
 		tk.Repos = []repo.Mount{{Name: "org/repo", Branch: "caic-1", GitRoot: "/host/checkout"}}
 		tk.SetSessionMetadata(agent.SessionMetadata{SessionID: "session-1", ReportedModel: "reported", AgentVersion: "1.2.3", AutoCompactTokenLimit: 244800})
 		setState(tk, task.StatePurged)
@@ -4041,26 +4039,48 @@ func TestTask(t *testing.T) {
 			if tk.InitialPrompt.Text != prompt {
 				t.Fatal("title truncation changed the prompt")
 			}
-			tk.SetTitle(strings.Repeat("a", 81))
+			tk.SetManualTitle(strings.Repeat("a", 81))
 			if got := tk.Title(); got != strings.Repeat("a", 79)+"…" {
 				t.Fatalf("Title = %q", got)
 			}
 		})
-		t.Run("SetsTitle", func(t *testing.T) {
+		t.Run("ManualStopsGeneration", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.SetTitle("hello")
-			if tk.Title() != "hello" {
-				t.Errorf("Title = %q, want %q", tk.Title(), "hello")
+			tk.SetManualTitle("hello")
+			p := &titleSequenceProvider{replies: []string{"Generated"}}
+			tk.Provider = p
+			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
+			if got, manual := tk.TitleState(); got != "hello" || !manual {
+				t.Errorf("TitleState = %q, %v; want hello, true", got, manual)
+			}
+			if len(p.requests) != 0 {
+				t.Errorf("requests = %d, want 0", len(p.requests))
+			}
+			if tk.titleRefreshDue() {
+				t.Error("manual title is due for a refresh")
+			}
+			if h := tk.LogHeader(); h.Title != "hello" || !h.TitleManual {
+				t.Errorf("LogHeader title = %q, manual = %v", h.Title, h.TitleManual)
 			}
 		})
-		t.Run("EmptyIgnored", func(t *testing.T) {
+		t.Run("RecordedTitle", func(t *testing.T) {
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
-			tk.SetTitle("first")
-			tk.SetTitle("")
-			if tk.Title() != "first" {
-				t.Errorf("Title = %q, want %q (empty string should be ignored)", tk.Title(), "first")
+			if !tk.addParsedMessage(agent.TimedMessage{Message: agent.NewMetaTitleMessage("Renamed")}) {
+				t.Error("title change did not report a change")
+			}
+			if got, manual := tk.TitleState(); got != "Renamed" || !manual {
+				t.Errorf("TitleState = %q, %v; want Renamed, true", got, manual)
+			}
+			if tk.addParsedMessage(agent.TimedMessage{Message: agent.NewMetaTitleMessage("Renamed")}) {
+				t.Error("same title reported a change")
+			}
+			if !tk.addParsedMessage(agent.TimedMessage{Message: agent.NewMetaTitleMessage("")}) {
+				t.Error("reset did not report a change")
+			}
+			if got, manual := tk.TitleState(); got != "Renamed" || manual {
+				t.Errorf("TitleState after reset = %q, %v; want Renamed, false", got, manual)
 			}
 		})
 	})

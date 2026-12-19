@@ -1408,7 +1408,7 @@ func TestManager(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "watched"}, "", "")
 		m.Insert(tk.ID, m.NewEntry(tk, nil))
 		version, changed := m.ChangeSnapshot()
-		tk.SetTitle("Renamed")
+		tk.SetManualTitle("Renamed")
 		m.NotifyTaskUpdate(tk.ID)
 		select {
 		case <-changed:
@@ -4625,7 +4625,6 @@ func TestManager(t *testing.T) {
 			activeID := ksid.NewID()
 			active := mustNewTask(t, activeID, agent.Prompt{Text: "active"}, "", "")
 			active.Repos = []repo.Mount{{Name: "repo/a", Branch: "caic-live"}}
-			active.SetTitle("active")
 			m.Insert(activeID, m.NewEntry(active, nil))
 			duplicateBranchID := ksid.NewID()
 			keptID := ksid.NewID()

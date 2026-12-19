@@ -54,6 +54,7 @@ declare const classes: {
   readonly "headerPR": string;
   readonly "headerRepo": string;
   readonly "headerTitle": string;
+  readonly "headerTitleInput": string;
   readonly "headerTitleText": string;
   readonly "hierarchy": string;
   readonly "hierarchyLink": string;

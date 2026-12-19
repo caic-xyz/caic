@@ -193,6 +193,7 @@ type TaskCreatedOutput struct {
 // TaskCreateArgs contains the user-controlled task_create options.
 type TaskCreateArgs struct {
 	Prompt      string   `json:"prompt"                jsonschema_description:"The task description/prompt for the coding agent"`
+	Title       string   `json:"title,omitempty"       jsonschema_description:"Short one-line task title (optional); when set, caic does not generate or update the title"`
 	Repos       []string `json:"repos,omitempty"       jsonschema_description:"Repositories to work in (zero or more); omit or pass an empty list for a task without repositories"`
 	Harness     string   `json:"harness,omitempty"     jsonschema_description:"Agent harness to use (optional)"`
 	Model       string   `json:"model,omitempty"       jsonschema_description:"Model to use (optional)"`

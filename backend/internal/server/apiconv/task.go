@@ -219,6 +219,7 @@ func PopulateTaskMetadata(out *v2.Task, t *taskrun.Task, snap *taskrun.Snapshot,
 		return fmt.Errorf("task %s harness: %w", t.ID, err)
 	}
 	out.ID, out.Title, out.State, out.Harness = t.ID, snap.Title, state, h
+	out.TitleManual = snap.TitleManual
 	out.RequestedModel, out.ReportedModel = snap.RequestedModel, snap.ReportedModel
 	out.RateLimit = v2.TaskRateLimit{}
 	// Only the out_of_quota state blocks a task: a running task may continue

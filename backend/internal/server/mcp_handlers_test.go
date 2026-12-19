@@ -359,7 +359,7 @@ func TestMCPReleasedNotifications(t *testing.T) {
 				t.Fatalf("repeated-state occurrences=%+v", alerts)
 			}
 			occurrence := alerts[0].ID
-			tk.SetTitle("Content-only update")
+			tk.SetManualTitle("Content-only update")
 			s.taskMgr.NotifyTaskUpdate(tk.ID)
 			readUpdates()
 			_, contentOnly, _ := post(ownerToken.AccessToken, session, "resources/read", `{"uri":"gomode://notifications"}`)
@@ -1484,7 +1484,7 @@ func TestMCPHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "test"}, harness.Claude)
-		tk.SetTitle("Fix tests")
+		tk.SetManualTitle("Fix tests")
 		taskruntest.SetState(tk, task.StateWaiting)
 		insertTestTask(s, id, tk)
 

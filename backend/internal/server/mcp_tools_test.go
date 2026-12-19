@@ -1356,6 +1356,35 @@ func TestMCPTools(t *testing.T) {
 			}
 		})
 
+		t.Run("title", func(t *testing.T) {
+			t.Parallel()
+			t.Run("valid", func(t *testing.T) {
+				t.Parallel()
+				s := newMCPTaskCreateTestRouter(t)
+				registry := &mcpTools{serverConfig: s.serverHandlers, taskSvc: testTaskHandlers(s).taskSvc}
+				result := registry.handleTaskCreate(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskCreateArgs]{Arguments: mcpschema.TaskCreateArgs{Prompt: "do the task", Title: " Chosen title ", Repos: []string{"myrepo"}}})
+				output, ok := result.Structured.(mcpschema.TaskCreatedOutput)
+				if result.IsError || !ok {
+					t.Fatalf("handleTaskCreate() result = %#v", result)
+				}
+				if output.Result != "Created task #1: Chosen title" {
+					t.Fatalf("result = %q", output.Result)
+				}
+				if title, manual := singleCreatedTask(t, s).TitleState(); title != "Chosen title" || !manual {
+					t.Fatalf("TitleState = %q, %t; want Chosen title, true", title, manual)
+				}
+			})
+			t.Run("error", func(t *testing.T) {
+				t.Parallel()
+				s := newMCPTaskCreateTestRouter(t)
+				registry := &mcpTools{serverConfig: s.serverHandlers, taskSvc: testTaskHandlers(s).taskSvc}
+				result := registry.handleTaskCreate(localOperatorContext(t.Context()), &mcp.ToolRequest[mcpschema.TaskCreateArgs]{Arguments: mcpschema.TaskCreateArgs{Prompt: "do the task", Title: "two\nlines", Repos: []string{"myrepo"}}})
+				if !result.IsError || len(testEntries(s)) != 0 {
+					t.Fatalf("handleTaskCreate() = %#v, want rejection without a task", result)
+				}
+			})
+		})
+
 		t.Run("bounds generated title", func(t *testing.T) {
 			t.Parallel()
 

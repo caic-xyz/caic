@@ -542,6 +542,10 @@ public final class ApiClient {
     public func compactContext(id: String, req: CompactReq) async throws -> StatusResp {
         try await request("POST", path: "/api/caic/v2/tasks/\(id)/compact", body: try encoder.encode(req))
     }
+    /// Sets the task title and turns off automatic titling for the task. A blank title turns automatic titling back on.
+    public func setTaskTitle(id: String, req: SetTaskTitleReq) async throws -> StatusResp {
+        try await request("POST", path: "/api/caic/v2/tasks/\(id)/title", body: try encoder.encode(req))
+    }
     /// Requests graceful stop of a running task.
     public func stopTask(id: String) async throws -> StatusResp {
         try await request("POST", path: "/api/caic/v2/tasks/\(id)/stop")

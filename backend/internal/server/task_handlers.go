@@ -571,6 +571,7 @@ func (h *taskHandlers) routes() http.Handler {
 	m.HandleFunc("POST /tasks/{id}/compact", handleWithTask(h, h.taskSvc.compactContext))
 	m.HandleFunc("GET /tasks/{id}/handoff", handleWithTask(h, h.taskSvc.getTaskHandoff))
 	m.HandleFunc("POST /tasks/{id}/fork", handleTaskPrompt(h, h.taskSvc.forkTask))
+	m.HandleFunc("POST /tasks/{id}/title", handleWithTask(h, h.taskSvc.setTaskTitle))
 	m.HandleFunc("POST /tasks/{id}/stop", handleWithTask(h, h.taskSvc.stopTask))
 	m.HandleFunc("POST /tasks/{id}/purge", handleWithTask(h, h.taskSvc.purgeTask))
 	m.HandleFunc("POST /tasks/{id}/revive", handleWithTask(h, h.taskSvc.reviveTask))

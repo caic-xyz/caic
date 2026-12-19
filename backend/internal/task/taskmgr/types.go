@@ -18,6 +18,7 @@ import (
 type CreateParams struct {
 	OwnerID               string // empty in no-auth mode
 	Prompt                agent.Prompt
+	Title                 string       // User-chosen title; empty generates one automatically.
 	Repos                 []CreateRepo // first entry is primary; empty = no-repo
 	Harness               harness.Name
 	ResumeSessionID       string // opaque harness-native session ID; empty starts a fresh session
@@ -68,6 +69,7 @@ type ForkParams struct {
 	parentTaskID ksid.ID // set only by ForkDelegated; never client-supplied
 	OwnerID      string
 	Prompt       agent.Prompt
+	Title        string       // User-chosen title; empty generates one automatically.
 	Harness      harness.Name // empty = use source's harness
 	Model        string       // empty = use source's model
 	Effort       string

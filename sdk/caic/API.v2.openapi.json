@@ -3259,6 +3259,65 @@
         }
       }
     },
+    "/api/caic/v2/tasks/{id}/title": {
+      "post": {
+        "operationId": "setTaskTitle",
+        "tags": [
+          "Tasks"
+        ],
+        "description": "Sets the task title and turns off automatic titling for the task. A blank title turns automatic titling back on.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTaskTitleReq"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
     "/api/caic/v2/tasks/{id}/tool/{toolUseID}": {
       "get": {
         "operationId": "getTaskToolInput",
@@ -4180,6 +4239,10 @@
           },
           "tailscale": {
             "type": "boolean"
+          },
+          "title": {
+            "type": "string",
+            "description": "User-chosen title; blank generates one automatically."
           },
           "usb": {
             "type": "boolean"
@@ -8246,6 +8309,19 @@
           "tags"
         ]
       },
+      "SetTaskTitleReq": {
+        "type": "object",
+        "description": "SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title.",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "Blank turns automatic titling back on."
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
       "SignalProcessReq": {
         "type": "object",
         "description": "SignalProcessReq is the request body for POST /api/caic/v2/tasks/{id}/processes/{pid}/signal.",
@@ -8758,6 +8834,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "titleManual": {
+            "type": "boolean",
+            "description": "A user set the title; caic does not generate it."
           },
           "turnError": {
             "type": "string",

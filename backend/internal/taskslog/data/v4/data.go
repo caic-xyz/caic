@@ -353,6 +353,7 @@ type MetaMessage struct {
 	Version                        int              `json:"version"`
 	Prompt                         string           `json:"prompt"`
 	Title                          string           `json:"title,omitempty"`
+	TitleManual                    bool             `json:"title_manual,omitzero"` // Title was set by a user; automatic titling stays off.
 	Repos                          []MetaRepo       `json:"repos,omitzero"`
 	Harness                        string           `json:"harness"`
 	RequestedModel                 string           `json:"model,omitempty"`
@@ -454,6 +455,15 @@ type MetaPRMessage struct {
 	ForgeOwner  string `json:"forge_owner"`
 	ForgeRepo   string `json:"forge_repo"`
 	ForgePR     int    `json:"forge_pr"`
+}
+
+// MetaTitleMessage records a title a user set after creation. It turns off
+// automatic titling until a later record with an empty title turns it on.
+type MetaTitleMessage struct {
+	MessageProvenance
+
+	MessageType string `json:"t"`
+	Title       string `json:"title"`
 }
 
 // TurnCommitSnapshotMessage is the persisted TurnCommitSnapshotMessage representation.

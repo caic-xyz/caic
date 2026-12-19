@@ -87,9 +87,22 @@
 
 .headerTitleText {
   display: block;
+  padding: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font: inherit;
+  color: inherit;
+  text-align: start;
   white-space: nowrap;
+  cursor: text;
+  background: none;
+  border: none;
+}
+
+.header .headerTitleInput {
+  flex: 1 1 8rem;
+  height: 1.4em;
+  font-weight: 500;
 }
 
 .headerMeta {

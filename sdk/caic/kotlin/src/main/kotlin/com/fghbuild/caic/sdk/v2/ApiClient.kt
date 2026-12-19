@@ -181,6 +181,8 @@ class ApiClient(
     suspend fun clearContext(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/clear-context")
     /** Sends a compact command to reduce the agent's context window usage. */
     suspend fun compactContext(id: String, req: CompactReq): StatusResp = request("POST", "/api/caic/v2/tasks/$id/compact", json.encodeToString(req))
+    /** Sets the task title and turns off automatic titling for the task. A blank title turns automatic titling back on. */
+    suspend fun setTaskTitle(id: String, req: SetTaskTitleReq): StatusResp = request("POST", "/api/caic/v2/tasks/$id/title", json.encodeToString(req))
     /** Requests graceful stop of a running task. */
     suspend fun stopTask(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/stop")
     /** Stops a task, then deletes its runtime instance after the configured recovery window unless revived. */

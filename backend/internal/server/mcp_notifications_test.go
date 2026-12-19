@@ -149,7 +149,7 @@ func TestNotificationFeed(t *testing.T) {
 		if len(repeated) != 1 || repeated[0].ID != current[0].ID {
 			t.Errorf("newer repeat manufactured alert: %+v", repeated)
 		}
-		tk.SetTitle("Updated attention title")
+		tk.SetManualTitle("Updated attention title")
 		tasks, replays = capture()
 		updated := notificationSnapshot(t, feed, t.Context(), tasks, replays, "")
 		if len(updated) != 1 || updated[0].ID != current[0].ID || updated[0].Body != "Updated attention title" {

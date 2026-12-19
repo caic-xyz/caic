@@ -45,6 +45,8 @@ declare const classes: {
   readonly "timerIcon": string;
   readonly "timingSummary": string;
   readonly "title": string;
+  readonly "titleEditable": string;
+  readonly "titleInput": string;
   readonly "titleWrapper": string;
   readonly "tokens": string;
   readonly "voiceNumber": string;

@@ -24,6 +24,7 @@ export default function TaskDetailPage() {
               autoFocusPrompt={s.claimInitialTaskFocus(taskId)}
               startedAt={t()?.startedAt}
               title={t()?.title}
+              titleManual={t()?.titleManual}
               error={t()?.error}
               initialPrompt={t()?.initialPrompt}
               inPlanMode={t()?.inPlanMode}

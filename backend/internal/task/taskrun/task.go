@@ -154,7 +154,8 @@ type Task struct {
 	inPlanMode             bool                            // True while the agent is in plan mode (between EnterPlanMode and ExitPlanMode).
 	completedRootTurns     int                             // Completed root turns, including turns reconstructed from history.
 	titleGeneration        uint64                          // Orders concurrent title requests so stale responses cannot replace newer titles.
-	title                  string                          // LLM-generated short title; set via SetTitle.
+	title                  string                          // Short title: the prompt, then LLM-generated unless titleManual.
+	titleManual            bool                            // A user set title; automatic titling stays off.
 	timelinePrefix         []agent.TimedMessage            // Imported durable history; ownership transfers at adoption.
 	timeline               []agent.TimedMessage            // Live tail and ordinary one-slice histories.
 	timelineReaders        int                             // Active zero-copy iterators and snapshots.
@@ -223,7 +224,7 @@ func NewTask(id ksid.ID, prompt agent.Prompt, h harness.Name, model, effort, bas
 	if title == "" {
 		title = prompt.Text
 	}
-	t.SetTitle(title)
+	t.setTitleLocked(title)
 	return t, nil
 }
 
@@ -380,10 +381,12 @@ func (t *Task) LogHeader() *agent.MetaMessage {
 	if t.ParentTaskID != 0 {
 		parentTaskID = t.ParentTaskID.String()
 	}
+	title, manual := t.TitleState()
 	return &agent.MetaMessage{
 		MessageType:                    "caic_meta",
 		Prompt:                         t.InitialPrompt.Text,
-		Title:                          t.Title(),
+		Title:                          title,
+		TitleManual:                    manual,
 		Repos:                          metaRepos,
 		Harness:                        string(t.Harness),
 		RequestedModel:                 t.RequestedModel,
@@ -758,6 +761,13 @@ func (t *Task) SetCIStatus(status forge.CIStatus, checks []forge.Check) {
 	t.mu.Unlock()
 }
 
+// TitleState returns the task title and whether a user set it.
+func (t *Task) TitleState() (title string, manual bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.title, t.titleManual
+}
+
 // Title returns the task title under the mutex.
 func (t *Task) Title() string {
 	t.mu.Lock()
@@ -796,6 +806,7 @@ type Snapshot struct {
 	GitHubToken        bool
 	RelayOffset        int64
 	Title              string
+	TitleManual        bool // A user set Title; automatic titling stays off.
 	RequestedModel     string
 	RequestedEffort    string
 	ContextWindowLimit int  // Non-zero when reported by the agent at runtime.
@@ -1591,16 +1602,14 @@ func (t *Task) SendCompact(ctx context.Context, instructions string) error {
 	return h.Session.SendCompact(instructions)
 }
 
-// SetTitle sets the title under the mutex, limiting it to 80 Unicode characters
-// including a trailing ellipsis when truncated. Empty strings are ignored to
-// preserve the prompt-fallback invariant.
-func (t *Task) SetTitle(title string) {
-	if title == "" {
-		return
-	}
+// SetManualTitle sets a user-chosen title before the task records anything,
+// such as at creation or restoration, and turns off automatic titling. A
+// recorded task changes its title by recording an [agent.MetaTitleMessage].
+func (t *Task) SetManualTitle(title string) {
 	t.mu.Lock()
 	t.titleGeneration++
 	t.setTitleLocked(title)
+	t.titleManual = true
 	t.mu.Unlock()
 }
 
@@ -1674,6 +1683,10 @@ func (t *Task) generateTitle(ctx context.Context, log *slog.Logger, run *Run, no
 		return
 	}
 	t.mu.Lock()
+	if t.titleManual {
+		t.mu.Unlock()
+		return
+	}
 	t.titleGeneration++
 	generation := t.titleGeneration
 	t.mu.Unlock()
@@ -1780,6 +1793,7 @@ func (t *Task) snapshotLocked() Snapshot {
 		GitHubToken:        t.GitHubToken,
 		RelayOffset:        t.RelayOffset,
 		Title:              t.title,
+		TitleManual:        t.titleManual,
 		RequestedModel:     t.RequestedModel,
 		RequestedEffort:    t.RequestedEffort,
 		ContextWindowLimit: t.reportedContextWindow,
@@ -2205,6 +2219,18 @@ func (t *Task) turnStartedAtLocked() time.Time {
 func (t *Task) addParsedMessage(parsed agent.TimedMessage) (stateChanged bool) {
 	m := parsed.Message
 	t.mu.Lock()
+	if title, ok := m.(*agent.MetaTitleMessage); ok {
+		// Invalidate in-flight generated titles. An empty title reenables
+		// automatic titling and keeps the current title until the next one.
+		t.titleGeneration++
+		previous, wasManual := t.title, t.titleManual
+		t.titleManual = title.Title != ""
+		if t.titleManual {
+			t.setTitleLocked(title.Title)
+		}
+		t.mu.Unlock()
+		return previous != t.title || wasManual != t.titleManual
+	}
 	if pr, ok := m.(*agent.MetaPRMessage); ok {
 		changed := t.forgeOwner != pr.ForgeOwner || t.forgeRepo != pr.ForgeRepo || t.forgePR != pr.ForgePR
 		t.forgeOwner = pr.ForgeOwner
@@ -2760,7 +2786,11 @@ func (t *Task) releaseTimelineReader() {
 func (t *Task) titleRefreshDue() bool {
 	t.mu.Lock()
 	n := t.completedRootTurns
+	manual := t.titleManual
 	t.mu.Unlock()
+	if manual {
+		return false
+	}
 	switch n {
 	case 1, 2, 5, 10, 20:
 		return true

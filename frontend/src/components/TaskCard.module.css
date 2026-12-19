@@ -64,6 +64,17 @@
   white-space: nowrap;
 }
 
+.titleEditable {
+  cursor: text;
+}
+
+.header .titleInput {
+  flex: 1 1 0%;
+  height: var(--card-line-height);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .stateGroup {
   display: flex;
   flex-shrink: 0;

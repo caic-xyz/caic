@@ -723,6 +723,13 @@
             "null"
           ]
         },
+        "title_manual": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Title was set by a user; automatic titling stays off."
+        },
         "usb": {
           "type": [
             "boolean",
@@ -1040,6 +1047,34 @@
           ]
         },
         "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaTitleMessage": {
+      "type": "object",
+      "description": "MetaTitleMessage records a title a user set after creation. It turns off\nautomatic titling until a later record with an empty title turns it on.",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
           "type": [
             "string",
             "null"

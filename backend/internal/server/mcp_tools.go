@@ -62,7 +62,7 @@ func (m *mcpTools) Tools(ctx context.Context, meta *mcp.RequestMeta) ([]mcp.Tool
 		if s.Name == "task_create" {
 			if _, ok := taskMCPTaskID(ctx); ok {
 				inputSchema = buildDelegatedTaskCreateSchema()
-				description = "Create a child task from this task's snapshot. Provide only the child prompt; caic derives the repository, runtime, and parent from this task."
+				description = "Create a child task from this task's snapshot. Provide only the child prompt and an optional title; caic derives the repository, runtime, and parent from this task."
 			}
 		}
 		if s.Name == "task_fork" {
@@ -499,9 +499,15 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 	}
 	if _, ok := taskMCPTaskID(ctx); ok {
 		if len(call.Arguments.Repos) != 0 || call.Arguments.Harness != "" || call.Arguments.Model != "" || call.Arguments.Effort != "" || call.Arguments.RuntimeName != "" || call.Arguments.Display || call.Arguments.Tailscale || call.Arguments.USB || call.Arguments.Sudo || call.Arguments.GitHubToken {
-			return mcp.ToolError[mcpschema.TaskCreatedOutput]("Task-scoped MCP may only set prompt")
+			return mcp.ToolError[mcpschema.TaskCreatedOutput]("Task-scoped MCP may only set prompt and title")
 		}
-		resp, err := m.taskSvc.createTask(ctx, &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: call.Arguments.Prompt}}, nil)
+		req := &v2.CreateTaskReq{InitialPrompt: v2.Prompt{Text: call.Arguments.Prompt}, Title: call.Arguments.Title}
+		// Delegation derives everything but the prompt and title from the
+		// source task, so only the title needs request validation.
+		if err := (&v2.SetTaskTitleReq{Title: req.Title}).Validate(); err != nil {
+			return domainToolError[mcpschema.TaskCreatedOutput](err)
+		}
+		resp, err := m.taskSvc.createTask(ctx, req, nil)
 		if err != nil {
 			return domainToolError[mcpschema.TaskCreatedOutput](err)
 		}
@@ -517,6 +523,7 @@ func (m *mcpTools) handleTaskCreate(ctx context.Context, call *mcp.ToolRequest[m
 	model, effort := m.resolveTaskCreateModel(ctx, apiHarness, call.Arguments.Model, call.Arguments.Effort)
 	req := &v2.CreateTaskReq{
 		InitialPrompt: v2.Prompt{Text: call.Arguments.Prompt},
+		Title:         call.Arguments.Title,
 		Repos:         make([]v2.RepoSpec, len(call.Arguments.Repos)),
 		Harness:       apiHarness,
 		Model:         model,
@@ -1351,6 +1358,7 @@ func buildTaskCreateSchema() *jsonschema.Schema {
 func buildDelegatedTaskCreateSchema() *jsonschema.Schema {
 	props := orderedmap.New[string, *jsonschema.Schema]()
 	props.Set("prompt", &jsonschema.Schema{Type: "string", Description: "The child task prompt. Its parent, repository, and runtime are derived from this task."})
+	props.Set("title", &jsonschema.Schema{Type: "string", Description: "Short one-line child task title (optional); when set, caic does not generate or update the title"})
 	return &jsonschema.Schema{Type: "object", Properties: props, Required: []string{"prompt"}}
 }
 

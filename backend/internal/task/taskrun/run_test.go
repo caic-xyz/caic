@@ -173,8 +173,7 @@ func TestRun(t *testing.T) {
 					r := newTestAgentRuntime(t, nil, "", nil)
 					notifications := make(chan struct{}, 16)
 					r.NotifyTaskChange = func() { notifications <- struct{}{} }
-					tk := mustNewTask(t, id, agent.Prompt{Text: "initial"}, harness.Claude, "", "")
-					tk.SetTitle("Current")
+					tk := mustNewTitledTask(t, id, agent.Prompt{Text: "initial"}, "Current")
 					setState(tk, task.StateRunning)
 					provider := &runTitleProvider{started: make(chan struct{}), release: make(chan struct{}), done: make(chan struct{}, 1), title: test.title}
 					tk.Provider = provider
@@ -193,7 +192,7 @@ func TestRun(t *testing.T) {
 						t.Fatal("result event missing")
 					}
 					if test.supersede {
-						tk.SetTitle("Manually replaced")
+						tk.SetManualTitle("Manually replaced")
 					}
 					if test.canceled {
 						run.cancel(context.Canceled)

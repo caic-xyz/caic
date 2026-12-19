@@ -28,6 +28,15 @@ import (
 // mustNewTask calls NewTask and fails t if it returns an error. baseImage,
 // containerPlatform, and title are hardcoded empty: no test in this package
 // needs a non-default value. An empty harness selects the fixture's configured Claude backend.
+// mustNewTitledTask creates a Claude task whose automatic title starts as title.
+func mustNewTitledTask(t testing.TB, id ksid.ID, prompt agent.Prompt, title string) *Task {
+	tk, err := NewTask(id, prompt, harness.Claude, "", "", "", "", title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk
+}
+
 func mustNewTask(t testing.TB, id ksid.ID, prompt agent.Prompt, h harness.Name, model, effort string) *Task {
 	if h == "" {
 		h = harness.Claude

@@ -71,6 +71,7 @@ type LoadedTask struct {
 	TaskID                         string // Task ID parsed from log filename; empty if unparseable.
 	Prompt                         string
 	Title                          string
+	TitleManual                    bool         // A user set Title; automatic titling stays off.
 	Repos                          []repo.Mount // GitRoot will be empty for purged tasks loaded from logs.
 	Harness                        harness.Name
 	StartedAt                      time.Time
@@ -143,6 +144,7 @@ func loadedTaskFromMeta(path, taskID string, meta *v4.MetaMessage, modified time
 		TaskID:                         taskID,
 		Prompt:                         meta.Prompt,
 		Title:                          meta.Title,
+		TitleManual:                    meta.TitleManual,
 		Repos:                          repos,
 		Harness:                        harness.Name(meta.Harness),
 		RequestedModel:                 meta.RequestedModel,
@@ -423,6 +425,7 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 			}
 		case *agent.MetaMessage:
 			loaded.Harness = harness.Name(msg.Harness)
+			loaded.TitleManual = msg.TitleManual
 			p.costs.Harness = loaded.Harness
 			p.costs.Model = loaded.RequestedModel
 		case *agent.UsageMessage:
@@ -445,6 +448,11 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 				loaded.ForgeOwner = msg.ForgeOwner
 				loaded.ForgeRepo = msg.ForgeRepo
 				loaded.ForgePR = msg.ForgePR
+			}
+		case *agent.MetaTitleMessage:
+			loaded.TitleManual = msg.Title != ""
+			if loaded.TitleManual {
+				loaded.Title = msg.Title
 			}
 		case *agent.MetaResultMessage:
 			applyMetaResult(loaded, msg)
@@ -497,7 +505,7 @@ func (p *taskMetadataProjection) finish(loaded *LoadedTask) {
 // task inventory, so the restored task timeline excludes it.
 func isInventoryOnlyMessage(msg agent.Message) bool {
 	switch msg.(type) {
-	case *agent.MetaMessage, *agent.MetaPRMessage, *agent.MetaResultMessage:
+	case *agent.MetaMessage, *agent.MetaPRMessage, *agent.MetaResultMessage, *agent.MetaTitleMessage:
 		return true
 	default:
 		return false
@@ -520,6 +528,7 @@ func applySemanticTask(lt, loaded *LoadedTask, messages bool) {
 	if loaded.Title != "" {
 		lt.Title = loaded.Title
 	}
+	lt.TitleManual = loaded.TitleManual
 	if loaded.LastTrailer != nil {
 		lt.State = loaded.State
 		lt.LastTrailer = loaded.LastTrailer

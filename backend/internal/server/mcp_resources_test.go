@@ -171,7 +171,7 @@ func TestMCPResources(t *testing.T) {
 					if !ok {
 						t.Fatal("missing restored task")
 					}
-					entry.Task().SetTitle("Renamed")
+					entry.Task().SetManualTitle("Renamed")
 					s.taskMgr.NotifyTaskUpdate(ownedID)
 					synctest.Wait()
 					select {
@@ -495,7 +495,7 @@ func TestMCPResources(t *testing.T) {
 		s := newTestRouter(t, nil)
 		id := ksid.NewID()
 		tk := mustNewTask(t, id, agent.Prompt{Text: "task"}, harness.Claude)
-		tk.SetTitle(strings.Repeat("€", maxMCPTaskTitle))
+		tk.SetManualTitle(strings.Repeat("€", maxMCPTaskTitle))
 		insertTestTask(s, id, tk)
 		registry := &mcpResources{taskSvc: testTaskHandlers(s).taskSvc}
 		keys := []mcpResourceKey{{URI: "caic://tasks/" + id.String(), Kind: mcpResourceTask, TaskID: id}}

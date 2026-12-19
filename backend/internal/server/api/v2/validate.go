@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 )
@@ -52,6 +53,15 @@ func validateContainerPlatform(platform Platform) error {
 		return nil
 	}
 	return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("unsupported platform %q; use linux/amd64 or linux/arm64", platform)}
+}
+
+// validateTitle requires a one-line title. The server trims surrounding white
+// space.
+func validateTitle(title string) error {
+	if strings.ContainsAny(title, "\r\n") {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "title must be one line"}
+	}
+	return nil
 }
 
 // validateRepoSpecs checks that each RepoSpec has a non-empty name and no duplicates.

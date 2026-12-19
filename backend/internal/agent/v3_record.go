@@ -97,6 +97,10 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 		msg := MetaPRMessage(*m)
 		msg.MessageType = messageTypePR
 		msgs = []Message{&msg}
+	case *v4.MetaTitleMessage:
+		msg := MetaTitleMessage(*m)
+		msg.MessageType = messageTypeTitle
+		msgs = []Message{&msg}
 	case *v4.TurnCommitSnapshotMessage:
 		msg := TurnCommitSnapshotMessage(*m)
 		msg.MessageType = messageTypeTurnCommitSnapshot

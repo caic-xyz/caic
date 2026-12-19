@@ -696,9 +696,12 @@ func (m *Manager) Create(ctx context.Context, p CreateParams) (ksid.ID, error) {
 		mounts[i] = repo.Mount{Name: rs.Name, BaseBranch: rs.BaseBranch, GitRoot: r.Dir, ContainerPath: m.containerPathForRepo(rs.Name)}
 	}
 
-	t, err := m.newTask(p.Prompt, p.Harness, p.Model, p.Effort, p.BaseImage, p.ContainerPlatform, "")
+	t, err := m.newTask(p.Prompt, p.Harness, p.Model, p.Effort, p.BaseImage, p.ContainerPlatform)
 	if err != nil {
 		return 0, badRequestf("%v", err)
+	}
+	if p.Title != "" {
+		t.SetManualTitle(p.Title)
 	}
 	t.RequestedAutoCompactTokenLimit = p.AutoCompactTokenLimit
 	t.RequestedCompactionBudget = p.CompactionBudget
@@ -1244,8 +1247,8 @@ func (m *Manager) updatePendingInputsLocked(updates map[*Entry]*PendingInput) er
 }
 
 // newTask creates a task and attaches the manager's model pricer.
-func (m *Manager) newTask(prompt agent.Prompt, h harness.Name, model, effort, baseImage, containerPlatform, title string) (*taskrun.Task, error) {
-	t, err := taskrun.NewTask(ksid.NewID(), prompt, h, model, effort, baseImage, containerPlatform, title)
+func (m *Manager) newTask(prompt agent.Prompt, h harness.Name, model, effort, baseImage, containerPlatform string) (*taskrun.Task, error) {
+	t, err := taskrun.NewTask(ksid.NewID(), prompt, h, model, effort, baseImage, containerPlatform, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1321,6 +1324,9 @@ func (m *Manager) insertLoadedTasks(lts []*taskhistory.LoadedTask) (loaded int, 
 		if err != nil {
 			m.log.Warn("skipping purged task with invalid metadata", "task", lt.TaskID, "err", err)
 			continue
+		}
+		if lt.TitleManual {
+			t.SetManualTitle(lt.Title)
 		}
 		t.Pricer = m.pricer
 		t.Rollup = m.rollup
@@ -2830,6 +2836,9 @@ func (imp *instanceImport) build(ctx context.Context) error {
 	t, err := taskrun.NewTask(imp.taskID, agent.Prompt{Text: prompt}, imp.lt.Harness, imp.lt.RequestedModel, imp.lt.RequestedEffort, imp.lt.BaseImage, imp.lt.ContainerPlatform, imp.lt.Title)
 	if err != nil {
 		return fmt.Errorf("import task %q: %w", imp.taskID.String(), err)
+	}
+	if imp.lt.TitleManual {
+		t.SetManualTitle(imp.lt.Title)
 	}
 	imp.t = t
 	t.Pricer = m.pricer

@@ -1356,6 +1356,8 @@ export interface Task {
   id: string;
   initialPrompt: string;
   title: string;
+  /** A user set the title; caic does not generate it. */
+  titleManual?: boolean;
   repos?: TaskRepo[];
   state: TaskState;
   /** When the task state last changed. */
@@ -1542,6 +1544,8 @@ export interface RepoSpec {
 /** CreateTaskReq is the request body for POST /api/caic/v2/tasks. */
 export interface CreateTaskReq {
   initialPrompt: Prompt;
+  /** User-chosen title; blank generates one automatically. */
+  title?: string;
   repos?: RepoSpec[];
   model?: string;
   /** Thinking effort (e.g. "low", "medium", "high", "max"). Empty = default. */
@@ -1579,6 +1583,12 @@ export interface RestartReq {
 /** CompactReq is the request body for POST /api/caic/v2/tasks/{id}/compact. */
 export interface CompactReq {
   instructions?: string;
+}
+
+/** SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title. */
+export interface SetTaskTitleReq {
+  /** Blank turns automatic titling back on. */
+  title: string;
 }
 
 /**

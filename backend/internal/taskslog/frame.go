@@ -38,6 +38,8 @@ func (t Kind) controlKind() (logControlKind, bool) {
 		return logControlModelInfo, true
 	case KindPR:
 		return logControlPR, true
+	case KindTitle:
+		return logControlTitle, true
 	case KindResult:
 		return logControlResult, true
 	case KindTurnCommitSnapshot:
@@ -129,6 +131,7 @@ const (
 	KindSession             Kind = "session"
 	KindModelInfo           Kind = "model_info"
 	KindPR                  Kind = "pr"
+	KindTitle               Kind = "title"
 	KindResult              Kind = "result"
 	KindTurnCommitSnapshot  Kind = "turn_commit_snapshot"
 	KindUnmappedRepos       Kind = "unmapped_repos"
@@ -259,6 +262,7 @@ var v3ControlFields = map[logControlKind][]string{
 	logControlSession:             {"agent_version", "auto_compact_token_limit", "model", "reported_effort", "session_id"},
 	logControlModelInfo:           {"context_window"},
 	logControlPR:                  {"forge_owner", "forge_pr", "forge_repo"},
+	logControlTitle:               {"title"},
 	logControlResult:              {"agent_result", "cache_creation_input_tokens", "cache_read_input_tokens", "cache_writes", "cost_complete", "cost_known", "cost_usd", "diff_stat", "disk_used_bytes", "duration", "error", "input_tokens", "num_turns", "output_tokens", "reasoning_output_tokens", "startup_failure", "state", "title"},
 	logControlTurnCommitSnapshot:  {"baseline", "change_stat", "repository_commits", "ts"},
 	logControlUnmappedRepos:       {"repos", "ts"},
@@ -387,6 +391,7 @@ const (
 	logControlSession
 	logControlModelInfo
 	logControlPR
+	logControlTitle
 	logControlResult
 	logControlTurnCommitSnapshot
 	logControlUnmappedRepos
@@ -421,6 +426,8 @@ func newControl(kind logControlKind) any {
 		out = new(v4.ModelInfoMessage)
 	case logControlPR:
 		out = new(v4.MetaPRMessage)
+	case logControlTitle:
+		out = new(v4.MetaTitleMessage)
 	case logControlResult:
 		out = new(v4.MetaResultMessage)
 	case logControlTurnCommitSnapshot:

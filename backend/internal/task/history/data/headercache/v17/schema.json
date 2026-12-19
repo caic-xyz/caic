@@ -638,6 +638,12 @@
             "null"
           ]
         },
+        "title_manual": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "usb": {
           "type": [
             "boolean",

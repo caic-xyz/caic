@@ -460,6 +460,7 @@ type Task struct {
 	ID                                 ksid.ID              `json:"id"`
 	InitialPrompt                      string               `json:"initialPrompt"`
 	Title                              string               `json:"title"`
+	TitleManual                        bool                 `json:"titleManual,omitzero"` // A user set the title; caic does not generate it.
 	Repos                              []TaskRepo           `json:"repos,omitempty"`
 	State                              TaskState            `json:"state"`
 	StateUpdatedAt                     apidto.Time          `json:"stateUpdatedAt"` // When the task state last changed.
@@ -826,6 +827,7 @@ type CILogResp struct {
 // CreateTaskReq is the request body for POST /api/caic/v2/tasks.
 type CreateTaskReq struct {
 	InitialPrompt   Prompt     `json:"initialPrompt"`
+	Title           string     `json:"title,omitempty"` // User-chosen title; blank generates one automatically.
 	Repos           []RepoSpec `json:"repos,omitempty"`
 	Model           string     `json:"model,omitempty"`
 	Effort          string     `json:"effort,omitempty"` // Thinking effort (e.g. "low", "medium", "high", "max"). Empty = default.
@@ -849,10 +851,24 @@ func (r *CreateTaskReq) Validate() error {
 	if r.Harness == "" {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "harness is required"}
 	}
+	if err := validateTitle(r.Title); err != nil {
+		return err
+	}
 	if err := validateRepoSpecs(r.Repos, "repos"); err != nil {
 		return err
 	}
 	return r.InitialPrompt.Validate()
+}
+
+// SetTaskTitleReq is the request body for POST /api/caic/v2/tasks/{id}/title.
+type SetTaskTitleReq struct {
+	Title string `json:"title"` // Blank turns automatic titling back on.
+}
+
+// Validate requires a one-line title. A blank title turns automatic titling
+// back on.
+func (r *SetTaskTitleReq) Validate() error {
+	return validateTitle(r.Title)
 }
 
 // ForkTaskReq is the request body for POST /api/caic/v2/tasks/{id}/fork.
