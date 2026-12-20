@@ -19,7 +19,7 @@ Use a native subagent to tell a joke about README.md. When you start it, use the
 {"description":"Tell joke about README.md","effort":"high","model":"opus","prompt":"Tell a short, original joke about README.md. Reply with the joke only.","run_in_background":false,"subagent_type":"general-purpose"}
 ```
 
-### 🤖 Native agent: Tell joke about README.md — completed · general-purpose
+### 🤖 Native agent: Tell joke about README.md — completed · general-purpose · claude-opus-5-5 · high
 
 **Prompt**: Tell a short, original joke about README.md. Reply with the joke only.
 

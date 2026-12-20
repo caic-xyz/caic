@@ -1,7 +1,5 @@
 # AGENTS.md
 
-Development guidelines for the caic project.
-
 For specific guidelines, see:
 
 - [CI/CD Guidelines](.github/AGENTS.md) - Read before editing GitHub Actions
@@ -17,23 +15,18 @@ When changing user-visible behavior or a host contract, record the outcome and a
 in [RELEASE_NOTES.md](RELEASE_NOTES.md) in the same change. Edits to `docs.caic.xyz/caic/` go live
 immediately, so queue guide edits for unreleased behavior by page under `## Documentation updates`.
 
-## Project Overview
+## Rules for Changing Code
 
-caic manages multiple coding agents in parallel. Each task runs in an isolated [md](https://github.com/caic-xyz/md) container with Claude Code communicating via streaming JSON over SSH.
+### Go Mode Boundary
 
-### Frontend / Go Mode Boundary
-
-`frontend/` (SolidJS) owns caic screen-mode product UI. The standalone
-`github.com/gomodedev/gomode` repository owns the Android shell around
-backend-hosted frontends. caic task-list/detail/diff/widget UI stays in the
-hosted web frontend.
+Keep caic product UI, such as the task list, task detail, diffs, and widgets,
+in `frontend/`. Do not add it to the Android shell in the standalone
+`github.com/gomodedev/gomode` repository.
 
 ### Serialized Structures
 
 Define serialized structures in dedicated schema packages, separately from
-runtime logic. API DTOs belong in `backend/internal/server/api/v1`; owned
-storage formats belong in the owning component's `data` package. This includes
-logs, caches, and temporary disk spools. See the
+runtime logic. Follow the
 [backend serialization rules](backend/AGENTS.md#serialized-structures).
 
 ### Versioned Contracts

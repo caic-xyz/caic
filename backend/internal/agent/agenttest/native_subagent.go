@@ -1,4 +1,4 @@
-// Parses records into native-subagent observations, replays evidence fixtures through the live wire parser and v3 task logs, and projects the harness-neutral contract each fixture pins.
+// Parses records into native-subagent observations, replays recorded and minimized task logs through the live wire parser and the task-log parser, and projects the harness-neutral contract each log pins.
 
 package agenttest
 
@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,21 +14,22 @@ import (
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // NativeSubagentEvidence is the canonical lifecycle observation stream for one
-// evidence fixture. Live is the wire parser reading native harness records in
-// order. PerPayload groups observations by the native payload that produced
-// them. Replay reads the identical payloads as physical v3 records, as restart
-// and settled-history replay do.
+// task log. Live is the wire parser reading the prompt request, then the native
+// harness records in order. PerPayload groups observations by the native
+// payload that produced them. Replay reads every record of the task log through
+// the task-log parser, as restart and settled-history replay do.
 //
 // Adapters are stateful, so each field is produced by a fresh wire format.
 type NativeSubagentEvidence struct {
-	// Prompt is the native prompt request the fixture records before its agent
-	// records, or nil. A harness that settles cards on the prompt response
-	// needs it to correlate that response.
+	// Prompt is the native prompt request the task log delivered, or nil. A
+	// harness that settles cards on the prompt response needs it to correlate
+	// that response.
 	Prompt []byte
-	// Payloads are the fixture's native harness records in file order. Tests
+	// Payloads are the task log's native harness records in file order. Tests
 	// split them to model a restart between two records.
 	Payloads   [][]byte
 	PerPayload [][]agent.NativeSubagent
@@ -35,21 +37,22 @@ type NativeSubagentEvidence struct {
 	Replay     []agent.NativeSubagent
 }
 
-// LoadNativeSubagentEvidence reads a minimized physical v3 fixture,
-// extracts its native harness payloads, and parses them live and replayed.
+// LoadNativeSubagentEvidence reads a recorded or minimized task log, extracts
+// its delivered prompt request and native harness payloads, and parses them
+// live and replayed.
 //
-// The fixture's control records (the metadata header and result trailer)
-// never reach the native parser, so one fixture serves live and replay.
+// Live skips the client records that precede the prompt: they are the session
+// handshake, and a restart, like the smoke replay, delivers only the prompt.
+// Replay keeps them, so the live/replay agreement that [NativeSubagentEvidence.Contract]
+// checks proves the lifecycle does not depend on them.
 func LoadNativeSubagentEvidence(t testing.TB, path string, newWire func() agent.WireFormat) NativeSubagentEvidence {
 	prompt, native, ok := nativePayloads(t, path)
-	// The one client record an evidence fixture may hold is the prompt request,
-	// ahead of every agent record, as the harness received it.
 	if !ok {
-		t.Fatalf("%s holds a client record other than one leading prompt request", path)
+		t.Fatalf("%s holds a client record after its delivered prompt, or client records without one", path)
 	}
 	evidence := NativeSubagentEvidence{Prompt: prompt, Payloads: native}
 	evidence.PerPayload, evidence.Live = liveSubagents(t, prompt, native, newWire())
-	evidence.Replay = replaySubagents(t, prompt, native, newWire())
+	evidence.Replay = replaySubagents(t, path, newWire())
 	return evidence
 }
 
@@ -91,21 +94,15 @@ func NativeRecords(t testing.TB, path string) string {
 	return b.String()
 }
 
-// nativePayloads returns the last client request a fixture records, its native
-// harness payloads in file order, and whether that request is the only client
-// record and precedes every payload.
-func nativePayloads(t testing.TB, path string) (prompt []byte, payloads [][]byte, leading bool) {
-	file, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := file.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+// nativePayloads returns the prompt request a task log delivered, or nil, and
+// its native harness payloads in file order. ok reports whether the prompt is
+// the log's last client record: the client records before it are the session
+// handshake. A client record after the prompt is a reply or a second turn,
+// which neither a restart nor the smoke replay can deliver.
+func nativePayloads(t testing.TB, path string) (prompt []byte, payloads [][]byte, ok bool) {
 	var inputs int
-	leading = true
+	var delivering bool
+	ok = true
 	parser, err := agent.NewLogRecordParser(&Wire{
 		Output: func(line []byte) ([]agent.Message, error) {
 			payloads = append(payloads, append([]byte(nil), line...))
@@ -113,38 +110,64 @@ func nativePayloads(t testing.TB, path string) (prompt []byte, payloads [][]byte
 		},
 		Input: func(line []byte) ([]agent.Message, error) {
 			inputs++
-			prompt = append([]byte(nil), line...)
+			if prompt != nil {
+				ok = false
+			}
+			if delivering {
+				prompt = append([]byte(nil), line...)
+			}
 			return nil, nil
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 32<<20)
-	for scanner.Scan() {
-		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
-			continue
-		}
-		before := len(payloads)
-		record, err := parser.ParseRecord(scanner.Bytes())
+	for line := range logLines(t, path) {
+		record, err := parser.ParseRecord(line)
 		if err != nil {
 			t.Fatalf("parse %s: %v", path, err)
 		}
-		if record.Control || record.Provenance.Source == agent.RecordSourceRelay {
-			continue
-		}
-		if inputs != 1 || before != 0 {
-			leading = false
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		t.Fatal(err)
+		// The input a delivery start identifies follows it immediately.
+		delivering = slices.ContainsFunc(record.Messages, func(m agent.TimedMessage) bool {
+			s, isSystem := m.Message.(*agent.SystemMessage)
+			return isSystem && s.Subtype == v4.SystemSubtypeInputDeliveryStarted
+		})
 	}
 	if len(payloads) == 0 {
 		t.Fatalf("%s has no native harness records", path)
 	}
-	return prompt, payloads, leading
+	if inputs > 0 && prompt == nil {
+		ok = false
+	}
+	return prompt, payloads, ok
+}
+
+// logLines yields the non-blank physical records of the task log at path.
+func logLines(t testing.TB, path string) iter.Seq[[]byte] {
+	return func(yield func([]byte) bool) {
+		file, err := os.Open(filepath.Clean(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := file.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		scanner := bufio.NewScanner(file)
+		scanner.Buffer(make([]byte, 64*1024), 32<<20)
+		for scanner.Scan() {
+			if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
+				continue
+			}
+			if !yield(scanner.Bytes()) {
+				return
+			}
+		}
+		if err := scanner.Err(); err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+	}
 }
 
 // liveSubagents parses raw harness payloads exactly as a live session does and
@@ -168,10 +191,22 @@ func liveSubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.Wi
 	return perPayload, all
 }
 
-// replaySubagents replays the same native payloads as physical task-log records
-// which is the restart and settled-history path.
-func replaySubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.WireFormat) []agent.NativeSubagent {
-	return replayRecords(t, promptedLogParser(t, prompt, wire), "replay of native record", payloads)
+// replaySubagents parses every record of the task log at path through the
+// task-log parser, which is the restart and settled-history path.
+func replaySubagents(t testing.TB, path string, wire agent.WireFormat) []agent.NativeSubagent {
+	parser, err := agent.NewLogRecordParser(wire)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []agent.NativeSubagent
+	for line := range logLines(t, path) {
+		record, err := parser.ParseRecord(line)
+		if err != nil {
+			t.Fatalf("replay of %s: %v", path, err)
+		}
+		out = append(out, TimedNativeSubagents(record.Messages)...)
+	}
+	return out
 }
 
 // RestartNativeSubagents models a restart or relay adoption: the prompt
@@ -180,36 +215,6 @@ func replaySubagents(t testing.TB, prompt []byte, payloads [][]byte, wire agent.
 // continues on that same wire. The returned observations are the tail's, and
 // they must settle the same canonical identities the history produced.
 func RestartNativeSubagents(t testing.TB, prompt []byte, history, tail [][]byte, wire agent.WireFormat) []agent.NativeSubagent {
-	parser := promptedLogParser(t, prompt, wire)
-	for index, payload := range history {
-		if _, err := parser.ParseRecord(v3Record("agent", payload)); err != nil {
-			t.Fatalf("warm history record %d: %v", index, err)
-		}
-	}
-	return replayRecords(t, parser, "live tail record", tail)
-}
-
-// replayRecords parses native payloads as physical v3 agent records and
-// returns the native-subagent observations they produce, in order.
-func replayRecords(t testing.TB, parser *agent.LogRecordParser, what string, payloads [][]byte) []agent.NativeSubagent {
-	out := make([]agent.NativeSubagent, 0, len(payloads))
-	for index, payload := range payloads {
-		record, err := parser.ParseRecord(v3Record("agent", payload))
-		if err != nil {
-			t.Fatalf("%s %d: %v", what, index, err)
-		}
-		for _, message := range record.Messages {
-			if subagent, ok := message.Message.(*agent.NativeSubagentMessage); ok {
-				out = append(out, subagent.Subagent)
-			}
-		}
-	}
-	return out
-}
-
-// promptedLogParser returns a task-log parser over wire that has read the
-// prompt request, if any, as a physical input record.
-func promptedLogParser(t testing.TB, prompt []byte, wire agent.WireFormat) *agent.LogRecordParser {
 	parser, err := agent.NewLogRecordParser(wire)
 	if err != nil {
 		t.Fatal(err)
@@ -219,7 +224,20 @@ func promptedLogParser(t testing.TB, prompt []byte, wire agent.WireFormat) *agen
 			t.Fatalf("replay of the prompt request: %v", err)
 		}
 	}
-	return parser
+	for index, payload := range history {
+		if _, err := parser.ParseRecord(v3Record("agent", payload)); err != nil {
+			t.Fatalf("warm history record %d: %v", index, err)
+		}
+	}
+	out := make([]agent.NativeSubagent, 0, len(tail))
+	for index, payload := range tail {
+		record, err := parser.ParseRecord(v3Record("agent", payload))
+		if err != nil {
+			t.Fatalf("live tail record %d: %v", index, err)
+		}
+		out = append(out, TimedNativeSubagents(record.Messages)...)
+	}
+	return out
 }
 
 // v3Record wraps one native payload in a canonical record of kind "agent" or
@@ -252,6 +270,18 @@ func NativeSubagents(messages []agent.Message) []agent.NativeSubagent {
 	var out []agent.NativeSubagent
 	for _, message := range messages {
 		if subagent, ok := message.(*agent.NativeSubagentMessage); ok {
+			out = append(out, subagent.Subagent)
+		}
+	}
+	return out
+}
+
+// TimedNativeSubagents returns the native-subagent observations among timed
+// messages, such as one parsed task-log record's, in order.
+func TimedNativeSubagents(messages []agent.TimedMessage) []agent.NativeSubagent {
+	var out []agent.NativeSubagent
+	for _, message := range messages {
+		if subagent, ok := message.Message.(*agent.NativeSubagentMessage); ok {
 			out = append(out, subagent.Subagent)
 		}
 	}
@@ -364,26 +394,12 @@ func (c NativeSubagentContract) String() string {
 // NativeSubagentEvidencePrompt returns the delegation prompt one evidence
 // fixture was recorded with, so a live acceptance drives the identical request.
 func NativeSubagentEvidencePrompt(t testing.TB, path string) string {
-	file, err := os.Open(filepath.Clean(path))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := file.Close(); err != nil {
-			t.Error(err)
-		}
-	})
 	parser, err := agent.NewLogRecordParser(&Wire{Output: func([]byte) ([]agent.Message, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	scanner := bufio.NewScanner(file)
-	scanner.Buffer(make([]byte, 64*1024), 32<<20)
-	for scanner.Scan() {
-		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
-			continue
-		}
-		record, err := parser.ParseRecord(scanner.Bytes())
+	for line := range logLines(t, path) {
+		record, err := parser.ParseRecord(line)
 		if err != nil {
 			t.Fatalf("parse %s: %v", path, err)
 		}
@@ -392,9 +408,6 @@ func NativeSubagentEvidencePrompt(t testing.TB, path string) string {
 				return meta.Prompt
 			}
 		}
-	}
-	if err := scanner.Err(); err != nil {
-		t.Fatal(err)
 	}
 	t.Fatalf("%s has no caic_meta prompt", path)
 	return ""

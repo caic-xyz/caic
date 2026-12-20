@@ -2,14 +2,20 @@
 
 ## ACP recordings
 
-`testdata/*.jsonl` are `record-trace --local` recordings with
-`gemini-3.8-flash`: read/edit/command, a failed read, two prompts in one
-session, and a resumed process with agy 1.5.9, and a native delegation and a
-compaction with agy 1.5.14 at low effort. The delegation recording continued
-past the prompt response to the parent's wake-up. They ran with HOME holding only
+The agy 1.5 recordings in `testdata/*.jsonl` are `record-trace --local`
+recordings with `gemini-3.8-flash`: read/edit/command, a failed read, two
+prompts in one session, and a resumed process with agy 1.5.9, and a native
+delegation and a compaction with agy 1.5.14 at low effort. The delegation
+recording continued past the prompt response to the parent's wake-up.
+`testdata/native-subagent-model.jsonl` is a container `record-trace` recording
+with agy 1.6.1 and `gemini-helium` at the default `high` thought level.
+
+The agy 1.5 recordings ran with HOME holding only
 `~/.gemini/antigravity-cli/antigravity-oauth-token`, so no user instructions
-or skills reached the model. The subscription tier in the `authenticate` and
-`session/new` results is replaced with `Example Tier`.
+or skills reached the model. The agy 1.6.1 recording ran with the host's
+`~/.gemini` mounted, and none of its records reads user instructions or
+skills. In every recording, the subscription tier in the `authenticate` and
+`session/new` results is replaced with `{"name":"Example Tier","id":"example-tier"}`.
 
 `live_test.go` passed in an md container with agy 1.5.14, `gemini-3.8-flash`,
 and an invalid `GEMINI_API_KEY` in the environment. The mounted
@@ -125,10 +131,19 @@ stayed in its turn: reports arriving in batches started further steps ("25 of
 33 subagents have reported back"), and the turn ended after the last report.
 ACP cannot tell these apart. The woken parent step reports no token usage.
 
-`testdata/native-subagent-joke-excerpt.jsonl` minimizes that recording to
-the `session/prompt` request, the spawn, its acknowledgment, and the prompt
-response. The request lets the wire correlate the response; the smoke replay
-sends it as the task's prompt.
+The recording's delivered `session/prompt` request lets the wire correlate the
+prompt response that settles the card; the smoke replay sends it as the task's
+prompt.
+
+Earlier task logs hold `invoke_subagent` `Model` `"inherit"`. In
+`testdata/native-subagent-model.jsonl` (agy 1.6.1), the prompt asks for a
+model other than the parent's at high effort, and each `rawInput` holds
+`"Model":"Gemini Carbon (High)"`. That is a display name: `session/new` lists
+it in `models.availableModels` with `modelId` `gemini-4-carbon-high`, and its
+`configOptions` list the base model `gemini-4-carbon` ("Gemini Carbon") and
+the `thought_level` `high` ("High"). `invoke_subagent` has no effort
+parameter; the parent's thoughts say that the model name encodes the effort.
+No record reports the model or effort the child ran at.
 
 ## Background commands and woken turns
 

@@ -283,10 +283,8 @@ func TestNew(t *testing.T) {
 		// The start record carries no run ID, so the adapter remembers the
 		// delegation but emits no card until the run identity is known.
 		start := feed(`{"type":"tool_execution_start","toolCallId":"c1","toolName":"subagent","args":{"agent":"reviewer","task":"Review"}}`)
-		for _, m := range start {
-			if native, ok := m.(*agent.NativeSubagentMessage); ok {
-				t.Fatalf("start emitted %#v, want only the tool call", native.Subagent)
-			}
+		if subagents := agenttest.NativeSubagents(start); len(subagents) != 0 {
+			t.Fatalf("start emitted %#v, want only the tool call", subagents[0])
 		}
 
 		if msgs := feed(`{"type":"tool_execution_update","toolCallId":"c1","toolName":"subagent","partialResult":{"content":[{"type":"text","text":"(running...)"}]}}`); len(msgs) != 0 {

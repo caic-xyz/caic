@@ -47,12 +47,9 @@ tool output, and every other message keep their values and record positions.
 
 ## Native subagents
 
-An earlier Codex CLI 0.154.0 recording from the same CLI contained only a
-receiverless `wait`; the current recording contains both that wait and a completed
-activity spawn, and the minimized fixture pins both.
-
-The Codex CLI 0.154.0 recording uses the app-server transport, and it reports
-delegation through two item types:
+`testdata/native-subagent-joke.jsonl` (Codex CLI 0.177.3) contains a
+receiverless `wait` and a completed activity spawn. Over the app-server
+transport, Codex reports delegation through two item types:
 
 - `subAgentActivity` (`started`, `interacted`, `interrupted`, `completed`) is
   how a spawn and its lifecycle are reported. Its identity is the
@@ -81,7 +78,7 @@ spawned agent"); no local log has shown such values yet. In a live Codex
 `gpt-5.6-luna` at `high` for its child: the values appear only on the `started`
 `subAgentActivity`, and there is no `spawnAgent` item. In a recorded multi-agent
 task, the children ran `gpt-6.2-sol` at `medium` under a `gpt-6.3-astra`
-parent; `testdata/native-subagent-model-excerpt.jsonl` is minimized from
+parent; `testdata/multi-agent-children-excerpt.jsonl` is minimized from
 it.
 
 Neither item type names an agent role. Codex's `Thread` carries `agentRole`

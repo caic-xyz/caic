@@ -51,21 +51,23 @@ func TestNativeSubagentSendMessageResume(t *testing.T) {
 	}
 }
 
-// TestNativeSubagentJokeEvidence replays the minimized Claude 2.1.270
-// recording of the standardized delegation request ("Use a native subagent to
-// tell a joke about README.md...") through the live wire parser and both task
-// log versions. The recording carries the Agent tool use, task_started,
-// task_updated, task_notification, and the parent tool result.
+// TestNativeSubagentJokeEvidence replays the Claude 2.1.346 recording of the
+// standardized delegation request ("Use a native subagent to tell a joke about
+// README.md...") through the live wire parser and task-log replay. The
+// recording carries the background Agent tool use, task_started, the
+// async_launched result with the resolved model, task_updated,
+// task_notification, and the parent tool result.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
 
-	// task_started proves the native agent runs, task_updated settles it, and the
-	// task notification or parent tool result reports the same completed state
-	// with the harness summary.
+	// task_started proves the native agent runs, the launch result adds the
+	// resolved model, task_updated settles it, and the task notification reports
+	// the same completed state with the harness summary.
 	want := []agent.NativeSubagentStatus{
+		agent.NativeSubagentStatusRunning,
 		agent.NativeSubagentStatusRunning,
 		agent.NativeSubagentStatusCompleted,
 		agent.NativeSubagentStatusCompleted,
@@ -75,7 +77,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -92,17 +94,17 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 				t.Fatalf("cards = %#v, want one native agent", cards)
 			}
 			card := cards[0]
-			if card.ID != "claude:task:test-agent" || card.ToolUseID != "test-spawn" {
+			if card.ID != "claude:task:a6c410c6553ba5a6c" || card.ToolUseID != "toolu_016E5p3sUk6RrdTvT8zSRkRX" {
 				t.Fatalf("identity = %#v, want the native task identity with tool correlation", card)
 			}
 			if card.Scope != "" || card.Label != "Tell a joke about README.md" || card.Kind != "general-purpose" || !strings.Contains(card.Prompt, "joke about README.md") {
 				t.Fatalf("metadata = %#v, want the delegation description and prompt", card)
 			}
-			if card.Status != agent.NativeSubagentStatusCompleted || !strings.Contains(card.Result, "documentation lead") {
+			if card.Status != agent.NativeSubagentStatusCompleted || !strings.Contains(card.Result, "unresolved issues") {
 				t.Fatalf("outcome = %#v, want the subagent's joke as the result", card)
 			}
-			if card.Background {
-				t.Fatalf("card = %#v, want a foreground delegation", card)
+			if !card.Background {
+				t.Fatalf("card = %#v, want a background delegation", card)
 			}
 			if active != 0 {
 				t.Fatalf("active = %d, want 0 after the recorded completion", active)
@@ -112,12 +114,13 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 }
 
 // TestNativeSubagentModelEvidence replays records minimized from a recorded
-// task: an Opus parent delegates to a background web-fetch subagent whose
-// assistant records report Haiku. The second Haiku record changes nothing, the
-// task_notification adds the summary, and the stream reports no subagent effort.
+// task: an Opus parent delegates to a background web-fetch subagent. Its
+// async_launched result reports the resolved Haiku model before any subagent
+// record, the subagent's Haiku assistant records change nothing, the
+// task_notification adds the summary, and the input requests no effort.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/background-subagent-excerpt.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
 	want := []agent.NativeSubagent{
@@ -131,7 +134,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -152,6 +155,52 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 			}
 		})
 	}
+	t.Run("launch", func(t *testing.T) {
+		t.Parallel()
+		// The Agent tool use, task_started, and the async_launched result:
+		// no subagent record has reported a model yet.
+		cards, _ := agenttest.FoldNativeSubagents(agenttest.ParseNativeSubagents(t, New().NewWire(), evidence.Payloads[:3]...))
+		if len(cards) != 1 || cards[0].Model != "claude-haiku-5-5" || cards[0].Status != agent.NativeSubagentStatusRunning {
+			t.Fatalf("cards = %#v, want the running agent with the launch's resolved model", cards)
+		}
+	})
+}
+
+// TestNativeSubagentModelAlias replays a recorded foreground delegation whose
+// Agent input requests the "opus" alias. Only the tool result's resolvedModel
+// names the model, so no observation carries the alias.
+func TestNativeSubagentModelAlias(t *testing.T) {
+	t.Parallel()
+	observations := agenttest.NativeSubagents(agenttest.ParseJSONL(t, "testdata/native-subagent-model.jsonl", New().NewWire()))
+	for i, o := range observations {
+		if o.Model != "" && o.Model != "claude-opus-5-5" {
+			t.Fatalf("observation %d = %#v, want no model before the resolved one", i, o)
+		}
+	}
+}
+
+// TestNativeSubagentEffort pins that a card shows the effort the Agent input
+// requests, except for a fork, which runs at the parent's effort.
+func TestNativeSubagentEffort(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		subagentType string
+		want         string
+	}{
+		{"general-purpose", "high"},
+		{"fork", ""},
+	} {
+		t.Run(test.subagentType, func(t *testing.T) {
+			t.Parallel()
+			got := agenttest.ParseNativeSubagents(t, New().NewWire(),
+				`{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"spawn","name":"Agent","input":{"description":"Joke","prompt":"Tell a joke","subagent_type":"`+test.subagentType+`","effort":"high"}}]}}`,
+				`{"type":"system","subtype":"task_started","task_id":"a","tool_use_id":"spawn","task_type":"local_agent"}`,
+			)
+			if len(got) != 1 || got[0].Effort != test.want {
+				t.Fatalf("observations = %#v, want one card with effort %q", got, test.want)
+			}
+		})
+	}
 }
 
 // TestNativeSubagentRestartSettlesSameCard models a server restart or relay
@@ -161,12 +210,13 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 // second card and leaving the first one running.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat {
 		return New().NewWire()
 	})
-	// History through task_started; the tail continues with the child stream
-	// message, task_updated, task_notification, and the parent tool result.
-	history, tail := evidence.Payloads[:2], evidence.Payloads[2:]
+	// History through task_started; the tail continues with the launch result,
+	// task_updated, task_notification, and the parent's answer.
+	split := evidence.RunningSplit(t)
+	history, tail := evidence.Payloads[:split], evidence.Payloads[split:]
 	restored, restoredActive := agenttest.FoldNativeSubagents(agenttest.ParseNativeSubagents(t, New().NewWire(), history...))
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning || restoredActive != 1 {
 		t.Fatalf("restored = %#v active = %d, want one running card", restored, restoredActive)

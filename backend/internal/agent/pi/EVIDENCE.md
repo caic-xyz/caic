@@ -41,11 +41,15 @@ orchestration vocabulary are extension-defined. The standardized recording's
 `subagent_wait` name is from the installed extension version, and is not a
 core Pi RPC event type.
 
-The Pi 0.85.1 standardized recording proves one extension-owned `subagent`
-invocation after a non-spawning `action:list`: the generic core start event
-carries the extension's invocation arguments; its end event carries the
-extension's run ID and mode; `subagent_wait` later reports the extension's
-terminal state, success, agent, model, and output state.
+`testdata/async-delegate-excerpt.jsonl` is minimized from a Pi 0.85.1
+recording of the standardized delegation. It proves one extension-owned
+`subagent` invocation after a non-spawning `action:list`: the generic core
+start event carries the extension's invocation arguments; its end event
+carries the extension's run ID and mode; `subagent_wait` later reports the
+extension's terminal state, success, agent, model, and output state. In
+`testdata/native-subagent-joke.jsonl`, the first `subagent` call names the
+unknown agent `default` and fails, and the `delegate` run that follows is
+synchronous.
 
 Invocation shapes:
 
@@ -73,7 +77,7 @@ completion's `results[]` carry only `model`. The async-status widget reports
 no model. In the 4 local Pi logs that report a child model, 26 synchronous runs
 and 1 wait completion ran `deepseek/deepseek-flash`, mostly at `high`; no batch
 reported one.
-`testdata/native-subagent-model-excerpt.jsonl` is minimized from two
+`testdata/thinking-suffix-excerpt.jsonl` is minimized from two
 recorded tasks.
 
 A completion can report the structured `error` and the artifact paths where the

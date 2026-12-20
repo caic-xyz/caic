@@ -9,22 +9,21 @@ long-lived JSON-RPC over stdin/stdout with multiple turns.
 
 ## Native subagents
 
-The OpenCode 1.18.31 standardized recording drove caic's own ACP transport and
-used the native `task` tool: a `tool_call` session update with `title: "task"`
-and `kind: "think"` (empty `rawInput`), the in-progress `tool_call_update` that
-carries the structured `description`/`subagent_type`/`prompt` input, and the
-completed update with the child `<task>` output, whose `<task_result>` body
-becomes the card result. Those three records are the
-retained v3 fixture, so the adapter is exercised on the transport production
-actually uses. Earlier evidence came from `opencode run --format json`, whose
-event envelope differs from ACP.
+In `testdata/native-subagent-joke.jsonl` (OpenCode 1.19.6), the standardized
+delegation drives caic's own ACP transport and uses the native `task` tool: a
+`tool_call` session update with `title: "task"` and `kind: "think"` (empty
+`rawInput`), the in-progress `tool_call_update` that carries the structured
+`description`/`subagent_type`/`prompt` input, and the completed update with the
+child `<task>` output, whose `<task_result>` body becomes the card result.
+Earlier evidence came from `opencode run --format json`, whose event envelope
+differs from ACP.
 
 The child session ID and parent session ID appear in the run trace.
 
 The completed or failed update's `rawOutput.metadata` names the child model as
 `{modelID, providerID}`. Earlier updates carry no metadata. The model variant,
 which selects the reasoning effort, never reaches the wire.
-`testdata/native-subagent-model-excerpt.jsonl` is minimized from a
+`testdata/task-metadata-excerpt.jsonl` is minimized from a
 recorded task whose child ran `opencode/big-pickle`.
 
 The authoritative ACP projection is

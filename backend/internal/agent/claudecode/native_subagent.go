@@ -1,4 +1,4 @@
-// Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's reported model, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
+// Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
 
 package claudecode
 
@@ -55,7 +55,7 @@ type nativeSubagents struct {
 
 // parse folds one decoded line: a delegation tool use records the metadata that
 // the task records and tool results settle, and a subagent's assistant record
-// reports the model it runs.
+// or the Agent tool result reports the model it runs.
 func (n *nativeSubagents) parse(record *decodedLine, messages []agent.Message) ([]agent.Message, error) {
 	if err := n.parseToolUses(messages, record.source.ThreadID); err != nil {
 		return nil, err
@@ -78,9 +78,8 @@ const syntheticModel = "<synthetic>"
 
 // parseModel records the model that a subagent's assistant record reports on
 // the card that owns the record; resolveOwner sets the record's AgentID only
-// for a known card. The stream reports no subagent effort. Only a change emits
-// an observation, so the first record of a card sets its model and later
-// records with the same model are free.
+// for a known card. Only a change emits an observation, so the first record of
+// a card sets its model and later records with the same model are free.
 func (n *nativeSubagents) parseModel(id, model string) []agent.Message {
 	s := n.tasks[id]
 	if s.Model == model || model == syntheticModel {
@@ -96,6 +95,12 @@ func (n *nativeSubagents) parseModel(id, model string) []agent.Message {
 // alone is not lifecycle evidence: the task records carry the native identity
 // and the reported state, so remember what they do not repeat instead of
 // emitting a card here.
+//
+// The card shows the effort the input requests; EVIDENCE.md#native-subagents
+// lists the effort sources. The input's model is an alias such as "opus" and
+// stays off the card: the Agent tool result reports the model ID it resolved
+// to, and the fold would keep a requested alias as the model of a run that
+// ends without that result.
 func (n *nativeSubagents) parseToolUses(messages []agent.Message, sessionID string) error {
 	for _, message := range messages {
 		use, ok := message.(*agent.ToolUseMessage)
@@ -117,6 +122,9 @@ func (n *nativeSubagents) parseToolUses(messages []agent.Message, sessionID stri
 			continue
 		}
 		s := agent.NativeSubagent{ToolUseID: use.ToolUseID, Label: input.Description, Kind: input.SubagentType, Prompt: input.Prompt, Status: agent.NativeSubagentStatusUnknown, Background: input.RunInBackground}
+		if input.SubagentType != forkSubagentType {
+			s.Effort = string(input.Effort)
+		}
 		if s.Label == "" {
 			s.Label = input.SubagentType
 		}
@@ -175,6 +183,9 @@ func (n *nativeSubagents) parseTask(ev *claudecode.OutputSystemMsg, sessionID st
 		}
 		if s.Prompt == "" {
 			s.Prompt = tool.Prompt
+		}
+		if s.Effort == "" {
+			s.Effort = tool.Effort
 		}
 		s.Background = s.Background || tool.Background
 	}
@@ -264,7 +275,13 @@ func (n *nativeSubagents) resolveOwner(source *taskslogv4.MessageSource, reporte
 	return nativeOwnerUnknown
 }
 
-// parseToolResult settles the card whose delegation this result belongs to.
+// forkSubagentType is the Agent subagent_type that forks the parent. A fork's
+// card shows no requested effort; see EVIDENCE.md#native-subagents.
+const forkSubagentType = "fork"
+
+// parseToolResult settles the card whose delegation this result belongs to and
+// records the model the run resolved. A background launch settles nothing, but
+// its result reports the model in use when the agent moved to the background.
 func (n *nativeSubagents) parseToolResult(ev *claudecode.OutputUserMsg, sessionID string) ([]agent.Message, error) {
 	// Child stream messages have parent_tool_use_id; they are not the parent's
 	// Agent tool result and must not settle its lifecycle.
@@ -288,18 +305,24 @@ func (n *nativeSubagents) parseToolResult(ev *claudecode.OutputUserMsg, sessionI
 			continue
 		}
 		s := n.tasks[canonicalID]
-		var result struct {
-			Status string `json:"status"`
-		}
+		var result claudecode.AgentOutput
 		if len(ev.ToolUseResult) > 0 && ev.ToolUseResult[0] == '{' {
 			if err := json.Unmarshal(ev.ToolUseResult, &result); err != nil {
 				return nil, err
 			}
 		}
+		resolved := result.ResolvedModel != "" && result.ResolvedModel != s.Model
+		if resolved {
+			s.Model = result.ResolvedModel
+		}
 		switch {
 		case b.IsError:
 			s.Status = agent.NativeSubagentStatusFailed
-		case n.tools[key].Background || result.Status == "async_launched":
+		case n.tools[key].Background || result.Status == claudecode.AgentOutputAsyncLaunched:
+			if resolved {
+				n.tasks[canonicalID] = s
+				out = append(out, n.timeline.Observe(&s)...)
+			}
 			continue
 		default:
 			s.Status = agent.NativeSubagentStatusCompleted

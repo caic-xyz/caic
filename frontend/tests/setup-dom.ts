@@ -1,6 +1,7 @@
 // Installs shared Solid/router runtimes, jsdom globals, TSX transforms, and asset stubs for frontend tests.
 // Loaded via `node --test --import ./frontend/tests/setup-dom.ts` so every test-file child
 // process gets a DOM before module evaluation, like vitest's environment: "jsdom".
+// jsdom rather than happy-dom serves the select `value` fixup and the Markdown sanitizer.
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";

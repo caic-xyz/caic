@@ -447,6 +447,11 @@ func (t *tools) endWoken(sid string) []agent.Message {
 // delegate replaces the invoke_subagent tool messages with a native card. The
 // first update announces the child; a completed update only acknowledges the
 // spawn, so the card keeps running until the prompt settles it.
+//
+// The card shows the input's Model display name as given and no effort.
+// Deriving an effort from the name needs the session/new catalog that
+// EVIDENCE.md#native-subagents describes, and a ToolParser sees only
+// session/update records.
 func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Message) []agent.Message {
 	messages = agentacp.DropToolMessages(messages, tool.ToolCallID)
 	i := slices.IndexFunc(t.running, func(s agent.NativeSubagent) bool { return s.ToolUseID == tool.ToolCallID })
@@ -468,10 +473,14 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 			Label:     in.Role,
 			Kind:      in.TypeName,
 			Prompt:    in.Prompt,
+			Model:     in.Model,
 			Status:    agent.NativeSubagentStatusRunning,
 			// The child runs asynchronously and can outlive its parent's turn,
 			// so it shows on the task summary card and the background strip.
 			Background: true,
+		}
+		if s.Model == inheritModel {
+			s.Model = ""
 		}
 		if tool.Status != acp.StatusFailed {
 			t.running = append(t.running, s)
@@ -482,6 +491,10 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 	}
 	return append(messages, &agent.NativeSubagentMessage{Subagent: s})
 }
+
+// inheritModel is the invoke_subagent Model that runs the child on the parent's
+// model. Its card shows no model.
+const inheritModel = "inherit"
 
 func newTools() agentacp.ToolParser { return &tools{} }
 

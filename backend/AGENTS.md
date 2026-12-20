@@ -1,7 +1,5 @@
 # Go Backend Server and Agents
 
-Go backend for caic. Packages under `internal/` are private.
-
 ## Conventions
 
 - Pass `context.Context` through all call chains.
@@ -16,9 +14,10 @@ Go backend for caic. Packages under `internal/` are private.
 
 ## Serialized Structures
 
-- Define API request, response, and SSE DTOs in `internal/server/api/v1` and
-  follow [its dependency boundary](internal/server/api/AGENTS.md). Reuse those
-  types rather than defining duplicate wire structures in handlers or services.
+- Define API request, response, and SSE DTOs in the newest
+  `internal/server/api/vN` and follow
+  [its dependency boundary](internal/server/api/AGENTS.md). Reuse those types
+  rather than defining duplicate wire structures in handlers or services.
 - Define caic-owned file, log, cache, and spool schemas in a versioned schema
   package beneath the owning component, such as `internal/taskslog/data/v4`,
   `internal/auth/data/v1`, or `internal/agent/data/harnesscache/v2`. Import it
@@ -41,20 +40,13 @@ Any change to an API DTO, route, handler, or API conversion must run
 `make test-e2e` (which verifies the browser-facing API contract against the
 fake backend).
 
-## Container Adoption
-
-Adopted containers (preexisting containers found on server restart) have the relay running inside them. This
-permits the user to restart the server, e.g. for a software update, without losing their coding sessions.
-
 ## Package layering
 
-Packages are grouped under domain umbrellas (`agent/`, `forge/`, `runtime/`,
-`repo/`, `task/`). The umbrella is the foundational layer (identity or an
-abstraction); nested packages are higher layers or implementations built on it.
-Nesting means "built on," not just
-"related to": `forge/github` implements `forge`.
+Nest a package under the domain umbrella (`agent/`, `forge/`, `runtime/`,
+`repo/`, `task/`) only when it builds on that umbrella's identity or
+abstraction, not when it is merely related: `forge/github` implements `forge`.
 
-A directory with its own `AGENTS.md` indexes its files there. Find a file by topic with
+Find a file by topic in the `AGENTS.md` file indexes:
 `git grep -n <keyword> -- 'backend/**/AGENTS.md'`.
 
 <!-- BEGIN FILE INDEX -->

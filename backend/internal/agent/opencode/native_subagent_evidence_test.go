@@ -11,13 +11,13 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
 
-// TestNativeSubagentJokeEvidence replays the minimized OpenCode 1.18.31 ACP
-// recording of the standardized delegation request. The recording carries the
-// native `task` tool call (raw title plus structured delegation input), its
-// in-progress update, and its completion with the ACP-reported output.
+// TestNativeSubagentJokeEvidence replays the OpenCode 1.19.6 ACP recording of
+// the standardized delegation request. The recording carries the native `task`
+// tool call (raw title plus structured delegation input), its in-progress
+// update, and its completion with the ACP-reported output.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -32,7 +32,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -49,16 +49,16 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 				t.Fatalf("cards = %#v, want one native agent", cards)
 			}
 			card := cards[0]
-			if card.ID != "opencode:tool:test-task-call" || card.ToolUseID != "test-task-call" {
+			if card.ID != "opencode:tool:call_71c7b4eb1951451fb1e28300" || card.ToolUseID != "call_71c7b4eb1951451fb1e28300" {
 				t.Fatalf("identity = %#v, want the ACP task tool call identity", card)
 			}
-			if card.Scope != "" || card.Label != "README joke" || !strings.Contains(card.Prompt, "joke about README.md") {
+			if card.Scope != "" || card.Label != "Tell README.md joke" || !strings.Contains(card.Prompt, "joke about README.md") {
 				t.Fatalf("metadata = %#v, want the structured delegation input", card)
 			}
 			if card.Status != agent.NativeSubagentStatusCompleted {
 				t.Fatalf("outcome = %#v, want a completed card", card)
 			}
-			if want := "README.md is the project\u2019s autobiography, revised only after a crisis."; card.Result != want {
+			if want := "Every repo has a README.md that says \"quick start\" right above a 400-line setup guide and a support email that goes nowhere."; card.Result != want {
 				t.Fatalf("result = %q, want the unwrapped task_result text %q", card.Result, want)
 			}
 			if card.Background {
@@ -77,7 +77,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // never reaches the wire.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/task-metadata-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	want := []agent.NativeSubagent{
@@ -89,7 +89,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -159,10 +159,11 @@ func TestTaskResultText(t *testing.T) {
 // wire must settle the restored identity instead of leaving it running.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
-	history, tail := evidence.Payloads[:2], evidence.Payloads[2:]
+	split := evidence.RunningSplit(t)
+	history, tail := evidence.Payloads[:split], evidence.Payloads[split:]
 	restoredObservations := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), history...)
 	restored, _ := agenttest.FoldNativeSubagents(restoredObservations)
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning {
@@ -223,7 +224,7 @@ func TestNativeSubagentRequiresDelegationEvidence(t *testing.T) {
 // child's internal tool stream or ownership inferred from result prose.
 func TestDelegationTransportOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()

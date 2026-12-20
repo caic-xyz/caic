@@ -1,4 +1,4 @@
-// Verifies minimized Codex 0.154.0 native-subagent protocol evidence and a live Codex 0.177.3 model-request recording.
+// Verifies recorded and minimized Codex native-subagent protocol evidence and concurrent child tool ownership.
 
 package codex
 
@@ -14,20 +14,24 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
 
-// TestNativeSubagentJokeEvidence replays the minimized Codex 0.154.0 recording
-// of the standardized delegation request. The recording carries the spawn as a
-// sub-agent activity item (started then completed) plus the receiverless
-// collaboration wait that must never produce a card, so the canonical result is
-// one agent that runs and completes.
+// TestNativeSubagentJokeEvidence replays the Codex 0.177.3 recording of the
+// standardized delegation request. The recording carries the spawn as a
+// sub-agent activity item, the child thread's idle and active status changes,
+// the completed activity, and the receiverless collaboration wait that must
+// never produce a card, so the canonical result is one agent that runs, pauses,
+// resumes, and completes.
 func TestNativeSubagentJokeEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
-	// The started activity proves the agent runs; the completed activity settles
-	// it. The receiverless wait in between is not evidence of anything.
+	// The started activity proves the agent runs, the child thread's idle and
+	// active status pause and resume it, and the completed activity settles it.
+	// The receiverless wait is not evidence of anything.
 	want := []agent.NativeSubagentStatus{
+		agent.NativeSubagentStatusRunning,
+		agent.NativeSubagentStatusPaused,
 		agent.NativeSubagentStatusRunning,
 		agent.NativeSubagentStatusCompleted,
 	}
@@ -36,7 +40,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -53,10 +57,10 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 				t.Fatalf("cards = %#v, want one native agent", cards)
 			}
 			card := cards[0]
-			if card.ID != "codex:thread:test-agent-thread" {
+			if card.ID != "codex:thread:01a293ea-24d6-78b2-9927-e7ba71c2990e" {
 				t.Fatalf("identity = %#v, want the reported agent thread", card)
 			}
-			if card.Label != "readme_joke" || card.ToolUseID != "test-spawn-call" {
+			if card.Label != "readme_joke" || card.ToolUseID != "call_c691bfbd887a4a4ca73265f2a2fee9bb" {
 				t.Fatalf("metadata = %#v, want the harness-provided agent name and spawn call", card)
 			}
 			if card.Status != agent.NativeSubagentStatusCompleted || active != 0 {
@@ -75,7 +79,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // keep them.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/multi-agent-children-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	contract := evidence.Contract(t)
@@ -89,7 +93,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -103,23 +107,6 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestNativeSubagentModelRecording pins that an explicitly requested child
-// model and effort reach the card from the started activity. In this live
-// multi-agent v2 recording, the parent asks for a model other than its own and
-// high effort. The recording has no spawnAgent item, and the completed
-// activities carry no model.
-func TestNativeSubagentModelRecording(t *testing.T) {
-	t.Parallel()
-	messages := agenttest.ParseJSONL(t, "testdata/native-subagent-model.jsonl", New("", nil).NewWire())
-	cards, active := agenttest.FoldNativeSubagents(agenttest.NativeSubagents(messages))
-	if len(cards) != 1 || active != 0 {
-		t.Fatalf("cards = %#v active = %d, want one settled agent", cards, active)
-	}
-	if card := cards[0]; card.Status != agent.NativeSubagentStatusCompleted || card.Model != "gpt-5.6-luna" || card.Effort != "high" {
-		t.Fatalf("card = %#v, want the completed agent's requested model and effort", card)
 	}
 }
 

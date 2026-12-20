@@ -1,7 +1,5 @@
 # SolidJS Web Frontend
 
-SolidJS web UI for caic. Vite builds into `backend/frontend/dist/`.
-
 ## Required Validation
 
 After changes to the built assets,
@@ -47,13 +45,10 @@ the lane's time. `make test-frontend` runs only the frontend unit tests;
 make test-frontend FILES=frontend/src/grouping.test.ts
 ```
 
-Assertions and mocks come from the `tests/expect.ts` facade (vitest's
-standalone expect/spy packages with a `vi` shim over node:test fake timers).
-There is no module mocking: singletons are spied through object properties,
-contexts export their context objects for real providers, and components using
-router hooks render inside a real `Router`. `tests/setup-dom.ts` provides jsdom
-globals, the Solid TSX transform, and CSS/asset stubs. jsdom is used instead of
-happy-dom for the select `value` fixup and the markdown sanitizer.
+Import assertions and mocks from `@tests/expect`. Do not mock modules: spy on
+singletons through object properties, give real providers the context objects
+that contexts export, and render components that use router hooks inside a
+real `Router`.
 
 Query by role and accessible name when the name is part of the contract, such
 as controls, icon-only buttons, and landmarks. Scope queries to the owning
@@ -69,8 +64,8 @@ Query portal-rendered content through `screen`.
 Follow [the brand and visual direction](docs/DESIGN.md) for new and touched
 components. Do not expand a focused change into a full UX redesign.
 
-The workspace follows the user's browser preference. Define the light and dark
-palettes in `src/global.css` and consume shared semantic tokens in components.
+Define the light and dark palettes in `src/global.css` and consume shared
+semantic tokens in components.
 
 ### Token Ownership
 
@@ -79,10 +74,7 @@ palettes in `src/global.css` and consume shared semantic tokens in components.
 - Put component-specific tokens in the owning CSS Module. A module token may
   alias a shared token or hold non-color geometry, never a literal color.
 - Put document-specific tokens in the owning HTML document.
-- Local tokens are visible only within their owning source file.
-- `WidgetShell.html` is a separate document. It opts into both schemes and
-  uses browser system colors, so widget styles and native controls update
-  in place with the browser preference.
+- Reference a local token only within its owning source file.
 
 ### Token Design
 
@@ -143,9 +135,6 @@ make build
 ```
 
 ## Widget Sandbox
-
-`WidgetCard.tsx` hosts the sandboxed iframe. `WidgetShell.html` owns the iframe
-document, CSP, local styles, and runtime script.
 
 Do not add `allow-same-origin` to an iframe that also permits scripts.
 

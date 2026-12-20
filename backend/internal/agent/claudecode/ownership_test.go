@@ -103,7 +103,8 @@ func ownershipParser(t *testing.T, physical bool, wire agent.WireFormat) func(st
 
 func TestClaudeRecordedChildPromptOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New().NewWire() })
+	// The foreground child's prompt is its only record in the parent stream.
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model.jsonl", func() agent.WireFormat { return New().NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()
@@ -113,7 +114,7 @@ func TestClaudeRecordedChildPromptOwnership(t *testing.T) {
 				for _, message := range feed(string(line)) {
 					if prompt, ok := message.(*agent.UserInputMessage); ok {
 						prompts++
-						if prompt.Source.AgentID != "claude:task:test-agent" || prompt.Source.DelegationToolUseID != "test-spawn" {
+						if prompt.Source.AgentID != "claude:task:a475f76b4e272a9c6" || prompt.Source.DelegationToolUseID != "toolu_015iCgCUr8zSB71xEVTmWrpR" {
 							t.Fatalf("recorded child prompt source = %+v", prompt.Source)
 						}
 					}
@@ -303,9 +304,9 @@ func TestClaudeReviewOwnershipRegressions(t *testing.T) {
 				}
 				for _, session := range []string{"A", "B"} {
 					messages := feed(`{"type":"system","subtype":"task_started","session_id":"` + session + `","task_type":"local_agent","task_id":"child-` + session + `","tool_use_id":"spawn"}`)
-					for _, m := range messages {
-						if native, ok := m.(*agent.NativeSubagentMessage); ok && native.Subagent.Prompt != "prompt-"+session {
-							t.Errorf("session %s got other delegation metadata: %+v", session, native.Subagent)
+					for _, s := range agenttest.NativeSubagents(messages) {
+						if s.Prompt != "prompt-"+session {
+							t.Errorf("session %s got other delegation metadata: %+v", session, s)
 						}
 					}
 				}
@@ -316,17 +317,13 @@ func TestClaudeReviewOwnershipRegressions(t *testing.T) {
 					}
 				}
 				messages := feed(`{"type":"user","session_id":"A","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"spawn","content":"async dispatch"}]}}`)
-				for _, m := range messages {
-					if native, ok := m.(*agent.NativeSubagentMessage); ok {
-						t.Errorf("background A settled another lifecycle: %+v", native.Subagent)
-					}
+				for _, s := range agenttest.NativeSubagents(messages) {
+					t.Errorf("background A settled another lifecycle: %+v", s)
 				}
 				messages = feed(`{"type":"user","session_id":"B","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"spawn","content":"finished B"}]}}`)
 				var completed bool
-				for _, m := range messages {
-					if native, ok := m.(*agent.NativeSubagentMessage); ok {
-						completed = native.Subagent.ID == "claude:task:child-B" && native.Subagent.Status == agent.NativeSubagentStatusCompleted
-					}
+				for _, s := range agenttest.NativeSubagents(messages) {
+					completed = s.ID == "claude:task:child-B" && s.Status == agent.NativeSubagentStatusCompleted
 				}
 				if !completed {
 					t.Errorf("foreground B lost lifecycle: %#v", messages)

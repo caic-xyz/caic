@@ -11,13 +11,15 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
 
-// TestNativeSubagentJokeEvidence replays the minimized Pi 0.85.1 recording of
-// the standardized delegation request with the installed pi-subagents
-// extension: an introspection action:list (never a spawn), one async `delegate`
-// spawn, and the subagent_wait completion that settles it.
-func TestNativeSubagentJokeEvidence(t *testing.T) {
+// TestNativeSubagentAsyncEvidence replays records minimized from a Pi 0.85.1
+// recording of the standardized delegation request with the installed
+// pi-subagents extension: an introspection action:list (never a spawn), one
+// async `delegate` spawn, and the subagent_wait completion that settles it. The
+// current recording runs its delegate synchronously, so it reports no running
+// card.
+func TestNativeSubagentAsyncEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/async-delegate-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 
@@ -32,7 +34,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -79,7 +81,7 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 // reports the run does.
 func TestNativeSubagentModelEvidence(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-model-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/thinking-suffix-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	contract := evidence.Contract(t)
@@ -93,7 +95,7 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -117,11 +119,12 @@ func TestNativeSubagentModelEvidence(t *testing.T) {
 // leaving it running and adding a run-keyed duplicate.
 func TestNativeSubagentRestartSettlesSameCard(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat {
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/async-delegate-excerpt.jsonl", func() agent.WireFormat {
 		return New("", nil).NewWire()
 	})
 	// History through the async acknowledgement; the tail is the wait.
-	history, tail := evidence.Payloads[:4], evidence.Payloads[4:]
+	split := evidence.RunningSplit(t)
+	history, tail := evidence.Payloads[:split], evidence.Payloads[split:]
 	restoredObservations := agenttest.ParseNativeSubagents(t, New("", nil).NewWire(), history...)
 	restored, restoredActive := agenttest.FoldNativeSubagents(restoredObservations)
 	if len(restored) != 1 || restored[0].Status != agent.NativeSubagentStatusRunning || restoredActive != 1 {
@@ -158,7 +161,7 @@ func TestNativeSubagentWorkflowEvidence(t *testing.T) {
 		observations []agent.NativeSubagent
 	}{
 		{"live", evidence.Live},
-		{"v3 replay", evidence.Replay},
+		{"replay", evidence.Replay},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -199,7 +202,7 @@ func TestNativeSubagentWorkflowEvidence(t *testing.T) {
 // child's internal tool stream or ownership inferred from result prose.
 func TestDelegationTransportOwnership(t *testing.T) {
 	t.Parallel()
-	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke-excerpt.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
+	evidence := agenttest.LoadNativeSubagentEvidence(t, "testdata/native-subagent-joke.jsonl", func() agent.WireFormat { return New("", nil).NewWire() })
 	for _, physical := range []bool{false, true} {
 		t.Run("physical="+strconv.FormatBool(physical), func(t *testing.T) {
 			t.Parallel()

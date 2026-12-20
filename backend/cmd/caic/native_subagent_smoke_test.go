@@ -1,4 +1,4 @@
-// Native-subagent smoke helpers replay retained recordings through caic-managed md containers.
+// Native-subagent smoke helpers replay retained recordings through md containers and await full delivery.
 
 // Copyright 2026 Marc-Antoine Ruel. All Rights Reserved. Use of this
 // source code is governed by the Apache v2 license that can be found in the
@@ -26,82 +26,10 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
-	"github.com/caic-xyz/caic/backend/internal/agent/antigravity"
-	"github.com/caic-xyz/caic/backend/internal/agent/claudecode"
-	"github.com/caic-xyz/caic/backend/internal/agent/codex"
-	"github.com/caic-xyz/caic/backend/internal/agent/dsh"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
-	"github.com/caic-xyz/caic/backend/internal/agent/opencode"
-	"github.com/caic-xyz/caic/backend/internal/agent/pi"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/smoketest"
 )
-
-// smokeReplayRecordings lists every retained recording the smoke test delivers:
-// the standardized delegation for each harness, plus Pi's workflow
-// orchestration, which is the only recording that pins the batch scope. The agy
-// and dsh recordings settle on their prompt response, so they carry the native
-// prompt request it answers.
-var smokeReplayRecordings = []smokeReplayRecording{
-	{harness.Antigravity, "native-subagent-joke-excerpt.jsonl"},
-	{harness.Claude, "native-subagent-joke-excerpt.jsonl"},
-	{harness.Codex, "native-subagent-joke-excerpt.jsonl"},
-	{harness.Dsh, "native-subagent-joke-excerpt.jsonl"},
-	{harness.OpenCode, "native-subagent-joke-excerpt.jsonl"},
-	{harness.Pi, "native-subagent-joke-excerpt.jsonl"},
-	{harness.Pi, "native-subagent-workflow-excerpt.jsonl"},
-}
-
-// smokeReplayRecording is one retained recording to deliver through a container.
-type smokeReplayRecording struct {
-	harness harness.Name
-	file    string
-}
-
-// name is the subtest name for this recording, for example "pi/workflow".
-func (r smokeReplayRecording) name() string {
-	return string(r.harness) + "/" + strings.TrimSuffix(strings.TrimPrefix(r.file, "native-subagent-"), "-excerpt.jsonl")
-}
-
-// smokeReplayEvidenceDir maps each harness to the package holding its recordings.
-var smokeReplayEvidenceDir = map[harness.Name]string{
-	harness.Antigravity: "antigravity",
-	harness.Claude:      "claudecode",
-	harness.Codex:       "codex",
-	harness.Dsh:         "dsh",
-	harness.OpenCode:    "opencode",
-	harness.Pi:          "pi",
-}
-
-// smokeReplayCase is one retained recording, the name it is reported under, and
-// the canonical contract the replay must reproduce.
-type smokeReplayCase struct {
-	name      string
-	recording smoketest.ReplayRecording
-	contract  agenttest.NativeSubagentContract
-}
-
-// newSmokeReplayCase loads one retained recording into a replay recording.
-func newSmokeReplayCase(t *testing.T, h harness.Name, file string) smokeReplayCase {
-	newWire := func() agent.WireFormat { return smokeReplayWire(h) }
-	path := filepath.Join("..", "..", "internal", "agent", smokeReplayEvidenceDir[h], "testdata", file)
-	evidence := agenttest.LoadNativeSubagentEvidence(t, path, newWire)
-	split := evidence.RunningSplit(t)
-	if split >= len(evidence.Payloads) {
-		t.Fatalf("%s leaves no payload after its running card, so a restart cannot be modeled", path)
-	}
-	return smokeReplayCase{
-		name: file,
-		recording: smoketest.ReplayRecording{
-			Prompt:       agenttest.NativeSubagentEvidencePrompt(t, path),
-			NativePrompt: evidence.Prompt,
-			Harness:      h,
-			Payloads:     evidence.Payloads,
-			HoldAfter:    split,
-		},
-		contract: evidence.Contract(t),
-	}
-}
 
 // runSmokeReplay creates one task, restarts caic mid-turn, and verifies that the
 // replay delivered exactly the recorded lifecycle.
@@ -158,12 +86,15 @@ func runSmokeReplay(t *testing.T, fixture *smokeServer, h harness.Name, tc *smok
 		t.Fatalf("task %s: %v", taskID, err)
 	}
 
+	// A recording can settle a turn and then deliver more, such as a turn the
+	// harness starts by itself, so wait for the whole recording before asserting.
+	waitForReplayDelivered(t, logDir, taskID)
 	task := waitForTaskState(t, fixture, taskID, "waiting")
 	if task.Error != "" {
 		t.Fatalf("task %s: turn failed: %s", taskID, task.Error)
 	}
-	if task.NumTurns != 1 {
-		t.Fatalf("task %s: NumTurns = %d, want 1", taskID, task.NumTurns)
+	if task.NumTurns != tc.turns {
+		t.Fatalf("task %s: NumTurns = %d, want the recording's %d", taskID, task.NumTurns, tc.turns)
 	}
 
 	// The durable recording: replay the task log through the same wire the task
@@ -191,6 +122,29 @@ func runSmokeReplay(t *testing.T, fixture *smokeServer, h harness.Name, tc *smok
 	t.Logf("task %s: %s reproduced %s after restoring the running card", taskID, h, agenttest.Contract(recorded))
 
 	stopAndPurgeTask(t, fixture, taskID)
+}
+
+// waitForReplayDelivered waits until the task log holds the replay agent's
+// delivered marker, which follows every recorded payload.
+func waitForReplayDelivered(t *testing.T, cacheDir, taskID string) {
+	deadline := time.Now().Add(smokeTaskTimeout)
+	for {
+		reader := openTaskLog(t, findTaskLog(t, cacheDir, taskID))
+		data, err := io.ReadAll(reader)
+		if closeErr := reader.Close(); closeErr != nil {
+			t.Fatalf("task %s: close task log: %v", taskID, closeErr)
+		}
+		if err != nil {
+			t.Fatalf("task %s: read task log: %v", taskID, err)
+		}
+		if bytes.Contains(data, []byte(smoketest.ReplayDeliveredMarker)) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("task %s: the replay agent did not deliver the whole recording", taskID)
+		}
+		time.Sleep(100 * time.Millisecond) //nolint:idiomcheck // polls the task log a real md container relay writes
+	}
 }
 
 // stopAndPurgeTask stops and purges one replayed task so the next harness starts
@@ -326,11 +280,7 @@ func replayTaskLog(t *testing.T, cacheDir, taskID string, wire agent.WireFormat)
 		if err != nil {
 			t.Fatalf("parse %s: %v", path, err)
 		}
-		for _, message := range record.Messages {
-			if subagent, ok := message.Message.(*agent.NativeSubagentMessage); ok {
-				out = append(out, subagent.Subagent)
-			}
-		}
+		out = append(out, agenttest.TimedNativeSubagents(record.Messages)...)
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read %s: %v", path, err)
@@ -417,32 +367,6 @@ func compareCards(ui, recorded []agent.NativeSubagent) string {
 		}
 	}
 	return ""
-}
-
-// smokeReplayWire returns a fresh wire format for one harness. These are the
-// production wires, so the recorded native records travel through the same
-// adapter a live session uses.
-func smokeReplayWire(h harness.Name) agent.WireFormat {
-	return smokeReplayBackend(h).NewWire()
-}
-
-func smokeReplayBackend(h harness.Name) agent.Backend {
-	switch h {
-	case harness.Antigravity:
-		return antigravity.New("", nil)
-	case harness.Claude:
-		return claudecode.New()
-	case harness.Codex:
-		return codex.New("", nil)
-	case harness.Dsh:
-		return dsh.New("", nil)
-	case harness.OpenCode:
-		return opencode.New("", nil)
-	case harness.Pi:
-		return pi.New("", nil)
-	default:
-		panic("no replay backend for harness " + string(h))
-	}
 }
 
 // nativeSubagent converts the canonical event DTO back to its wire-independent

@@ -2,11 +2,11 @@
 
 ## Dependency Boundary
 
-`api/v1` defines the versioned API contract. It may import the standard
-library, this parent `api` package, `github.com/maruel/ksid` for API IDs, and
-`apisdkgen` for SDK metadata. It must not import domain, runtime, or other
+An `api/vN` package may import the standard library, this parent `api`
+package, `github.com/maruel/ksid` for API IDs, and `apisdkgen` for SDK
+metadata. It must not import domain, runtime, or other
 application packages. Keep cross-layer contract checks in a dependent package,
-not in `api/v1` tests.
+not in `api/vN` tests.
 
 ## API Reachability
 
@@ -17,10 +17,9 @@ unreferenced API alive.
 
 ## Time Fields
 
-API times are `apidto.Time` and durations are `apidto.Duration`. Both encode
-as Unix seconds with millisecond precision. Do not use `time.Time`,
-`time.Duration`, or a bare number for them. MCP payloads live in `mcpschema`
-and use `time.Time`, which encodes as RFC 3339.
+API times are `apidto.Time` and durations are `apidto.Duration`. Do not use
+`time.Time`, `time.Duration`, or a bare number for them. MCP payloads in
+`mcpschema` use `time.Time`.
 
 <!-- BEGIN FILE INDEX -->
 ## File Index

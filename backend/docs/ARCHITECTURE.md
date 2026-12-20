@@ -139,6 +139,8 @@ graph TD
   pkg_internal_server_history["internal/server/history"]
   pkg_internal_server_history_data["internal/server/history/data"]
   pkg_internal_server_mcpschema["internal/server/mcpschema"]
+  pkg_internal_smoketest["internal/smoketest"]
+  pkg_internal_smoketest_data_v1["internal/smoketest/data/v1"]
   pkg_internal_tailscale["internal/tailscale"]
   pkg_internal_tailscale_data["internal/tailscale/data"]
   pkg_internal_tailscale_tailscaletest["internal/tailscale/tailscaletest"]
@@ -162,7 +164,17 @@ graph TD
   pkg_cmd_caic --> pkg_internal_config_data_v1
   pkg_cmd_caic --> pkg_internal_forge_github
   pkg_cmd_caic --> pkg_internal_server
+  pkg_cmd_caic -.-> pkg_internal_agent
+  pkg_cmd_caic -.-> pkg_internal_agent_agenttest
+  pkg_cmd_caic -.-> pkg_internal_agent_antigravity
+  pkg_cmd_caic -.-> pkg_internal_agent_claudecode
+  pkg_cmd_caic -.-> pkg_internal_agent_codex
+  pkg_cmd_caic -.-> pkg_internal_agent_dsh
+  pkg_cmd_caic -.-> pkg_internal_agent_harness
+  pkg_cmd_caic -.-> pkg_internal_agent_opencode
+  pkg_cmd_caic -.-> pkg_internal_agent_pi
   pkg_cmd_caic -.-> pkg_internal_gittest
+  pkg_cmd_caic -.-> pkg_internal_smoketest
   pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_agent --> pkg_internal_agent_harness
   pkg_internal_agent --> pkg_internal_agent_relay
@@ -397,6 +409,18 @@ graph TD
   pkg_internal_server_history -.-> pkg_internal_logtest
   pkg_internal_server_history -.-> pkg_internal_task_taskrun
   pkg_internal_server_history -.-> pkg_internal_taskslog
+  pkg_internal_smoketest --> pkg_internal_agent
+  pkg_internal_smoketest --> pkg_internal_agent_harness
+  pkg_internal_smoketest --> pkg_internal_forge
+  pkg_internal_smoketest --> pkg_internal_gittest
+  pkg_internal_smoketest --> pkg_internal_runtime
+  pkg_internal_smoketest --> pkg_internal_smoketest_data_v1
+  pkg_internal_smoketest --> pkg_internal_task
+  pkg_internal_smoketest --> pkg_internal_task_taskrun
+  pkg_internal_smoketest --> pkg_internal_taskslog_data_v4
+  pkg_internal_smoketest --> pkg_internal_usage
+  pkg_internal_smoketest -.-> pkg_internal_agent_agenttest
+  pkg_internal_smoketest -.-> pkg_internal_logtest
   pkg_internal_tailscale --> pkg_internal_tailscale_data
   pkg_internal_tailscale -.-> pkg_internal_logtest
   pkg_internal_tailscale -.-> pkg_internal_tailscale_tailscaletest
@@ -779,7 +803,17 @@ graph TD
   pkg_cmd_caic --> pkg_internal_config_data_v1
   pkg_cmd_caic --> pkg_internal_forge_github
   pkg_cmd_caic --> pkg_internal_server
+  pkg_cmd_caic -.-> pkg_internal_agent
+  pkg_cmd_caic -.-> pkg_internal_agent_agenttest
+  pkg_cmd_caic -.-> pkg_internal_agent_antigravity
+  pkg_cmd_caic -.-> pkg_internal_agent_claudecode
+  pkg_cmd_caic -.-> pkg_internal_agent_codex
+  pkg_cmd_caic -.-> pkg_internal_agent_dsh
+  pkg_cmd_caic -.-> pkg_internal_agent_harness
+  pkg_cmd_caic -.-> pkg_internal_agent_opencode
+  pkg_cmd_caic -.-> pkg_internal_agent_pi
   pkg_cmd_caic -.-> pkg_internal_gittest
+  pkg_cmd_caic -.-> pkg_internal_smoketest
   pkg_internal_agent --> pkg_internal_agent_data_harnesscache_v2
   pkg_internal_agent --> pkg_internal_agent_harness
   pkg_internal_agent --> pkg_internal_agent_relay
@@ -1180,7 +1214,7 @@ graph TD
 
 | Package                                      | Production backend dependencies                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Test-only backend dependencies                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cmd/caic`                                   | `internal/app`, `internal/auth`, `internal/config/data/v1`, `internal/forge/github`, `internal/server`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `internal/gittest`                                                                                                                                                                                                                                                                                                                                             |
+| `cmd/caic`                                   | `internal/app`, `internal/auth`, `internal/config/data/v1`, `internal/forge/github`, `internal/server`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `internal/agent`, `internal/agent/agenttest`, `internal/agent/antigravity`, `internal/agent/claudecode`, `internal/agent/codex`, `internal/agent/dsh`, `internal/agent/harness`, `internal/agent/opencode`, `internal/agent/pi`, `internal/gittest`, `internal/smoketest`                                                                                      |
 | `frontend`                                   | None                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | None                                                                                                                                                                                                                                                                                                                                                           |
 | `internal/agent`                             | `internal/agent/data/harnesscache/v2`, `internal/agent/harness`, `internal/agent/relay`, `internal/runtime`, `internal/taskslog`, `internal/taskslog/data/v4`, `internal/tokens`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `internal/agent/agenttest`, `internal/agent/claudecode`, `internal/logtest`                                                                                                                                                                                                                                                                                    |
 | `internal/agent/acp`                         | `internal/agent`, `internal/agent/acp/data/v1`, `internal/agent/harness`, `internal/taskslog/data/v4`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `internal/agent/agenttest`, `internal/logtest`                                                                                                                                                                                                                                                                                                                 |

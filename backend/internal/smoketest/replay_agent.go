@@ -15,15 +15,16 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
+	"github.com/caic-xyz/caic/backend/internal/task"
 )
 
-// replayAgentScript writes one retained native harness recording to stdout, one
-// recorded payload per line, after waiting for the caic session's first prompt.
-// It waits for the test to release the remaining payloads after caic restores
-// the running card.
-// Synthetic markers supply the turn boundaries missing from the minimized
-// recording; a recording that ends with its own prompt response needs no end
-// marker, so end_marker is 0.
+// replayAgentScript writes one retained task log's native harness payloads to
+// stdout, one per line, after waiting for the caic session's first prompt. It
+// waits for the test to release the remaining payloads after caic restores the
+// running card. The start marker opens the turn. An excerpt without a prompt
+// request also lacks its turn end, so the end marker supplies it; a full
+// recording ends its own turns, so end_marker is 0. The delivered marker
+// follows every payload, so the test knows when the task log holds them all.
 const replayAgentScript = `
 import sys
 import time
@@ -56,6 +57,9 @@ if end_marker:
     sys.stdout.write('` + replayEndMarker + `\n')
     sys.stdout.flush()
 
+sys.stdout.write('` + ReplayDeliveredMarker + `\n')
+sys.stdout.flush()
+
 for line in sys.stdin:
     if "\x00" in line:
         break
@@ -69,24 +73,71 @@ const (
 	replayEndMarker   = `{"caic_replay_end":true}`
 )
 
-// ReplayRecording is one retained native-subagent recording to deliver through a
-// caic-managed container.
+// ReplayDeliveredMarker is the agent record the replay agent writes after
+// every payload. Once a task log holds it, it holds the whole recording.
+const ReplayDeliveredMarker = `{"caic_replay_delivered":true}`
+
+// ReplayRecording is one retained native-subagent task log, a full recording or
+// a minimized excerpt, to deliver through a caic-managed container.
 type ReplayRecording struct {
 	// Prompt is the delegation prompt the recording was made with. A backend that
 	// serves one harness's several recordings selects the one recorded with the
 	// task's prompt.
 	Prompt string
-	// NativePrompt is the native prompt request the recording answers, or nil.
-	// The replay wire sends it as the task's prompt, so the harness wire
-	// correlates the recorded prompt response, which then ends the turn.
+	// NativePrompt is the native prompt request the recording answers, or nil
+	// for an excerpt without one. The replay wire sends it as the task's
+	// prompt, so the harness wire correlates the recorded prompt response,
+	// which then ends the turn.
 	NativePrompt []byte
 	// Harness names the recording's harness. It selects the container's agent
 	// mounts and the task-log harness field; the wire parses the payloads.
 	Harness harness.Name
-	// Payloads are the recording's native harness records in order.
+	// Payloads are the recording's native harness records in order, including
+	// a full recording's handshake responses.
 	Payloads [][]byte
 	// HoldAfter is how many payloads the agent emits before pausing.
 	HoldAfter int
+}
+
+// Turns returns the turn count a task reports once the replay agent has
+// delivered the recording through a fresh wire from backend, counted by
+// [task.TurnMetrics] as the task counts them. It fails when the
+// delivery leaves a turn open, because the task would never settle.
+func (r *ReplayRecording) Turns(backend agent.Backend) (int, error) {
+	wire := NewReplayWire(backend.NewWire())
+	if r.NativePrompt != nil {
+		if _, err := wire.ParseInput(r.NativePrompt); err != nil {
+			return 0, fmt.Errorf("prompt request: %w", err)
+		}
+	}
+	lines := slices.Concat([][]byte{[]byte(replayStartMarker)}, r.Payloads)
+	if r.NativePrompt == nil {
+		lines = append(lines, []byte(replayEndMarker))
+	}
+	var metrics task.TurnMetrics
+	open := false
+	for i, line := range lines {
+		msgs, err := wire.ParseOutput(line)
+		if err != nil {
+			return 0, fmt.Errorf("record %d: %w", i, err)
+		}
+		for _, m := range msgs {
+			metrics.Observe(m, time.Time{})
+			if m.Provenance().IsChild() {
+				continue
+			}
+			switch m.(type) {
+			case *agent.TurnStartedMessage:
+				open = true
+			case *agent.TurnEndedMessage, *agent.ResultMessage:
+				open = false
+			}
+		}
+	}
+	if open {
+		return 0, errors.New("the recording leaves its last turn open")
+	}
+	return metrics.NumTurns, nil
 }
 
 // ReleaseReplay lets the paused replay agent emit the remaining payloads.
@@ -99,9 +150,10 @@ func ReleaseReplay(ctx context.Context, runtimeName string, instanceID runtime.I
 }
 
 // ReplayBackend implements [agent.Backend] by replaying one harness's retained
-// recordings through a real md container and the production relay. It has no
-// handshake: a recording starts with the native records a live session would
-// have already received, so only the wire's parser is exercised.
+// recordings through a real md container and the production relay. It sends no
+// handshake: a full recording's handshake responses reach the wire without
+// their requests, and an excerpt starts with the native subagent records, so
+// only the wire's parser is exercised.
 type ReplayBackend struct {
 	agent.Base
 
@@ -163,9 +215,9 @@ func (b *ReplayBackend) Start(ctx context.Context, opts *agent.Options) (*agent.
 		return nil, err
 	}
 	// A real harness announces its session before its first record. The replay
-	// does the same because a minimized recording holds native subagent records
-	// only, and codex and opencode need the persisted session ID to reconnect to
-	// their live relay after a caic restart.
+	// does the same because an excerpt holds native subagent records only, and
+	// codex and opencode need the persisted session ID to reconnect to their
+	// live relay after a caic restart.
 	if err := opts.Records.AppendMessage(ctx, &agent.MetaSessionMessage{SessionID: replaySessionID(), ReportedModel: "replay-model"}); err != nil {
 		session.Cancel()
 		return nil, errors.Join(err, session.Wait())
@@ -249,6 +301,8 @@ type replayParser struct{ inner agent.MessageParser }
 // ParseOutput interprets replay markers and delegates native records to the harness parser.
 func (w replayParser) ParseOutput(line []byte) ([]agent.Message, error) {
 	switch string(bytes.TrimSpace(line)) {
+	case ReplayDeliveredMarker:
+		return nil, nil
 	case replayStartMarker:
 		return []agent.Message{&agent.TurnStartedMessage{}}, nil
 	case replayEndMarker:

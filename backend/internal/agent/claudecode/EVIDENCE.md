@@ -4,15 +4,14 @@
 
 ## Native subagents
 
-Claude Code 2.1.270 completed the standardized native-subagent request in a
-local CLI recording (not an md relay): `system/task_started` with
-`task_type: "local_agent"` carries `task_id`, `tool_use_id`, `subagent_type`,
-and the child prompt; `system/task_updated` reports `patch.status`; the
-matching `system/task_notification` carries the terminal status and summary.
-The retained v3 fixture is minimized from that recording and includes the
-child stream message that carries `parent_tool_use_id`, which cannot settle the
-parent lifecycle. Earlier account quota errors delayed but did not invalidate
-this evidence.
+In `testdata/native-subagent-joke.jsonl` (Claude Code 2.1.346), Claude
+completes the standardized native-subagent request with a background agent:
+`system/task_started` with `task_type: "local_agent"` carries `task_id`,
+`tool_use_id`, `subagent_type`, and the child prompt; `system/task_updated`
+reports `patch.status`; the matching `system/task_notification` carries the
+terminal status and summary. In `testdata/native-subagent-model.jsonl`, the
+child's prompt record carries `parent_tool_use_id` and cannot settle the parent
+lifecycle.
 
 Every task record carries the native `task_id`. Reported task statuses are
 `running`, `in_progress`, `paused`, `completed`, `failed`, `killed`,
@@ -28,10 +27,23 @@ Each subagent assistant record carries `message.model` and the delegating
 `parent_tool_use_id`. Across 284 local Claude task logs, child records reported
 `claude-sonnet-5-5` (308) and `claude-haiku-5-5` (264) beside the Opus
 majority. Claude Code writes its own errors, such as an expired login or a
-spend limit, as assistant records with model `<synthetic>`. No record reports
-the subagent's effort. Agent tool results carry
-`tool_use_result.resolvedModel` both when `async_launched` and when a
-foreground run `completed`.
+spend limit, as assistant records with model `<synthetic>`. A subagent's
+assistant records do not always reach the stream: in
+`testdata/native-subagent-model.jsonl` (Claude Code 2.1.346, foreground
+`general-purpose` agent), the only child record is the user record that
+carries its prompt.
+
+Agent tool results carry `tool_use_result.resolvedModel` both when
+`async_launched` and when a foreground run `completed`. In that recording,
+the Agent input requests `"model":"opus","effort":"high"`, the parent runs
+`claude-haiku-5-5`, and the result reports `resolvedModel`
+`claude-opus-5-5`. No record reports the effort an agent ran at; the Agent
+input's `effort` is only the request. The `AgentInput` and `AgentOutput`
+declarations in `@anthropic-ai/claude-agent-sdk` 0.3.346 `sdk-tools.d.ts`
+agree: `model` is one of `sonnet`, `opus`, `haiku`, and `fable`; `effort` is
+one of `low`, `medium`, `high`, `xhigh`, and `max`; both are ignored for
+`subagent_type: "fork"`, which runs at the parent's settings; and the output
+declares `resolvedModel` and `modelsUsed` but no effort.
 
 `SendMessage` to a settled agent resumes it: a new `task_started` with the same
 `task_id`, a newer `run_id`, and the SendMessage `tool_use_id`. Its tool

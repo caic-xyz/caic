@@ -22,7 +22,7 @@ Parameter review indicates no independent effort control; reasoning configuratio
 
 </details>
 
-### 🤖 Native agent: README Joke Teller — completed · self
+### 🤖 Native agent: README Joke Teller — completed · self · Gemini Carbon (High)
 
 **Prompt**: Tell one short, clever joke about README.md. Do not edit any files or run any commands; just reply with the joke.
 

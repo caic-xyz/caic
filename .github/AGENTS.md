@@ -1,7 +1,5 @@
 # CI/CD Workflows
 
-GitHub Actions workflows for CI/CD.
-
 <!-- BEGIN FILE INDEX -->
 ## File Index
 

@@ -59,9 +59,8 @@ output carries the child's Session ID.
 `testdata/native-subagent-joke.jsonl` records the standardized delegation with
 dsh 0.2.2-rc.5, which then waits with `wait_agent`. That tool waits for any
 input to the caller's inbox, names no child, and returns only
-`{"timedOut":false}`. `testdata/native-subagent-joke-excerpt.jsonl`
-minimizes it to the `session/prompt` request, the spawn, and the prompt
-response. The request lets the wire correlate the response; the smoke replay
+`{"timedOut":false}`. The recording's delivered `session/prompt` request lets
+the wire correlate the prompt response that settles the card; the smoke replay
 sends it as the task's prompt.
 
 The `subagent` tool selects the child's `provider`, `model`, and

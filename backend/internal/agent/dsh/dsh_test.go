@@ -477,11 +477,10 @@ func TestSubagentMachinery(t *testing.T) {
 					lifecycle = append(lifecycle, subagentLifecycle([]agent.Message{event.Message})...)
 				}
 			}
-			var got []agent.NativeSubagentStatus
-			for _, m := range lifecycle {
-				if s, ok := m.(*agent.NativeSubagentMessage); ok {
-					got = append(got, s.Subagent.Status)
-				}
+			subagents := agenttest.NativeSubagents(lifecycle)
+			got := make([]agent.NativeSubagentStatus, 0, len(subagents))
+			for _, s := range subagents {
+				got = append(got, s.Status)
 			}
 			if len(got) != len(lifecycle) || !slices.Equal(got, tc.want) {
 				t.Fatalf("lifecycle = %s, want statuses %v", lifecycleString(lifecycle), tc.want)
