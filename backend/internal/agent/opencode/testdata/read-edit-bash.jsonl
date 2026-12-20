@@ -63,4 +63,4 @@
 {"t":"agent","ts":1797716372.126,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6fc136b4ffeCgxlBgOETM6fqE","update":{"sessionUpdate":"agent_message_chunk","messageId":"msg_2903ee495001B5X5nI3ssiJTML","content":{"type":"text","text":"."}}}}}
 {"t":"agent","ts":1797716372.217,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6fc136b4ffeCgxlBgOETM6fqE","update":{"sessionUpdate":"usage_update","used":8230,"size":200000,"cost":{"amount":0,"currency":"USD"}}}}}
 {"t":"agent","ts":1797716372.217,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":166,"outputTokens":33,"totalTokens":8263,"cachedReadTokens":8064},"_meta":{}}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

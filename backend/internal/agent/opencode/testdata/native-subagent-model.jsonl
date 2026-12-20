@@ -53,4 +53,4 @@
 {"t":"agent","ts":1797777942.997,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6c15aa20ffedOBIk3Quft2APS","update":{"sessionUpdate":"agent_message_chunk","messageId":"msg_293ea64cb001BL9kuKghjQZrv0","content":{"type":"text","text":" making promises the documentation couldn't keep."}}}}}
 {"t":"agent","ts":1797777943.028,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6c15aa20ffedOBIk3Quft2APS","update":{"sessionUpdate":"usage_update","used":12258,"size":200000,"cost":{"amount":0,"currency":"USD"}}}}}
 {"t":"agent","ts":1797777943.028,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":98,"outputTokens":24,"totalTokens":12299,"thoughtTokens":17,"cachedReadTokens":12160},"_meta":{}}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

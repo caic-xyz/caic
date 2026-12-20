@@ -17,4 +17,4 @@
 {"t":"agent","ts":1793918078.086,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"275e9a28-3536-49bf-a600-d55fa57d9599","update":{"sessionUpdate":"agent_message_chunk","messageId":"49718216-eaff-4daf-b7d7-aedca26f7982","content":{"type":"text","text":"The command ran under `danger-full-access` with the requested justification. Exit code was 0.\n\nOutput:\n```\npermission-ok\n```"}}}}}
 {"t":"agent","ts":1793918078.087,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"275e9a28-3536-49bf-a600-d55fa57d9599","update":{"sessionUpdate":"usage_update","used":7649,"size":1000000}}}}
 {"t":"agent","ts":1793918078.087,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

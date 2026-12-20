@@ -38,4 +38,4 @@
 {"t":"agent","ts":1797777999.614,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"e1a13824-4ce7-4385-9065-74d00712bd32","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" obeys, documenting an architecture that no longer exists."},"messageId":"step-5"}}}}
 {"t":"agent","ts":1797777999.779,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"e1a13824-4ce7-4385-9065-74d00712bd32","update":{"sessionUpdate":"usage_update","used":13118,"size":1048576,"_meta":{"antigravity":{"turnUsage":{"inputTokens":17178,"outputTokens":1230,"cachedReadTokens":19741,"cachedWriteTokens":0,"thoughtTokens":888,"totalTokens":38149}}}}}}}
 {"t":"agent","ts":1797778038.998,"msg":{"jsonrpc":"2.0","result":{"stopReason":"end_turn","usage":{"inputTokens":17178,"outputTokens":1230,"cachedReadTokens":19741,"cachedWriteTokens":0,"thoughtTokens":888,"totalTokens":38149}},"id":5}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

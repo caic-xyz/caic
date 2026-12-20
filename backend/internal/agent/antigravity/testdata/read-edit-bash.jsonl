@@ -34,4 +34,4 @@
 {"t":"agent","ts":1795111472.041,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b619faeb-ad65-4af8-88eb-100fe8fc5a61","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\"\n\nfunc main() {\n\tfmt.Println(\"Hi, World!\")\n}\n```"}}}}}
 {"t":"agent","ts":1795111472.135,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b619faeb-ad65-4af8-88eb-100fe8fc5a61","update":{"sessionUpdate":"usage_update","used":10218,"size":1048576}}}}
 {"t":"agent","ts":1795111472.140,"msg":{"jsonrpc":"2.0","result":{"stopReason":"end_turn","usage":{"inputTokens":16070,"outputTokens":1149,"cachedReadTokens":21350,"cachedWriteTokens":0,"thoughtTokens":916,"totalTokens":38569}},"id":5}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

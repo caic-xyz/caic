@@ -16,4 +16,4 @@
 {"t":"agent","ts":1797716984.104,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"8c0c775a-b9be-4451-ad49-43d4240dee3b","update":{"sessionUpdate":"agent_message_chunk","messageId":"682ae83c-70f9-415a-81b4-6154225ef2c8","content":{"type":"text","text":"The subagent tool rejected the model/effort selection with this exact error:\n\n```\nError: child model selection is disabled for this tool instance\n```"}}}}}
 {"t":"agent","ts":1797716984.104,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"8c0c775a-b9be-4451-ad49-43d4240dee3b","update":{"sessionUpdate":"usage_update","used":7055,"size":1000000}}}}
 {"t":"agent","ts":1797716984.104,"msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

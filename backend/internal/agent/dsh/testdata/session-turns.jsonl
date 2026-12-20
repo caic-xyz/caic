@@ -18,4 +18,4 @@
 {"t":"agent","ts":1793918013.407,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"bf93755b-3901-4cdb-bab4-069387853d86","update":{"sessionUpdate":"agent_message_chunk","messageId":"2033d9ee-3503-4237-8ba9-6c552e69a304","content":{"type":"text","text":"cobalt-otter"}}}}}
 {"t":"agent","ts":1793918013.407,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"bf93755b-3901-4cdb-bab4-069387853d86","update":{"sessionUpdate":"usage_update","used":7539,"size":1000000}}}}
 {"t":"agent","ts":1793918013.407,"msg":{"jsonrpc":"2.0","id":5,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

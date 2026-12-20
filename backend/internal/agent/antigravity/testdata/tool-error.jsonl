@@ -30,4 +30,4 @@
 {"t":"agent","ts":1795111501.426,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"a35cb840-d029-4883-bc71-45d2c601e77d","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"file.txt) does not exist in the workspace."}}}}}
 {"t":"agent","ts":1795111501.496,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"a35cb840-d029-4883-bc71-45d2c601e77d","update":{"sessionUpdate":"usage_update","used":9509,"size":1048576}}}}
 {"t":"agent","ts":1795111501.498,"msg":{"jsonrpc":"2.0","result":{"stopReason":"end_turn","usage":{"inputTokens":13297,"outputTokens":547,"cachedReadTokens":13525,"cachedWriteTokens":0,"thoughtTokens":428,"totalTokens":27369}},"id":5}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

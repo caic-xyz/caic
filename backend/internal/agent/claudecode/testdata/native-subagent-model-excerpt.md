@@ -5,7 +5,7 @@
 - **Prompt**: Delegate fetching the API docs to a web-fetch subagent in the background.
 - **Harness**: claude
 - **Model**: claude-opus-5-5
-- **State**: completed
+- **State**: stopped
 
 ---
 

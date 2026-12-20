@@ -207,7 +207,7 @@ func TestValidateGoldenRecording(t *testing.T) {
 		// The Claude task_started record is the native delegation evidence.
 		delegation = `{"t":"agent","ts":1.000,"msg":{"type":"system","subtype":"task_started","task_id":"task-1","tool_use_id":"spawn-1","description":"Tell a joke","subagent_type":"general-purpose","task_type":"local_agent","prompt":"Tell a joke about README.md","uuid":"u","session_id":"s"}}`
 		unrelated  = `{"t":"agent","ts":1.000,"msg":{"type":"assistant","message":{"model":"claude-sonnet-5","role":"assistant","content":[{"type":"text","text":"no delegation here"}]}}}`
-		footer     = `{"t":"result","state":"completed"}`
+		footer     = `{"t":"result","state":"stopped"}`
 	)
 	record := func(lines ...string) string {
 		return strings.Join(lines, "\n") + "\n"
@@ -389,4 +389,60 @@ func TestRecorderDSHPermissions(t *testing.T) {
 	if got.ID != "permission-1" || got.Result.Outcome.OptionID != "native-approval" {
 		t.Fatalf("recording permission response = %s", response)
 	}
+}
+
+func TestCheckOutcome(t *testing.T) {
+	t.Parallel()
+	load := func(t *testing.T, path string) (string, agent.Backend) {
+		data, err := os.ReadFile(filepath.Clean(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		header, _, _ := strings.Cut(string(data), "\n")
+		var meta struct {
+			Harness string `json:"harness"`
+		}
+		if err := json.Unmarshal([]byte(header), &meta); err != nil {
+			t.Fatal(err)
+		}
+		b := backends[meta.Harness]
+		if b == nil {
+			t.Fatalf("%s: unknown harness %q", path, meta.Harness)
+		}
+		return string(data), b
+	}
+	t.Run("recordings", func(t *testing.T) {
+		t.Parallel()
+		paths, err := filepath.Glob(filepath.Join("..", "..", "agent", "*", "testdata", "*.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, path := range paths {
+			if strings.HasSuffix(path, "-excerpt.jsonl") {
+				continue
+			}
+			n++
+			t.Run(filepath.Base(filepath.Dir(filepath.Dir(path)))+"/"+filepath.Base(path), func(t *testing.T) {
+				t.Parallel()
+				data, b := load(t, path)
+				if err := checkOutcome(path, data, b); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+		if n == 0 {
+			t.Fatal("no recordings found")
+		}
+	})
+	t.Run("usage_limit_refusal", func(t *testing.T) {
+		t.Parallel()
+		// Codex refuses the turn with an error result and no turn error.
+		path := filepath.Join("..", "..", "agent", "codex", "testdata", "usage-limit-exceeded-excerpt.jsonl")
+		data, b := load(t, path)
+		err := checkOutcome(path, data, b)
+		if err == nil || !strings.Contains(err.Error(), "the last result is an error: You’ve hit your usage limit") {
+			t.Fatalf("checkOutcome = %v", err)
+		}
+	})
 }

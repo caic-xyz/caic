@@ -30,4 +30,4 @@
 {"t":"agent","ts":1793917926.297,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"e9794905-0129-412e-b7c5-c24f08868f1a","update":{"sessionUpdate":"agent_message_chunk","messageId":"040787c2-5531-4c4f-9907-213fdb442bc6","content":{"type":"text","text":"Done. The greeting was on line 6, not line 3 — line 3 is `import \"fmt\"`. I changed `\"Hello, World!\"` to `\"Hi, World!\"`.\n\n```\npackage main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"Hi, World!\")\n}\n```"}}}}}
 {"t":"agent","ts":1793917926.297,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"e9794905-0129-412e-b7c5-c24f08868f1a","update":{"sessionUpdate":"usage_update","used":14619,"size":1000000}}}}
 {"t":"agent","ts":1793917926.297,"msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

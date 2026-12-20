@@ -17,4 +17,4 @@
 {"t":"agent","ts":1797716374.364,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6fc11175ffetcTGe2T2JebD9D","update":{"sessionUpdate":"agent_message_chunk","messageId":"msg_2903ef2050017p2WgY78Uo8gm1","content":{"type":"text","text":"File not found."}}}}}
 {"t":"agent","ts":1797716374.422,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"ses_d6fc11175ffetcTGe2T2JebD9D","update":{"sessionUpdate":"usage_update","used":7894,"size":200000,"cost":{"amount":0,"currency":"USD"}}}}}
 {"t":"agent","ts":1797716374.422,"msg":{"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn","usage":{"inputTokens":86,"outputTokens":6,"totalTokens":7900,"cachedReadTokens":7808},"_meta":{}}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	claudedto "github.com/maruel/genai/providers/claudecode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
+	"github.com/caic-xyz/caic/backend/internal/task"
 )
 
 func TestRun(t *testing.T) {
@@ -1237,6 +1239,22 @@ func TestRecordedFixtures(t *testing.T) {
 			var out bytes.Buffer
 			if err := run([]string{path}, &out); err != nil {
 				t.Fatalf("run: %v\n%s", err, out.String())
+			}
+			// caic loads an unknown trailer state as failed.
+			data, err := os.ReadFile(path) //nolint:gosec // Test fixture under the repository.
+			if err != nil {
+				t.Fatal(err)
+			}
+			for line := range bytes.SplitSeq(data, []byte("\n")) {
+				var trailer struct {
+					State task.State `json:"state"`
+				}
+				if !bytes.Contains(line, []byte(`"t":"result"`)) {
+					continue
+				}
+				if err := json.Unmarshal(line, &trailer); err != nil {
+					t.Fatalf("trailer %s: %v", line, err)
+				}
 			}
 		})
 	}

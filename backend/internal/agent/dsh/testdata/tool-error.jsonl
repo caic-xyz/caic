@@ -18,4 +18,4 @@
 {"t":"agent","ts":1793917954.569,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"5de08a10-94cf-4560-9f85-6f5e4c2aa4fc","update":{"sessionUpdate":"agent_message_chunk","messageId":"e4b2d1ef-f340-4305-a1c9-ce83f299fd68","content":{"type":"text","text":"`nonexistent_file.txt` does not exist in `/tmp/caic-record-3732882446`.\n\nThe workspace contains: `README.md`, `main.go`, `relay/relay.py`, `relay/pid`, `relay/relay.log`, `relay/output.jsonl`."}}}}}
 {"t":"agent","ts":1793917954.569,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"5de08a10-94cf-4560-9f85-6f5e4c2aa4fc","update":{"sessionUpdate":"usage_update","used":7804,"size":1000000}}}}
 {"t":"agent","ts":1793917954.569,"msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

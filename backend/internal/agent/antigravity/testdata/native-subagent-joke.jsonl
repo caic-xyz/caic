@@ -33,4 +33,4 @@
 {"t":"agent","ts":1795455343.948,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b20d7462-25cb-4064-8770-c0e0c065e922","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"`?\n\u003e \n\u003e Because `PLEASE-READ-THIS-BEFORE-OPENING-AN-ISSUE.md` exceeded the"}}}}}
 {"t":"agent","ts":1795455344.027,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b20d7462-25cb-4064-8770-c0e0c065e922","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" filename length limit."}}}}}
 {"t":"agent","ts":1795455344.091,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b20d7462-25cb-4064-8770-c0e0c065e922","update":{"sessionUpdate":"usage_update","used":9232,"size":1048576}}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

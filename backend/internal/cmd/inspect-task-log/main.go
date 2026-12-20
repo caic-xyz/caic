@@ -6,20 +6,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/maruel/ksid"
-
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/backends"
-	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/task/history"
 	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
-	"github.com/caic-xyz/caic/backend/internal/taskslog"
 )
 
 type config struct {
@@ -47,21 +42,10 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store := history.NewStore(slog.New(slog.DiscardHandler), taskslog.NewStore(filepath.Dir(path)), backends.Default("", nil))
-	lt, err := store.LoadSource(path)
-	if err == nil {
-		err = lt.LoadMessages()
-	}
-	if err != nil {
-		return fmt.Errorf("load %s: %w", path, err)
-	}
-	tk, err := taskrun.NewTask(ksid.NewID(), agent.Prompt{Text: "replay"}, lt.Harness, "", "", "", "", "")
+	lt, tk, err := taskrun.ReplayLog(path, backends.Default("", nil))
 	if err != nil {
 		return err
 	}
-	// Adoption restores the task as starting before it seeds the history.
-	tk.Restore(task.StateStarting, lt.StartedAt)
-	tk.SeedTimelineParts(lt.Timeline, nil, lt.Settlements)
 	return report(out, path, lt, tk, cfg.tail)
 }
 

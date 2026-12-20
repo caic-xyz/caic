@@ -20,4 +20,4 @@
 {"t":"agent","ts":1797716978.771,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b7e6c85b-56b2-475f-b3cf-f7894093eedc","update":{"sessionUpdate":"agent_message_chunk","messageId":"97624117-4488-40d7-b064-1202b1105e36","content":{"type":"text","text":"Here's the joke from the subagent:\n\n> Why did README.md go to therapy? It felt like people only opened up to it after everything had already gone wrong."}}}}}
 {"t":"agent","ts":1797716978.771,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"b7e6c85b-56b2-475f-b3cf-f7894093eedc","update":{"sessionUpdate":"usage_update","used":6418,"size":1000000}}}}
 {"t":"agent","ts":1797716978.771,"msg":{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}}
-{"state":"completed","t":"result"}
+{"state":"stopped","t":"result"}

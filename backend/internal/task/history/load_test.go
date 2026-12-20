@@ -398,6 +398,8 @@ func TestLoadLogHeader(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Only a terminal log's header is cached; the recording ends stopped.
+		raw = bytes.Replace(raw, []byte(`{"state":"stopped","t":"result"}`), []byte(`{"state":"purged","t":"result"}`), 1)
 		path := filepath.Join(t.TempDir(), "task.jsonl")
 		if err := os.WriteFile(path, raw, 0o600); err != nil { //nolint:gosec // G703: Fixed filename inside t.TempDir; only payload bytes come from the fixture.
 			t.Fatal(err)

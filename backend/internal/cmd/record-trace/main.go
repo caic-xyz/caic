@@ -37,6 +37,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,7 +54,9 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent/opencode"
 	"github.com/caic-xyz/caic/backend/internal/agent/pi"
 	"github.com/caic-xyz/caic/backend/internal/agent/relay"
+	"github.com/caic-xyz/caic/backend/internal/task"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
+	"github.com/caic-xyz/caic/backend/internal/task/taskrun"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
@@ -854,10 +857,49 @@ func validateGoldenRecording(path, sanitized string, b agent.Backend, wantNative
 	if wantNative && len(statuses) == 0 {
 		return fmt.Errorf("%s recorded no native subagent activity for %s", path, b.Harness())
 	}
+	return checkOutcome(path, sanitized, b)
+}
+
+// checkOutcome restores the recording the way caic adopts a task log and
+// rejects one whose turn failed: a turn error, a harness exit error, or a last
+// root result reporting an error, such as a model the account cannot use. A
+// failed tool call does not fail the turn.
+func checkOutcome(path, sanitized string, b agent.Backend) error {
+	dir, err := os.MkdirTemp("", "record-trace-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	tmp := filepath.Join(dir, filepath.Base(path))
+	if err := os.WriteFile(tmp, []byte(sanitized), 0o600); err != nil { //nolint:gosec // tmp is a fixed name inside a new private temporary directory
+		return err
+	}
+	lt, tk, err := taskrun.ReplayLog(tmp, agent.Backends{b.Harness(): b})
+	if err != nil {
+		return err
+	}
+	if turnErr := tk.Snapshot().TurnError; turnErr != "" {
+		return fmt.Errorf("%s: the turn failed: %s", path, turnErr)
+	}
+	if exitErr := tk.LastExitError(); exitErr != "" {
+		return fmt.Errorf("%s: the harness exited with an error: %s", path, exitErr)
+	}
+	for _, v := range slices.Backward(lt.Timeline) {
+		r, ok := v.Message.(*agent.ResultMessage)
+		if !ok || r.Provenance().IsChild() {
+			continue
+		}
+		if r.IsError {
+			return fmt.Errorf("%s: the last result is an error: %s", path, r.Result)
+		}
+		break
+	}
 	return nil
 }
 
-// buildGoldenContent prepends a caic_meta header and appends a caic_result footer.
+// buildGoldenContent prepends a caic_meta header and appends a caic_result
+// footer. The recorder stops the harness after the turn, so the footer records
+// a stopped task, as caic does when a user stops one.
 func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string, identity *strings.Replacer) (string, error) {
 	meta := v4.MetaMessage{
 		MessageType: "caic_meta",
@@ -874,7 +916,7 @@ func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string,
 
 	result := agent.MetaResultMessage{
 		MessageType: "caic_result",
-		State:       "completed",
+		State:       string(task.StateStopped),
 	}
 	resultJSON, err := agent.MarshalLogMessage(&result)
 	if err != nil {

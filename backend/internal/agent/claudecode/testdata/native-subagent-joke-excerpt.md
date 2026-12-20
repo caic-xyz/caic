@@ -4,7 +4,7 @@
 
 - **Prompt**: Use a native subagent to tell a joke about README.md. Do not perform the task yourself; delegate it and return the subagent's result.
 - **Harness**: claude
-- **State**: completed
+- **State**: stopped
 
 ---
 

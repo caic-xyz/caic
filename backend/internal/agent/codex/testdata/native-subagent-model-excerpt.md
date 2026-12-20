@@ -4,7 +4,7 @@
 
 - **Prompt**: Review the change with two native subagents, one per area, and summarize their findings.
 - **Harness**: codex
-- **State**: completed
+- **State**: stopped
 
 ---
 

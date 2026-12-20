@@ -4,7 +4,7 @@
 
 - **Prompt**: Format the repository with a worker subagent, then have a reviewer subagent review the change in the background.
 - **Harness**: pi
-- **State**: completed
+- **State**: stopped
 
 ---
 

@@ -4,7 +4,7 @@
 
 - **Prompt**: Call the subagent tool exactly once with a workflowScript that runs one 'delegate' agent to tell a short original joke about README.md, then return the agent result. Do not call the tool more than once and do not tell the joke yourself.
 - **Harness**: pi
-- **State**: completed
+- **State**: stopped
 
 ---
 

@@ -4,7 +4,7 @@
 
 - **Prompt**: Tell a joke about README.md via a subagent.
 - **Harness**: opencode
-- **State**: completed
+- **State**: stopped
 
 ---
 
