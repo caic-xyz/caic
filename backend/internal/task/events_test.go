@@ -21,7 +21,7 @@ func TestExitStatus(t *testing.T) {
 		} {
 			var status ExitStatus
 			status.Observe(&agent.ExitMessage{ExitCode: 1, Error: "failed"})
-			status.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryStarted})
+			status.Observe(&agent.SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryStarted})
 			if !status.Observe(message) || status.Error == "" || ClearsExitError(message) || AcceptedInputOutput(message) {
 				t.Fatalf("%T changed failed turn or accepted pending input: %+v", message, status)
 			}
@@ -29,7 +29,7 @@ func TestExitStatus(t *testing.T) {
 			if status.Error == "" {
 				t.Fatalf("%T retired pending delivery", message)
 			}
-			status.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryCompleted})
+			status.Observe(&agent.SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryCompleted})
 			if status.Error != "" {
 				t.Fatalf("successful delivery retained failure: %+v", status)
 			}
@@ -43,8 +43,8 @@ func TestExitStatus(t *testing.T) {
 			t.Fatalf("failed result: %+v", status)
 		}
 		status.Observe(&agent.ExitMessage{ExitCode: 0})
-		status.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryStarted})
-		status.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryFailed})
+		status.Observe(&agent.SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryStarted})
+		status.Observe(&agent.SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryFailed})
 		if status.TurnError == "" {
 			t.Fatal("exit or failed delivery cleared the turn error")
 		}

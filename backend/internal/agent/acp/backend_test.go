@@ -599,7 +599,9 @@ func testConfig() *Config {
 type requestObserver struct{ method string }
 
 func (r *requestObserver) HandleMessage(m agent.Message) (response []byte, handled bool, err error) {
-	r.method = m.Type()
+	if raw, ok := m.(*agent.RawMessage); ok {
+		r.method = raw.MessageType
+	}
 	return nil, false, errors.New("unsupported test request")
 }
 

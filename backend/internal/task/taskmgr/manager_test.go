@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -3717,7 +3716,6 @@ func TestManager(t *testing.T) {
 					Questions: []logdata.AskQuestion{{Question: "Which?"}},
 				},
 				&agent.PendingUserActionMessage{
-					MessageType: agent.PendingUserActionMessageType,
 					Action: logdata.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
@@ -3727,7 +3725,7 @@ func TestManager(t *testing.T) {
 						},
 					},
 				},
-				&agent.ResultMessage{MessageType: "result"},
+				&agent.ResultMessage{},
 			}), nil)
 			logW, path, err := (taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), backends.Default("", nil))).Open(tk.LogFilename(), tk.LogHeader())
 			if err != nil {
@@ -3837,7 +3835,7 @@ func TestManager(t *testing.T) {
 				t.Fatalf("failure evidence=%#v", msgs)
 			}
 			failure, ok := msgs[2].(*agent.SystemMessage)
-			if !ok || failure.Subtype != agent.SystemSubtypeInputDeliveryFailed || !strings.Contains(failure.Detail, "no thread ID") {
+			if !ok || failure.Subtype != logdata.SystemSubtypeInputDeliveryFailed || !strings.Contains(failure.Detail, "no thread ID") {
 				t.Fatalf("failure evidence=%#v", msgs[2])
 			}
 		})
@@ -4499,15 +4497,12 @@ func TestManager(t *testing.T) {
 			m := newTestManager(t, Config{ServerCtx: t.Context()})
 			dir := t.TempDir()
 			id := ksid.NewID()
-			marshal := func(v any) string {
-				b, err := json.Marshal(v)
-				if err != nil {
-					t.Fatal(err)
-				}
-				return string(b)
+			meta, err := taskslog.EncodeHeader(&logdata.MetaMessage{Version: 4, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: apidto.FromTime(time.Now().UTC())})
+			if err != nil {
+				t.Fatal(err)
 			}
 			lines := []string{
-				marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "pi task", Harness: string(harness.Pi), StartedAt: apidto.FromTime(time.Now().UTC())}),
+				string(meta),
 				`{"session_id":"ses-1","agent_version":"pi 1.2.3","t":"session"}`,
 				`{"t":"text","text":"` + strings.Repeat("x", 70<<10) + `"}`,
 				`{"state":"stopped","t":"result"}`,
@@ -5943,7 +5938,7 @@ func TestManager(t *testing.T) {
 					if err := log.AppendMessage(&agent.UserInputMessage{Text: "accepted prompt"}); err != nil {
 						t.Fatal(err)
 					}
-					if err := log.AppendMessage(&agent.MetaSessionMessage{MessageType: "caic_session", SessionID: "original-session"}); err != nil {
+					if err := log.AppendMessage(&agent.MetaSessionMessage{SessionID: "original-session"}); err != nil {
 						t.Fatal(err)
 					}
 					if err := log.AppendMessage(taskhistory.ResultMessage("", &task.Result{State: task.StateFailed, Err: errors.New("old failure")})); err != nil {
@@ -6285,7 +6280,7 @@ func TestManager(t *testing.T) {
 					if err := agenttest.AppendInputNativeRecord(log, request); err != nil {
 						t.Fatal(err)
 					}
-					if err := log.AppendMessage(&agent.MetaSessionMessage{MessageType: "caic_session", SessionID: "s", AutoCompactTokenLimit: new(244800)}); err != nil {
+					if err := log.AppendMessage(&agent.MetaSessionMessage{SessionID: "s", AutoCompactTokenLimit: new(244800)}); err != nil {
 						t.Fatal(err)
 					}
 					if compressed {
@@ -6696,7 +6691,7 @@ func TestManager(t *testing.T) {
 				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
 			}
 
-			meta, err := json.Marshal(logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Prompt: "semantic error", Harness: string(harness.Claude)})
+			meta, err := taskslog.EncodeControl(&logdata.MetaMessage{Version: 4, Prompt: "semantic error", Harness: string(harness.Claude)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -6982,11 +6977,10 @@ func TestManager(t *testing.T) {
 			registerCheckout(t, m.Checkouts, "caic-xyz/caic", &repo.Checkout{Dir: "/home/user/src/caic-xyz/caic"})
 
 			meta, err := taskslog.EncodeHeader(&logdata.MetaMessage{
-				MessageType: "caic_meta",
-				Version:     int(agent.LogVersion),
-				Prompt:      "persist relay history",
-				Repos:       []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-13"}},
-				Harness:     string(harness.Claude),
+				Version: int(agent.LogVersion),
+				Prompt:  "persist relay history",
+				Repos:   []logdata.MetaRepo{{Name: "caic-xyz/caic", Branch: "caic-13"}},
+				Harness: string(harness.Claude),
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -7099,11 +7093,10 @@ func TestManager(t *testing.T) {
 					registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
 
 					meta, err := taskslog.EncodeHeader(&logdata.MetaMessage{
-						MessageType: "caic_meta",
-						Version:     agent.LogVersion,
-						Prompt:      "reject unverified relay",
-						Repos:       []logdata.MetaRepo{{Name: "repo/a", Branch: "caic-reject"}},
-						Harness:     "reconnect",
+						Version: agent.LogVersion,
+						Prompt:  "reject unverified relay",
+						Repos:   []logdata.MetaRepo{{Name: "repo/a", Branch: "caic-reject"}},
+						Harness: "reconnect",
 					})
 					if err != nil {
 						t.Fatal(err)
@@ -8412,8 +8405,8 @@ func TestLastResultText(t *testing.T) {
 		t.Parallel()
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "")
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-			&agent.ResultMessage{MessageType: "result", Result: "first"},
-			&agent.ResultMessage{MessageType: "result", Result: "last"},
+			&agent.ResultMessage{Result: "first"},
+			&agent.ResultMessage{Result: "last"},
 		}), nil)
 		if got := lastResultText(tk); got != "last" {
 			t.Errorf("lastResultText = %q, want %q", got, "last")
@@ -8512,11 +8505,10 @@ func runRegisteredLogPathsTests(t *testing.T) {
 	logStore := taskhistory.NewStore(logtest.New(t), taskslog.NewStore(dir), backends.Default("", nil))
 	m := newTestManager(t, Config{ServerCtx: t.Context(), LogStore: logStore})
 
-	meta, err := json.Marshal(logdata.MetaMessage{
-		MessageType: "caic_meta",
-		Version:     int(agent.LogVersion),
-		Harness:     string(harness.Claude),
-		Prompt:      "history",
+	meta, err := taskslog.EncodeControl(&logdata.MetaMessage{
+		Version: int(agent.LogVersion),
+		Harness: string(harness.Claude),
+		Prompt:  "history",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -8692,7 +8684,7 @@ func setupImportedRecovery(t *testing.T, s *importedRecoverySetup) *importedReco
 	if err := log.AppendMessage(&agent.UserInputMessage{Text: "accepted prompt"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := log.AppendMessage(&agent.MetaSessionMessage{MessageType: "caic_session", SessionID: "original-session"}); err != nil {
+	if err := log.AppendMessage(&agent.MetaSessionMessage{SessionID: "original-session"}); err != nil {
 		t.Fatal(err)
 	}
 	if s.state == "" {

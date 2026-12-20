@@ -77,7 +77,7 @@ func (w *importedTaskWiring) LookupExternalPRForTask(ctx context.Context, entry 
 		return
 	}
 	log.InfoContext(ctx, "found external PR", "repo", primary.Name, "br", primary.Branch, "pr", pr.Number)
-	if err := entry.RecordHost(ctx, &agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: checkout.Repository.ForgeOwner, ForgeRepo: checkout.Repository.ForgeRepo, ForgePR: pr.Number}); err != nil {
+	if err := entry.RecordHost(ctx, &agent.MetaPRMessage{ForgeOwner: checkout.Repository.ForgeOwner, ForgeRepo: checkout.Repository.ForgeRepo, ForgePR: pr.Number}); err != nil {
 		log.ErrorContext(ctx, "associate external PR failed", "err", err)
 		return
 	}
@@ -100,7 +100,7 @@ func importedHeadSHA(ctx context.Context, f forge.Forge, entry *taskmgr.Entry, r
 	pr, err := f.FindPRByBranch(ctx, repository.ForgeOwner, repository.ForgeRepo, branch)
 	if err == nil && pr.HeadSHA != "" {
 		if pr.Number > 0 {
-			if err := entry.RecordHost(ctx, &agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: repository.ForgeOwner, ForgeRepo: repository.ForgeRepo, ForgePR: pr.Number}); err != nil {
+			if err := entry.RecordHost(ctx, &agent.MetaPRMessage{ForgeOwner: repository.ForgeOwner, ForgeRepo: repository.ForgeRepo, ForgePR: pr.Number}); err != nil {
 				return "", err
 			}
 		}

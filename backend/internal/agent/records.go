@@ -302,7 +302,7 @@ func (r *Records) process(w *recordWork) recordResult {
 	result := recordResult{delivery: delivery, messages: observed, data: w.data, err: operationErr, nonfatal: operationErr != nil}
 	if w.op == recordRelay {
 		result.data = nil
-		if w.returnNative && frames[0].Kind == taskslog.KindAgent {
+		if w.returnNative && frames[0].Kind == v4.KindAgent {
 			result.data = bytes.Clone(frames[0].Native)
 		}
 	}
@@ -439,7 +439,7 @@ func marshalInputRecords(data []byte) ([]byte, error) {
 		if len(line) == 1 {
 			continue
 		}
-		encoded, err := (&v4.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: line[:len(line)-1]}).MarshalJSON()
+		encoded, err := (&v4.NativeRecord{Type: v4.KindInput, Time: time.Now().UTC(), Message: line[:len(line)-1]}).MarshalJSON()
 		if err != nil {
 			return nil, err
 		}

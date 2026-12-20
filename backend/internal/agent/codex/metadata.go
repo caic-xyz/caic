@@ -207,7 +207,7 @@ func parseMetadataMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Me
 			}
 		case codex.ItemTypeContextCompaction:
 			if codex.Method(probe.Method) == codex.MethodItemCompleted {
-				return []agent.Message{&agent.SystemMessage{Source: r.source, MessageType: "system", Subtype: agent.SystemSubtypeCompactBoundary}}, r, nil
+				return []agent.Message{&agent.SystemMessage{Source: r.source, Subtype: taskslogv4.SystemSubtypeCompactBoundary}}, r, nil
 			}
 		default:
 			return nil, decodedItem{}, nil

@@ -380,7 +380,7 @@ func (s *Store) Compress(path string, elide func(*Frame) (bool, error)) (string,
 }
 
 // elidedRecord is the encoded placeholder of an elided record.
-var elidedRecord = []byte(`{"t":"` + string(KindElided) + `"}`)
+var elidedRecord = []byte(`{"t":"` + string(v4.KindElided) + `"}`)
 
 // copyEliding writes every record LF-terminated, replacing the ones elide
 // selects with elidedRecord.
@@ -448,22 +448,11 @@ func (p *PreparedLog) Rollback() error {
 func EncodeHeader(header *v4.MetaMessage) ([]byte, error) {
 	meta := *header
 	meta.Version = 4
-	meta.MessageType = "caic_meta"
-	encoded, err := json.Marshal(meta)
+	encoded, err := EncodeControl(&meta)
 	if err != nil {
 		return nil, err
 	}
-	_, err = DecodeFrame(encoded)
-	if err != nil {
-		return nil, err
-	}
-	// Released headers sort their top-level members.
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(encoded, &fields); err != nil {
-		return nil, err
-	}
-	encoded, err = json.Marshal(fields, json.Deterministic(true))
-	if err != nil {
+	if _, err := DecodeFrame(encoded); err != nil {
 		return nil, err
 	}
 	return encoded, nil

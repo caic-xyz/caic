@@ -9,6 +9,44 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 )
 
+// Kind is the top-level "t" member naming a task-log record's kind. Decoding
+// fills a control's Kind field from the record. Encoding ignores the field and
+// writes the kind of the control's Go type, so constructed controls leave it
+// zero.
+type Kind string
+
+// Physical v3 record kinds.
+const (
+	KindAgent    Kind = "agent"
+	KindInput    Kind = "input"
+	KindMeta     Kind = "caic_meta"
+	KindDiffStat Kind = "diff_stat"
+	KindExit     Kind = "exit"
+	// KindGitSummary identifies host-generated repository summaries.
+	KindGitSummary          Kind = "git_summary"
+	KindStrippedEnv         Kind = "stripped_env"
+	KindSession             Kind = "session"
+	KindModelInfo           Kind = "model_info"
+	KindPR                  Kind = "pr"
+	KindTitle               Kind = "title"
+	KindResult              Kind = "result"
+	KindTurnCommitSnapshot  Kind = "turn_commit_snapshot"
+	KindUnmappedRepos       Kind = "unmapped_repos"
+	KindPendingUserAction   Kind = "pending_user_action"
+	KindProvisioningLog     Kind = "log"
+	KindSyncActivity        Kind = "sync_activity"
+	KindContextCleared      Kind = "context_cleared"
+	KindInputDeliveryFailed Kind = "input_delivery_failed"
+	KindInputDelivery       Kind = "input_delivery"
+	KindText                Kind = "text"
+	KindUserInput           Kind = "user_input"
+	KindMCPRequest          Kind = "mcp_request"
+	KindRelayGeneration     Kind = "relay_generation"
+	// KindElided stands in for a record a settled log no longer stores, so
+	// every later record keeps its one-based history position.
+	KindElided Kind = "elided"
+)
+
 // CacheWrite preserves a cache lifetime in seconds and its token count.
 type CacheWrite struct {
 	TTLSeconds int64 `json:"ttl_seconds"`
@@ -145,9 +183,9 @@ type ImageData struct {
 type TextMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
-	Text        string `json:"text"`
-	Phase       string `json:"phase,omitempty"` // Codex only: "commentary" | "final_answer" | "".
+	Kind  Kind   `json:"t"`
+	Text  string `json:"text"`
+	Phase string `json:"phase,omitempty"` // Codex only: "commentary" | "final_answer" | "".
 }
 
 // MessageProvenance carries optional origin metadata without promoting the
@@ -200,30 +238,73 @@ func (s *MessageSource) HasIdentity() bool {
 type UserInputMessage struct {
 	MessageProvenance
 
-	MessageType string      `json:"t"`
-	Ts          float64     `json:"ts,omitzero"` // Server observation time, Unix seconds with millisecond precision; zero means unknown.
-	Text        string      `json:"text,omitempty"`
-	Images      []ImageData `json:"images,omitempty"`
+	Kind   Kind        `json:"t"`
+	Ts     float64     `json:"ts,omitzero"` // Server observation time, Unix seconds with millisecond precision; zero means unknown.
+	Text   string      `json:"text,omitempty"`
+	Images []ImageData `json:"images,omitempty"`
 }
+
+// SystemSubtype identifies a system message. Released logs may hold other
+// values, such as an empty subtype on a context_cleared record, and readers
+// accept them.
+type SystemSubtype string
+
+// System message subtypes.
+const (
+	// SystemSubtypeAPIError reports a failed model API request without detail.
+	SystemSubtypeAPIError SystemSubtype = "api_error"
+	// SystemSubtypeCompactBoundary marks the point where the harness replaced
+	// the conversation with a summary.
+	SystemSubtypeCompactBoundary SystemSubtype = "compact_boundary"
+	// SystemSubtypeCompactError reports a compaction that failed or was
+	// cancelled, so the context was left unchanged.
+	SystemSubtypeCompactError SystemSubtype = "compact_error"
+	// SystemSubtypeCompactStart marks the beginning of a harness-initiated
+	// context compaction. It lets the UI show progress while the summary is
+	// generated.
+	SystemSubtypeCompactStart SystemSubtype = "compact_start"
+	// SystemSubtypeContextCleared marks a cleared conversation context. caic
+	// writes it as a context_cleared record.
+	SystemSubtypeContextCleared SystemSubtype = "context_cleared"
+	// SystemSubtypeError reports a harness failure; Detail holds the message.
+	SystemSubtypeError SystemSubtype = "error"
+	// SystemSubtypeInputDeliveryCompleted confirms the started input's stdin
+	// write completed. A failed automatic reply has no outcome. caic writes it
+	// as an input_delivery record.
+	SystemSubtypeInputDeliveryCompleted SystemSubtype = "input_delivery_completed"
+	// SystemSubtypeInputDeliveryFailed marks the preceding root input as an
+	// attempted prompt whose transport failed. It is not accepted-input
+	// evidence. caic writes it as an input_delivery_failed record.
+	SystemSubtypeInputDeliveryFailed SystemSubtype = "input_delivery_failed"
+	// SystemSubtypeInputDeliveryStarted marks a prompt or automatic reply
+	// whose delivery is unresolved. The native input it identifies follows
+	// immediately. caic writes it as an input_delivery record.
+	SystemSubtypeInputDeliveryStarted SystemSubtype = "input_delivery_started"
+	// SystemSubtypeModelRerouted reports that the harness changed the active
+	// model.
+	SystemSubtypeModelRerouted SystemSubtype = "model_rerouted"
+	// SystemSubtypeNotice reports informational harness text held in Detail.
+	SystemSubtypeNotice SystemSubtype = "notice"
+)
 
 // SystemMessage is the persisted SystemMessage representation.
 type SystemMessage struct {
 	MessageProvenance
 
-	MessageType   string `json:"t"`
-	Subtype       string `json:"subtype"`
-	SessionID     string `json:"session_id"`
-	UUID          string `json:"uuid"`
-	Detail        string `json:"detail,omitempty"` // Optional human-readable detail (e.g. model names for SystemSubtypeModelRerouted).
-	ReportedModel string `json:"model,omitempty"`  // Active model after SystemSubtypeModelRerouted; used to update task.reportedModel.
+	Kind          Kind          `json:"t"`
+	Subtype       SystemSubtype `json:"subtype"`
+	SessionID     string        `json:"session_id"`
+	UUID          string        `json:"uuid"`
+	Detail        string        `json:"detail,omitempty"` // Optional human-readable detail (e.g. model names for [SystemSubtypeModelRerouted]).
+	ReportedModel string        `json:"model,omitempty"`  // Active model after [SystemSubtypeModelRerouted]; used to update task.reportedModel.
 	// Ts is the producer time in Unix seconds for private delivery controls.
 	// Zero means the record predates delivery timestamps.
 	Ts float64 `json:"ts,omitzero"`
 	// ContextTokensBefore is the harness-reported context size before a
-	// SystemSubtypeCompactBoundary. Zero means the harness did not report it.
+	// [SystemSubtypeCompactBoundary]. Zero means the harness did not report it.
 	ContextTokensBefore int64 `json:"context_tokens_before,omitzero"`
 	// ContextTokensAfter is the harness's context size after a
-	// SystemSubtypeCompactBoundary, measured or estimated by the harness. Zero
+	// [SystemSubtypeCompactBoundary], measured or estimated by the harness. Zero
 	// means the harness did not report it.
 	ContextTokensAfter int64 `json:"context_tokens_after,omitzero"`
 }
@@ -232,8 +313,8 @@ type SystemMessage struct {
 type LogMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
-	Line        string `json:"line"`
+	Kind Kind   `json:"t"`
+	Line string `json:"line"`
 }
 
 // Sync activity phases.
@@ -256,10 +337,10 @@ const (
 type SyncActivityMessage struct {
 	MessageProvenance
 
-	MessageType string  `json:"t"`
-	SyncID      string  `json:"sync_id"`
-	Phase       string  `json:"phase"`
-	Ts          float64 `json:"ts,omitzero"` // Producer time in Unix seconds.
+	Kind   Kind    `json:"t"`
+	SyncID string  `json:"sync_id"`
+	Phase  string  `json:"phase"`
+	Ts     float64 `json:"ts,omitzero"` // Producer time in Unix seconds.
 
 	// Target is the kind of sync, "origin" or "default". Start only.
 	Target string `json:"target,omitempty"`
@@ -283,16 +364,16 @@ type SyncActivityMessage struct {
 type StrippedEnvMessage struct {
 	MessageProvenance
 
-	MessageType string            `json:"t"`
-	Variables   map[string]string `json:"variables,omitzero"`
+	Kind      Kind              `json:"t"`
+	Variables map[string]string `json:"variables,omitzero"`
 }
 
 // DiffStatMessage is the persisted DiffStatMessage representation.
 type DiffStatMessage struct {
 	MessageProvenance
 
-	MessageType string   `json:"t"`
-	DiffStat    DiffStat `json:"diff_stat,omitzero"`
+	Kind     Kind     `json:"t"`
+	DiffStat DiffStat `json:"diff_stat,omitzero"`
 	// Repos carries one compact git state per task repository, filled by the
 	// backend's post-tool probe. The relay watcher omits it.
 	Repos []RepoState `json:"repos,omitempty"`
@@ -305,9 +386,9 @@ type DiffStatMessage struct {
 type UnmappedReposMessage struct {
 	MessageProvenance
 
-	MessageType string         `json:"t"`
-	Repos       []UnmappedRepo `json:"repos"`
-	Ts          float64        `json:"ts,omitzero"` // Producer time in Unix seconds.
+	Kind  Kind           `json:"t"`
+	Repos []UnmappedRepo `json:"repos"`
+	Ts    float64        `json:"ts,omitzero"` // Producer time in Unix seconds.
 }
 
 // UnmappedRepo is the persisted state of one unmapped repository. Its
@@ -330,7 +411,7 @@ type UnmappedRepo struct {
 type ExitMessage struct {
 	MessageProvenance
 
-	MessageType     string   `json:"t"`
+	Kind            Kind     `json:"t"`
 	ExitCode        int      `json:"exit_code"`
 	Command         []string `json:"cmd,omitempty"`
 	Signal          int      `json:"signal,omitzero"`
@@ -349,7 +430,7 @@ type CompactionBudget struct {
 type MetaMessage struct {
 	MessageProvenance
 
-	MessageType                    string           `json:"t"`
+	Kind                           Kind             `json:"t"`
 	Version                        int              `json:"version"`
 	Prompt                         string           `json:"prompt"`
 	Title                          string           `json:"title,omitempty"`
@@ -383,7 +464,7 @@ type MetaMessage struct {
 type MetaSessionMessage struct {
 	MessageProvenance
 
-	MessageType    string `json:"t"`
+	Kind           Kind   `json:"t"`
 	SessionID      string `json:"session_id"`
 	ReportedModel  string `json:"model,omitempty"`
 	ReportedEffort string `json:"reported_effort,omitempty"`
@@ -397,8 +478,8 @@ type MetaSessionMessage struct {
 type RelayGenerationMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
-	Generation  string `json:"generation"`
+	Kind       Kind   `json:"t"`
+	Generation string `json:"generation"`
 }
 
 // ElidedMessage occupies the position of a record that terminal settlement
@@ -406,15 +487,15 @@ type RelayGenerationMessage struct {
 type ElidedMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
+	Kind Kind `json:"t"`
 }
 
 // ModelInfoMessage is the persisted ModelInfoMessage representation.
 type ModelInfoMessage struct {
 	MessageProvenance
 
-	MessageType   string `json:"t"`
-	ContextWindow int64  `json:"context_window"`
+	Kind          Kind  `json:"t"`
+	ContextWindow int64 `json:"context_window"`
 }
 
 // MetaResultMessage is the persisted MetaResultMessage representation.
@@ -425,7 +506,7 @@ type ModelInfoMessage struct {
 type MetaResultMessage struct {
 	MessageProvenance
 
-	MessageType              string       `json:"t"`
+	Kind                     Kind         `json:"t"`
 	State                    string       `json:"state"`
 	Title                    string       `json:"title,omitempty"`
 	CostUSD                  float64      `json:"cost_usd,omitzero"`
@@ -451,10 +532,10 @@ type MetaResultMessage struct {
 type MetaPRMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
-	ForgeOwner  string `json:"forge_owner"`
-	ForgeRepo   string `json:"forge_repo"`
-	ForgePR     int    `json:"forge_pr"`
+	Kind       Kind   `json:"t"`
+	ForgeOwner string `json:"forge_owner"`
+	ForgeRepo  string `json:"forge_repo"`
+	ForgePR    int    `json:"forge_pr"`
 }
 
 // MetaTitleMessage records a title a user set after creation. It turns off
@@ -462,16 +543,16 @@ type MetaPRMessage struct {
 type MetaTitleMessage struct {
 	MessageProvenance
 
-	MessageType string `json:"t"`
-	Title       string `json:"title"`
+	Kind  Kind   `json:"t"`
+	Title string `json:"title"`
 }
 
 // TurnCommitSnapshotMessage is the persisted TurnCommitSnapshotMessage representation.
 type TurnCommitSnapshotMessage struct {
 	MessageProvenance
 
-	MessageType string  `json:"t"`
-	Ts          float64 `json:"ts,omitzero"` // Producer time in Unix seconds; zero means unknown.
+	Kind Kind    `json:"t"`
+	Ts   float64 `json:"ts,omitzero"` // Producer time in Unix seconds; zero means unknown.
 	// Baseline marks the snapshot taken before a newly started agent session.
 	Baseline bool `json:"baseline,omitzero"`
 	// RepositoryCommits contains the immutable Git branch tips fetched from
@@ -486,25 +567,25 @@ type TurnCommitSnapshotMessage struct {
 type PendingUserActionMessage struct {
 	MessageProvenance
 
-	MessageType string            `json:"t"`
-	Action      PendingUserAction `json:"action"`
+	Kind   Kind              `json:"t"`
+	Action PendingUserAction `json:"action"`
 }
 
 // MCPRequestMessage is the persisted MCPRequestMessage representation.
 type MCPRequestMessage struct {
 	MessageProvenance
 
-	MessageType string         `json:"t"`
-	ID          string         `json:"id"`
-	Method      string         `json:"method"`
-	Name        string         `json:"name,omitempty"`
-	Arguments   jsontext.Value `json:"arguments,omitzero"`
+	Kind      Kind           `json:"t"`
+	ID        string         `json:"id"`
+	Method    string         `json:"method"`
+	Name      string         `json:"name,omitempty"`
+	Arguments jsontext.Value `json:"arguments,omitzero"`
 }
 
 // NativeRecord envelopes opaque harness JSON. Its canonical timestamp is
 // Unix seconds with exactly three fractional digits.
 type NativeRecord struct {
-	Type    string
+	Type    Kind
 	Time    time.Time
 	Message jsontext.Value
 }

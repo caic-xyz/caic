@@ -288,9 +288,9 @@ func TestRun(t *testing.T) {
 				messages := tk.Messages()
 				types := make([]string, 0, len(messages))
 				for _, message := range messages {
-					types = append(types, message.Type())
+					types = append(types, agenttest.Name(message))
 				}
-				want := []string{"result", "caic_diff_stat", "caic_turn_commit_snapshot", "user_input"}
+				want := []string{"result", "diff_stat", "turn_commit_snapshot", "user_input"}
 				if !slices.Equal(types, want) {
 					t.Fatalf("messages = %v, want %v", types, want)
 				}
@@ -303,7 +303,7 @@ func TestRun(t *testing.T) {
 				}
 				replay := make([]string, 0, len(rows[0].Timeline))
 				for _, message := range rows[0].Timeline {
-					replay = append(replay, message.Message.Type())
+					replay = append(replay, agenttest.Name(message.Message))
 				}
 				if !slices.Equal(replay, want) {
 					t.Fatalf("replay = %v, want %v", replay, want)
@@ -374,7 +374,7 @@ func TestRun(t *testing.T) {
 			case *agent.LogMessage:
 				order = append(order, message.Line)
 			case *agent.SystemMessage:
-				order = append(order, message.Subtype)
+				order = append(order, string(message.Subtype))
 			}
 		}
 		want := []string{"old transport", "old producer finished", "context_cleared", "new transport"}

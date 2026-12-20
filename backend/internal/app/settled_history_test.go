@@ -4,7 +4,6 @@ package app
 
 import (
 	"bytes"
-	"encoding/json/v2"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -35,11 +34,10 @@ import (
 // optional result trailer) with the given mtime and returns its path. An empty
 // state leaves the log non-terminal (running).
 func writeSettledHistoryLog(t *testing.T, dir, name, state string, mtime time.Time) string {
-	meta, err := json.Marshal(logdata.MetaMessage{
-		MessageType: "caic_meta",
-		Version:     int(agent.LogVersion),
-		Harness:     string(harness.Claude),
-		Prompt:      "history",
+	meta, err := taskslog.EncodeControl(&logdata.MetaMessage{
+		Version: int(agent.LogVersion),
+		Harness: string(harness.Claude),
+		Prompt:  "history",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,9 +46,8 @@ func writeSettledHistoryLog(t *testing.T, dir, name, state string, mtime time.Ti
 	data = append(data, meta...)
 	data = append(data, '\n')
 	if state != "" {
-		trailer, err := json.Marshal(logdata.MetaResultMessage{
-			MessageType: "result",
-			State:       state,
+		trailer, err := taskslog.EncodeControl(&logdata.MetaResultMessage{
+			State: state,
 		})
 		if err != nil {
 			t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 	"github.com/maruel/genai/providers/antigravity"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
 
 func TestTools(t *testing.T) {
@@ -35,7 +36,7 @@ func TestTools(t *testing.T) {
 			}
 			for _, m := range msgs {
 				if m.Provenance().ThreadID != "s" {
-					t.Fatalf("%s source = %+v, want session s", m.Type(), m.Provenance())
+					t.Fatalf("%T source = %+v, want session s", m, m.Provenance())
 				}
 			}
 			if m, ok := msgs[0].(*agent.ToolUseMessage); !ok || m.Name != "Read" || string(m.Input) != `{"filePath":"/w/a.txt"}` {
@@ -287,7 +288,10 @@ func TestTools(t *testing.T) {
 func summarize(msgs []agent.Message) string {
 	names := make([]string, 0, len(msgs))
 	for _, m := range msgs {
-		name := m.Type()
+		name := agenttest.Name(m)
+		if raw, ok := m.(*agent.RawMessage); ok {
+			name = raw.MessageType
+		}
 		if c, ok := m.(*agent.BackgroundCommandMessage); ok {
 			detail := string(c.Command.Status)
 			if c.Command.ToolUseID != "" {

@@ -29,7 +29,7 @@ func TestEncodeHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := *meta
-	want.MessageType, want.Version = "caic_meta", 4
+	want.Kind, want.Version = v4.KindMeta, 4
 	if !reflect.DeepEqual(got, want) || bytes.ContainsRune(encoded, '\n') {
 		t.Fatalf("header = %s, want %+v without LF", encoded, want)
 	}

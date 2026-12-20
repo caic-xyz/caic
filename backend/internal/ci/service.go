@@ -95,10 +95,9 @@ func (svc *Service) StartPRFlow(ctx context.Context, entry TaskEntry, f forge.Fo
 	}
 	svc.log.InfoContext(ctx, "PR created", "task", t.ID, "forge", f.Name(), "owner", info.ForgeOwner, "repo", info.ForgeRepo, "pr", pr.Number)
 	if err := entry.RecordHost(ctx, &agent.MetaPRMessage{
-		MessageType: "caic_pr",
-		ForgeOwner:  info.ForgeOwner,
-		ForgeRepo:   info.ForgeRepo,
-		ForgePR:     pr.Number,
+		ForgeOwner: info.ForgeOwner,
+		ForgeRepo:  info.ForgeRepo,
+		ForgePR:    pr.Number,
 	}); err != nil {
 		return pr.Number, fmt.Errorf("write PR metadata: %w", err)
 	}

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"sync"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/maruel/genai/acp"
 
 	"github.com/buger/jsonparser"
@@ -157,7 +159,7 @@ func (w *metadataState) parseOutput(line []byte, probe *agent.JSONRPCEnvelope) (
 				w.mu.Lock()
 				w.used = 0
 				w.mu.Unlock()
-				return []agent.Message{&agent.SystemMessage{MessageType: "system", Subtype: agent.SystemSubtypeCompactBoundary}, result}, true, nil
+				return []agent.Message{&agent.SystemMessage{Subtype: v4.SystemSubtypeCompactBoundary}, result}, true, nil
 			}
 			return []agent.Message{result}, true, nil
 		}
@@ -378,7 +380,7 @@ func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.Sys
 	if after >= before/compactionDropFactor {
 		return nil
 	}
-	return &agent.SystemMessage{MessageType: "system", Subtype: agent.SystemSubtypeCompactBoundary, ContextTokensBefore: int64(before), ContextTokensAfter: int64(after)}
+	return &agent.SystemMessage{Subtype: v4.SystemSubtypeCompactBoundary, ContextTokensBefore: int64(before), ContextTokensAfter: int64(after)}
 }
 
 func usageUpdate(update []byte) (*agent.UsageMessage, error) {
@@ -445,7 +447,7 @@ func compactPrompt(params []byte, command string) (bool, error) {
 }
 
 func promptResult(line []byte) (*agent.ResultMessage, error) {
-	rm := &agent.ResultMessage{MessageType: "result", Subtype: "result"}
+	rm := &agent.ResultMessage{Subtype: "result"}
 	failure, err := agent.JSONField(line, "error")
 	if err != nil {
 		return nil, err

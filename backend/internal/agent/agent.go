@@ -1284,7 +1284,7 @@ func relayOutputGeneration(ctx context.Context, target runtime.ConnectionTarget)
 		return "", nil
 	}
 	frame, err := taskslog.DecodeFrame(line)
-	if frame.Kind != taskslog.KindRelayGeneration {
+	if frame.Kind != v4.KindRelayGeneration {
 		return "", nil
 	}
 	if err != nil {

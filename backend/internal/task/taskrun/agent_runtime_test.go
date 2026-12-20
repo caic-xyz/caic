@@ -458,7 +458,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			t.Parallel()
 			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
 			r, _ := mustTaskRun(t, tk)
-			if err := r.RecordHost(t.Context(), tk, &agent.LogMessage{MessageType: "caic_log", Line: "hello"}); err != nil {
+			if err := r.RecordHost(t.Context(), tk, &agent.LogMessage{Line: "hello"}); err != nil {
 				t.Fatal(err)
 			}
 			rows, err := r.LogStore.LoadAllReadOnly()
@@ -567,7 +567,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu2", Name: "ExitPlanMode",
 				})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 
 				// User clicks "Clear and execute plan".
 				if err := r.RecordHost(t.Context(), tk, agent.ContextCleared()); err != nil {
@@ -586,7 +586,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				addTaskMessage(tk, &agent.ToolUseMessage{
 					ToolUseID: "tu5", Name: "ExitPlanMode",
 				})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 
 				snap := tk.Snapshot()
 				if snap.PlanContent != "" {
@@ -609,7 +609,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"the plan"}`),
 				})
 				addTaskMessage(tk, &agent.ToolUseMessage{ToolUseID: "tu2", Name: "ExitPlanMode"})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 				if snap := tk.Snapshot(); snap.PlanExitID != "tu2" || snap.PlanContent != "the plan" {
 					t.Errorf("current plan = (%q, %q), want (tu2, the plan)", snap.PlanExitID, snap.PlanContent)
 				}
@@ -633,7 +633,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					ToolUseID: "tu1", Name: "Write",
 					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"plan"}`),
 				})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 
 				// Restart.
 				if err := r.RecordHost(t.Context(), tk, agent.ContextCleared()); err != nil {
@@ -642,7 +642,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				setState(tk, task.StateRunning)
 				// Turn completes without plan.
 				addTaskMessage(tk, &agent.TextMessage{Text: "done"})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 
 				// Suppression lifted — next turn can set plan.
 				setState(tk, task.StateRunning)
@@ -650,7 +650,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 					ToolUseID: "tu2", Name: "Write",
 					Input: jsontext.Value(`{"file_path":"/home/user/.claude/plans/p.md","content":"fresh plan"}`),
 				})
-				addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+				addTaskMessage(tk, &agent.ResultMessage{})
 
 				snap := tk.Snapshot()
 				if snap.PlanContent != "fresh plan" {
@@ -821,7 +821,7 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				if err != nil {
 					t.Fatalf("DecodeFrame(%q): %v", line, err)
 				}
-				if frame.Kind == taskslog.KindUnmappedRepos {
+				if frame.Kind == v4.KindUnmappedRepos {
 					n++
 				}
 			}
@@ -1128,7 +1128,7 @@ else:
 				if err := log.AppendRecord(agent.PhysicalRecord{Encoded: []byte(local)}); err != nil {
 					t.Fatal(err)
 				}
-				if err := log.AppendMessage(&agent.LogMessage{MessageType: "log", Line: "host observation"}); err != nil {
+				if err := log.AppendMessage(&agent.LogMessage{Line: "host observation"}); err != nil {
 					t.Fatal(err)
 				}
 				if err := log.Close(); err != nil {
@@ -1291,7 +1291,6 @@ else:
 						Questions: []v4.AskQuestion{{Question: "Which?"}},
 					},
 					&agent.PendingUserActionMessage{
-						MessageType: agent.PendingUserActionMessageType,
 						Action: v4.PendingUserAction{
 							Kind:      agent.PendingUserActionAskUserQuestion,
 							RequestID: "req-1",
@@ -1968,7 +1967,7 @@ else:
 					t.Parallel()
 					r := newRuntime(t, &statusFailingRuntime{FakeBackend: testContainer()})
 					tk := newTask(t)
-					addTaskMessage(tk, &agent.DiffStatMessage{MessageType: "caic_diff_stat", Repos: probe})
+					addTaskMessage(tk, &agent.DiffStatMessage{Repos: probe})
 					before := len(tk.timeline)
 
 					run := beginTestExecution(t, r, tk)
@@ -2363,7 +2362,7 @@ else:
 				for _, m := range tk.Messages() {
 					switch m.(type) {
 					case *agent.UserInputMessage, *agent.TextMessage, *agent.ResultMessage:
-						order = append(order, m.Type())
+						order = append(order, agenttest.Name(m))
 					}
 				}
 				if !slices.Equal(order, []string{"user_input", "text", "result"}) {
@@ -2793,7 +2792,6 @@ else:
 			// Restore messages with cost info (simulates SeedTimelineParts from logs).
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.ResultMessage{
-					MessageType:  "result",
 					TotalCostUSD: 0.42,
 					NumTurns:     5,
 					DurationMs:   12345,
@@ -2879,7 +2877,6 @@ else:
 			// Restore messages including a DiffStatMessage (simulates relay output).
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 				&agent.DiffStatMessage{
-					MessageType: "caic_diff_stat",
 					DiffStat: v4.DiffStat{
 						{Path: "a.go", LinesAdded: 10, LinesDeleted: 3},
 						{Path: "b.go", LinesAdded: 5, LinesDeleted: 0},
@@ -2992,8 +2989,8 @@ else:
 			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
 			setState(tk, task.StateStopped)
 			tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
-				&agent.DiffStatMessage{MessageType: "caic_diff_stat", DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 1}}},
-				&agent.DiffStatMessage{MessageType: "caic_diff_stat"},
+				&agent.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 1}}},
+				&agent.DiffStatMessage{},
 			}), nil)
 
 			r.Cleanup(t.Context(), tk)
@@ -3912,12 +3909,12 @@ func BenchmarkSeedTimeline(b *testing.B) {
 		appendMessage(&agent.TextMessage{Text: "Working on the next step."})
 		appendMessage(&agent.ToolUseMessage{ToolUseID: fmt.Sprintf("tool-%d", turn), Name: "Read", Input: jsontext.Value(`{"file_path":"/src/main.go"}`)})
 		appendMessage(&agent.ToolResultMessage{ToolUseID: fmt.Sprintf("tool-%d", turn)})
-		appendMessage(&agent.DiffStatMessage{MessageType: "diff_stat", DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1}}})
+		appendMessage(&agent.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1}}})
 		appendMessage(&agent.UsageMessage{Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheTTLSeconds: 300}, ContextWindow: 200000})
-		appendMessage(&agent.ResultMessage{MessageType: "result", Subtype: "success", Result: "done", TotalCostUSD: 0.02, NumTurns: 1, DurationMs: 1200,
+		appendMessage(&agent.ResultMessage{Subtype: "success", Result: "done", TotalCostUSD: 0.02, NumTurns: 1, DurationMs: 1200,
 			Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheReadInputTokens: 4000}})
 		if turn%50 == 0 {
-			appendMessage(&agent.SystemMessage{MessageType: "system", Subtype: "compact_boundary"})
+			appendMessage(&agent.SystemMessage{Subtype: "compact_boundary"})
 		}
 	}
 	id := ksid.NewID()
@@ -3963,17 +3960,16 @@ func writeProductionAdoptionFixture(b *testing.B, path string) {
 	}
 	writer := bufio.NewWriterSize(file, 1<<20)
 	meta, err := json.Marshal(v4.MetaMessage{
-		MessageType: "caic_meta",
-		Version:     int(agent.LogVersion),
-		Prompt:      "benchmark adoption",
-		Repos:       []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
-		Harness:     string(harness.Claude),
-		StartedAt:   apidto.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
+		Version:   int(agent.LogVersion),
+		Prompt:    "benchmark adoption",
+		Repos:     []v4.MetaRepo{{Name: "org/repo", Branch: "caic-0"}},
+		Harness:   string(harness.Claude),
+		StartedAt: apidto.FromTime(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)),
 	})
 	if err != nil {
 		b.Fatal(err)
 	}
-	session, err := json.Marshal(v4.MetaSessionMessage{MessageType: "session", SessionID: "benchmark-session", AgentVersion: "2.1.0"})
+	session, err := json.Marshal(v4.MetaSessionMessage{SessionID: "benchmark-session", AgentVersion: "2.1.0"})
 	if err != nil {
 		b.Fatal(err)
 	}

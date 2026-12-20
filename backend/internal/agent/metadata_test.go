@@ -27,16 +27,16 @@ func TestSessionMetadata(t *testing.T) {
 		m := SessionMetadata{SessionID: "root", ReportedModel: "first", ReportedEffort: "high", AgentVersion: "1", AutoCompactTokenLimit: 100}
 		child := taskslogv4.MessageProvenance{Source: taskslogv4.MessageSource{DelegationToolUseID: "child"}}
 		for _, msg := range []Message{
-			&SystemMessage{MessageProvenance: child, Subtype: SystemSubtypeModelRerouted, ReportedModel: "child-model"},
-			&SystemMessage{MessageProvenance: child, Subtype: SystemSubtypeContextCleared},
+			&SystemMessage{MessageProvenance: child, Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "child-model"},
+			&SystemMessage{MessageProvenance: child, Subtype: taskslogv4.SystemSubtypeContextCleared},
 		} {
 			m.Apply(msg)
 			if m.SessionID != "root" || m.ReportedModel != "first" {
 				t.Fatalf("child event changed root metadata: %+v", m)
 			}
 		}
-		m.Apply(&SystemMessage{Subtype: SystemSubtypeModelRerouted, ReportedModel: "next"})
-		m.Apply(&SystemMessage{Subtype: SystemSubtypeModelRerouted})
+		m.Apply(&SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "next"})
+		m.Apply(&SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted})
 		m.Apply(ContextCleared())
 		want := SessionMetadata{ReportedModel: "next", ReportedEffort: "high", AgentVersion: "1", AutoCompactTokenLimit: 100}
 		if m != want {

@@ -29,7 +29,7 @@ func TestTurnMetrics(t *testing.T) {
 				{"root clear", agent.ContextCleared(), false, 9 * time.Second},
 				{"root clear then failed delivery", agent.ContextCleared(), true, 7 * time.Second},
 				{"child clear", childClear, false, 109 * time.Second},
-				{"automatic compaction", &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, false, 109 * time.Second},
+				{"automatic compaction", &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, false, 109 * time.Second},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					t.Parallel()
@@ -40,7 +40,7 @@ func TestTurnMetrics(t *testing.T) {
 					metrics.Observe(tc.boundary, time.Unix(150, 0))
 					metrics.Observe(&agent.UserInputMessage{Text: "new"}, time.Unix(200, 0))
 					if tc.failed {
-						metrics.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryFailed}, time.Unix(201, 0))
+						metrics.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeInputDeliveryFailed}, time.Unix(201, 0))
 					}
 					metrics.Observe(&agent.ResultMessage{}, time.Unix(202, 0))
 					if metrics.NumTurns != 5 || metrics.Duration != tc.duration {
@@ -87,7 +87,7 @@ func TestTurnMetrics(t *testing.T) {
 					if accepted {
 						metrics.Observe(&agent.TextDeltaMessage{Text: "working"}, at.Add(time.Second))
 					}
-					metrics.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeInputDeliveryFailed}, at.Add(2*time.Second))
+					metrics.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeInputDeliveryFailed}, at.Add(2*time.Second))
 					metrics.Observe(&agent.UserInputMessage{Text: "retry"}, at.Add(time.Hour))
 					metrics.Observe(&agent.ResultMessage{}, at.Add(time.Hour+3*time.Second))
 					want := 3 * time.Second

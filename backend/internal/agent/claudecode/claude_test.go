@@ -1129,7 +1129,6 @@ func TestControlConn(t *testing.T) {
 			messages: []agent.Message{
 				&agent.TextMessage{Text: "I need one choice."},
 				&agent.PendingUserActionMessage{
-					MessageType: agent.PendingUserActionMessageType,
 					Action: v4.PendingUserAction{
 						Kind:      agent.PendingUserActionAskUserQuestion,
 						RequestID: "req-1",
@@ -1347,7 +1346,6 @@ func TestControlConn(t *testing.T) {
 		inner := &fakeConn{}
 		c := &controlConn{Conn: inner}
 		pending := &agent.PendingUserActionMessage{
-			MessageType: agent.PendingUserActionMessageType,
 			Action: v4.PendingUserAction{
 				Kind:      agent.PendingUserActionAskUserQuestion,
 				RequestID: "req-restored",
@@ -1450,8 +1448,7 @@ func TestControlConn(t *testing.T) {
 		}
 
 		_, handled, err := c.HandleMessage(&agent.PendingUserActionMessage{
-			MessageType: agent.PendingUserActionMessageType,
-			Action:      action,
+			Action: action,
 		})
 		if err == nil {
 			t.Fatal("HandleMessage returned nil error")

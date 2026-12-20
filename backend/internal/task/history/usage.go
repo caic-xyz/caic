@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -289,7 +291,7 @@ func usageClaudeModel(current string, m agent.Message) string {
 			return m.ReportedModel
 		}
 	case *agent.SystemMessage:
-		if m.Subtype == agent.SystemSubtypeModelRerouted && m.ReportedModel != "" {
+		if m.Subtype == v4.SystemSubtypeModelRerouted && m.ReportedModel != "" {
 			return m.ReportedModel
 		}
 	}
@@ -322,7 +324,7 @@ func usageDelta(m agent.Message) (usagedbv1.Delta, bool) {
 		d.WallMs = m.DurationMs
 		d.ContextWindow = m.ContextWindow
 	case *agent.SystemMessage:
-		if m.Subtype != "compact_boundary" {
+		if m.Subtype != v4.SystemSubtypeCompactBoundary {
 			return usagedbv1.Delta{}, false
 		}
 		d.Compactions = 1

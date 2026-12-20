@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 )
@@ -203,7 +205,7 @@ func TestMetadataParser(t *testing.T) {
 					t.Fatalf("summary usage = %#v", msgs[0])
 				}
 				boundary, ok := msgs[1].(*agent.SystemMessage)
-				if !ok || boundary.Subtype != agent.SystemSubtypeCompactBoundary || boundary.ContextTokensBefore != 100000 || boundary.ContextTokensAfter != 1000 {
+				if !ok || boundary.Subtype != v4.SystemSubtypeCompactBoundary || boundary.ContextTokensBefore != 100000 || boundary.ContextTokensAfter != 1000 {
 					t.Fatalf("boundary = %#v", msgs[1])
 				}
 			})

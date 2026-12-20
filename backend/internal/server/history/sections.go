@@ -105,7 +105,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 	s.accrueAsk(m.Ts)
 	s.observeTool(m)
 	s.observeActivity(e)
-	rootBoundary := !historyChild(&m.Source) && (m.Init != nil || m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared"))
+	rootBoundary := !historyChild(&m.Source) && (m.Init != nil || m.System != nil && (m.System.Subtype == v2.EventSystemSubtypeCompactBoundary || m.System.Subtype == v2.EventSystemSubtypeContextCleared))
 	if !rootBoundary && (m.Source.AgentID == "" || m.Kind == v2.EventKindRateLimit && m.RateLimit != nil && m.RateLimit.RateLimitType != "thread_goal") {
 		s.addFact(m)
 	}
@@ -125,7 +125,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 		if (m.Init != nil || m.UserInput != nil) && m.Ts > 0 && (s.metadata.SetupEndedAt.IsZero() || m.Ts < s.metadata.SetupEndedAt.UnixMilli()) {
 			s.metadata.SetupEndedAt = apidto.FromTime(historyTime(m.Ts))
 		}
-		boundary := m.Kind == v2.EventKindSystem && m.System != nil && (m.System.Subtype == "compact_boundary" || m.System.Subtype == "context_cleared")
+		boundary := m.Kind == v2.EventKindSystem && m.System != nil && (m.System.Subtype == v2.EventSystemSubtypeCompactBoundary || m.System.Subtype == v2.EventSystemSubtypeContextCleared)
 		// An init without a session identity reports an unknown origin, such as a
 		// replayed message_start record. It must not split the running session.
 		changedInit := m.Init != nil && m.Init.SessionID != "" && m.Init.SessionID != s.sessionID

@@ -237,9 +237,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ts": {
@@ -267,9 +271,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -327,9 +335,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ts": {
@@ -361,6 +373,37 @@
         }
       }
     },
+    "Kind": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "input",
+        "caic_meta",
+        "diff_stat",
+        "exit",
+        "git_summary",
+        "stripped_env",
+        "session",
+        "model_info",
+        "pr",
+        "title",
+        "result",
+        "turn_commit_snapshot",
+        "unmapped_repos",
+        "pending_user_action",
+        "log",
+        "sync_activity",
+        "context_cleared",
+        "input_delivery_failed",
+        "input_delivery",
+        "text",
+        "user_input",
+        "mcp_request",
+        "relay_generation",
+        "elided"
+      ],
+      "description": "Kind is the top-level \"t\" member naming a task-log record's kind. Decoding\nfills a control's Kind field from the record. Encoding ignores the field and\nwrites the kind of the control's Go type, so constructed controls leave it\nzero.\n\n- `git_summary`: KindGitSummary identifies host-generated repository summaries.\n- `elided`: KindElided stands in for a record a settled log no longer stores, so every later record keeps its one-based history position."
+    },
     "LogMessage": {
       "type": "object",
       "description": "LogMessage is the persisted LogMessage representation.",
@@ -382,9 +425,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -423,9 +470,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -706,9 +757,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "tailscale": {
@@ -804,9 +859,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -987,9 +1046,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "title": {
@@ -1047,9 +1110,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -1069,9 +1136,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "title": {
@@ -1104,9 +1175,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -1202,9 +1277,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -1230,9 +1309,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       }
@@ -1408,9 +1491,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "variables": {
@@ -1529,9 +1616,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "target": {
@@ -1567,7 +1658,7 @@
             "null"
           ],
           "format": "int64",
-          "description": "ContextTokensAfter is the harness's context size after a\nSystemSubtypeCompactBoundary, measured or estimated by the harness. Zero\nmeans the harness did not report it."
+          "description": "ContextTokensAfter is the harness's context size after a\n`SystemSubtypeCompactBoundary`, measured or estimated by the harness. Zero\nmeans the harness did not report it."
         },
         "context_tokens_before": {
           "type": [
@@ -1575,21 +1666,21 @@
             "null"
           ],
           "format": "int64",
-          "description": "ContextTokensBefore is the harness-reported context size before a\nSystemSubtypeCompactBoundary. Zero means the harness did not report it."
+          "description": "ContextTokensBefore is the harness-reported context size before a\n`SystemSubtypeCompactBoundary`. Zero means the harness did not report it."
         },
         "detail": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Optional human-readable detail (e.g. model names for SystemSubtypeModelRerouted)."
+          "description": "Optional human-readable detail (e.g. model names for `SystemSubtypeModelRerouted`)."
         },
         "model": {
           "type": [
             "string",
             "null"
           ],
-          "description": "Active model after SystemSubtypeModelRerouted; used to update task.reportedModel."
+          "description": "Active model after `SystemSubtypeModelRerouted`; used to update task.reportedModel."
         },
         "session_id": {
           "type": [
@@ -1608,15 +1699,23 @@
           ]
         },
         "subtype": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SystemSubtype"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ts": {
@@ -1634,6 +1733,23 @@
           ]
         }
       }
+    },
+    "SystemSubtype": {
+      "type": "string",
+      "enum": [
+        "api_error",
+        "compact_boundary",
+        "compact_error",
+        "compact_start",
+        "context_cleared",
+        "error",
+        "input_delivery_completed",
+        "input_delivery_failed",
+        "input_delivery_started",
+        "model_rerouted",
+        "notice"
+      ],
+      "description": "SystemSubtype identifies a system message. Released logs may hold other\nvalues, such as an empty subtype on a context_cleared record, and readers\naccept them.\n\n- `api_error`: SystemSubtypeAPIError reports a failed model API request without detail.\n- `compact_boundary`: SystemSubtypeCompactBoundary marks the point where the harness replaced the conversation with a summary.\n- `compact_error`: SystemSubtypeCompactError reports a compaction that failed or was cancelled, so the context was left unchanged.\n- `compact_start`: SystemSubtypeCompactStart marks the beginning of a harness-initiated context compaction. It lets the UI show progress while the summary is generated.\n- `context_cleared`: SystemSubtypeContextCleared marks a cleared conversation context. caic writes it as a context_cleared record.\n- `error`: SystemSubtypeError reports a harness failure; Detail holds the message.\n- `input_delivery_completed`: SystemSubtypeInputDeliveryCompleted confirms the started input's stdin write completed. A failed automatic reply has no outcome. caic writes it as an input_delivery record.\n- `input_delivery_failed`: SystemSubtypeInputDeliveryFailed marks the preceding root input as an attempted prompt whose transport failed. It is not accepted-input evidence. caic writes it as an input_delivery_failed record.\n- `input_delivery_started`: SystemSubtypeInputDeliveryStarted marks a prompt or automatic reply whose delivery is unresolved. The native input it identifies follows immediately. caic writes it as an input_delivery record.\n- `model_rerouted`: SystemSubtypeModelRerouted reports that the harness changed the active model.\n- `notice`: SystemSubtypeNotice reports informational harness text held in Detail."
     },
     "TextMessage": {
       "type": "object",
@@ -1657,9 +1773,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "text": {
@@ -1720,9 +1840,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ts": {
@@ -1833,9 +1957,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "ts": {
@@ -1879,9 +2007,13 @@
           ]
         },
         "t": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "text": {

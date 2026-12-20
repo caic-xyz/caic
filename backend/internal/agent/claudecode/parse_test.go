@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	genclaudecode "github.com/maruel/genai/providers/claudecode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -619,7 +621,7 @@ func TestParseMessage(t *testing.T) {
 			if !ok {
 				t.Fatalf("line %s: got %T, want *agent.SystemMessage", tc.line, msgs[0])
 			}
-			if sm.Subtype != agent.SystemSubtypeError || sm.Detail != tc.detail {
+			if sm.Subtype != v4.SystemSubtypeError || sm.Detail != tc.detail {
 				t.Errorf("line %s: system = %q %q, want error %q", tc.line, sm.Subtype, sm.Detail, tc.detail)
 			}
 		}
@@ -645,7 +647,7 @@ func TestParseMessage(t *testing.T) {
 			if !ok {
 				t.Fatalf("got %T, want *agent.SystemMessage", msgs[0])
 			}
-			if sm.Subtype != agent.SystemSubtypeModelRerouted || sm.Detail != "claude-a → claude-b (refusal: bio)" || sm.ReportedModel != tc.reported {
+			if sm.Subtype != v4.SystemSubtypeModelRerouted || sm.Detail != "claude-a → claude-b (refusal: bio)" || sm.ReportedModel != tc.reported {
 				t.Errorf("scope %q: system = %q %q model %q, want reported %q", tc.scope, sm.Subtype, sm.Detail, sm.ReportedModel, tc.reported)
 			}
 		}
@@ -685,7 +687,7 @@ func TestParseMessage(t *testing.T) {
 		if !ok {
 			t.Fatalf("got %T, want *agent.SystemMessage", msgs[0])
 		}
-		if sm.Subtype != agent.SystemSubtypeCompactError || sm.Detail != "summarizer unavailable" {
+		if sm.Subtype != v4.SystemSubtypeCompactError || sm.Detail != "summarizer unavailable" {
 			t.Errorf("got %#v, want compact_error with the harness message", sm)
 		}
 	})

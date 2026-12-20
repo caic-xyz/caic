@@ -276,7 +276,7 @@ func TestStreamWire(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, msg := range msgs {
-					types = append(types, msg.Type())
+					types = append(types, agenttest.Name(msg))
 					if m, ok := msg.(*agent.TextMessage); ok {
 						texts = append(texts, m.Text)
 					}
@@ -290,7 +290,7 @@ func TestStreamWire(t *testing.T) {
 		t.Run("response fallback", func(t *testing.T) {
 			t.Parallel()
 			msgs, err := New("", nil).NewWire().ParseOutput([]byte(`{"event":"result","result":{"status":"SUCCESS","response":"answer"}}`))
-			if err != nil || len(msgs) != 2 || msgs[0].Type() != "text" || msgs[1].Type() != "result" {
+			if err != nil || len(msgs) != 2 || agenttest.Name(msgs[0]) != "text" || agenttest.Name(msgs[1]) != "result" {
 				t.Fatalf("fallback = %v, %v", msgs, err)
 			}
 		})

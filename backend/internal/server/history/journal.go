@@ -77,7 +77,7 @@ func costFactFor(message agent.TimedMessage, position v2.HistoryPosition) *data.
 		}
 		fact = &data.Fact{Kind: data.KindMetadata, Model: m.ReportedModel}
 	case *agent.SystemMessage:
-		fact = &data.Fact{Kind: data.KindSystem, Model: m.ReportedModel, Subtype: m.Subtype}
+		fact = &data.Fact{Kind: data.KindSystem, Model: m.ReportedModel, Subtype: string(m.Subtype)}
 	case *agent.UsageMessage:
 		fact = &data.Fact{Kind: data.KindUsage, Model: m.ReportedModel, Usage: usageToData(m.Usage), PerCall: m.PerCall, ModelDerived: m.ModelDerived, CumulativeCostUSD: m.CumulativeCostUSD, ReportedCostUSD: m.ReportedCostUSD, ContextWindow: m.ContextWindow}
 	case *agent.ResultMessage:
@@ -102,7 +102,7 @@ func factMessage(f *data.Fact) (agent.Message, error) {
 	case data.KindMetadata:
 		return &agent.SessionMetadataMessage{MessageProvenance: p, ReportedModel: f.Model}, nil
 	case data.KindSystem:
-		return &agent.SystemMessage{Source: taskslogv4.MessageSource(f.Source), Subtype: f.Subtype, ReportedModel: f.Model}, nil
+		return &agent.SystemMessage{Source: taskslogv4.MessageSource(f.Source), Subtype: taskslogv4.SystemSubtype(f.Subtype), ReportedModel: f.Model}, nil
 	case data.KindUsage:
 		return &agent.UsageMessage{MessageProvenance: p, Usage: usageFromData(f.Usage), ReportedModel: f.Model, PerCall: f.PerCall, ModelDerived: f.ModelDerived, CumulativeCostUSD: f.CumulativeCostUSD, ReportedCostUSD: f.ReportedCostUSD}, nil
 	case data.KindResult:

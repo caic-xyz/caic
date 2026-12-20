@@ -2,6 +2,10 @@
 
 package agent
 
+import (
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+)
+
 // SessionMetadata describes the active harness session independently of wire and disk schemas.
 type SessionMetadata struct {
 	SessionID             string // Harness-native session or thread ID.
@@ -36,12 +40,12 @@ func (m *SessionMetadata) Apply(msg Message) {
 			m.AutoCompactTokenLimit = *src.AutoCompactTokenLimit
 		}
 	case *SystemMessage:
-		switch src.Subtype {
-		case SystemSubtypeModelRerouted:
+		switch src.Subtype { //nolint:exhaustive // Only these subtypes change session metadata.
+		case v4.SystemSubtypeModelRerouted:
 			if src.ReportedModel != "" {
 				m.ReportedModel = src.ReportedModel
 			}
-		case SystemSubtypeContextCleared:
+		case v4.SystemSubtypeContextCleared:
 			m.SessionID = ""
 		}
 	case *UsageMessage:

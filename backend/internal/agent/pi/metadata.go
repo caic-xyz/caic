@@ -106,7 +106,7 @@ func (w *piMetadata) ParseOutput(line []byte) ([]agent.Message, error) {
 			if err != nil {
 				return nil, err
 			}
-			msgs = []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "result", IsError: pi.StopReason(reason) == pi.StopReasonError}}
+			msgs = []agent.Message{&agent.ResultMessage{Subtype: "result", IsError: pi.StopReason(reason) == pi.StopReasonError}}
 		default:
 			// Other deltas carry no accepted content boundary.
 		}
@@ -231,10 +231,9 @@ func (w *piMetadata) errorResultMessages(errMsg string) []agent.Message {
 		}
 	}
 	return append(msgs, &agent.ResultMessage{
-		MessageType: "result",
-		Subtype:     "error",
-		IsError:     true,
-		Result:      errMsg,
+		Subtype: "error",
+		IsError: true,
+		Result:  errMsg,
 	})
 }
 
@@ -299,7 +298,6 @@ func (w *piMetadata) handleAgentEnd(line []byte) ([]agent.Message, error) {
 	w.mu.Unlock()
 
 	return []agent.Message{&agent.ResultMessage{
-		MessageType:  "result",
 		Subtype:      "result",
 		DurationMs:   durationMs,
 		NumTurns:     numTurns,
@@ -430,7 +428,7 @@ func (w *piMetadata) responseMessages(resp *pi.Response) ([]agent.Message, error
 		return nil, err
 	}
 	if !resp.Success && resp.Command == pi.CmdPrompt && resp.Error != "" {
-		return []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "error", IsError: true, Result: resp.Error}}, nil
+		return []agent.Message{&agent.ResultMessage{Subtype: "error", IsError: true, Result: resp.Error}}, nil
 	}
 	if !resp.Success {
 		return nil, nil
@@ -476,7 +474,7 @@ func (w *piMetadata) responseMessages(resp *pi.Response) ([]agent.Message, error
 			return nil, err
 		}
 		if window > 0 {
-			msgs = append(msgs, &agent.ModelInfoMessage{MessageType: "caic_model_info", ContextWindow: window})
+			msgs = append(msgs, &agent.ModelInfoMessage{ContextWindow: window})
 		}
 		return msgs, nil
 	default:

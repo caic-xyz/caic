@@ -109,7 +109,7 @@ func TestCostTracker(t *testing.T) {
 					t.Fatalf("record %d: %v", i+2, err)
 				}
 				for _, m := range record.Messages {
-					if s, ok := m.Message.(*agent.SystemMessage); ok && s.Subtype == agent.SystemSubtypeCompactBoundary {
+					if s, ok := m.Message.(*agent.SystemMessage); ok && s.Subtype == taskslogv4.SystemSubtypeCompactBoundary {
 						boundaries++
 					}
 					if cost, ok := c.Observe(m.Message, at, pricer); ok {
@@ -140,7 +140,7 @@ func TestCostTracker(t *testing.T) {
 				var turns []float64
 				for _, m := range []agent.Message{
 					&agent.ResultMessage{Usage: agent.Usage{InputTokens: 1_000_000}},
-					&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary},
+					&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary},
 					&agent.ResultMessage{Usage: agent.Usage{InputTokens: 2_000_000}},
 					&agent.ResultMessage{Usage: agent.Usage{InputTokens: 4_000_000}},
 				} {
@@ -190,7 +190,7 @@ func TestCostTracker(t *testing.T) {
 			c := CostTracker{Harness: harness.Pi, Model: "openai-codex/gpt-6.1-sol"}
 			pricer := usage.NewPricer(nil)
 			c.Observe(&agent.UsageMessage{Usage: agent.Usage{InputTokens: 300_000}}, at, pricer)
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at, pricer)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, at, pricer)
 			cost, ok := c.Observe(&agent.ResultMessage{}, at, pricer)
 			if !ok || math.Abs(cost.USD-0.6) > 1e-9 {
 				t.Fatalf("aggregate summary cost = %+v/%v, want 0.6", cost, ok)
@@ -429,8 +429,8 @@ func TestCostTracker(t *testing.T) {
 			if _, ok := c.Observe(&agent.ResultMessage{Source: child, Usage: agent.Usage{InputTokens: 300_000}}, at, pricer); ok {
 				t.Fatal("child result ended root turn")
 			}
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at, pricer)
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeModelRerouted, ReportedModel: "gpt-6.1-terra"}, at, pricer)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, at, pricer)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "gpt-6.1-terra"}, at, pricer)
 			c.Observe(&agent.UsageMessage{PerCall: true, ModelDerived: true, Usage: agent.Usage{InputTokens: 100_000}}, at, pricer)
 			cost, ok := c.Observe(&agent.ResultMessage{Usage: agent.Usage{InputTokens: 500_000}}, at, pricer)
 			if !ok || math.Abs(cost.USD-0.9) > 1e-9 || math.Abs(c.TotalUSD-0.9) > 1e-9 {
@@ -442,7 +442,7 @@ func TestCostTracker(t *testing.T) {
 			t.Parallel()
 			c := CostTracker{Harness: harness.Pi, Model: "unknown"}
 			pricer := usage.NewPricer(nil)
-			for i, boundary := range []agent.Message{nil, nil, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, agent.ContextCleared()} {
+			for i, boundary := range []agent.Message{nil, nil, &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, agent.ContextCleared()} {
 				if boundary != nil {
 					c.Observe(boundary, at, pricer)
 				}
@@ -511,8 +511,8 @@ func TestCostTracker(t *testing.T) {
 			if !ok || first.USD != 0.5 || first.Source != CostEstimated || firstRaw.TotalCostUSD != 0 {
 				t.Fatalf("first = %+v, ok = %v, raw cost = %v", first, ok, firstRaw.TotalCostUSD)
 			}
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at, prices)
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeModelRerouted, ReportedModel: "gpt-6-luna"}, at, prices)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, at, prices)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "gpt-6-luna"}, at, prices)
 			second, ok := c.Observe(&agent.ResultMessage{Usage: agent.Usage{InputTokens: 1_000_000}}, at, prices)
 			if !ok || math.Abs(second.USD-0.1) > 1e-9 || second.Source != CostEstimated || c.TotalUSD != 0.6 {
 				t.Errorf("second = %+v, ok = %v, total = %v", second, ok, c.TotalUSD)
@@ -526,7 +526,7 @@ func TestCostTracker(t *testing.T) {
 			if !ok || first.USD != 2 || first.Source != CostReported {
 				t.Fatalf("first = %+v, ok = %v", first, ok)
 			}
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at, nil)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, at, nil)
 			second, ok := c.Observe(&agent.ResultMessage{TotalCostUSD: 3}, at, nil)
 			if !ok || second.USD != 1 || c.TotalUSD != 3 {
 				t.Errorf("second = %+v, ok = %v, total = %v", second, ok, c.TotalUSD)
@@ -607,7 +607,7 @@ func TestCostTracker(t *testing.T) {
 			if !ok || first.USD != 0.4 || first.Source != CostReported {
 				t.Fatalf("first = %+v, ok = %v", first, ok)
 			}
-			c.Observe(&agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at, prices)
+			c.Observe(&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, at, prices)
 			c.Observe(&agent.UsageMessage{CumulativeCostUSD: &secondCost}, at, prices)
 			second, ok := c.Observe(&agent.ResultMessage{}, at, prices)
 			if !ok || math.Abs(second.USD-0.35) > 1e-9 || c.TotalUSD != 0.75 {

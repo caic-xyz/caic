@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 )
 
@@ -25,7 +27,7 @@ func TestMarshalInputRecords(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(frames) != 2 || frames[0].Kind != taskslog.KindInput || frames[1].Kind != taskslog.KindInput ||
+		if len(frames) != 2 || frames[0].Kind != v4.KindInput || frames[1].Kind != v4.KindInput ||
 			string(frames[0].Native) != `{"type":"first"}` || string(frames[1].Native) != `{"type":"second","n":2}` {
 			t.Fatalf("unexpected input records: %+v", frames)
 		}

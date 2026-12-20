@@ -4,10 +4,12 @@ package agenttest
 import (
 	"bufio"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
@@ -127,4 +129,21 @@ func RunExportDiscussionGolden(t *testing.T, export DiscussionExporter, backend 
 			}
 		})
 	}
+}
+
+// Name labels a message by its Go type in snake case, without the package
+// and the Message suffix: [*agent.ToolUseMessage] is "tool_use".
+func Name(m agent.Message) string {
+	name := strings.TrimSuffix(strings.TrimPrefix(fmt.Sprintf("%T", m), "*agent."), "Message")
+	var b strings.Builder
+	for i, r := range name {
+		if unicode.IsUpper(r) {
+			if i > 0 {
+				b.WriteByte('_')
+			}
+			r = unicode.ToLower(r)
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

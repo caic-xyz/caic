@@ -356,7 +356,6 @@ func parseControlRequest(line []byte, record *decodedLine) ([]agent.Message, err
 		return []agent.Message{&agent.RawMessage{MessageType: string(w.Type), Raw: append([]byte(nil), line...)}}, nil
 	}
 	return []agent.Message{&agent.PendingUserActionMessage{
-		MessageType: agent.PendingUserActionMessageType,
 		Action: v4.PendingUserAction{
 			Kind:      agent.PendingUserActionAskUserQuestion,
 			RequestID: w.RequestID,
@@ -415,13 +414,12 @@ func parseSystem(line []byte, subtype string, record *decodedLine) ([]agent.Mess
 		return nil, nil
 	case claudecode.SystemCompactBoundary:
 		m := &agent.SystemMessage{
-			MessageType: string(w.Type),
-			Subtype:     string(w.Subtype),
-			SessionID:   w.SessionID,
-			UUID:        w.UUID,
+			Subtype:   v4.SystemSubtypeCompactBoundary,
+			SessionID: w.SessionID,
+			UUID:      w.UUID,
 		}
 		if w.CompactError != "" {
-			m.Subtype = agent.SystemSubtypeCompactError
+			m.Subtype = v4.SystemSubtypeCompactError
 			m.Detail = w.CompactError
 		} else {
 			m.ContextTokensBefore = int64(w.CompactMetadata.PreTokens)
@@ -433,11 +431,10 @@ func parseSystem(line []byte, subtype string, record *decodedLine) ([]agent.Mess
 		// transcript. Claude Code retracts the refused partial response and
 		// tombstoned tool results; caic still presents them.
 		m := &agent.SystemMessage{
-			MessageType: string(w.Type),
-			Subtype:     agent.SystemSubtypeModelRerouted,
-			Detail:      w.OriginalModel + " → " + w.FallbackModel + " (" + refusalReason(&w) + ")",
-			SessionID:   w.SessionID,
-			UUID:        w.UUID,
+			Subtype:   v4.SystemSubtypeModelRerouted,
+			Detail:    w.OriginalModel + " → " + w.FallbackModel + " (" + refusalReason(&w) + ")",
+			SessionID: w.SessionID,
+			UUID:      w.UUID,
 		}
 		// A local fallback served one subagent or side response; the session
 		// model is unchanged. Older CLIs omit the scope for session swaps.
@@ -447,20 +444,18 @@ func parseSystem(line []byte, subtype string, record *decodedLine) ([]agent.Mess
 		return []agent.Message{m}, nil
 	case claudecode.SystemAPIRetry, claudecode.SystemModelRefusalNoFallback, claudecode.SystemMirrorError, claudecode.SystemPermissionDenied:
 		return []agent.Message{&agent.SystemMessage{
-			MessageType: string(w.Type),
-			Subtype:     agent.SystemSubtypeError,
-			Detail:      systemErrorDetail(&w),
-			SessionID:   w.SessionID,
-			UUID:        w.UUID,
+			Subtype:   v4.SystemSubtypeError,
+			Detail:    systemErrorDetail(&w),
+			SessionID: w.SessionID,
+			UUID:      w.UUID,
 		}}, nil
 	case claudecode.SystemInformational:
 		if w.Level == "warning" {
 			return []agent.Message{&agent.SystemMessage{
-				MessageType: string(w.Type),
-				Subtype:     agent.SystemSubtypeError,
-				Detail:      w.Content,
-				SessionID:   w.SessionID,
-				UUID:        w.UUID,
+				Subtype:   v4.SystemSubtypeError,
+				Detail:    w.Content,
+				SessionID: w.SessionID,
+				UUID:      w.UUID,
 			}}, nil
 		}
 		return []agent.Message{&agent.RawMessage{MessageType: string(w.Type), Raw: append([]byte(nil), line...)}}, nil
@@ -961,8 +956,7 @@ func parseStreamEvent(line []byte, wt *WidgetTracker) ([]agent.Message, error) {
 		return nil, nil
 	case "error":
 		return []agent.Message{&agent.SystemMessage{
-			MessageType: "system",
-			Subtype:     agent.SystemSubtypeAPIError,
+			Subtype: v4.SystemSubtypeAPIError,
 		}}, nil
 	default:
 		return []agent.Message{&agent.RawMessage{MessageType: "stream_event", Raw: append([]byte(nil), line...)}}, nil

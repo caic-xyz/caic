@@ -2572,8 +2572,8 @@ func TestMCPTools(t *testing.T) {
 			t.Parallel()
 			logDir := t.TempDir()
 			restoredID := ksid.NewID()
-			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 4, Prompt: "inspect history", Harness: string(harness.Claude),
+			meta := controlJSON(t, &logdata.MetaMessage{
+				Version: 4, Prompt: "inspect history", Harness: string(harness.Claude),
 				StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 			toolUse := nativeJSON(t, map[string]any{
@@ -2585,7 +2585,7 @@ func TestMCPTools(t *testing.T) {
 			lastMessage := nativeJSON(t, map[string]any{
 				"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "history result"}}},
 			})
-			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged"})
+			trailer := controlJSON(t, &logdata.MetaResultMessage{State: "purged"})
 			writeLogFile(t, logDir, restoredID.String()+".jsonl", meta, toolUse, lastMessage, trailer)
 
 			s := newTestRouter(t, map[harness.Name]agent.Backend{
@@ -2625,14 +2625,14 @@ func TestMCPTools(t *testing.T) {
 			t.Parallel()
 			logDir := t.TempDir()
 			restoredID := ksid.NewID()
-			meta := mustJSON(t, logdata.MetaMessage{
-				MessageType: "caic_meta", Version: 4, Prompt: "recorded result", Harness: string(harness.Claude),
+			meta := controlJSON(t, &logdata.MetaMessage{
+				Version: 4, Prompt: "recorded result", Harness: string(harness.Claude),
 				StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 			})
 			superseded := nativeJSON(t, map[string]any{
 				"type": "assistant", "message": map[string]any{"content": []any{map[string]any{"type": "text", "text": "superseded text"}}},
 			})
-			trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged", AgentResult: "recorded final answer"})
+			trailer := controlJSON(t, &logdata.MetaResultMessage{State: "purged", AgentResult: "recorded final answer"})
 			name := restoredID.String() + ".jsonl"
 			writeLogFile(t, logDir, name, meta, superseded, trailer)
 
@@ -2723,7 +2723,7 @@ func TestMCPTools(t *testing.T) {
 				dir := t.TempDir()
 				id := ksid.NewID()
 				writeLogFile(t, dir, id.String()+".jsonl",
-					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
+					controlJSON(t, &logdata.MetaMessage{Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
 					`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":17,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"test"}]}}}`,
 					`{"t":"agent","ts":2.000,"msg":{"jsonrpc":"2.0","id":17,"error":{"code":-32000,"message":"offline prompt rejected"}}}`,
 					`{"t":"result","state":"purged"}`)
@@ -2757,7 +2757,7 @@ func TestMCPTools(t *testing.T) {
 				dir := t.TempDir()
 				id := ksid.NewID()
 				writeLogFile(t, dir, id.String()+".jsonl",
-					mustJSON(t, logdata.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
+					controlJSON(t, &logdata.MetaMessage{Version: 4, Harness: "opencode", Prompt: "test", StartedAt: apidto.FromTime(time.Now())}),
 					`{"t":"input","ts":1.000,"msg":{"jsonrpc":"2.0","id":17,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"test"}]}}}`,
 					`{"t":"text","text":"untrustworthy prefix"}`,
 					`{"t":"agent","ts":1.500,"msg":{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"tool-1","title":"Bash","kind":"execute","status":"pending","rawInput":{"command":"old command"}}}}}`,

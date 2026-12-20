@@ -764,7 +764,7 @@ func isHistoryStreamControlMessage(msg agent.Message) bool {
 	case *agent.DiffStatMessage, *agent.ExitMessage, *agent.LogMessage, *agent.SyncActivityMessage, *agent.TurnCommitSnapshotMessage:
 		return true
 	case *agent.SystemMessage:
-		return msg.Subtype == "context_cleared"
+		return msg.Subtype == v4.SystemSubtypeContextCleared
 	default:
 		return false
 	}

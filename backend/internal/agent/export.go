@@ -396,7 +396,7 @@ func (d *discussion) renderMsg(b *strings.Builder, msg Message, depth int) {
 		fmt.Fprintf(b, "**Loaded skill**: `%s`\n\n", m.Skill)
 
 	case *SystemMessage:
-		if m.Subtype == "compact_boundary" {
+		if m.Subtype == v4.SystemSubtypeCompactBoundary {
 			b.WriteString("---\n*Context compaction boundary*\n\n---\n\n")
 		}
 

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/buger/jsonparser"
 	"github.com/maruel/genai/providers/pi"
 
@@ -262,9 +264,8 @@ func parseMessageTyped(typ pi.EventType, line []byte) ([]agent.Message, decodedR
 			return nil, decodedRecord{}, fmt.Errorf("unmarshal compaction_start: %w", err)
 		}
 		return []agent.Message{&agent.SystemMessage{
-			MessageType: "system",
-			Subtype:     agent.SystemSubtypeCompactStart,
-			Detail:      string(ev.Reason),
+			Subtype: v4.SystemSubtypeCompactStart,
+			Detail:  string(ev.Reason),
 		}}, decodedRecord{}, nil
 
 	case pi.EventCompactionEnd:
@@ -277,16 +278,16 @@ func parseMessageTyped(typ pi.EventType, line []byte) ([]agent.Message, decodedR
 		if ev.WillRetry {
 			return nil, decodedRecord{}, nil
 		}
-		m := &agent.SystemMessage{MessageType: "system"}
+		m := &agent.SystemMessage{}
 		switch {
 		case ev.ErrorMessage != "":
-			m.Subtype = agent.SystemSubtypeCompactError
+			m.Subtype = v4.SystemSubtypeCompactError
 			m.Detail = ev.ErrorMessage
 		case ev.Aborted:
-			m.Subtype = agent.SystemSubtypeCompactError
+			m.Subtype = v4.SystemSubtypeCompactError
 			m.Detail = "cancelled"
 		default:
-			m.Subtype = agent.SystemSubtypeCompactBoundary
+			m.Subtype = v4.SystemSubtypeCompactBoundary
 			if ev.Result != nil {
 				m.ContextTokensBefore = ev.Result.TokensBefore
 				m.ContextTokensAfter = ev.Result.EstimatedTokensAfter

@@ -361,7 +361,7 @@ func (h *WebhookHandlers) handlePRForExistingTask(ctx context.Context, ev *githu
 		if snap.ForgePR == 0 {
 			// Task has no PR yet — set the PR info.
 			h.log.InfoContext(ctx, "associating external PR", "task", entry.Task().ID, "repo", owner+"/"+repoName, "br", branch, "pr", prNumber)
-			if err := entry.RecordHost(ctx, &agent.MetaPRMessage{MessageType: "caic_pr", ForgeOwner: owner, ForgeRepo: repoName, ForgePR: prNumber}); err != nil {
+			if err := entry.RecordHost(ctx, &agent.MetaPRMessage{ForgeOwner: owner, ForgeRepo: repoName, ForgePR: prNumber}); err != nil {
 				h.log.ErrorContext(ctx, "associate external PR failed", "task", entry.Task().ID, "err", err)
 				continue
 			}

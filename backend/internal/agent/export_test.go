@@ -67,7 +67,7 @@ func TestRenderDiscussion(t *testing.T) {
 		}
 		md := RenderDiscussion(meta, nil, nil, []Message{
 			&InitMessage{ReportedModel: "reported-model", ReportedEffort: "high"},
-			&SystemMessage{Subtype: SystemSubtypeModelRerouted, ReportedModel: "rerouted-model"},
+			&SystemMessage{Subtype: v4.SystemSubtypeModelRerouted, ReportedModel: "rerouted-model"},
 		})
 		assertContains(t, md, "**Model**: rerouted-model")
 		assertContains(t, md, "**Effort**: high")

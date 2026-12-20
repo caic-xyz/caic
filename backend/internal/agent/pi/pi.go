@@ -287,7 +287,7 @@ func updatePi(ctx context.Context, target runtime.ConnectionTarget) (string, err
 
 // writeStartupLog writes a task log line for Pi startup recovery.
 func writeStartupLog(ctx context.Context, records *agent.Records, line string) error {
-	if err := records.AppendMessage(ctx, &agent.LogMessage{MessageType: "caic_log", Line: line}); err != nil {
+	if err := records.AppendMessage(ctx, &agent.LogMessage{Line: line}); err != nil {
 		return fmt.Errorf("write Pi startup log: %w", err)
 	}
 	return nil
@@ -657,8 +657,7 @@ func (w *piWireFormat) handleMessageUpdate(env eventEnvelope) ([]agent.Message, 
 // kept for protocol evolution.
 func (w *piWireFormat) handleDone(delta *pi.AssistantMessageEvent) ([]agent.Message, error) {
 	rm := &agent.ResultMessage{
-		MessageType: "result",
-		Subtype:     "result",
+		Subtype: "result",
 	}
 	if delta.Reason == pi.StopReasonError {
 		rm.IsError = true

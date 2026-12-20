@@ -383,7 +383,6 @@ func (t *Task) LogHeader() *agent.MetaMessage {
 	}
 	title, manual := t.TitleState()
 	return &agent.MetaMessage{
-		MessageType:                    "caic_meta",
 		Prompt:                         t.InitialPrompt.Text,
 		Title:                          title,
 		TitleManual:                    manual,
@@ -1049,13 +1048,13 @@ func unacceptedInputs(entries timelineEntries, start int) map[*agent.UserInputMe
 		}
 		switch m := m.(type) {
 		case *agent.SystemMessage:
-			switch m.Subtype {
-			case agent.SystemSubtypeInputDeliveryStarted:
+			switch m.Subtype { //nolint:exhaustive // Only delivery controls settle inputs.
+			case v4.SystemSubtypeInputDeliveryStarted:
 				pending, proven = true, false
 				attempt = attempt[:0]
-			case agent.SystemSubtypeInputDeliveryCompleted:
+			case v4.SystemSubtypeInputDeliveryCompleted:
 				complete()
-			case agent.SystemSubtypeInputDeliveryFailed:
+			case v4.SystemSubtypeInputDeliveryFailed:
 				if !proven && last != nil {
 					if rejected == nil {
 						rejected = make(map[*agent.UserInputMessage]struct{})
@@ -2366,7 +2365,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		t.unmappedRepos = um.Repos
 		summaryChanged = true
 	}
-	if sm, ok := m.(*agent.SystemMessage); ok && !child && sm.Subtype == "context_cleared" {
+	if sm, ok := m.(*agent.SystemMessage); ok && !child && sm.Subtype == v4.SystemSubtypeContextCleared {
 		t.clearContextLocked(stateAt)
 	}
 	// Transition to waiting/asking when a result arrives.
@@ -2411,13 +2410,13 @@ func (t *Task) observeTurnLocked(m agent.Message, at time.Time) {
 	}
 	switch m := m.(type) {
 	case *agent.SystemMessage:
-		switch m.Subtype {
-		case agent.SystemSubtypeInputDeliveryStarted:
+		switch m.Subtype { //nolint:exhaustive // Only delivery controls settle inputs.
+		case v4.SystemSubtypeInputDeliveryStarted:
 			t.resolveInputLocked(false)
 			t.inputDelivering = true
-		case agent.SystemSubtypeInputDeliveryCompleted:
+		case v4.SystemSubtypeInputDeliveryCompleted:
 			t.resolveInputLocked(true)
-		case agent.SystemSubtypeInputDeliveryFailed:
+		case v4.SystemSubtypeInputDeliveryFailed:
 			t.resolveInputLocked(false)
 		}
 	case *agent.TurnStartedMessage:

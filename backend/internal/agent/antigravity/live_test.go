@@ -481,7 +481,7 @@ func liveResult(t *testing.T, ctx context.Context, s *agent.Session, ch <-chan a
 func liveTaskLog(t *testing.T) agent.LogSink {
 	store := taskslog.NewStore(t.TempDir())
 	writer, _, err := store.Open("live.jsonl", &v4.MetaMessage{
-		MessageType: "caic_meta", Version: 4, Prompt: "live relay", Harness: "antigravity",
+		Version: 4, Prompt: "live relay", Harness: "antigravity",
 	})
 	if err != nil {
 		t.Fatal(err)

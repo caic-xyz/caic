@@ -99,17 +99,15 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				usageLimitExceeded = string(p.Turn.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded
 			}
 			return []agent.Message{&agent.ResultMessage{
-				MessageType: "result",
-				Subtype:     "result",
-				IsError:     true,
-				Result:      errMsg,
-				DurationMs:  durationMs,
+				Subtype:    "result",
+				IsError:    true,
+				Result:     errMsg,
+				DurationMs: durationMs,
 			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}, usageLimitExceeded: usageLimitExceeded}, nil
 		default: // completed, inProgress
 			return []agent.Message{&agent.ResultMessage{
-				MessageType: "result",
-				Subtype:     "result",
-				DurationMs:  durationMs,
+				Subtype:    "result",
+				DurationMs: durationMs,
 			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
 		}
 
@@ -173,18 +171,16 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				detail += ": " + p.Error.AdditionalDetails
 			}
 			return []agent.Message{&agent.SystemMessage{
-				Source:      v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
-				MessageType: "system",
-				Subtype:     agent.SystemSubtypeError,
-				Detail:      detail,
+				Source:  v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
+				Subtype: v4.SystemSubtypeError,
+				Detail:  detail,
 			}}, decodedItem{}, nil
 		}
 		return []agent.Message{&agent.ResultMessage{
-			Source:      v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
-			MessageType: "result",
-			Subtype:     "result",
-			IsError:     true,
-			Result:      p.Error.Message,
+			Source:  v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
+			Subtype: "result",
+			IsError: true,
+			Result:  p.Error.Message,
 		}}, decodedItem{usageLimitExceeded: string(p.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded}, nil
 
 	case codex.MethodAccountRateLimitsUpdated:
@@ -234,10 +230,9 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 			return nil, item, nil
 		}
 		return []agent.Message{&agent.SystemMessage{
-			Source:      v4.MessageSource{ThreadID: p.ThreadID},
-			MessageType: "system",
-			Subtype:     agent.SystemSubtypeError,
-			Detail:      "Codex thread entered a system error state",
+			Source:  v4.MessageSource{ThreadID: p.ThreadID},
+			Subtype: v4.SystemSubtypeError,
+			Detail:  "Codex thread entered a system error state",
 		}}, item, nil
 
 	case codex.MethodModelRerouted:
@@ -251,8 +246,7 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		}
 		return []agent.Message{&agent.SystemMessage{
 			Source:        v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
-			MessageType:   "system",
-			Subtype:       agent.SystemSubtypeModelRerouted,
+			Subtype:       v4.SystemSubtypeModelRerouted,
 			Detail:        detail,
 			ReportedModel: p.ToModel,
 		}}, decodedItem{}, nil
@@ -669,8 +663,7 @@ func parseItemCompleted(msg *codex.JSONRPCMessage, raw jsontext.Value, typ codex
 			return nil, fmt.Errorf("item/completed contextCompaction: %w", err)
 		}
 		return []agent.Message{&agent.SystemMessage{
-			MessageType: "system",
-			Subtype:     "compact_boundary",
+			Subtype: v4.SystemSubtypeCompactBoundary,
 		}}, nil
 
 	case codex.ItemTypeWebSearch:

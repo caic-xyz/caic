@@ -914,7 +914,7 @@ func TestSource(t *testing.T) {
 			t.Parallel()
 			child := taskslogv4.MessageSource{AgentID: "child"}
 			compaction := func(after int64) agent.Message {
-				return &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary, ContextTokensAfter: after}
+				return &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary, ContextTokensAfter: after}
 			}
 			usage := func(u agent.Usage) agent.Message { return &agent.UsageMessage{Usage: u} }
 			occupancy := func(used int, perCall bool) agent.Message {
@@ -1383,10 +1383,10 @@ func TestSource(t *testing.T) {
 				want    [][]v2.HistoryPosition
 				turns   []int
 			}{
-				{name: "clear and empty context", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, agent.ContextCleared(), &agent.InitMessage{SessionID: "two"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 4}}, {{RecordID: 2, Index: 5}}}, turns: []int{1, 0, 0}},
+				{name: "clear and empty context", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, agent.ContextCleared(), &agent.InitMessage{SessionID: "two"}, &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 4}}, {{RecordID: 2, Index: 5}}}, turns: []int{1, 0, 0}},
 				{name: "changed session restart", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.TextMessage{Text: "before"}, &agent.ResultMessage{DurationMs: 1000}, &agent.UserInputMessage{Text: "carry"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 2}}, {{RecordID: 2, Index: 3}, {RecordID: 2, Index: 6}}}, turns: []int{1, 1}},
 				{name: "unidentified init keeps the session", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.UserInputMessage{Text: "prompt"}, &agent.InitMessage{}, &agent.TextMessage{Text: "answer"}, &agent.ResultMessage{DurationMs: 1000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 4}}}, turns: []int{1}},
-				{name: "compaction restart and repeated init", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.ResultMessage{DurationMs: 1000}}, {&agent.UserInputMessage{Text: "carry"}, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, &agent.InitMessage{SessionID: "two"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 1}}, {{RecordID: 3, Index: 0}, {RecordID: 3, Index: 5}}}, turns: []int{1, 1}},
+				{name: "compaction restart and repeated init", batches: [][]agent.Message{{&agent.InitMessage{SessionID: "one"}, &agent.ResultMessage{DurationMs: 1000}}, {&agent.UserInputMessage{Text: "carry"}, &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}, &agent.InitMessage{SessionID: "two"}, &agent.InitMessage{SessionID: "two"}, &agent.TextMessage{Text: "after"}, &agent.ResultMessage{DurationMs: 2000}}}, want: [][]v2.HistoryPosition{{{RecordID: 2, Index: 0}, {RecordID: 2, Index: 1}}, {{RecordID: 3, Index: 0}, {RecordID: 3, Index: 5}}}, turns: []int{1, 1}},
 			}
 			for _, c := range cases {
 				t.Run(c.name, func(t *testing.T) {
@@ -1565,7 +1565,7 @@ func TestSource(t *testing.T) {
 							&agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "child", ToolUseID: "spawn", Status: agent.NativeSubagentStatusRunning}},
 							&agent.TextMessage{Source: taskslogv4.MessageSource{AgentID: "child"}, Text: "child transcript"},
 						}
-						var opening agent.Message = &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}
+						var opening agent.Message = &agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeCompactBoundary}
 						if boundary == "changed init" {
 							opening = &agent.InitMessage{SessionID: "two"}
 						}

@@ -181,7 +181,6 @@ func testParseFn(line []byte) ([]Message, error) {
 		if err := json.Unmarshal(line, &m); err != nil {
 			return nil, err
 		}
-		m.MessageType = env.Type
 		return []Message{&m}, nil
 	case "assistant":
 		var w struct {
@@ -272,7 +271,7 @@ func (*testLogSink) Close() error { return nil }
 // appendRelayNativeRecord appends bytes received from a relay in the exact
 // physical task-log format, matching what a live relay writes.
 func appendRelayNativeRecord(log LogSink, data []byte) error {
-	record, err := (&v4.NativeRecord{Type: string(taskslog.KindAgent), Time: time.Now().UTC(), Message: bytes.TrimSuffix(data, []byte{'\n'})}).MarshalJSON()
+	record, err := (&v4.NativeRecord{Type: v4.KindAgent, Time: time.Now().UTC(), Message: bytes.TrimSuffix(data, []byte{'\n'})}).MarshalJSON()
 	if err != nil {
 		return err
 	}
@@ -336,7 +335,7 @@ func TestNewConn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if frame.Kind == taskslog.KindInputDelivery {
+			if frame.Kind == v4.KindInputDelivery {
 				m, ok := frame.Control.(*v4.SystemMessage)
 				if !ok {
 					t.Fatalf("control = %T", frame.Control)
@@ -402,17 +401,17 @@ func TestNewConn(t *testing.T) {
 		t.Parallel()
 		// frames decodes every physical record and returns its kind and, for
 		// delivery controls, its identity.
-		frames := func(t *testing.T, log []byte) (kinds []taskslog.Kind, uuids []string, native []byte) {
+		frames := func(t *testing.T, log []byte) (kinds []v4.Kind, uuids []string, native []byte) {
 			for line := range bytes.SplitSeq(bytes.TrimSpace(log), []byte{'\n'}) {
 				frame, err := taskslog.DecodeFrame(line)
 				if err != nil {
 					t.Fatal(err)
 				}
 				kinds = append(kinds, frame.Kind)
-				if m, ok := frame.Control.(*v4.SystemMessage); ok && frame.Kind == taskslog.KindInputDelivery {
+				if m, ok := frame.Control.(*v4.SystemMessage); ok && frame.Kind == v4.KindInputDelivery {
 					uuids = append(uuids, m.UUID)
 				}
-				if frame.Kind == taskslog.KindInput {
+				if frame.Kind == v4.KindInput {
 					native = frame.Native
 				}
 			}
@@ -445,7 +444,7 @@ func TestNewConn(t *testing.T) {
 				t.Errorf("stdin = %q, want %q", got, payload)
 			}
 			kinds, uuids, native := frames(t, logBuf.Bytes())
-			if want := []taskslog.Kind{taskslog.KindInputDelivery, taskslog.KindInput, taskslog.KindInputDelivery}; !slices.Equal(kinds, want) {
+			if want := []v4.Kind{v4.KindInputDelivery, v4.KindInput, v4.KindInputDelivery}; !slices.Equal(kinds, want) {
 				t.Fatalf("records = %v, want %v", kinds, want)
 			}
 			if len(uuids) != 2 || uuids[0] == "" || uuids[1] != uuids[0] {
@@ -468,7 +467,7 @@ func TestNewConn(t *testing.T) {
 				t.Fatal(err)
 			}
 			// The failed reply stays unconfirmed: no visible failure, no completion.
-			if kinds, _, _ := frames(t, logBuf.Bytes()); !slices.Equal(kinds, []taskslog.Kind{taskslog.KindInputDelivery, taskslog.KindInput}) {
+			if kinds, _, _ := frames(t, logBuf.Bytes()); !slices.Equal(kinds, []v4.Kind{v4.KindInputDelivery, v4.KindInput}) {
 				t.Fatalf("records = %v", kinds)
 			}
 		})
@@ -1025,10 +1024,10 @@ func TestSession(t *testing.T) {
 					t.Fatal(err)
 				}
 				for _, message := range record.Messages {
-					order = append(order, message.Message.Type())
+					order = append(order, fmt.Sprintf("%T", message.Message))
 				}
 			}
-			if !slices.Equal(order, []string{"system", "user_input", "system"}) {
+			if !slices.Equal(order, []string{"*agent.SystemMessage", "*agent.UserInputMessage", "*agent.SystemMessage"}) {
 				t.Fatalf("durable order = %v, want one attempted input and failure", order)
 			}
 		})
@@ -1120,7 +1119,7 @@ func TestRelayNativeRecordEncoding(t *testing.T) {
 func TestDirectionalNativeRecords(t *testing.T) {
 	t.Parallel()
 	log := &testLogSink{}
-	encodedInput, err := (&v4.NativeRecord{Type: string(taskslog.KindInput), Time: time.Now().UTC(), Message: []byte(`{"method":"set_model"}`)}).MarshalJSON()
+	encodedInput, err := (&v4.NativeRecord{Type: v4.KindInput, Time: time.Now().UTC(), Message: []byte(`{"method":"set_model"}`)}).MarshalJSON()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1257,15 +1256,16 @@ func TestMarshalLogMessage(t *testing.T) {
 		t.Parallel()
 		pending := new(int64(7))
 		for name, record := range map[string]any{
-			"stripped_env": &v4.StrippedEnvMessage{MessageType: "stripped_env", Variables: map[string]string{"C": "3", "A": "1", "B": "2"}},
-			"git_summary":  &v4.DiffStatMessage{MessageType: "git_summary", DiffStat: v4.DiffStat{{Path: "a.go", LinesAdded: 1}, {Path: "b.bin", Binary: true, NewSize: 4}}, Repos: []v4.RepoState{{Branch: "caic-1", Ahead: 1}}, Ts: 1.5},
-			"exit":         &v4.ExitMessage{MessageType: "exit", Command: []string{"agent"}},
-			"result":       &v4.MetaResultMessage{MessageType: "result", State: "failed", CostUSD: 0.25, CostKnown: true, CacheCreationInputTokens: 3, CacheWrites: []v4.CacheWrite{{TTLSeconds: 300, Tokens: 3}}, DiskUsedBytes: pending, StartupFailure: &v4.StartupFailure{}},
+			"stripped_env": &v4.StrippedEnvMessage{Variables: map[string]string{"C": "3", "A": "1", "B": "2"}},
+			"git_summary":  &v4.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "a.go", LinesAdded: 1}, {Path: "b.bin", Binary: true, NewSize: 4}}, Repos: []v4.RepoState{{Branch: "caic-1", Ahead: 1}}, Ts: 1.5},
+			"exit":         &v4.ExitMessage{Command: []string{"agent"}},
+			"result":       &v4.MetaResultMessage{State: "failed", CostUSD: 0.25, CostKnown: true, CacheCreationInputTokens: 3, CacheWrites: []v4.CacheWrite{{TTLSeconds: 300, Tokens: 3}}, DiskUsedBytes: pending, StartupFailure: &v4.StartupFailure{}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 				// Released binaries encoded controls with these encoding/json v1
-				// calls: the record, then its members re-encoded as a sorted map.
+				// calls: the record with its kind as "t", then its members
+				// re-encoded as a sorted map.
 				data, err := jsonv1.Marshal(record)
 				if err != nil {
 					t.Fatal(err)
@@ -1274,6 +1274,7 @@ func TestMarshalLogMessage(t *testing.T) {
 				if err := jsonv1.Unmarshal(data, &fields); err != nil {
 					t.Fatal(err)
 				}
+				fields["t"] = jsonv1.RawMessage(`"` + name + `"`)
 				want, err := jsonv1.Marshal(fields)
 				if err != nil {
 					t.Fatal(err)
@@ -1389,8 +1390,7 @@ func TestMarshalLogMessage(t *testing.T) {
 	t.Run("V3RelayGenerationRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		data, err := MarshalLogMessage(&RelayGenerationMessage{
-			MessageType: messageTypeRelayGeneration,
-			Generation:  "generation-1",
+			Generation: "generation-1",
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -2265,7 +2265,6 @@ func TestLogRecordParser(t *testing.T) {
 	t.Run("NativeParserRejectsNilMessagesAtomically", func(t *testing.T) {
 		t.Parallel()
 		action := &PendingUserActionMessage{
-			MessageType: PendingUserActionMessageType,
 			Action: v4.PendingUserAction{
 				Kind: PendingUserActionAskUserQuestion, RequestID: "r1", ToolUseID: "t1",
 			},

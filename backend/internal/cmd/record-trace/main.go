@@ -281,7 +281,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	}
 	defer func() { _ = os.RemoveAll(journalDir) }()
 	writer, journalPath, err := taskslog.NewStore(journalDir).Open("recording.jsonl", &v4.MetaMessage{
-		MessageType: "caic_meta", Version: agent.LogVersion,
+		Version: agent.LogVersion,
 		Harness: string(b.Harness()), Prompt: sc.prompt, Repos: []v4.MetaRepo{}, StartedAt: apidto.FromTime(time.Now().UTC()),
 	})
 	if err != nil {
@@ -897,17 +897,16 @@ func checkOutcome(path, sanitized string, b agent.Backend) error {
 	return nil
 }
 
-// buildGoldenContent prepends a caic_meta header and appends a caic_result
+// buildGoldenContent prepends a caic_meta header and appends a result
 // footer. The recorder stops the harness after the turn, so the footer records
 // a stopped task, as caic does when a user stops one.
 func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string, identity *strings.Replacer) (string, error) {
 	meta := v4.MetaMessage{
-		MessageType: "caic_meta",
-		Version:     agent.LogVersion,
-		Prompt:      promptText,
-		Harness:     string(harnessName),
-		Repos:       []v4.MetaRepo{},
-		StartedAt:   apidto.FromTime(time.Now().UTC()),
+		Version:   agent.LogVersion,
+		Prompt:    promptText,
+		Harness:   string(harnessName),
+		Repos:     []v4.MetaRepo{},
+		StartedAt: apidto.FromTime(time.Now().UTC()),
 	}
 	metaJSON, err := taskslog.EncodeHeader(&meta)
 	if err != nil {
@@ -915,8 +914,7 @@ func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string,
 	}
 
 	result := agent.MetaResultMessage{
-		MessageType: "caic_result",
-		State:       string(task.StateStopped),
+		State: string(task.StateStopped),
 	}
 	resultJSON, err := agent.MarshalLogMessage(&result)
 	if err != nil {

@@ -31,7 +31,7 @@ func TestDecodeFrame(t *testing.T) {
 						t.Fatal(err)
 					}
 					meta, ok := frame.Control.(*v4.MetaMessage)
-					if !ok || meta.MessageType != "caic_meta" || meta.Version != 3 || meta.Prompt != "p" || meta.Harness != "future-provider" {
+					if !ok || meta.Version != 3 || meta.Prompt != "p" || meta.Harness != "future-provider" {
 						t.Fatalf("header = %+v", frame)
 					}
 					for _, compressed := range []bool{false, true} {
@@ -135,7 +135,7 @@ func TestDecodeFrame(t *testing.T) {
 			}
 			got, ok := frame.Control.(*v4.UnmappedReposMessage)
 			want := []v4.UnmappedRepo{{ContainerPath: "/home/user/src/x", Branch: "fix", Unpushed: 2, AtRisk: true}}
-			if !ok || frame.Kind != KindUnmappedRepos || !slices.Equal(got.Repos, want) {
+			if !ok || frame.Kind != v4.KindUnmappedRepos || !slices.Equal(got.Repos, want) {
 				t.Fatalf("frame = %+v, want repos %+v", frame, want)
 			}
 		})
@@ -160,7 +160,7 @@ func TestDecodeFrame(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := frame.Control.(*v4.ElidedMessage); !ok || frame.Kind != KindElided {
+			if _, ok := frame.Control.(*v4.ElidedMessage); !ok || frame.Kind != v4.KindElided {
 				t.Fatalf("frame = %+v, want an elided control", frame)
 			}
 		})
@@ -177,45 +177,51 @@ func TestDecodeFrame(t *testing.T) {
 // schemas it guards, in both directions.
 func TestV3ControlFieldAllowed(t *testing.T) {
 	t.Parallel()
-	tags := map[logControlKind]map[string]bool{}
-	for kind := logControlMeta; kind <= logControlRelayGeneration; kind++ {
-		control := newControl(kind)
-		if control == nil {
-			t.Fatalf("kind %d has no schema", kind)
+	for kind, spec := range controls {
+		// caic_meta fields are validated by the strict owned-schema decoder.
+		if kind == v4.KindMeta {
+			continue
 		}
-		tags[kind] = v3JSONFields(reflect.TypeOf(control).Elem())
+		names := v3JSONFields(reflect.TypeOf(spec.newValue()).Elem())
+		for name := range names {
+			if err := validateV3ControlFields(kind, spec.fields, []string{name}); err != nil {
+				t.Errorf("%s rejects schema field %q: %v", kind, name, err)
+			}
+		}
+		for _, name := range spec.fields {
+			if _, ok := names[name]; !ok {
+				t.Errorf("%s accepts %q, which no schema models", kind, name)
+			}
+		}
 	}
-	t.Run("schema field rejected", func(t *testing.T) {
-		t.Parallel()
-		for kind, names := range tags {
-			// caic_meta fields are validated by the strict owned-schema decoder.
-			if kind == logControlMeta {
-				continue
-			}
-			for name := range names {
-				if !v3ControlFieldAllowed(kind, name) {
-					t.Errorf("kind %d rejects schema field %q", kind, name)
-				}
-			}
+}
+
+// TestEncodeControlKind guards that the encoder writes every schema under a
+// kind whose decoder reads that schema back.
+func TestEncodeControlKind(t *testing.T) {
+	t.Parallel()
+	subtypes := map[v4.Kind]v4.SystemSubtype{
+		v4.KindContextCleared:      v4.SystemSubtypeContextCleared,
+		v4.KindInputDeliveryFailed: v4.SystemSubtypeInputDeliveryFailed,
+		v4.KindInputDelivery:       v4.SystemSubtypeInputDeliveryStarted,
+	}
+	for kind, spec := range controls {
+		v := spec.newValue()
+		if m, ok := v.(*v4.SystemMessage); ok {
+			m.Subtype = subtypes[kind]
 		}
-	})
-	t.Run("unmodelled field accepted", func(t *testing.T) {
-		t.Parallel()
-		for kind, names := range tags {
-			if kind == logControlMeta {
-				continue
-			}
-			fields, ok := v3ControlFields[kind]
-			if !ok {
-				t.Fatalf("kind %d has no field table", kind)
-			}
-			for _, name := range fields {
-				if !names[name] {
-					t.Errorf("kind %d accepts %q, which no schema models", kind, name)
-				}
-			}
+		got, err := controlKind(v)
+		if err != nil {
+			t.Errorf("%s: %v", kind, err)
+			continue
 		}
-	})
+		if got != kind && (kind != v4.KindDiffStat || got != v4.KindGitSummary) {
+			t.Errorf("%T with kind %s encodes as %s", v, kind, got)
+		}
+	}
+	if _, err := controlKind(&v4.SystemMessage{Subtype: "notice"}); err == nil {
+		t.Error("a system notice encoded as a control")
+	}
 }
 
 // TestDecodeFrameResultAccounting guards the result record's total against
@@ -267,17 +273,15 @@ func TestDecodeFrameResultAccounting(t *testing.T) {
 
 // v3JSONFields returns the JSON names of a v3 control schema, including
 // embedded provenance.
-func v3JSONFields(t reflect.Type) map[string]bool {
-	out := make(map[string]bool, t.NumField())
+func v3JSONFields(t reflect.Type) map[string]struct{} {
+	out := make(map[string]struct{}, t.NumField())
 	for f := range t.Fields() {
 		if f.Anonymous {
-			for name := range v3JSONFields(f.Type) {
-				out[name] = true
-			}
+			maps.Copy(out, v3JSONFields(f.Type))
 			continue
 		}
 		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
-			out[name] = true
+			out[name] = struct{}{}
 		}
 	}
 	return out
@@ -285,27 +289,24 @@ func v3JSONFields(t reflect.Type) map[string]bool {
 
 func TestDecodeFrameProducerTime(t *testing.T) {
 	t.Parallel()
-	lines := map[Kind]string{
-		KindDiffStat:            `{"t":"diff_stat","ts":12.345}`,
-		KindExit:                `{"t":"exit","exit_code":1,"ts":12.345}`,
-		KindTurnCommitSnapshot:  `{"t":"turn_commit_snapshot","ts":12.345}`,
-		KindUnmappedRepos:       `{"t":"unmapped_repos","repos":[],"ts":12.345}`,
-		KindSyncActivity:        `{"t":"sync_activity","sync_id":"s","phase":"start","ts":12.345}`,
-		KindContextCleared:      `{"t":"context_cleared","subtype":"context_cleared","ts":12.345}`,
-		KindInputDeliveryFailed: `{"t":"input_delivery_failed","subtype":"input_delivery_failed","ts":12.345}`,
-		KindInputDelivery:       `{"t":"input_delivery","subtype":"input_delivery_started","ts":12.345}`,
-		KindUserInput:           `{"t":"user_input","text":"hi","ts":12.345}`,
+	lines := map[v4.Kind]string{
+		v4.KindDiffStat:            `{"t":"diff_stat","ts":12.345}`,
+		v4.KindExit:                `{"t":"exit","exit_code":1,"ts":12.345}`,
+		v4.KindTurnCommitSnapshot:  `{"t":"turn_commit_snapshot","ts":12.345}`,
+		v4.KindUnmappedRepos:       `{"t":"unmapped_repos","repos":[],"ts":12.345}`,
+		v4.KindSyncActivity:        `{"t":"sync_activity","sync_id":"s","phase":"start","ts":12.345}`,
+		v4.KindContextCleared:      `{"t":"context_cleared","subtype":"context_cleared","ts":12.345}`,
+		v4.KindInputDeliveryFailed: `{"t":"input_delivery_failed","subtype":"input_delivery_failed","ts":12.345}`,
+		v4.KindInputDelivery:       `{"t":"input_delivery","subtype":"input_delivery_started","ts":12.345}`,
+		v4.KindUserInput:           `{"t":"user_input","text":"hi","ts":12.345}`,
 	}
 	// Every control kind whose schema carries a producer time must be covered.
-	for kind, fields := range v3ControlFields {
-		if !slices.Contains(fields, "ts") {
+	for kind, spec := range controls {
+		if !slices.Contains(spec.fields, "ts") || kind == v4.KindGitSummary {
 			continue
 		}
-		if !slices.ContainsFunc(slices.Collect(maps.Keys(lines)), func(k Kind) bool {
-			c, _ := k.controlKind()
-			return c == kind
-		}) {
-			t.Errorf("control kind %d carries ts but has no case", kind)
+		if _, ok := lines[kind]; !ok {
+			t.Errorf("control kind %s carries ts but has no case", kind)
 		}
 	}
 	for kind, line := range lines {

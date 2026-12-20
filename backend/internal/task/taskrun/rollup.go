@@ -5,6 +5,8 @@ package taskrun
 import (
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/task"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
@@ -46,7 +48,7 @@ func rollupEvent(m agent.Message, at, producerAt time.Time, replayed bool, model
 		// completed-turn usage.
 		e.TurnBoundary = true
 	case *agent.SystemMessage:
-		if m.Subtype != "compact_boundary" {
+		if m.Subtype != v4.SystemSubtypeCompactBoundary {
 			return e, false
 		}
 		e.Delta.Compactions++

@@ -11,99 +11,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caic-xyz/caic/backend/internal/taskslog"
-
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
-const (
-	messageTypeSystem                = "system"
-	messageTypeText                  = "text"
-	messageTypeUserInput             = "user_input"
-	messageTypeProvisioningLog       = "log"
-	messageTypeSyncActivity          = "sync_activity"
-	messageTypeMeta                  = "caic_meta"
-	messageTypeDiffStat              = "caic_diff_stat"
-	messageTypeExit                  = "caic_exit"
-	messageTypeStrippedEnv           = "caic_stripped_env"
-	messageTypeSession               = "caic_session"
-	messageTypeModelInfo             = "caic_model_info"
-	messageTypePR                    = "caic_pr"
-	messageTypeTitle                 = "caic_title"
-	messageTypeResult                = "caic_result"
-	messageTypeTurnCommitSnapshot    = "caic_turn_commit_snapshot"
-	messageTypeUnmappedRepos         = "caic_unmapped_repos"
-	messageTypePendingUserAction     = "caic_pending_user_action"
-	messageTypeProvisioningLogRecord = "caic_log"
-	messageTypeMCPRequest            = "caic_mcp_request"
-	messageTypeRelayGeneration       = "caic_relay_generation"
-)
-
-// SystemSubtypeModelRerouted identifies a system message reporting that the
-// harness changed the active model.
-const SystemSubtypeModelRerouted = "model_rerouted"
-
-// SystemSubtypeCompactStart marks the beginning of a harness-initiated context
-// compaction. It lets the UI show progress while the summary is generated.
-const SystemSubtypeCompactStart = "compact_start"
-
-// SystemSubtypeCompactBoundary marks the point where the harness replaced the
-// conversation with a summary.
-const SystemSubtypeCompactBoundary = "compact_boundary"
-
-// SystemSubtypeCompactError reports a compaction that failed or was cancelled,
-// so the context was left unchanged.
-const SystemSubtypeCompactError = "compact_error"
-
-// TODO: Replace the remaining "compact_boundary" and "context_cleared" string
-// literals with [SystemSubtypeCompactBoundary] and SystemSubtypeContextCleared
-// in agent/codex, agent/export.go, server/history, task, task/history, and
-// task/taskrun.
-
-// SystemSubtypeContextCleared marks a cleared conversation context.
-const SystemSubtypeContextCleared = "context_cleared"
-
-// SystemSubtypeAPIError reports a failed model API request without detail.
-const SystemSubtypeAPIError = "api_error"
-
-// SystemSubtypeError reports a harness failure; Detail holds the message.
-const SystemSubtypeError = "error"
-
-// SystemSubtypeNotice reports informational harness text held in Detail.
-const SystemSubtypeNotice = "notice"
-
-// SystemSubtypeInputDeliveryFailed marks the preceding root input as an
-// attempted prompt whose transport failed. It is not accepted-input evidence.
-const SystemSubtypeInputDeliveryFailed = "input_delivery_failed"
-
-// SystemSubtypeInputDeliveryStarted marks a prompt or automatic reply whose
-// delivery is unresolved. The native input it identifies follows immediately.
-const SystemSubtypeInputDeliveryStarted = "input_delivery_started"
-
-// SystemSubtypeInputDeliveryCompleted confirms the started input's stdin write
-// completed. A failed automatic reply has no outcome.
-const SystemSubtypeInputDeliveryCompleted = "input_delivery_completed"
-
 // IsInputDeliveryControl identifies private delivery bookkeeping, not UI events.
 func IsInputDeliveryControl(m Message) bool {
 	s, ok := m.(*SystemMessage)
-	return ok && (s.Subtype == SystemSubtypeInputDeliveryStarted || s.Subtype == SystemSubtypeInputDeliveryCompleted)
+	return ok && (s.Subtype == v4.SystemSubtypeInputDeliveryStarted || s.Subtype == v4.SystemSubtypeInputDeliveryCompleted)
 }
 
 // MCPRequestMessage carries one task-local MCP request from the relay.
 type MCPRequestMessage v4.MCPRequestMessage
 
-// Type implements Message.
-func (*MCPRequestMessage) Type() string { return messageTypeMCPRequest }
-
 // Message is the interface for all agent streaming messages.
 type Message interface {
 	// Provenance returns the message-owned source. Zero denotes global or unknown origin.
 	Provenance() *v4.MessageSource
-	// Type returns the message type string.
-	Type() string
 }
 
 // TimedMessage pairs a semantic message with its producer timestamp. A zero
@@ -162,9 +87,6 @@ type InitMessage struct {
 	AutoCompactTokenLimit int      `json:"auto_compact_token_limit,omitzero"`
 }
 
-// Type implements Message.
-func (m *InitMessage) Type() string { return "init" }
-
 // SessionMetadataMessage reports authoritative native settings without starting
 // a session. Its known values replace prior reports; omitted values are retained.
 // Native records persist the report, so this runtime event has no owned log encoding.
@@ -172,9 +94,6 @@ type SessionMetadataMessage struct {
 	v4.MessageProvenance
 	SessionMetadata
 }
-
-// Type implements Message.
-func (*SessionMetadataMessage) Type() string { return "session_metadata" }
 
 // SystemMessage is a generic system message (status, compact_boundary, etc.).
 //
@@ -184,26 +103,23 @@ type SystemMessage v4.SystemMessage
 
 // ContextCleared creates the persisted context-clear system marker.
 func ContextCleared() *SystemMessage {
-	return &SystemMessage{MessageType: messageTypeSystem, Subtype: SystemSubtypeContextCleared}
+	return &SystemMessage{Subtype: v4.SystemSubtypeContextCleared}
 }
 
 // InputDeliveryFailed makes a visible failure marker for the preceding input.
 func InputDeliveryFailed(err error) *SystemMessage {
-	return &SystemMessage{MessageType: messageTypeSystem, Subtype: SystemSubtypeInputDeliveryFailed, Detail: "Input delivery failed: " + err.Error(), Ts: producerTimestamp()}
+	return &SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryFailed, Detail: "Input delivery failed: " + err.Error(), Ts: producerTimestamp()}
 }
 
 // InputDeliveryStarted creates the private beginning of an input attempt.
 func InputDeliveryStarted() *SystemMessage {
-	return &SystemMessage{MessageType: messageTypeSystem, Subtype: SystemSubtypeInputDeliveryStarted, Ts: producerTimestamp()}
+	return &SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryStarted, Ts: producerTimestamp()}
 }
 
 // InputDeliveryCompleted creates the private successful delivery outcome.
 func InputDeliveryCompleted() *SystemMessage {
-	return &SystemMessage{MessageType: messageTypeSystem, Subtype: SystemSubtypeInputDeliveryCompleted, Ts: producerTimestamp()}
+	return &SystemMessage{Subtype: v4.SystemSubtypeInputDeliveryCompleted, Ts: producerTimestamp()}
 }
-
-// Type implements Message.
-func (m *SystemMessage) Type() string { return messageTypeSystem }
 
 // producerTimestamp returns the current time in the task-log timestamp format.
 func producerTimestamp() float64 {
@@ -212,9 +128,6 @@ func producerTimestamp() float64 {
 
 // TextMessage is emitted when the agent produces text output.
 type TextMessage v4.TextMessage
-
-// Type implements Message.
-func (m *TextMessage) Type() string { return messageTypeText }
 
 // ToolKey identifies one provider tool invocation across agents and turns.
 // Delegation and native thread identities take precedence over a canonical
@@ -267,9 +180,6 @@ type ToolUseMessage struct {
 	InputView ToolInputView  `json:"input_view,omitzero"`
 }
 
-// Type implements Message.
-func (m *ToolUseMessage) Type() string { return "tool_use" }
-
 // SkillReadMessage records a harness-reported or inferred skill read.
 // Reported skill calls are hidden from the visible transcript; inferred file
 // reads keep their ordinary tool presentation.
@@ -300,9 +210,6 @@ type SkillReadMessage struct {
 	Inferred bool `json:"inferred,omitzero"`
 }
 
-// Type implements Message.
-func (m *SkillReadMessage) Type() string { return "skill_read" }
-
 // SkillLoadMessage records that a skill entered the main agent's context. A
 // failed call and a subagent's load produce none. It is never rendered as a
 // timeline entry.
@@ -326,9 +233,6 @@ type SkillLoadMessage struct {
 	// inferred load; empty for a harness-reported load.
 	SourceToolUseID string `json:"source_tool_use_id,omitempty"`
 }
-
-// Type implements Message.
-func (m *SkillLoadMessage) Type() string { return "skill_load" }
 
 // ToolInputViewKind identifies a normalized tool input view.
 type ToolInputViewKind string
@@ -434,12 +338,6 @@ type AskMessage struct {
 	Questions []v4.AskQuestion `json:"questions"`
 }
 
-// Type implements Message.
-func (m *AskMessage) Type() string { return "ask" }
-
-// PendingUserActionMessageType identifies a persisted pending user action.
-const PendingUserActionMessageType = messageTypePendingUserAction
-
 const (
 	// PendingUserActionAskUserQuestion means the agent invoked AskUserQuestion
 	// and caic still needs the user's answer.
@@ -449,9 +347,6 @@ const (
 // PendingUserActionMessage persists a PendingUserAction in task history. It is
 // metadata for reconnect and should not be rendered as a chat message.
 type PendingUserActionMessage v4.PendingUserActionMessage
-
-// Type implements Message.
-func (m *PendingUserActionMessage) Type() string { return PendingUserActionMessageType }
 
 // ClonePendingUserAction returns a deep copy of a.
 func ClonePendingUserAction(a v4.PendingUserAction) v4.PendingUserAction {
@@ -468,14 +363,8 @@ type TodoMessage struct {
 	Todos     []TodoItem `json:"todos"`
 }
 
-// Type implements Message.
-func (m *TodoMessage) Type() string { return "todo" }
-
 // UserInputMessage represents direct user text/image input (not a tool result).
 type UserInputMessage v4.UserInputMessage
-
-// Type implements Message.
-func (m *UserInputMessage) Type() string { return messageTypeUserInput }
 
 // ToolResultMessage is emitted when a tool returns its result.
 type ToolResultMessage struct {
@@ -485,9 +374,6 @@ type ToolResultMessage struct {
 	DurationMs int64  `json:"duration_ms,omitzero"`
 	Error      string `json:"error,omitempty"` // Non-empty when the tool reported an error.
 }
-
-// Type implements Message.
-func (m *ToolResultMessage) Type() string { return "tool_result" }
 
 // NativeDuration returns the tool duration when the harness reported one.
 func (m *ToolResultMessage) NativeDuration() (time.Duration, bool) {
@@ -524,9 +410,6 @@ type UsageMessage struct {
 	// derive this from native events during both live parsing and replay.
 	Additive bool `json:"-"`
 }
-
-// Type implements Message.
-func (m *UsageMessage) Type() string { return "usage" }
 
 func cloneAskQuestions(qs []v4.AskQuestion) []v4.AskQuestion {
 	if len(qs) == 0 {
@@ -620,7 +503,7 @@ type TurnCommitSnapshotMessage v4.TurnCommitSnapshotMessage
 // NewTurnCommitSnapshotMessage creates a durable commit snapshot.
 func NewTurnCommitSnapshotMessage(commits []v4.RepositoryCommit, baseline bool, changeStat *v4.ChangeStat) *TurnCommitSnapshotMessage {
 	return &TurnCommitSnapshotMessage{
-		MessageType:       messageTypeTurnCommitSnapshot,
+
 		Ts:                producerTimestamp(),
 		Baseline:          baseline,
 		RepositoryCommits: append([]v4.RepositoryCommit(nil), commits...),
@@ -628,28 +511,21 @@ func NewTurnCommitSnapshotMessage(commits []v4.RepositoryCommit, baseline bool, 
 	}
 }
 
-// Type implements Message.
-func (m *TurnCommitSnapshotMessage) Type() string { return messageTypeTurnCommitSnapshot }
-
 // UnmappedReposMessage records the host's latest scan of the task runtime for
 // Git repositories that no task repository maps. Each one replaces the last.
 type UnmappedReposMessage v4.UnmappedReposMessage
 
 // NewUnmappedReposMessage creates a scan result stamped at creation.
 func NewUnmappedReposMessage(repos []v4.UnmappedRepo) *UnmappedReposMessage {
-	return &UnmappedReposMessage{MessageType: messageTypeUnmappedRepos, Repos: append([]v4.UnmappedRepo{}, repos...), Ts: producerTimestamp()}
+	return &UnmappedReposMessage{Repos: append([]v4.UnmappedRepo{}, repos...), Ts: producerTimestamp()}
 }
-
-// Type implements Message.
-func (m *UnmappedReposMessage) Type() string { return messageTypeUnmappedRepos }
 
 // ResultMessage is the terminal message for a query.
 type ResultMessage struct {
 	v4.MessageProvenance
 
-	MessageType string `json:"type"`
-	Subtype     string `json:"subtype"`
-	IsError     bool   `json:"is_error"`
+	Subtype string `json:"subtype"`
+	IsError bool   `json:"is_error"`
 	// UsageIsSnapshot excludes context usage already covered by additive reports
 	// from token totals. The adapter sets it when the native result repeats usage.
 	UsageIsSnapshot bool   `json:"-"`
@@ -684,9 +560,6 @@ type ResultMessage struct {
 	FinalWithPendingTools bool `json:"-"`
 }
 
-// Type implements Message.
-func (m *ResultMessage) Type() string { return "result" }
-
 // NativeDuration returns the invocation duration when the harness reported one.
 func (m *ResultMessage) NativeDuration() (time.Duration, bool) {
 	return time.Duration(m.DurationMs) * time.Millisecond, m.DurationMs > 0
@@ -701,9 +574,6 @@ type TextDeltaMessage struct {
 	Text string
 }
 
-// Type implements Message.
-func (m *TextDeltaMessage) Type() string { return "text_delta" }
-
 // ThinkingMessage is emitted when the agent produces a thinking block.
 type ThinkingMessage struct {
 	v4.MessageProvenance
@@ -711,18 +581,12 @@ type ThinkingMessage struct {
 	Text string `json:"text"`
 }
 
-// Type implements Message.
-func (m *ThinkingMessage) Type() string { return "thinking" }
-
 // ThinkingDeltaMessage is a streaming thinking fragment.
 type ThinkingDeltaMessage struct {
 	v4.MessageProvenance
 
 	Text string
 }
-
-// Type implements Message.
-func (m *ThinkingDeltaMessage) Type() string { return "thinking_delta" }
 
 // ToolOutputDeltaMessage is a streaming output update from a tool execution.
 // When Replace is true, Delta replaces prior accumulated output for the tool
@@ -735,9 +599,6 @@ type ToolOutputDeltaMessage struct {
 	Delta     string
 	Replace   bool
 }
-
-// Type implements Message.
-func (m *ToolOutputDeltaMessage) Type() string { return "tool_output_delta" }
 
 // NativeSubagentStatus describes the lifecycle state a harness actually
 // reported for a native subagent. Unknown means the harness proved the spawn
@@ -831,9 +692,6 @@ type NativeSubagentMessage struct {
 	Subagent NativeSubagent `json:"subagent"`
 }
 
-// Type implements Message.
-func (m *NativeSubagentMessage) Type() string { return "native_subagent" }
-
 // BackgroundCommandStatus describes the lifecycle state a harness actually
 // reported for a detached shell command. The vocabulary is deliberately
 // minimal: a shell command runs, settles, or loses its observable host; it has
@@ -902,9 +760,6 @@ type BackgroundCommandMessage struct {
 	Command BackgroundCommand `json:"command"`
 }
 
-// Type implements Message.
-func (m *BackgroundCommandMessage) Type() string { return "background_command" }
-
 // TurnStartedMessage reports that the harness started a turn: the native
 // boundary each adapter observes, such as Claude Code init, Codex
 // turn/started, Pi agent_start, or an Antigravity user_input step. A turn
@@ -919,9 +774,6 @@ type TurnStartedMessage struct {
 	v4.MessageProvenance
 }
 
-// Type implements Message.
-func (m *TurnStartedMessage) Type() string { return "turn_started" }
-
 // TurnEndedMessage reports that the harness ended a root turn whose results
 // set [ResultMessage.TurnContinues], such as Pi agent_settled after its last run,
 // or a turn that a [TurnStartedMessage] opened and no result ends, such as an
@@ -935,9 +787,6 @@ type TurnEndedMessage struct {
 	PendingToolUseIDs []string
 }
 
-// Type implements Message.
-func (m *TurnEndedMessage) Type() string { return "turn_ended" }
-
 // BackgroundRetiredMessage reports a running native subagent or background
 // command whose outcome the harness will not report. The card ends as unknown, as on host exit. It is derived from
 // native records and is not part of the transcript.
@@ -947,9 +796,6 @@ type BackgroundRetiredMessage struct {
 	// ID is the card's [NativeSubagent.ID] or [BackgroundCommand.ID].
 	ID string `json:"id"`
 }
-
-// Type implements Message.
-func (m *BackgroundRetiredMessage) Type() string { return "background_retired" }
 
 // MaxWidgetHTMLBytes is the maximum size of widget HTML the backend will
 // forward to clients. Widgets exceeding this limit are replaced with an
@@ -995,9 +841,6 @@ func NewWidgetMessage(toolUseID string, input jsontext.Value) *WidgetMessage {
 	}
 }
 
-// Type implements Message.
-func (m *WidgetMessage) Type() string { return "widget" }
-
 // widgetInput is the expected JSON schema for the show_widget tool's input.
 type widgetInput struct {
 	Title      string `json:"title"`
@@ -1013,9 +856,6 @@ type WidgetDeltaMessage struct {
 	ToolUseID string
 	Delta     string // Partial HTML fragment.
 }
-
-// Type implements Message.
-func (m *WidgetDeltaMessage) Type() string { return "widget_delta" }
 
 // QuotaProvider identifies a monitored quota source. Add a value here when
 // adding a provider fetcher or harness quota adapter so their identifiers stay
@@ -1187,9 +1027,6 @@ type RateLimitMessage struct {
 	QuotaPool       string          `json:"-"`                 // Native pool when it differs from the host account's shared windows.
 }
 
-// Type implements Message.
-func (m *RateLimitMessage) Type() string { return "rate_limit" }
-
 // IsChildThreadGoal reports a child's local goal budget, which cannot block
 // the root or update account-wide quota. Other quota reports keep their provider
 // scope regardless of the agent that observed them.
@@ -1206,28 +1043,16 @@ type RawMessage struct {
 	Raw         []byte
 }
 
-// Type implements Message.
-func (m *RawMessage) Type() string { return m.MessageType }
-
 // LogMessage is a provisioning/startup log line from the container backend.
 type LogMessage v4.LogMessage
 
-// Type implements Message.
-func (m *LogMessage) Type() string { return messageTypeProvisioningLog }
-
 // SyncActivityMessage records one phase of a push attempt in the task log.
 type SyncActivityMessage v4.SyncActivityMessage
-
-// Type implements Message.
-func (m *SyncActivityMessage) Type() string { return messageTypeSyncActivity }
 
 // StrippedEnvMessage is emitted by the relay when it strips environment
 // variables (e.g. ANTHROPIC_API_KEY) before spawning the agent subprocess.
 // The backend uses these values to re-inject them after auth completes.
 type StrippedEnvMessage v4.StrippedEnvMessage
-
-// Type implements Message.
-func (m *StrippedEnvMessage) Type() string { return messageTypeStrippedEnv }
 
 // DiffStatMessage is emitted periodically by the relay's diff watcher thread
 // and by the backend after mutating tool calls, with the current in-container
@@ -1236,20 +1061,14 @@ type DiffStatMessage v4.DiffStatMessage
 
 // NewDiffStatMessage creates a host-generated Git summary stamped at creation.
 func NewDiffStatMessage(stats v4.DiffStat, repos []v4.RepoState) *DiffStatMessage {
-	return &DiffStatMessage{MessageType: messageTypeDiffStat, DiffStat: stats, Repos: repos, Ts: producerTimestamp()}
+	return &DiffStatMessage{DiffStat: stats, Repos: repos, Ts: producerTimestamp()}
 }
-
-// Type implements Message.
-func (m *DiffStatMessage) Type() string { return messageTypeDiffStat }
 
 // ExitMessage is written by the relay to output.jsonl when the agent
 // subprocess exits, regardless of shutdown reason (crash, sentinel, EOF).
 // It carries the exit code, command, signal, stderr, and timestamp so the
 // backend can diagnose why a relay session ended without parsing relay.log.
 type ExitMessage v4.ExitMessage
-
-// Type implements Message.
-func (m *ExitMessage) Type() string { return messageTypeExit }
 
 // ExitError returns the user-facing diagnostic for a non-zero process exit.
 func (m *ExitMessage) ExitError() string {
@@ -1319,9 +1138,6 @@ const LogVersionV3 = 3
 // evolve independently.
 type MetaMessage v4.MetaMessage
 
-// Type implements Message.
-func (m *MetaMessage) Type() string { return messageTypeMeta }
-
 // MetaSessionMessage records the backend-native session identifier needed to
 // resume a stateful harness after server restart.
 //
@@ -1329,15 +1145,9 @@ func (m *MetaMessage) Type() string { return messageTypeMeta }
 // evolve independently.
 type MetaSessionMessage v4.MetaSessionMessage
 
-// Type implements Message.
-func (m *MetaSessionMessage) Type() string { return messageTypeSession }
-
 // RelayGenerationMessage marks the durable-log boundary corresponding to a
 // newly created relay output file. It is excluded from the visible timeline.
 type RelayGenerationMessage v4.RelayGenerationMessage
-
-// Type implements Message.
-func (m *RelayGenerationMessage) Type() string { return messageTypeRelayGeneration }
 
 // RecordSource identifies whether a physical append advances a live relay cursor.
 type RecordSource uint8
@@ -1393,9 +1203,6 @@ var _ LogSink = DiscardLogSink{}
 // ModelInfoMessage records a harness-reported context window for replay.
 type ModelInfoMessage v4.ModelInfoMessage
 
-// Type implements Message.
-func (m *ModelInfoMessage) Type() string { return messageTypeModelInfo }
-
 // MetaResultMessage is appended as the last line of a JSONL log file when a
 // task reaches a terminal state.
 type MetaResultMessage v4.MetaResultMessage
@@ -1426,15 +1233,9 @@ func (m *MetaResultMessage) TokenUsage() Usage {
 	return u
 }
 
-// Type implements Message.
-func (m *MetaResultMessage) Type() string { return messageTypeResult }
-
 // MetaPRMessage is written to the JSONL log when a PR is created so that the
 // PR number can be restored on server restart.
 type MetaPRMessage v4.MetaPRMessage
-
-// Type implements Message.
-func (m *MetaPRMessage) Type() string { return messageTypePR }
 
 // MetaTitleMessage is written to the JSONL log when a user sets the task
 // title. Automatic titling stays off afterward, including after a restart. An
@@ -1443,57 +1244,5 @@ type MetaTitleMessage v4.MetaTitleMessage
 
 // NewMetaTitleMessage creates a user-set title record.
 func NewMetaTitleMessage(title string) *MetaTitleMessage {
-	return &MetaTitleMessage{MessageType: messageTypeTitle, Title: title}
-}
-
-// Type implements Message.
-func (m *MetaTitleMessage) Type() string { return messageTypeTitle }
-
-func v3ControlToken(m Message) (taskslog.Kind, error) {
-	switch m.Type() {
-	case messageTypeDiffStat:
-		return taskslog.KindGitSummary, nil
-	case messageTypeExit:
-		return taskslog.KindExit, nil
-	case messageTypeStrippedEnv:
-		return taskslog.KindStrippedEnv, nil
-	case messageTypeSession:
-		return taskslog.KindSession, nil
-	case messageTypeModelInfo:
-		return taskslog.KindModelInfo, nil
-	case messageTypePR:
-		return taskslog.KindPR, nil
-	case messageTypeTitle:
-		return taskslog.KindTitle, nil
-	case messageTypeResult:
-		return taskslog.KindResult, nil
-	case messageTypeTurnCommitSnapshot:
-		return taskslog.KindTurnCommitSnapshot, nil
-	case messageTypeUnmappedRepos:
-		return taskslog.KindUnmappedRepos, nil
-	case messageTypePendingUserAction:
-		return taskslog.KindPendingUserAction, nil
-	case messageTypeProvisioningLog:
-		return taskslog.KindProvisioningLog, nil
-	case messageTypeSyncActivity:
-		return taskslog.KindSyncActivity, nil
-	case messageTypeText:
-		return taskslog.KindText, nil
-	case messageTypeUserInput:
-		return taskslog.KindUserInput, nil
-	case messageTypeRelayGeneration:
-		return taskslog.KindRelayGeneration, nil
-	case messageTypeSystem:
-		if m, ok := m.(*SystemMessage); ok {
-			switch m.Subtype {
-			case SystemSubtypeContextCleared:
-				return taskslog.KindContextCleared, nil
-			case SystemSubtypeInputDeliveryFailed:
-				return taskslog.KindInputDeliveryFailed, nil
-			case SystemSubtypeInputDeliveryStarted, SystemSubtypeInputDeliveryCompleted:
-				return taskslog.KindInputDelivery, nil
-			}
-		}
-	}
-	return "", fmt.Errorf("message type %q is not a task-log control", m.Type())
+	return &MetaTitleMessage{Title: title}
 }

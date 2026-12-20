@@ -106,7 +106,6 @@ func TestTaskRollupForwarding(t *testing.T) {
 		})
 		addTaskMessage(tk, &agent.UsageMessage{Usage: agent.Usage{OutputTokens: 3}})
 		addTaskMessage(tk, &agent.ResultMessage{
-			MessageType:  "result",
 			TotalCostUSD: 0.5,
 			NumTurns:     1,
 		})
@@ -158,7 +157,7 @@ func TestTaskRollupForwarding(t *testing.T) {
 		tk.SeedTimelineParts(nil, []agent.TimedMessage{
 			{Message: &agent.InitMessage{ReportedModel: "gpt-5.6"}, ProducerTime: timed},
 			{Message: &agent.UsageMessage{ReportedModel: "gpt-5.6", ModelDerived: true, Usage: agent.Usage{OutputTokens: 9}}, ProducerTime: timed.Add(time.Second)},
-			{Message: &agent.ResultMessage{MessageType: "result", NumTurns: 1}, ProducerTime: timed.Add(2 * time.Second)},
+			{Message: &agent.ResultMessage{NumTurns: 1}, ProducerTime: timed.Add(2 * time.Second)},
 			// Timestamp-less entry (adopted task): forwarded with a zero time
 			// so the sink applies its no-watermark rule.
 			{Message: &agent.ToolUseMessage{Name: "Edit"}},
@@ -214,9 +213,9 @@ func TestTaskRollupForwarding(t *testing.T) {
 		if _, ok := tk.Rollup.(task.DiscardRollup); !ok {
 			t.Fatalf("default Rollup = %T, want DiscardRollup", tk.Rollup)
 		}
-		addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+		addTaskMessage(tk, &agent.ResultMessage{})
 		tk2 := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "m", "")
-		tk2.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.ResultMessage{MessageType: "result"}}}, nil)
+		tk2.SeedTimelineParts(nil, []agent.TimedMessage{{Message: &agent.ResultMessage{}}}, nil)
 	})
 
 	t.Run("discard stops ingress", func(t *testing.T) {
@@ -225,7 +224,7 @@ func TestTaskRollupForwarding(t *testing.T) {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "m", "")
 		tk.Rollup = sink
 		tk.DiscardRollup()
-		addTaskMessage(tk, &agent.ResultMessage{MessageType: "result"})
+		addTaskMessage(tk, &agent.ResultMessage{})
 		if len(sink.Discards) != 1 || sink.Discards[0].TaskID != tk.ID {
 			t.Errorf("discards = %+v, want task %s", sink.Discards, tk.ID)
 		}
@@ -248,7 +247,7 @@ func TestTaskRollupTranslation(t *testing.T) {
 			&agent.UsageMessage{ReportedModel: "claude-opus", Usage: agent.Usage{InputTokens: 10, CacheCreationInputTokens: 400, CacheReadInputTokens: 900, OutputTokens: 50, CacheTTLSeconds: 3600}},
 			&agent.UsageMessage{ReportedModel: "claude-opus", Usage: agent.Usage{InputTokens: 10, CacheCreationInputTokens: 400, CacheReadInputTokens: 900, OutputTokens: 50, CacheTTLSeconds: 3600}},
 			&agent.UsageMessage{ReportedModel: "claude-opus", ModelDerived: true, Usage: agent.Usage{InputTokens: 10, CacheCreationInputTokens: 400, CacheReadInputTokens: 900, OutputTokens: 50}},
-			&agent.ResultMessage{MessageType: "result", Usage: agent.Usage{InputTokens: 42, CacheCreationInputTokens: 8191, CacheReadInputTokens: 87823, OutputTokens: 746, CacheTTLSeconds: 3600}, NumTurns: 1},
+			&agent.ResultMessage{Usage: agent.Usage{InputTokens: 42, CacheCreationInputTokens: 8191, CacheReadInputTokens: 87823, OutputTokens: 746, CacheTTLSeconds: 3600}, NumTurns: 1},
 		}
 		var total usagedbv1.Delta
 		for _, m := range claude {
@@ -269,13 +268,13 @@ func TestTaskRollupTranslation(t *testing.T) {
 		if !ok || e.Delta.Output != 30 {
 			t.Fatalf("pi usage tokens = %+v, ok = %v", e.Delta.TokenBuckets, ok)
 		}
-		e, ok = rollupEvent(&agent.ResultMessage{MessageType: "result", UsageIsSnapshot: true, Usage: agent.Usage{InputTokens: 100, OutputTokens: 30}, NumTurns: 1}, at, at, false, "zai/glm-5.3", "", task.CostSnapshot{}, 0)
+		e, ok = rollupEvent(&agent.ResultMessage{UsageIsSnapshot: true, Usage: agent.Usage{InputTokens: 100, OutputTokens: 30}, NumTurns: 1}, at, at, false, "zai/glm-5.3", "", task.CostSnapshot{}, 0)
 		if !ok || !reflect.DeepEqual(e.Delta.TokenBuckets, usagedbv1.TokenBuckets{}) {
 			t.Errorf("pi result must carry no tokens, got %+v", e.Delta.TokenBuckets)
 		}
 
 		// OpenCode has no per-call records; its result is the only source.
-		e, _ = rollupEvent(&agent.ResultMessage{MessageType: "result", Usage: agent.Usage{InputTokens: 7, OutputTokens: 9}, NumTurns: 1}, at, at, false, "m", "", task.CostSnapshot{}, 0)
+		e, _ = rollupEvent(&agent.ResultMessage{Usage: agent.Usage{InputTokens: 7, OutputTokens: 9}, NumTurns: 1}, at, at, false, "m", "", task.CostSnapshot{}, 0)
 		if !reflect.DeepEqual(e.Delta.TokenBuckets, usagedbv1.TokenBuckets{Input: 7, Output: 9}) {
 			t.Errorf("opencode result tokens = %+v", e.Delta.TokenBuckets)
 		}
@@ -298,8 +297,8 @@ func TestTaskRollupTranslation(t *testing.T) {
 		t.Parallel()
 		// Interesting messages translate; everything else is skipped.
 		interesting := []agent.Message{
-			&agent.ResultMessage{MessageType: "result", NumTurns: 1, IsError: true},
-			&agent.SystemMessage{MessageType: "system", Subtype: "compact_boundary"},
+			&agent.ResultMessage{NumTurns: 1, IsError: true},
+			&agent.SystemMessage{Subtype: "compact_boundary"},
 			&agent.SkillReadMessage{Skill: "review"},
 			&agent.ToolUseMessage{Name: "Edit"},
 			&agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{Background: true}},
@@ -312,7 +311,7 @@ func TestTaskRollupTranslation(t *testing.T) {
 		skipped := []agent.Message{
 			&agent.InitMessage{ReportedModel: "m"},
 			&agent.TextMessage{Text: "hi"},
-			&agent.SystemMessage{MessageType: "system", Subtype: "model_rerouted"},
+			&agent.SystemMessage{Subtype: "model_rerouted"},
 			&agent.SkillReadMessage{},
 		}
 		for _, m := range skipped {
@@ -333,7 +332,7 @@ func TestTaskRollupResume(t *testing.T) {
 		history := []agent.TimedMessage{
 			{Message: &agent.InitMessage{ReportedModel: "m"}, ProducerTime: atOffset(0)},
 			{Message: &agent.UsageMessage{ReportedModel: "m"}, ProducerTime: atOffset(1)},
-			{Message: &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{OutputTokens: 100}, NumTurns: 1}, ProducerTime: atOffset(2)},
+			{Message: &agent.ResultMessage{Usage: agent.Usage{OutputTokens: 100}, NumTurns: 1}, ProducerTime: atOffset(2)},
 		}
 
 		s1 := newRollupStore(t, dir)
@@ -361,7 +360,7 @@ func TestTaskRollupResume(t *testing.T) {
 		// The unflushed tail (produced after the watermark) must be ingested.
 		tail := []agent.TimedMessage{
 			{Message: &agent.UsageMessage{ReportedModel: "m"}, ProducerTime: atOffset(3)},
-			{Message: &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{OutputTokens: 30}, NumTurns: 1}, ProducerTime: atOffset(4)},
+			{Message: &agent.ResultMessage{Usage: agent.Usage{OutputTokens: 30}, NumTurns: 1}, ProducerTime: atOffset(4)},
 		}
 		tk3 := mustNewTask(t, id, agent.Prompt{Text: "test"}, harness.Claude, "m", "")
 		tk3.Rollup = s2
@@ -389,9 +388,9 @@ func TestTaskRollupResume(t *testing.T) {
 		id := ksid.NewID()
 		noTime := []agent.TimedMessage{
 			{Message: &agent.UsageMessage{ReportedModel: "m"}},
-			{Message: &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{OutputTokens: 7}}},
+			{Message: &agent.ResultMessage{Usage: agent.Usage{OutputTokens: 7}}},
 			{Message: &agent.ToolUseMessage{Name: "Edit"}},
-			{Message: &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{OutputTokens: 3}}},
+			{Message: &agent.ResultMessage{Usage: agent.Usage{OutputTokens: 3}}},
 		}
 
 		s := newRollupStore(t, dir)

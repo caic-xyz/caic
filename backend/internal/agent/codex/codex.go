@@ -809,7 +809,7 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 		}
 		// Track model reroutes so later usage stays attributed to the model
 		// that actually served it.
-		if sm, ok := msg.(*agent.SystemMessage); ok && sm.Subtype == agent.SystemSubtypeModelRerouted && sm.ReportedModel != "" {
+		if sm, ok := msg.(*agent.SystemMessage); ok && sm.Subtype == taskslogv4.SystemSubtypeModelRerouted && sm.ReportedModel != "" {
 			w.mu.Lock()
 			if w.threadModels == nil {
 				w.threadModels = make(map[string]string)
@@ -825,7 +825,7 @@ func (w *wireFormat) parseOutput(line []byte, decode func([]byte, *agent.JSONRPC
 		// Inject accumulated usage into ResultMessage and reset for next turn.
 		if rm, ok := msg.(*agent.ResultMessage); ok {
 			if rm.Source.IsChild() {
-				out = append(out, &agent.SystemMessage{Source: rm.Source, MessageType: "system", Subtype: agent.SystemSubtypeError, Detail: rm.Result})
+				out = append(out, &agent.SystemMessage{Source: rm.Source, Subtype: taskslogv4.SystemSubtypeError, Detail: rm.Result})
 				continue
 			}
 			// Commands can outlive the turn. Keep their output and completion

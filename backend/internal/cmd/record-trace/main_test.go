@@ -244,7 +244,7 @@ func TestRecordingRetainsNativeCorrelation(t *testing.T) {
 	t.Parallel()
 	backend := codex.New("", nil)
 	writer, journalPath, err := taskslog.NewStore(t.TempDir()).Open("recording.jsonl", &v4.MetaMessage{
-		MessageType: "caic_meta", Version: agent.LogVersion, Harness: string(harness.Codex), Prompt: "hello",
+		Version: agent.LogVersion, Harness: string(harness.Codex), Prompt: "hello",
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/maruel/genai/providers/pi"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -805,7 +807,7 @@ func TestParseCompactionEvents(t *testing.T) {
 		if !ok {
 			t.Fatalf("type = %T, want *agent.SystemMessage", msgs[0])
 		}
-		if sm.Subtype != agent.SystemSubtypeCompactStart || sm.Detail != "manual" {
+		if sm.Subtype != v4.SystemSubtypeCompactStart || sm.Detail != "manual" {
 			t.Errorf("got %#v, want compact_start with reason manual", sm)
 		}
 	})
@@ -824,8 +826,8 @@ func TestParseCompactionEvents(t *testing.T) {
 		if !ok {
 			t.Fatalf("type = %T, want *agent.SystemMessage", msgs[0])
 		}
-		if sm.Subtype != agent.SystemSubtypeCompactBoundary {
-			t.Errorf("Subtype = %q, want %q", sm.Subtype, agent.SystemSubtypeCompactBoundary)
+		if sm.Subtype != v4.SystemSubtypeCompactBoundary {
+			t.Errorf("Subtype = %q, want %q", sm.Subtype, v4.SystemSubtypeCompactBoundary)
 		}
 		if sm.ContextTokensBefore != 120000 || sm.ContextTokensAfter != 20000 {
 			t.Errorf("tokens = %d -> %d, want 120000 -> 20000", sm.ContextTokensBefore, sm.ContextTokensAfter)
@@ -852,7 +854,7 @@ func TestParseCompactionEvents(t *testing.T) {
 		if u.PerCall {
 			t.Error("compaction summary usage can aggregate multiple requests")
 		}
-		if sm, ok := msgs[1].(*agent.SystemMessage); !ok || sm.Subtype != agent.SystemSubtypeCompactBoundary {
+		if sm, ok := msgs[1].(*agent.SystemMessage); !ok || sm.Subtype != v4.SystemSubtypeCompactBoundary {
 			t.Fatalf("second message = %#v, want compact boundary", msgs[1])
 		}
 	})
@@ -890,8 +892,8 @@ func TestParseCompactionEvents(t *testing.T) {
 				if !ok {
 					t.Fatalf("type = %T, want *agent.SystemMessage", msgs[0])
 				}
-				if sm.Subtype != agent.SystemSubtypeCompactError {
-					t.Errorf("Subtype = %q, want %q", sm.Subtype, agent.SystemSubtypeCompactError)
+				if sm.Subtype != v4.SystemSubtypeCompactError {
+					t.Errorf("Subtype = %q, want %q", sm.Subtype, v4.SystemSubtypeCompactError)
 				}
 			})
 		}
@@ -1030,7 +1032,7 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 			{
 				name: "error delta",
 				line: `{"type":"message_update","assistantMessageEvent":{"type":"error","error":{"errorMessage":"provider failed"}}}`,
-				want: []agent.Message{&agent.ResultMessage{MessageType: "result", Subtype: "error", IsError: true, Result: "provider failed"}},
+				want: []agent.Message{&agent.ResultMessage{Subtype: "error", IsError: true, Result: "provider failed"}},
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -1061,7 +1063,7 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 						}
 					case *agent.ResultMessage:
 						got, ok := msgs[i].(*agent.ResultMessage)
-						if !ok || got.MessageType != want.MessageType || got.Subtype != want.Subtype || got.IsError != want.IsError || got.Result != want.Result {
+						if !ok || got.Subtype != want.Subtype || got.IsError != want.IsError || got.Result != want.Result {
 							t.Fatalf("msgs[%d] = %#v, want %#v", i, msgs[i], want)
 						}
 					default:

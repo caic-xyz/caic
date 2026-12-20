@@ -262,10 +262,10 @@ func (c *controlConn) unansweredReplies(msgs []agent.Message) ([][]byte, error) 
 		start := started
 		started = ""
 		if s, ok := m.(*agent.SystemMessage); ok {
-			switch s.Subtype {
-			case agent.SystemSubtypeInputDeliveryStarted:
+			switch s.Subtype { //nolint:exhaustive // Only delivery controls pair inputs with responses.
+			case v4.SystemSubtypeInputDeliveryStarted:
 				started = s.UUID
-			case agent.SystemSubtypeInputDeliveryCompleted:
+			case v4.SystemSubtypeInputDeliveryCompleted:
 				if id, ok := attempts[s.UUID]; ok {
 					settled[id] = struct{}{}
 				}

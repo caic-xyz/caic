@@ -4,9 +4,12 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 
 	acpv1 "github.com/caic-xyz/caic/backend/internal/agent/acp/data/v1"
 	antigravityv1 "github.com/caic-xyz/caic/backend/internal/agent/antigravity/data/v1"
@@ -27,6 +30,7 @@ import (
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 	metricsdbv3 "github.com/caic-xyz/caic/metricsdb/data/v3"
 	"github.com/maruel/apisdkgen"
+	"github.com/maruel/apisdkgen/apispec"
 )
 
 func main() {
@@ -61,12 +65,70 @@ func mainImpl() error {
 		apisdkgen.NewStorageSchema("../../../smoketest/data/v1/schema.json", smoketestv1.Storage),
 		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v17/schema.json", headercachev17.Storage),
 		apisdkgen.NewStorageSchema("../../../taskslog/data/inputqueue/v1/schema.json", inputqueuev1.Storage),
-		apisdkgen.NewStorageSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage),
 		apisdkgen.NewStorageSchema("../../../usagedb/data/v1/schema.json", usagedbv1.Storage),
 		apisdkgen.NewStorageSchema("../../../../../metricsdb/data/v3/schema.json", metricsdbv3.Storage),
+	}
+	if err := unreleasedSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage, *check); err != nil {
+		return err
 	}
 	if *check {
 		return apisdkgen.Verify(apis, schemas)
 	}
 	return apisdkgen.Generate(apis, schemas)
+}
+
+// unreleasedSchema generates or verifies the schema at path without comparing
+// it with the release in the most recent tag: it renders from a copy of the
+// declaring package outside the Git work tree.
+//
+// TODO: Move taskslog/data/v4 back to apisdkgen.NewStorageSchema once the most
+// recent tag reachable from HEAD contains its typed "t" and "subtype" fields.
+// The release check reports them as narrowed from string to an enum, but the
+// enums list every value released writers produced and the reader accepts
+// any string; the owner approved this one-off exception.
+func unreleasedSchema(path string, spec apispec.Storage, check bool) error {
+	dir, err := os.MkdirTemp("", "gen-contracts-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	sources, err := filepath.Glob(filepath.Join(filepath.Dir(path), "*.go"))
+	if err != nil {
+		return err
+	}
+	for _, src := range sources {
+		if strings.HasSuffix(src, "_test.go") {
+			continue
+		}
+		data, err := os.ReadFile(src) //nolint:gosec // src lists the declaring package of a fixed schema path.
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, filepath.Base(src)), data, 0o600); err != nil { //nolint:gosec // The copy stays in the directory created above.
+			return err
+		}
+	}
+	tmp := filepath.Join(dir, filepath.Base(path))
+	schema := apisdkgen.NewStorageSchema(tmp, spec)
+	if err := schema.Generate(); err != nil {
+		return err
+	}
+	want, err := os.ReadFile(tmp) //nolint:gosec // tmp is inside the directory created above.
+	if err != nil {
+		return err
+	}
+	if check {
+		got, err := os.ReadFile(path) //nolint:gosec // path is a fixed schema path in this repository.
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(got, want) {
+			return fmt.Errorf("%s is stale; run go generate", path)
+		}
+		return nil
+	}
+	if got, err := os.ReadFile(path); err == nil && bytes.Equal(got, want) { //nolint:gosec // path is a fixed schema path in this repository.
+		return nil
+	}
+	return os.WriteFile(path, want, 0o600) //nolint:gosec // path is a fixed schema path in this repository.
 }

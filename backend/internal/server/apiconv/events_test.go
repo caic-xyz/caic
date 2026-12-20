@@ -313,7 +313,6 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Parallel()
 			gt := NewToolTimingTracker("", harness.Claude, "", nil)
 			msg := &agent.ResultMessage{
-				MessageType:  "result",
 				Subtype:      "success",
 				Result:       "done",
 				DiffStat:     logv4.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 3}},
@@ -368,9 +367,8 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Parallel()
 			gt := NewToolTimingTracker("", harness.Claude, "", nil)
 			msg := &agent.SystemMessage{
-				MessageType: "system",
-				Subtype:     agent.SystemSubtypeNotice,
-				Detail:      "Mode: plan",
+				Subtype: logv4.SystemSubtypeNotice,
+				Detail:  "Mode: plan",
 			}
 			events := gt.ConvertMessage(2, 0, msg, time.Now())
 			if len(events) != 1 {
@@ -379,8 +377,8 @@ func TestToolTimingTracker(t *testing.T) {
 			if events[0].Kind != v2.EventKindSystem || events[0].System.Subtype != v2.EventSystemSubtypeNotice || events[0].System.Detail != "Mode: plan" {
 				t.Errorf("event = %+v %+v, want notice", events[0], events[0].System)
 			}
-			for _, subtype := range []string{"status", agent.SystemSubtypeInputDeliveryStarted, agent.SystemSubtypeInputDeliveryCompleted} {
-				if events := gt.ConvertMessage(2, 0, &agent.SystemMessage{MessageType: "system", Subtype: subtype}, time.Now()); len(events) != 0 {
+			for _, subtype := range []logv4.SystemSubtype{"status", logv4.SystemSubtypeInputDeliveryStarted, logv4.SystemSubtypeInputDeliveryCompleted} {
+				if events := gt.ConvertMessage(2, 0, &agent.SystemMessage{Subtype: subtype}, time.Now()); len(events) != 0 {
 					t.Errorf("%s: events = %+v, want none", subtype, events)
 				}
 			}
@@ -657,7 +655,7 @@ func TestToolTimingTracker(t *testing.T) {
 				&agent.ToolUseMessage{ToolUseID: "tool", Name: "Bash"},
 				&agent.ToolResultMessage{ToolUseID: "tool"},
 				&agent.ToolOutputDeltaMessage{ToolUseID: "tool", Delta: "output"},
-				&agent.ResultMessage{}, &agent.UsageMessage{}, &agent.SystemMessage{Subtype: agent.SystemSubtypeError},
+				&agent.ResultMessage{}, &agent.UsageMessage{}, &agent.SystemMessage{Subtype: logv4.SystemSubtypeError},
 				&agent.UserInputMessage{Text: "input"}, &agent.LogMessage{Line: "log"},
 				&agent.TurnCommitSnapshotMessage{},
 			} {
@@ -801,20 +799,20 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Parallel()
 			at := time.Date(2026, 9, 28, 0, 0, 0, 0, time.UTC)
 			tracker := NewToolTimingTracker("", harness.Codex, "gpt-6-sol", conversionPricer{})
-			raw := &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{InputTokens: 1_000_000}}
+			raw := &agent.ResultMessage{Usage: agent.Usage{InputTokens: 1_000_000}}
 			first := tracker.ConvertMessage(2, 0, raw, at)[0].Result
 			if first == nil || first.Cost.USD != 2 || first.Cost.Source != "estimated" || raw.TotalCostUSD != 0 {
 				t.Fatalf("Codex result = %+v; raw cost = %v", first, raw.TotalCostUSD)
 			}
-			tracker.ConvertMessage(2, 0, &agent.SystemMessage{Subtype: agent.SystemSubtypeCompactBoundary}, at)
-			second := tracker.ConvertMessage(2, 0, &agent.ResultMessage{MessageType: "result", Usage: agent.Usage{InputTokens: 1_000_000}}, at)[0].Result
+			tracker.ConvertMessage(2, 0, &agent.SystemMessage{Subtype: logv4.SystemSubtypeCompactBoundary}, at)
+			second := tracker.ConvertMessage(2, 0, &agent.ResultMessage{Usage: agent.Usage{InputTokens: 1_000_000}}, at)[0].Result
 			if second == nil || second.Cost.USD != 2 {
 				t.Fatalf("Codex result after compaction = %+v", second)
 			}
 
 			claude := NewToolTimingTracker("", harness.Claude, "", nil)
-			claude.ConvertMessage(2, 0, &agent.ResultMessage{MessageType: "result", TotalCostUSD: 2}, at)
-			cumulative := claude.ConvertMessage(2, 0, &agent.ResultMessage{MessageType: "result", TotalCostUSD: 3}, at)[0].Result
+			claude.ConvertMessage(2, 0, &agent.ResultMessage{TotalCostUSD: 2}, at)
+			cumulative := claude.ConvertMessage(2, 0, &agent.ResultMessage{TotalCostUSD: 3}, at)[0].Result
 			if cumulative == nil || cumulative.Cost.USD != 1 || cumulative.Cost.Source != "reported" || cumulative.TotalCostUSD != 3 {
 				t.Fatalf("Claude cumulative result = %+v", cumulative)
 			}

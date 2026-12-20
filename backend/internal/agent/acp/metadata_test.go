@@ -7,7 +7,10 @@ import (
 	"reflect"
 	"testing"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/agent/agenttest"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 )
 
@@ -113,7 +116,7 @@ func TestMetadataParser(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if len(messages) != 1 || messages[0].Type() != record.kind {
+					if len(messages) != 1 || agenttest.Name(messages[0]) != record.kind {
 						t.Fatalf("reply %s = %#v, want %s", record.output, messages, record.kind)
 					}
 					for _, message := range messages {
@@ -244,7 +247,7 @@ func TestMetadataParser(t *testing.T) {
 							}
 							for _, m := range msgs {
 								meter.Observe(m, "s")
-								if s, ok := m.(*agent.SystemMessage); ok && s.Subtype == agent.SystemSubtypeCompactBoundary {
+								if s, ok := m.(*agent.SystemMessage); ok && s.Subtype == v4.SystemSubtypeCompactBoundary {
 									boundaries++
 									if _, ok := last.(*agent.ResultMessage); ok || s.ContextTokensAfter != 0 {
 										t.Fatalf("boundary %+v follows %T", s, last)
@@ -332,7 +335,7 @@ func TestMetadataParser(t *testing.T) {
 									}
 									boundary = false
 								}
-								if s, ok := m.(*agent.SystemMessage); ok && s.Subtype == agent.SystemSubtypeCompactBoundary {
+								if s, ok := m.(*agent.SystemMessage); ok && s.Subtype == v4.SystemSubtypeCompactBoundary {
 									got = append(got, [2]int64{s.ContextTokensBefore, s.ContextTokensAfter})
 									boundary = true
 								}

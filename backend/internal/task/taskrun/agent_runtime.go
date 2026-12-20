@@ -1148,7 +1148,7 @@ func (r *AgentRuntime) finishStartupFailure(ctx context.Context, t *Task, run *R
 		details := failure.Details()
 		res.StartupFailure = &details
 	}
-	writeErr := run.records.AppendMessages(context.WithoutCancel(ctx), []agent.Message{&agent.LogMessage{MessageType: "caic_log", Line: "Task startup failed: " + startupErr.Error()}, taskhistory.ResultMessage(t.Title(), res)})
+	writeErr := run.records.AppendMessages(context.WithoutCancel(ctx), []agent.Message{&agent.LogMessage{Line: "Task startup failed: " + startupErr.Error()}, taskhistory.ResultMessage(t.Title(), res)})
 	t.Transition(task.StateFailed)
 	purgeErr := r.purgeFailedStartupInstance(ctx, t)
 	closeErr := r.closeRun(t, run) //nolint:contextcheck // Final producer drain uses its execution owner, independently of request cancellation.
@@ -1491,7 +1491,7 @@ func (w *provisioningWriter) Flush() error {
 }
 
 func (w *provisioningWriter) emitLineLocked(line string) error {
-	return w.records.AppendMessage(w.ctx, &agent.LogMessage{MessageType: "caic_log", Line: line})
+	return w.records.AppendMessage(w.ctx, &agent.LogMessage{Line: line})
 }
 
 // localShutdownError removes expected cancellation leaves after local shutdown,

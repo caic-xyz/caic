@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/maruel/genai/acp"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -110,9 +112,8 @@ func parseSessionUpdate(params jsontext.Value, line []byte, rawOutput RawOutputT
 			return nil, nil, fmt.Errorf("current_mode_update: %w", err)
 		}
 		return []agent.Message{&agent.SystemMessage{
-			MessageType: "system",
-			Subtype:     agent.SystemSubtypeNotice,
-			Detail:      "Mode: " + u.CurrentModeID,
+			Subtype: v4.SystemSubtypeNotice,
+			Detail:  "Mode: " + u.CurrentModeID,
 		}}, nil, nil
 
 	case acp.UpdateSessionInfoUpdate:

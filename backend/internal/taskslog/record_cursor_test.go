@@ -217,7 +217,7 @@ func TestScanner(t *testing.T) {
 		if _, err := scanner.ReadHeader(); err != nil {
 			t.Fatal(err)
 		}
-		if !scanner.Scan() || scanner.Frame().Kind != KindText {
+		if !scanner.Scan() || scanner.Frame().Kind != v4.KindText {
 			t.Fatal("final record missing")
 		}
 		if scanner.Scan() || !scanner.EOFValidated() {

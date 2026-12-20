@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/maruel/genai/acp"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -632,9 +634,9 @@ type acpRequestKey struct {
 
 // logHeader holds the identity fields of a task-log metadata header.
 type logHeader struct {
-	Version int    `json:"version"`
-	T       string `json:"t"`
-	Harness string `json:"harness"`
+	Version int     `json:"version"`
+	T       v4.Kind `json:"t"`
+	Harness string  `json:"harness"`
 }
 
 // inspectHeader proves that data is a v3 or v4 metadata header and returns
@@ -647,7 +649,7 @@ func inspectHeader(data []byte) (string, error) {
 	if h.Version != agent.LogVersionV3 && h.Version != agent.LogVersion {
 		return "", fmt.Errorf("unsupported log version %d", h.Version)
 	}
-	if h.T != "caic_meta" {
+	if h.T != v4.KindMeta {
 		return "", fmt.Errorf("missing v%d metadata header", h.Version)
 	}
 	if h.Harness == "" {

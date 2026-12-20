@@ -140,7 +140,7 @@ func TestDSHLiveRelay(t *testing.T) {
 		}
 	})
 	writer, logPath, err := taskslog.NewStore(t.TempDir()).Open("live.jsonl", &v4.MetaMessage{
-		MessageType: "caic_meta", Version: 4, Prompt: "native dsh acceptance", Harness: "dsh",
+		Version: 4, Prompt: "native dsh acceptance", Harness: "dsh",
 	})
 	if err != nil {
 		t.Fatal(err)

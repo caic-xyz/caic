@@ -119,7 +119,7 @@ func (w *streamWire) ParseOutput(line []byte) ([]agent.Message, error) {
 		if w.foreignConversation(&source) {
 			return []agent.Message{&agent.RawMessage{Source: source, MessageType: string(ev.Event), Raw: bytes.Clone(line)}}, nil
 		}
-		m := &agent.ResultMessage{Source: source, MessageType: "result", Subtype: string(r.Status), SessionID: r.ConversationID, Result: r.Response}
+		m := &agent.ResultMessage{Source: source, Subtype: string(r.Status), SessionID: r.ConversationID, Result: r.Response}
 		if err := r.AsError(); err != nil {
 			m.IsError = true
 			m.Result = err.Error()
@@ -140,7 +140,7 @@ func (w *streamWire) ParseOutput(line []byte) ([]agent.Message, error) {
 			// its inclusive usage. No native lifecycle status is inferred; the
 			// response text above already carries a successful outcome.
 			if m.IsError {
-				messages = append(messages, &agent.SystemMessage{Source: source, MessageType: "system", Subtype: agent.SystemSubtypeError, Detail: m.Result})
+				messages = append(messages, &agent.SystemMessage{Source: source, Subtype: v4.SystemSubtypeError, Detail: m.Result})
 			}
 			return messages, nil
 		}
@@ -199,7 +199,7 @@ func (w *streamWire) parseStep(s *antigravity.StepUpdatePayload, root bool) []ag
 		}
 	case antigravity.StepSystemMessage:
 		if s.TextDelta != "" {
-			msgs = append(msgs, &agent.SystemMessage{MessageType: "system", Subtype: agent.SystemSubtypeNotice, Detail: s.TextDelta})
+			msgs = append(msgs, &agent.SystemMessage{Subtype: v4.SystemSubtypeNotice, Detail: s.TextDelta})
 		}
 	case antigravity.StepUserInput:
 		// agy opens every turn with this step, including one for a prompt that

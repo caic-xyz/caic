@@ -5,6 +5,8 @@ package task
 import (
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/agent/harness"
 	"github.com/caic-xyz/caic/backend/internal/usage"
@@ -119,18 +121,18 @@ func (c *CostTracker) Observe(msg agent.Message, at time.Time, pricer usage.Mode
 		if m.Source.IsChild() {
 			break
 		}
-		switch m.Subtype {
-		case agent.SystemSubtypeModelRerouted:
+		switch m.Subtype { //nolint:exhaustive // Only model and context changes affect cost.
+		case v4.SystemSubtypeModelRerouted:
 			if m.ReportedModel != "" {
 				c.Model = m.ReportedModel
 			}
-		case agent.SystemSubtypeCompactBoundary, "context_cleared":
-			if m.Subtype == "context_cleared" || (c.Harness != harness.Claude && c.Harness != harness.OpenCode && !c.sessionCostReported) {
+		case v4.SystemSubtypeCompactBoundary, v4.SystemSubtypeContextCleared:
+			if m.Subtype == v4.SystemSubtypeContextCleared || (c.Harness != harness.Claude && c.Harness != harness.OpenCode && !c.sessionCostReported) {
 				c.priorUSD = c.TotalUSD
 				c.sessionPricedUSD = 0
 				c.sessionEstimates = 0
 			}
-			if m.Subtype == "context_cleared" {
+			if m.Subtype == v4.SystemSubtypeContextCleared {
 				c.sessionCostReported = false
 				c.sessionReportedUSD = 0
 				c.sessionAPIMs = 0

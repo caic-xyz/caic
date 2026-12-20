@@ -64,7 +64,7 @@ func TestParseMessage(t *testing.T) {
 			t.Fatalf("msgs = %d, want 1", len(msgs))
 		}
 		sm, ok := msgs[0].(*agent.SystemMessage)
-		if !ok || sm.Subtype != agent.SystemSubtypeError || sm.Detail == "" || sm.Source.ThreadID != "t1" {
+		if !ok || sm.Subtype != taskslogv4.SystemSubtypeError || sm.Detail == "" || sm.Source.ThreadID != "t1" {
 			t.Errorf("systemError = %#v, want a thread error", msgs[0])
 		}
 	})
@@ -786,8 +786,8 @@ func TestParseMessage(t *testing.T) {
 		if !ok {
 			t.Fatalf("type = %T, want *agent.RawMessage", msgs[0])
 		}
-		if raw.Type() != "item/updated" {
-			t.Errorf("Type() = %q", raw.Type())
+		if raw.MessageType != "item/updated" {
+			t.Errorf("MessageType = %q", raw.MessageType)
 		}
 	})
 	t.Run("ReasoningSummaryTextDelta", func(t *testing.T) {
@@ -841,8 +841,8 @@ func TestParseMessage(t *testing.T) {
 		if !ok {
 			t.Fatalf("type = %T, want *agent.RawMessage", msgs[0])
 		}
-		if raw.Type() != "jsonrpc_response" {
-			t.Errorf("Type() = %q", raw.Type())
+		if raw.MessageType != "jsonrpc_response" {
+			t.Errorf("Type() = %q", raw.MessageType)
 		}
 	})
 
@@ -875,7 +875,7 @@ func TestParseMessage(t *testing.T) {
 					t.Fatalf("type = %T, want *agent.SystemMessage", msgs[0])
 				}
 				want := taskslogv4.MessageSource{ThreadID: "t1", TurnID: "turn_1"}
-				if sm.Subtype != agent.SystemSubtypeError || sm.Detail != tc.detail || sm.Source != want {
+				if sm.Subtype != taskslogv4.SystemSubtypeError || sm.Detail != tc.detail || sm.Source != want {
 					t.Errorf("system = %q %q %+v, want error %q %+v", sm.Subtype, sm.Detail, sm.Source, tc.detail, want)
 				}
 			})
@@ -1074,8 +1074,8 @@ func TestParseMessage(t *testing.T) {
 		if !ok {
 			t.Fatalf("type = %T, want *agent.RawMessage", msgs[0])
 		}
-		if raw.Type() != "future/event" {
-			t.Errorf("Type() = %q", raw.Type())
+		if raw.MessageType != "future/event" {
+			t.Errorf("Type() = %q", raw.MessageType)
 		}
 	})
 	t.Run("FullStream", func(t *testing.T) {
@@ -1116,8 +1116,8 @@ func TestParseMessage(t *testing.T) {
 			t.Fatalf("got %d messages, want %d", len(got), len(wantTypes))
 		}
 		for i, msg := range got {
-			if msg.Type() != wantTypes[i] {
-				t.Errorf("msg[%d]: Type() = %q, want %q", i, msg.Type(), wantTypes[i])
+			if agenttest.Name(msg) != wantTypes[i] {
+				t.Errorf("msg[%d] = %T, want %q", i, msg, wantTypes[i])
 			}
 		}
 	})

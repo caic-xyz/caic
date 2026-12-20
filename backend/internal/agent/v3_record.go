@@ -16,7 +16,7 @@ import (
 func FrameProvenance(frame *taskslog.Frame) RecordProvenance {
 	var p RecordProvenance
 	switch frame.Kind { //nolint:exhaustive // Only relay-owned kinds carry remote cursor provenance.
-	case taskslog.KindAgent, taskslog.KindDiffStat, taskslog.KindExit, taskslog.KindStrippedEnv, taskslog.KindMCPRequest, taskslog.KindRelayGeneration:
+	case v4.KindAgent, v4.KindDiffStat, v4.KindExit, v4.KindStrippedEnv, v4.KindMCPRequest, v4.KindRelayGeneration:
 		p.Source = RecordSourceRelay
 	}
 	if m, ok := frame.Control.(*v4.RelayGenerationMessage); ok {
@@ -53,7 +53,7 @@ func NewLogRecordParser(native MessageParser) (*LogRecordParser, error) {
 func (p *LogRecordParser) ParseRecord(line []byte) (ParsedRecord, error) {
 	frame, err := taskslog.DecodeFrame(line)
 	if err != nil {
-		return ParsedRecord{Control: frame.Kind != "" && frame.Kind != taskslog.KindAgent && frame.Kind != taskslog.KindInput, Provenance: FrameProvenance(&frame)}, err
+		return ParsedRecord{Control: frame.Kind != "" && frame.Kind != v4.KindAgent && frame.Kind != v4.KindInput, Provenance: FrameProvenance(&frame)}, err
 	}
 	return p.DecodeFrame(&frame)
 }
@@ -67,7 +67,7 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 		if timed, ok := p.native.(timedParser); ok {
 			timed.SetProducerTime(frame.ProducerTime)
 		}
-		msgs, err := p.parseAndApplyNative(frame.Native, frame.Kind == taskslog.KindInput)
+		msgs, err := p.parseAndApplyNative(frame.Native, frame.Kind == v4.KindInput)
 		record.Messages = wrapParsedMessages(msgs, frame.ProducerTime)
 		p.observeInputTime(&record)
 		return record, err
@@ -78,49 +78,27 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 	case *v4.MetaMessage:
 		msgs = []Message{new(MetaMessage(*m))}
 	case *v4.DiffStatMessage:
-		msg := DiffStatMessage(*m)
-		msg.MessageType = messageTypeDiffStat
-		msgs = []Message{&msg}
+		msgs = []Message{new(DiffStatMessage(*m))}
 	case *v4.ExitMessage:
-		msg := ExitMessage(*m)
-		msg.MessageType = messageTypeExit
-		msgs = []Message{&msg}
+		msgs = []Message{new(ExitMessage(*m))}
 	case *v4.StrippedEnvMessage:
-		msg := StrippedEnvMessage(*m)
-		msg.MessageType = messageTypeStrippedEnv
-		msgs = []Message{&msg}
+		msgs = []Message{new(StrippedEnvMessage(*m))}
 	case *v4.MetaSessionMessage:
-		msg := MetaSessionMessage(*m)
-		msg.MessageType = messageTypeSession
-		msgs = []Message{&msg}
+		msgs = []Message{new(MetaSessionMessage(*m))}
 	case *v4.MetaPRMessage:
-		msg := MetaPRMessage(*m)
-		msg.MessageType = messageTypePR
-		msgs = []Message{&msg}
+		msgs = []Message{new(MetaPRMessage(*m))}
 	case *v4.MetaTitleMessage:
-		msg := MetaTitleMessage(*m)
-		msg.MessageType = messageTypeTitle
-		msgs = []Message{&msg}
+		msgs = []Message{new(MetaTitleMessage(*m))}
 	case *v4.TurnCommitSnapshotMessage:
-		msg := TurnCommitSnapshotMessage(*m)
-		msg.MessageType = messageTypeTurnCommitSnapshot
-		msgs = []Message{&msg}
+		msgs = []Message{new(TurnCommitSnapshotMessage(*m))}
 	case *v4.UnmappedReposMessage:
-		msg := UnmappedReposMessage(*m)
-		msg.MessageType = messageTypeUnmappedRepos
-		msgs = []Message{&msg}
+		msgs = []Message{new(UnmappedReposMessage(*m))}
 	case *v4.PendingUserActionMessage:
-		msg := PendingUserActionMessage(*m)
-		msg.MessageType = PendingUserActionMessageType
-		msgs = []Message{&msg}
+		msgs = []Message{new(PendingUserActionMessage(*m))}
 	case *v4.LogMessage:
-		msg := LogMessage(*m)
-		msg.MessageType = messageTypeProvisioningLogRecord
-		msgs = []Message{&msg}
+		msgs = []Message{new(LogMessage(*m))}
 	case *v4.SyncActivityMessage:
-		msg := SyncActivityMessage(*m)
-		msg.MessageType = messageTypeSyncActivity
-		msgs = []Message{&msg}
+		msgs = []Message{new(SyncActivityMessage(*m))}
 	case *v4.TextMessage:
 		msgs = []Message{new(TextMessage(*m))}
 	case *v4.UserInputMessage:
@@ -129,9 +107,7 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 		msgs = []Message{new(MCPRequestMessage(*m))}
 
 	case *v4.MetaResultMessage:
-		msg := MetaResultMessage(*m)
-		msg.MessageType = messageTypeResult
-		msgs = []Message{&msg}
+		msgs = []Message{new(MetaResultMessage(*m))}
 	case *v4.ModelInfoMessage:
 		if m.ContextWindow > 0 {
 			p.contextWindow = int(m.ContextWindow)
@@ -139,13 +115,11 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 	case *v4.RelayGenerationMessage, *v4.ElidedMessage:
 	case *v4.SystemMessage:
 		msg := SystemMessage(*m)
-		if frame.Kind == taskslog.KindContextCleared {
+		if frame.Kind == v4.KindContextCleared {
 			msg = *ContextCleared()
 			msg.MessageProvenance = m.MessageProvenance
-		} else {
-			msg.MessageType = messageTypeSystem
 		}
-		if !msg.Provenance().IsChild() && msg.Ts == 0 && !previousInputAt.IsZero() && (msg.Subtype == SystemSubtypeInputDeliveryCompleted || msg.Subtype == SystemSubtypeInputDeliveryFailed) {
+		if !msg.Provenance().IsChild() && msg.Ts == 0 && !previousInputAt.IsZero() && (msg.Subtype == v4.SystemSubtypeInputDeliveryCompleted || msg.Subtype == v4.SystemSubtypeInputDeliveryFailed) {
 			msg.Ts = float64(previousInputAt.UnixMilli()) / 1000
 			at = previousInputAt
 		}
@@ -180,8 +154,8 @@ func (p *LogRecordParser) DecodeHistoryFrame(frame *taskslog.Frame, id uint64) (
 		n++
 		p.pendingHistory, p.pendingDelivery = ParsedRecord{}, nil
 	}
-	if frame.Kind == taskslog.KindInputDelivery && len(record.Messages) == 1 {
-		if m, ok := record.Messages[0].Message.(*SystemMessage); ok && !m.Provenance().IsChild() && m.Subtype == SystemSubtypeInputDeliveryStarted && m.Ts == 0 {
+	if frame.Kind == v4.KindInputDelivery && len(record.Messages) == 1 {
+		if m, ok := record.Messages[0].Message.(*SystemMessage); ok && !m.Provenance().IsChild() && m.Subtype == v4.SystemSubtypeInputDeliveryStarted && m.Ts == 0 {
 			p.pendingHistory, p.pendingDelivery = record, m
 			return p.historyRecords[:n], nil
 		}

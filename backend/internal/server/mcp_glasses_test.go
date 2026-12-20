@@ -252,11 +252,11 @@ func TestTaskShowOnGlasses(t *testing.T) {
 		t.Parallel()
 		logDir := t.TempDir()
 		id := ksid.NewID()
-		meta := mustJSON(t, logdata.MetaMessage{
-			MessageType: "caic_meta", Version: 4, Prompt: "Add dark mode", Harness: string(harness.Claude),
+		meta := controlJSON(t, &logdata.MetaMessage{
+			Version: 4, Prompt: "Add dark mode", Harness: string(harness.Claude),
 			StartedAt: apidto.FromTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
 		})
-		trailer := mustJSON(t, logdata.MetaResultMessage{MessageType: "result", State: "purged", AgentResult: "Dark mode ships behind a toggle."})
+		trailer := controlJSON(t, &logdata.MetaResultMessage{State: "purged", AgentResult: "Dark mode ships behind a toggle."})
 		writeLogFile(t, logDir, id.String()+".jsonl", meta, trailer)
 		s := newTestRouter(t, map[harness.Name]agent.Backend{
 			harness.Claude: &agenttest.FakeBackend{WireFactory: claudecode.New().NewWire},

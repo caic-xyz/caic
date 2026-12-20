@@ -171,7 +171,7 @@ func TestStore(t *testing.T) {
 				`{"type":"agent_end","messages":[{"role":"assistant","usage":{"input":7}}]}`,
 			}
 			for range 2 {
-				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: string(harness.Pi), Prompt: "usage", StartedAt: apidto.FromTime(usageAt(5)), RequestedModel: "anthropic/claude-opus-4-6"})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{Version: 4, Harness: string(harness.Pi), Prompt: "usage", StartedAt: apidto.FromTime(usageAt(5)), RequestedModel: "anthropic/claude-opus-4-6"})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -396,7 +396,6 @@ func writeUsageLog(t *testing.T, dir, id string, at, startedAt time.Time, extra 
 		t.Fatal(err)
 	}
 	meta := v4.MetaMessage{
-		MessageType:    "caic_meta",
 		Version:        4,
 		Prompt:         "backfill",
 		Repos:          []v4.MetaRepo{{Name: "org/repo"}},
@@ -470,7 +469,6 @@ func BenchmarkUsageBackfill(b *testing.B) {
 
 func writeUsageBenchmarkLog(b *testing.B, dir, id string, times []time.Time) int {
 	meta := v4.MetaMessage{
-		MessageType:    "caic_meta",
 		Version:        4,
 		Prompt:         "backfill benchmark",
 		Repos:          []v4.MetaRepo{{Name: "org/repo"}},

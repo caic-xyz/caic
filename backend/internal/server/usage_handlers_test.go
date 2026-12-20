@@ -60,12 +60,11 @@ func TestLocalUsage(t *testing.T) {
 				result := &task.Result{State: task.StatePurged, CostUSD: snapshot.CostUSD, CostKnown: snapshot.CostKnown, CostComplete: snapshot.CostComplete, Usage: snapshot.Usage}
 				dir := t.TempDir()
 				trailer := taskhistory.ResultMessage("", result)
-				trailer.MessageType = "result"
-				encoded, err := json.Marshal(trailer)
+				encoded, err := agent.MarshalLogMessage(trailer)
 				if err != nil {
 					t.Fatal(err)
 				}
-				header, err := taskslog.EncodeHeader(&v4.MetaMessage{MessageType: "caic_meta", Version: 4, Harness: "pi", Prompt: "coverage", StartedAt: apidto.FromTime(live.StartedAt)})
+				header, err := taskslog.EncodeHeader(&v4.MetaMessage{Version: 4, Harness: "pi", Prompt: "coverage", StartedAt: apidto.FromTime(live.StartedAt)})
 				if err != nil {
 					t.Fatal(err)
 				}

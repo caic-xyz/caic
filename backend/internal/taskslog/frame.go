@@ -19,62 +19,128 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 )
 
-// Kind is the compact top-level "t" discriminator in v3 task-log records.
-type Kind string
+// control is the owned schema of one v3 control kind.
+type control struct {
+	// newValue returns an empty value of the kind's owned schema.
+	newValue func() any
+	// fields lists the top-level members the decoder accepts besides "t" and
+	// "source". caic_meta has none: its strict decoder owns its members.
+	fields []string
+}
 
-func (t Kind) controlKind() (logControlKind, bool) {
-	switch t {
-	case KindMeta:
-		return logControlMeta, true
-	case KindDiffStat, KindGitSummary:
-		return logControlDiffStat, true
-	case KindExit:
-		return logControlExit, true
-	case KindStrippedEnv:
-		return logControlStrippedEnv, true
-	case KindSession:
-		return logControlSession, true
-	case KindModelInfo:
-		return logControlModelInfo, true
-	case KindPR:
-		return logControlPR, true
-	case KindTitle:
-		return logControlTitle, true
-	case KindResult:
-		return logControlResult, true
-	case KindTurnCommitSnapshot:
-		return logControlTurnCommitSnapshot, true
-	case KindUnmappedRepos:
-		return logControlUnmappedRepos, true
-	case KindPendingUserAction:
-		return logControlPendingUserAction, true
-	case KindProvisioningLog:
-		return logControlProvisioningLog, true
-	case KindSyncActivity:
-		return logControlSyncActivity, true
-	case KindContextCleared:
-		return logControlContextCleared, true
-	case KindInputDeliveryFailed:
-		return logControlInputDeliveryFailed, true
-	case KindInputDelivery:
-		return logControlInputDelivery, true
-	case KindText:
-		return logControlText, true
-	case KindUserInput:
-		return logControlUserInput, true
-	case KindMCPRequest:
-		return logControlMCPRequest, true
-	case KindRelayGeneration:
-		return logControlRelayGeneration, true
-	case KindElided:
-		return logControlElided, true
-	default:
-		return 0, false
+func newOf[T any]() any { return new(T) }
+
+var systemFields = []string{"context_tokens_after", "context_tokens_before", "detail", "model", "session_id", "subtype", "ts", "uuid"}
+
+// controls maps each v3 control kind to its owned schema. Agent and input
+// records are native frames and have no entry.
+var controls = map[v4.Kind]control{
+	v4.KindMeta:                {newValue: newOf[v4.MetaMessage]},
+	v4.KindDiffStat:            {newOf[v4.DiffStatMessage], []string{"diff_stat", "repos", "ts"}},
+	v4.KindGitSummary:          {newOf[v4.DiffStatMessage], []string{"diff_stat", "repos", "ts"}},
+	v4.KindExit:                {newOf[v4.ExitMessage], []string{"cmd", "error", "exit_code", "signal", "stderr_truncated", "ts"}},
+	v4.KindStrippedEnv:         {newOf[v4.StrippedEnvMessage], []string{"variables"}},
+	v4.KindSession:             {newOf[v4.MetaSessionMessage], []string{"agent_version", "auto_compact_token_limit", "model", "reported_effort", "session_id"}},
+	v4.KindModelInfo:           {newOf[v4.ModelInfoMessage], []string{"context_window"}},
+	v4.KindPR:                  {newOf[v4.MetaPRMessage], []string{"forge_owner", "forge_pr", "forge_repo"}},
+	v4.KindTitle:               {newOf[v4.MetaTitleMessage], []string{"title"}},
+	v4.KindResult:              {newOf[v4.MetaResultMessage], []string{"agent_result", "cache_creation_input_tokens", "cache_read_input_tokens", "cache_writes", "cost_complete", "cost_known", "cost_usd", "diff_stat", "disk_used_bytes", "duration", "error", "input_tokens", "num_turns", "output_tokens", "reasoning_output_tokens", "startup_failure", "state", "title"}},
+	v4.KindTurnCommitSnapshot:  {newOf[v4.TurnCommitSnapshotMessage], []string{"baseline", "change_stat", "repository_commits", "ts"}},
+	v4.KindUnmappedRepos:       {newOf[v4.UnmappedReposMessage], []string{"repos", "ts"}},
+	v4.KindPendingUserAction:   {newOf[v4.PendingUserActionMessage], []string{"action"}},
+	v4.KindProvisioningLog:     {newOf[v4.LogMessage], []string{"line"}},
+	v4.KindSyncActivity:        {newOf[v4.SyncActivityMessage], []string{"branch", "duration_ms", "error", "output", "phase", "status", "sync_id", "target", "truncated", "ts"}},
+	v4.KindContextCleared:      {newOf[v4.SystemMessage], systemFields},
+	v4.KindInputDeliveryFailed: {newOf[v4.SystemMessage], systemFields},
+	v4.KindInputDelivery:       {newOf[v4.SystemMessage], systemFields},
+	v4.KindText:                {newOf[v4.TextMessage], []string{"phase", "text"}},
+	v4.KindUserInput:           {newOf[v4.UserInputMessage], []string{"images", "text", "ts"}},
+	v4.KindMCPRequest:          {newOf[v4.MCPRequestMessage], []string{"arguments", "id", "method", "name"}},
+	v4.KindRelayGeneration:     {newOf[v4.RelayGenerationMessage], []string{"generation"}},
+	v4.KindElided:              {newOf[v4.ElidedMessage], nil},
+}
+
+// controlKind returns the kind a v4 control pointer is written as. Diff
+// stats are written as git_summary; diff_stat stays readable.
+func controlKind(v any) (v4.Kind, error) {
+	switch m := v.(type) {
+	case *v4.MetaMessage:
+		return v4.KindMeta, nil
+	case *v4.DiffStatMessage:
+		return v4.KindGitSummary, nil
+	case *v4.ExitMessage:
+		return v4.KindExit, nil
+	case *v4.StrippedEnvMessage:
+		return v4.KindStrippedEnv, nil
+	case *v4.MetaSessionMessage:
+		return v4.KindSession, nil
+	case *v4.ModelInfoMessage:
+		return v4.KindModelInfo, nil
+	case *v4.MetaPRMessage:
+		return v4.KindPR, nil
+	case *v4.MetaTitleMessage:
+		return v4.KindTitle, nil
+	case *v4.MetaResultMessage:
+		return v4.KindResult, nil
+	case *v4.TurnCommitSnapshotMessage:
+		return v4.KindTurnCommitSnapshot, nil
+	case *v4.UnmappedReposMessage:
+		return v4.KindUnmappedRepos, nil
+	case *v4.PendingUserActionMessage:
+		return v4.KindPendingUserAction, nil
+	case *v4.LogMessage:
+		return v4.KindProvisioningLog, nil
+	case *v4.SyncActivityMessage:
+		return v4.KindSyncActivity, nil
+	case *v4.SystemMessage:
+		switch m.Subtype {
+		case v4.SystemSubtypeContextCleared:
+			return v4.KindContextCleared, nil
+		case v4.SystemSubtypeInputDeliveryFailed:
+			return v4.KindInputDeliveryFailed, nil
+		case v4.SystemSubtypeInputDeliveryStarted, v4.SystemSubtypeInputDeliveryCompleted:
+			return v4.KindInputDelivery, nil
+		default:
+			return "", fmt.Errorf("system subtype %q is not a task-log control", m.Subtype)
+		}
+	case *v4.TextMessage:
+		return v4.KindText, nil
+	case *v4.UserInputMessage:
+		return v4.KindUserInput, nil
+	case *v4.MCPRequestMessage:
+		return v4.KindMCPRequest, nil
+	case *v4.RelayGenerationMessage:
+		return v4.KindRelayGeneration, nil
+	case *v4.ElidedMessage:
+		return v4.KindElided, nil
 	}
+	return "", fmt.Errorf("%T is not a task-log control", v)
+}
+
+// EncodeControl encodes a pointer to a v4 control as a v3 record without LF.
+// It adds the "t" member and sorts top-level members and map keys, as
+// released records do.
+func EncodeControl(v any) ([]byte, error) {
+	kind, err := controlKind(v)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(v, json.Deterministic(true))
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	if fields["t"], err = json.Marshal(kind); err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields, json.Deterministic(true))
 }
 
 type controlFields struct {
-	kind  Kind
+	kind  v4.Kind
 	names []string
 }
 
@@ -118,41 +184,9 @@ func decodeV3ControlFields(line []byte) (controlFields, error) {
 	return fields, nil
 }
 
-// Physical v3 record kinds.
 const (
-	KindAgent    Kind = "agent"
-	KindInput    Kind = "input"
-	KindMeta     Kind = "caic_meta"
-	KindDiffStat Kind = "diff_stat"
-	KindExit     Kind = "exit"
-	// KindGitSummary identifies host-generated repository summaries.
-	KindGitSummary          Kind = "git_summary"
-	KindStrippedEnv         Kind = "stripped_env"
-	KindSession             Kind = "session"
-	KindModelInfo           Kind = "model_info"
-	KindPR                  Kind = "pr"
-	KindTitle               Kind = "title"
-	KindResult              Kind = "result"
-	KindTurnCommitSnapshot  Kind = "turn_commit_snapshot"
-	KindUnmappedRepos       Kind = "unmapped_repos"
-	KindPendingUserAction   Kind = "pending_user_action"
-	KindProvisioningLog     Kind = "log"
-	KindSyncActivity        Kind = "sync_activity"
-	KindContextCleared      Kind = "context_cleared"
-	KindInputDeliveryFailed Kind = "input_delivery_failed"
-	KindInputDelivery       Kind = "input_delivery"
-	KindText                Kind = "text"
-	KindUserInput           Kind = "user_input"
-	KindMCPRequest          Kind = "mcp_request"
-	KindRelayGeneration     Kind = "relay_generation"
-	// KindElided stands in for a record a settled log no longer stores, so
-	// every later record keeps its one-based history position.
-	KindElided Kind = "elided"
-)
-
-const (
-	v3AgentRecordPrefix  = `{"t":"` + string(KindAgent) + `","ts":`
-	v3InputRecordPrefix  = `{"t":"` + string(KindInput) + `","ts":`
+	v3AgentRecordPrefix  = `{"t":"` + string(v4.KindAgent) + `","ts":`
+	v3InputRecordPrefix  = `{"t":"` + string(v4.KindInput) + `","ts":`
 	v3AgentMessagePrefix = `,"msg":`
 	v3MaxUnixSeconds     = int64(^uint64(0)>>1) - 62_135_596_800
 )
@@ -165,7 +199,7 @@ const MaxRecordSize = 128 << 20
 // Frame is a validated v3 physical record. Encoded and Native borrow the input
 // until its owner reuses the buffer; Control holds an owned v3 schema value.
 type Frame struct {
-	Kind         Kind
+	Kind         v4.Kind
 	Encoded      []byte
 	Native       []byte
 	ProducerTime time.Time
@@ -178,10 +212,10 @@ func DecodeFrame(line []byte) (Frame, error) {
 		return Frame{}, err
 	}
 	if bytes.HasPrefix(line, []byte(v3AgentRecordPrefix)) {
-		return parseV3NativeRecord(line, v3AgentRecordPrefix, KindAgent)
+		return parseV3NativeRecord(line, v3AgentRecordPrefix, v4.KindAgent)
 	}
 	if bytes.HasPrefix(line, []byte(v3InputRecordPrefix)) {
-		return parseV3NativeRecord(line, v3InputRecordPrefix, KindInput)
+		return parseV3NativeRecord(line, v3InputRecordPrefix, v4.KindInput)
 	}
 	fields, err := decodeV3ControlFields(line)
 	if err != nil {
@@ -194,18 +228,18 @@ func DecodeFrame(line []byte) (Frame, error) {
 		}
 		return Frame{}, errors.New("corrupt v3 log record: missing top-level t")
 	}
-	if token == KindAgent {
+	if token == v4.KindAgent {
 		return Frame{}, errors.New("corrupt v3 agent record: noncanonical envelope")
 	}
-	kind, ok := token.controlKind()
+	spec, ok := controls[token]
 	if !ok {
 		return Frame{}, fmt.Errorf("corrupt v3 log record: unknown top-level t %q", token)
 	}
 	frame := Frame{Kind: token, Encoded: line}
-	if err := validateV3ControlFields(kind, token, fields.names); err != nil {
+	if err := validateV3ControlFields(token, spec.fields, fields.names); err != nil {
 		return frame, err
 	}
-	control, err := decodeControl(kind, line)
+	control, err := decodeControl(token, spec.newValue(), line)
 	if err != nil {
 		return frame, fmt.Errorf("decode %s: %w", token, err)
 	}
@@ -237,53 +271,19 @@ func containsV3ControlField(fields []string, want string) bool {
 	return slices.Contains(fields, want)
 }
 
-func validateV3ControlFields(kind logControlKind, token Kind, fields []string) error {
+func validateV3ControlFields(token v4.Kind, allowed, fields []string) error {
 	for _, field := range fields {
 		if field == "type" {
 			return errors.New("corrupt v3 log record: unknown top-level field \"type\": top-level type discriminator is not valid in v3")
 		}
 		// The strict owned-schema decoder validates caic_meta fields after
 		// this pass has enforced the v3 discriminator and duplicate-key rules.
-		if kind == logControlMeta || v3ControlFieldAllowed(kind, field) {
+		if token == v4.KindMeta || field == "t" || field == "source" || slices.Contains(allowed, field) {
 			continue
 		}
 		return fmt.Errorf("corrupt v3 %s record: unknown top-level field %q", token, field)
 	}
 	return nil
-}
-
-// v3ControlFields lists the top-level fields the strict decoder accepts for
-// each v3 control kind, mirroring the owned schemas. The envelope fields are
-// implicit. caic_meta is absent because its strict decoder owns its fields.
-var v3ControlFields = map[logControlKind][]string{
-	logControlDiffStat:            {"diff_stat", "repos", "ts"},
-	logControlExit:                {"cmd", "error", "exit_code", "signal", "stderr_truncated", "ts"},
-	logControlStrippedEnv:         {"variables"},
-	logControlSession:             {"agent_version", "auto_compact_token_limit", "model", "reported_effort", "session_id"},
-	logControlModelInfo:           {"context_window"},
-	logControlPR:                  {"forge_owner", "forge_pr", "forge_repo"},
-	logControlTitle:               {"title"},
-	logControlResult:              {"agent_result", "cache_creation_input_tokens", "cache_read_input_tokens", "cache_writes", "cost_complete", "cost_known", "cost_usd", "diff_stat", "disk_used_bytes", "duration", "error", "input_tokens", "num_turns", "output_tokens", "reasoning_output_tokens", "startup_failure", "state", "title"},
-	logControlTurnCommitSnapshot:  {"baseline", "change_stat", "repository_commits", "ts"},
-	logControlUnmappedRepos:       {"repos", "ts"},
-	logControlPendingUserAction:   {"action"},
-	logControlProvisioningLog:     {"line"},
-	logControlSyncActivity:        {"branch", "duration_ms", "error", "output", "phase", "status", "sync_id", "target", "truncated", "ts"},
-	logControlContextCleared:      {"context_tokens_after", "context_tokens_before", "detail", "model", "session_id", "subtype", "ts", "uuid"},
-	logControlInputDeliveryFailed: {"context_tokens_after", "context_tokens_before", "detail", "model", "session_id", "subtype", "ts", "uuid"},
-	logControlInputDelivery:       {"context_tokens_after", "context_tokens_before", "detail", "model", "session_id", "subtype", "ts", "uuid"},
-	logControlText:                {"phase", "text"},
-	logControlUserInput:           {"images", "text", "ts"},
-	logControlMCPRequest:          {"arguments", "id", "method", "name"},
-	logControlRelayGeneration:     {"generation"},
-	logControlElided:              nil,
-}
-
-func v3ControlFieldAllowed(kind logControlKind, field string) bool {
-	if field == "t" || field == "source" {
-		return true
-	}
-	return slices.Contains(v3ControlFields[kind], field)
 }
 
 func validateV3RecordBytes(line []byte) error {
@@ -302,7 +302,7 @@ func validateV3RecordBytes(line []byte) error {
 	return nil
 }
 
-func parseV3NativeRecord(line []byte, prefix string, kind Kind) (Frame, error) {
+func parseV3NativeRecord(line []byte, prefix string, kind v4.Kind) (Frame, error) {
 	rest := line[len(prefix):]
 	delimiter := bytes.IndexByte(rest, ',')
 	if delimiter < 0 || !bytes.HasPrefix(rest[delimiter:], []byte(v3AgentMessagePrefix)) {
@@ -381,85 +381,6 @@ func isJSONWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
-type logControlKind int
-
-const (
-	logControlMeta logControlKind = iota
-	logControlDiffStat
-	logControlExit
-	logControlStrippedEnv
-	logControlSession
-	logControlModelInfo
-	logControlPR
-	logControlTitle
-	logControlResult
-	logControlTurnCommitSnapshot
-	logControlUnmappedRepos
-	logControlPendingUserAction
-	logControlProvisioningLog
-	logControlSyncActivity
-	logControlContextCleared
-	logControlInputDeliveryFailed
-	logControlInputDelivery
-	logControlText
-	logControlUserInput
-	logControlMCPRequest
-	logControlRelayGeneration
-	logControlElided
-)
-
-// newControl returns an empty v3 control of the kind's owned schema.
-func newControl(kind logControlKind) any {
-	var out any
-	switch kind {
-	case logControlMeta:
-		out = new(v4.MetaMessage)
-	case logControlDiffStat:
-		out = new(v4.DiffStatMessage)
-	case logControlExit:
-		out = new(v4.ExitMessage)
-	case logControlStrippedEnv:
-		out = new(v4.StrippedEnvMessage)
-	case logControlSession:
-		out = new(v4.MetaSessionMessage)
-	case logControlModelInfo:
-		out = new(v4.ModelInfoMessage)
-	case logControlPR:
-		out = new(v4.MetaPRMessage)
-	case logControlTitle:
-		out = new(v4.MetaTitleMessage)
-	case logControlResult:
-		out = new(v4.MetaResultMessage)
-	case logControlTurnCommitSnapshot:
-		out = new(v4.TurnCommitSnapshotMessage)
-	case logControlUnmappedRepos:
-		out = new(v4.UnmappedReposMessage)
-	case logControlPendingUserAction:
-		out = new(v4.PendingUserActionMessage)
-	case logControlProvisioningLog:
-		out = new(v4.LogMessage)
-	case logControlSyncActivity:
-		out = new(v4.SyncActivityMessage)
-	case logControlContextCleared:
-		out = new(v4.SystemMessage)
-	case logControlInputDeliveryFailed:
-		out = new(v4.SystemMessage)
-	case logControlInputDelivery:
-		out = new(v4.SystemMessage)
-	case logControlText:
-		out = new(v4.TextMessage)
-	case logControlUserInput:
-		out = new(v4.UserInputMessage)
-	case logControlMCPRequest:
-		out = new(v4.MCPRequestMessage)
-	case logControlRelayGeneration:
-		out = new(v4.RelayGenerationMessage)
-	case logControlElided:
-		out = new(v4.ElidedMessage)
-	}
-	return out
-}
-
 // decodeMeta decodes a header. Version 3 wrote started_at as
 // an RFC 3339 string; version 4 writes Unix seconds. Every other member is
 // unchanged, so version 3 logs keep their header and append version 4 records.
@@ -485,14 +406,13 @@ func decodeMeta(line []byte, out *v4.MetaMessage) error {
 	return json.Unmarshal(line, out, opts...)
 }
 
-func decodeControl(kind logControlKind, line []byte) (any, error) {
-	out := newControl(kind)
+func decodeControl(kind v4.Kind, out any, line []byte) (any, error) {
 	var err error
 	switch m := out.(type) {
 	case *v4.MetaMessage:
 		err = decodeMeta(line, m)
 	case *v4.TextMessage:
-		err = json.Unmarshal(line, out, json.RejectUnknownMembers(true))
+		err = json.Unmarshal(line, m, json.RejectUnknownMembers(true))
 	default:
 		err = json.Unmarshal(line, out)
 	}
@@ -501,9 +421,6 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 	}
 	switch m := out.(type) {
 	case *v4.MetaMessage:
-		if m.MessageType != string(KindMeta) {
-			return nil, fmt.Errorf("unexpected type %q", m.MessageType)
-		}
 		if m.Version != 3 && m.Version != 4 {
 			return nil, fmt.Errorf("unsupported log version %d", m.Version)
 		}
@@ -570,16 +487,16 @@ func decodeControl(kind logControlKind, line []byte) (any, error) {
 		}
 	case *v4.SystemMessage:
 		switch kind { //nolint:exhaustive // Only these kinds decode to a SystemMessage.
-		case logControlContextCleared:
-			if m.Subtype != "" && m.Subtype != "context_cleared" {
+		case v4.KindContextCleared:
+			if m.Subtype != "" && m.Subtype != v4.SystemSubtypeContextCleared {
 				return nil, fmt.Errorf("unexpected subtype %q", m.Subtype)
 			}
-		case logControlInputDeliveryFailed:
-			if m.Subtype != "input_delivery_failed" {
+		case v4.KindInputDeliveryFailed:
+			if m.Subtype != v4.SystemSubtypeInputDeliveryFailed {
 				return nil, fmt.Errorf("unexpected subtype %q", m.Subtype)
 			}
-		case logControlInputDelivery:
-			if m.Subtype != "input_delivery_started" && m.Subtype != "input_delivery_completed" {
+		case v4.KindInputDelivery:
+			if m.Subtype != v4.SystemSubtypeInputDeliveryStarted && m.Subtype != v4.SystemSubtypeInputDeliveryCompleted {
 				return nil, fmt.Errorf("unexpected subtype %q", m.Subtype)
 			}
 		}

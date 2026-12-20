@@ -326,7 +326,7 @@ func TestRecordings(t *testing.T) {
 					occupancy[len(occupancy)-1] = *m.ContextUsed
 				}
 			case *agent.SystemMessage:
-				if m.Subtype == agent.SystemSubtypeCompactBoundary {
+				if m.Subtype == v4.SystemSubtypeCompactBoundary {
 					boundaries = append(boundaries, len(inputs))
 				}
 			case *agent.TextMessage:

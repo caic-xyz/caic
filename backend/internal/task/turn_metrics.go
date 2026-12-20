@@ -5,6 +5,8 @@ package task
 import (
 	"time"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
@@ -74,14 +76,14 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 		s.detached = false
 		s.endSpan(at)
 	case *agent.SystemMessage:
-		switch m.Subtype {
-		case "context_cleared":
+		switch m.Subtype { //nolint:exhaustive // Only context and delivery controls bound turn spans.
+		case v4.SystemSubtypeContextCleared:
 			s.startedAt = time.Time{}
 			s.accepted = false
 			s.endSpan(at)
-		case agent.SystemSubtypeInputDeliveryCompleted:
+		case v4.SystemSubtypeInputDeliveryCompleted:
 			s.accepted = !s.startedAt.IsZero()
-		case agent.SystemSubtypeInputDeliveryFailed:
+		case v4.SystemSubtypeInputDeliveryFailed:
 			if !s.accepted {
 				s.startedAt = time.Time{}
 			}

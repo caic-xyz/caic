@@ -132,7 +132,6 @@ func (s *Store) LoadForTaskIDs(taskIDs []string) ([]*LoadedTask, error) {
 // ResultMessage projects terminal task accounting into its persisted control.
 func ResultMessage(title string, res *task.Result) *agent.MetaResultMessage {
 	mr := &agent.MetaResultMessage{
-		MessageType:    "caic_result",
 		State:          res.State.String(),
 		Title:          title,
 		CostUSD:        res.CostUSD,
@@ -330,7 +329,7 @@ func (s *Store) streamTrimElide(path string) (func(*taskslog.Frame) (bool, error
 		}
 		trim = trimmer.NewStreamTrim()
 		for scanner.Scan() {
-			if f := scanner.Frame(); f.Kind == taskslog.KindAgent {
+			if f := scanner.Frame(); f.Kind == v4.KindAgent {
 				if err := trim.Observe(f.Native); err != nil {
 					s.log.Warn("settle task log untrimmed", "path", path, "err", err)
 					trim = nil
@@ -348,7 +347,7 @@ func (s *Store) streamTrimElide(path string) (func(*taskslog.Frame) (bool, error
 		return nil, err
 	}
 	return func(f *taskslog.Frame) (bool, error) {
-		if f.Kind != taskslog.KindAgent {
+		if f.Kind != v4.KindAgent {
 			return false, nil
 		}
 		return trim.Superseded(f.Native)

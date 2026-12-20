@@ -184,7 +184,7 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 			},
 		}}
 	case *agent.SystemMessage:
-		if !m.Source.IsChild() && m.Subtype == agent.SystemSubtypeContextCleared {
+		if !m.Source.IsChild() && m.Subtype == logv4.SystemSubtypeContextCleared {
 			tt.presentedSession = ""
 		}
 		subtype, ok := systemSubtype(m.Subtype)
@@ -664,25 +664,25 @@ type toolInputProbe struct {
 
 // systemSubtype maps a presented agent system subtype to its API value. Private
 // input-delivery controls have none.
-func systemSubtype(s string) (v2.EventSystemSubtype, bool) {
+func systemSubtype(s logv4.SystemSubtype) (v2.EventSystemSubtype, bool) {
 	switch s {
-	case agent.SystemSubtypeAPIError:
+	case logv4.SystemSubtypeAPIError:
 		return v2.EventSystemSubtypeAPIError, true
-	case agent.SystemSubtypeCompactBoundary:
+	case logv4.SystemSubtypeCompactBoundary:
 		return v2.EventSystemSubtypeCompactBoundary, true
-	case agent.SystemSubtypeCompactError:
+	case logv4.SystemSubtypeCompactError:
 		return v2.EventSystemSubtypeCompactError, true
-	case agent.SystemSubtypeCompactStart:
+	case logv4.SystemSubtypeCompactStart:
 		return v2.EventSystemSubtypeCompactStart, true
-	case agent.SystemSubtypeContextCleared:
+	case logv4.SystemSubtypeContextCleared:
 		return v2.EventSystemSubtypeContextCleared, true
-	case agent.SystemSubtypeError:
+	case logv4.SystemSubtypeError:
 		return v2.EventSystemSubtypeError, true
-	case agent.SystemSubtypeInputDeliveryFailed:
+	case logv4.SystemSubtypeInputDeliveryFailed:
 		return v2.EventSystemSubtypeInputDeliveryFailed, true
-	case agent.SystemSubtypeModelRerouted:
+	case logv4.SystemSubtypeModelRerouted:
 		return v2.EventSystemSubtypeModelRerouted, true
-	case agent.SystemSubtypeNotice:
+	case logv4.SystemSubtypeNotice:
 		return v2.EventSystemSubtypeNotice, true
 	default:
 		return "", false

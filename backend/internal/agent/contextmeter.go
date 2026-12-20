@@ -2,6 +2,10 @@
 
 package agent
 
+import (
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+)
+
 // ContextMeter folds root records into the context size: the latest native
 // occupancy when the harness reports one, else the input of the latest API
 // call. The zero value knows neither.
@@ -39,7 +43,7 @@ func (c *ContextMeter) Observe(msg Message, priorSessionID string) ContextChange
 		}
 		return change
 	case *SystemMessage:
-		if m.Subtype != SystemSubtypeCompactBoundary && m.Subtype != SystemSubtypeContextCleared {
+		if m.Subtype != v4.SystemSubtypeCompactBoundary && m.Subtype != v4.SystemSubtypeContextCleared {
 			return ContextUnchanged
 		}
 		c.Used = nil

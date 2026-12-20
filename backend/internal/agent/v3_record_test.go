@@ -38,7 +38,7 @@ func TestInputDeliveryTimestamp(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if frame.Kind != taskslog.KindInputDelivery && frame.Kind != taskslog.KindInputDeliveryFailed {
+			if frame.Kind != logdata.KindInputDelivery && frame.Kind != logdata.KindInputDeliveryFailed {
 				t.Fatalf("kind = %q", frame.Kind)
 			}
 			if frame.ProducerTime.IsZero() {
@@ -62,7 +62,7 @@ func TestHostDiffStatTimestamp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if frame.Kind != taskslog.KindGitSummary || frame.ProducerTime.IsZero() {
+	if frame.Kind != logdata.KindGitSummary || frame.ProducerTime.IsZero() {
 		t.Fatalf("frame = %+v", frame)
 	}
 }
@@ -91,9 +91,8 @@ func TestHostGitSummaryDoesNotAdvanceRelayPosition(t *testing.T) {
 	t.Parallel()
 
 	encoded, err := MarshalLogMessage(&DiffStatMessage{
-		MessageType: "caic_diff_stat",
-		DiffStat:    logdata.DiffStat{{Path: "main.go", LinesAdded: 2}},
-		Repos:       []logdata.RepoState{{RepoIndex: 0, Branch: "main"}},
+		DiffStat: logdata.DiffStat{{Path: "main.go", LinesAdded: 2}},
+		Repos:    []logdata.RepoState{{RepoIndex: 0, Branch: "main"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -313,7 +312,7 @@ func TestV3AgentRecord(t *testing.T) {
 			t.Fatalf("meta record = %#v", msgs)
 		}
 		parsedMeta, ok := msgs.Messages[0].Message.(*MetaMessage)
-		if !ok || parsedMeta.MessageType != "caic_meta" || parsedMeta.Version != 3 {
+		if !ok || parsedMeta.Version != 3 {
 			t.Fatalf("meta message = %#v", msgs.Messages[0].Message)
 		}
 		msgs, err = p.ParseRecord([]byte(`{"t":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"claude","model":"gpt-5.6","effort":"high"}`))
@@ -528,7 +527,6 @@ func TestV3AgentRecord(t *testing.T) {
 	t.Run("state_is_atomic", func(t *testing.T) {
 		t.Parallel()
 		action := &PendingUserActionMessage{
-			MessageType: PendingUserActionMessageType,
 			Action: logdata.PendingUserAction{
 				Kind: PendingUserActionAskUserQuestion, RequestID: "request", ToolUseID: "tool",
 			},
@@ -685,7 +683,7 @@ func TestSyncActivityRecord(t *testing.T) {
 				t.Fatalf("message = %#v", record.Messages[0].Message)
 			}
 			wantRoundTrip := *want
-			wantRoundTrip.MessageType = messageTypeSyncActivity
+			wantRoundTrip.Kind = logdata.KindSyncActivity
 			if *got != wantRoundTrip {
 				t.Errorf("round trip = %+v, want %+v", *got, wantRoundTrip)
 			}

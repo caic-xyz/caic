@@ -282,7 +282,7 @@ func testSourceTurnCosts(t *testing.T) {
 		t.Run(string(h), func(t *testing.T) {
 			t.Parallel()
 			cumulative, reported := 2.5, 1.25
-			groups := [][]agent.Message{{&agent.InitMessage{ReportedModel: "first"}}, {&agent.UsageMessage{ReportedModel: "first", Usage: agent.Usage{InputTokens: 1000000}, ReportedCostUSD: &reported, CumulativeCostUSD: &cumulative}}, {&agent.ResultMessage{TotalCostUSD: 2.5, Usage: agent.Usage{InputTokens: 1000000}}}, {&agent.SystemMessage{Subtype: agent.SystemSubtypeModelRerouted, ReportedModel: "second"}}, {&agent.UsageMessage{ReportedModel: "second", ModelDerived: true, Usage: agent.Usage{InputTokens: 2000000}}}, {&agent.ResultMessage{TotalCostUSD: 4, Usage: agent.Usage{InputTokens: 2000000}}}, {&agent.SystemMessage{Subtype: "context_cleared"}}, {&agent.ResultMessage{TotalCostUSD: 0.5, Usage: agent.Usage{InputTokens: 500000}}}}
+			groups := [][]agent.Message{{&agent.InitMessage{ReportedModel: "first"}}, {&agent.UsageMessage{ReportedModel: "first", Usage: agent.Usage{InputTokens: 1000000}, ReportedCostUSD: &reported, CumulativeCostUSD: &cumulative}}, {&agent.ResultMessage{TotalCostUSD: 2.5, Usage: agent.Usage{InputTokens: 1000000}}}, {&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "second"}}, {&agent.UsageMessage{ReportedModel: "second", ModelDerived: true, Usage: agent.Usage{InputTokens: 2000000}}}, {&agent.ResultMessage{TotalCostUSD: 4, Usage: agent.Usage{InputTokens: 2000000}}}, {&agent.SystemMessage{Subtype: "context_cleared"}}, {&agent.ResultMessage{TotalCostUSD: 0.5, Usage: agent.Usage{InputTokens: 500000}}}}
 			source, calls := costFixture(t, h, groups...)
 			snapshot, err := source.Refresh(t.Context())
 			if err != nil {
@@ -331,7 +331,7 @@ func testSourceTurnCosts(t *testing.T) {
 
 func TestTurnEstimateModel(t *testing.T) {
 	t.Parallel()
-	source, _ := costFixture(t, harness.Codex, []agent.Message{&agent.InitMessage{ReportedModel: "first"}}, []agent.Message{&agent.SystemMessage{Subtype: agent.SystemSubtypeModelRerouted, ReportedModel: "second"}}, []agent.Message{&agent.ResultMessage{}})
+	source, _ := costFixture(t, harness.Codex, []agent.Message{&agent.InitMessage{ReportedModel: "first"}}, []agent.Message{&agent.SystemMessage{Subtype: taskslogv4.SystemSubtypeModelRerouted, ReportedModel: "second"}}, []agent.Message{&agent.ResultMessage{}})
 	snapshot, err := source.Refresh(t.Context())
 	if err != nil {
 		t.Fatal(err)

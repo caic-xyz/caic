@@ -6,6 +6,8 @@ import (
 	"cmp"
 	"strings"
 
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
@@ -97,14 +99,14 @@ func (s *ExitStatus) Observe(msg agent.Message) bool {
 		s.Error = m.ExitError()
 		return true
 	case *agent.SystemMessage:
-		switch m.Subtype {
-		case agent.SystemSubtypeInputDeliveryStarted:
+		switch m.Subtype { //nolint:exhaustive // Only delivery controls change input state.
+		case v4.SystemSubtypeInputDeliveryStarted:
 			s.inputPending = true
 			return true
-		case agent.SystemSubtypeInputDeliveryFailed:
+		case v4.SystemSubtypeInputDeliveryFailed:
 			s.inputPending = false
 			return true
-		case agent.SystemSubtypeInputDeliveryCompleted:
+		case v4.SystemSubtypeInputDeliveryCompleted:
 			if s.inputPending {
 				s.inputPending = false
 				s.clean = false

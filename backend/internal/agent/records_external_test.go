@@ -180,5 +180,5 @@ func (s *rejectedRecords) AppendRecord(record agent.PhysicalRecord) error {
 type derivedRecords struct{ agenttest.RecordHandler }
 
 func (*derivedRecords) PrepareRecords(context.Context, []agent.TimedMessage) ([]agent.Message, error) {
-	return []agent.Message{&agent.DiffStatMessage{MessageType: "caic_diff_stat"}}, nil
+	return []agent.Message{&agent.DiffStatMessage{}}, nil
 }
