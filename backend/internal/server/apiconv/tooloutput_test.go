@@ -3,7 +3,6 @@
 package apiconv
 
 import (
-	"encoding/json/v2"
 	"testing"
 
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -19,27 +18,6 @@ func TestFormatToolOutput(t *testing.T) {
 		}
 		if formatted != "" {
 			t.Errorf("formatted = %q, want empty", formatted)
-		}
-	})
-
-	t.Run("valid JSON object", func(t *testing.T) {
-		t.Parallel()
-		input := `{"name":"test","value":42}`
-		ct, formatted := FormatToolOutput(input)
-		if ct != v2.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
-		}
-		if formatted == "" {
-			t.Fatal("formatted is empty, want pretty-printed JSON")
-		}
-		// Verify the formatted output is valid JSON.
-		var v any
-		if err := json.Unmarshal([]byte(formatted), &v); err != nil {
-			t.Errorf("formatted is not valid JSON: %v", err)
-		}
-		// Verify it's pretty-printed (contains newlines and indentation).
-		if !contains(formatted, "\n") || !contains(formatted, "  ") {
-			t.Errorf("formatted is not pretty-printed: %q", formatted)
 		}
 	})
 
@@ -128,15 +106,24 @@ func TestFormatToolOutput(t *testing.T) {
 		}
 	})
 
-	t.Run("JSON nested object", func(t *testing.T) {
+	t.Run("JSON nested object preserves key order and exact numbers", func(t *testing.T) {
 		t.Parallel()
-		input := `{"user":{"name":"Alice","age":30}}`
+		input := `{"z":1,"id":12345678901234567890,"user":{"name":"Alice","age":30,"active":true},"a":2.50}`
+		const want = "{\n  \"z\": 1,\n  \"id\": 12345678901234567890,\n  \"user\": {\n    \"name\": \"Alice\",\n    \"age\": 30,\n    \"active\": true\n  },\n  \"a\": 2.50\n}"
 		ct, formatted := FormatToolOutput(input)
 		if ct != v2.ToolOutputJSON {
-			t.Errorf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
+			t.Fatalf("contentType = %q, want %q", ct, v2.ToolOutputJSON)
 		}
-		if formatted == "" {
-			t.Fatal("formatted is empty, want pretty-printed JSON")
+		if formatted != want {
+			t.Fatalf("formatted =\n%s\nwant:\n%s", formatted, want)
+		}
+	})
+
+	t.Run("JSON duplicate keys rejected", func(t *testing.T) {
+		t.Parallel()
+		ct, formatted := FormatToolOutput(`{"a":1,"a":2}`)
+		if ct != v2.ToolOutputText || formatted != "" {
+			t.Errorf("got (%q, %q), want (%q, empty)", ct, formatted, v2.ToolOutputText)
 		}
 	})
 }
@@ -214,9 +201,4 @@ func TestLooksLikeMarkdown(t *testing.T) {
 			}
 		})
 	}
-}
-
-// contains is a helper to check if a string contains a substring.
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > len(substr) && (s[:len(substr)] == substr || contains(s[1:], substr)))
 }

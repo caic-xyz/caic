@@ -4,7 +4,6 @@ package apiconv
 
 import (
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"strings"
 
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
@@ -33,15 +32,11 @@ func formatAsJSON(raw string) (ct v2.ToolOutputContentType, formatted string) {
 		}
 	}
 
-	var v any
-	if err := json.Unmarshal([]byte(raw), &v); err != nil {
+	val := jsontext.Value(trimmed)
+	if err := val.Indent(jsontext.AllowDuplicateNames(false), jsontext.AllowInvalidUTF8(false), jsontext.WithIndent("  ")); err != nil {
 		return "", ""
 	}
-	formattedBytes, err := json.Marshal(v, jsontext.WithIndent("  "))
-	if err != nil {
-		return "", ""
-	}
-	return v2.ToolOutputJSON, string(formattedBytes)
+	return v2.ToolOutputJSON, string(val)
 }
 
 func looksLikeMarkdown(text string) bool {
