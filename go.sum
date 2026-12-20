@@ -218,8 +218,8 @@ github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e h1:ai0EfmVYE2b
 github.com/golangci/swaggoswag v0.0.0-20250504205917-77f2aca3143e/go.mod h1:Vrn4B5oR9qRwM+f54koyeH3yzphlecwERs0el27Fr/s=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e h1:gD6P7NEo7Eqtt0ssnqSJNNndxe69DOQ24A5h7+i3KpM=
 github.com/golangci/unconvert v0.0.0-20250410112200-a129a6e6413e/go.mod h1:h+wZwLjUTJnm/P2rwlbJdRPZXOzaT36/FwnPnY2inzc=
-github.com/gomodedev/gomode v0.7.2-0.20261220183116-14b84e0e5f10 h1:zDRv/ekUSWt9sXx+WZJHGyIOjO5JBdbejd1fQp7a/78=
-github.com/gomodedev/gomode v0.7.2-0.20261220183116-14b84e0e5f10/go.mod h1:nPmSuSk611h2WCJD1zvLteYK/xtwEjnWIxdO2L8M3FU=
+github.com/gomodedev/gomode v0.7.2-0.20261220190757-f5ee88a15d0b h1:FqpbFab0OP/QjROvTjt7U3XwxpJsna9hPjShoaxecqA=
+github.com/gomodedev/gomode v0.7.2-0.20261220190757-f5ee88a15d0b/go.mod h1:3D1in0YKEQgFCVBNhWumsj2TjngDtiRF9pe6vVWs0BQ=
 github.com/google/go-cmp v0.5.2/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.4/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
 github.com/google/go-cmp v0.5.6/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
@@ -317,8 +317,8 @@ github.com/maratori/testableexamples v1.0.1 h1:HfOQXs+XgfeRBJ+Wz0XfH+FHnoY9TVqL6
 github.com/maratori/testableexamples v1.0.1/go.mod h1:XE2F/nQs7B9N08JgyRmdGjYVGqxWwClLPCGSQhXQSrQ=
 github.com/maratori/testpackage v1.1.2 h1:ffDSh+AgqluCLMXhM19f/cpvQAKygKAJXFl9aUjmbqs=
 github.com/maratori/testpackage v1.1.2/go.mod h1:8F24GdVDFW5Ew43Et02jamrVMNXLUNaOynhDssITGfc=
-github.com/maruel/apisdkgen v0.5.2-0.20261220173158-f9b77db2b09c h1:ueyavtT9w+82CBQSDgOkVzJ0fmv4URS2ViSdfP4hZPc=
-github.com/maruel/apisdkgen v0.5.2-0.20261220173158-f9b77db2b09c/go.mod h1:fD8p2UabHDmDWuhJi5Z6SFkntDOti2OSf3w2pCMf1ss=
+github.com/maruel/apisdkgen v0.5.2-0.20261220190454-6badf071f92f h1:ddJVJzJTuVT/AYbSOQONk9WhG/q8Pe8F6nsU6hEeblM=
+github.com/maruel/apisdkgen v0.5.2-0.20261220190454-6badf071f92f/go.mod h1:fD8p2UabHDmDWuhJi5Z6SFkntDOti2OSf3w2pCMf1ss=
 github.com/maruel/genai v0.12.2-0.20261220150529-345b232fd5fd h1:nacuFKsoWJidoadWfpVG5fNX0xGxsiQtfuj7ALRLHgY=
 github.com/maruel/genai v0.12.2-0.20261220150529-345b232fd5fd/go.mod h1:+cc4sjBaSZiLPSvtAq83HseFf/1xqyby3EniPkM//t8=
 github.com/maruel/genaipy v0.3.0 h1:0pZvg3lCAyhnc3TTkjXYP8XVJ2X1jyy/qEUzRQCVIqc=

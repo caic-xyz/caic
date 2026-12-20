@@ -18,8 +18,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/config",
 		Resp:     reflect.TypeFor[Config](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getVersion",
@@ -28,8 +26,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/version",
 		Resp:     reflect.TypeFor[VersionResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "triggerUpdate",
@@ -38,26 +34,26 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/update",
 		Resp:     reflect.TypeFor[UpdateResp](),
-
-		NegotiateContent: true,
 	},
 	{
-		Name:     "getMe",
-		Doc:      "Returns the authenticated user's profile.",
-		Method:   "GET",
-		Category: "Other",
-		Path:     "/auth/me",
-		Resp:     reflect.TypeFor[UserResp](),
+		Name:                   "getMe",
+		Doc:                    "Returns the authenticated user's profile.",
+		Method:                 "GET",
+		Category:               "Other",
+		Path:                   "/auth/me",
+		Resp:                   reflect.TypeFor[UserResp](),
+		SkipContentNegotiation: true,
 	},
-	{Name: "revokeSession", Doc: "Revokes an owned host login session.", Method: "POST", Category: "Other", Path: "/auth/sessions/{sessionID}/revoke", Resp: reflect.TypeFor[StatusResp]()},
-	{Name: "listSessions", Doc: "Lists active host login sessions.", Method: "GET", Category: "Other", Path: "/auth/sessions", Resp: reflect.TypeFor[SessionsResp]()},
+	{Name: "revokeSession", Doc: "Revokes an owned host login session.", Method: "POST", Category: "Other", Path: "/auth/sessions/{sessionID}/revoke", Resp: reflect.TypeFor[StatusResp](), SkipContentNegotiation: true},
+	{Name: "listSessions", Doc: "Lists active host login sessions.", Method: "GET", Category: "Other", Path: "/auth/sessions", Resp: reflect.TypeFor[SessionsResp](), SkipContentNegotiation: true},
 	{
-		Name:     "logout",
-		Doc:      "Invalidates the current session.",
-		Method:   "POST",
-		Category: "Other",
-		Path:     "/auth/logout",
-		Resp:     reflect.TypeFor[StatusResp](),
+		Name:                   "logout",
+		Doc:                    "Invalidates the current session.",
+		Method:                 "POST",
+		Category:               "Other",
+		Path:                   "/auth/logout",
+		Resp:                   reflect.TypeFor[StatusResp](),
+		SkipContentNegotiation: true,
 	},
 	{
 		Name:     "getPreferences",
@@ -66,8 +62,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/preferences",
 		Resp:     reflect.TypeFor[PreferencesResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "updatePreferences",
@@ -77,25 +71,25 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/preferences",
 		Req:      reflect.TypeFor[UpdatePreferencesReq](),
 		Resp:     reflect.TypeFor[PreferencesResp](),
-
-		NegotiateContent: true,
 	},
 	{
-		Name:     "listOAuthGrants",
-		Doc:      "Lists the authenticated user's connected OAuth clients.",
-		Method:   "GET",
-		Category: "Oauth",
-		Path:     "/api/caic/v1/oauth/grants",
-		Resp:     reflect.TypeFor[OAuthGrantsResp](),
+		Name:                   "listOAuthGrants",
+		Doc:                    "Lists the authenticated user's connected OAuth clients.",
+		Method:                 "GET",
+		Category:               "Oauth",
+		Path:                   "/api/caic/v1/oauth/grants",
+		Resp:                   reflect.TypeFor[OAuthGrantsResp](),
+		SkipContentNegotiation: true,
 	},
 	{
-		Name:     "revokeOAuthGrant",
-		Doc:      "Revokes one connected OAuth client grant for the authenticated user.",
-		Method:   "POST",
-		Category: "Oauth",
-		Path:     "/api/caic/v1/oauth/grants/{grantID}/revoke",
-		Req:      reflect.TypeFor[RevokeOAuthGrantReq](),
-		Resp:     reflect.TypeFor[StatusResp](),
+		Name:                   "revokeOAuthGrant",
+		Doc:                    "Revokes one connected OAuth client grant for the authenticated user.",
+		Method:                 "POST",
+		Category:               "Oauth",
+		Path:                   "/api/caic/v1/oauth/grants/{grantID}/revoke",
+		Req:                    reflect.TypeFor[RevokeOAuthGrantReq](),
+		Resp:                   reflect.TypeFor[StatusResp](),
+		SkipContentNegotiation: true,
 	},
 	{
 		Name:     "listHarnesses",
@@ -105,8 +99,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/harnesses",
 		Resp:     reflect.TypeFor[HarnessInfo](),
 		IsArray:  true,
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "refreshHarness",
@@ -116,8 +108,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/harnesses/{harness}/refresh",
 		Req:      reflect.TypeFor[RefreshHarnessReq](),
 		Resp:     reflect.TypeFor[HarnessInfo](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTailscaleKey",
@@ -126,8 +116,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/tailscale-key",
 		Resp:     reflect.TypeFor[TailscaleKeyResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "setTailscaleKey",
@@ -137,8 +125,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/tailscale-key",
 		Req:      reflect.TypeFor[SetTailscaleKeyReq](),
 		Resp:     reflect.TypeFor[TailscaleKeyResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "removeTailscaleKey",
@@ -147,8 +133,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/tailscale-key/remove",
 		Resp:     reflect.TypeFor[TailscaleKeyResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "setTailscaleTags",
@@ -158,8 +142,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/tailscale-tags",
 		Req:      reflect.TypeFor[SetTailscaleTagsReq](),
 		Resp:     reflect.TypeFor[TailscaleKeyResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "startImageRefresh",
@@ -169,8 +151,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/runtimes/{runtime}/image/refresh",
 		Req:      reflect.TypeFor[ImageRefreshReq](),
 		Resp:     reflect.TypeFor[ImageRefreshStatus](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getImageRefresh",
@@ -179,8 +159,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/runtimes/{runtime}/image/refresh",
 		Resp:     reflect.TypeFor[ImageRefreshStatus](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "listCaches",
@@ -189,8 +167,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/caches",
 		Resp:     reflect.TypeFor[WellKnownCachesResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getCacheSizes",
@@ -199,10 +175,8 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/cache-sizes",
 		Resp:     reflect.TypeFor[CacheSizesResp](),
-
-		NegotiateContent: true,
 	},
-	{Name: "getSystemStats", Doc: "Returns recent whole-machine utilization samples.", Method: "GET", Category: "Server", Path: "/api/caic/v1/server/system-stats", Resp: reflect.TypeFor[SystemStatsResp](), NegotiateContent: true},
+	{Name: "getSystemStats", Doc: "Returns recent whole-machine utilization samples.", Method: "GET", Category: "Server", Path: "/api/caic/v1/server/system-stats", Resp: reflect.TypeFor[SystemStatsResp]()},
 	{
 		Name:     "getMetrics",
 		Doc:      "Returns aggregated operation latency statistics.",
@@ -210,8 +184,6 @@ var Routes = []apispec.Route{
 		Category: "Server",
 		Path:     "/api/caic/v1/server/metrics",
 		Resp:     reflect.TypeFor[MetricsResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "listRepos",
@@ -221,8 +193,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/repos",
 		Resp:     reflect.TypeFor[Repo](),
 		IsArray:  true,
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "cloneRepo",
@@ -232,8 +202,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/server/repos",
 		Req:      reflect.TypeFor[CloneRepoReq](),
 		Resp:     reflect.TypeFor[Repo](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "listRepoBranches",
@@ -243,8 +211,6 @@ var Routes = []apispec.Route{
 		Path:        "/api/caic/v1/server/repos/branches",
 		Resp:        reflect.TypeFor[RepoBranchesResp](),
 		QueryParams: []string{"repo"},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "botFixCI",
@@ -254,8 +220,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/ci/fix-ci",
 		Req:      reflect.TypeFor[BotFixCIReq](),
 		Resp:     reflect.TypeFor[Task](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "botFixPR",
@@ -265,8 +229,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/ci/fix-pr",
 		Req:      reflect.TypeFor[BotFixPRReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "listTasks",
@@ -276,8 +238,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks",
 		Resp:     reflect.TypeFor[Task](),
 		IsArray:  true,
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTask",
@@ -286,8 +246,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}",
 		Resp:     reflect.TypeFor[Task](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTaskInfo",
@@ -296,8 +254,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/info",
 		Resp:     reflect.TypeFor[TaskInfo](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "createTask",
@@ -307,8 +263,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks",
 		Req:      reflect.TypeFor[CreateTaskReq](),
 		Resp:     reflect.TypeFor[Task](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "cancelQueuedInput",
@@ -318,8 +272,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/input/cancel",
 		Req:      reflect.TypeFor[CancelQueuedInputReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "sendInput",
@@ -329,8 +281,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/input",
 		Req:      reflect.TypeFor[InputReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "restartTask",
@@ -340,8 +290,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/restart",
 		Req:      reflect.TypeFor[RestartReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "clearContext",
@@ -350,8 +298,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/clear-context",
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "compactContext",
@@ -361,8 +307,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/compact",
 		Req:      reflect.TypeFor[CompactReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "stopTask",
@@ -371,8 +315,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/stop",
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "purgeTask",
@@ -381,8 +323,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/purge",
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "reviveTask",
@@ -391,17 +331,16 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/revive",
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
-		Name:        "getTaskCILog",
-		Doc:         "Returns the log tail of a failed CI check run.",
-		Method:      "GET",
-		Category:    "Ci",
-		Path:        "/api/caic/v1/ci/log/{id}",
-		Resp:        reflect.TypeFor[CILogResp](),
-		QueryParams: []string{"jobID"},
+		Name:                   "getTaskCILog",
+		Doc:                    "Returns the log tail of a failed CI check run.",
+		Method:                 "GET",
+		Category:               "Ci",
+		Path:                   "/api/caic/v1/ci/log/{id}",
+		Resp:                   reflect.TypeFor[CILogResp](),
+		QueryParams:            []string{"jobID"},
+		SkipContentNegotiation: true,
 	},
 	{
 		Name:     "syncTask",
@@ -411,8 +350,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/sync",
 		Req:      reflect.TypeFor[SyncReq](),
 		Resp:     reflect.TypeFor[SyncResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "cancelTaskSync",
@@ -421,8 +358,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/sync/cancel",
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "forkTask",
@@ -432,8 +367,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/{id}/fork",
 		Req:      reflect.TypeFor[ForkTaskReq](),
 		Resp:     reflect.TypeFor[Task](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTaskHandoff",
@@ -442,8 +375,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/handoff",
 		Resp:     reflect.TypeFor[TaskHandoffResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "getTaskDiff",
@@ -453,8 +384,6 @@ var Routes = []apispec.Route{
 		Path:        "/api/caic/v1/tasks/{id}/diff",
 		Resp:        reflect.TypeFor[DiffResp](),
 		QueryParams: []string{"path"},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTaskDiffIndex",
@@ -463,8 +392,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/diff/index",
 		Resp:     reflect.TypeFor[TaskDiffIndexResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "getTaskRangeDiff",
@@ -474,8 +401,6 @@ var Routes = []apispec.Route{
 		Path:        "/api/caic/v1/tasks/{id}/diff/range",
 		Resp:        reflect.TypeFor[FileDiffResp](),
 		QueryParams: []string{"repository", "submodule", "base", "path", "originalPath"},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "getTaskFileDiff",
@@ -485,8 +410,6 @@ var Routes = []apispec.Route{
 		Path:        "/api/caic/v1/tasks/{id}/diff/file",
 		Resp:        reflect.TypeFor[FileDiffResp](),
 		QueryParams: []string{"repository", "submodule", "commit", "path", "originalPath"},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTaskRepoStatus",
@@ -495,8 +418,6 @@ var Routes = []apispec.Route{
 		Category: "Tasks",
 		Path:     "/api/caic/v1/tasks/{id}/repo-status",
 		Resp:     reflect.TypeFor[TaskRepoStatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getTaskProcesses",
@@ -505,8 +426,6 @@ var Routes = []apispec.Route{
 		Category: "Processes",
 		Path:     "/api/caic/v1/processes/{id}",
 		Resp:     reflect.TypeFor[ProcessListResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "signalProcess",
@@ -516,8 +435,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/processes/{id}/{pid}/signal",
 		Req:      reflect.TypeFor[SignalProcessReq](),
 		Resp:     reflect.TypeFor[StatusResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "getTaskToolInput",
@@ -527,8 +444,6 @@ var Routes = []apispec.Route{
 		Path:        "/api/caic/v1/tasks/{id}/tool/{toolUseID}",
 		Resp:        reflect.TypeFor[TaskToolInputResp](),
 		QueryParams: []string{"agentID", "delegationToolUseID", "threadID", "turnID"},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "globalTaskEvents",
@@ -538,8 +453,6 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/tasks/events",
 		Resp:     reflect.TypeFor[TaskListEvent](),
 		IsSSE:    true,
-
-		NegotiateContent: true,
 	},
 	{
 		Name:        "conversationTaskEvents",
@@ -550,8 +463,6 @@ var Routes = []apispec.Route{
 		QueryParams: []string{"conversationID"},
 		Resp:        reflect.TypeFor[TaskListEvent](),
 		IsSSE:       true,
-
-		NegotiateContent: true,
 	},
 	{
 		Name:      "globalUsageEvents",
@@ -562,8 +473,6 @@ var Routes = []apispec.Route{
 		Resp:      reflect.TypeFor[UsageResp](),
 		IsSSE:     true,
 		SSEEvents: []apispec.SSEEvent{{Name: "heartbeat", Handler: "onHeartbeat", Resp: reflect.TypeFor[StreamHeartbeat]()}},
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getUsage",
@@ -572,8 +481,6 @@ var Routes = []apispec.Route{
 		Category: "Usage",
 		Path:     "/api/caic/v1/usage",
 		Resp:     reflect.TypeFor[UsageResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "getUsageDashboard",
@@ -582,8 +489,6 @@ var Routes = []apispec.Route{
 		Category: "Usage",
 		Path:     "/api/caic/v1/usage/dashboard",
 		Resp:     reflect.TypeFor[UsageDashboardResp](),
-
-		NegotiateContent: true,
 	},
 	{
 		Name:     "webFetch",
@@ -593,14 +498,12 @@ var Routes = []apispec.Route{
 		Path:     "/api/caic/v1/web/fetch",
 		Req:      reflect.TypeFor[WebFetchReq](),
 		Resp:     reflect.TypeFor[WebFetchResp](),
-
-		NegotiateContent: true,
 	},
-	{Name: "getHistoryManifest", Doc: "Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/manifest", Resp: reflect.TypeFor[HistoryManifest](), NegotiateContent: true},
-	{Name: "getHistorySetup", Doc: "Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true, NegotiateContent: true},
-	{Name: "getHistorySlice", Doc: "Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true, NegotiateContent: true},
-	{Name: "getHistoryActivity", Doc: "Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true, QueryParams: []string{"afterRecordID", "afterIndex"}, NegotiateContent: true},
-	{Name: "getHistoryCosts", Doc: "Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/costs", Resp: reflect.TypeFor[HistoryTurnEstimate](), IsArray: true, QueryParams: []string{"generation", "through"}, NegotiateContent: true},
-	{Name: "getHistoryTurn", Doc: "Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/turns/{n}", Resp: reflect.TypeFor[HistoryTurnTimeline](), QueryParams: []string{"generation"}, NegotiateContent: true},
-	{Name: "historyEvents", Doc: "Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/events", Resp: reflect.TypeFor[HistoryEvent](), IsSSE: true, QueryParams: []string{"cursor"}, SSEEvents: []apispec.SSEEvent{{Name: "heartbeat", Handler: "onHeartbeat", Resp: reflect.TypeFor[StreamHeartbeat]()}, {Name: "manifest", Handler: "onManifest", Resp: reflect.TypeFor[HistoryManifest]()}, {Name: "checkpoint", Handler: "onCheckpoint", Resp: reflect.TypeFor[HistoryCheckpoint]()}, {Name: "statsSnapshot", Handler: "onStatsSnapshot", Resp: reflect.TypeFor[HistoryStats]()}, {Name: "stats", Handler: "onStats", Resp: reflect.TypeFor[EventStats]()}, {Name: "reset", Handler: "onReset", Resp: reflect.TypeFor[HistoryReset]()}, {Name: "error", Handler: "onHistoryError", Resp: reflect.TypeFor[TaskHistoryStreamError]()}}, NegotiateContent: true},
+	{Name: "getHistoryManifest", Doc: "Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/manifest", Resp: reflect.TypeFor[HistoryManifest]()},
+	{Name: "getHistorySetup", Doc: "Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true},
+	{Name: "getHistorySlice", Doc: "Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true},
+	{Name: "getHistoryActivity", Doc: "Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}", Resp: reflect.TypeFor[HistoryEvent](), IsArray: true, QueryParams: []string{"afterRecordID", "afterIndex"}},
+	{Name: "getHistoryCosts", Doc: "Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/costs", Resp: reflect.TypeFor[HistoryTurnEstimate](), IsArray: true, QueryParams: []string{"generation", "through"}},
+	{Name: "getHistoryTurn", Doc: "Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/turns/{n}", Resp: reflect.TypeFor[HistoryTurnTimeline](), QueryParams: []string{"generation"}},
+	{Name: "historyEvents", Doc: "Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error.", Method: "GET", Category: "Tasks", Path: "/api/caic/v1/tasks/{id}/history/events", Resp: reflect.TypeFor[HistoryEvent](), IsSSE: true, QueryParams: []string{"cursor"}, SSEEvents: []apispec.SSEEvent{{Name: "heartbeat", Handler: "onHeartbeat", Resp: reflect.TypeFor[StreamHeartbeat]()}, {Name: "manifest", Handler: "onManifest", Resp: reflect.TypeFor[HistoryManifest]()}, {Name: "checkpoint", Handler: "onCheckpoint", Resp: reflect.TypeFor[HistoryCheckpoint]()}, {Name: "statsSnapshot", Handler: "onStatsSnapshot", Resp: reflect.TypeFor[HistoryStats]()}, {Name: "stats", Handler: "onStats", Resp: reflect.TypeFor[EventStats]()}, {Name: "reset", Handler: "onReset", Resp: reflect.TypeFor[HistoryReset]()}, {Name: "error", Handler: "onHistoryError", Resp: reflect.TypeFor[TaskHistoryStreamError]()}}},
 }
