@@ -334,14 +334,6 @@ export default function TaskDetail(props: Props) {
         anchorRow(area, sessionAnchor(home))?.querySelector("button")?.focus();
       });
   };
-  const nativeActivities = createMemo(() =>
-    (metadata()?.activities ?? []).filter(
-      (activity) =>
-        activity.status === "running" ||
-        openActivityIDs().has(activity.id) ||
-        activity.sectionID === currentSection()?.id,
-    ),
-  );
   const displayedAtRoot = (event: EventMessage) => historyRoot(event, metadata()?.routing ?? []);
   // Rebuilt from the record stream, so a reload during a push restores its entry.
   const syncTracker = new SyncActivityTracker();
@@ -1047,6 +1039,20 @@ export default function TaskDetail(props: Props) {
   // with only the live tail during streaming so anchor lookups stay O(log N).
   const completedAnchors = createMemo(() => buildAnchorIndex(completedTranscriptItems(), null));
   const transcriptAnchors = createMemo(() => buildAnchorIndex(liveItems(), completedAnchors()));
+  // Hold activities anchored past the currently loaded transcript prefix while
+  // progressive slice loading still has remaining completed turns so cards
+  // mount directly at their anchor instead of jumping upward; rediscovery of an
+  // already-loaded transcript keeps visible cards mounted.
+  const nativeActivities = createMemo(() => {
+    const currentID = currentSection()?.id;
+    const holdFuture = moreCompletedTurnsLoading();
+    const loadedEndTs = holdFuture ? transcriptAnchors().lastEndTs : 0;
+    return (metadata()?.activities ?? []).filter(
+      (activity) =>
+        (activity.status === "running" || openActivityIDs().has(activity.id) || activity.sectionID === currentID) &&
+        (!holdFuture || activity.anchorAt.getTime() <= loadedEndTs),
+    );
+  });
   const anchoredNativeActivities = createMemo(() =>
     nativeActivities().map((activity) => ({ ...activity, anchorTs: activity.anchorAt.getTime() })),
   );

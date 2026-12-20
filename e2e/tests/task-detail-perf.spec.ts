@@ -23,7 +23,7 @@ declare global {
       metrics: () => DomPerfMetrics;
       reset: () => void;
       emitHistoryMessage: (event: unknown) => void;
-      savedTurnButtons: HTMLButtonElement[];
+      savedElements: HTMLElement[];
     };
     __decodedHistorySlices?: () => number;
   }
@@ -541,7 +541,7 @@ async function installPerfHarness(page: import("@playwright/test").Page, taskId:
         if (!activeStream) throw new Error("History EventSource is not connected");
         activeStream.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(event) }));
       },
-      savedTurnButtons: [],
+      savedElements: [],
     };
   }, taskId);
 }
@@ -682,7 +682,7 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
     await page.evaluate(() => {
       const btn = document.querySelector<HTMLButtonElement>('[data-anchor-key^="turn:"] button');
       if (!btn || !window.__taskDetailPerf) throw new Error("Missing TurnRow button");
-      window.__taskDetailPerf.savedTurnButtons = [btn];
+      window.__taskDetailPerf.savedElements = [btn];
     });
 
     tailGate.resolve();
@@ -690,7 +690,7 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
     await expect(area).toContainText("Turn 24 answer");
 
     const check = await page.evaluate(() => {
-      const saved = window.__taskDetailPerf?.savedTurnButtons[0];
+      const saved = window.__taskDetailPerf?.savedElements[0];
       const current = document.querySelector<HTMLButtonElement>('[data-anchor-key^="turn:"] button');
       return {
         preserved: Boolean(saved && saved.isConnected && saved === current),
@@ -703,6 +703,70 @@ test("slow tail slice flushes collapsed turns at 1s and preserves TurnRow DOM no
     expect(check.metrics?.turnRowsAdded).toBe(23);
   } finally {
     tailGate.resolve();
+  }
+});
+
+test("partial progressive load holds native activities anchored past the loaded prefix", async ({ api, page }) => {
+  const id = await createTaskAPI(api, "partial progressive native anchor gate");
+  await waitForTaskState(api, id, "waiting");
+  const fixture = buildMultiSliceHistory(id, 24, 8, 2);
+  await pauseClockNow(page);
+  await installPerfHarness(page, id);
+  await installSliceDecodeTracker(page, id);
+
+  const wave2Keys = new Set([...fixture.slices.keys()].slice(4));
+  const wave2Gate = Promise.withResolvers<void>();
+
+  await page.route(`**/tasks/${id}/history/manifest`, async (route) => {
+    await route.fulfill({ json: fixture.manifestWire });
+  });
+  await page.route(`**/tasks/${id}/history/**/slice/**`, async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const body = fixture.slices.get(pathname);
+    expect(body, `unexpected slice ${pathname}`).toBeDefined();
+    if (wave2Keys.has(pathname)) await wave2Gate.promise;
+    await route.fulfill({ status: 200, contentType: "application/json", body: body ?? "[]\n" });
+  });
+
+  try {
+    await page.goto(`/task/@${id}`);
+    const area = page.getByTestId("task-message-area");
+    await expect.poll(() => page.evaluate(() => window.__decodedHistorySlices?.() ?? 0)).toBe(4);
+
+    // Flush wave 1 (turns 1..12) at 1s while wave 2 (turns 13..24) is still held.
+    await page.clock.runFor(999);
+    await expect(page.getByRole("button", { name: /Prompt for turn 1\b/ })).toHaveCount(0);
+    await page.clock.runFor(1);
+    await expect(page.getByRole("button", { name: /Prompt for turn 12\b/ })).toBeVisible();
+    await expect(area).toHaveAttribute("aria-busy", "true");
+    // Helper 1 anchors at turn 9 (wave 1); Helper 2 anchors at turn 17 (wave 2).
+    await expect(area.getByText("Helper 1")).toBeVisible();
+    await expect(area.getByText("Helper 2")).toHaveCount(0);
+    await page.evaluate(() => {
+      const card = document.querySelector<HTMLElement>('[data-testid="native-subagent-card"]');
+      if (!card || !window.__taskDetailPerf) throw new Error("Missing Helper 1 card");
+      window.__taskDetailPerf.savedElements = [card];
+    });
+
+    wave2Gate.resolve();
+    await expect(area).toHaveAttribute("aria-busy", "false");
+    await expect(area).toContainText("Turn 24 answer");
+    await expect(area.getByText("Helper 2")).toBeVisible();
+
+    const check = await page.evaluate(() => {
+      const saved = window.__taskDetailPerf?.savedElements[0];
+      const current = document.querySelector<HTMLElement>('[data-testid="native-subagent-card"]');
+      return {
+        preserved: Boolean(saved && saved.isConnected && saved === current),
+        metrics: window.__taskDetailPerf?.metrics(),
+      };
+    });
+    expect(check.preserved).toBe(true);
+    expect(check.metrics?.turnRowsRemoved).toBe(0);
+    expect(check.metrics?.topLevelRemoved, check.metrics?.mutationLog.join("\n")).toBe(0);
+    expect(check.metrics?.turnRowsAdded).toBe(23);
+  } finally {
+    wave2Gate.resolve();
   }
 });
 
@@ -724,7 +788,7 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   const initialCount = await page.evaluate(() => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-anchor-key^="turn:"] button')];
     if (!window.__taskDetailPerf) throw new Error("Perf harness missing");
-    window.__taskDetailPerf.savedTurnButtons = buttons;
+    window.__taskDetailPerf.savedElements = buttons;
     window.__taskDetailPerf.reset();
     return buttons.length;
   });
@@ -752,7 +816,7 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   }
 
   const streamCheck = await page.evaluate(() => ({
-    allConnected: window.__taskDetailPerf?.savedTurnButtons.every((button) => button.isConnected) ?? false,
+    allConnected: window.__taskDetailPerf?.savedElements.every((el) => el.isConnected) ?? false,
     metrics: window.__taskDetailPerf?.metrics(),
   }));
   expect(streamCheck.allConnected).toBe(true);
@@ -766,7 +830,7 @@ test("live streaming deltas and past-turn toggles leave existing TurnRow DOM nod
   await expect(area).toContainText("Turn 1 answer");
 
   const toggleCheck = await page.evaluate(() => ({
-    allConnected: window.__taskDetailPerf?.savedTurnButtons.every((button) => button.isConnected) ?? false,
+    allConnected: window.__taskDetailPerf?.savedElements.every((el) => el.isConnected) ?? false,
     metrics: window.__taskDetailPerf?.metrics(),
   }));
   expect(toggleCheck.allConnected).toBe(true);

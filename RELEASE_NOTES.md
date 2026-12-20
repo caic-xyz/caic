@@ -32,6 +32,7 @@
 
 ## Fixes
 
+- Native subagent cards anchored past the currently loaded history prefix now wait for their slice during slow progressive history loads instead of appearing at the bottom of the transcript and jumping upward when later slices arrive.
 - Formatted JSON tool output preserves the tool's original key order and exact large numbers instead of reordering keys randomly or rounding integers above 2^53, keeping cached history slices byte-stable across restarts.
 - caic starts listening sooner: it reads past days of usage history in parallel instead of one at a time before it accepts connections.
 - caic compresses finished days of operation metrics, and discards those older than 90 days, in the `metricsdb` directories of earlier versions too. Each version writes its own directory under the cache directory, and caic used to maintain only the current one, so the others stayed uncompressed forever. The first start after the upgrade compresses the backlog in the background.

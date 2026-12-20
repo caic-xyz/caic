@@ -3870,3 +3870,147 @@ it("reports a failed history load while it reconnects on its own", async () => {
     fetchMock.mockRestore();
   }
 });
+
+it("holds native activities anchored past the loaded prefix during progressive history load", async () => {
+  vi.useFakeTimers();
+  const events: HistoryEvent[] = [
+    { recordID: 1, index: 0, message: { kind: "userInput", ts: 1000, userInput: { text: "turn one" } } },
+    { recordID: 2, index: 0, message: { kind: "text", ts: 1100, text: { text: "answer one" } } },
+    { recordID: 3, index: 0, message: resultEvent(1200) },
+    {
+      recordID: 4,
+      index: 0,
+      message: {
+        kind: "nativeSubagent",
+        ts: 1200,
+        nativeSubagent: { id: "agent-1", label: "Early helper", status: "completed" },
+      },
+    },
+    { recordID: 257, index: 0, message: { kind: "userInput", ts: 5000, userInput: { text: "turn two" } } },
+    { recordID: 258, index: 0, message: { kind: "text", ts: 5100, text: { text: "answer two" } } },
+    { recordID: 259, index: 0, message: resultEvent(5200) },
+    {
+      recordID: 260,
+      index: 0,
+      message: {
+        kind: "nativeSubagent",
+        ts: 5200,
+        nativeSubagent: { id: "agent-2", label: "Late helper", status: "completed" },
+      },
+    },
+  ];
+  const tail = Promise.withResolvers<Response>();
+  let tailRequested = false;
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/slice/257/0/260/0")) {
+      tailRequested = true;
+      return tail.promise;
+    }
+    return fixtureHistoryResponse(url, events, "");
+  });
+  window.history.replaceState(null, "", "/task/@abc+test-task");
+  const view = render(() => (
+    <Router>
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="progressive-native-anchor">
+            <TaskDetail {...baseProps} taskId="progressive-native-anchor" />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
+    </Router>
+  ));
+  try {
+    const area = screen.getByTestId("task-message-area");
+    await vi.waitFor(() => expect(tailRequested).toBe(true));
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: /turn one/ })).toBeInTheDocument());
+    expect(area).toHaveAttribute("aria-busy", "true");
+    // Early helper is anchored within the loaded prefix; late helper waits for slice 2.
+    const earlyCard = screen.getByText("Early helper");
+    expect(screen.queryByText("Late helper")).not.toBeInTheDocument();
+
+    tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/260/0", events, ""));
+    await vi.waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByText("Late helper")).toBeInTheDocument();
+    expect(screen.getByText("Early helper")).toBe(earlyCard);
+    expect(earlyCard.isConnected).toBe(true);
+  } finally {
+    tail.resolve(fixtureHistoryResponse("/history/owner/3/test/slice/257/0/260/0", events, ""));
+    view.unmount();
+    fetchMock.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it("keeps native activities anchored after the last item mounted during history rediscovery", async () => {
+  const events: HistoryEvent[] = [
+    { recordID: 1, index: 0, message: { kind: "userInput", ts: 1000, userInput: { text: "turn one" } } },
+    { recordID: 2, index: 0, message: { kind: "text", ts: 1100, text: { text: "answer one" } } },
+    { recordID: 3, index: 0, message: resultEvent(1200) },
+    {
+      recordID: 4,
+      index: 0,
+      message: {
+        kind: "nativeSubagent",
+        ts: 2000,
+        nativeSubagent: { id: "post-turn", label: "Post-turn helper", status: "completed" },
+      },
+    },
+  ];
+  const streams: HistoryEventsHandlers[] = [];
+  const historyStream = vi.spyOn(api, "historyEvents").mockImplementation((_id, _cursor, handlers) => {
+    streams.push(handlers);
+    return new FakeEventSource("");
+  });
+  let manifestCalls = 0;
+  const rediscover = Promise.withResolvers<Response>();
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/history/manifest")) {
+      manifestCalls++;
+      if (manifestCalls === 2) return rediscover.promise;
+    }
+    return fixtureHistoryResponse(url, events, "");
+  });
+  window.history.replaceState(null, "", "/task/@abc+test-task");
+  const view = render(() => (
+    <Router>
+      {taskRoutes(() => (
+        <HostModeProvider>
+          <TaskTimelineProvider taskId="rediscover-native-anchor">
+            <TaskDetail {...baseProps} taskId="rediscover-native-anchor" />
+          </TaskTimelineProvider>
+        </HostModeProvider>
+      ))}
+    </Router>
+  ));
+  try {
+    const area = screen.getByTestId("task-message-area");
+    await waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    const card = screen.getByText("Post-turn helper");
+    const stream = streams[0];
+    assert.ok(stream);
+
+    // Trigger stream reset rediscovery while the second manifest fetch stays pending.
+    stream.onReset?.({ manifestURL: "" });
+    await waitFor(() => expect(area).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByText("Post-turn helper")).toBe(card);
+    expect(card.isConnected).toBe(true);
+
+    rediscover.resolve(
+      fixtureHistoryResponse("/api/caic/v2/tasks/rediscover-native-anchor/history/manifest", events, ""),
+    );
+    await waitFor(() => expect(area).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByText("Post-turn helper")).toBe(card);
+    expect(card.isConnected).toBe(true);
+  } finally {
+    rediscover.resolve(
+      fixtureHistoryResponse("/api/caic/v2/tasks/rediscover-native-anchor/history/manifest", events, ""),
+    );
+    view.unmount();
+    historyStream.mockRestore();
+    fetchMock.mockRestore();
+  }
+});
