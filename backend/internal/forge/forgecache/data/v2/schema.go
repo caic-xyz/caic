@@ -13,6 +13,7 @@ import (
 // Immutable.
 var Storage = apispec.Storage{
 	Format: apispec.JSON,
+	Cache:  true,
 	Types: []reflect.Type{
 		reflect.TypeFor[File](),
 	},

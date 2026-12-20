@@ -15,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	v3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/maruel/apisdkgen/apidto"
 )
@@ -381,9 +382,10 @@ func isJSONWhitespace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
 }
 
-// decodeMeta decodes a header. Version 3 wrote started_at as
-// an RFC 3339 string; version 4 writes Unix seconds. Every other member is
-// unchanged, so version 3 logs keep their header and append version 4 records.
+// decodeMeta decodes a version 3 or 4 header. Headers are never rewritten,
+// so logs created before version 4 keep their version 3 header, and a revived
+// one appends version 4 records after its version 3 ones. Records of both
+// versions decode through the v4 types.
 func decodeMeta(line []byte, out *v4.MetaMessage) error {
 	var head struct {
 		Version int `json:"version"`
@@ -391,19 +393,62 @@ func decodeMeta(line []byte, out *v4.MetaMessage) error {
 	if err := json.Unmarshal(line, &head); err != nil {
 		return err
 	}
-	opts := []json.Options{json.RejectUnknownMembers(true)}
-	if head.Version == 3 {
-		// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
-		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apidto.Time) error {
-			var v time.Time
-			if err := json.UnmarshalDecode(dec, &v); err != nil {
-				return err
-			}
-			*t = apidto.FromTime(v)
-			return nil
-		})))
+	if head.Version != 3 {
+		return json.Unmarshal(line, out, json.RejectUnknownMembers(true))
 	}
-	return json.Unmarshal(line, out, opts...)
+	var m v3.MetaMessage
+	if err := json.Unmarshal(line, &m, json.RejectUnknownMembers(true)); err != nil {
+		return err
+	}
+	*out = metaFromV3(&m)
+	return nil
+}
+
+// metaFromV3 converts a version 3 header, which stored started_at as an RFC
+// 3339 string.
+func metaFromV3(m *v3.MetaMessage) v4.MetaMessage {
+	return v4.MetaMessage{
+		Source:                         v4.MessageSource(m.Source),
+		Kind:                           v4.Kind(m.MessageType),
+		Version:                        m.Version,
+		Prompt:                         m.Prompt,
+		Title:                          m.Title,
+		Repos:                          convertAll(m.Repos, func(r v3.MetaRepo) v4.MetaRepo { return v4.MetaRepo(r) }),
+		Harness:                        m.Harness,
+		RequestedModel:                 m.RequestedModel,
+		RequestedCompactionBudget:      v4.CompactionBudget(m.RequestedCompactionBudget),
+		RequestedAutoCompactTokenLimit: m.RequestedAutoCompactTokenLimit,
+		RequestedEffort:                m.RequestedEffort,
+		StartedAt:                      apidto.FromTime(m.StartedAt),
+		ForgeIssue:                     m.ForgeIssue,
+		OwnerID:                        m.OwnerID,
+		ForkedFromTaskID:               m.ForkedFromTaskID,
+		ParentTaskID:                   m.ParentTaskID,
+		CaicMCP:                        m.CaicMCP,
+		Tailscale:                      m.Tailscale,
+		USB:                            m.USB,
+		Display:                        m.Display,
+		Sudo:                           m.Sudo,
+		GitHubToken:                    m.GitHubToken,
+		RuntimeName:                    m.RuntimeName,
+		BaseImage:                      m.BaseImage,
+		ContainerPlatform:              m.ContainerPlatform,
+		MaxCPUs:                        m.MaxCPUs,
+		CacheMounts:                    convertAll(m.CacheMounts, func(c v3.MetaCacheMount) v4.MetaCacheMount { return v4.MetaCacheMount(c) }),
+		Mounts:                         convertAll(m.Mounts, func(mt v3.MetaMount) v4.MetaMount { return v4.MetaMount(mt) }),
+	}
+}
+
+// convertAll converts each element of s, keeping a nil slice nil.
+func convertAll[T, U any](s []T, f func(T) U) []U {
+	if s == nil {
+		return nil
+	}
+	out := make([]U, 0, len(s))
+	for _, v := range s {
+		out = append(out, f(v))
+	}
+	return out
 }
 
 func decodeControl(kind v4.Kind, out any, line []byte) (any, error) {

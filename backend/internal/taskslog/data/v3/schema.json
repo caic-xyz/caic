@@ -1,0 +1,1760 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "AskOption": {
+      "type": "object",
+      "description": "AskOption is the persisted AskOption representation.",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "AskQuestion": {
+      "type": "object",
+      "description": "AskQuestion is the persisted AskQuestion representation.",
+      "properties": {
+        "header": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "multiSelect": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "options": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AskOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "question": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "CacheWrite": {
+      "type": "object",
+      "description": "CacheWrite preserves a cache lifetime in seconds and its token count.",
+      "properties": {
+        "tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "ttl_seconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "ChangeStat": {
+      "type": "object",
+      "description": "ChangeStat is the persisted ChangeStat representation.",
+      "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "binary_files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "deleted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "CompactionBudget": {
+      "type": "object",
+      "description": "CompactionBudget stores selected native headroom and retained-history overrides.",
+      "properties": {
+        "keep_recent_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reserve_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "DiffFileStat": {
+      "type": "object",
+      "description": "DiffFileStat is the persisted DiffFileStat representation.",
+      "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "binary": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "deleted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "newSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Byte size of the binary post-image; zero for deleted paths."
+        },
+        "oldSize": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Byte size of the binary pre-image; zero for added paths."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "DiffStat": {
+      "type": "array",
+      "description": "DiffStat summarizes the persisted per-file changes.",
+      "items": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/DiffFileStat"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "DiffStatMessage": {
+      "type": "object",
+      "description": "DiffStatMessage is the persisted DiffStatMessage representation.",
+      "properties": {
+        "diff_stat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "Repos carries one compact git state per task repository, filled by the\nbackend's post-tool probe. The relay watcher omits it.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RepoState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Unix epoch seconds (ms precision) when the relay emitted this record."
+        }
+      }
+    },
+    "ElidedMessage": {
+      "type": "object",
+      "description": "ElidedMessage occupies the position of a record that terminal settlement\nremoved because a later record repeats its content. It projects nothing.",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ExitMessage": {
+      "type": "object",
+      "description": "ExitMessage is the persisted ExitMessage representation.",
+      "properties": {
+        "cmd": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exit_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "signal": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stderr_truncated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "ImageData": {
+      "type": "object",
+      "description": "ImageData is the persisted ImageData representation.",
+      "properties": {
+        "data": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "base64-encoded"
+        },
+        "media_type": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "e.g. \"image/png\", \"image/jpeg\""
+        }
+      }
+    },
+    "LogMessage": {
+      "type": "object",
+      "description": "LogMessage is the persisted LogMessage representation.",
+      "properties": {
+        "line": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MCPRequestMessage": {
+      "type": "object",
+      "description": "MCPRequestMessage is the persisted MCPRequestMessage representation.",
+      "properties": {
+        "arguments": {},
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MessageSource": {
+      "type": "object",
+      "description": "MessageSource identifies the provider origin of any normalized message.\nRootThreadID names the authoritative session owner when the wire reports it.",
+      "properties": {
+        "agentID": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "AgentID identifies the canonical native-agent card when the origin is a\nknown child. It is independent of native thread and stream item identity."
+        },
+        "delegationToolUseID": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "DelegationToolUseID is the provider-reported delegating tool, retained when\nthe canonical native agent is not known yet."
+        },
+        "itemID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rootThreadID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "threadID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "turnID": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaCacheMount": {
+      "type": "object",
+      "description": "MetaCacheMount is the persisted MetaCacheMount representation.",
+      "properties": {
+        "containerPath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ContainerPath is the resolved target path in the runtime container."
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hostPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "readOnly": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "shallow": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaMessage": {
+      "type": "object",
+      "description": "MetaMessage is the persisted MetaMessage representation.",
+      "properties": {
+        "auto_compact_token_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "baseImage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cacheMounts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MetaCacheMount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "caic_mcp": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Enables task-scoped CAIC MCP delegation."
+        },
+        "compaction_budget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionBudget"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "containerPlatform": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forge_issue": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Originating issue/PR number for bot comment callbacks."
+        },
+        "forked_from_task_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gitHubToken": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxCPUs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mounts": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MetaMount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "owner_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Human authorization principal; distinct from task lineage."
+        },
+        "parent_task_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Delegating task identity; empty for roots and ordinary forks."
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repos": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MetaRepo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "runtimeName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sudo": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tailscale": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "usb": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "MetaMount": {
+      "type": "object",
+      "description": "MetaMount is the persisted MetaMount representation.",
+      "properties": {
+        "containerPath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ContainerPath is the resolved target path in the runtime container."
+        },
+        "hostPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "readOnly": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaPRMessage": {
+      "type": "object",
+      "description": "MetaPRMessage is the persisted MetaPRMessage representation.",
+      "properties": {
+        "forge_owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forge_pr": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "forge_repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaRepo": {
+      "type": "object",
+      "description": "MetaRepo is the persisted MetaRepo representation.",
+      "properties": {
+        "base_branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "containerPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaResultMessage": {
+      "type": "object",
+      "description": "MetaResultMessage is the persisted MetaResultMessage representation.\n\nCacheCreationInputTokens totals the cache writes that CacheWrites partitions\nby lifetime. A record that carries both must agree, because readers prefer\nCacheWrites.",
+      "properties": {
+        "agent_result": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cache_creation_input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_read_input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "cache_writes": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CacheWrite"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "cost_complete": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cost_known": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "diff_stat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiffStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disk_used_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "DiskUsedBytes is nil when the runtime could not measure disk usage."
+        },
+        "duration": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Seconds."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "num_turns": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "reasoning_output_tokens": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startup_failure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StartupFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "MetaSessionMessage": {
+      "type": "object",
+      "description": "MetaSessionMessage is the persisted MetaSessionMessage representation.",
+      "properties": {
+        "agent_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_compact_token_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "AutoCompactTokenLimit replaces the configured threshold when present;\nzero means native default, while omission preserves earlier metadata."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reported_effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "ModelInfoMessage": {
+      "type": "object",
+      "description": "ModelInfoMessage is the persisted ModelInfoMessage representation.",
+      "properties": {
+        "context_window": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "PendingAskAction": {
+      "type": "object",
+      "description": "PendingAskAction is the persisted PendingAskAction representation.",
+      "properties": {
+        "questions": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AskQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "PendingUserAction": {
+      "type": "object",
+      "description": "PendingUserAction is the persisted PendingUserAction representation.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingAskAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingUserActionKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "RequestID is the backend request ID needed to complete the action."
+        },
+        "tool_use_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "ToolUseID is the user-visible tool call that created the action."
+        }
+      }
+    },
+    "PendingUserActionKind": {
+      "type": "string",
+      "description": "PendingUserActionKind identifies the persisted action discriminator."
+    },
+    "PendingUserActionMessage": {
+      "type": "object",
+      "description": "PendingUserActionMessage is the persisted PendingUserActionMessage representation.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingUserAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RelayGenerationMessage": {
+      "type": "object",
+      "description": "RelayGenerationMessage is the persisted RelayGenerationMessage representation.",
+      "properties": {
+        "generation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "RepoState": {
+      "type": "object",
+      "description": "RepoState is the persisted RepoState representation.",
+      "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "ahead": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "behind": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "changed_files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "changed_submodules": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "conflicts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "deleted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "operation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "runtime.RepositoryOperation while a merge/rebase is in progress."
+        },
+        "repo_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "stale": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "A failed probe retained the last known data."
+        },
+        "submodule_stats": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SubmoduleDiffStat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "uncommitted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        }
+      }
+    },
+    "RepositoryCommit": {
+      "type": "object",
+      "description": "RepositoryCommit is the persisted RepositoryCommit representation.",
+      "properties": {
+        "branch_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "BranchName is the short local branch name, such as \"main\" or \"caic-1\"."
+        },
+        "commit_hash": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "CommitHash is the full Git object ID of the branch tip."
+        },
+        "repository_path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "RepositoryPath is the repository's absolute path inside the task runtime."
+        }
+      }
+    },
+    "StartupFailure": {
+      "type": "object",
+      "description": "StartupFailure is the persisted StartupFailure representation.",
+      "properties": {
+        "cause": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "StrippedEnvMessage": {
+      "type": "object",
+      "description": "StrippedEnvMessage is the persisted StrippedEnvMessage representation.",
+      "properties": {
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variables": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "SubmoduleDiffStat": {
+      "type": "object",
+      "description": "SubmoduleDiffStat records file changes under one changed direct dependency.",
+      "properties": {
+        "added": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "deleted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "files": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unavailable": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "SyncActivityMessage": {
+      "type": "object",
+      "description": "SyncActivityMessage is one record of a push attempt. Records of the same\nattempt share SyncID: a start record, output records in order, then one end\nrecord. Fields not owned by the record's Phase are omitted.",
+      "properties": {
+        "branch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Branch is the destination branch of the first repository. Start only."
+        },
+        "duration_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "DurationMS is the attempt's wall time in milliseconds. End only."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Error is the bounded failure text. End only."
+        },
+        "output": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Output is a chunk of the hook output, or the truncation marker when\nTruncated is set. Output only."
+        },
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Status is one of the SyncStatus values. End only."
+        },
+        "sync_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Target is the kind of sync, \"origin\" or \"default\". Start only."
+        },
+        "truncated": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Producer time in Unix seconds."
+        }
+      }
+    },
+    "SystemMessage": {
+      "type": "object",
+      "description": "SystemMessage is the persisted SystemMessage representation.",
+      "properties": {
+        "context_tokens_after": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "ContextTokensAfter is the harness's context size after a\nSystemSubtypeCompactBoundary, measured or estimated by the harness. Zero\nmeans the harness did not report it."
+        },
+        "context_tokens_before": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "ContextTokensBefore is the harness-reported context size before a\nSystemSubtypeCompactBoundary. Zero means the harness did not report it."
+        },
+        "detail": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Optional human-readable detail (e.g. model names for SystemSubtypeModelRerouted)."
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Active model after SystemSubtypeModelRerouted; used to update task.reportedModel."
+        },
+        "session_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subtype": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Ts is the producer time in Unix seconds for private delivery controls.\nZero means the record predates delivery timestamps."
+        },
+        "uuid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "TextMessage": {
+      "type": "object",
+      "description": "TextMessage is the persisted TextMessage representation.",
+      "properties": {
+        "phase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Codex only: \"commentary\" | \"final_answer\" | \"\"."
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "TurnCommitSnapshotMessage": {
+      "type": "object",
+      "description": "TurnCommitSnapshotMessage is the persisted TurnCommitSnapshotMessage representation.",
+      "properties": {
+        "baseline": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Baseline marks the snapshot taken before a newly started agent session."
+        },
+        "change_stat": {
+          "description": "ChangeStat is the completed turn's net committed change since the prior\nsnapshot. It is nil when no complete comparison was available.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeStat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repository_commits": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "RepositoryCommits contains the immutable Git branch tips fetched from\nevery repository in the task runtime at this boundary.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/RepositoryCommit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Producer time in Unix seconds; zero means unknown."
+        }
+      }
+    },
+    "UserInputMessage": {
+      "type": "object",
+      "description": "UserInputMessage is the persisted UserInputMessage representation.",
+      "properties": {
+        "images": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ImageData"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Server observation time, Unix seconds with millisecond precision; zero means unknown."
+        }
+      }
+    }
+  }
+}

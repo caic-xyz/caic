@@ -26,6 +26,7 @@ import (
 	smoketestv1 "github.com/caic-xyz/caic/backend/internal/smoketest/data/v1"
 	headercachev17 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v17"
 	inputqueuev1 "github.com/caic-xyz/caic/backend/internal/taskslog/data/inputqueue/v1"
+	taskslogv3 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v3"
 	taskslogv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
 	metricsdbv3 "github.com/caic-xyz/caic/metricsdb/data/v3"
@@ -71,6 +72,9 @@ func mainImpl() error {
 	if err := unreleasedSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage, *check); err != nil {
 		return err
 	}
+	if err := unreleasedSchema("../../../taskslog/data/v3/schema.json", taskslogv3.Storage, *check); err != nil {
+		return err
+	}
 	if *check {
 		return apisdkgen.Verify(apis, schemas)
 	}
@@ -81,11 +85,14 @@ func mainImpl() error {
 // it with the release in the most recent tag: it renders from a copy of the
 // declaring package outside the Git work tree.
 //
-// TODO: Move taskslog/data/v4 back to apisdkgen.NewStorageSchema once the most
-// recent tag reachable from HEAD contains its typed "t" and "subtype" fields.
-// The release check reports them as narrowed from string to an enum, but the
-// enums list every value released writers produced and the reader accepts
-// any string; the owner approved this one-off exception.
+// TODO: Move taskslog/data/v3 and v4 back to apisdkgen.NewStorageSchema once
+// the most recent tag reachable from HEAD contains both schema files:
+//   - v4: the release check reports its typed "t" and "subtype" fields as
+//     narrowed from string to an enum, but the enums list every value
+//     released writers produced and the reader accepts any string; the owner
+//     approved this one-off exception.
+//   - v3: v0.16.0 and earlier wrote it, but no tag holds its schema file, so
+//     the check counts it as unreleased and rejects its time.Time started_at.
 func unreleasedSchema(path string, spec apispec.Storage, check bool) error {
 	dir, err := os.MkdirTemp("", "gen-contracts-")
 	if err != nil {
