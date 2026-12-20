@@ -106,7 +106,7 @@ func done(id string, src *taskslogv4.MessageSource) *agent.ToolResultMessage {
 }
 
 func result() *agent.ResultMessage {
-	return &agent.ResultMessage{Subtype: "success"}
+	return &agent.ResultMessage{}
 }
 
 // spanShape drops labels so cases compare times, kinds, and identities.
@@ -415,7 +415,7 @@ func testTurnCalls(t *testing.T) {
 			at(3_000, call(root, "gpt-root", 100, 1_000, 10)),
 			at(3_500, call(child, "gpt-child", 50, 0, 5)),
 			at(4_000, delta),
-			at(5_000, &agent.ResultMessage{Subtype: "success", Usage: agent.Usage{InputTokens: 750, CacheReadInputTokens: 2_000, OutputTokens: 75}}),
+			at(5_000, &agent.ResultMessage{Usage: agent.Usage{InputTokens: 750, CacheReadInputTokens: 2_000, OutputTokens: 75}}),
 		)
 		got, err := source.TurnTimeline(t.Context(), 1, time.Time{}, journalPricer{})
 		if err != nil {
@@ -463,7 +463,7 @@ func testTurnCalls(t *testing.T) {
 		source := timelineFixture(t,
 			at(1_000, prompt()),
 			at(2_000, &agent.UsageMessage{ContextWindow: 1_000_000, ContextUsed: &used}),
-			at(3_000, &agent.ResultMessage{Subtype: "success", Usage: agent.Usage{InputTokens: 40_000, OutputTokens: 900}}),
+			at(3_000, &agent.ResultMessage{Usage: agent.Usage{InputTokens: 40_000, OutputTokens: 900}}),
 		)
 		got, err := source.TurnTimeline(t.Context(), 1, time.Time{}, journalPricer{})
 		if err != nil {

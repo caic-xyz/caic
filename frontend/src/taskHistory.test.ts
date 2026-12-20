@@ -917,7 +917,6 @@ function completedResult(recordID: number, index = 0): HistoryEvent {
       kind: "result",
       ts: recordID,
       result: {
-        subtype: "success",
         isError: false,
         result: "",
         duration: 1,

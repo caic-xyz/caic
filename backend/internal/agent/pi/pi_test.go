@@ -995,7 +995,7 @@ func TestPiWireFormat(t *testing.T) {
 		if !ok {
 			t.Fatalf("message[1] type = %T, want *agent.ResultMessage", msgs[1])
 		}
-		if !res.IsError || res.Subtype != "error" || !strings.Contains(res.Result, "usage limit") {
+		if !res.IsError || !strings.Contains(res.Result, "usage limit") {
 			t.Fatalf("ResultMessage = %+v", res)
 		}
 	})

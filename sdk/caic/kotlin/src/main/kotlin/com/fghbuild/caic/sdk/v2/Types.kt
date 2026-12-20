@@ -3588,7 +3588,6 @@ data class EventCost(val usd: Double, val source: EventCostSource)
 @Serializable
 data class EventResult(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val cost: EventCost? = null,
-    val subtype: String,
     val isError: Boolean,
     val result: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diffStat: DiffStat? = null,

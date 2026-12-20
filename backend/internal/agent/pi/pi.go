@@ -656,9 +656,7 @@ func (w *piWireFormat) handleMessageUpdate(env eventEnvelope) ([]agent.Message, 
 // emit done deltas, so this path is not exercised in normal operation, but is
 // kept for protocol evolution.
 func (w *piWireFormat) handleDone(delta *pi.AssistantMessageEvent) ([]agent.Message, error) {
-	rm := &agent.ResultMessage{
-		Subtype: "result",
-	}
+	rm := &agent.ResultMessage{}
 	if delta.Reason == pi.StopReasonError {
 		rm.IsError = true
 	}

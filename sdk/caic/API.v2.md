@@ -2459,7 +2459,6 @@ EventResult reports the end of an agent turn.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `cost` | `EventCost` |  |  |
-| `subtype` | `string` |  | yes |
 | `isError` | `boolean` |  | yes |
 | `result` | `string` |  | yes |
 | `diffStat` | `DiffStat` |  |  |

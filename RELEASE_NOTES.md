@@ -20,6 +20,7 @@
 
 ## Upgrading
 
+- API v2: `EventResult` has no `subtype`, unlike v1, where it holds a different value for each harness, such as `success`, `result`, or `error`. Read `isError` to tell whether the turn failed.
 - Building caic now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
   `gpt-live` and `gemini-live-1`.

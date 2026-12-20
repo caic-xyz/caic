@@ -253,7 +253,6 @@ func (w replayParser) ParseOutput(line []byte) ([]agent.Message, error) {
 		return []agent.Message{&agent.TurnStartedMessage{}}, nil
 	case replayEndMarker:
 		return []agent.Message{&agent.ResultMessage{
-			Subtype:  "success",
 			NumTurns: 1,
 			Result:   "replayed native subagent recording",
 		}}, nil

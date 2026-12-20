@@ -3911,7 +3911,7 @@ func BenchmarkSeedTimeline(b *testing.B) {
 		appendMessage(&agent.ToolResultMessage{ToolUseID: fmt.Sprintf("tool-%d", turn)})
 		appendMessage(&agent.DiffStatMessage{DiffStat: v4.DiffStat{{Path: "main.go", LinesAdded: 3, LinesDeleted: 1}}})
 		appendMessage(&agent.UsageMessage{Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheTTLSeconds: 300}, ContextWindow: 200000})
-		appendMessage(&agent.ResultMessage{Subtype: "success", Result: "done", TotalCostUSD: 0.02, NumTurns: 1, DurationMs: 1200,
+		appendMessage(&agent.ResultMessage{Result: "done", TotalCostUSD: 0.02, NumTurns: 1, DurationMs: 1200,
 			Usage: agent.Usage{InputTokens: 900, OutputTokens: 120, CacheReadInputTokens: 4000}})
 		if turn%50 == 0 {
 			appendMessage(&agent.SystemMessage{Subtype: "compact_boundary"})

@@ -228,7 +228,7 @@ func (p *metadataParser) ParseOutput(line []byte) ([]agent.Message, error) {
 		if r.Error, err = agent.JSONString(line, "result", "error"); err != nil {
 			return nil, err
 		}
-		return []agent.Message{&agent.ResultMessage{Source: source, SessionID: id, Subtype: status, IsError: r.AsError() != nil, Usage: p.finishResult()}}, nil
+		return []agent.Message{&agent.ResultMessage{Source: source, SessionID: id, IsError: r.AsError() != nil, Usage: p.finishResult()}}, nil
 	default:
 		return nil, nil
 	}

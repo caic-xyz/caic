@@ -99,14 +99,12 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 				usageLimitExceeded = string(p.Turn.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded
 			}
 			return []agent.Message{&agent.ResultMessage{
-				Subtype:    "result",
 				IsError:    true,
 				Result:     errMsg,
 				DurationMs: durationMs,
 			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}, usageLimitExceeded: usageLimitExceeded}, nil
 		default: // completed, inProgress
 			return []agent.Message{&agent.ResultMessage{
-				Subtype:    "result",
 				DurationMs: durationMs,
 			}}, decodedItem{turnCompleted: &p, source: v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.Turn.ID}}, nil
 		}
@@ -178,7 +176,6 @@ func parseMessage(line []byte, probe *agent.JSONRPCEnvelope) ([]agent.Message, d
 		}
 		return []agent.Message{&agent.ResultMessage{
 			Source:  v4.MessageSource{ThreadID: p.ThreadID, TurnID: p.TurnID},
-			Subtype: "result",
 			IsError: true,
 			Result:  p.Error.Message,
 		}}, decodedItem{usageLimitExceeded: string(p.Error.CodexErrorInfo) == codexErrorInfoUsageLimitExceeded}, nil

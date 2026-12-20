@@ -1911,7 +1911,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 		})
 		initMsg := controlJSON(t, &logdata.MetaSessionMessage{ReportedModel: "claude-opus-4-6", AgentVersion: "2.0", SessionID: "s1"})
 		result := nativeJSON(t, agent.ResultMessage{
-			Subtype: "success", Result: "done",
+			Result:       "done",
 			TotalCostUSD: 1.23, Usage: agent.Usage{OutputTokens: 16400}, DurationMs: 5000, NumTurns: 3,
 		})
 		trailer := controlJSON(t, &logdata.MetaResultMessage{
@@ -2180,7 +2180,7 @@ func TestLoadPurgedTasks(t *testing.T) {
 			})
 		}
 		resultMsg := nativeJSON(t, agent.ResultMessage{
-			Subtype: "success", Result: "done",
+			Result: "done",
 		})
 
 		// no trailer + ResultMessage present → "failed" (instance may be gone)

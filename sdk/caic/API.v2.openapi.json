@@ -5948,9 +5948,6 @@
           "result": {
             "type": "string"
           },
-          "subtype": {
-            "type": "string"
-          },
           "totalCostUSD": {
             "type": "number",
             "format": "double"
@@ -5960,7 +5957,6 @@
           }
         },
         "required": [
-          "subtype",
           "isError",
           "result",
           "totalCostUSD",

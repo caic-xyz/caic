@@ -33,7 +33,6 @@ function turn(id: number, fragments: number): void {
   append({
     kind: "result",
     result: {
-      subtype: "success",
       isError: false,
       result: "",
       duration: 1,

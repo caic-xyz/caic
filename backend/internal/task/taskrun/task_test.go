@@ -1279,7 +1279,7 @@ func TestTask(t *testing.T) {
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.ExitMessage{ExitCode: 2, Error: "stale crash"},
 			&agent.InitMessage{SessionID: "new-session"},
-			&agent.ResultMessage{Subtype: "success", Result: "done"},
+			&agent.ResultMessage{Result: "done"},
 		}), nil)
 		if got := tk.LastExitError(); got != "" {
 			t.Errorf("LastExitError = %q, want stale exit error cleared", got)
@@ -1291,7 +1291,7 @@ func TestTask(t *testing.T) {
 		setState(tk, task.StateRunning)
 		tk.SeedTimelineParts(nil, agenttest.TimedMessages([]agent.Message{
 			&agent.InitMessage{SessionID: "session"},
-			&agent.ResultMessage{Subtype: "success", Result: "done"},
+			&agent.ResultMessage{Result: "done"},
 			&agent.ExitMessage{ExitCode: 2, Error: "stale crash"},
 		}), nil)
 		if got := tk.LastExitError(); got != "" {

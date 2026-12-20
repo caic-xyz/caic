@@ -12,7 +12,6 @@ const result = (ts: number): EventMessage => ({
   kind: "result",
   ts,
   result: {
-    subtype: "success",
     isError: false,
     result: "",
     duration: 1,

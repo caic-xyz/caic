@@ -524,8 +524,7 @@ func NewUnmappedReposMessage(repos []v4.UnmappedRepo) *UnmappedReposMessage {
 type ResultMessage struct {
 	v4.MessageProvenance
 
-	Subtype string `json:"subtype"`
-	IsError bool   `json:"is_error"`
+	IsError bool `json:"is_error"`
 	// UsageIsSnapshot excludes context usage already covered by additive reports
 	// from token totals. The adapter sets it when the native result repeats usage.
 	UsageIsSnapshot bool   `json:"-"`

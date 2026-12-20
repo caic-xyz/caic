@@ -2371,7 +2371,6 @@ export interface EventCost {
 /** EventResult reports the end of an agent turn. */
 export interface EventResult {
   cost?: EventCost;
-  subtype: string;
   isError: boolean;
   result: string;
   diffStat?: DiffStat;

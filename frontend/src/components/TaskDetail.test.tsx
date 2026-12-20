@@ -633,7 +633,6 @@ function resultEvent(ts: number): EventMessage {
     kind: "result",
     ts,
     result: {
-      subtype: "success",
       isError: false,
       result: "done",
       totalCostUSD: 0,
@@ -1317,21 +1316,21 @@ describe("TaskDetail", () => {
         {
           kind: "result",
           ts: 2,
-          result: { subtype: "success", result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
+          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
         },
         { kind: "system", ts: 3, system: { subtype: "compact_boundary" } },
         { kind: "skillLoad", ts: 4, skillLoad: { skill: "quality", path: "/b/SKILL.md" } },
         {
           kind: "result",
           ts: 5,
-          result: { subtype: "success", result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
+          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
         },
         { kind: "system", ts: 6, system: { subtype: "context_cleared" } },
         { kind: "text", ts: 7, text: { text: "Fresh context" } },
         {
           kind: "result",
           ts: 8,
-          result: { subtype: "success", result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
+          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
         },
       ] as EventMessage[])
         emit(handlers, message);
@@ -1368,7 +1367,6 @@ describe("TaskDetail", () => {
           kind: "result",
           ts: 3,
           result: {
-            subtype: "success",
             result: "",
             isError: false,
             numTurns: 1,
@@ -1396,7 +1394,6 @@ describe("TaskDetail", () => {
           kind: "result",
           ts: 8,
           result: {
-            subtype: "success",
             result: "",
             isError: false,
             numTurns: 1,

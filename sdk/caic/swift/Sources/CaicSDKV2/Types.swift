@@ -4723,7 +4723,6 @@ public struct EventCost: Codable {
 /// EventResult reports the end of an agent turn.
 public struct EventResult: Codable {
     public let cost: EventCost?
-    public let subtype: String
     public let isError: Bool
     public let result: String
     public let diffStat: DiffStat?
@@ -4739,9 +4738,8 @@ public struct EventResult: Codable {
     /// FinalWithPendingTools is true when the result completes the reply while the listed calls continue independently.
     public let finalWithPendingTools: Bool?
 
-    public init(cost: EventCost? = nil, subtype: String, isError: Bool, result: String, diffStat: DiffStat? = nil, totalCostUSD: Double, duration: Double, durationAPI: Double, numTurns: Int, usage: EventUsage, pendingToolUseIDs: [String]? = nil, finalWithPendingTools: Bool? = nil) {
+    public init(cost: EventCost? = nil, isError: Bool, result: String, diffStat: DiffStat? = nil, totalCostUSD: Double, duration: Double, durationAPI: Double, numTurns: Int, usage: EventUsage, pendingToolUseIDs: [String]? = nil, finalWithPendingTools: Bool? = nil) {
         self.cost = cost
-        self.subtype = subtype
         self.isError = isError
         self.result = result
         self.diffStat = diffStat

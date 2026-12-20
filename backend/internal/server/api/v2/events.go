@@ -268,7 +268,6 @@ type EventUsage struct {
 // EventResult reports the end of an agent turn.
 type EventResult struct {
 	Cost         EventCost  `json:"cost,omitzero"`
-	Subtype      string     `json:"subtype"`
 	IsError      bool       `json:"isError"`
 	Result       string     `json:"result"`
 	DiffStat     DiffStat   `json:"diffStat,omitzero"`

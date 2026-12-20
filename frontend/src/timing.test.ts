@@ -12,7 +12,6 @@ function result(ts: number, duration: number): EventMessage {
     kind: "result",
     ts,
     result: {
-      subtype: "success",
       isError: false,
       result: "done",
       totalCostUSD: 0,

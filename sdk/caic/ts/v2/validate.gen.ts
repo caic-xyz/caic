@@ -787,7 +787,6 @@ export function validateEventCost(raw: ValidatorInput): EventCost {
 
 export function validateEventResult(raw: ValidatorInput): EventResult {
   const obj = asObject(raw, "EventResult");
-  if (!Object.prototype.hasOwnProperty.call(obj, "subtype")) throw new TypeError("missing required field: EventResult.subtype");
   if (!Object.prototype.hasOwnProperty.call(obj, "isError")) throw new TypeError("missing required field: EventResult.isError");
   if (!Object.prototype.hasOwnProperty.call(obj, "result")) throw new TypeError("missing required field: EventResult.result");
   if (!Object.prototype.hasOwnProperty.call(obj, "totalCostUSD")) throw new TypeError("missing required field: EventResult.totalCostUSD");
@@ -797,7 +796,6 @@ export function validateEventResult(raw: ValidatorInput): EventResult {
   if (!Object.prototype.hasOwnProperty.call(obj, "usage")) throw new TypeError("missing required field: EventResult.usage");
   return {
     ...(Object.prototype.hasOwnProperty.call(obj, "cost") ? { cost: validateEventCost(obj["cost"]) } : {}),
-    subtype: asString(obj["subtype"], "EventResult.subtype"),
     isError: asBoolean(obj["isError"], "EventResult.isError"),
     result: asString(obj["result"], "EventResult.result"),
     ...(Object.prototype.hasOwnProperty.call(obj, "diffStat") ? { diffStat: validateArray(obj["diffStat"], "EventResult.diffStat", (v) => validateDiffFileStat(v)) } : {}),

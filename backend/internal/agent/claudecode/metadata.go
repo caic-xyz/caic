@@ -385,7 +385,6 @@ func parseResult(line []byte) (*agent.ResultMessage, error) {
 	}
 	return &agent.ResultMessage{
 		Source:        source,
-		Subtype:       string(w.Subtype),
 		IsError:       w.IsError,
 		DurationMs:    w.Duration.AsDuration().Milliseconds(),
 		DurationAPIMs: w.DurationAPI.AsDuration().Milliseconds(),

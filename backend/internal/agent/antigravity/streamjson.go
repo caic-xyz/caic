@@ -119,7 +119,7 @@ func (w *streamWire) ParseOutput(line []byte) ([]agent.Message, error) {
 		if w.foreignConversation(&source) {
 			return []agent.Message{&agent.RawMessage{Source: source, MessageType: string(ev.Event), Raw: bytes.Clone(line)}}, nil
 		}
-		m := &agent.ResultMessage{Source: source, Subtype: string(r.Status), SessionID: r.ConversationID, Result: r.Response}
+		m := &agent.ResultMessage{Source: source, SessionID: r.ConversationID, Result: r.Response}
 		if err := r.AsError(); err != nil {
 			m.IsError = true
 			m.Result = err.Error()

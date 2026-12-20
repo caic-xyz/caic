@@ -447,7 +447,7 @@ func compactPrompt(params []byte, command string) (bool, error) {
 }
 
 func promptResult(line []byte) (*agent.ResultMessage, error) {
-	rm := &agent.ResultMessage{Subtype: "result"}
+	rm := &agent.ResultMessage{}
 	failure, err := agent.JSONField(line, "error")
 	if err != nil {
 		return nil, err

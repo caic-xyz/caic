@@ -1032,7 +1032,7 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 			{
 				name: "error delta",
 				line: `{"type":"message_update","assistantMessageEvent":{"type":"error","error":{"errorMessage":"provider failed"}}}`,
-				want: []agent.Message{&agent.ResultMessage{Subtype: "error", IsError: true, Result: "provider failed"}},
+				want: []agent.Message{&agent.ResultMessage{IsError: true, Result: "provider failed"}},
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
@@ -1063,7 +1063,7 @@ func TestPiWireMessageUpdateFields(t *testing.T) {
 						}
 					case *agent.ResultMessage:
 						got, ok := msgs[i].(*agent.ResultMessage)
-						if !ok || got.Subtype != want.Subtype || got.IsError != want.IsError || got.Result != want.Result {
+						if !ok || got.IsError != want.IsError || got.Result != want.Result {
 							t.Fatalf("msgs[%d] = %#v, want %#v", i, msgs[i], want)
 						}
 					default:

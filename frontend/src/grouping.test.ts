@@ -167,7 +167,6 @@ function resultEvent(): EventMessage {
     kind: "result",
     ts: 0,
     result: {
-      subtype: "success",
       isError: false,
       result: "done",
       totalCostUSD: 0.01,
@@ -1139,7 +1138,6 @@ describe("groupTurns", () => {
       kind: "result",
       ts: 0,
       result: {
-        subtype: "success",
         isError: false,
         result: "done",
         totalCostUSD: 0.01,

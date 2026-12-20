@@ -313,7 +313,6 @@ func TestToolTimingTracker(t *testing.T) {
 			t.Parallel()
 			gt := NewToolTimingTracker("", harness.Claude, "", nil)
 			msg := &agent.ResultMessage{
-				Subtype:      "success",
 				Result:       "done",
 				DiffStat:     logv4.DiffStat{{Path: "a.go", LinesAdded: 10, LinesDeleted: 3}},
 				TotalCostUSD: 0.05,
@@ -707,7 +706,7 @@ func TestToolTimingTracker(t *testing.T) {
 			tracker := NewToolTimingTracker("", harness.Codex, "", nil)
 			tracker.ConvertMessage(2, 0, &agent.TextMessage{Text: "Tests are running."}, time.Time{})
 			events := tracker.ConvertMessage(2, 0, &agent.ResultMessage{
-				Subtype: "result", FinalWithPendingTools: true, PendingToolUseIDs: []string{"verify"},
+				FinalWithPendingTools: true, PendingToolUseIDs: []string{"verify"},
 			}, time.Time{})
 			if len(events) != 1 || events[0].Result == nil {
 				t.Fatalf("missing result event in %v", events)

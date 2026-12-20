@@ -367,7 +367,6 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 				FinalWithPendingTools: m.FinalWithPendingTools,
 				PendingToolUseIDs:     m.PendingToolUseIDs,
 				Cost:                  cost,
-				Subtype:               m.Subtype,
 				IsError:               m.IsError,
 				Result:                result,
 				DiffStat:              DiffStat(m.DiffStat),
