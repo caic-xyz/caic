@@ -136,7 +136,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		Host:           host,
 	}
 	metricsStore := metrics.NewStore(resource)
-	metricsLog, err := metricsdb.NewLog(appLog, filepath.Join(cfg.Dirs.CacheDir, "metricsdb"), resource)
+	metricsLog, err := metricsdb.NewLog(ctx, appLog, filepath.Join(cfg.Dirs.CacheDir, "metricsdb"), resource)
 	if err != nil {
 		return nil, fmt.Errorf("open metrics log: %w", err)
 	}
@@ -608,6 +608,12 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		})
 	}
 	backgroundTasks = append(backgroundTasks,
+		func(ctx context.Context) error {
+			if err := metricsLog.SweepOthers(ctx); err != nil && ctx.Err() == nil {
+				appLog.WarnContext(ctx, "sweep metrics of earlier versions", "err", err)
+			}
+			return nil
+		},
 		func(ctx context.Context) error {
 			_, tk := trace.NewTask(ctx, "watch-harness-model-cache")
 			defer tk.End()

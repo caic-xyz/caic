@@ -22,11 +22,6 @@ func NewTime(t time.Time) Time { return Time(t.UnixMilli()) }
 // AsTime returns the wall-clock time of the timestamp.
 func (t Time) AsTime() time.Time { return time.UnixMilli(int64(t)) }
 
-// RowKind identifies a row before decoding its kind-specific fields.
-type RowKind struct {
-	Kind string `json:"kind"`
-}
-
 // CacheWrite stores the token count for an applied lifetime in seconds.
 // A zero lifetime means unknown.
 type CacheWrite struct {

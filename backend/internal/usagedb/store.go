@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +32,9 @@ import (
 
 // dayFileRe matches plain and compressed rollup day file names.
 var dayFileRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}\.jsonl(?:\.zstd)?$`)
+
+// maxParallelDayRecoveries bounds the day files decoded at once on startup.
+const maxParallelDayRecoveries = 8
 
 // Config holds the store's dependencies.
 type Config struct {
@@ -364,80 +368,95 @@ func (s *Store) BackfillMissingCosts(ctx context.Context, estimate func(*usagedb
 
 // recover rebuilds aggregates and resume bookkeeping from the existing day
 // files. A plain copy wins if compression stopped after publishing its zstd
-// copy but before removing the plain file. Row-level corruption is tolerated:
-// malformed lines are skipped with a warning.
+// copy but before removing the plain file. Days decode concurrently and merge
+// in day order, so the newest quota state wins.
 func (s *Store) recover(ctx context.Context) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
-		s.log.Warn("scan usage rollup directory", "dir", s.dir, "err", err)
+		s.log.WarnContext(ctx, "scan usage rollup directory", "dir", s.dir, "err", err)
 		return
 	}
-	for _, e := range entries {
-		if ctx.Err() != nil {
-			return
-		}
+	days := make([]*recoveryState, len(entries))
+	group, ctx := errgroup.WithContext(ctx)
+	group.SetLimit(min(runtime.GOMAXPROCS(0), maxParallelDayRecoveries))
+	for i, e := range entries {
 		name := e.Name()
 		if e.IsDir() || !dayFileRe.MatchString(name) {
 			continue
 		}
-		if strings.HasSuffix(name, compressedDaySuffix) {
-			plain := strings.TrimSuffix(name, ".zstd")
-			if _, err := os.Stat(filepath.Join(s.dir, plain)); err == nil {
-				continue // the plain copy wins an interrupted compression
-			} else if !os.IsNotExist(err) {
-				s.log.Warn("stat plain usage rollup day", "file", plain, "err", err)
-				continue
+		group.Go(func() error {
+			if strings.HasSuffix(name, compressedDaySuffix) {
+				plain := strings.TrimSuffix(name, ".zstd")
+				if _, err := os.Stat(filepath.Join(s.dir, plain)); err == nil {
+					return nil // the plain copy wins an interrupted compression
+				} else if !os.IsNotExist(err) {
+					s.log.WarnContext(ctx, "stat plain usage rollup day", "file", plain, "err", err)
+					return nil
+				}
 			}
-		}
-		staged := newRecoveryState()
-		var readErr error
-		for line, err := range dayRecords(ctx, filepath.Join(s.dir, name)) {
+			staged, err := s.recoverDay(ctx, name)
 			if err != nil {
-				readErr = err
-				break
-			}
-
-			if len(bytes.TrimSpace(line)) == 0 {
-				continue
-			}
-			var probe usagedbv1.RowKind
-			if err := json.Unmarshal(line, &probe); err != nil {
-				s.log.Warn("skip malformed usage rollup line", "file", name, "err", err)
-				continue
-			}
-			switch probe.Kind {
-			case rowKindUsage:
-				var row usagedbv1.UsageRow
-				if err := json.Unmarshal(line, &row); err != nil {
-					s.log.Warn("skip malformed usage rollup row", "file", name, "err", err)
-					continue
+				if ctx.Err() != nil {
+					return ctx.Err()
 				}
-				staged.addUsageRow(&row)
-			case rowKindQuota:
-				var row usagedbv1.QuotaRow
-				if err := json.Unmarshal(line, &row); err != nil {
-					s.log.Warn("skip malformed quota rollup row", "file", name, "err", err)
-					continue
-				}
-				// Rebuild the write-side dedupe state from the newest row per
-				// provider window so a restart does not rewrite an unchanged
-				// status as a fresh "change". Files arrive in sorted day
-				// order and rows in append order, so the last one wins.
-				staged.lastQuota[quotaKey{provider: row.Provider, window: row.Window}] = quotaSeen{
-					status:        row.Status,
-					utilizationPc: int(row.Utilization * 100),
-					resets:        row.ResetsAt,
-				}
-			default:
-				s.log.Warn("skip unknown usage rollup row kind", "file", name, "kind", probe.Kind)
+				s.log.WarnContext(ctx, "read usage rollup day file", "file", name, "err", err)
+				return nil
 			}
+			days[i] = staged
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return // canceled; New reports it
+	}
+	for _, staged := range days {
+		if staged != nil {
+			s.mergeRecoveryState(staged)
 		}
-		if readErr != nil {
-			s.log.Warn("read usage rollup day file", "file", name, "err", readErr)
+	}
+}
+
+// recoverDay reads one day file without touching the store's aggregates.
+// Row-level corruption is tolerated: malformed lines are skipped with a warning.
+func (s *Store) recoverDay(ctx context.Context, name string) (*recoveryState, error) {
+	staged := newRecoveryState()
+	for line, err := range dayRecords(ctx, filepath.Join(s.dir, name)) {
+		if err != nil {
+			return nil, err
+		}
+		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		s.mergeRecoveryState(staged)
+		// Nearly every row is a usage row, so decode as one and decode again
+		// only for another kind. The kinds share no field of a different type.
+		var row usagedbv1.UsageRow
+		if err := json.Unmarshal(line, &row); err != nil {
+			s.log.WarnContext(ctx, "skip malformed usage rollup line", "file", name, "err", err)
+			continue
+		}
+		switch row.Kind {
+		case rowKindUsage:
+			staged.addUsageRow(&row)
+		case rowKindQuota:
+			var quota usagedbv1.QuotaRow
+			if err := json.Unmarshal(line, &quota); err != nil {
+				s.log.WarnContext(ctx, "skip malformed quota rollup row", "file", name, "err", err)
+				continue
+			}
+			// Rebuild the write-side dedupe state from the newest row per
+			// provider window so a restart does not rewrite an unchanged
+			// status as a fresh "change". Rows are in append order, so the
+			// last one wins.
+			staged.lastQuota[quotaKey{provider: quota.Provider, window: quota.Window}] = quotaSeen{
+				status:        quota.Status,
+				utilizationPc: int(quota.Utilization * 100),
+				resets:        quota.ResetsAt,
+			}
+		default:
+			s.log.WarnContext(ctx, "skip unknown usage rollup row kind", "file", name, "kind", row.Kind)
+		}
 	}
+	return staged, nil
 }
 
 // applyUsageRow folds one flushed usage row into the per-day aggregates. The
@@ -1392,7 +1411,7 @@ func newRecoveryState() *recoveryState {
 
 // addUsageRow folds a durable row and rebuilds the resume bookkeeping from one recovered usage
 // row: the per-task flush watermark and the cost total already reflected in
-// flushed rows. The caller holds s.mu.
+// flushed rows.
 func (s *recoveryState) addUsageRow(row *usagedbv1.UsageRow) {
 	day := s.days[row.Day]
 	if day == nil {

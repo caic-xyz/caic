@@ -464,6 +464,27 @@ func TestStore(t *testing.T) {
 			}
 		})
 
+		t.Run("quota dedupe recovers the newest day", func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			s1 := newTestStore(t, dir)
+			change := func(day int) *QuotaChange {
+				return &QuotaChange{At: atUTC(day, 10, 0, 0), Provider: "anthropic", Window: "five_hour", Status: "allowed", Utilization: float64(day) / 100}
+			}
+			for day := 1; day <= 5; day++ {
+				s1.ObserveQuota(change(day))
+			}
+			if err := s1.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+
+			s2 := newTestStore(t, dir)
+			s2.ObserveQuota(change(5)) // readQuotaRows reads day 5
+			if quotas := readQuotaRows(t, dir); len(quotas) != 1 {
+				t.Errorf("quota rows on the newest day = %d, want 1 (newest status not rewritten)", len(quotas))
+			}
+		})
+
 		t.Run("quota dedupe", func(t *testing.T) {
 			t.Parallel()
 			s := newTestStore(t, t.TempDir())

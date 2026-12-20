@@ -3,6 +3,7 @@
 package metricsdb
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -40,7 +41,7 @@ func newTestLog(t *testing.T, dir string, now time.Time) *Log {
 }
 
 func newTestLogResource(t *testing.T, dir string, now time.Time, res metrics.Resource) *Log {
-	log, err := NewLog(testLogger(t), dir, res)
+	log, err := NewLog(t.Context(), testLogger(t), dir, res)
 	if err != nil {
 		t.Fatalf("NewLog: %v", err)
 	}
@@ -89,21 +90,21 @@ func TestNewLog(t *testing.T) {
 
 	t.Run("requires a logger", func(t *testing.T) {
 		t.Parallel()
-		if _, err := NewLog(nil, t.TempDir(), testResource()); err == nil {
+		if _, err := NewLog(t.Context(), nil, t.TempDir(), testResource()); err == nil {
 			t.Fatal("NewLog accepted a nil logger")
 		}
 	})
 
 	t.Run("requires a directory", func(t *testing.T) {
 		t.Parallel()
-		if _, err := NewLog(testLogger(t), "", testResource()); err == nil {
+		if _, err := NewLog(t.Context(), testLogger(t), "", testResource()); err == nil {
 			t.Fatal("NewLog accepted an empty directory")
 		}
 	})
 
 	t.Run("requires a service name", func(t *testing.T) {
 		t.Parallel()
-		if _, err := NewLog(testLogger(t), t.TempDir(), metrics.Resource{}); err == nil {
+		if _, err := NewLog(t.Context(), testLogger(t), t.TempDir(), metrics.Resource{}); err == nil {
 			t.Fatal("NewLog accepted an unnamed service")
 		}
 	})
@@ -347,6 +348,87 @@ func TestLog(t *testing.T) {
 		}
 	})
 
+	t.Run("SweepOthers", func(t *testing.T) {
+		t.Parallel()
+		now := time.Now().UTC()
+		today := now.Format(dayLayout)
+		recent := now.AddDate(0, 0, -10).Format(dayLayout)
+		expired := now.AddDate(0, 0, -100).Format(dayLayout)
+		old := resourceID(v3.Resource{Service: "caic", Version: "1.0.0", Host: "host-1"})
+		older := resourceID(v3.Resource{Service: "caic", Version: "0.9.0", Host: "host-1"})
+		seed := func(t *testing.T) string {
+			dir := t.TempDir()
+			for _, name := range []string{
+				filepath.Join(old, today+jsonlSuffix),
+				filepath.Join(old, recent+jsonlSuffix),
+				filepath.Join(old, expired+zstdSuffix),
+				filepath.Join(older, expired+jsonlSuffix),
+				filepath.Join("unrelated", expired+jsonlSuffix),
+			} {
+				path := filepath.Join(dir, name)
+				if err := os.MkdirAll(filepath.Dir(path), dirMode); err != nil {
+					t.Fatalf("create directory: %v", err)
+				}
+				if err := os.WriteFile(path, []byte("{\"name\":\"repo.diff\"}\n"), fileMode); err != nil {
+					t.Fatalf("seed %s: %v", name, err)
+				}
+			}
+			return dir
+		}
+		files := func(t *testing.T, dir string) []string {
+			var got []string
+			if err := fs.WalkDir(os.DirFS(dir), ".", func(path string, d fs.DirEntry, err error) error {
+				if err == nil && path != "." {
+					got = append(got, path)
+				}
+				return err
+			}); err != nil {
+				t.Fatalf("walk: %v", err)
+			}
+			slices.Sort(got)
+			return got
+		}
+
+		t.Run("maintains directories of earlier resources", func(t *testing.T) {
+			t.Parallel()
+			dir := seed(t)
+			log := newTestLog(t, dir, now)
+			t.Cleanup(func() { _ = log.Close() })
+			log.Record(t.Context(), "container.launch", metrics.OutcomeOK, metrics.Count(1))
+			if err := log.SweepOthers(t.Context()); err != nil {
+				t.Fatalf("SweepOthers: %v", err)
+			}
+			own := filepath.Base(log.dir)
+			want := []string{
+				own, own + "/" + today + jsonlSuffix,
+				old, old + "/" + today + jsonlSuffix, old + "/" + recent + zstdSuffix,
+				"unrelated", "unrelated/" + expired + jsonlSuffix,
+			}
+			slices.Sort(want)
+			if got := files(t, dir); !slices.Equal(got, want) {
+				t.Fatalf("files = %v, want %v", got, want)
+			}
+			if got := readZstd(t, filepath.Join(dir, old, recent+zstdSuffix)); got != "{\"name\":\"repo.diff\"}\n" {
+				t.Fatalf("compressed day = %q", got)
+			}
+		})
+
+		t.Run("stops when canceled", func(t *testing.T) {
+			t.Parallel()
+			dir := seed(t)
+			log := newTestLog(t, dir, now)
+			t.Cleanup(func() { _ = log.Close() })
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if err := log.SweepOthers(ctx); !errors.Is(err, context.Canceled) {
+				t.Fatalf("SweepOthers = %v, want canceled", err)
+			}
+			if _, err := os.Stat(filepath.Join(dir, old, recent+jsonlSuffix)); err != nil {
+				t.Fatalf("canceled sweep rewrote a day: %v", err)
+			}
+		})
+	})
+
 	t.Run("appends to the current day after a restart", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
@@ -502,7 +584,7 @@ func BenchmarkLog(b *testing.B) {
 		}
 		for _, tc := range cases {
 			b.Run(tc.name, func(b *testing.B) {
-				log, err := NewLog(testLogger(b), b.TempDir(), metrics.Resource{ServiceName: "caic"})
+				log, err := NewLog(b.Context(), testLogger(b), b.TempDir(), metrics.Resource{ServiceName: "caic"})
 				if err != nil {
 					b.Fatalf("NewLog: %v", err)
 				}

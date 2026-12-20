@@ -5,9 +5,11 @@
 // metric observations. Rolling past midnight closes the finished day and
 // rewrites it as YYYY-MM-DD.jsonl.zstd, and days left behind by a restart are
 // compressed on the next start. Days older than 90 days are discarded, at
-// startup and on each rollover. At startup, the caic server restores retained
-// observations into its bounded in-memory aggregate. The log can also be
-// decompressed with zstd and read with jq, or shipped to an OpenTelemetry
+// startup and on each rollover. An upgrade changes the resource and so starts a
+// new directory; [Log.SweepOthers] applies the same upkeep to the directories
+// that earlier versions left behind. At startup, the caic server restores
+// retained observations into its bounded in-memory aggregate. The log can also
+// be decompressed with zstd and read with jq, or shipped to an OpenTelemetry
 // backend.
 //
 // A failed write never fails the operation being measured; it is logged and
@@ -28,6 +30,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -51,10 +54,14 @@ const (
 	currentVersion = 3
 )
 
+// resourceDirRe matches the directory names resourceID produces.
+var resourceDirRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 // Log appends observations to per-day JSONL files. It implements
 // [metrics.Recorder] and is safe for concurrent use.
 type Log struct {
-	dir      string
+	root     string // holds one directory per resource
+	dir      string // this resource's directory under root
 	resource v3.Resource
 	log      *slog.Logger
 	now      func() time.Time
@@ -69,7 +76,7 @@ type Log struct {
 // earlier run, and discards days past the retention window. A directory that
 // cannot be swept is reported as a warning rather than an error: losing history
 // is not worth refusing to start.
-func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
+func NewLog(ctx context.Context, log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 	if log == nil {
 		return nil, errors.New("logger is required")
 	}
@@ -84,13 +91,14 @@ func NewLog(log *slog.Logger, dir string, res metrics.Resource) (*Log, error) {
 		return nil, fmt.Errorf("create metrics directory: %w", err)
 	}
 	l := &Log{
+		root:     dir,
 		dir:      filepath.Join(dir, resourceID(r)),
 		resource: r,
 		log:      log.With("cmp", "metricsdb"),
 		now:      time.Now,
 	}
-	if err := l.sweep(); err != nil {
-		l.log.Warn("sweep metrics directory", "err", err)
+	if err := l.sweep(ctx, l.dir); err != nil {
+		l.log.WarnContext(ctx, "sweep metrics directory", "err", err)
 	}
 	return l, nil
 }
@@ -131,6 +139,39 @@ func (l *Log) Close() error {
 	defer l.mu.Unlock()
 	l.closed = true
 	return l.detachLocked()
+}
+
+// SweepOthers compresses the finished days and discards the expired days of
+// every other resource, then removes the resource directories left empty. It can
+// rewrite months of logs, so run it outside the startup path. Cancellation stops
+// it between files; the next sweep resumes.
+func (l *Log) SweepOthers(ctx context.Context) error {
+	entries, err := os.ReadDir(l.root)
+	if err != nil {
+		return fmt.Errorf("read metrics directory: %w", err)
+	}
+	var errs []error
+	for _, entry := range entries {
+		dir := filepath.Join(l.root, entry.Name())
+		if !entry.IsDir() || !resourceDirRe.MatchString(entry.Name()) || dir == l.dir {
+			continue
+		}
+		if err := l.sweep(ctx, dir); err != nil {
+			if ctx.Err() != nil {
+				return errors.Join(append(errs, ctx.Err())...)
+			}
+			errs = append(errs, err)
+			continue
+		}
+		left, err := os.ReadDir(dir)
+		if err == nil && len(left) == 0 {
+			err = os.Remove(dir)
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Restore loads retained observations into dst in timestamp order.
@@ -222,7 +263,7 @@ func (l *Log) rollLocked(ctx context.Context, day string) error {
 		if err := l.finishLocked(); err != nil {
 			l.log.ErrorContext(ctx, "finish metrics day", "err", err, "day", finished)
 		}
-		if err := l.pruneExpired(); err != nil {
+		if err := l.pruneExpired(ctx, l.dir); err != nil {
 			l.log.WarnContext(ctx, "discard expired metrics days", "err", err)
 		}
 	}
@@ -373,24 +414,27 @@ func (l *Log) detachLocked() error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
-// sweep compresses days left behind by an earlier run and discards the days that
-// have aged past the retention window.
-func (l *Log) sweep() error {
-	return errors.Join(l.compressLeftovers(), l.pruneExpired())
+// sweep discards the days in dir that have aged past the retention window and
+// compresses the days left behind by an earlier run.
+func (l *Log) sweep(ctx context.Context, dir string) error {
+	return errors.Join(l.pruneExpired(ctx, dir), l.compressLeftovers(ctx, dir))
 }
 
-// compressLeftovers compresses every finished day and removes leftover temporary
+// compressLeftovers compresses every finished day in dir and removes leftover temporary
 // files. The current day stays plain so a later run can append to it.
-func (l *Log) compressLeftovers() error {
-	entries, err := os.ReadDir(l.dir)
+func (l *Log) compressLeftovers(ctx context.Context, dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read metrics directory: %w", err)
 	}
 	today := l.now().UTC().Format(dayLayout)
 	var errs []error
 	for _, entry := range entries {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(append(errs, err)...)
+		}
 		name := entry.Name()
-		path := filepath.Join(l.dir, name)
+		path := filepath.Join(dir, name)
 		switch {
 		case entry.IsDir():
 		case strings.HasSuffix(name, tempSuffix):
@@ -406,11 +450,11 @@ func (l *Log) compressLeftovers() error {
 	return errors.Join(errs...)
 }
 
-// pruneExpired discards logged days that have aged out of the retention window.
+// pruneExpired discards logged days in dir that have aged out of the retention window.
 // Only names this package writes are considered, and each removal is reported so
 // a discarded day is never silent.
-func (l *Log) pruneExpired() error {
-	entries, err := os.ReadDir(l.dir)
+func (l *Log) pruneExpired(ctx context.Context, dir string) error {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return fmt.Errorf("read metrics directory: %w", err)
 	}
@@ -424,11 +468,11 @@ func (l *Log) pruneExpired() error {
 		if !ok || !day.Before(cutoff) {
 			continue
 		}
-		if err := os.Remove(filepath.Join(l.dir, entry.Name())); err != nil {
+		if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		l.log.Info("discarded expired metrics day", "day", day.Format(dayLayout), "file", entry.Name())
+		l.log.InfoContext(ctx, "discarded expired metrics day", "day", day.Format(dayLayout), "file", entry.Name())
 	}
 	return errors.Join(errs...)
 }

@@ -6,12 +6,12 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
-
-	"strconv"
 
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	usagedbv1 "github.com/caic-xyz/caic/backend/internal/usagedb/data/v1"
@@ -260,30 +260,34 @@ func BenchmarkCompressOldDays(b *testing.B) {
 }
 
 func BenchmarkUsageDayRecovery(b *testing.B) {
-	for _, n := range []int{1000, 100000} {
-		b.Run(strconv.Itoa(n), func(b *testing.B) {
+	for _, tc := range []struct{ days, rows int }{{1, 1000}, {1, 100000}, {100, 1000}} {
+		b.Run(fmt.Sprintf("days=%d/rows=%d", tc.days, tc.rows), func(b *testing.B) {
 			b.StopTimer()
-			const day = "2030-02-05"
 			dir := b.TempDir()
-			f, err := os.Create(filepath.Join(dir, day+".jsonl")) //nolint:gosec // benchmark fixture inside b.TempDir().
-			if err != nil {
-				b.Fatal(err)
-			}
-			enc := jsontext.NewEncoder(f)
-			row := usagedbv1.UsageRow{Kind: rowKindUsage, Day: day, TaskID: "same", Model: "priced", Harness: "claude", Output: 1000}
-			for range n {
-				if err := json.MarshalEncode(enc, &row); err != nil {
+			var size int64
+			for i := range tc.days {
+				day := time.Date(2030, 2, 5+i, 0, 0, 0, 0, time.UTC).Format(dayFormat)
+				f, err := os.Create(filepath.Join(dir, day+".jsonl")) //nolint:gosec // benchmark fixture inside b.TempDir().
+				if err != nil {
+					b.Fatal(err)
+				}
+				enc := jsontext.NewEncoder(f)
+				row := usagedbv1.UsageRow{Kind: rowKindUsage, Day: day, TaskID: "same", Model: "priced", Harness: "claude", Output: 1000}
+				for range tc.rows {
+					if err := json.MarshalEncode(enc, &row); err != nil {
+						b.Fatal(err)
+					}
+				}
+				info, err := f.Stat()
+				if err != nil {
+					b.Fatal(err)
+				}
+				size += info.Size()
+				if err := f.Close(); err != nil {
 					b.Fatal(err)
 				}
 			}
-			info, err := f.Stat()
-			if err != nil {
-				b.Fatal(err)
-			}
-			if err := f.Close(); err != nil {
-				b.Fatal(err)
-			}
-			b.SetBytes(info.Size())
+			b.SetBytes(size)
 			b.ReportAllocs()
 			b.StartTimer()
 			for range b.N {
