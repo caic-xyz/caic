@@ -1,5 +1,6 @@
 // Package dsh implements DeepSeek Harness launch, native model routes, tool evidence, and discovery over shared ACP.
-
+//
+// Shared transport and metadata parsing live in [agentacp].
 package dsh
 
 import (

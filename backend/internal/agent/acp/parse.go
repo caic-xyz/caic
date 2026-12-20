@@ -22,16 +22,9 @@ import (
 //   - A JSON-RPC 2.0 notification (has "method", no "id").
 //   - A JSON-RPC 2.0 response (has "id").
 //
-// Emitted agent.Message types:
-//   - TextDeltaMessage     — agent_message_chunk
-//   - ThinkingDeltaMessage — agent_thought_chunk
-//   - ToolUseMessage       — tool_call
-//   - ToolResultMessage    — tool_call or tool_call_update (completed/failed)
-//   - ToolOutputDeltaMessage — tool_call_update (in_progress with output)
-//   - TodoMessage          — plan update
-//   - UserInputMessage     — user_message_chunk
-//   - SystemMessage        — current_mode_update as a mode notice
-//   - RawMessage           — unrecognised wire types (preserved verbatim)
+// It emits the stateless rows of the session-update mapping in the package
+// documentation and preserves unrecognised wire types verbatim as
+// [agent.RawMessage].
 func parseMessage(line []byte, probe *agent.JSONRPCEnvelope, rawOutput RawOutputText) ([]agent.Message, *acp.ToolCallUpdateUpdate, error) {
 	// JSON-RPC response (has "id").
 	if probe.ID != nil && probe.Method == "" {

@@ -43,6 +43,9 @@ func (d *messageUpdateDelta) messages() []agent.Message {
 		// Boundary markers (including toolcall_start, which precedes
 		// message_end and carries no arguments) and unknown delta types emit no
 		// messages; tool_execution_start is the authoritative ToolUse source.
+		// Emitting toolcall_start would split the message's streaming deltas
+		// from its consolidated content in the frontend (duplicated assistant
+		// text) and duplicate the tool card.
 		return nil
 	}
 }

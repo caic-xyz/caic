@@ -39,7 +39,7 @@ type streamWire struct {
 	// inTurn is set from a root user_input step until the root result.
 	inTurn bool
 	// queued counts prompts delivered during a root turn whose own turn has
-	// not started. agy starts one turn for each after the result; AGENTS.md
+	// not started. agy starts one turn for each after the result; EVIDENCE.md
 	// holds the evidence.
 	queued int
 }

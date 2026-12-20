@@ -2,8 +2,9 @@
 # Stdio MCP server exposing the show_widget tool.
 #
 # Implements the minimal MCP stdio protocol (JSON-RPC 2.0 over
-# newline-delimited JSON on stdin/stdout). The tool itself is a
-# no-op — rendering is handled by the streaming parser (WidgetTracker).
+# newline-delimited JSON on stdin/stdout, not Content-Length framing). The
+# tool itself is a no-op — rendering is handled by the streaming parser
+# (WidgetTracker).
 
 import json
 import sys

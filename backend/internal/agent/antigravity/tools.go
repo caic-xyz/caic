@@ -105,7 +105,7 @@ func (t *tools) Parse(sid string, prompted bool, tool *acp.ToolCallUpdateUpdate,
 // response is the only boundary: end_turn completes them, cancelled interrupts
 // them, and any other end retires them with an unknown outcome. A parent can
 // end its turn before a child reports, so a card can complete before its child
-// does; see AGENTS.md. A command still running at end_turn continues in the
+// does; see EVIDENCE.md. A command still running at end_turn continues in the
 // background, and agy reports its end later. After another end, agy's record
 // of the command is unknown, so caic keeps no card for it.
 func (t *tools) SettlePrompt(sid string, stop acp.StopReason, r *agent.ResultMessage) []agent.Message {
@@ -387,7 +387,7 @@ func (t *tools) settleDetached(i int, tool *acp.ToolCallUpdateUpdate, messages [
 // usage_update follows it, so the turn ends at the notice. A command still
 // running then continues in the background, as at a prompt's end_turn, and its
 // card precedes the turn's end so the task stays running until agy wakes
-// again. See AGENTS.md.
+// again. See EVIDENCE.md.
 func (t *tools) wake(sid string, messages []agent.Message) []agent.Message {
 	for i := 0; i < len(messages); i++ {
 		refused := false
@@ -462,13 +462,15 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 		// A malformed input still identifies the delegation by its call.
 		_ = json.Unmarshal(tool.RawInput, &in)
 		s = agent.NativeSubagent{
-			ToolUseID:  tool.ToolCallID,
-			Scope:      agent.NativeSubagentScopeAgent,
-			ID:         "antigravity:tool:" + tool.ToolCallID,
-			Label:      in.Role,
-			Kind:       in.TypeName,
-			Prompt:     in.Prompt,
-			Status:     agent.NativeSubagentStatusRunning,
+			ToolUseID: tool.ToolCallID,
+			Scope:     agent.NativeSubagentScopeAgent,
+			ID:        "antigravity:tool:" + tool.ToolCallID,
+			Label:     in.Role,
+			Kind:      in.TypeName,
+			Prompt:    in.Prompt,
+			Status:    agent.NativeSubagentStatusRunning,
+			// The child runs asynchronously and can outlive its parent's turn,
+			// so it shows on the task summary card and the background strip.
 			Background: true,
 		}
 		if tool.Status != acp.StatusFailed {

@@ -40,7 +40,7 @@ type TaskDetail struct {
 	// TODO: Report when the state last changed and when the task log last grew.
 	// An agy task stayed "running" for an hour after its harness went silent,
 	// because caic infers the end of a turn agy starts without a prompt from its
-	// record pattern; see internal/agent/antigravity/AGENTS.md. Diagnosing it took
+	// record pattern; see internal/agent/antigravity/EVIDENCE.md. Diagnosing it took
 	// reading the raw log. taskrun.Snapshot already holds StateUpdatedAt, which API
 	// v1 serves as stateUpdatedAt; the last log record time needs a source, likely
 	// agent.Records in internal/agent/records.go.

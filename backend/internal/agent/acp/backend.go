@@ -1,6 +1,32 @@
 // Shared ACP startup from harness launch values, transport, replay, metadata, and task-scoped MCP.
 
 // Package acp implements Agent Client Protocol over JSON-RPC 2.0 on stdin/stdout.
+//
+// Native model routes, effort IDs, permissions policy, and tool evidence are
+// supplied by the owning adapter through [Config]. Each harness builds its own
+// [Launch] in its Start method and passes that concrete value to
+// [Backend.Start].
+//
+// A session/prompt request ([agent.UserInputMessage]) starts a turn and its
+// response ([agent.ResultMessage]) ends it. The harness [ToolParser] receives each record's
+// messages, including usage reports, with whether a session/prompt awaits its
+// response. A harness that runs steps by itself, as agy does, bounds them as
+// turns there.
+//
+// Session updates map to agent messages:
+//
+//	agent_message_chunk                  TextDeltaMessage; TextMessage when the run ends
+//	agent_thought_chunk                  ThinkingDeltaMessage; ThinkingMessage when the run ends
+//	tool_call                            ToolUseMessage or WidgetMessage; also ToolResultMessage when announced completed/failed
+//	tool_call_update (completed/failed)  ToolResultMessage
+//	tool_call_update (in_progress)       ToolOutputDeltaMessage
+//	plan                                 TodoMessage
+//	usage_update                         UsageMessage
+//	user_message_chunk                   UserInputMessage outside a running prompt; the session/prompt input owns a live prompt
+//	current_mode_update                  SystemMessage (with mode detail)
+//	session_info_update                  (skipped)
+//	available_commands_update            (skipped)
+//	config_option_update                 SessionMetadataMessage (reported model and effort)
 package acp
 
 import (
@@ -247,8 +273,9 @@ func (b *Backend) handshake(ctx context.Context, stdin io.Writer, stdout *bufio.
 	// configuration, including inline JSONC, stays untouched.
 	servers := []acp.MCPServer{}
 	if opts.MCP != nil {
-		// Use an absolute MCP executable path. env keeps interpreter
-		// lookup consistent with the relay's normal python3 launch.
+		// Use an absolute MCP executable path: dsh rejects a relative command.
+		// env keeps interpreter lookup consistent with the relay's normal
+		// python3 launch.
 		servers = append(servers, acp.MCPServer{
 			Name:    "caic",
 			Command: "/usr/bin/env",

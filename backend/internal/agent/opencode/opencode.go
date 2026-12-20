@@ -1,4 +1,9 @@
 // Package opencode implements OpenCode launch, discovery, native delegation, and skill evidence over shared ACP.
+//
+// caic needs a multi-turn process, so it runs OpenCode over ACP rather than
+// opencode run.
+//
+// Shared transport, handshake, wire parsing, and metadata live in [agentacp].
 package opencode
 
 import (
@@ -22,6 +27,11 @@ import (
 type Backend struct{ *agentacp.Backend }
 
 // New creates an OpenCode backend with independent native tool evidence.
+// [agentacp.Config.Permissions] is nil, so caic never answers a
+// session/request_permission request; it surfaces as an [agent.RawMessage]
+// while OpenCode waits. Its launch configuration sets no permission, so a tool
+// runs without waiting only when the user's OpenCode configuration resolves
+// its permission action to "allow".
 func New(cacheDir string, envVars []string) *Backend {
 	b := &Backend{Backend: agentacp.New(harness.OpenCode, &agentacp.Config{
 		// session/load needs OpenCode's persisted ~/.local/share/opencode state.

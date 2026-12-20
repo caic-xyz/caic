@@ -17,10 +17,16 @@ import (
 type piMetadata struct {
 	usageSinceResult bool
 
-	mu             sync.Mutex
-	session        agent.SessionMetadata
-	recordTime     time.Time
-	startTime      time.Time
+	mu         sync.Mutex
+	session    agent.SessionMetadata
+	recordTime time.Time
+	// startTime is set when committed prompt input reaches
+	// [piMetadata.ParseInput]; [piMetadata.handleAgentEnd] computes the
+	// [agent.ResultMessage] duration from it.
+	startTime time.Time
+	// numTurns is incremented by [piMetadata.handleTurnEnd];
+	// [piMetadata.handleAgentEnd] reads and resets it for each
+	// [agent.ResultMessage].
 	numTurns       int
 	modelCtxWindow int64
 	modelProvider  string

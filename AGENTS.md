@@ -77,6 +77,11 @@ A breaking change ships as version N+1 beside version N:
 - **Always update the purpose comment** at the beginning of a source file when
   the code's purpose changes. This comment is used to generate the file index
   in `AGENTS.md`.
+- Keep `AGENTS.md` to its generated file index and how to work in its
+  directory: commands, required checks, and rules for changing the code. Put a
+  fact or decision that one declaration owns in its comment, and a package-wide
+  design decision in the package doc comment. Put observed evidence in a
+  sibling `EVIDENCE.md`, linked from `AGENTS.md` with when to read it.
 
 ### Professionalism
 

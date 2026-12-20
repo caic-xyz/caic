@@ -150,7 +150,10 @@ func (w *metadataState) parseOutput(line []byte, probe *agent.JSONRPCEnvelope) (
 				// prompt replaced the context, so the boundary precedes the
 				// turn's result, as Claude, Codex, and Pi report it. The
 				// prompt's usage_update measured the summarization request, so
-				// the boundary leaves the resulting size unknown.
+				// the boundary leaves the resulting size unknown. Both the full
+				// and the metadata parser decide from the recorded
+				// session/prompt input, so live parsing and log replay agree.
+				// A cancelled, refused, or failed response emits none.
 				w.mu.Lock()
 				w.used = 0
 				w.mu.Unlock()
@@ -361,7 +364,8 @@ func applyConfigValue(metadata *agent.SessionMetadata, id acp.ConfigOptionID, va
 // usage_update's smaller used. Without this boundary, the transcript shows no
 // compaction and history indexes the context before and after it as one. A
 // compaction that shrinks the context by less than compactionDropFactor goes
-// undetected.
+// undetected. The boundary precedes that [agent.UsageMessage] and carries both
+// sizes.
 func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.SystemMessage {
 	if usage.ContextUsed == nil {
 		return nil

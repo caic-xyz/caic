@@ -1,4 +1,6 @@
 // Package antigravity implements agy sessions over shared ACP and reads stream-json records from earlier agy tasks.
+//
+// Tasks that ran before ACP recorded agy's print-mode NDJSON.
 package antigravity
 
 import (
@@ -39,7 +41,8 @@ func New(cacheDir string, envVars []string) *Backend {
 		// Without authenticate, agy 1.5.9 ACP prefers GEMINI_API_KEY over
 		// the CLI's Google sign-in, which changes the model catalog and
 		// billing. The CLI and quota use the sign-in. A missing sign-in
-		// fails with agy's "Run agy acp --login" error.
+		// fails with agy's "Run agy acp --login" error. caic supports only
+		// oauth-personal; oauth-business and API-key sign-in are out of scope.
 		AuthMethod: antigravity.AuthMethodOAuthPersonal,
 		EffortID:   antigravity.ConfigOptionEffort,
 		Images:     true,

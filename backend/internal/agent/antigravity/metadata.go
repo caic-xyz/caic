@@ -33,6 +33,9 @@ func (s *accounting) observeInit(id, model string) {
 	}
 }
 
+// observeRelationships records the parent conversation subagent_info links to
+// each child. A differing step conversation ID alone does not prove a child.
+// subagent_info never yields a card ID or a lifecycle status.
 func (s *accounting) observeRelationships(step *antigravity.StepUpdatePayload) {
 	for _, child := range step.SubagentInfo.Subagents {
 		if step.ConversationID != "" && child.ConversationID != "" && child.ConversationID != step.ConversationID {

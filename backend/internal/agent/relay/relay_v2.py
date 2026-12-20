@@ -9,7 +9,8 @@
 #   read-plan [path]                        Read a plan file from the container.
 #
 # The relay daemon owns the subprocess stdin/stdout, logs all I/O to
-# output.jsonl, and accepts one client at a time via a Unix socket.
+# output.jsonl, and accepts one client at a time via a Unix socket, which
+# simplifies state and prevents concurrent stdin corruption.
 #
 # Shutdown protocol — null-byte sentinel line:
 #   The Go backend (Session.SendStop) writes \x00\n to stdin. The
@@ -59,7 +60,7 @@ import uuid
 RELAY_DIR = os.environ.get("CAIC_RELAY_DIR", "/tmp/caic-relay")
 SOCK_PATH = os.path.join(RELAY_DIR, "relay.sock")
 OUTPUT_PATH = os.path.join(RELAY_DIR, "output.jsonl")
-PID_PATH = os.path.join(RELAY_DIR, "pid")
+PID_PATH = os.path.join(RELAY_DIR, "pid")  # PID file
 CLAUDE_CODE_CAIC_MCP_CONFIG_PATH = os.path.join(RELAY_DIR, "caic-mcp.json")
 CAIC_MCP_SOCK_PATH = os.path.join(RELAY_DIR, "caic-mcp.sock")
 PI_CAIC_MCP_EXTENSION_PATH = os.path.join(RELAY_DIR, "caic-mcp.ts")
@@ -616,8 +617,9 @@ class _Daemon:
     def diff_watcher_thread(self):
         """Poll git diff on activity, with throttle + debounce.
 
-        Uses a temporary index to include untracked files without mutating
-        the real index. Diffs against "base" (merge-base ref set by md
+        Publishes each changed `git diff --numstat --stat` result as a
+        diff_stat control. Uses a temporary index to include untracked files
+        without mutating the real index. Diffs against "base" (merge-base ref set by md
         start); falls back to HEAD if "base" doesn't exist.
         """
         tmp_index = os.path.join(RELAY_DIR, "diff.index")

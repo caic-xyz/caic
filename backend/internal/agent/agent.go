@@ -947,10 +947,10 @@ func messageIsNil(msg Message) bool {
 // Relay paths inside the container.
 const (
 	RelayDir                    = "/tmp/caic-relay"
-	RelayScriptPath             = RelayDir + "/relay.py"
-	RelaySockPath               = RelayDir + "/relay.sock"
-	RelayOutputPath             = RelayDir + "/output.jsonl"
-	RelayLogPath                = RelayDir + "/relay.log"
+	RelayScriptPath             = RelayDir + "/relay.py"     // Deployed maintained script.
+	RelaySockPath               = RelayDir + "/relay.sock"   // Unix socket.
+	RelayOutputPath             = RelayDir + "/output.jsonl" // Append-only conversation log; survives restarts and enables recovery via byte-offset replay.
+	RelayLogPath                = RelayDir + "/relay.log"    // Daemon diagnostics.
 	ClaudeCodeCaicMCPConfigPath = RelayDir + "/caic-mcp.json"
 	PiCaicMCPExtensionPath      = RelayDir + "/caic-mcp.ts"
 )
@@ -966,7 +966,8 @@ func DeployRelay(ctx context.Context, target runtime.ConnectionTarget) error {
 	return nil
 }
 
-// WidgetPluginDir is the container path where the widget plugin is deployed.
+// WidgetPluginDir is the container path where the widget plugin (MCP server
+// and skills) is deployed, separately from the relay script.
 const WidgetPluginDir = RelayDir + "/widget-plugin"
 
 // DeployEmbeddedDir writes all files from an embed.FS to a target directory

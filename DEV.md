@@ -110,7 +110,7 @@ it with Ctrl-C, then open the trace viewer to see where time is spent.
 
 ## Relay Failure and Recovery
 
-The [relay](backend/internal/agent/relay/AGENTS.md) is a persistent Python daemon
+The [relay](backend/internal/agent/relay/relay_v2.py) is a persistent Python daemon
 (`relay.py`) running inside each container. It keeps the coding agent process
 alive across SSH disconnections and backend restarts, logging all I/O to
 `/tmp/caic-relay/output.jsonl`.

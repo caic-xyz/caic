@@ -192,7 +192,9 @@ func (n *nativeSubagents) parseExtensionUI(ev *pi.ExtensionUIRequest) ([]agent.M
 
 // childModels accumulates the model and effort the children of one card
 // report. A batch card shows them only when every child reports the same
-// values; a single run has one child.
+// values; a single run has one child. Only results feed it: the running
+// tool_execution_update records repeat the same values before the end record
+// creates the card.
 type childModels struct {
 	model  string
 	effort string

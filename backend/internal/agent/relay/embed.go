@@ -1,4 +1,8 @@
 // Package relay embeds the maintained Python relay used for writable task logs inside containers.
+//
+// The relay is a persistent process relay that keeps coding agents alive
+// inside containers across SSH disconnections and backend restarts.
+// [github.com/caic-xyz/caic/backend/internal/agent] deploys and drives it.
 package relay
 
 import _ "embed"

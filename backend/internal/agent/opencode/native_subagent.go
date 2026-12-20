@@ -52,6 +52,8 @@ func (n *nativeSubagents) parse(toolCall *acp.ToolCallUpdateUpdate) ([]agent.Mes
 		if input.Prompt == "" || input.SubagentType == "" {
 			return nil, nil
 		}
+		// The ACP task call blocks the parent until it completes, so the card
+		// is never Background.
 		s = agent.NativeSubagent{ID: "opencode:tool:" + toolCall.ToolCallID, ToolUseID: toolCall.ToolCallID, Label: input.Description, Prompt: input.Prompt}
 		n.tasks[toolCall.ToolCallID] = s
 	}

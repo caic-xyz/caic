@@ -1,4 +1,7 @@
 // Package codex implements app-server transport and shared ordered session metadata and accounting.
+//
+// It translates the Codex CLI app-server JSON-RPC 2.0 protocol into normalized
+// [agent.Message] types.
 package codex
 
 import (
@@ -115,6 +118,7 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (session *agen
 	if err != nil {
 		return nil, fmt.Errorf("codex handshake: %w", err)
 	}
+	// The handshake's model/list replaces the cached inventory with the live list.
 	if len(models) > 0 {
 		b.SetModelInventory(newModelInventory(models))
 	}
@@ -897,8 +901,10 @@ func (w *wireFormat) rememberRequest(probe *agent.JSONRPCEnvelope) error {
 		w.requests = nil
 		w.inputTurns = nil
 		w.backgroundCommands.reset()
-		// The new process's InitMessage resets the cost tracker's priced
-		// usage, so a turn the restart cut must not reach the next result.
+		// Each initialize request starts a process. The new process's
+		// InitMessage resets the cost tracker's priced usage, so a turn the
+		// restart cut must not reach the next result: its calls were priced
+		// when reported.
 		w.mu.Lock()
 		w.totalUsage = agent.Usage{}
 		w.mu.Unlock()

@@ -543,7 +543,7 @@ func claudeBackgroundCommandStatus(status string) agent.BackgroundCommandStatus 
 // prompt delivered during a turn follows the same rule: a later request
 // carries it, or Claude Code starts a turn for it after the result. The root
 // result reports such a pending notification or prompt through
-// ResultMessage.TurnContinues; AGENTS.md holds the evidence.
+// [agent.ResultMessage.TurnContinues]; EVIDENCE.md holds the evidence.
 //
 // A background task that a subagent spawned notifies that subagent, not the
 // parent, so it starts no parent turn. Its task records reach the root stream
@@ -591,6 +591,9 @@ func (q *turnQueue) parse(record *decodedLine, subagent bool, messages []agent.M
 		case *agent.InitMessage:
 			stale := q.stale
 			q.pending, q.inTurn, q.stale = false, true, false
+			// Only the first empty turn after a stale-session notification goes
+			// unreported: no notification count predicts the number of empty
+			// turns, and suppressing a real turn's start would show it waiting.
 			if stale {
 				return messages
 			}

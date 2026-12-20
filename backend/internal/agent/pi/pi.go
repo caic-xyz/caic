@@ -11,6 +11,22 @@
 // Extension UI auto-response is handled by piConn, which wraps the default
 // Conn to intercept extension_ui_request messages during ReadMessages and
 // write confirm/select responses back to Pi's stdin.
+//
+// Pi events map to agent messages:
+//
+//	message_update (text_delta)      TextDeltaMessage
+//	message_update (thinking_delta)  ThinkingDeltaMessage
+//	message_update (toolcall_start)  (skipped)
+//	message_end                      TextMessage / ThinkingMessage consolidated from final assistant content
+//	tool_execution_start             ToolUseMessage
+//	tool_execution_end               ToolResultMessage (+ result output for subagents)
+//	agent_end                        ResultMessage (with usage, duration, numTurns)
+//	agent_settled                    TurnEndedMessage
+//	turn_end                         UsageMessage
+//	extension_ui_request             (auto-respond on stdin)
+//	compaction_start                 SystemMessage compact_start
+//	compaction_end                   SystemMessage compact_boundary carrying tokensBefore/estimatedTokensAfter;
+//	                                 compact_error when aborted or failed; nothing for a retried attempt until it settles
 package pi
 
 import (
@@ -98,7 +114,9 @@ func (b *Backend) Start(ctx context.Context, opts *agent.Options) (*agent.Sessio
 	return b.start(ctx, opts)
 }
 
-// AgentArgs implements [agent.Backend].
+// AgentArgs implements [agent.Backend]. Non-interactive RPC launches pass
+// --approve so Pi loads trusted project-local settings, instructions,
+// resources, and packages.
 func (*Backend) AgentArgs(a agent.HarnessArgs) []string {
 	args := []string{"pi", "--mode", "rpc", "--approve"}
 	if !a.CompactionBudget.IsZero() {
@@ -316,7 +334,8 @@ func (c *piConn) HandleMessage(m agent.Message) (response []byte, handled bool, 
 
 // extensionUIResponse encodes an automatic extension UI reply. For confirm
 // requests it sends confirmed=true. For select requests it picks the first
-// option. For all others it sends an empty value.
+// option. For all others it sends an empty value. This matches caic's
+// auto-approve policy.
 func extensionUIResponse(raw []byte) ([]byte, error) {
 	var req pi.ExtensionUIRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
@@ -363,9 +382,8 @@ const (
 	maxTrackedToolOutputBytes = 4 << 20
 )
 
-// piWireFormat implements agent.WireFormat and agent.CompactCommand for Pi's
-// type-dispatched JSONL protocol. It holds per-session state: a start time for
-// duration tracking and a turn counter incremented by handleTurnEnd.
+// piWireFormat implements [agent.WireFormat] and [agent.CompactCommand] for
+// Pi's type-dispatched JSONL protocol.
 type piWireFormat struct {
 	piMetadata
 
@@ -382,6 +400,7 @@ type piWireFormat struct {
 }
 
 // EncodePrompt encodes a complete Pi prompt without changing decoder state.
+// Images travel base64-encoded inline in [pi.PromptCmd.Images].
 func (*piWireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	cmd := pi.PromptCmd{
 		Type:              pi.CmdPrompt,
@@ -398,7 +417,7 @@ func (*piWireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 	return marshalInput(cmd)
 }
 
-// EncodeCompact implements agent.CompactCommand.
+// EncodeCompact implements [agent.CompactCommand] with Pi's compact command.
 func (*piWireFormat) EncodeCompact(instructions string) ([]byte, error) {
 	cmd := pi.CompactCmd{
 		Type:               pi.CmdCompact,
@@ -431,7 +450,7 @@ func (w *piWireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		return nil, err
 	}
 	// Each agent_start begins a low-level run with its own agent_end messages:
-	// a prompt's, or one Pi starts by itself; see AGENTS.md.
+	// a prompt's, or one Pi starts by itself; see EVIDENCE.md.
 	// https://github.com/earendil-works/pi/blob/d981de1229ef899957bbe968bc8dcda02a21f477/packages/agent/src/agent-loop.ts
 	// The turn ends at agent_settled, once Pi has no retry or queued
 	// continuation left, so results before it do not end the turn.

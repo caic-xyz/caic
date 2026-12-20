@@ -22,21 +22,14 @@ It also prints the newest version each harness ran; when it is newer than the
 release pinned in the genai DTO file, check that release upstream for wire
 changes.
 
-## Harness Version
+## Harness Evidence
 
-Each process start records the running harness version. Claude Code
-(`system/init`), Codex (the `initialize` response's `userAgent`), agy, and
-OpenCode (ACP `agentInfo.version`) report it natively. Pi reports none, and
-dsh's `agentInfo.version` is a fixed `0.0.1`; their backends call
-`agent.RecordVersion` before launch.
-
-## Harness-Specific Evidence
-
-Keep provider wire fields, native subagent evidence, skill-read tools, and
-unexposed protocol capabilities in the relevant harness's `AGENTS.md`, beside
-the parser and provider DTOs: `antigravity/`, `claudecode/`, `codex/`, `dsh/`,
-`opencode/`, or `pi/`. Shared ACP mechanics belong in `acp/`; keep each ACP
-harness package independent.
+A harness package's `EVIDENCE.md` holds its protocol facts: wire fields and
+their shapes, counts from local task logs, recordings and fixtures,
+native-subagent lifecycle, skill-read tools, upstream source citations, and
+protocol capabilities caic does not expose. A shared ACP fact goes in the
+comment of the `acp` declaration that depends on it; keep each ACP harness
+package independent.
 
 <!-- BEGIN FILE INDEX -->
 ## File Index
