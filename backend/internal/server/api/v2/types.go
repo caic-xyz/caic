@@ -470,7 +470,7 @@ type Task struct {
 	CostUSD                            float64              `json:"costUSD"`
 	CostKnown                          bool                 `json:"costKnown"`    // True when any cost is known; costUSD may be a subtotal.
 	CostComplete                       bool                 `json:"costComplete"` // True when costUSD covers all observed billed usage.
-	Duration                           float64              `json:"duration"`     // Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt.
+	Duration                           float64              `json:"duration"`     // Seconds of wall time while the root agent, a detached subagent, or a background command worked, excluding waits for answers and the span from turnStartedAt.
 	NumTurns                           int                  `json:"numTurns"`
 	CumulativeInputTokens              int                  `json:"cumulativeInputTokens"`
 	CumulativeOutputTokens             int                  `json:"cumulativeOutputTokens"`
@@ -508,7 +508,7 @@ type Task struct {
 	AgentVersion    string          `json:"agentVersion,omitempty"`
 	SessionID       string          `json:"sessionID,omitempty"`
 	StartedAt       apidto.Time     `json:"startedAt,omitzero"`     // When the task was created.
-	TurnStartedAt   apidto.Time     `json:"turnStartedAt,omitzero"` // Start of the running agent work duration excludes; zero when no agent works.
+	TurnStartedAt   apidto.Time     `json:"turnStartedAt,omitzero"` // Start of the running work duration excludes; zero when nothing works.
 	InPlanMode      bool            `json:"inPlanMode,omitzero"`
 	CurrentPlan     *TaskPlan       `json:"currentPlan,omitzero"`
 	Runtime         RuntimeInstance `json:"runtime"`

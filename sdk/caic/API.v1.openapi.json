@@ -7395,7 +7395,7 @@
       },
       "HistoryTurn": {
         "type": "object",
-        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask\nto its answer or the result, and no other tool call, subagent, or background\ncommand of the turn runs. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at\nWaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.",
+        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask\nto its answer or the result, and no other tool call, subagent, or background\ncommand runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at\nWaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -9368,7 +9368,7 @@
           "duration": {
             "type": "number",
             "format": "double",
-            "description": "Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt."
+            "description": "Seconds of wall time while the root agent, a detached subagent, or a background command worked, excluding waits for answers and the span from turnStartedAt."
           },
           "error": {
             "type": "string"
@@ -9510,7 +9510,7 @@
             "description": "Latest turn failure, cleared by a successful or new turn."
           },
           "turnStartedAt": {
-            "description": "Start of the running agent work duration excludes; zero when no agent works.",
+            "description": "Start of the running work duration excludes; zero when nothing works.",
             "allOf": [
               {
                 "type": "number",

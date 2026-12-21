@@ -2949,11 +2949,11 @@ func TestTask(t *testing.T) {
 					t.Errorf("live state = %v, want %v after the host exited", got, task.StateWaiting)
 				}
 			})
-			t.Run("DurationSpansBackgroundSubagent", func(t *testing.T) {
+			t.Run("DurationSpansBackgroundWork", func(t *testing.T) {
 				t.Parallel()
-				// Duration counts the root turn natively, then the wall time while
-				// the detached subagent works; the live delta covers the span
-				// Duration excludes and stops when only a shell command runs.
+				// Duration counts the root turn natively, then the wall time until the
+				// detached subagent and command end, turns inside it included; the
+				// live delta covers the span Duration excludes.
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
 				start := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
 				resultAt := start.Add(time.Minute)
@@ -2976,24 +2976,38 @@ func TestTask(t *testing.T) {
 				}
 				tk.addParsedMessage(agent.TimedMessage{ProducerTime: doneAt, Message: native("child-1", agent.NativeSubagentStatusCompleted)})
 				snap = tk.Snapshot()
-				if snap.State != task.StateRunning || !snap.TurnStartedAt.IsZero() || snap.Duration != time.Hour+time.Minute {
-					t.Fatalf("after subagent: state = %v, TurnStartedAt = %v, Duration = %v; want running, zero, 1h1m", snap.State, snap.TurnStartedAt, snap.Duration)
+				if snap.State != task.StateRunning || !snap.TurnStartedAt.Equal(resultAt) || snap.Duration != time.Minute {
+					t.Fatalf("after subagent: state = %v, TurnStartedAt = %v, Duration = %v; want running, %v, 1m", snap.State, snap.TurnStartedAt, snap.Duration, resultAt)
 				}
 				// The harness reports the subagent in a turn of its own while the
 				// command still runs.
 				reportAt := doneAt.Add(time.Second)
 				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt, Message: &agent.TurnStartedMessage{}})
-				if snap = tk.Snapshot(); !snap.TurnStartedAt.Equal(reportAt) {
-					t.Fatalf("report turn: TurnStartedAt = %v, want %v", snap.TurnStartedAt, reportAt)
-				}
 				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt.Add(5 * time.Second), Message: &agent.ResultMessage{DurationMs: 5000}})
 				snap = tk.Snapshot()
-				if snap.State != task.StateRunning || !snap.TurnStartedAt.IsZero() || snap.Duration != time.Hour+time.Minute+5*time.Second {
-					t.Fatalf("after report: state = %v, TurnStartedAt = %v, Duration = %v; want running, zero, 1h1m5s", snap.State, snap.TurnStartedAt, snap.Duration)
+				if snap.State != task.StateRunning || !snap.TurnStartedAt.Equal(resultAt) || snap.Duration != time.Minute {
+					t.Fatalf("after report: state = %v, TurnStartedAt = %v, Duration = %v; want running, %v, 1m", snap.State, snap.TurnStartedAt, snap.Duration, resultAt)
 				}
 				tk.addParsedMessage(agent.TimedMessage{ProducerTime: reportAt.Add(time.Hour), Message: cmd(agent.BackgroundCommandStatusCompleted)})
-				if snap = tk.Snapshot(); snap.State != task.StateWaiting || snap.Duration != time.Hour+time.Minute+5*time.Second {
-					t.Fatalf("settled: state = %v, Duration = %v; want waiting, 1h1m5s", snap.State, snap.Duration)
+				if snap = tk.Snapshot(); snap.State != task.StateWaiting || !snap.TurnStartedAt.IsZero() || snap.Duration != 2*time.Hour+time.Minute+time.Second {
+					t.Fatalf("settled: state = %v, TurnStartedAt = %v, Duration = %v; want waiting, zero, 2h1m1s", snap.State, snap.TurnStartedAt, snap.Duration)
+				}
+			})
+			t.Run("DurationStopsForQuestion", func(t *testing.T) {
+				t.Parallel()
+				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "", "", "")
+				start := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+				setStateAt(tk, task.StateRunning, start)
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: start, Message: &agent.UserInputMessage{Text: "go"}})
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: start.Add(time.Minute), Message: &agent.AskMessage{ToolUseID: "ask"}})
+				if snap := tk.Snapshot(); snap.State != task.StateAsking || !snap.TurnStartedAt.IsZero() || snap.Duration != time.Minute {
+					t.Fatalf("question: state = %v, TurnStartedAt = %v, Duration = %v; want asking, zero, 1m", snap.State, snap.TurnStartedAt, snap.Duration)
+				}
+				// A command beside the question works; its live delta shows while asking.
+				workAt := start.Add(time.Hour)
+				tk.addParsedMessage(agent.TimedMessage{ProducerTime: workAt, Message: &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: "cmd-1", Status: agent.BackgroundCommandStatusRunning}}})
+				if snap := tk.Snapshot(); snap.State != task.StateAsking || !snap.TurnStartedAt.Equal(workAt) {
+					t.Fatalf("command: state = %v, TurnStartedAt = %v; want asking, %v", snap.State, snap.TurnStartedAt, workAt)
 				}
 			})
 			t.Run("ForegroundRunningCardFallsBackToWaiting", func(t *testing.T) {

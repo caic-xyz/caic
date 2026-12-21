@@ -1397,7 +1397,7 @@ Task is the JSON representation sent to the frontend.
 | `costUSD` | `float64` |  | yes |
 | `costKnown` | `boolean` | True when any cost is known; costUSD may be a subtotal. | yes |
 | `costComplete` | `boolean` | True when costUSD covers all observed billed usage. | yes |
-| `duration` | `float64` | Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. | yes |
+| `duration` | `float64` | Seconds of wall time while the root agent, a detached subagent, or a background command worked, excluding waits for answers and the span from turnStartedAt. | yes |
 | `numTurns` | `int` |  | yes |
 | `cumulativeInputTokens` | `int` |  | yes |
 | `cumulativeOutputTokens` | `int` |  | yes |
@@ -1434,7 +1434,7 @@ Task is the JSON representation sent to the frontend.
 | `agentVersion` | `string` |  |  |
 | `sessionID` | `string` |  |  |
 | `startedAt` | `time (seconds)` | When the task was created. |  |
-| `turnStartedAt` | `time (seconds)` | Start of the running agent work duration excludes; zero when no agent works. |  |
+| `turnStartedAt` | `time (seconds)` | Start of the running work duration excludes; zero when nothing works. |  |
 | `inPlanMode` | `boolean` |  |  |
 | `currentPlan` | `TaskPlan` |  |  |
 | `runtime` | `RuntimeInstance` |  | yes |
@@ -2812,7 +2812,7 @@ harness-reported turn duration, else the time from StartedAt to At, as in
 the task's turn metrics. AskMS is the part of DurationMS that the turn spent
 only waiting for the user's answers: a root question is open, from its ask
 to its answer or the result, and no other tool call, subagent, or background
-command of the turn runs. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
+command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
 WaitInput, which starts the next turn.
 Effort is the root reasoning effort reported by the last init.
 ContextTokens is the root context size when the turn ended, as the task's

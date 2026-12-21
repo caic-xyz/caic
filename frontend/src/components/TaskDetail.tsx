@@ -1131,6 +1131,7 @@ export default function TaskDetail(props: Props) {
       metadata()?.turns ?? [],
       metadata()?.runningTurn ?? null,
       runs(),
+      metadata()?.backgroundCommands ?? [],
       metadata()?.idle ?? [],
       nativeSettled(),
     ),

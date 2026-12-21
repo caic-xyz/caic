@@ -105,7 +105,11 @@ func TestTurnMetrics(t *testing.T) {
 			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
 			type step func(m *TurnMetrics, at time.Time)
 			observe := func(msg agent.Message) step { return func(m *TurnMetrics, at time.Time) { m.Observe(msg, at) } }
-			background := func(detached bool) step { return func(m *TurnMetrics, at time.Time) { m.SetBackground(detached, at) } }
+			background := func(detached bool) step {
+				return func(m *TurnMetrics, at time.Time) {
+					m.SetBackground(BackgroundWork{Detached: detached, Any: detached}, at)
+				}
+			}
 			for _, tc := range []struct {
 				name      string
 				tail      []step
@@ -134,7 +138,7 @@ func TestTurnMetrics(t *testing.T) {
 					t.Parallel()
 					var metrics TurnMetrics
 					metrics.Observe(&agent.UserInputMessage{Text: "go"}, at(100))
-					metrics.SetBackground(true, at(101))
+					metrics.SetBackground(BackgroundWork{Detached: true, Any: true}, at(101))
 					metrics.Observe(&agent.ResultMessage{DurationMs: 10_000}, at(110))
 					for i, f := range tc.tail {
 						f(&metrics, at(500+int64(i)*10))
@@ -148,15 +152,111 @@ func TestTurnMetrics(t *testing.T) {
 				t.Parallel()
 				var metrics TurnMetrics
 				metrics.Observe(&agent.ResultMessage{DurationMs: 10_000}, at(110))
-				metrics.SetBackground(true, at(200))
+				metrics.SetBackground(BackgroundWork{Detached: true, Any: true}, at(200))
 				if !metrics.LiveSince().Equal(at(200)) {
 					t.Fatalf("LiveSince = %v; want %v", metrics.LiveSince(), at(200))
 				}
-				metrics.SetBackground(false, at(300))
+				metrics.SetBackground(BackgroundWork{}, at(300))
 				if metrics.Duration != 110*time.Second {
 					t.Fatalf("Duration = %v; want 1m50s", metrics.Duration)
 				}
 			})
+		})
+		t.Run("AwaitingAnswer", func(t *testing.T) {
+			t.Parallel()
+			at := func(sec int64) time.Time { return time.Unix(sec, 0) }
+			type step struct {
+				at       int64
+				do       any // A message to observe, or a BackgroundWork change.
+				duration time.Duration
+				live     int64 // LiveSince in seconds, or 0.
+			}
+			ask := &agent.AskMessage{ToolUseID: "ask"}
+			answer := &agent.ToolResultMessage{ToolUseID: "ask"}
+			input := &agent.UserInputMessage{Text: "go"}
+			result := &agent.ResultMessage{DurationMs: 1_020_000}
+			command := BackgroundWork{Any: true}
+			detached := BackgroundWork{Detached: true, Any: true}
+			for _, tc := range []struct {
+				name  string
+				steps []step
+			}{
+				{"native duration", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1110, answer, 10 * time.Second, 1110},
+					{1120, result, 20 * time.Second, 0},
+				}},
+				{"elapsed duration", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1110, answer, 10 * time.Second, 1110},
+					{1120, &agent.ResultMessage{}, 20 * time.Second, 0},
+				}},
+				{"question open at the result", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1120, result, 10 * time.Second, 0},
+				}},
+				{"question's own tool call", []step{
+					{100, input, 0, 100},
+					{110, &agent.ToolUseMessage{ToolUseID: "ask", Name: "AskUserQuestion"}, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+				}},
+				{"beside another tool call", []step{
+					{100, input, 0, 100},
+					{105, &agent.ToolUseMessage{ToolUseID: "bash", Name: "Bash"}, 0, 100},
+					{110, ask, 0, 100},
+					{210, &agent.ToolResultMessage{ToolUseID: "bash"}, 110 * time.Second, 0},
+					{1110, answer, 110 * time.Second, 1110},
+					{1120, result, 120 * time.Second, 0},
+				}},
+				{"beside a background command", []step{
+					{100, input, 0, 100},
+					{105, command, 0, 100},
+					{110, ask, 0, 100},
+					{210, BackgroundWork{}, 110 * time.Second, 0},
+					{1110, answer, 110 * time.Second, 1110},
+					{1120, result, 120 * time.Second, 0},
+				}},
+				{"in a turn after detached work", []step{
+					{90, detached, 0, 90},
+					{100, input, 0, 90},
+					{105, BackgroundWork{}, 0, 90},
+					{110, ask, 20 * time.Second, 0},
+					{1110, answer, 20 * time.Second, 1110},
+					{1120, result, 30 * time.Second, 0},
+				}},
+				{"context clear", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1110, agent.ContextCleared(), 0, 0},
+				}},
+				// The new process reports only its own time.
+				{"host exit", []step{
+					{100, input, 0, 100},
+					{110, ask, 10 * time.Second, 0},
+					{1110, &agent.ExitMessage{}, 10 * time.Second, 1110},
+					{2000, &agent.ResultMessage{DurationMs: 5000}, 15 * time.Second, 0},
+				}},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					t.Parallel()
+					var metrics TurnMetrics
+					for i, s := range tc.steps {
+						switch do := s.do.(type) {
+						case agent.Message:
+							metrics.Observe(do, at(s.at))
+						case BackgroundWork:
+							metrics.SetBackground(do, at(s.at))
+						}
+						live := metrics.LiveSince()
+						if metrics.Duration != s.duration || live.IsZero() != (s.live == 0) || s.live != 0 && !live.Equal(at(s.live)) {
+							t.Fatalf("step %d: Duration = %v, LiveSince = %v; want %v, %d", i, metrics.Duration, live, s.duration, s.live)
+						}
+					}
+				})
+			}
 		})
 		for _, tc := range []struct {
 			name              string

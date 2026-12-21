@@ -23,7 +23,7 @@ type Task struct {
 	RuntimeName     string         `json:"runtimeName,omitempty"`
 	Repos           []TaskRepo     `json:"repos,omitempty"`
 	StartedAt       time.Time      `json:"startedAt,omitzero"`
-	TurnStartedAt   time.Time      `json:"turnStartedAt,omitzero"` // Absent when no agent works.
+	TurnStartedAt   time.Time      `json:"turnStartedAt,omitzero"` // Absent when nothing works.
 	NumTurns        int            `json:"numTurns"`
 	DurationSeconds float64        `json:"durationSeconds"`
 	CostUSD         float64        `json:"costUSD"`

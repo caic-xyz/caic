@@ -3,6 +3,7 @@
 import type {
   EventMessage,
   HistoryActivity,
+  HistoryBackgroundCommand,
   HistoryIdleSpan,
   HistoryRunningTurn,
   HistoryTurn,
@@ -73,18 +74,18 @@ export interface IdleSpan extends TimeSpan {
   state: TaskState;
 }
 
-// AgentTime is the subagent work around one or more root turns.
+// AgentTime is the background work, by subagents or commands, around one or more root turns.
 export interface AgentTime {
   // agents holds the IDs of the subagents that ran from the first turn's start
   // until the turn after the last one started.
   agents: ReadonlySet<string>;
-  // ms is the wall time during which at least one of them worked after a turn
+  // ms is the wall time during which any background work ran after a turn
   // ended and before the next one started. It adds to turn time without overlap.
   ms: number;
   // liveSince starts the part of that time that still grows, which ms excludes.
   liveSince: number | null;
   // turns holds the turns themselves, and work the merged spans during which
-  // at least one agent worked, cut where the next turn starts.
+  // any of it ran, cut where the next turn starts.
   turns: readonly TimeSpan[];
   work: readonly TimeSpan[];
   // idle holds when the task waited, from the first turn's start until the turn
@@ -92,13 +93,15 @@ export interface AgentTime {
   idle: readonly IdleSpan[];
 }
 
-// agentTimeByTurn maps turn numbers to the subagent time around each turn. A
-// run without a reported end counts as an agent but adds no time, unless it
-// still runs. settled marks a task whose running reports are stale.
+// agentTimeByTurn maps turn numbers to the background work around each turn, by
+// the rules of the task card's work time: subagents and the commands that keep
+// the task running, not watches. Work without a reported end adds no time,
+// unless it still runs. settled marks a task whose running reports are stale.
 export function agentTimeByTurn(
   turns: readonly HistoryTurn[],
   runningTurn: HistoryRunningTurn | null,
   runs: readonly AgentRun[],
+  commands: readonly HistoryBackgroundCommand[],
   idle: readonly HistoryIdleSpan[],
   settled: boolean,
 ): ReadonlyMap<number, AgentTime> {
@@ -129,16 +132,19 @@ export function agentTimeByTurn(
       windows.findLastIndex((window) => window.start <= at),
     );
   const spans: { start: number; end: number }[] = [];
-  const started = runs
-    .flatMap(({ activity }) => (activity.startedAt ? [{ activity, start: activity.startedAt.getTime() }] : []))
+  const started = [
+    ...runs.map(({ activity }) => ({ agent: activity.id, item: activity })),
+    ...commands.filter((item) => item.wakesAgent && !item.watch).map((item) => ({ agent: null, item })),
+  ]
+    .flatMap(({ agent, item }) => (item.startedAt ? [{ agent, item, start: item.startedAt.getTime() }] : []))
     .sort((a, b) => a.start - b.start);
-  for (const { activity, start } of started) {
-    const live = activity.status === "running" && !settled;
-    const end = activity.endedAt?.getTime() ?? (live ? Infinity : start);
-    for (let i = firstWindow(start); i < windows.length; i++) {
+  for (const { agent, item, start } of started) {
+    const live = item.status === "running" && !settled;
+    const end = item.endedAt?.getTime() ?? (live ? Infinity : start);
+    for (let i = firstWindow(start); agent !== null && i < windows.length; i++) {
       const window = windows[i];
       if (!window || (window.start > start && window.start >= end)) break;
-      window.agents.add(activity.id);
+      window.agents.add(agent);
     }
     const last = spans.at(-1);
     if (last && start <= last.end) last.end = Math.max(last.end, end);
@@ -191,17 +197,18 @@ export function sumAgentTime(times: readonly AgentTime[]): AgentTime {
 
 // agentTimeBounds spans from the first turn's start until the last turn or work
 // ended, idle time included. liveMs is the time since liveSince. It is null
-// without subagents, whose rows draw no timeline.
+// for rows without subagents or work after a turn, which draw no timeline.
 export function agentTimeBounds(time: AgentTime | null, liveMs: number): { start: number; end: number } | null {
   const start = time?.turns[0]?.start;
-  if (!time || start === undefined || time.agents.size === 0) return null;
+  if (!time || start === undefined) return null;
+  if (time.agents.size === 0 && time.ms === 0 && time.liveSince === null) return null;
   const now = time.liveSince === null ? 0 : time.liveSince + liveMs;
   const end = [...time.turns, ...time.work].reduce((max, span) => Math.max(max, span.end ?? 0), now);
   return { start, end };
 }
 
 // longestAgentTime is the longest elapsed time in milliseconds among rows, or 0
-// when none had subagents.
+// when none draws a timeline.
 export function longestAgentTime(times: Iterable<AgentTime>, liveMs: number): number {
   let longest = 0;
   for (const time of times) {

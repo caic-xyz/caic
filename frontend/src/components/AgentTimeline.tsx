@@ -1,4 +1,4 @@
-// AgentTimeline draws under a collapsed turn or context when its turns and subagents worked, to scale with its peers.
+// AgentTimeline draws under a collapsed turn or context when its turns and background work ran, to scale with its peers.
 
 import { createMemo, For, Show } from "solid-js";
 
@@ -69,7 +69,7 @@ export default function AgentTimeline(props: { time: AgentTime | null; longestMs
     // A question interrupts its turn, so the turn's bar leaves it visible.
     const asks = states.get("asking")?.spans ?? [];
     return {
-      label: `Turns above, subagents below, over ${formatTimingDuration(end - start)}${totals.join("")}`,
+      label: `Turns above, background work below, over ${formatTimingDuration(end - start)}${totals.join("")}`,
       track: `M0 0${track}M0 3${track}`,
       idle,
       turns: bars(withoutSpans(time.turns, asks), on, 0, minWidth),

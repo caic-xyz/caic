@@ -1,5 +1,5 @@
-// Package v17 defines the independent version 17 task-header cache schema.
-package v17
+// Package v18 defines the independent version 18 task-header cache schema.
+package v18
 
 import "github.com/maruel/apisdkgen/apidto"
 

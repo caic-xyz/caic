@@ -36,7 +36,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
 	"github.com/caic-xyz/caic/backend/internal/task"
-	v17 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v17"
+	v18 "github.com/caic-xyz/caic/backend/internal/task/history/data/headercache/v18"
 )
 
 const (
@@ -47,7 +47,7 @@ const (
 
 	// currentVersion guards both the schema and its projection semantics.
 	// Bump it when either changes so older entries rebuild from the journal.
-	currentVersion = 17
+	currentVersion = 18
 
 	// headerCacheMaxBytes is the largest entry the reader will accept. A valid
 	// entry is a few kilobytes; anything larger is treated as corrupt.
@@ -114,14 +114,14 @@ func readHeaderCache(path string) (*LoadedTask, bool) {
 	// preserves its rejection of explicit null/unknown states, while omitted
 	// states retain their historical zero value.
 	var entry struct {
-		v17.Entry
+		v18.Entry
 
 		Task *struct {
-			v17.Task
+			v18.Task
 
 			State  task.State `json:"state"`
 			Result *struct {
-				v17.Result
+				v18.Result
 
 				State task.State `json:"state"`
 			} `json:"result"`
@@ -156,7 +156,7 @@ func writeHeaderCache(path string, lt *LoadedTask) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(v17.Entry{
+	data, err := json.Marshal(v18.Entry{
 		Version:      currentVersion,
 		LogSize:      info.Size(),
 		LogMTimeNano: info.ModTime().UnixNano(),

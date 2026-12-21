@@ -1,4 +1,4 @@
-// Root turn metrics keep native accounting, bound fallback clocks to root turns, and span detached subagent work.
+// Root turn metrics keep native accounting without waits for answers, bound fallback clocks to root turns, and span detached work.
 
 package task
 
@@ -10,44 +10,60 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-// TurnMetrics accumulates the wall time during which the root agent or a
-// detached subagent works. Native invocation durations and turn counts take
-// precedence; absent values use the elapsed producer time from the first root
-// input, turn start, or assistant activity and one completed root result. A root result
-// while a detached subagent runs, or a detached subagent running while the root
-// is idle, opens a busy span instead: the wall time from then until the root is
-// idle with no detached subagent running counts in place of the native
-// durations of the root turns inside it. Idle time
-// between results and the next activity does not contribute, nor does a
-// background shell command alone. A root context clear abandons unfinished
-// timing and ends a busy span; automatic compaction continues the current
-// invocation. Reported skill calls are activity; inferred reads alone do not
-// establish a clock independently of their owning tool.
+// TurnMetrics accumulates the wall time during which the root agent, a detached
+// subagent, or a background command works. Native invocation durations and turn
+// counts take precedence; absent values use the elapsed producer time from the
+// first root input, turn start, or assistant activity and one completed root
+// result. A root result while detached work runs, or detached work running while
+// the root is idle, opens a busy span instead: the wall time from then until the
+// root is idle without detached work counts in place of the native durations of
+// the root turns inside it. Idle time between results and the next activity does
+// not contribute, nor does a watch, which only observes. Neither does the time a
+// turn only waits for the user's answer: a root question is open, and no other
+// root tool call, subagent, or command runs. A root context clear abandons
+// unfinished timing and ends a busy span; automatic compaction continues the
+// current invocation. Reported skill calls are activity; inferred reads alone do
+// not establish a clock independently of their owning tool.
 type TurnMetrics struct {
 	NumTurns int
 	Duration time.Duration
 
-	startedAt time.Time
-	accepted  bool      // Delivery completed or independent root output proves the turn survived a failed attempt.
-	busySince time.Time // Start of the busy span not yet in Duration; zero when none is open.
-	detached  bool      // A detached subagent runs, as last reported to SetBackground.
+	startedAt  time.Time
+	accepted   bool      // Delivery completed or independent root output proves the turn survived a failed attempt.
+	busySince  time.Time // Start of the busy span not yet in Duration; zero when none is open.
+	background BackgroundWork
+
+	// asks and tools hold the turn's open root questions and other tool calls.
+	asks, tools map[agent.ToolKey]struct{}
+	askingSince time.Time     // Start of the current wait for an answer; zero outside one.
+	askedInSpan bool          // The current wait interrupted a busy span, which its end resumes.
+	resumedAt   time.Time     // End of the turn's last wait outside a busy span.
+	asked       time.Duration // The turn's finished waits, which its native duration includes.
+	counted     time.Duration // The turn's work before those waits, already in Duration.
 }
 
 // LiveSince returns the start of the work Duration does not include yet: the
-// open busy span, else the root turn in progress. It is zero when neither runs.
+// open busy span, else the root turn in progress since its last wait for an
+// answer. It is zero when neither runs or the turn waits for an answer.
 func (s *TurnMetrics) LiveSince() time.Time {
-	if !s.busySince.IsZero() {
+	switch {
+	case !s.askingSince.IsZero():
+		return time.Time{}
+	case !s.busySince.IsZero():
 		return s.busySince
+	case !s.resumedAt.IsZero():
+		return s.resumedAt
+	default:
+		return s.startedAt
 	}
-	return s.startedAt
 }
 
-// SetBackground records, as of at, whether a detached subagent runs. The
-// caller owns the subagent lifecycle fold and reports its outcome after each
-// lifecycle change.
-func (s *TurnMetrics) SetBackground(detached bool, at time.Time) {
-	s.detached = detached
+// SetBackground records, as of at, which background work runs. The caller owns
+// the lifecycle folds and reports their outcome after each change.
+func (s *TurnMetrics) SetBackground(w BackgroundWork, at time.Time) {
+	s.background = w
 	s.updateIdleSpan(at)
+	s.updateAsking(at)
 }
 
 // Observe folds an ordered message without changing its native evidence.
@@ -58,34 +74,43 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 	if !s.startedAt.IsZero() && AcceptedInputOutput(msg) {
 		s.accepted = true
 	}
+	defer s.updateAsking(at)
 	switch m := msg.(type) {
 	case *agent.ResultMessage:
+		s.stopAsking(at)
 		s.NumTurns += max(m.NumTurns, 1)
 		if s.busySince.IsZero() {
 			if duration, ok := agent.NativeDuration(m); ok {
-				s.Duration += duration
-			} else if !s.startedAt.IsZero() && at.After(s.startedAt) {
-				s.Duration += at.Sub(s.startedAt)
+				s.Duration += max(0, duration-s.asked-s.counted)
+			} else if since := s.LiveSince(); !since.IsZero() && at.After(since) {
+				s.Duration += at.Sub(since)
 			}
 		}
-		s.startedAt = time.Time{}
-		s.accepted = false
+		s.resetTurn()
 		s.updateIdleSpan(at)
 	case *agent.ExitMessage:
 		// The root process hosts its subagents; its exit ends their lifecycle.
-		s.detached = false
+		// A later result can end the turn, but its native duration starts with
+		// the new process, so it includes neither this one's waits nor its work.
+		s.background = BackgroundWork{}
 		s.endSpan(at)
+		if !s.askingSince.IsZero() {
+			s.askingSince, s.askedInSpan, s.resumedAt = time.Time{}, false, at
+		}
+		clear(s.asks)
+		clear(s.tools)
+		s.asked, s.counted = 0, 0
 	case *agent.SystemMessage:
 		switch m.Subtype { //nolint:exhaustive // Only context and delivery controls bound turn spans.
 		case v4.SystemSubtypeContextCleared:
-			s.startedAt = time.Time{}
-			s.accepted = false
+			s.Duration -= s.counted
+			s.resetTurn()
 			s.endSpan(at)
 		case v4.SystemSubtypeInputDeliveryCompleted:
 			s.accepted = !s.startedAt.IsZero()
 		case v4.SystemSubtypeInputDeliveryFailed:
 			if !s.accepted {
-				s.startedAt = time.Time{}
+				s.resetTurn()
 			}
 		}
 	case *agent.SkillReadMessage:
@@ -108,15 +133,85 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 		}
 		s.accepted = true
 	}
+	switch m := msg.(type) {
+	case *agent.AskMessage:
+		if m.ToolUseID != "" {
+			if s.asks == nil {
+				s.asks = map[agent.ToolKey]struct{}{}
+			}
+			s.asks[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)] = struct{}{}
+		}
+	case *agent.ToolUseMessage:
+		if m.ToolUseID != "" {
+			if s.tools == nil {
+				s.tools = map[agent.ToolKey]struct{}{}
+			}
+			s.tools[agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)] = struct{}{}
+		}
+	case *agent.ToolResultMessage:
+		key := agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)
+		delete(s.asks, key)
+		delete(s.tools, key)
+	}
 }
 
-// updateIdleSpan opens a busy span at when a detached subagent runs while
-// the root is idle, and ends it once none runs. A root turn in progress keeps
+// updateAsking starts or ends the wait for an answer after a change as of at.
+// Work before the wait enters Duration at once, so a published duration does
+// not drop while the user reads the question.
+func (s *TurnMetrics) updateAsking(at time.Time) {
+	waits := !s.startedAt.IsZero() && len(s.asks) > 0 && !s.background.Any
+	for key := range s.tools {
+		if _, ok := s.asks[key]; !ok {
+			waits = false
+		}
+	}
+	switch {
+	case at.IsZero():
+	case !waits:
+		s.stopAsking(at)
+	case s.askingSince.IsZero():
+		if !s.busySince.IsZero() {
+			s.endSpan(at)
+			s.askedInSpan = true
+		} else if since := s.LiveSince(); at.After(since) {
+			s.Duration += at.Sub(since)
+			s.counted += at.Sub(since)
+		}
+		s.askingSince = at
+	}
+}
+
+// stopAsking ends the current wait for an answer, if any, and restarts the
+// clock that it stopped.
+func (s *TurnMetrics) stopAsking(at time.Time) {
+	if s.askingSince.IsZero() {
+		return
+	}
+	if s.askedInSpan {
+		s.busySince = at
+	} else {
+		s.asked += max(0, at.Sub(s.askingSince))
+		s.resumedAt = at
+	}
+	s.askingSince, s.askedInSpan = time.Time{}, false
+}
+
+// resetTurn forgets the root turn in progress.
+func (s *TurnMetrics) resetTurn() {
+	s.startedAt, s.resumedAt, s.askingSince = time.Time{}, time.Time{}, time.Time{}
+	s.accepted, s.askedInSpan = false, false
+	clear(s.asks)
+	clear(s.tools)
+	s.asked, s.counted = 0, 0
+}
+
+// updateIdleSpan opens a busy span at when detached work runs while the root
+// is idle, and ends it once none runs. A root turn in progress keeps
 // the span as it is; its result updates it.
 func (s *TurnMetrics) updateIdleSpan(at time.Time) {
 	switch {
 	case !s.startedAt.IsZero():
-	case !s.detached:
+	case !s.background.Detached:
 		s.endSpan(at)
 	case s.busySince.IsZero():
 		s.busySince = at
@@ -129,4 +224,22 @@ func (s *TurnMetrics) endSpan(at time.Time) {
 		s.Duration += at.Sub(s.busySince)
 	}
 	s.busySince = time.Time{}
+}
+
+// BackgroundWork reports which background work runs. A watch is not work.
+type BackgroundWork struct {
+	// Detached reports work that keeps the task running after its turn: a
+	// detached subagent, or a command whose end wakes the agent.
+	Detached bool
+	// Any also covers a foreground subagent and a command whose end wakes no
+	// agent, which count only beside an open question.
+	Any bool
+}
+
+// NewBackgroundWork summarizes the folded lifecycles.
+func NewBackgroundWork(subagents *agent.NativeSubagentTimeline, commands *agent.BackgroundCommandTimeline) BackgroundWork {
+	return BackgroundWork{
+		Detached: subagents.ActiveBackground() > 0 || commands.Active() > 0,
+		Any:      subagents.Active() > 0 || commands.Running() > 0,
+	}
 }

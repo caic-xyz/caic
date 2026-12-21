@@ -130,7 +130,7 @@ type HistorySection struct {
 // the task's turn metrics. AskMS is the part of DurationMS that the turn spent
 // only waiting for the user's answers: a root question is open, from its ask
 // to its answer or the result, and no other tool call, subagent, or background
-// command of the turn runs. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
+// command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
 // WaitInput, which starts the next turn.
 // Effort is the root reasoning effort reported by the last init.
 // ContextTokens is the root context size when the turn ended, as the task's

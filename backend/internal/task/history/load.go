@@ -404,7 +404,8 @@ func ExportDiscussion(path string, resolver ParserResolver) (string, error) {
 // latest authoritative trailer and every root result are known.
 type taskMetadataProjection struct {
 	turnMetrics task.TurnMetrics
-	subagents   agent.NativeSubagentTimeline // Detached subagents extend turnMetrics as on the live task.
+	subagents   agent.NativeSubagentTimeline // Background work extends turnMetrics as on the live task.
+	commands    agent.BackgroundCommandTimeline
 	costs       task.CostTracker
 	usage       agent.Usage // Root usage summed as the live task sums it.
 }
@@ -416,13 +417,18 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 		switch msg := parsed.Message.(type) {
 		case *agent.NativeSubagentMessage:
 			p.subagents.Apply(&msg.Subagent)
-			p.turnMetrics.SetBackground(p.subagents.ActiveBackground() > 0, parsed.ProducerTime)
+			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
+		case *agent.BackgroundCommandMessage:
+			p.commands.Apply(&msg.Command)
+			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
 		case *agent.BackgroundRetiredMessage:
 			p.subagents.Retire(msg.ID)
-			p.turnMetrics.SetBackground(p.subagents.ActiveBackground() > 0, parsed.ProducerTime)
+			p.commands.Retire(msg.ID)
+			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
 		case *agent.ExitMessage:
 			if !msg.Provenance().IsChild() {
 				p.subagents.HostExited()
+				p.commands.HostExited()
 			}
 		case *agent.MetaMessage:
 			loaded.Harness = harness.Name(msg.Harness)

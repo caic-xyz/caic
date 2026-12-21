@@ -52,7 +52,7 @@ function times(
   agents: HistoryActivity[],
   settled: boolean,
 ) {
-  return [...agentTimeByTurn(turns, runningTurn, agents.flatMap(agentRuns), [], settled)].map(([number, time]) => ({
+  return [...agentTimeByTurn(turns, runningTurn, agents.flatMap(agentRuns), [], [], settled)].map(([number, time]) => ({
     number,
     agents: [...time.agents],
     ms: time.ms,
@@ -96,7 +96,7 @@ describe("agentTimeByTurn", () => {
   });
   it("places turns and merged agent work on each row's axis, cut where the next turn starts", () => {
     const agents = [agent("a", [run("1", "completed", 1_500, 4_000)]), agent("b", [run("1", "running", 3_500, null)])];
-    const rows = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], false);
+    const rows = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], [], false);
     assert.deepEqual(
       [...rows.values()].map((row) => ({ turns: row.turns, work: row.work })),
       [
@@ -105,13 +105,32 @@ describe("agentTimeByTurn", () => {
       ],
     );
   });
+  it("adds commands that keep the task running, but not watches or agents", () => {
+    const command = (id: string, start: number, end: number, watch: boolean, wakesAgent: boolean) => ({
+      id,
+      status: "completed",
+      startedAt: new Date(start),
+      endedAt: new Date(end),
+      watch,
+      wakesAgent,
+    });
+    const commands = [
+      command("build", 1_500, 3_000, false, true),
+      command("monitor", 1_500, 4_000, true, true),
+      command("server", 1_500, 4_500, false, false),
+    ];
+    const agents = [agent("a", [run("1", "completed", 2_500, 3_500)])];
+    const first = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), commands, [], false).get(1);
+    assert.deepEqual([[...(first?.agents ?? [])], first?.ms], [["a"], 1_500]);
+    assert.equal(longestAgentTime(agentTimeByTurn(turns, null, [], commands, [], false).values(), 0), 2_000);
+  });
   it("splits idle spans between the rows of the turns they follow", () => {
     const idle = [
       { state: "asking" as const, startedAt: new Date(1_200), endedAt: new Date(1_400) },
       { state: "waiting" as const, startedAt: new Date(4_000), endedAt: new Date(5_100) },
       { state: "stopped" as const, startedAt: new Date(6_000) },
     ];
-    const rows = agentTimeByTurn(turns, null, [], idle, false);
+    const rows = agentTimeByTurn(turns, null, [], [], idle, false);
     assert.deepEqual(
       [...rows.values()].map((row) => row.idle),
       [
@@ -128,7 +147,7 @@ describe("agentTimeByTurn", () => {
   });
   it("adds every run of a resumed agent", () => {
     const agents = [agent("a", [run("1", "completed", 1_500, 3_000), run("2", "completed", 5_500, 8_000)])];
-    const total = sumAgentTime([...agentTimeByTurn(turns, running, agents.flatMap(agentRuns), [], false).values()]);
+    const total = sumAgentTime([...agentTimeByTurn(turns, running, agents.flatMap(agentRuns), [], [], false).values()]);
     assert.deepEqual([[...total.agents], total.ms, total.liveSince], [["a"], 3_000, null]);
   });
   it("grows only while the agent runs after the last turn", () => {
@@ -145,11 +164,11 @@ describe("longestAgentTime", () => {
   const turns = [turn(1, 1_000, 2_000), turn(2, 5_000, 6_000), turn(3, 20_000, 90_000)];
   it("includes idle and growing time and skips rows without subagents", () => {
     const agents = [agent("a", [run("1", "completed", 1_500, 4_000)])];
-    const settled = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], true);
+    const settled = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], [], true);
     assert.equal(longestAgentTime(settled.values(), 0), 3_000);
     assert.equal(longestAgentTime([sumAgentTime([...settled.values()].slice(0, 2))], 0), 5_000);
     const live = [agent("a", [run("1", "running", 5_500, null)])];
-    const growing = agentTimeByTurn(turns.slice(0, 2), null, live.flatMap(agentRuns), [], false);
+    const growing = agentTimeByTurn(turns.slice(0, 2), null, live.flatMap(agentRuns), [], [], false);
     assert.equal(longestAgentTime(growing.values(), 7_000), 8_000);
   });
 });

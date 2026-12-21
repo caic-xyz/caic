@@ -81,7 +81,7 @@ describe("AgentTimeline", () => {
     ]);
     expect(paths[4]?.getAttribute("d")).toBe("M0.0 0h100.0v2h-100.0zM400.0 0h100.0v2h-100.0z");
     expect(container.querySelector("title")?.textContent).toBe(
-      "Turns above, subagents below, over 1:40, asking 0:30, out of quota 0:10, waiting 0:10",
+      "Turns above, background work below, over 1:40, asking 0:30, out of quota 0:10, waiting 0:10",
     );
   });
 });

@@ -791,7 +791,7 @@ type Snapshot struct {
 
 	State              task.State
 	StateUpdatedAt     time.Time
-	TurnStartedAt      time.Time // non-zero only while state is Running
+	TurnStartedAt      time.Time // Zero when nothing works; see turnStartedAtLocked.
 	Repos              []repo.Mount
 	RuntimeName        runtime.Name
 	RuntimeInstanceID  runtime.ID
@@ -2204,13 +2204,15 @@ func (t *Task) settleTurnLocked(at time.Time) {
 }
 
 // turnStartedAtLocked returns the start of the running agent work Duration
-// excludes, zero unless the task runs. A task that runs only a background
-// shell command has none. The caller holds t.mu.
+// excludes, zero when nothing works. Work can go on beside an open question or
+// a presented plan. The caller holds t.mu.
 func (t *Task) turnStartedAtLocked() time.Time {
-	if t.stateLocked() != task.StateRunning {
+	switch t.stateLocked() {
+	case task.StateRunning, task.StateAsking, task.StateHasPlan:
+		return t.turnMetrics.LiveSince()
+	default:
 		return time.Time{}
 	}
-	return t.turnMetrics.LiveSince()
 }
 
 // addParsedMessage folds an accepted semantic message into task state and the
@@ -2348,7 +2350,7 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 			t.hostExitedLocked()
 		}
 		summaryChanged = summaryChanged || detailsChanged || t.backgroundCountsLocked() != before
-		t.turnMetrics.SetBackground(t.nativeSubagents.ActiveBackground() > 0, producerAt)
+		t.turnMetrics.SetBackground(task.NewBackgroundWork(&t.nativeSubagents, &t.backgroundCommands), producerAt)
 		if cur := t.activityStateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.turnEnded {
 			if next := t.settledTurnStateLocked(); next != cur {
 				t.setActivityLocked(next, stateAt)

@@ -2584,7 +2584,7 @@ data class Task(
     val costKnown: Boolean,
     /** True when costUSD covers all observed billed usage. */
     val costComplete: Boolean,
-    /** Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. */
+    /** Seconds of wall time while the root agent, a detached subagent, or a background command worked, excluding waits for answers and the span from turnStartedAt. */
     val duration: Double,
     val numTurns: Int,
     val cumulativeInputTokens: Int,
@@ -2634,7 +2634,7 @@ data class Task(
     @SerialName("sessionID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val sessionID: String? = null,
     /** When the task was created. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val startedAt: Instant? = null,
-    /** Start of the running agent work duration excludes; zero when no agent works. */
+    /** Start of the running work duration excludes; zero when nothing works. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val turnStartedAt: Instant? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val inPlanMode: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val currentPlan: TaskPlan? = null,
@@ -3958,7 +3958,7 @@ data class HistoryRoute(
  * the task's turn metrics. AskMS is the part of DurationMS that the turn spent
  * only waiting for the user's answers: a root question is open, from its ask
  * to its answer or the result, and no other tool call, subagent, or background
- * command of the turn runs. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
+ * command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
  * WaitInput, which starts the next turn.
  * Effort is the root reasoning effort reported by the last init.
  * ContextTokens is the root context size when the turn ended, as the task's

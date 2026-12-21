@@ -434,6 +434,7 @@ func (s *sectionIndex) noteAskIdle(ts int64) {
 // idle reports that the turn does nothing but wait for answers: no tool call
 // of this turn other than a question, subagent, or background command runs.
 // Work that runs while a question is open is the agent's time, not the user's.
+// A watch only observes, so it is not work, as in task.TurnMetrics.
 // A tool call from an earlier turn that never got a result does not count.
 func (s *sectionIndex) idle() bool {
 	start := s.startAt.UnixMilli()
@@ -448,7 +449,7 @@ func (s *sectionIndex) idle() bool {
 		}
 	}
 	for i := range s.backgroundCommands {
-		if s.backgroundCommands[i].Status == "running" {
+		if c := &s.backgroundCommands[i]; c.Status == "running" && !c.Watch {
 			return false
 		}
 	}

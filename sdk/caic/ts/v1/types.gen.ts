@@ -1372,7 +1372,7 @@ export interface Task {
   costKnown: boolean;
   /** True when costUSD covers all observed billed usage. */
   costComplete: boolean;
-  /** Seconds of wall time while the root agent or a detached subagent worked, excluding the span from turnStartedAt. */
+  /** Seconds of wall time while the root agent, a detached subagent, or a background command worked, excluding waits for answers and the span from turnStartedAt. */
   duration: number /* float64 */;
   numTurns: number /* int */;
   cumulativeInputTokens: number /* int */;
@@ -1422,7 +1422,7 @@ export interface Task {
   sessionID?: string;
   /** When the task was created. */
   startedAt?: Date;
-  /** Start of the running agent work duration excludes; zero when no agent works. */
+  /** Start of the running work duration excludes; zero when nothing works. */
   turnStartedAt?: Date;
   inPlanMode?: boolean;
   currentPlan?: TaskPlan;
@@ -2726,7 +2726,7 @@ export interface HistoryRoute {
  * the task's turn metrics. AskMS is the part of DurationMS that the turn spent
  * only waiting for the user's answers: a root question is open, from its ask
  * to its answer or the result, and no other tool call, subagent, or background
- * command of the turn runs. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
+ * command runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at
  * WaitInput, which starts the next turn.
  * Effort is the root reasoning effort reported by the last init.
  * ContextTokens is the root context size when the turn ended, as the task's
