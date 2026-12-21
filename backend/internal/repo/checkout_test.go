@@ -4,6 +4,7 @@ package repo
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -1235,96 +1236,32 @@ func runGit(t *testing.T, dir string, args ...string) {
 	}
 }
 
+// TestParseDiffNumstat checks the cases that the relay's own parser also passes.
 func TestParseDiffNumstat(t *testing.T) {
 	t.Parallel()
-	t.Run("Normal", func(t *testing.T) {
-		t.Parallel()
-		input := "10\t3\tsrc/main.go\n5\t0\tsrc/util.go\n"
-		ds := ParseDiffNumstat(input)
-		if len(ds) != 2 {
-			t.Fatalf("files = %d, want 2", len(ds))
-		}
-		want := []v4.DiffFileStat{
-			{Path: "src/main.go", LinesAdded: 10, LinesDeleted: 3},
-			{Path: "src/util.go", LinesAdded: 5, LinesDeleted: 0},
-		}
-		for i, f := range ds {
-			if f != want[i] {
-				t.Errorf("files[%d] = %+v, want %+v", i, f, want[i])
+	data, err := os.ReadFile("../agent/relay/testdata/numstat.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name     string      `json:"name"`
+		Output   string      `json:"output"`
+		DiffStat v4.DiffStat `json:"diff_stat"`
+	}
+	if err := json.Unmarshal(data, &cases, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, tc := range cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			t.Parallel()
+			if got := ParseDiffNumstat(tc.Output); !slices.Equal(got, tc.DiffStat) {
+				t.Errorf("ParseDiffNumstat() = %+v, want %+v", got, tc.DiffStat)
 			}
-		}
-	})
-
-	t.Run("Binary", func(t *testing.T) {
-		t.Parallel()
-		input := strings.Join([]string{
-			"-\t-\timage.png",
-			" image.png | Bin 100 -> 250 bytes",
-			" 1 file changed, 0 insertions(+), 0 deletions(-)",
-		}, "\n") + "\n"
-		ds := ParseDiffNumstat(input)
-		if len(ds) != 1 {
-			t.Fatalf("files = %d, want 1", len(ds))
-		}
-		f := ds[0]
-		if f.Path != "image.png" {
-			t.Errorf("path = %q, want %q", f.Path, "image.png")
-		}
-		if !f.Binary {
-			t.Error("expected binary = true")
-		}
-		if f.OldSize != 100 || f.NewSize != 250 {
-			t.Errorf("sizes = %d -> %d, want 100 -> 250", f.OldSize, f.NewSize)
-		}
-	})
-
-	t.Run("BinarySizesMatchStatOrder", func(t *testing.T) {
-		t.Parallel()
-		input := strings.Join([]string{
-			"10\t3\tsrc/main.go",
-			"-\t-\tassets/logo.png",
-			"2\t1\tREADME.md",
-			" src/main.go   | 10 +--",
-			" assets/logo.png | Bin 0 -> 4096 bytes",
-			" README.md     |  2 +-",
-			" 3 files changed",
-		}, "\n") + "\n"
-		ds := ParseDiffNumstat(input)
-		if len(ds) != 3 {
-			t.Fatalf("files = %d, want 3", len(ds))
-		}
-		if ds[1].OldSize != 0 || ds[1].NewSize != 4096 {
-			t.Errorf("logo sizes = %d -> %d, want 0 -> 4096", ds[1].OldSize, ds[1].NewSize)
-		}
-		if ds[0].Binary || ds[2].Binary {
-			t.Errorf("text files marked binary: %+v", ds)
-		}
-	})
-
-	t.Run("Empty", func(t *testing.T) {
-		t.Parallel()
-		if ds := ParseDiffNumstat(""); len(ds) != 0 {
-			t.Errorf("expected zero DiffStat, got %+v", ds)
-		}
-		if ds := ParseDiffNumstat("  \n  \n"); len(ds) != 0 {
-			t.Errorf("expected zero DiffStat for whitespace, got %+v", ds)
-		}
-	})
-
-	t.Run("Mixed", func(t *testing.T) {
-		t.Parallel()
-		input := "10\t3\tsrc/main.go\n-\t-\tdata.bin\n2\t1\tREADME.md\n"
-		ds := ParseDiffNumstat(input)
-		if len(ds) != 3 {
-			t.Fatalf("files = %d, want 3", len(ds))
-		}
-		if ds[1].Binary != true {
-			t.Error("files[1] should be binary")
-		}
-		if ds[2].Path != "README.md" {
-			t.Errorf("files[2].path = %q, want %q", ds[2].Path, "README.md")
-		}
-	})
+		})
+	}
 }
 
 func BenchmarkParseDiffNumstat(b *testing.B) {

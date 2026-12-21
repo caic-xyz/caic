@@ -1,4 +1,4 @@
-// Focused tests and benchmarks for strict canonical v3 task-log record decoding.
+// Focused tests and benchmarks for strict canonical task-log record decoding.
 
 package agent
 
@@ -7,8 +7,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -67,26 +65,6 @@ func TestHostDiffStatTimestamp(t *testing.T) {
 	}
 }
 
-type v3AgentRecordFixture struct {
-	ReaderCases    []v3ReaderCase    `json:"reader_cases"`
-	EncoderVectors []v3EncoderVector `json:"encoder_vectors"`
-}
-
-type v3ReaderCase struct {
-	Name        string `json:"name"`
-	Timestamp   string `json:"timestamp"`
-	NativeBytes string `json:"native_bytes"`
-	RecordBytes string `json:"record_bytes"`
-}
-
-type v3EncoderVector struct {
-	Name              string `json:"name"`
-	ObservedUnixNS    string `json:"observed_unix_ns"`
-	ExpectedTimestamp string `json:"expected_timestamp"`
-	NativeBytes       string `json:"native_bytes"`
-	RecordBytes       string `json:"record_bytes"`
-}
-
 func TestHostGitSummaryDoesNotAdvanceRelayPosition(t *testing.T) {
 	t.Parallel()
 
@@ -114,57 +92,7 @@ func TestHostGitSummaryDoesNotAdvanceRelayPosition(t *testing.T) {
 	}
 }
 
-func assertV3FixtureRecord(t *testing.T, name, timestamp, nativeBytes, recordBytes string) {
-	if name == "" || timestamp == "" || nativeBytes == "" || recordBytes == "" {
-		t.Fatalf("fixture record has an empty required field: name=%q timestamp=%q native=%q record=%q", name, timestamp, nativeBytes, recordBytes)
-	}
-	if !strings.HasSuffix(recordBytes, "\n") || strings.Count(recordBytes, "\n") != 1 {
-		t.Fatalf("record must contain exactly one terminating LF: %q", recordBytes)
-	}
-	wantRecord := `{"t":"agent","ts":` + timestamp + `,"msg":` + nativeBytes + "}\n"
-	if recordBytes != wantRecord {
-		t.Fatalf("record bytes = %q, want %q", recordBytes, wantRecord)
-	}
-	frame, err := taskslog.DecodeFrame([]byte(strings.TrimSuffix(recordBytes, "\n")))
-	wantTime := frame.ProducerTime
-	if err != nil {
-		t.Fatalf("timestamp %q is not canonical: %v", timestamp, err)
-	}
-
-	// These same literal encoder vectors are exercised by the maintained
-	// Python relay, pinning both Go envelopes to the relay's physical bytes.
-	encoded, err := (&logdata.NativeRecord{Type: "agent", Time: wantTime, Message: []byte(nativeBytes)}).MarshalJSON()
-	if err != nil || string(encoded)+"\n" != recordBytes {
-		t.Fatalf("v3 encoded %q: %v", encoded, err)
-	}
-	encoded, err = (&logdata.NativeRecord{Type: "input", Time: wantTime, Message: []byte(nativeBytes)}).MarshalJSON()
-	wantInput := strings.Replace(recordBytes, `"t":"agent"`, `"t":"input"`, 1)
-	if err != nil || string(encoded)+"\n" != wantInput {
-		t.Fatalf("v3 input encoded %q: %v", encoded, err)
-	}
-
-	calls := 0
-	p, err := NewLogRecordParser(&testMessageParser{output: func(msg []byte) ([]Message, error) {
-		calls++
-		if string(msg) != nativeBytes {
-			return nil, fmt.Errorf("native payload = %q, want %q", msg, nativeBytes)
-		}
-		return []Message{&TextMessage{Text: name}}, nil
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := []byte(strings.TrimSuffix(recordBytes, "\n"))
-	msgs, err := p.ParseRecord(line)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if msgs.Control || calls != 1 || len(msgs.Messages) != 1 || !msgs.Messages[0].ProducerTime.Equal(wantTime) {
-		t.Fatalf("calls = %d, record = %#v, want producer time %v", calls, msgs, wantTime)
-	}
-}
-
-func TestV3AgentRecord(t *testing.T) {
+func TestAgentRecord(t *testing.T) {
 	t.Parallel()
 
 	t.Run("canonical_values", func(t *testing.T) {
@@ -217,84 +145,6 @@ func TestV3AgentRecord(t *testing.T) {
 		}
 	})
 
-	t.Run("fixture", func(t *testing.T) {
-		t.Parallel()
-		data, err := os.ReadFile("testdata/v3_agent_records.json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var fixture v3AgentRecordFixture
-		if err := json.Unmarshal(data, &fixture, json.RejectUnknownMembers(true)); err != nil {
-			t.Fatal(err)
-		}
-		if len(fixture.ReaderCases) == 0 {
-			t.Fatal("fixture reader_cases is empty")
-		}
-		if len(fixture.EncoderVectors) == 0 {
-			t.Fatal("fixture encoder_vectors is empty")
-		}
-
-		readerNames := make(map[string]struct{}, len(fixture.ReaderCases))
-		for _, tc := range fixture.ReaderCases {
-			if _, duplicate := readerNames[tc.Name]; duplicate {
-				t.Fatalf("duplicate reader case name %q", tc.Name)
-			}
-			readerNames[tc.Name] = struct{}{}
-			t.Run("reader_"+tc.Name, func(t *testing.T) {
-				t.Parallel()
-				assertV3FixtureRecord(t, tc.Name, tc.Timestamp, tc.NativeBytes, tc.RecordBytes)
-			})
-		}
-
-		requiredVectors := map[string]struct {
-			observedUnixNS    string
-			expectedTimestamp string
-		}{
-			"above_half":   {observedUnixNS: "1234501000", expectedTimestamp: "1.235"},
-			"below_half":   {observedUnixNS: "1234499000", expectedTimestamp: "1.234"},
-			"exact_half":   {observedUnixNS: "1234500000", expectedTimestamp: "1.235"},
-			"second_carry": {observedUnixNS: "1999500000", expectedTimestamp: "2.000"},
-		}
-		seen := make(map[string]struct{}, len(fixture.EncoderVectors))
-		for _, vector := range fixture.EncoderVectors {
-			want, ok := requiredVectors[vector.Name]
-			if !ok {
-				t.Fatalf("unexpected encoder vector name %q", vector.Name)
-			}
-			if _, duplicate := seen[vector.Name]; duplicate {
-				t.Fatalf("duplicate encoder vector name %q", vector.Name)
-			}
-			seen[vector.Name] = struct{}{}
-			if vector.ObservedUnixNS != want.observedUnixNS || vector.ExpectedTimestamp != want.expectedTimestamp {
-				t.Fatalf(
-					"encoder vector %q = (%q, %q), want (%q, %q)",
-					vector.Name,
-					vector.ObservedUnixNS,
-					vector.ExpectedTimestamp,
-					want.observedUnixNS,
-					want.expectedTimestamp,
-				)
-			}
-			observed, err := strconv.ParseInt(vector.ObservedUnixNS, 10, 64)
-			if err != nil || observed <= 0 || strconv.FormatInt(observed, 10) != vector.ObservedUnixNS {
-				t.Fatalf("encoder vector %q has invalid observed_unix_ns %q", vector.Name, vector.ObservedUnixNS)
-			}
-			t.Run("encoder_"+vector.Name, func(t *testing.T) {
-				t.Parallel()
-				assertV3FixtureRecord(
-					t,
-					vector.Name,
-					vector.ExpectedTimestamp,
-					vector.NativeBytes,
-					vector.RecordBytes,
-				)
-			})
-		}
-		if len(seen) != len(requiredVectors) {
-			t.Fatalf("encoder vector names = %v, want all %v", seen, requiredVectors)
-		}
-	})
-
 	t.Run("control_discriminators", func(t *testing.T) {
 		t.Parallel()
 		p, err := NewLogRecordParser(&testMessageParser{output: func([]byte) ([]Message, error) {
@@ -321,7 +171,7 @@ func TestV3AgentRecord(t *testing.T) {
 		}
 		parsedMeta, ok = msgs.Messages[0].Message.(*MetaMessage)
 		if !ok || parsedMeta.RequestedModel != "gpt-5.6" || parsedMeta.RequestedEffort != "high" {
-			t.Fatalf("v3 meta settings = %#v", msgs.Messages[0].Message)
+			t.Fatalf("meta settings = %#v", msgs.Messages[0].Message)
 		}
 		msgs, err = p.ParseRecord([]byte(`{"t":"session","session_id":"s","model":"gpt-5.6","agent_version":"1"}`))
 		if err != nil {
@@ -329,7 +179,7 @@ func TestV3AgentRecord(t *testing.T) {
 		}
 		init, ok := msgs.Messages[0].Message.(*MetaSessionMessage)
 		if !ok || init.ReportedModel != "gpt-5.6" {
-			t.Fatalf("v3 session = %#v", msgs.Messages[0].Message)
+			t.Fatalf("session = %#v", msgs.Messages[0].Message)
 		}
 		if _, err := p.ParseRecord([]byte(`{"t":"caic_meta","type":"caic_meta","version":3,"prompt":"p","repos":[],"harness":"claude"}`)); err == nil {
 			t.Fatal("v3 meta accepted the top-level type field")
@@ -616,7 +466,7 @@ func benchmarkNativeParser(line []byte) ([]Message, error) {
 	return nil, nil
 }
 
-func BenchmarkV3AgentRecord(b *testing.B) {
+func BenchmarkAgentRecord(b *testing.B) {
 	cases := []struct {
 		name    string
 		payload []byte

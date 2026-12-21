@@ -152,16 +152,6 @@ func TestFetchModels(t *testing.T) {
 	})
 }
 
-func v3Records(native string) string {
-	var records strings.Builder
-	for line := range strings.SplitSeq(strings.TrimSpace(native), "\n") {
-		records.WriteString(`{"t":"agent","ts":1.000,"msg":`)
-		records.WriteString(line)
-		records.WriteString("}\n")
-	}
-	return records.String()
-}
-
 func TestHandshake(t *testing.T) {
 	t.Parallel()
 	t.Run("resume_with_selected_model", func(t *testing.T) {
@@ -174,7 +164,7 @@ func TestHandshake(t *testing.T) {
 `
 		var stdin bytes.Buffer
 		wire, records := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
-		_, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(v3Records(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{
+		_, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(agenttest.AgentRecords(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{
 			Dir: "/repo", Model: "gpt-5.4", ResumeSessionID: "saved-session", Records: records,
 		})
 		if err != nil {
@@ -203,7 +193,7 @@ func TestHandshake(t *testing.T) {
 `
 		var stdin bytes.Buffer
 		w, records := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
-		models, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(v3Records(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{Dir: "/repo", Records: records})
+		models, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(agenttest.AgentRecords(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{Dir: "/repo", Records: records})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -258,7 +248,7 @@ func TestHandshake(t *testing.T) {
 		var stdin bytes.Buffer
 		log := &agenttest.LogSink{}
 		_, records := protocolRecords(t, t.Context(), log, &agenttest.RecordHandler{})
-		if _, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(generation+v3Records(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{Dir: "/repo", Model: "gpt-5.4", Records: records}); err != nil {
+		if _, _, err := handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(generation+agenttest.AgentRecords(responses))), io.NopCloser(strings.NewReader("")), &agent.Options{Dir: "/repo", Model: "gpt-5.4", Records: records}); err != nil {
 			t.Fatal(err)
 		}
 		lines := bytes.Split(bytes.TrimSpace(log.Bytes()), []byte{'\n'})
@@ -340,7 +330,7 @@ func TestHandshakeContinuation(t *testing.T) {
 		want  string
 	}{
 
-		{name: "v3", input: v3Records(native + notification), want: `{"t":"agent","ts":1.000,"msg":` + notification + "}\n"},
+		{name: "v3", input: agenttest.AgentRecords(native + notification), want: `{"t":"agent","ts":1.000,"msg":` + notification + "}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

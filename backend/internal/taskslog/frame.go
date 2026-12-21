@@ -1,4 +1,4 @@
-// Validates canonical v3 physical frames and owned control schemas without provider interpretation.
+// Encodes and validates canonical physical frames and owned control schemas without provider interpretation.
 
 package taskslog
 
@@ -20,7 +20,7 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 )
 
-// control is the owned schema of one v3 control kind.
+// control is the owned schema of one control kind.
 type control struct {
 	// newValue returns an empty value of the kind's owned schema.
 	newValue func() any
@@ -33,7 +33,7 @@ func newOf[T any]() any { return new(T) }
 
 var systemFields = []string{"context_tokens_after", "context_tokens_before", "detail", "model", "session_id", "subtype", "ts", "uuid"}
 
-// controls maps each v3 control kind to its owned schema. Agent and input
+// controls maps each control kind to its owned schema. Agent and input
 // records are native frames and have no entry.
 var controls = map[v4.Kind]control{
 	v4.KindMeta:                {newValue: newOf[v4.MetaMessage]},
@@ -118,7 +118,7 @@ func controlKind(v any) (v4.Kind, error) {
 	return "", fmt.Errorf("%T is not a task-log control", v)
 }
 
-// EncodeControl encodes a pointer to a v4 control as a v3 record without LF.
+// EncodeControl encodes a pointer to a v4 control as a record without LF.
 // It adds the "t" member and sorts top-level members and map keys, as
 // released records do.
 func EncodeControl(v any) ([]byte, error) {
@@ -145,7 +145,7 @@ type controlFields struct {
 	names []string
 }
 
-func decodeV3ControlFields(line []byte) (controlFields, error) {
+func decodeControlFields(line []byte) (controlFields, error) {
 	var fields controlFields
 	// The decoder rejects duplicate member names at every depth.
 	decoder := jsontext.NewDecoder(bytes.NewReader(line))
@@ -186,19 +186,52 @@ func decodeV3ControlFields(line []byte) (controlFields, error) {
 }
 
 const (
-	v3AgentRecordPrefix  = `{"t":"` + string(v4.KindAgent) + `","ts":`
-	v3InputRecordPrefix  = `{"t":"` + string(v4.KindInput) + `","ts":`
-	v3AgentMessagePrefix = `,"msg":`
-	v3MaxUnixSeconds     = int64(^uint64(0)>>1) - 62_135_596_800
+	agentRecordPrefix   = `{"t":"` + string(v4.KindAgent) + `","ts":`
+	inputRecordPrefix   = `{"t":"` + string(v4.KindInput) + `","ts":`
+	nativeMessagePrefix = `,"msg":`
+	maxUnixSeconds      = int64(^uint64(0)>>1) - 62_135_596_800
 )
+
+// EncodeNative frames msg, one harness JSON value, as a record of kind
+// [v4.KindAgent] or [v4.KindInput] without LF. It keeps the bytes of msg and
+// does not validate them; [DecodeFrame] does. The timestamp is t in Unix
+// seconds with exactly three fractional digits, rounded like [Timestamp].
+//
+// The Python relay writes the same bytes; agent/relay/testdata/native_records.json
+// pins both.
+func EncodeNative(kind v4.Kind, t time.Time, msg []byte) ([]byte, error) {
+	var prefix string
+	switch kind {
+	case v4.KindAgent:
+		prefix = agentRecordPrefix
+	case v4.KindInput:
+		prefix = inputRecordPrefix
+	default:
+		return nil, fmt.Errorf("%q is not a native record kind", kind)
+	}
+	ms := apidto.FromTime(t).UnixMilli()
+	if ms <= 0 {
+		return nil, fmt.Errorf("native record time %s is not after the Unix epoch", t)
+	}
+	out := make([]byte, 0, len(prefix)+len("1700000000.000")+len(nativeMessagePrefix)+len(msg)+len("}\n"))
+	out = fmt.Appendf(out, "%s%d.%03d%s", prefix, ms/1000, ms%1000, nativeMessagePrefix)
+	out = append(out, msg...)
+	return append(out, '}'), nil
+}
+
+// Timestamp returns t in the unit of a control's Ts member: Unix seconds,
+// rounded to the nearest millisecond.
+func Timestamp(t time.Time) float64 {
+	return float64(apidto.FromTime(t).UnixMilli()) / 1000
+}
 
 // MaxRecordSize is the exclusive byte limit for a physical task-log record,
 // including its LF. Live transport, validation, and history readers share it.
 // The Python relay's _MAX_ENCODED_RECORD_LEN must match this limit.
 const MaxRecordSize = 128 << 20
 
-// Frame is a validated v3 physical record. Encoded and Native borrow the input
-// until its owner reuses the buffer; Control holds an owned v3 schema value.
+// Frame is a validated physical record. Encoded and Native borrow the input
+// until its owner reuses the buffer; Control holds an owned schema value.
 type Frame struct {
 	Kind         v4.Kind
 	Encoded      []byte
@@ -209,35 +242,35 @@ type Frame struct {
 
 // DecodeFrame validates one physical record without an LF or provider decoding.
 func DecodeFrame(line []byte) (Frame, error) {
-	if err := validateV3RecordBytes(line); err != nil {
+	if err := validateRecordBytes(line); err != nil {
 		return Frame{}, err
 	}
-	if bytes.HasPrefix(line, []byte(v3AgentRecordPrefix)) {
-		return parseV3NativeRecord(line, v3AgentRecordPrefix, v4.KindAgent)
+	if bytes.HasPrefix(line, []byte(agentRecordPrefix)) {
+		return parseNativeRecord(line, agentRecordPrefix, v4.KindAgent)
 	}
-	if bytes.HasPrefix(line, []byte(v3InputRecordPrefix)) {
-		return parseV3NativeRecord(line, v3InputRecordPrefix, v4.KindInput)
+	if bytes.HasPrefix(line, []byte(inputRecordPrefix)) {
+		return parseNativeRecord(line, inputRecordPrefix, v4.KindInput)
 	}
-	fields, err := decodeV3ControlFields(line)
+	fields, err := decodeControlFields(line)
 	if err != nil {
-		return Frame{}, fmt.Errorf("corrupt v3 log record: decode control discriminator: %w", err)
+		return Frame{}, fmt.Errorf("corrupt log record: decode control discriminator: %w", err)
 	}
 	token := fields.kind
 	if token == "" {
-		if containsV3ControlField(fields.names, "type") {
-			return Frame{}, errors.New("corrupt v3 log record: unknown top-level field \"type\": top-level type discriminator is not valid in v3")
+		if slices.Contains(fields.names, "type") {
+			return Frame{}, errors.New("corrupt log record: unknown top-level field \"type\": top-level type discriminator is not valid")
 		}
-		return Frame{}, errors.New("corrupt v3 log record: missing top-level t")
+		return Frame{}, errors.New("corrupt log record: missing top-level t")
 	}
 	if token == v4.KindAgent {
-		return Frame{}, errors.New("corrupt v3 agent record: noncanonical envelope")
+		return Frame{}, errors.New("corrupt agent record: noncanonical envelope")
 	}
 	spec, ok := controls[token]
 	if !ok {
-		return Frame{}, fmt.Errorf("corrupt v3 log record: unknown top-level t %q", token)
+		return Frame{}, fmt.Errorf("corrupt log record: unknown top-level t %q", token)
 	}
 	frame := Frame{Kind: token, Encoded: line}
-	if err := validateV3ControlFields(token, spec.fields, fields.names); err != nil {
+	if err := validateControlFields(token, spec.fields, fields.names); err != nil {
 		return frame, err
 	}
 	control, err := decodeControl(token, spec.newValue(), line)
@@ -268,74 +301,70 @@ func DecodeFrame(line []byte) (Frame, error) {
 	return frame, nil
 }
 
-func containsV3ControlField(fields []string, want string) bool {
-	return slices.Contains(fields, want)
-}
-
-func validateV3ControlFields(token v4.Kind, allowed, fields []string) error {
+func validateControlFields(token v4.Kind, allowed, fields []string) error {
 	for _, field := range fields {
 		if field == "type" {
-			return errors.New("corrupt v3 log record: unknown top-level field \"type\": top-level type discriminator is not valid in v3")
+			return errors.New("corrupt log record: unknown top-level field \"type\": top-level type discriminator is not valid")
 		}
 		// The strict owned-schema decoder validates caic_meta fields after
-		// this pass has enforced the v3 discriminator and duplicate-key rules.
+		// this pass has enforced the discriminator and duplicate-key rules.
 		if token == v4.KindMeta || field == "t" || field == "source" || slices.Contains(allowed, field) {
 			continue
 		}
-		return fmt.Errorf("corrupt v3 %s record: unknown top-level field %q", token, field)
+		return fmt.Errorf("corrupt %s record: unknown top-level field %q", token, field)
 	}
 	return nil
 }
 
-func validateV3RecordBytes(line []byte) error {
+func validateRecordBytes(line []byte) error {
 	if len(line) >= MaxRecordSize-1 {
 		return fmt.Errorf(
-			"corrupt v3 log record: encoded size with LF must be smaller than %d bytes",
+			"corrupt log record: encoded size with LF must be smaller than %d bytes",
 			MaxRecordSize,
 		)
 	}
 	if !utf8.Valid(line) {
-		return errors.New("corrupt v3 log record: invalid UTF-8")
+		return errors.New("corrupt log record: invalid UTF-8")
 	}
 	if bytes.IndexByte(line, '\n') >= 0 {
-		return errors.New("corrupt v3 log record: unexpected LF")
+		return errors.New("corrupt log record: unexpected LF")
 	}
 	return nil
 }
 
-func parseV3NativeRecord(line []byte, prefix string, kind v4.Kind) (Frame, error) {
+func parseNativeRecord(line []byte, prefix string, kind v4.Kind) (Frame, error) {
 	rest := line[len(prefix):]
 	delimiter := bytes.IndexByte(rest, ',')
-	if delimiter < 0 || !bytes.HasPrefix(rest[delimiter:], []byte(v3AgentMessagePrefix)) {
-		return Frame{}, errors.New("corrupt v3 agent record: invalid timestamp delimiter")
+	if delimiter < 0 || !bytes.HasPrefix(rest[delimiter:], []byte(nativeMessagePrefix)) {
+		return Frame{}, errors.New("corrupt agent record: invalid timestamp delimiter")
 	}
-	producerTime, err := parseV3ProducerTime(rest[:delimiter])
+	producerTime, err := parseProducerTime(rest[:delimiter])
 	if err != nil {
-		return Frame{}, fmt.Errorf("corrupt v3 agent record: invalid ts: %w", err)
+		return Frame{}, fmt.Errorf("corrupt agent record: invalid ts: %w", err)
 	}
 
-	msgStart := len(prefix) + delimiter + len(v3AgentMessagePrefix)
+	msgStart := len(prefix) + delimiter + len(nativeMessagePrefix)
 	if msgStart >= len(line) || line[len(line)-1] != '}' {
-		return Frame{}, errors.New("corrupt v3 agent record: missing final msg or closing brace")
+		return Frame{}, errors.New("corrupt agent record: missing final msg or closing brace")
 	}
 	msg := line[msgStart : len(line)-1]
 	if len(msg) == 0 {
-		return Frame{}, errors.New("corrupt v3 agent record: missing msg")
+		return Frame{}, errors.New("corrupt agent record: missing msg")
 	}
 	if isJSONWhitespace(msg[0]) || isJSONWhitespace(msg[len(msg)-1]) {
-		return Frame{}, errors.New("corrupt v3 agent record: msg has surrounding JSON whitespace")
+		return Frame{}, errors.New("corrupt agent record: msg has surrounding JSON whitespace")
 	}
 	if bytes.Equal(msg, []byte("null")) {
-		return Frame{}, errors.New("corrupt v3 agent record: null msg")
+		return Frame{}, errors.New("corrupt agent record: null msg")
 	}
 	// Harness scanners receive records already checked against RFC 7493.
 	if !jsontext.Value(msg).IsValid() {
-		return Frame{}, errors.New("corrupt v3 agent record: invalid or noncanonical msg envelope")
+		return Frame{}, errors.New("corrupt agent record: invalid or noncanonical msg envelope")
 	}
 	return Frame{Kind: kind, Encoded: line, Native: msg, ProducerTime: producerTime}, nil
 }
 
-func parseV3ProducerTime(raw []byte) (time.Time, error) {
+func parseProducerTime(raw []byte) (time.Time, error) {
 	if len(raw) < len("0.000") || raw[len(raw)-4] != '.' {
 		return time.Time{}, errors.New("timestamp must have exactly three fractional digits")
 	}
@@ -359,7 +388,7 @@ func parseV3ProducerTime(raw []byte) (time.Time, error) {
 	if err != nil {
 		return time.Time{}, fmt.Errorf("timestamp integer is out of range: %w", err)
 	}
-	if seconds > v3MaxUnixSeconds {
+	if seconds > maxUnixSeconds {
 		return time.Time{}, errors.New("timestamp is outside the supported Unix time range")
 	}
 	milliseconds := int64(0)

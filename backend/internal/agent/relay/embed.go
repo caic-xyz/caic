@@ -9,8 +9,8 @@ import _ "embed"
 
 // ScriptV2 is the maintained Python relay with canonical agent framing.
 // V2 identifies the relay implementation, not the physical task-log format.
-// Relay and task-log versions are independent. This relay supports task-log
-// format v3. Implementation size does not define a version boundary.
+// Relay and task-log versions are independent. The records this relay writes
+// are the same in task-log formats v3 and v4. Implementation size does not define a version boundary.
 //
 // Compatibility has three independent boundaries:
 //   - Physical task logs: preserve supported record bytes, field meanings, and

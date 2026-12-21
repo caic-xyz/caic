@@ -34,7 +34,7 @@ type Store struct {
 // NewStore creates a physical store; the directory is created on first write.
 func NewStore(logDir string) *Store { return &Store{LogDir: filepath.Clean(logDir)} }
 
-// Open creates a JSONL log segment with a v3 metadata header, or reopens an
+// Open creates a JSONL log segment with a metadata header, or reopens an
 // existing segment without rewriting its header. name must be a base
 // filename (no path separators or "."/".." elements); Open resolves it under
 // LogDir and returns the resolved path.

@@ -10,7 +10,7 @@ import (
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
-// MarshalLogMessage encodes one semantic backend control as a v3 record.
+// MarshalLogMessage encodes one semantic backend control as a task-log record.
 func MarshalLogMessage(m Message) ([]byte, error) {
 	var record any
 	switch m := m.(type) {

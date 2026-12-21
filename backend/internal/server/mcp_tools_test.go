@@ -2671,7 +2671,7 @@ func TestMCPTools(t *testing.T) {
 				lines := make([]string, 0, len(nativeRecords)+1)
 				lines = append(lines, `{"t":"caic_meta","version":3,"harness":"codex","prompt":"test"}`)
 				for _, native := range nativeRecords {
-					lines = append(lines, mustJSON(t, &logdata.NativeRecord{Type: "agent", Time: time.Unix(1, 0), Message: jsontext.Value(native)}))
+					lines = append(lines, string(agenttest.NativeRecord(logdata.KindAgent, []byte(native))))
 				}
 				writeLogFile(t, dir, id.String()+".jsonl", lines...)
 				path := filepath.Join(dir, id.String()+".jsonl")

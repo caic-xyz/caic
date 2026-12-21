@@ -50,7 +50,7 @@ func TurnBoundaries(messages []agent.Message) string {
 	return b.String()
 }
 
-// ParseJSONL parses every non-empty physical v3 fixture record with parser.
+// ParseJSONL parses every non-empty physical fixture record with parser.
 func ParseJSONL(t testing.TB, path string, parser agent.MessageParser) []agent.Message {
 	file, err := os.Open(filepath.Clean(path))
 	if err != nil {

@@ -1240,7 +1240,7 @@ func RelayOutputSize(ctx context.Context, target runtime.ConnectionTarget) (int6
 
 // ReadRelayTail reads only the tail of the relay output.jsonl from the
 // container and returns validated physical records plus the total file size (for
-// RelayOffset). Memory and transfer are bounded by maxBytes; validated v3
+// RelayOffset). Memory and transfer are bounded by maxBytes; validated
 // records are retained so adoption can persist output produced while offline.
 // Provider interpretation follows physical reconciliation with local history.
 func ReadRelayTail(ctx context.Context, target runtime.ConnectionTarget, maxBytes int64) (timeline RelaySnapshot, size int64, err error) {

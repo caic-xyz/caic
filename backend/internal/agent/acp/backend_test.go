@@ -112,7 +112,7 @@ func TestBackend(t *testing.T) {
 					t.Error(err)
 				}
 			})
-			native := agenttest.ACPRecords(`{"jsonrpc":"2.0","id":0,"method":"fs/read_text_file","params":{}}`)
+			native := agenttest.AgentRecords(`{"jsonrpc":"2.0","id":0,"method":"fs/read_text_file","params":{}}`)
 			_, err = b.RecordHandshake(t.Context(), io.Discard, io.NopCloser(strings.NewReader(native)), &agent.Options{Dir: "/workspace", Records: records})
 			if err == nil {
 				t.Fatal("unsupported request unexpectedly completed handshake")
@@ -239,7 +239,7 @@ func TestHandshake(t *testing.T) {
 			t.Run(fmt.Sprintf("task_mcp/resume=%s/enabled=%t", resume, enabled), func(t *testing.T) {
 				t.Parallel()
 				var stdin bytes.Buffer
-				stdout := bufio.NewReader(strings.NewReader(agenttest.ACPRecords(
+				stdout := bufio.NewReader(strings.NewReader(agenttest.AgentRecords(
 					`{"jsonrpc":"2.0","id":1,"result":{}}` + "\n" +
 						`{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1"}}`)))
 				_, owner := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
@@ -290,7 +290,7 @@ func TestHandshake(t *testing.T) {
 		t.Parallel()
 		handshake := func(t *testing.T, initialized string) (string, error) {
 			var stdin bytes.Buffer
-			stdout := bufio.NewReader(strings.NewReader(agenttest.ACPRecords(
+			stdout := bufio.NewReader(strings.NewReader(agenttest.AgentRecords(
 				initialized + "\n" +
 					`{"jsonrpc":"2.0","id":2,"result":{}}` + "\n" +
 					`{"jsonrpc":"2.0","id":3,"result":{"sessionId":"session-1"}}`)))
@@ -324,7 +324,7 @@ func TestHandshake(t *testing.T) {
 		const selectedModel = "openai/gpt-5"
 		const generation = `{"t":"relay_generation","generation":"generation-1"}` + "\n"
 		var stdin bytes.Buffer
-		stdout := bufio.NewReader(strings.NewReader(generation + agenttest.ACPRecords(strings.Join([]string{
+		stdout := bufio.NewReader(strings.NewReader(generation + agenttest.AgentRecords(strings.Join([]string{
 			`{"jsonrpc":"2.0","id":1,"result":{"agentInfo":{"version":"1.18.31"},"agentCapabilities":{"promptCapabilities":{"image":true}}}}`,
 			`{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1","configOptions":[{"id":"model","type":"select","currentValue":"anthropic/claude-sonnet-4","options":[{"value":"anthropic/claude-sonnet-4"},{"value":"openai/gpt-5"}]},{"id":"effort","type":"select","currentValue":"low","options":[{"value":"low"},{"value":"high"}]},{"id":"mode","type":"select","currentValue":"build","options":[{"value":"build"},{"value":"plan"}]}]}}`,
 			`{"jsonrpc":"2.0","id":3,"result":{"configOptions":[{"id":"model","type":"select","currentValue":"openai/gpt-5","options":[{"value":"anthropic/claude-sonnet-4"},{"value":"openai/gpt-5"}]},{"id":"effort","type":"select","currentValue":"low","options":[{"value":"low"},{"value":"high"}]},{"id":"mode","type":"select","currentValue":"build","options":[{"value":"build"},{"value":"plan"}]}]}}`,
@@ -444,9 +444,9 @@ func TestHandshake(t *testing.T) {
 
 		const initializeResponse = `{"jsonrpc":"2.0","id":1,"result":{}}`
 		const sessionResponse = `{"jsonrpc":"2.0","id":2,"result":{"sessionId":"session-1"}}`
-		records := agenttest.ACPRecords(initializeResponse) +
+		records := agenttest.AgentRecords(initializeResponse) +
 			`{"t":"mcp_request","id":"tools-1","method":"tools/list"}` + "\n" +
-			agenttest.ACPRecords(sessionResponse)
+			agenttest.AgentRecords(sessionResponse)
 		var stdin bytes.Buffer
 		_, owner := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
 		_, _, err := testBackend().handshake(t.Context(), &stdin, bufio.NewReader(strings.NewReader(records)), io.NopCloser(strings.NewReader("")), &agent.Options{Dir: "/workspace", Records: owner})
@@ -510,7 +510,7 @@ func TestHandshakeContinuation(t *testing.T) {
 		want  string
 	}{
 
-		{name: "v3", input: agenttest.ACPRecords(native + notification), want: `{"t":"agent","ts":1.000,"msg":` + notification + "}\n"},
+		{name: "v3", input: agenttest.AgentRecords(native + notification), want: `{"t":"agent","ts":1.000,"msg":` + notification + "}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -1,4 +1,4 @@
-// Converts validated v3 frames to ordered events, adjacent delivery timing, and relay provenance.
+// Converts validated frames to ordered events, adjacent delivery timing, and relay provenance.
 
 package agent
 
@@ -38,7 +38,7 @@ type LogRecordParser struct {
 	historyRecords  [2]ParsedRecord
 }
 
-// NewLogRecordParser constructs a v3 task-log parser.
+// NewLogRecordParser constructs a task-log parser.
 // native owns ordered input/output protocol state for the complete stream.
 func NewLogRecordParser(native MessageParser) (*LogRecordParser, error) {
 	if native == nil {
@@ -47,7 +47,7 @@ func NewLogRecordParser(native MessageParser) (*LogRecordParser, error) {
 	return &LogRecordParser{native: native}, nil
 }
 
-// ParseRecord decodes one v3 physical task-log record.
+// ParseRecord decodes one physical task-log record.
 // Classification belongs to this parser so task-log consumers
 // never duplicate or guess control vocabulary.
 func (p *LogRecordParser) ParseRecord(line []byte) (ParsedRecord, error) {
@@ -120,7 +120,7 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 			msg.MessageProvenance = m.MessageProvenance
 		}
 		if !msg.Provenance().IsChild() && msg.Ts == 0 && !previousInputAt.IsZero() && (msg.Subtype == v4.SystemSubtypeInputDeliveryCompleted || msg.Subtype == v4.SystemSubtypeInputDeliveryFailed) {
-			msg.Ts = float64(previousInputAt.UnixMilli()) / 1000
+			msg.Ts = taskslog.Timestamp(previousInputAt)
 			at = previousInputAt
 		}
 		msgs = []Message{&msg}
@@ -147,7 +147,7 @@ func (p *LogRecordParser) DecodeHistoryFrame(frame *taskslog.Frame, id uint64) (
 	n := 0
 	if p.pendingDelivery != nil {
 		if !p.adjacentInputAt.IsZero() {
-			p.pendingDelivery.Ts = float64(p.adjacentInputAt.UnixMilli()) / 1000
+			p.pendingDelivery.Ts = taskslog.Timestamp(p.adjacentInputAt)
 			p.pendingHistory.Messages[0].ProducerTime = p.adjacentInputAt
 		}
 		p.historyRecords[n] = p.pendingHistory

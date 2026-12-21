@@ -1,4 +1,4 @@
-// Reads bounded physical records and validates v3 header authority before iteration.
+// Reads bounded physical records and validates header authority before iteration.
 
 package taskslog
 
@@ -34,7 +34,7 @@ func NewScanner(r io.Reader, src string) *Scanner {
 	return &Scanner{scanner: s, src: src}
 }
 
-// ReadHeader validates the first nonblank record as the immutable v3 authority.
+// ReadHeader validates the first nonblank record as the immutable header authority.
 func (s *Scanner) ReadHeader() (v4.MetaMessage, error) {
 	if s.headerSet {
 		return v4.MetaMessage{}, errors.New("task log header already read")

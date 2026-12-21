@@ -107,7 +107,7 @@ func TestBackend(t *testing.T) {
 {"jsonrpc":"2.0","method":"thread/started","params":{"thread":{"id":"next","cliVersion":"1.0"}}}
 `
 			_, records := protocolRecords(t, t.Context(), &agenttest.LogSink{}, &agenttest.RecordHandler{})
-			continuation, err := New("", nil).RecordHandshake(t.Context(), io.Discard, io.NopCloser(strings.NewReader(v3Records(responses))), &agent.Options{Dir: "/workspace", Records: records})
+			continuation, err := New("", nil).RecordHandshake(t.Context(), io.Discard, io.NopCloser(strings.NewReader(agenttest.AgentRecords(responses))), &agent.Options{Dir: "/workspace", Records: records})
 			if err != nil {
 				t.Fatal(err)
 			}

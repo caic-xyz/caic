@@ -220,34 +220,24 @@ func RestartNativeSubagents(t testing.TB, prompt []byte, history, tail [][]byte,
 		t.Fatal(err)
 	}
 	if prompt != nil {
-		if _, err := parser.ParseRecord(v3Record("input", prompt)); err != nil {
+		if _, err := parser.ParseRecord(NativeRecord(v4.KindInput, prompt)); err != nil {
 			t.Fatalf("replay of the prompt request: %v", err)
 		}
 	}
 	for index, payload := range history {
-		if _, err := parser.ParseRecord(v3Record("agent", payload)); err != nil {
+		if _, err := parser.ParseRecord(NativeRecord(v4.KindAgent, payload)); err != nil {
 			t.Fatalf("warm history record %d: %v", index, err)
 		}
 	}
 	out := make([]agent.NativeSubagent, 0, len(tail))
 	for index, payload := range tail {
-		record, err := parser.ParseRecord(v3Record("agent", payload))
+		record, err := parser.ParseRecord(NativeRecord(v4.KindAgent, payload))
 		if err != nil {
 			t.Fatalf("live tail record %d: %v", index, err)
 		}
 		out = append(out, TimedNativeSubagents(record.Messages)...)
 	}
 	return out
-}
-
-// v3Record wraps one native payload in a canonical record of kind "agent" or
-// "input". The framing preserves the native JSON bytes.
-func v3Record(kind string, payload []byte) []byte {
-	var buf bytes.Buffer
-	buf.WriteString(`{"t":"` + kind + `","ts":1.000,"msg":`)
-	buf.Write(payload)
-	buf.WriteByte('}')
-	return buf.Bytes()
 }
 
 // ParseNativeSubagents parses records through wire as a live session does and

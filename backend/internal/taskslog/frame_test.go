@@ -3,7 +3,10 @@
 package taskslog
 
 import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"reflect"
@@ -173,18 +176,18 @@ func TestDecodeFrame(t *testing.T) {
 	})
 }
 
-// TestV3ControlFieldAllowed pins the strict frame field allowlist to the v3
+// TestControlFieldAllowed pins the strict frame field allowlist to the
 // schemas it guards, in both directions.
-func TestV3ControlFieldAllowed(t *testing.T) {
+func TestControlFieldAllowed(t *testing.T) {
 	t.Parallel()
 	for kind, spec := range controls {
 		// caic_meta fields are validated by the strict owned-schema decoder.
 		if kind == v4.KindMeta {
 			continue
 		}
-		names := v3JSONFields(reflect.TypeOf(spec.newValue()).Elem())
+		names := jsonFields(reflect.TypeOf(spec.newValue()).Elem())
 		for name := range names {
-			if err := validateV3ControlFields(kind, spec.fields, []string{name}); err != nil {
+			if err := validateControlFields(kind, spec.fields, []string{name}); err != nil {
 				t.Errorf("%s rejects schema field %q: %v", kind, name, err)
 			}
 		}
@@ -271,13 +274,13 @@ func TestDecodeFrameResultAccounting(t *testing.T) {
 	})
 }
 
-// v3JSONFields returns the JSON names of a v3 control schema, including
+// jsonFields returns the JSON names of a control schema, including
 // embedded provenance.
-func v3JSONFields(t reflect.Type) map[string]struct{} {
+func jsonFields(t reflect.Type) map[string]struct{} {
 	out := make(map[string]struct{}, t.NumField())
 	for f := range t.Fields() {
 		if f.Anonymous {
-			maps.Copy(out, v3JSONFields(f.Type))
+			maps.Copy(out, jsonFields(f.Type))
 			continue
 		}
 		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != "" && name != "-" {
@@ -318,6 +321,117 @@ func TestDecodeFrameProducerTime(t *testing.T) {
 			}
 			if want := time.UnixMilli(12345); !frame.ProducerTime.Equal(want) {
 				t.Errorf("producer time = %v, want %v", frame.ProducerTime, want)
+			}
+		})
+	}
+}
+
+// readRelayFixture decodes a file that the Python relay tests also check.
+func readRelayFixture(t *testing.T, name string, out any) {
+	data, err := fs.ReadFile(os.DirFS("../agent/relay/testdata"), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, out, json.RejectUnknownMembers(true)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEncodeNative(t *testing.T) {
+	t.Parallel()
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		var vectors []struct {
+			Name           string `json:"name"`
+			ObservedUnixNS int64  `json:"observed_unix_ns"`
+			ProducerUnixMS int64  `json:"producer_unix_ms"`
+			NativeBytes    string `json:"native_bytes"`
+			RecordBytes    string `json:"record_bytes"`
+		}
+		readRelayFixture(t, "native_records.json", &vectors)
+		if len(vectors) == 0 {
+			t.Fatal("no vectors")
+		}
+		for _, tc := range vectors {
+			t.Run(tc.Name, func(t *testing.T) {
+				t.Parallel()
+				for _, kind := range []v4.Kind{v4.KindAgent, v4.KindInput} {
+					record, err := EncodeNative(kind, time.Unix(0, tc.ObservedUnixNS), []byte(tc.NativeBytes))
+					if err != nil {
+						t.Fatal(err)
+					}
+					// The relay writes both directions as agent records.
+					want := strings.Replace(tc.RecordBytes, `"t":"agent"`, `"t":"`+string(kind)+`"`, 1)
+					if got := string(record) + "\n"; got != want {
+						t.Fatalf("record = %q, want %q", got, want)
+					}
+					frame, err := DecodeFrame(record)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if frame.Kind != kind || string(frame.Native) != tc.NativeBytes || frame.ProducerTime.UnixMilli() != tc.ProducerUnixMS {
+						t.Fatalf("frame = %+v", frame)
+					}
+				}
+			})
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		if _, err := EncodeNative(v4.KindExit, time.Unix(1, 0), []byte("true")); err == nil {
+			t.Error("accepted a control kind")
+		}
+		for _, at := range []time.Time{{}, time.Unix(0, 0), time.Unix(0, 499_999), time.Unix(-1, 0)} {
+			if _, err := EncodeNative(v4.KindInput, at, []byte("true")); err == nil {
+				t.Errorf("accepted time %s", at)
+			}
+		}
+	})
+}
+
+// TestDecodeFrameRelayControls guards that the Go schemas read every member the
+// relay writes in its controls.
+func TestDecodeFrameRelayControls(t *testing.T) {
+	t.Parallel()
+	var vectors []struct {
+		Name           string         `json:"name"`
+		Token          v4.Kind        `json:"token"`
+		Fields         jsontext.Value `json:"fields"`
+		ProducerUnixMS int64          `json:"producer_unix_ms"`
+		RecordBytes    string         `json:"record_bytes"`
+	}
+	readRelayFixture(t, "controls.json", &vectors)
+	if len(vectors) == 0 {
+		t.Fatal("no vectors")
+	}
+	for _, tc := range vectors {
+		t.Run(tc.Name, func(t *testing.T) {
+			t.Parallel()
+			frame, err := DecodeFrame([]byte(strings.TrimSuffix(tc.RecordBytes, "\n")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ms int64
+			if !frame.ProducerTime.IsZero() {
+				ms = frame.ProducerTime.UnixMilli()
+			}
+			if frame.Kind != tc.Token || ms != tc.ProducerUnixMS {
+				t.Errorf("kind = %s, time = %d, want %s, %d", frame.Kind, ms, tc.Token, tc.ProducerUnixMS)
+			}
+			// A member the schema dropped or changed is missing here.
+			got, err := json.Marshal(frame.Control)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := jsontext.Value(tc.RecordBytes)
+			if err := want.Canonicalize(); err != nil {
+				t.Fatal(err)
+			}
+			if err := (*jsontext.Value)(&got).Canonicalize(); err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != string(want) {
+				t.Errorf("decoded %s, want %s", got, want)
 			}
 		})
 	}

@@ -1,4 +1,4 @@
-// Test log sink for recording physical v3 task-log records.
+// Test log sink for recording physical task-log records.
 
 package agenttest
 
@@ -8,7 +8,7 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/agent"
 )
 
-// LogSink records v3 task-log records in memory.
+// LogSink records task-log records in memory.
 type LogSink struct {
 	bytes.Buffer
 }

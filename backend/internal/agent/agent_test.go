@@ -271,7 +271,7 @@ func (*testLogSink) Close() error { return nil }
 // appendRelayNativeRecord appends bytes received from a relay in the exact
 // physical task-log format, matching what a live relay writes.
 func appendRelayNativeRecord(log LogSink, data []byte) error {
-	record, err := (&v4.NativeRecord{Type: v4.KindAgent, Time: time.Now().UTC(), Message: bytes.TrimSuffix(data, []byte{'\n'})}).MarshalJSON()
+	record, err := taskslog.EncodeNative(v4.KindAgent, time.Now(), bytes.TrimSuffix(data, []byte{'\n'}))
 	if err != nil {
 		return err
 	}
@@ -1139,7 +1139,7 @@ func TestRelayNativeRecordEncoding(t *testing.T) {
 		}
 	})
 
-	t.Run("V3TerminatesWithLF", func(t *testing.T) {
+	t.Run("TerminatesWithLF", func(t *testing.T) {
 		t.Parallel()
 		log := &testLogSink{}
 		if err := appendRelayNativeRecord(log, []byte(`{"type":"response"}`)); err != nil {
@@ -1147,10 +1147,10 @@ func TestRelayNativeRecordEncoding(t *testing.T) {
 		}
 		got := log.Bytes()
 		if got[len(got)-1] != '\n' || bytes.Contains(got, []byte(`\\n`)) {
-			t.Fatalf("v3 record = %q, want one real LF terminator", got)
+			t.Fatalf("record = %q, want one real LF terminator", got)
 		}
 		if !bytes.HasPrefix(got, []byte(`{"t":"agent","ts":`)) || !bytes.HasSuffix(got, append([]byte(`"msg":{"type":"response"}}`), '\n')) {
-			t.Fatalf("v3 record = %q, want canonical input envelope", got)
+			t.Fatalf("record = %q, want canonical input envelope", got)
 		}
 	})
 }
@@ -1158,7 +1158,7 @@ func TestRelayNativeRecordEncoding(t *testing.T) {
 func TestDirectionalNativeRecords(t *testing.T) {
 	t.Parallel()
 	log := &testLogSink{}
-	encodedInput, err := (&v4.NativeRecord{Type: v4.KindInput, Time: time.Now().UTC(), Message: []byte(`{"method":"set_model"}`)}).MarshalJSON()
+	encodedInput, err := taskslog.EncodeNative(v4.KindInput, time.Now(), []byte(`{"method":"set_model"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1254,7 +1254,7 @@ func TestMarshalLogMessage(t *testing.T) {
 					t.Fatal("control has no source schema")
 				}
 				if outSource.Source != source {
-					t.Errorf("v3 source lost: %+v", outSource.Source)
+					t.Errorf("source lost: %+v", outSource.Source)
 				}
 				frame, err = taskslog.DecodeFrame(absent)
 				if err != nil {
@@ -1379,7 +1379,7 @@ func TestMarshalLogMessage(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !bytes.Contains(encoded, []byte(`"source":`)) {
-				t.Errorf("v3 text lost source: %s", encoded)
+				t.Errorf("text lost source: %s", encoded)
 			}
 			parser, err := NewLogRecordParser(&testMessageParser{output: func([]byte) ([]Message, error) { return nil, nil }})
 			if err != nil {
@@ -1390,11 +1390,11 @@ func TestMarshalLogMessage(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(record.Messages) != 1 {
-				t.Fatalf("v3 text record = %+v", record)
+				t.Fatalf("text record = %+v", record)
 			}
 			restored, ok := record.Messages[0].Message.(*TextMessage)
 			if !ok || restored.Source != source || restored.Text != "visible" || restored.Phase != "commentary" {
-				t.Errorf("v3 sourced text = %#v, want source %+v", record.Messages[0].Message, source)
+				t.Errorf("sourced text = %#v, want source %+v", record.Messages[0].Message, source)
 			}
 		}
 	})
@@ -1409,11 +1409,11 @@ func TestMarshalLogMessage(t *testing.T) {
 		record, err := parser.ParseRecord([]byte(sourced))
 
 		if err != nil || len(record.Messages) != 1 {
-			t.Fatalf("v3 source rejected: %+v, %v", record, err)
+			t.Fatalf("source rejected: %+v, %v", record, err)
 		}
 		message, ok := record.Messages[0].Message.(*TextMessage)
 		if !ok || message.Source != (v4.MessageSource{ThreadID: "thread", RootThreadID: "root"}) {
-			t.Errorf("v3 partial source = %#v", record.Messages[0].Message)
+			t.Errorf("partial source = %#v", record.Messages[0].Message)
 		}
 		for _, line := range []string{
 			`{"t":"text","text":"visible","source":{"unknown":"value"}}`,
@@ -1421,12 +1421,12 @@ func TestMarshalLogMessage(t *testing.T) {
 			`{"t":"text","text":"visible","unknown":"value"}`,
 		} {
 			if _, err := parser.ParseRecord([]byte(line)); err == nil {
-				t.Errorf("invalid v3 source/control accepted: %s", line)
+				t.Errorf("invalid source/control accepted: %s", line)
 			}
 		}
 	})
 
-	t.Run("V3RelayGenerationRoundTrip", func(t *testing.T) {
+	t.Run("RelayGenerationRoundTrip", func(t *testing.T) {
 		t.Parallel()
 		data, err := MarshalLogMessage(&RelayGenerationMessage{
 			Generation: "generation-1",
@@ -2142,7 +2142,7 @@ func TestLogRecordParser(t *testing.T) {
 		}
 	})
 
-	t.Run("V3AgentPayloads", func(t *testing.T) {
+	t.Run("AgentPayloads", func(t *testing.T) {
 		t.Parallel()
 		var got [][]byte
 		p, err := NewLogRecordParser(&testMessageParser{output: func(line []byte) ([]Message, error) {
@@ -2173,7 +2173,7 @@ func TestLogRecordParser(t *testing.T) {
 		}
 	})
 
-	t.Run("V3Rejections", func(t *testing.T) {
+	t.Run("Rejections", func(t *testing.T) {
 		t.Parallel()
 		cases := []struct {
 			name string
@@ -2207,7 +2207,7 @@ func TestLogRecordParser(t *testing.T) {
 		}
 	})
 
-	t.Run("V3RejectsInvalidUTF8", func(t *testing.T) {
+	t.Run("RejectsInvalidUTF8", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {
 			name string
@@ -2415,7 +2415,7 @@ func TestLogRecordParser(t *testing.T) {
 			t.Fatalf("mixed record = %#v", mixed)
 		}
 		if mixed.Provenance.Source != RecordSourceRelay {
-			t.Fatal("native v3 record is not classified as relay-owned")
+			t.Fatal("native record is not classified as relay-owned")
 		}
 		fresh, err := NewLogRecordParser(&testMessageParser{output: parseNative})
 		if err != nil {
@@ -2426,14 +2426,14 @@ func TestLogRecordParser(t *testing.T) {
 			t.Fatal(err)
 		}
 		if reparsed.Provenance.Source != RecordSourceRelay {
-			t.Fatal("reparsed native v3 record is not relay-owned")
+			t.Fatal("reparsed native record is not relay-owned")
 		}
 		nextRecord, err := fresh.ParseRecord([]byte(`{"t":"agent","ts":123.251,"msg":{"kind":"mixed"}}`))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if nextRecord.Provenance.Source != RecordSourceRelay {
-			t.Fatal("next native v3 record is not relay-owned")
+			t.Fatal("next native record is not relay-owned")
 		}
 		wantTime := time.Unix(123, 250_000_000).UTC()
 		for i, want := range wantTypes {
@@ -2698,7 +2698,7 @@ func BenchmarkLiveRelayRecord(b *testing.B) {
 	}
 }
 
-// warmHistoryStream builds a canonical v3 agent-record stream of at most size
+// warmHistoryStream builds a canonical agent-record stream of at most size
 // bytes, ending on a whole record.
 func warmHistoryStream(size int64) []byte {
 	var buf bytes.Buffer

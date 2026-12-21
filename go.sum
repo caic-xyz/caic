@@ -317,8 +317,8 @@ github.com/maratori/testableexamples v1.0.1 h1:HfOQXs+XgfeRBJ+Wz0XfH+FHnoY9TVqL6
 github.com/maratori/testableexamples v1.0.1/go.mod h1:XE2F/nQs7B9N08JgyRmdGjYVGqxWwClLPCGSQhXQSrQ=
 github.com/maratori/testpackage v1.1.2 h1:ffDSh+AgqluCLMXhM19f/cpvQAKygKAJXFl9aUjmbqs=
 github.com/maratori/testpackage v1.1.2/go.mod h1:8F24GdVDFW5Ew43Et02jamrVMNXLUNaOynhDssITGfc=
-github.com/maruel/apisdkgen v0.5.2-0.20261221154818-5a45466f0da5 h1:hC2S8aEAWOXCThNMIEMEcdlsRVf2y1nIVBWQaBjSAQQ=
-github.com/maruel/apisdkgen v0.5.2-0.20261221154818-5a45466f0da5/go.mod h1:fD8p2UabHDmDWuhJi5Z6SFkntDOti2OSf3w2pCMf1ss=
+github.com/maruel/apisdkgen v0.5.2-0.20261221163039-f6944d4a66e7 h1:xWWmMGCDiPthb8mth1O73z5LXdWkYi9o+k78RiNej94=
+github.com/maruel/apisdkgen v0.5.2-0.20261221163039-f6944d4a66e7/go.mod h1:fD8p2UabHDmDWuhJi5Z6SFkntDOti2OSf3w2pCMf1ss=
 github.com/maruel/genai v0.12.2-0.20261221172137-139fb132c99e h1:+Burl2HvZynHBFWC8gi/nxRyuD1ma5C/tcK2kbYod6w=
 github.com/maruel/genai v0.12.2-0.20261221172137-139fb132c99e/go.mod h1:DgpQL9RJRqzrM/27fWKY8cnyWaDxZ58mViRPu9DttWI=
 github.com/maruel/genaipy v0.3.0 h1:0pZvg3lCAyhnc3TTkjXYP8XVJ2X1jyy/qEUzRQCVIqc=

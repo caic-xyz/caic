@@ -197,7 +197,7 @@ func (r *Records) process(w *recordWork) recordResult {
 		}
 		if err != nil {
 			operationErr = err
-			encoded, err = marshalRecordMessages([]Message{delivery.stamp(InputDeliveryStarted()), &UserInputMessage{Text: w.prompt.Text, Images: w.prompt.Images, Ts: float64(time.Now().UnixMilli()) / 1000}, delivery.stamp(InputDeliveryFailed(operationErr))})
+			encoded, err = marshalRecordMessages([]Message{delivery.stamp(InputDeliveryStarted()), &UserInputMessage{Text: w.prompt.Text, Images: w.prompt.Images, Ts: taskslog.Timestamp(time.Now())}, delivery.stamp(InputDeliveryFailed(operationErr))})
 			break
 		}
 		encoded, err = startedInputRecords(&delivery, data)
@@ -439,7 +439,7 @@ func marshalInputRecords(data []byte) ([]byte, error) {
 		if len(line) == 1 {
 			continue
 		}
-		encoded, err := (&v4.NativeRecord{Type: v4.KindInput, Time: time.Now().UTC(), Message: line[:len(line)-1]}).MarshalJSON()
+		encoded, err := taskslog.EncodeNative(v4.KindInput, time.Now(), line[:len(line)-1])
 		if err != nil {
 			return nil, err
 		}

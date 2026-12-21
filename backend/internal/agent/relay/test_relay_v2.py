@@ -23,22 +23,34 @@ from pathlib import Path
 from types import ModuleType
 
 RELAY_PY = Path(__file__).with_name("relay_v2.py")
-FIXTURE_PATH = Path(__file__).parents[1] / "testdata" / "v3_agent_records.json"
+# The Go backend tests check the same files.
+TESTDATA = Path(__file__).with_name("testdata")
 _AGENT_RECORD = re.compile(rb'^\{"t":"agent","ts":(?:0|[1-9][0-9]*)\.[0-9]{3},"msg":.+\}\n$')
 
 
 @dataclass(frozen=True)
-class EncoderVector:
+class NativeVector:
     name: str
-    observed_unix_ns: str
-    expected_timestamp: str
+    observed_unix_ns: int
+    producer_unix_ms: int
     native_bytes: str
     record_bytes: str
 
 
 @dataclass(frozen=True)
-class AgentRecordFixture:
-    encoder_vectors: tuple[EncoderVector, ...]
+class ControlVector:
+    name: str
+    token: str
+    fields: dict[str, object]
+    producer_unix_ms: int
+    record_bytes: str
+
+
+@dataclass(frozen=True)
+class NumstatCase:
+    name: str
+    output: str
+    diff_stat: list[dict[str, object]]
 
 
 class RecordingFile:
@@ -200,12 +212,15 @@ def _load_relay() -> ModuleType:
     return module
 
 
-def _load_fixture() -> AgentRecordFixture:
-    with FIXTURE_PATH.open(encoding="utf-8") as fixture_file:
-        raw = json.load(fixture_file)
-    return AgentRecordFixture(
-        encoder_vectors=tuple(EncoderVector(**vector) for vector in raw["encoder_vectors"]),
-    )
+def _load_control_vectors() -> list[ControlVector]:
+    return [ControlVector(**v) for v in json.loads((TESTDATA / "controls.json").read_text(encoding="utf-8"))]
+
+
+def _assert_shared_control(record: dict[str, object]) -> None:
+    """Require the members of a control the relay produced in a shared vector, which Go decodes."""
+    token = record["t"]
+    shapes = [v.fields.keys() for v in _load_control_vectors() if v.token == token]
+    assert record.keys() - {"t"} in shapes, f"no vector in controls.json has the members of {record}"
 
 
 def test_oom_adjusted_command() -> None:
@@ -461,6 +476,7 @@ def test_caic_mcp_bridge() -> None:
 
         assert daemon.respond_caic_mcp({"id": "request-1", "result": {"content": []}})
         assert json.loads(relay._read_line(local)) == {"id": "request-1", "result": {"content": []}}
+        _assert_shared_control(_decode_records(bytes(client.sent))[0])
     finally:
         local.close()
 
@@ -592,14 +608,67 @@ def test_caic_mcp_stdio_server() -> None:
         _cleanup(relay_dir)
 
 
-def test_shared_encoder_vectors() -> None:
-    """The shared fixture alone supplies raw observations and expected bytes."""
+def test_shared_native_records() -> None:
     relay = _load_relay()
-    fixture = _load_fixture()
-    for vector in fixture.encoder_vectors:
-        got = relay._encode_agent_record(vector.native_bytes.encode(), int(vector.observed_unix_ns))
+    vectors = [NativeVector(**v) for v in json.loads((TESTDATA / "native_records.json").read_text(encoding="utf-8"))]
+    assert vectors
+    for vector in vectors:
+        got = relay._encode_agent_record(vector.native_bytes.encode(), vector.observed_unix_ns)
         assert got == vector.record_bytes.encode(), vector.name
         assert _AGENT_RECORD.fullmatch(got), vector.name
+
+
+def test_shared_controls() -> None:
+    relay = _load_relay()
+    vectors = _load_control_vectors()
+    assert {vector.token for vector in vectors} == relay._RELAY_CONTROL_TOKENS
+    for vector in vectors:
+        assert relay._encode_control(vector.token, vector.fields) == vector.record_bytes.encode(), vector.name
+
+
+def test_exit_control_members() -> None:
+    relay = _load_relay()
+    daemon, _proc, output, _client = _new_daemon(relay)
+    daemon.write_exit_event(0)
+    daemon.stderr_lines.append("last line")
+    daemon.stderr_truncated = True
+    daemon.write_exit_event(-9)
+    records = _decode_records(bytes(output.data))
+    assert [record["exit_code"] for record in records] == [0, -9]
+    for record in records:
+        _assert_shared_control(record)
+
+
+def test_diff_watcher_control() -> None:
+    """The watcher publishes the parsed diff of the work tree as a shared control."""
+    relay = _load_relay()
+    relay._DIFF_DEBOUNCE = 0
+    relay._DIFF_THROTTLE = 0
+    with tempfile.TemporaryDirectory(prefix="caic-relay-diff-test-") as work_dir:
+        relay.RELAY_DIR = tempfile.mkdtemp(prefix="caic-relay-v2-test-")
+        try:
+            git = ["git", "-c", "user.name=test", "-c", "user.email=test@example.com"]
+            for args in (["init", "-q"], ["commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "base"]):
+                subprocess.run(git + args, cwd=work_dir, check=True, capture_output=True)
+            Path(work_dir, "new.txt").write_text("one\ntwo\n", encoding="utf-8")
+            daemon, proc, output, _client = _new_daemon(relay)
+            daemon.work_dir = work_dir
+            proc.returncode = None
+            thread = threading.Thread(target=daemon.diff_watcher_thread)
+            thread.start()
+            daemon.diff_activity.set()
+            deadline = time.monotonic() + 10
+            while not output.data.endswith(b"\n") and time.monotonic() < deadline:
+                time.sleep(0.01)
+            proc.returncode = 0
+            daemon.diff_activity.set()
+            thread.join(timeout=10)
+            assert not thread.is_alive()
+            (record,) = _decode_records(bytes(output.data))
+            assert record["diff_stat"] == [{"path": "new.txt", "added": 2, "deleted": 0}]
+            _assert_shared_control(record)
+        finally:
+            shutil.rmtree(relay.RELAY_DIR)
 
 
 def test_native_bytes_and_outer_shape() -> None:
@@ -817,7 +886,7 @@ def test_unlogged_stdin_is_forwarded_without_persistence() -> None:
     assert incoming.sent == b""
 
 
-def test_concurrent_controls_keep_destination_order_and_v3_tokens() -> None:
+def test_concurrent_controls_keep_destination_order_and_tokens() -> None:
     relay = _load_relay()
     daemon, _proc, output, client = _new_daemon(relay)
     start = threading.Barrier(17)
@@ -1033,6 +1102,8 @@ def test_exit_and_environment_controls() -> None:
         assert records[0]["generation"]
         assert records[2]["variables"] == {"CAIC_RELAY_TEST_SECRET": ""}
         assert records[3]["exit_code"] == 0
+        for index in (0, 2, 3):
+            _assert_shared_control(records[index])
         assert all("type" not in record for record in records)
         assert b"not-persisted" not in persisted
     finally:
@@ -1116,23 +1187,12 @@ def test_caic_mcp_stdio_errors() -> None:
     assert responses[4]["id"] == 9 and "result" in responses[4]
 
 
-def test_parse_numstat() -> None:
+def test_shared_numstat() -> None:
     relay = _load_relay()
-    result = relay._parse_numstat("10\t3\tsrc/main.go\n-\t-\timage.png\n")
-    assert result == [
-        {"path": "src/main.go", "added": 10, "deleted": 3},
-        {"path": "image.png", "added": 0, "deleted": 0, "binary": True},
-    ]
-
-    # Binary sizes come from the appended --stat block and match by position.
-    result = relay._parse_numstat(
-        "10\t3\tsrc/main.go\n-\t-\timage.png\n"
-        " src/main.go | 10 +--\n image.png  | Bin 0 -> 2048 bytes\n 2 files changed\n"
-    )
-    assert result == [
-        {"path": "src/main.go", "added": 10, "deleted": 3},
-        {"path": "image.png", "added": 0, "deleted": 0, "binary": True, "oldSize": 0, "newSize": 2048},
-    ]
+    cases = [NumstatCase(**c) for c in json.loads((TESTDATA / "numstat.json").read_text(encoding="utf-8"))]
+    assert cases
+    for case in cases:
+        assert relay._parse_numstat(case.output) == case.diff_stat, case.name
 
 
 def main() -> int:
@@ -1165,7 +1225,10 @@ def main() -> int:
         # trailing record); silence them unless progress is requested.
         logging.disable(logging.ERROR)
     tests = (
-        test_shared_encoder_vectors,
+        test_shared_native_records,
+        test_shared_controls,
+        test_exit_control_members,
+        test_diff_watcher_control,
         test_native_bytes_and_outer_shape,
         test_invalid_native_values_use_bounded_diagnostics,
         test_large_records_are_lossless,
@@ -1175,7 +1238,7 @@ def main() -> int:
         test_stdout_chunk_carry_blank_and_eof_flush,
         test_logged_stdin_is_file_only_and_partial_eof_is_dropped,
         test_unlogged_stdin_is_forwarded_without_persistence,
-        test_concurrent_controls_keep_destination_order_and_v3_tokens,
+        test_concurrent_controls_keep_destination_order_and_tokens,
         test_real_relay_output_superset_no_stdin_echo_and_attach_offset,
         test_exit_and_environment_controls,
         test_harness_caic_mcp_integrations,
@@ -1186,7 +1249,7 @@ def main() -> int:
         test_caic_mcp_stdio_server,
         test_caic_mcp_stdio_errors,
         test_start_failure_before_handshake,
-        test_parse_numstat,
+        test_shared_numstat,
     )
     failed: list[str] = []
     for test in tests:

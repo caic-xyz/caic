@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -123,7 +124,7 @@ func InputDeliveryCompleted() *SystemMessage {
 
 // producerTimestamp returns the current time in the task-log timestamp format.
 func producerTimestamp() float64 {
-	return float64(time.Now().UnixMilli()) / 1000
+	return taskslog.Timestamp(time.Now())
 }
 
 // TextMessage is emitted when the agent produces text output.
@@ -1123,11 +1124,11 @@ var linuxSignalNames = [...]string{
 // LogVersion is the physical task-log format caic writes.
 const LogVersion = 4
 
-// TODO(2026-12-07): delete v3 once this date has passed and two release tags contain v4.
-
-// LogVersionV3 is the previous physical task-log format, still read. Its
-// header stored started_at as an RFC 3339 string; its records match
-// [LogVersion].
+// LogVersionV3 is the previous physical task-log format. Its header stored
+// started_at as an RFC 3339 string; its records match [LogVersion].
+//
+// Keep reading it as long as v3 logs exist, whatever the date or release count:
+// headers are never rewritten, so a revived task still appends to its v3 log.
 const LogVersionV3 = 3
 
 // MetaMessage is written as the first line of a JSONL log file. It captures
@@ -1176,7 +1177,7 @@ type PhysicalRecord struct {
 
 // LogSink appends physical task-log records through the task-owned authority.
 // Callers supply already encoded records and their validated provenance;
-// semantic messages are backend controls encoded as v3 records.
+// semantic messages are backend controls encoded as task-log records.
 type LogSink interface {
 	// AppendRecord persists the original bytes. Success permits relay cursor
 	// advancement; it does not imply fsync or stronger delivery guarantees.

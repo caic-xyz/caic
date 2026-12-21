@@ -55,7 +55,7 @@ func TestNew(t *testing.T) {
 					}
 				})
 				var stdin bytes.Buffer
-				_, err = b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.ACPRecords(dshHandshakeFixture(t)))), &agent.Options{
+				_, err = b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.AgentRecords(dshHandshakeFixture(t)))), &agent.Options{
 					Dir: "/workspace", Model: "deepseek-official/deepseek-v4-flash", Effort: "high", ResumeSessionID: resume, Records: records,
 				})
 				if err != nil {
@@ -261,7 +261,7 @@ func TestDSHModelSelection(t *testing.T) {
 	permission := `{"jsonrpc":"2.0","id":"permission-1","method":"session/request_permission","params":{"options":[{"kind":"allow_once","optionId":"approve-native"}]}}`
 	fixture = append(fixture[:1], append([]string{permission}, fixture[1:]...)...)
 	var stdin bytes.Buffer
-	_, err = b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.ACPRecords(strings.Join(fixture, "\n")))), &agent.Options{
+	_, err = b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.AgentRecords(strings.Join(fixture, "\n")))), &agent.Options{
 		Dir: "/workspace", Model: "deepseek-official/deepseek-v4-pro", Records: records,
 	})
 	if err != nil {
@@ -867,7 +867,7 @@ func TestPromptImages(t *testing.T) {
 			fixture = strings.Replace(fixture, `"image":false`, `"image":true`, 1)
 		}
 		var stdin bytes.Buffer
-		if _, err := b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.ACPRecords(fixture))), &agent.Options{
+		if _, err := b.RecordHandshake(t.Context(), &stdin, io.NopCloser(strings.NewReader(agenttest.AgentRecords(fixture))), &agent.Options{
 			Dir: "/workspace", Model: "deepseek-official/deepseek-v4-flash", Effort: "high", Records: records,
 		}); err != nil {
 			t.Fatal(err)

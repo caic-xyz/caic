@@ -14,6 +14,7 @@ import (
 	"github.com/maruel/ksid"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
@@ -43,7 +44,7 @@ func endInterruptedSync(ctx context.Context, log *slog.Logger, e *Entry, syncID 
 	end := &agent.SyncActivityMessage{
 		SyncID: syncID,
 		Phase:  v4.SyncPhaseEnd,
-		Ts:     float64(time.Now().UnixMilli()) / 1000,
+		Ts:     taskslog.Timestamp(time.Now()),
 		Status: v4.SyncStatusFailed,
 		Error:  syncInterruptedError,
 	}
@@ -173,7 +174,7 @@ func (s *syncRecorder) flush(final bool) {
 // append stamps and records m. A failure is logged and stops further output.
 func (s *syncRecorder) append(m *agent.SyncActivityMessage) bool {
 	m.SyncID = s.id
-	m.Ts = float64(time.Now().UnixMilli()) / 1000
+	m.Ts = taskslog.Timestamp(time.Now())
 	if err := s.record(s.ctx, m); err != nil {
 		s.log.WarnContext(s.ctx, "recording sync activity failed", "sync", s.id, "phase", m.Phase, "err", err)
 		s.mu.Lock()

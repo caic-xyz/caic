@@ -3,8 +3,6 @@ package v4
 
 import (
 	"encoding/json/jsontext"
-	"fmt"
-	"time"
 
 	"github.com/maruel/apisdkgen/apidto"
 )
@@ -15,7 +13,7 @@ import (
 // zero.
 type Kind string
 
-// Physical v3 record kinds.
+// Physical record kinds.
 const (
 	KindAgent    Kind = "agent"
 	KindInput    Kind = "input"
@@ -580,19 +578,6 @@ type MCPRequestMessage struct {
 	Method    string         `json:"method"`
 	Name      string         `json:"name,omitempty"`
 	Arguments jsontext.Value `json:"arguments,omitzero"`
-}
-
-// NativeRecord envelopes opaque harness JSON. Its canonical timestamp is
-// Unix seconds with exactly three fractional digits.
-type NativeRecord struct {
-	Type    Kind
-	Time    time.Time
-	Message jsontext.Value
-}
-
-// MarshalJSON preserves the native JSON bytes and canonical envelope order.
-func (r *NativeRecord) MarshalJSON() ([]byte, error) {
-	return fmt.Appendf(nil, `{"t":"%s","ts":%d.%03d,"msg":%s}`, r.Type, r.Time.Unix(), r.Time.Nanosecond()/int(time.Millisecond), r.Message), nil
 }
 
 // DiffStat summarizes the persisted per-file changes.

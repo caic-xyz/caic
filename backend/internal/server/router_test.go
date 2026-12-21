@@ -1754,7 +1754,7 @@ func controlJSON(t *testing.T, v any) string {
 
 // nativeJSON frames one native output record for a persisted task-log fixture.
 func nativeJSON(t *testing.T, v any) string {
-	return mustJSON(t, &logdata.NativeRecord{Type: "agent", Time: time.Unix(1, 0), Message: []byte(mustJSON(t, v))})
+	return string(agenttest.NativeRecord(logdata.KindAgent, []byte(mustJSON(t, v))))
 }
 
 func TestLoadPurgedTasks(t *testing.T) {

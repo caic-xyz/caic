@@ -60,7 +60,8 @@ A breaking change ships as version N+1 beside version N:
   The date is the commit date plus 7 days. Count tags with
   `git fetch --tags origin && git tag --contains <commit that added vN+1>`.
 - When both conditions hold, delete vN with its adapter, tests, and
-  generated SDK.
+  generated SDK. Exception: task logs are long-lived and their headers are never
+  rewritten, so keep reading `taskslog/data/v3` as long as v3 logs exist.
 
 ### Documentation Changes
 

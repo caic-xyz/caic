@@ -1,0 +1,104 @@
+[
+  {
+    "name": "empty",
+    "output": "",
+    "diff_stat": []
+  },
+  {
+    "name": "blank_lines",
+    "output": "  \n  \n",
+    "diff_stat": []
+  },
+  {
+    "name": "text",
+    "output": "10\t3\tsrc/main.go\n5\t0\tsrc/util.go\n",
+    "diff_stat": [
+      {
+        "path": "src/main.go",
+        "added": 10,
+        "deleted": 3
+      },
+      {
+        "path": "src/util.go",
+        "added": 5,
+        "deleted": 0
+      }
+    ]
+  },
+  {
+    "name": "binary_without_stat",
+    "output": "10\t3\tsrc/main.go\n-\t-\tdata.bin\n2\t1\tREADME.md\n",
+    "diff_stat": [
+      {
+        "path": "src/main.go",
+        "added": 10,
+        "deleted": 3
+      },
+      {
+        "path": "data.bin",
+        "added": 0,
+        "deleted": 0,
+        "binary": true
+      },
+      {
+        "path": "README.md",
+        "added": 2,
+        "deleted": 1
+      }
+    ]
+  },
+  {
+    "name": "binary_sizes_match_stat_order",
+    "output": "10\t3\tsrc/main.go\n-\t-\tassets/logo.png\n2\t1\tREADME.md\n src/main.go   | 10 +--\n assets/logo.png | Bin 0 -> 4096 bytes\n README.md     |  2 +-\n 3 files changed, 12 insertions(+), 4 deletions(-)\n",
+    "diff_stat": [
+      {
+        "path": "src/main.go",
+        "added": 10,
+        "deleted": 3
+      },
+      {
+        "path": "assets/logo.png",
+        "added": 0,
+        "deleted": 0,
+        "binary": true,
+        "oldSize": 0,
+        "newSize": 4096
+      },
+      {
+        "path": "README.md",
+        "added": 2,
+        "deleted": 1
+      }
+    ]
+  },
+  {
+    "name": "binary_deleted",
+    "output": "-\t-\timage.png\n image.png | Bin 100 -> 0 bytes\n 1 file changed, 0 insertions(+), 0 deletions(-)\n",
+    "diff_stat": [
+      {
+        "path": "image.png",
+        "added": 0,
+        "deleted": 0,
+        "binary": true,
+        "oldSize": 100,
+        "newSize": 0
+      }
+    ]
+  },
+  {
+    "name": "renamed_and_quoted_paths",
+    "output": "1\t1\tsrc/{old => new}/a b.go\n0\t0\t\"caf\\303\\251.txt\"\n",
+    "diff_stat": [
+      {
+        "path": "src/{old => new}/a b.go",
+        "added": 1,
+        "deleted": 1
+      },
+      {
+        "path": "\"caf\\303\\251.txt\"",
+        "added": 0,
+        "deleted": 0
+      }
+    ]
+  }
+]

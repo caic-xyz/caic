@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -58,20 +59,29 @@ func (h *RecordHandler) Events() []agent.TimedMessage {
 // live execution owner. Runtime input must use Records instead.
 func AppendInputNativeRecord(log agent.LogSink, data []byte) error {
 	data = bytes.TrimSuffix(data, []byte{'\n'})
-	record, err := (&v4.NativeRecord{Type: v4.KindInput, Time: time.Now().UTC(), Message: data}).MarshalJSON()
+	record, err := taskslog.EncodeNative(v4.KindInput, time.Now(), data)
 	if err != nil {
 		return err
 	}
 	return log.AppendRecord(agent.PhysicalRecord{Encoded: append(record, '\n')})
 }
 
-// ACPRecords wraps native ACP lines in directional physical agent records.
-func ACPRecords(native string) string {
+// NativeRecord frames payload as a record of kind without LF, stamped one second
+// after the Unix epoch.
+func NativeRecord(kind v4.Kind, payload []byte) []byte {
+	record, err := taskslog.EncodeNative(kind, time.Unix(1, 0), payload)
+	if err != nil {
+		panic(err)
+	}
+	return record
+}
+
+// AgentRecords frames each line of native as an agent record with LF.
+func AgentRecords(native string) string {
 	var records strings.Builder
 	for line := range strings.SplitSeq(strings.TrimSpace(native), "\n") {
-		records.WriteString(`{"t":"agent","ts":1.000,"msg":`)
-		records.WriteString(line)
-		records.WriteString("}\n")
+		records.Write(NativeRecord(v4.KindAgent, []byte(line)))
+		records.WriteByte('\n')
 	}
 	return records.String()
 }

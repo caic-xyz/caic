@@ -86,7 +86,7 @@ func TestBackend(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		native := agenttest.ACPRecords(`{"id":1,"result":{}}` + "\n" +
+		native := agenttest.AgentRecords(`{"id":1,"result":{}}` + "\n" +
 			`{"id":2,"result":{"sessionId":"original","configOptions":[{"id":"effort","type":"select","currentValue":"low","options":[{"value":"low"},{"value":"high"}]}]}}` + "\n" +
 			`{"id":3,"result":{"configOptions":[{"id":"effort","type":"select","currentValue":"high","options":[{"value":"high"}]}]}}`)
 		var stdin bytes.Buffer
