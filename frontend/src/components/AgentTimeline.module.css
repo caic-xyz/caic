@@ -1,0 +1,22 @@
+/* Styles for the two lanes under a collapsed row; colors match the turn timeline's lanes. */
+
+.timeline {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 0.8rem;
+  padding: 0 0.6rem 0 1.4rem;
+  margin-bottom: 0.5rem;
+}
+
+.track {
+  fill: var(--color-border-light);
+}
+
+.turns {
+  fill: var(--color-chart-model);
+}
+
+.work {
+  fill: var(--color-plan);
+}

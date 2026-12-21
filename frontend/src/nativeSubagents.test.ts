@@ -386,6 +386,27 @@ function sessionHeader(key: string): MsgItem {
 }
 
 describe("assignNativeAnchors", () => {
+  it("anchors a run that starts during a collapsed turn below that turn", () => {
+    const turn = (key: string, from: number, to: number): MsgItem => {
+      const item = elidedTurn(key, to);
+      if (item.kind !== "turn") throw new Error("Missing turn");
+      const closing = item.turn.groups[0];
+      if (!closing) throw new Error("Missing group");
+      const opening: MessageGroup = { ...closing, events: [{ kind: "text", ts: from, text: { text: "start" } }] };
+      return { ...item, turn: { ...item.turn, groups: [opening, closing] } };
+    };
+    const byAnchor = assignNativeAnchors(
+      [turn("first", 100, 200), turn("second", 300, 400)],
+      [activity("during", 350), activity("between", 250)],
+    );
+    assert.deepEqual(
+      [...byAnchor].map(([key, runs]) => [key, runs.map((run) => run.id)]),
+      [
+        ["second", ["during"]],
+        ["first", ["between"]],
+      ],
+    );
+  });
   it("anchors each card to the content item it last changed in", () => {
     const items = [group("first", 100), group("second", 200)];
     const byAnchor = assignNativeAnchors(items, [activity("old", 150), activity("new", 250)]);

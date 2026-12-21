@@ -22,7 +22,7 @@ import { brotliDecompressSync } from "node:zlib";
 const usage = "Usage: node scripts/startup_budget.mjs --dist <built-directory> [--report]";
 const limits = {
   JavaScript: { brotli: 500_000, decoded: 2_000_000, files: 6 },
-  CSS: { brotli: 25_500, decoded: 140_000, files: 3 },
+  CSS: { brotli: 25_500, decoded: 147_000, files: 3 },
 };
 // Build metadata and individual initial chunks must be small. Refuse malformed
 // or unexpectedly huge input rather than allocate unbounded decompression data.

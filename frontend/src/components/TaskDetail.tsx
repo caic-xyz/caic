@@ -43,6 +43,7 @@ import {
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 
+import { agentRuns, agentTimeByTurn, type AgentRun } from "../agentRuns";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
@@ -182,25 +183,26 @@ export default function TaskDetail(props: Props) {
       .slice(0, -1)
       .map((section) => section.id),
   );
-  const [openActivityIDs, setOpenActivityIDs] = createSignal<ReadonlySet<string>>(new Set());
+  const [openRunKeys, setOpenRunKeys] = createSignal<ReadonlySet<string>>(new Set());
+  const runs = createMemo(() => (metadata()?.activities ?? []).flatMap(agentRuns));
   const incarnation = createMemo(() => `${props.taskId}:${timeline.manifest()?.bootstrap.generation ?? ""}`);
   createEffect(() => {
     incarnation();
-    setOpenActivityIDs(new Set<string>());
+    setOpenRunKeys(new Set<string>());
   });
-  const pinActivity = (id: string, open: boolean) => {
-    const activity = metadata()?.activities?.find((value) => value.id === id);
+  const pinRun = (key: string, open: boolean) => {
+    const activity = runs().find((run) => run.key === key)?.activity;
     const home = activity ? activity.sectionID : null;
     const focused =
       document.activeElement instanceof HTMLElement
         ? document.activeElement.closest<HTMLElement>("[data-native-id]")
         : null;
     const restore =
-      !open && activity?.status !== "running" && home !== currentSection()?.id && focused?.dataset.nativeId === id;
-    setOpenActivityIDs((previous) => {
+      !open && activity?.status !== "running" && home !== currentSection()?.id && focused?.dataset.nativeRun === key;
+    setOpenRunKeys((previous) => {
       const next = new Set(previous);
-      if (open) next.add(id);
-      else next.delete(id);
+      if (open) next.add(key);
+      else next.delete(key);
       return next;
     });
     if (restore && home)
@@ -791,43 +793,38 @@ export default function TaskDetail(props: Props) {
   // with only the live tail during streaming so anchor lookups stay O(log N).
   const completedAnchors = createMemo(() => buildAnchorIndex(completedTranscriptItems(), null));
   const transcriptAnchors = createMemo(() => buildAnchorIndex(liveItems(), completedAnchors()));
-  // Hold activities anchored past the currently loaded transcript prefix while
+  // Hold runs anchored past the currently loaded transcript prefix while
   // progressive slice loading still has remaining completed turns so cards
   // mount directly at their anchor instead of jumping upward; rediscovery of an
   // already-loaded transcript keeps visible cards mounted.
-  const nativeActivities = createMemo(() => {
+  const nativeRuns = createMemo(() => {
     const currentID = currentSection()?.id;
     const holdFuture = moreCompletedTurnsLoading();
     const loadedEndTs = holdFuture ? transcriptAnchors().lastEndTs : 0;
-    return (metadata()?.activities ?? []).filter(
-      (activity) =>
-        (activity.status === "running" || openActivityIDs().has(activity.id) || activity.sectionID === currentID) &&
+    return runs().filter(
+      ({ key, activity }) =>
+        (activity.status === "running" || openRunKeys().has(key) || activity.sectionID === currentID) &&
         (!holdFuture || activity.anchorAt.getTime() <= loadedEndTs),
     );
   });
-  const anchoredNativeActivities = createMemo(() =>
-    nativeActivities().map((activity) => ({ ...activity, anchorTs: activity.anchorAt.getTime() })),
-  );
   // Anchor each card to the transcript item it settled at, or spawned at while
   // running, so agents render in the flow instead of a task-wide panel.
   const nativeByAnchor = createMemo(() => {
-    const activities = anchoredNativeActivities();
-    if (activities.length === 0) return new Map<string, (typeof activities)[number][]>();
-    return assignAnchorsFromIndex(transcriptAnchors(), activities);
+    const anchored = nativeRuns().map((run) => ({ run, anchorTs: run.activity.anchorAt.getTime() }));
+    if (anchored.length === 0) return new Map<string, typeof anchored>();
+    return assignAnchorsFromIndex(transcriptAnchors(), anchored);
   });
-  // An activity whose turn produced no anchorable transcript item still needs a
+  // A run whose turn produced no anchorable transcript item still needs a
   // home, so it renders after the transcript instead of disappearing.
   const nativeUnanchored = createMemo(() => {
-    const activities = nativeActivities();
-    if (activities.length === 0) return [];
-    const anchored = new Set<string>();
-    for (const list of nativeByAnchor().values()) for (const a of list) anchored.add(a.id);
-    return activities.filter((activity) => !anchored.has(activity.id));
+    const agents = nativeRuns();
+    if (agents.length === 0) return [];
+    const anchored = new Set<AgentRun>();
+    for (const list of nativeByAnchor().values()) for (const { run } of list) anchored.add(run);
+    return agents.filter((run) => !anchored.has(run));
   });
   type TranscriptItem =
-    | MsgItem
-    | { kind: "native"; activity: HistoryActivity; key: string }
-    | { kind: "sync"; entry: SyncEntry; key: string };
+    MsgItem | { kind: "native"; run: AgentRun; key: string } | { kind: "sync"; entry: SyncEntry; key: string };
   // Push attempts anchor like native cards, outside every turn, so an elided
   // turn never hides one.
   const syncByAnchor = createMemo(() => {
@@ -846,9 +843,9 @@ export default function TaskDetail(props: Props) {
   // exists yet. Adding root content or folding updates retains their DOM.
   const items = createMemo((): TranscriptItem[] => {
     const root = transcriptItems();
-    const activities = nativeActivities();
+    const agents = nativeRuns();
     const syncs = syncEntries();
-    if (activities.length === 0 && syncs.length === 0) return root;
+    if (agents.length === 0 && syncs.length === 0) return root;
     const firstRoot = root.find((item) => item.kind === "turn" || item.kind === "group");
     const firstRootTs =
       firstRoot?.kind === "group"
@@ -856,28 +853,22 @@ export default function TaskDetail(props: Props) {
         : firstRoot?.kind === "turn"
           ? (firstRoot.turn.groups[0]?.events[0]?.ts ?? 0)
           : 0;
-    const early = new Set(
-      activities.filter((activity) => firstRootTs > activity.anchorAt.getTime()).map((activity) => activity.id),
-    );
+    const early = new Set(agents.filter((run) => firstRootTs > run.activity.anchorAt.getTime()));
     const syncItem = (entry: SyncEntry): TranscriptItem => ({ kind: "sync", entry, key: `sync:${entry.id}` });
-    const nativeItem = (activity: HistoryActivity): TranscriptItem => ({
-      kind: "native",
-      activity,
-      key: `native:${activity.id}`,
-    });
+    const nativeItem = (run: AgentRun): TranscriptItem => ({ kind: "native", run, key: `native:${run.key}` });
     const nativeMap = nativeByAnchor();
     const syncMap = syncByAnchor();
     const result: TranscriptItem[] = [];
     for (const item of root) {
-      if (item === firstRoot) result.push(...activities.filter((activity) => early.has(activity.id)).map(nativeItem));
+      if (item === firstRoot) result.push(...agents.filter((run) => early.has(run)).map(nativeItem));
       result.push(item);
-      for (const activity of nativeMap.get(item.key) ?? []) {
-        if (!early.has(activity.id)) result.push(nativeItem(activity));
+      for (const { run } of nativeMap.get(item.key) ?? []) {
+        if (!early.has(run)) result.push(nativeItem(run));
       }
       for (const entry of syncMap.get(item.key) ?? []) result.push(syncItem(entry));
     }
-    for (const activity of nativeUnanchored()) {
-      if (!early.has(activity.id)) result.push(nativeItem(activity));
+    for (const run of nativeUnanchored()) {
+      if (!early.has(run)) result.push(nativeItem(run));
     }
     for (const entry of syncUnanchored()) result.push(syncItem(entry));
     return result;
@@ -893,7 +884,7 @@ export default function TaskDetail(props: Props) {
       case "sessionBoundary":
         return b.kind === "sessionBoundary" && a.event === b.event;
       case "native":
-        return b.kind === "native" && a.activity === b.activity;
+        return b.kind === "native" && a.run === b.run;
       case "sync":
         return b.kind === "sync" && a.entry === b.entry;
     }
@@ -985,13 +976,13 @@ export default function TaskDetail(props: Props) {
     };
     const wait = (find: () => HTMLElement | null) => waitForElement(root, find, signal, REVEAL_TIMEOUT_MS);
     const toolKey = target.toolKey;
-    const selector =
-      toolKey !== null
-        ? `[data-testid="tool-call"][data-tool-key="${CSS.escape(toolKey)}"]`
-        : target.nativeID !== null
-          ? `[data-native-id="${CSS.escape(target.nativeID)}"]`
-          : null;
-    const findTarget = () => (selector ? root.querySelector<HTMLElement>(selector) : null);
+    const { nativeID } = target;
+    const findTarget = () => {
+      if (toolKey !== null)
+        return root.querySelector<HTMLElement>(`[data-testid="tool-call"][data-tool-key="${CSS.escape(toolKey)}"]`);
+      return nativeID === null ? null : agentCardAt(root, nativeID, target.at);
+    };
+    const identified = toolKey !== null || nativeID !== null;
     const turn = completedTurnItems().find(
       (entry) =>
         entry.kind === "turn" &&
@@ -1000,15 +991,13 @@ export default function TaskDetail(props: Props) {
           ? entry.turn.groups.some((group) =>
               group.toolCalls.some((call) => toolIdentity(call.source, call.use.toolUseID) === toolKey),
             )
-          : selector === null && target.at !== null && turnCovers(entry.turn, target.at)),
+          : !identified && target.at !== null && turnCovers(entry.turn, target.at)),
     );
     // Solid renders the expanded turn synchronously.
     if (turn) toggleTurn(turn.key);
     const direct = findTarget();
     if (direct) return land(direct, true);
-    const card = target.ownerAgentID
-      ? root.querySelector<HTMLDetailsElement>(`[data-native-id="${CSS.escape(target.ownerAgentID)}"]`)
-      : null;
+    const card = target.ownerAgentID ? agentCardAt(root, target.ownerAgentID, target.at) : null;
     if (card) {
       land(card);
       card.open = true;
@@ -1024,11 +1013,11 @@ export default function TaskDetail(props: Props) {
       const turnRow = await wait(() => archivedTurnRow(root, section.id, target.at));
       if (!turnRow) return;
       land(turnRow);
-      if (!selector) return;
+      if (!identified) return;
       // A settled agent's card renders only inside its archived context.
-      if (target.ownerAgentID) {
-        const selectOwner = `[data-native-id="${CSS.escape(target.ownerAgentID)}"]`;
-        const owner = await wait(() => root.querySelector<HTMLElement>(selectOwner));
+      const { ownerAgentID } = target;
+      if (ownerAgentID) {
+        const owner = await wait(() => agentCardAt(root, ownerAgentID, target.at));
         if (!owner || signal.aborted) return;
         land(owner);
         if (owner instanceof HTMLDetailsElement) owner.open = true;
@@ -1128,15 +1117,17 @@ export default function TaskDetail(props: Props) {
       </Index>
     );
   };
-  const renderArchivedActivities = (id: string) => {
-    const activities = () =>
-      (metadata()?.activities ?? []).filter(
-        (activity) => activity.status !== "running" && activity.sectionID === id && !openActivityIDs().has(activity.id),
+  const renderArchivedRuns = (id: string) => {
+    const archived = () =>
+      runs().filter(
+        ({ key, activity }) => activity.status !== "running" && activity.sectionID === id && !openRunKeys().has(key),
       );
-    return (
-      <NativeAgents activities={activities()} settled={nativeSettled()} renderTranscript={renderNativeTranscript} />
-    );
+    return <NativeAgents runs={archived()} settled={nativeSettled()} renderTranscript={renderNativeTranscript} />;
   };
+  const agentTimes = createMemo(() =>
+    agentTimeByTurn(metadata()?.turns ?? [], metadata()?.runningTurn ?? null, runs(), nativeSettled()),
+  );
+  const turnAgentTime = (turn: number) => agentTimes().get(turn) ?? null;
 
   const startDir = useTaskStartDir();
   const markdownTaskId = createMemo(() => props.taskId);
@@ -1294,7 +1285,8 @@ export default function TaskDetail(props: Props) {
                         onToggleTurn={anchoredToggleTurn}
                         onToggle={(event) => anchoredToggleSession(event, id)}
                         renderGroups={renderArchivedGroups}
-                        renderActivities={() => renderArchivedActivities(id)}
+                        renderRuns={() => renderArchivedRuns(id)}
+                        turnAgentTime={turnAgentTime}
                       />
                     )}
                   </Show>
@@ -1324,14 +1316,14 @@ export default function TaskDetail(props: Props) {
                       </Match>
                       <Match when={item().kind === "native"}>
                         <NativeAgents
-                          activities={
+                          runs={
                             item().kind === "native"
-                              ? [(item() as Extract<TranscriptItem, { kind: "native" }>).activity]
+                              ? [(item() as Extract<TranscriptItem, { kind: "native" }>).run]
                               : []
                           }
                           settled={nativeSettled()}
                           renderTranscript={renderNativeTranscript}
-                          onOpenChange={pinActivity}
+                          onOpenChange={pinRun}
                         />
                       </Match>
                       {/* Session boundary: init, compaction, or clear rendered as a separator. */}
@@ -1351,6 +1343,7 @@ export default function TaskDetail(props: Props) {
                             turnKey={t().key}
                             expanded={t().expanded}
                             timing={turnTiming(t().turn)}
+                            turnAgentTime={turnAgentTime}
                             onToggle={(event) => anchoredToggleTurn(event, t().key)}
                           />
                         )}
@@ -1685,4 +1678,13 @@ function QueuedImage(props: { taskId: string; url: string; src: string; index: n
       </Show>
     </A>
   );
+}
+
+// agentCardAt is the card of the agent's run that was current at startedAt, or
+// of its latest run when the start is unknown.
+function agentCardAt(root: HTMLElement, id: string, startedAt: number | null): HTMLDetailsElement | null {
+  const cards = [...root.querySelectorAll<HTMLDetailsElement>(`[data-native-id="${CSS.escape(id)}"]`)];
+  const current =
+    startedAt === null ? undefined : cards.findLast((card) => Number(card.dataset.startedAt) <= startedAt);
+  return current ?? cards.at(-1) ?? null;
 }

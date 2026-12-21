@@ -4,6 +4,7 @@ import { createMemo, For, Show, untrack, type Accessor, type JSX } from "solid-j
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
 import type { EventMessage, HistorySection } from "@sdk/types.gen";
 
+import { sumAgentTime, type AgentTime } from "../agentRuns";
 import { sessionAnchor, turnAnchor } from "../anchorKeys";
 import { contextEndCause } from "../contextEnd";
 import {
@@ -21,6 +22,8 @@ import { displayedAtRoot as historyRoot } from "../historyRouting";
 import { assignNativeAnchors } from "../nativeSubagents";
 import { SyncActivityTracker } from "../syncActivity";
 import { useTaskTimeline } from "../TaskTimelineContext";
+import AgentTimeLabel from "./AgentTimeLabel";
+import AgentTimeline from "./AgentTimeline";
 import ContextEndIcon from "./ContextEndIcon";
 import { ContextDurationLink } from "./InvocationDurations";
 import RetryAlert from "./RetryAlert";
@@ -37,8 +40,17 @@ export default function ArchivedSession(props: {
   expandedTurns: ReadonlySet<string>;
   onToggleTurn: (event: MouseEvent, key: string) => void;
   renderGroups: (groups: Accessor<MessageGroup[]>, position: (event: EventMessage) => string | null) => JSX.Element;
-  renderActivities: () => JSX.Element;
+  renderRuns: () => JSX.Element;
+  turnAgentTime: (turn: number) => AgentTime | null;
 }) {
+  const timeline = useTaskTimeline();
+  const agentTime = createMemo(() =>
+    sumAgentTime(
+      (timeline.manifest()?.metadata.turns ?? [])
+        .filter((turn) => turn.sectionID === props.section.id)
+        .flatMap((turn) => props.turnAgentTime(turn.number) ?? []),
+    ),
+  );
   const cause = () => contextEndCause(props.section);
   const summary = () => {
     const section = props.section;
@@ -62,9 +74,10 @@ export default function ArchivedSession(props: {
           <Show when={cause()}>{(c) => <ContextEndIcon cause={c()} />}</Show>{" "}
           <span class={styles.turnSummaryText}>{summary()}</span>
         </button>
+        <AgentTimeLabel time={agentTime()} />
         <ContextDurationLink section={props.section} />
       </div>
-      <Show when={props.open}>
+      <Show when={props.open} fallback={<AgentTimeline time={agentTime()} />}>
         <div class={styles.indentSession}>
           <SkillStrip taskId={props.taskId} skills={props.section.skills ?? []} label="Previous context skills" />
           <ArchivedSessionBody
@@ -72,8 +85,9 @@ export default function ArchivedSession(props: {
             renderGroups={props.renderGroups}
             expandedTurns={props.expandedTurns}
             onToggleTurn={props.onToggleTurn}
+            turnAgentTime={props.turnAgentTime}
           />
-          {props.renderActivities()}
+          {props.renderRuns()}
         </div>
       </Show>
     </section>
@@ -85,6 +99,7 @@ function ArchivedSessionBody(props: {
   expandedTurns: ReadonlySet<string>;
   onToggleTurn: (event: MouseEvent, key: string) => void;
   renderGroups: (groups: Accessor<MessageGroup[]>, position: (event: EventMessage) => string | null) => JSX.Element;
+  turnAgentTime: (turn: number) => AgentTime | null;
 }) {
   const timeline = useTaskTimeline();
   const body = createHistoryDisclosure(
@@ -153,6 +168,7 @@ function ArchivedSessionBody(props: {
                 turnKey={key()}
                 expanded={expanded()}
                 timing={fact()}
+                turnAgentTime={props.turnAgentTime}
                 onToggle={(event) => props.onToggleTurn(event, key())}
               />
               <Show when={expanded()}>

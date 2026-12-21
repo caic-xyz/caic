@@ -2777,6 +2777,19 @@ export interface HistoryToolTiming {
 }
 
 /**
+ * HistoryActivityRun is one run of a resumed native subagent. SectionID is the
+ * context in which the run started. A run that a later one replaced before the
+ * harness reported its outcome has an unknown Status and no EndedAt.
+ */
+export interface HistoryActivityRun {
+  runID?: string;
+  sectionID: string;
+  status: string;
+  startedAt?: Date;
+  endedAt?: Date;
+}
+
+/**
  * HistoryActivity is one native subagent's payload-free lifecycle and routing
  * state. Prompt, result, and child transcripts are fetched through the finite
  * activity resource only on disclosure. BodyThrough is a stable finite prefix
@@ -2819,6 +2832,12 @@ export interface HistoryActivity {
   first: HistoryPosition;
   bodyThrough: number /* uint64 */;
   ownershipThrough: number /* uint64 */;
+  /**
+   * Runs lists every run of a resumed subagent in execution order. The last
+   * one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
+   * absent for a subagent that ran once.
+   */
+  runs?: HistoryActivityRun[];
 }
 
 /**

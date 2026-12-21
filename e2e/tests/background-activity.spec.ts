@@ -262,9 +262,13 @@ for (const width of [390, 1280]) {
       await expect(chips).toHaveCount(3);
       await api.sendInput(id, { prompt: { text: "FAKE_SKILLS compact" } });
       await expect(page.getByTestId("history-section")).toHaveCount(1);
-      // A reload drops the card the earlier reveal pinned open.
+      // A reload drops the card the earlier reveal pinned open. The collapsed
+      // context then only counts the agent and draws when it worked.
       await page.reload();
       await expect(page.locator('[data-native-id="claude:task:edge7agent"]')).toHaveCount(0);
+      const archived = page.getByTestId("history-section");
+      await expect(archived.getByTestId("agent-time")).toContainText("1");
+      await expect(archived.getByTestId("agent-timeline")).toBeVisible();
       const watch = toolCall(page, "toolu_edge_watch");
       await expect(watch).toHaveCount(0);
       await chip("deploy log errors").click();

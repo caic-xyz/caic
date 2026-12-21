@@ -1020,6 +1020,47 @@ func TestSource(t *testing.T) {
 			if a.RunID != "002" || a.Status != "running" || !a.EndedAt.IsZero() || a.StartedAt != apidto.UnixMilli(3000) {
 				t.Fatalf("activity = %#v, want the reopened run", a)
 			}
+			want := []v2.HistoryActivityRun{
+				{RunID: "001", SectionID: a.SectionID, Status: "completed", StartedAt: apidto.UnixMilli(1000), EndedAt: apidto.UnixMilli(2000)},
+				{RunID: "002", SectionID: a.SectionID, Status: "running", StartedAt: apidto.UnixMilli(3000)},
+			}
+			if !slices.Equal(a.Runs, want) {
+				t.Fatalf("runs = %#v, want %#v", a.Runs, want)
+			}
+		})
+		t.Run("runs keep their own context and outcome", func(t *testing.T) {
+			t.Parallel()
+			s := newSectionIndex()
+			native := func(ts int64, run string, status v2.EventNativeSubagentStatus) v2.EventMessage {
+				return v2.EventMessage{Kind: v2.EventKindNativeSubagent, Ts: ts, NativeSubagent: &v2.EventNativeSubagent{ID: "child", RunID: run, Status: status}}
+			}
+			for i, m := range []v2.EventMessage{
+				{Kind: v2.EventKindInit, Ts: 100, Init: &v2.EventInit{SessionID: "one"}},
+				// Transcript that precedes the first lifecycle report is not a run.
+				{Kind: v2.EventKindText, Ts: 500, Source: v2.EventMessageSource{AgentID: "child"}, Text: &v2.EventText{Text: "checking"}},
+				native(1000, "001", v2.EventNativeSubagentStatusRunning),
+				{Kind: v2.EventKindResult, Ts: 1500, Result: &v2.EventResult{Duration: 1}},
+				{Kind: v2.EventKindSystem, Ts: 2000, System: &v2.EventSystem{Subtype: v2.EventSystemSubtypeCompactBoundary}},
+				{Kind: v2.EventKindText, Ts: 2500, Text: &v2.EventText{Text: "next context"}},
+				native(3000, "002", v2.EventNativeSubagentStatusRunning),
+				native(4000, "003", v2.EventNativeSubagentStatusRunning),
+				// The outcome of a replaced run arrives late.
+				native(5000, "001", v2.EventNativeSubagentStatusFailed),
+			} {
+				s.append(&v2.HistoryEvent{RecordID: uint64(i + 1), Message: m})
+			}
+			sections, meta := s.snapshot()
+			if len(sections) != 2 || len(meta.Activities) != 1 {
+				t.Fatalf("sections = %#v, activities = %#v", sections, meta.Activities)
+			}
+			want := []v2.HistoryActivityRun{
+				{RunID: "001", SectionID: sections[0].ID, Status: "failed", StartedAt: apidto.UnixMilli(1000), EndedAt: apidto.UnixMilli(5000)},
+				{RunID: "002", SectionID: sections[1].ID, Status: "unknown", StartedAt: apidto.UnixMilli(3000)},
+				{RunID: "003", SectionID: sections[1].ID, Status: "running", StartedAt: apidto.UnixMilli(4000)},
+			}
+			if got := meta.Activities[0].Runs; !slices.Equal(got, want) {
+				t.Fatalf("runs = %#v, want %#v", got, want)
+			}
 		})
 		t.Run("clean root exit ends a command that does not wake the agent", func(t *testing.T) {
 			t.Parallel()

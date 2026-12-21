@@ -3989,6 +3989,20 @@ data class HistoryToolTiming(
 )
 
 /**
+ * HistoryActivityRun is one run of a resumed native subagent. SectionID is the
+ * context in which the run started. A run that a later one replaced before the
+ * harness reported its outcome has an unknown Status and no EndedAt.
+ */
+@Serializable
+data class HistoryActivityRun(
+    @SerialName("runID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runID: String? = null,
+    @SerialName("sectionID") val sectionID: String,
+    val status: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val startedAt: Instant? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val endedAt: Instant? = null,
+)
+
+/**
  * HistoryActivity is one native subagent's payload-free lifecycle and routing
  * state. Prompt, result, and child transcripts are fetched through the finite
  * activity resource only on disclosure. BodyThrough is a stable finite prefix
@@ -4032,6 +4046,12 @@ data class HistoryActivity(
     val first: HistoryPosition,
     val bodyThrough: Long,
     val ownershipThrough: Long,
+    /**
+     * Runs lists every run of a resumed subagent in execution order. The last
+     * one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
+     * absent for a subagent that ran once.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runs: List<HistoryActivityRun>? = null,
 )
 
 /**

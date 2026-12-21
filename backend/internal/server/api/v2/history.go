@@ -372,6 +372,21 @@ type HistoryActivity struct {
 	First            HistoryPosition `json:"first"`
 	BodyThrough      uint64          `json:"bodyThrough"`
 	OwnershipThrough uint64          `json:"ownershipThrough"`
+	// Runs lists every run of a resumed subagent in execution order. The last
+	// one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
+	// absent for a subagent that ran once.
+	Runs []HistoryActivityRun `json:"runs,omitempty"`
+}
+
+// HistoryActivityRun is one run of a resumed native subagent. SectionID is the
+// context in which the run started. A run that a later one replaced before the
+// harness reported its outcome has an unknown Status and no EndedAt.
+type HistoryActivityRun struct {
+	RunID     string      `json:"runID,omitempty"`
+	SectionID string      `json:"sectionID"`
+	Status    string      `json:"status"`
+	StartedAt apidto.Time `json:"startedAt,omitzero"`
+	EndedAt   apidto.Time `json:"endedAt,omitzero"`
 }
 
 // HistoryBackgroundCommand is a detached command's folded, payload-free

@@ -80,6 +80,7 @@ describe("ArchivedSession", () => {
         {taskRoutes(() => (
           <TaskTimelineProvider taskId="archived-link">
             <ArchivedSession
+              turnAgentTime={() => null}
               section={section}
               taskId="archived-link"
               open={false}
@@ -87,7 +88,7 @@ describe("ArchivedSession", () => {
               expandedTurns={new Set()}
               onToggleTurn={() => {}}
               renderGroups={() => null}
-              renderActivities={() => null}
+              renderRuns={() => null}
             />
           </TaskTimelineProvider>
         ))}
@@ -136,6 +137,7 @@ describe("ArchivedSession", () => {
         {taskRoutes(() => (
           <TaskTimelineProvider taskId="archived-skills">
             <ArchivedSession
+              turnAgentTime={() => null}
               section={firstSection}
               taskId="archived-skills"
               open={openFirst()}
@@ -143,9 +145,10 @@ describe("ArchivedSession", () => {
               expandedTurns={new Set()}
               onToggleTurn={() => {}}
               renderGroups={() => null}
-              renderActivities={() => null}
+              renderRuns={() => null}
             />
             <ArchivedSession
+              turnAgentTime={() => null}
               section={secondSection}
               taskId="archived-skills"
               open={openSecond()}
@@ -153,7 +156,7 @@ describe("ArchivedSession", () => {
               expandedTurns={new Set()}
               onToggleTurn={() => {}}
               renderGroups={() => null}
-              renderActivities={() => null}
+              renderRuns={() => null}
             />
           </TaskTimelineProvider>
         ))}
@@ -195,6 +198,7 @@ describe("ArchivedSession", () => {
       return (
         <Show when={timeline.manifest()}>
           <ArchivedSession
+            turnAgentTime={() => null}
             section={archivedSection}
             taskId="archived-turn-row"
             open
@@ -202,7 +206,7 @@ describe("ArchivedSession", () => {
             expandedTurns={new Set()}
             onToggleTurn={() => {}}
             renderGroups={() => null}
-            renderActivities={() => null}
+            renderRuns={() => null}
           />
         </Show>
       );

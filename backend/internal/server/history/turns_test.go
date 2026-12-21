@@ -297,6 +297,31 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("after end: duration = %d, spans = %+v", got.DurationMS, s)
 		}
 	})
+	t.Run("each run of a resumed subagent is a span of its own turn", func(t *testing.T) {
+		t.Parallel()
+		f := newLiveTimeline(t)
+		native := func(run string, status agent.NativeSubagentStatus) *agent.NativeSubagentMessage {
+			return &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: "child", RunID: run, Status: status, Background: true}}
+		}
+		f.add(
+			at(1_000, prompt()), at(2_000, native("001", agent.NativeSubagentStatusRunning)), at(3_000, result()),
+			at(5_000, native("001", agent.NativeSubagentStatusCompleted)),
+			at(6_000, prompt()), at(7_000, native("002", agent.NativeSubagentStatusRunning)), at(8_000, result()),
+		)
+		end := int64(4_000)
+		for _, tc := range []struct {
+			turn int
+			want spanShape
+		}{
+			{1, spanShape{Kind: v2.HistoryTurnSpanKindSubagent, Start: 1_000, End: &end, Status: "completed", ActivityID: "child"}},
+			{2, spanShape{Kind: v2.HistoryTurnSpanKindSubagent, Start: 1_000, Status: "running", ActivityID: "child"}},
+		} {
+			got := slices.DeleteFunc(shapes(timeline(f, tc.turn, 9_000).Spans), func(s spanShape) bool { return s.Kind != v2.HistoryTurnSpanKindSubagent })
+			if want := []spanShape{tc.want}; !reflect.DeepEqual(got, want) {
+				t.Errorf("turn %d: subagent spans = %+v, want %+v", tc.turn, got, want)
+			}
+		}
+	})
 	t.Run("host exit halts the turn until input resumes it", func(t *testing.T) {
 		t.Parallel()
 		f := newLiveTimeline(t)

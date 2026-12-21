@@ -54,8 +54,10 @@ func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, 
 	}
 	for _, id := range slices.Sorted(maps.Keys(x.activities)) {
 		a := x.activities[id]
-		if !a.StartedAt.IsZero() && b.within(a.StartedAt.UnixMilli()) {
-			b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindSubagent, StartMS: a.StartedAt.UnixMilli() - b.start, EndMS: b.offset(a.EndedAt), Label: a.Label, Status: a.Status, Source: a.Source, ActivityID: a.ID})
+		for _, r := range x.runsOf(&a) {
+			if !r.StartedAt.IsZero() && b.within(r.StartedAt.UnixMilli()) {
+				b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindSubagent, StartMS: r.StartedAt.UnixMilli() - b.start, EndMS: b.offset(r.EndedAt), Label: a.Label, Status: r.Status, Source: a.Source, ActivityID: a.ID})
+			}
 		}
 	}
 	for i := range x.backgroundCommands {

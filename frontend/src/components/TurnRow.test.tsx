@@ -56,6 +56,7 @@ describe("TurnRow", () => {
       <Router>
         {taskRoutes(() => (
           <TurnRow
+            turnAgentTime={() => null}
             turn={turn}
             turnKey="session:1:turn:0:1000"
             expanded={expanded()}
@@ -93,7 +94,14 @@ describe("TurnRow", () => {
     render(() => (
       <Router>
         {taskRoutes(() => (
-          <TurnRow turn={turn} turnKey="session:1:turn:1:2000" expanded={false} timing={null} onToggle={() => {}} />
+          <TurnRow
+            turnAgentTime={() => null}
+            turn={turn}
+            turnKey="session:1:turn:1:2000"
+            expanded={false}
+            timing={null}
+            onToggle={() => {}}
+          />
         ))}
       </Router>
     ));
@@ -117,7 +125,14 @@ describe("TurnRow", () => {
     render(() => (
       <Router>
         {taskRoutes(() => (
-          <TurnRow turn={turn} turnKey="session:1:turn:0:1000" expanded={false} timing={null} onToggle={() => {}} />
+          <TurnRow
+            turnAgentTime={() => null}
+            turn={turn}
+            turnKey="session:1:turn:0:1000"
+            expanded={false}
+            timing={null}
+            onToggle={() => {}}
+          />
         ))}
       </Router>
     ));
@@ -137,7 +152,14 @@ describe("TurnRow", () => {
     render(() => (
       <Router>
         {taskRoutes(() => (
-          <TurnRow turn={turn} turnKey="session:1:turn:0:0" expanded={false} timing={null} onToggle={() => {}} />
+          <TurnRow
+            turnAgentTime={() => null}
+            turn={turn}
+            turnKey="session:1:turn:0:0"
+            expanded={false}
+            timing={null}
+            onToggle={() => {}}
+          />
         ))}
       </Router>
     ));

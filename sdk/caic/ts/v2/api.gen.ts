@@ -145,7 +145,7 @@ function decodeHistoryRunningTurn(v: unknown): unknown {
 }
 
 function decodeHistoryActivity(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime], ["anchorAt", decodeTime]]);
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime], ["anchorAt", decodeTime], ["runs", (v) => decodeArray(v, decodeHistoryActivityRun)]]);
 }
 
 function decodeHistoryBackgroundCommand(v: unknown): unknown {
@@ -154,6 +154,10 @@ function decodeHistoryBackgroundCommand(v: unknown): unknown {
 
 function decodeEventRateLimit(v: unknown): unknown {
   return decodeObject(v, [["resetsAt", decodeTime], ["overageResetsAt", decodeTime]]);
+}
+
+function decodeHistoryActivityRun(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
 }
 
 export interface GlobalTaskEventsHandlers {

@@ -37,6 +37,7 @@ type sectionIndex struct {
 	totals             map[string]v2.HistoryToolTiming
 	activities         map[string]v2.HistoryActivity
 	activityOrigins    map[string]v2.HistoryPosition
+	activityRuns       map[string][]activityRun // In execution order; the last is the activity's current run.
 	backgroundCommands []v2.HistoryBackgroundCommand
 	backgroundIndex    map[string]int
 	transcripts        map[string]struct{}
@@ -91,7 +92,7 @@ func newSectionIndex() sectionIndex {
 	return sectionIndex{
 		current: v2.HistorySection{ID: "1", Skills: []v2.EventSkillLoad{}},
 		tools:   map[toolKey]toolStart{}, totals: map[string]v2.HistoryToolTiming{},
-		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
+		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, activityRuns: map[string][]activityRun{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
 		turns: []v2.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
 	}
 }
@@ -542,6 +543,9 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	for id := range s.activities {
 		a := s.activities[id]
 		a.BodyThrough, a.OwnershipThrough = s.activityBounds(&a)
+		if len(s.activityRuns[id]) > 1 {
+			a.Runs = s.runsOf(&a)
+		}
 		metadata.Activities = append(metadata.Activities, a)
 	}
 	slices.SortFunc(metadata.Activities, func(a, b v2.HistoryActivity) int {
@@ -555,6 +559,58 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	})
 	metadata.BackgroundCommands = slices.Clone(s.backgroundCommands)
 	return out, metadata
+}
+
+// runsOf returns every run of a, whose own fields hold the current run.
+func (s *sectionIndex) runsOf(a *v2.HistoryActivity) []v2.HistoryActivityRun {
+	runs := s.activityRuns[a.ID]
+	out := make([]v2.HistoryActivityRun, len(runs))
+	for i := range runs {
+		out[i] = runs[i].HistoryActivityRun
+		out[i].SectionID = s.sectionAt(runs[i].first)
+	}
+	last := &out[len(out)-1]
+	last.RunID = a.RunID
+	last.Status = a.Status
+	last.StartedAt = a.StartedAt
+	last.EndedAt = a.EndedAt
+	return out
+}
+
+// startRun makes the run that e reports first the current run of a. The first
+// lifecycle report names the initial run, which transcript may have opened.
+func (s *sectionIndex) startRun(a *v2.HistoryActivity, e *v2.HistoryEvent) {
+	if !a.StartedAt.IsZero() || !a.EndedAt.IsZero() {
+		runs := s.activityRuns[a.ID]
+		previous := &runs[len(runs)-1]
+		previous.RunID = a.RunID
+		previous.Status = a.Status
+		previous.StartedAt = a.StartedAt
+		previous.EndedAt = a.EndedAt
+		if !terminal(a.Status) {
+			previous.Status = string(v2.EventNativeSubagentStatusUnknown)
+		}
+		s.activityRuns[a.ID] = append(runs, activityRun{first: eventPosition(e)})
+	}
+	a.RunID = e.Message.NativeSubagent.RunID
+	a.Status = string(v2.EventNativeSubagentStatusUnknown)
+	a.StartedAt = apidto.Time{}
+	a.EndedAt = apidto.Time{}
+}
+
+// settleRun records the outcome of a run that a later one already replaced.
+func (s *sectionIndex) settleRun(m *v2.EventMessage) {
+	n := m.NativeSubagent
+	if !terminal(string(n.Status)) {
+		return
+	}
+	runs := s.activityRuns[n.ID]
+	for i := range runs[:len(runs)-1] {
+		if r := &runs[i]; r.RunID == n.RunID && !terminal(r.Status) {
+			r.Status = string(n.Status)
+			r.EndedAt = apidto.FromTime(historyTime(m.Ts))
+		}
+	}
 }
 
 // activityBounds separates payload growth from related ownership observations.
@@ -671,6 +727,7 @@ func (s *sectionIndex) observeActivity(e *v2.HistoryEvent) {
 	if !ok {
 		s.activityOrigins[id] = eventPosition(e)
 		s.activityHomesDirty = true
+		s.activityRuns[id] = []activityRun{{first: eventPosition(e)}}
 		a = v2.HistoryActivity{ID: id, Status: "unknown", First: eventPosition(e), AnchorAt: apidto.FromTime(historyTime(m.Ts)), Source: m.Source}
 		if body {
 			a.Source = v2.EventMessageSource{}
@@ -690,13 +747,11 @@ func (s *sectionIndex) observeActivity(e *v2.HistoryEvent) {
 	if n := m.NativeSubagent; n != nil {
 		if n.RunID != "" {
 			if n.RunID < a.RunID {
+				s.settleRun(m)
 				return
 			}
 			if n.RunID != a.RunID {
-				a.RunID = n.RunID
-				a.Status = "unknown"
-				a.StartedAt = apidto.Time{}
-				a.EndedAt = apidto.Time{}
+				s.startRun(&a, e)
 			}
 		}
 		if a.Source.IsZero() {
@@ -1292,6 +1347,15 @@ type transcriptOrigin struct {
 type transcriptObservation struct {
 	position v2.HistoryPosition
 	at       time.Time
+}
+
+// activityRun is one run of a native subagent, observed from first on. Its
+// embedded facts are final once a later run replaces it; until then the owning
+// activity holds them. SectionID is derived when published.
+type activityRun struct {
+	v2.HistoryActivityRun
+
+	first v2.HistoryPosition
 }
 
 func positionBefore(a, b v2.HistoryPosition) bool {

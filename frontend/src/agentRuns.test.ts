@@ -1,0 +1,121 @@
+// Tests run splitting and the subagent time that rows add to root turn time.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { HistoryActivity, HistoryActivityRun, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
+import { agentRuns, agentTimeByTurn, sumAgentTime } from "./agentRuns";
+
+function run(runID: string, status: string, start: number, end: number | null): HistoryActivityRun {
+  return {
+    runID,
+    sectionID: "1",
+    status,
+    startedAt: new Date(start),
+    ...(end === null ? {} : { endedAt: new Date(end) }),
+  };
+}
+
+function agent(id: string, runs: HistoryActivityRun[]): HistoryActivity {
+  const last = runs.at(-1);
+  if (!last) throw new Error("Missing run");
+  return {
+    ...last,
+    id,
+    anchorAt: new Date(0),
+    first: { recordID: 1, index: 0 },
+    bodyThrough: 1,
+    ownershipThrough: 0,
+    ...(runs.length > 1 ? { runs } : {}),
+  };
+}
+
+function turn(number: number, start: number, end: number): HistoryTurn {
+  return {
+    recordID: number,
+    index: 0,
+    number,
+    sectionID: "1",
+    startedAt: new Date(start),
+    at: new Date(end),
+    model: "",
+    usage: { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, reportedModel: "" },
+    durationMs: end - start,
+    durationAPIMs: 0,
+  };
+}
+
+const running: HistoryRunningTurn = { number: 3, sectionID: "1", startedAt: new Date(9_000) };
+
+function times(
+  turns: HistoryTurn[],
+  runningTurn: HistoryRunningTurn | null,
+  agents: HistoryActivity[],
+  settled: boolean,
+) {
+  return [...agentTimeByTurn(turns, runningTurn, agents.flatMap(agentRuns), settled)].map(([number, time]) => ({
+    number,
+    agents: [...time.agents],
+    ms: time.ms,
+    liveSince: time.liveSince,
+  }));
+}
+
+describe("agentRuns", () => {
+  it("keeps the anchor of an agent that ran once", () => {
+    const activity = agent("a", [run("1", "completed", 1_000, 2_000)]);
+    const [only] = agentRuns(activity);
+    assert.equal(only?.activity, activity);
+  });
+  it("anchors each run of a resumed agent at its start and keeps keys once replaced", () => {
+    const first = run("1", "completed", 1_000, 2_000);
+    const before = agentRuns(agent("a", [first]));
+    const after = agentRuns(agent("a", [first, run("2", "running", 5_000, null)]));
+    assert.equal(after[0]?.key, before[0]?.key);
+    assert.deepEqual(
+      after.map(({ activity, from, until }) => [activity.status, activity.anchorAt.getTime(), from, until]),
+      [
+        ["completed", 1_000, null, 5_000],
+        ["running", 5_000, 5_000, null],
+      ],
+    );
+  });
+});
+
+describe("agentTimeByTurn", () => {
+  const turns = [turn(1, 1_000, 2_000), turn(2, 5_000, 6_000)];
+  it("counts overlapping agents once and only between turns", () => {
+    const agents = [
+      agent("a", [run("1", "completed", 1_500, 4_000)]),
+      agent("b", [run("1", "completed", 1_600, 5_500)]),
+    ];
+    const got = times(turns, running, agents, false);
+    assert.deepEqual(got, [
+      { number: 1, agents: ["a", "b"], ms: 3_000, liveSince: null },
+      { number: 2, agents: ["b"], ms: 0, liveSince: null },
+    ]);
+  });
+  it("places turns and merged agent work on each row's axis, cut where the next turn starts", () => {
+    const agents = [agent("a", [run("1", "completed", 1_500, 4_000)]), agent("b", [run("1", "running", 3_500, null)])];
+    const rows = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), false);
+    assert.deepEqual(
+      [...rows.values()].map((row) => ({ turns: row.turns, work: row.work })),
+      [
+        { turns: [{ start: 1_000, end: 2_000 }], work: [{ start: 1_500, end: 5_000 }] },
+        { turns: [{ start: 5_000, end: 6_000 }], work: [{ start: 5_000, end: null }] },
+      ],
+    );
+  });
+  it("adds every run of a resumed agent", () => {
+    const agents = [agent("a", [run("1", "completed", 1_500, 3_000), run("2", "completed", 5_500, 8_000)])];
+    const total = sumAgentTime([...agentTimeByTurn(turns, running, agents.flatMap(agentRuns), false).values()]);
+    assert.deepEqual([[...total.agents], total.ms, total.liveSince], [["a"], 3_000, null]);
+  });
+  it("grows only while the agent runs after the last turn", () => {
+    const agents = [agent("a", [run("1", "running", 5_500, null)])];
+    assert.deepEqual(times(turns, null, agents, false)[1], { number: 2, agents: ["a"], ms: 0, liveSince: 6_000 });
+    // The next turn's own time covers the work from its start.
+    assert.deepEqual(times(turns, running, agents, false)[1], { number: 2, agents: ["a"], ms: 3_000, liveSince: null });
+    // A settled task's running report is stale, so its end is unknown.
+    assert.deepEqual(times(turns, null, agents, true)[1], { number: 2, agents: ["a"], ms: 0, liveSince: null });
+  });
+});

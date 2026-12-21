@@ -7013,6 +7013,13 @@
             "type": "string",
             "description": "RunID distinguishes resumed runs and sorts in execution order per ID."
           },
+          "runs": {
+            "type": "array",
+            "description": "Runs lists every run of a resumed subagent in execution order. The last\none repeats this activity's RunID, Status, StartedAt, and EndedAt. It is\nabsent for a subagent that ran once.",
+            "items": {
+              "$ref": "#/components/schemas/HistoryActivityRun"
+            }
+          },
           "scope": {
             "$ref": "#/components/schemas/EventNativeSubagentScope"
           },
@@ -7042,6 +7049,33 @@
           "first",
           "bodyThrough",
           "ownershipThrough"
+        ]
+      },
+      "HistoryActivityRun": {
+        "type": "object",
+        "description": "HistoryActivityRun is one run of a resumed native subagent. SectionID is the\ncontext in which the run started. A run that a later one replaced before the\nharness reported its outcome has an unknown Status and no EndedAt.",
+        "properties": {
+          "endedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "runID": {
+            "type": "string"
+          },
+          "sectionID": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sectionID",
+          "status"
         ]
       },
       "HistoryBackgroundCommand": {

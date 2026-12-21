@@ -3,6 +3,7 @@
 import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
+import { inRun, type AgentRun } from "../agentRuns";
 import { createActivityHistory } from "../historyDisclosure";
 import { NativeActivityTracker } from "../nativeSubagents";
 import RetryAlert from "./RetryAlert";
@@ -49,16 +50,16 @@ export function NativeActivityStatus(props: { activity: Pick<HistoryActivity, "s
   );
 }
 
-// NativeAgentCard renders one folded lifecycle: identity, lifecycle status, the
+// NativeAgentCard renders one run's folded lifecycle: identity, lifecycle status, the
 // model and effort, and the result the harness reported. It is a details/summary so keyboard users can
 // expand it without a pointer.
 export function NativeAgentCard(props: {
-  activity: HistoryActivity;
+  run: AgentRun;
   settled: boolean;
   renderTranscript?: TranscriptRenderer;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const activity = () => props.activity;
+  const activity = () => props.run.activity;
   const [open, setOpen] = createSignal(false);
   const duration = createLiveDuration(
     () => {
@@ -75,6 +76,8 @@ export function NativeAgentCard(props: {
       class={styles.card}
       data-testid="native-subagent-card"
       data-native-id={activity().id}
+      data-native-run={props.run.key}
+      data-started-at={activity().startedAt?.getTime()}
       data-background={activity().background ? "true" : undefined}
       onToggle={(event) => {
         const expanded = event.currentTarget.open;
@@ -106,7 +109,7 @@ export function NativeAgentCard(props: {
         </span>
       </summary>
       <Show when={open()}>
-        <NativeAgentDetails activity={activity()} renderTranscript={props.renderTranscript} />
+        <NativeAgentDetails run={props.run} renderTranscript={props.renderTranscript} />
       </Show>
     </details>
   );
@@ -130,26 +133,33 @@ function ModelEffort(props: { value: { text: string; full: string; prefixed: boo
   );
 }
 
-function NativeAgentDetails(props: { activity: HistoryActivity; renderTranscript?: TranscriptRenderer }) {
-  const body = createActivityHistory(() => props.activity);
-  const tracker = new NativeActivityTracker();
-  const folded = createMemo(() =>
-    tracker.derive(body.messages()).find((activity) => activity.id === props.activity.id),
+function NativeAgentDetails(props: { run: AgentRun; renderTranscript?: TranscriptRenderer }) {
+  const activity = () => props.run.activity;
+  const body = createActivityHistory(activity);
+  // The history holds every run of the agent; the card shows its own.
+  const messages = createMemo(
+    () => {
+      const run = props.run;
+      return run.from === null && run.until === null
+        ? body.messages()
+        : body.messages().filter((event) => inRun(run, event));
+    },
+    undefined,
+    { equals: false },
   );
+  const tracker = new NativeActivityTracker();
+  const folded = createMemo(() => tracker.derive(messages()).find((value) => value.id === activity().id));
 
   const grouper = new IncrementalMessageGrouper();
   const groups = createMemo(() => {
     if (!props.renderTranscript) return [];
-    const activity = props.activity;
     const grouped = grouper.group(
-      body
-        .messages()
-        .filter(
-          (event) =>
-            event.kind !== "nativeSubagent" && event.kind !== "backgroundCommand" && event.kind !== "backgroundRetired",
-        ),
+      messages().filter(
+        (event) =>
+          event.kind !== "nativeSubagent" && event.kind !== "backgroundCommand" && event.kind !== "backgroundRetired",
+      ),
     );
-    return aggregateMessageGroups(nativeTerminal(activity.status) ? grouper.finish() : grouped);
+    return aggregateMessageGroups(nativeTerminal(activity().status) ? grouper.finish() : grouped);
   });
   const showResult = createMemo(() => {
     if (!groups().length) return true;
@@ -172,10 +182,10 @@ function NativeAgentDetails(props: { activity: HistoryActivity; renderTranscript
       </Show>
       <dl>
         <dt>Identity</dt>
-        <dd>{props.activity.id}</dd>
-        <Show when={props.activity.groupID}>
+        <dd>{activity().id}</dd>
+        <Show when={activity().groupID}>
           <dt>Group</dt>
-          <dd>{props.activity.groupID}</dd>
+          <dd>{activity().groupID}</dd>
         </Show>
       </dl>
       <Show when={folded()?.prompt}>
@@ -192,27 +202,27 @@ function NativeAgentDetails(props: { activity: HistoryActivity; renderTranscript
 }
 
 // NativeAgents renders the cards anchored to one transcript item. It renders
-// nothing when the item has no anchored activity.
+// nothing when the item has no anchored run.
 export default function NativeAgents(props: {
-  activities: HistoryActivity[];
+  runs: AgentRun[];
   settled: boolean;
   renderTranscript?: TranscriptRenderer;
-  onOpenChange?: (id: string, open: boolean) => void;
+  onOpenChange?: (key: string, open: boolean) => void;
 }) {
-  const byID = createMemo(() => new Map(props.activities.map((activity) => [activity.id, activity])));
-  const ids = createMemo(() => props.activities.map((activity) => activity.id));
+  const byKey = createMemo(() => new Map(props.runs.map((run) => [run.key, run])));
+  const keys = createMemo(() => props.runs.map((run) => run.key));
   return (
-    <Show when={props.activities.length > 0}>
+    <Show when={props.runs.length > 0}>
       <div class={styles.anchored} data-testid="native-subagents">
-        <For each={ids()}>
-          {(id) => (
-            <Show when={byID().get(id)}>
-              {(activity) => (
+        <For each={keys()}>
+          {(key) => (
+            <Show when={byKey().get(key)}>
+              {(run) => (
                 <NativeAgentCard
-                  activity={activity()}
+                  run={run()}
                   settled={props.settled}
                   renderTranscript={props.renderTranscript}
-                  onOpenChange={(open) => props.onOpenChange?.(id, open)}
+                  onOpenChange={(open) => props.onOpenChange?.(key, open)}
                 />
               )}
             </Show>

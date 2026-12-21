@@ -7,11 +7,12 @@ import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { fixtureHistoryResponse, historyManifest, historyResponse } from "@tests/history";
-import type { HistoryEvent, HistoryBackgroundCommand } from "@sdk/types.gen";
+import type { HistoryActivity, HistoryEvent, HistoryBackgroundCommand } from "@sdk/types.gen";
 import type { HistoryEventsHandlers } from "@sdk/api.gen";
+import { agentRuns } from "../agentRuns";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { api } from "../api";
-import { BackgroundCommandStatusChip, NativeActivityStatus, NativeAgentCard } from "./NativeSubagents";
+import NativeAgents, { BackgroundCommandStatusChip, NativeActivityStatus, NativeAgentCard } from "./NativeSubagents";
 import { FakeEventSource } from "@tests/eventSource";
 afterEach(() => {
   cleanup();
@@ -27,6 +28,7 @@ const lifecycle = (recordID: number, status: "running" | "completed" | "unknown"
     nativeSubagent: { id: "child", label: "Reviewer", status, prompt: "Review the change", result },
   },
 });
+const latestRun = (activity: HistoryActivity) => defined(agentRuns(activity).at(-1));
 function actorFixture(events: HistoryEvent[]) {
   let handlers: HistoryEventsHandlers | null = null;
   const requests: string[] = [];
@@ -44,7 +46,7 @@ function actorFixture(events: HistoryEvent[]) {
   const view = render(() => (
     <TaskTimelineProvider taskId="task">
       <NativeAgentCard
-        activity={activity()}
+        run={latestRun(activity())}
         settled={false}
         renderTranscript={(groups) => (
           <p data-testid="child-transcript">
@@ -72,6 +74,76 @@ function actorFixture(events: HistoryEvent[]) {
   return { view, requests, advance, checkpoint, publish };
 }
 describe("native disclosures", () => {
+  it("shows each run of a resumed agent with its own prompt, transcript, and result", async () => {
+    const run = (recordID: number, runID: string, status: "running" | "completed", text: string): HistoryEvent => ({
+      recordID,
+      index: 0,
+      message: {
+        kind: "nativeSubagent",
+        ts: recordID * 1000,
+        nativeSubagent: {
+          id: "child",
+          runID,
+          label: "Reviewer",
+          status,
+          ...(status === "running" ? { prompt: text } : { result: text }),
+        },
+      },
+    });
+    const said = (recordID: number, text: string): HistoryEvent => ({
+      recordID,
+      index: 0,
+      message: { kind: "text", ts: recordID * 1000, source: { agentID: "child" }, text: { text } },
+    });
+    const events = [
+      run(1, "001", "running", "first prompt"),
+      said(2, "first work"),
+      run(3, "001", "completed", "first result"),
+      run(4, "002", "running", "second prompt"),
+      said(5, "second work"),
+      run(6, "002", "completed", "second result"),
+    ];
+    vi.spyOn(api, "historyEvents").mockImplementation(() => new FakeEventSource(""));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      fixtureHistoryResponse(String(input), events, ""),
+    );
+    const activity: HistoryActivity = {
+      ...defined(historyManifest(events, "").metadata.activities?.[0]),
+      runs: [
+        { runID: "001", sectionID: "1", status: "completed", startedAt: new Date(1000), endedAt: new Date(3000) },
+        { runID: "002", sectionID: "1", status: "completed", startedAt: new Date(4000), endedAt: new Date(6000) },
+      ],
+    };
+    render(() => (
+      <TaskTimelineProvider taskId="task">
+        <NativeAgents
+          runs={[...agentRuns(activity)]}
+          settled
+          renderTranscript={(groups) => (
+            <p>
+              {groups()
+                .map((group) => group.events.findLast((event) => event.text)?.text?.text ?? "")
+                .join("")}
+            </p>
+          )}
+        />
+      </TaskTimelineProvider>
+    ));
+    const cards = screen.getAllByTestId("native-subagent-card");
+    expect(cards).toHaveLength(2);
+    for (const card of cards) fireEvent.click(defined(card.querySelector("summary")));
+    for (const [i, own, other] of [
+      [0, "first", "second"],
+      [1, "second", "first"],
+    ] as const) {
+      const card = defined(cards[i]);
+      await waitFor(() => expect(card).toHaveTextContent(`${own} work`));
+      expect(card).toHaveTextContent(`${own} prompt`);
+      expect(card).toHaveTextContent(`${own} result`);
+      expect(card).not.toHaveTextContent(other);
+      expect(within(card).getByTestId("native-subagent-duration")).toHaveTextContent("0:02");
+    }
+  });
   it("prefixes agents and batches with named icons", () => {
     for (const [scope, name] of [
       ["agent", "Subagent"],
@@ -89,7 +161,7 @@ describe("native disclosures", () => {
       const activity = defined(historyManifest([event], "").metadata.activities?.[0]);
       render(() => (
         <TaskTimelineProvider taskId="task">
-          <NativeAgentCard activity={activity} settled={false} />
+          <NativeAgentCard run={latestRun(activity)} settled={false} />
         </TaskTimelineProvider>
       ));
       const card = screen.getByTestId("native-subagent-card");
@@ -130,7 +202,7 @@ describe("native disclosures", () => {
       const activity = defined(historyManifest(events, "").metadata.activities?.[0]);
       render(() => (
         <TaskTimelineProvider taskId="task">
-          <NativeAgentCard activity={activity} settled={false} />
+          <NativeAgentCard run={latestRun(activity)} settled={false} />
         </TaskTimelineProvider>
       ));
       const card = screen.getByTestId("native-subagent-card");

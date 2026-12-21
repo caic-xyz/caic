@@ -5440,6 +5440,51 @@ public struct HistoryToolTiming: Codable {
     }
 }
 
+/// HistoryActivityRun is one run of a resumed native subagent. SectionID is the
+/// context in which the run started. A run that a later one replaced before the
+/// harness reported its outcome has an unknown Status and no EndedAt.
+public struct HistoryActivityRun: Codable {
+    public let runID: String?
+    public let sectionID: String
+    public let status: String
+    public let startedAt: Date?
+    public let endedAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case runID
+        case sectionID
+        case status
+        case startedAt
+        case endedAt
+    }
+
+    public init(runID: String? = nil, sectionID: String, status: String, startedAt: Date? = nil, endedAt: Date? = nil) {
+        self.runID = runID
+        self.sectionID = sectionID
+        self.status = status
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.runID = try c.decodeIfPresent(String.self, forKey: .runID)
+        self.sectionID = try c.decode(String.self, forKey: .sectionID)
+        self.status = try c.decode(String.self, forKey: .status)
+        self.startedAt = try c.decodeIfPresent(Double.self, forKey: .startedAt).map { Date(apiSeconds: $0) }
+        self.endedAt = try c.decodeIfPresent(Double.self, forKey: .endedAt).map { Date(apiSeconds: $0) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encodeIfPresent(self.runID, forKey: .runID)
+        try c.encode(self.sectionID, forKey: .sectionID)
+        try c.encode(self.status, forKey: .status)
+        try c.encodeIfPresent(self.startedAt.map { $0.apiSeconds }, forKey: .startedAt)
+        try c.encodeIfPresent(self.endedAt.map { $0.apiSeconds }, forKey: .endedAt)
+    }
+}
+
 /// HistoryActivity is one native subagent's payload-free lifecycle and routing
 /// state. Prompt, result, and child transcripts are fetched through the finite
 /// activity resource only on disclosure. BodyThrough is a stable finite prefix
@@ -5475,6 +5520,10 @@ public struct HistoryActivity: Codable {
     public let first: HistoryPosition
     public let bodyThrough: Int
     public let ownershipThrough: Int
+    /// Runs lists every run of a resumed subagent in execution order. The last
+    /// one repeats this activity's RunID, Status, StartedAt, and EndedAt. It is
+    /// absent for a subagent that ran once.
+    public let runs: [HistoryActivityRun]?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -5496,9 +5545,10 @@ public struct HistoryActivity: Codable {
         case first
         case bodyThrough
         case ownershipThrough
+        case runs
     }
 
-    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int) {
+    public init(id: String, runID: String? = nil, sectionID: String, source: EventMessageSource? = nil, toolUseID: String? = nil, scope: EventNativeSubagentScope? = nil, groupID: String? = nil, label: String? = nil, kind: String? = nil, model: String? = nil, effort: String? = nil, status: String, background: Bool? = nil, startedAt: Date? = nil, endedAt: Date? = nil, anchorAt: Date, first: HistoryPosition, bodyThrough: Int, ownershipThrough: Int, runs: [HistoryActivityRun]? = nil) {
         self.id = id
         self.runID = runID
         self.sectionID = sectionID
@@ -5518,6 +5568,7 @@ public struct HistoryActivity: Codable {
         self.first = first
         self.bodyThrough = bodyThrough
         self.ownershipThrough = ownershipThrough
+        self.runs = runs
     }
 
     public init(from decoder: Decoder) throws {
@@ -5541,6 +5592,7 @@ public struct HistoryActivity: Codable {
         self.first = try c.decode(HistoryPosition.self, forKey: .first)
         self.bodyThrough = try c.decode(Int.self, forKey: .bodyThrough)
         self.ownershipThrough = try c.decode(Int.self, forKey: .ownershipThrough)
+        self.runs = try c.decodeIfPresent([HistoryActivityRun].self, forKey: .runs)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -5564,6 +5616,7 @@ public struct HistoryActivity: Codable {
         try c.encode(self.first, forKey: .first)
         try c.encode(self.bodyThrough, forKey: .bodyThrough)
         try c.encode(self.ownershipThrough, forKey: .ownershipThrough)
+        try c.encodeIfPresent(self.runs, forKey: .runs)
     }
 }
 

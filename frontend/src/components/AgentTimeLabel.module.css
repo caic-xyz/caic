@@ -1,0 +1,8 @@
+/* Styles for the subagent count and time on collapsible transcript rows. */
+
+.label {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 0.3rem;
+  align-items: baseline;
+}

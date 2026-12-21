@@ -232,15 +232,18 @@ function turnEndTs(turn: Turn): number {
   return max;
 }
 
-// itemAnchorTs is the timestamp through which an item already represents
-// transcript content. An expanded turn's row only introduces the groups that
-// follow it, so it never anchors a card.
-function itemAnchorTs(item: MsgItem): number | null {
+// itemAnchor returns when an item can first anchor a card, and the timestamp
+// through which it represents transcript content. A collapsed turn stands for
+// all its content, so it anchors a card from its start. An expanded turn's row
+// only introduces the groups that follow it, so it never anchors a card.
+function itemAnchor(item: MsgItem): { fromTs: number; endTs: number } | null {
   switch (item.kind) {
-    case "group":
-      return groupEndTs(item.group);
+    case "group": {
+      const endTs = groupEndTs(item.group);
+      return { fromTs: endTs, endTs };
+    }
     case "turn":
-      return item.expanded ? null : turnEndTs(item.turn);
+      return item.expanded ? null : { fromTs: item.turn.groups[0]?.events[0]?.ts ?? 0, endTs: turnEndTs(item.turn) };
     case "sessionBoundary":
       return null;
   }
@@ -248,7 +251,7 @@ function itemAnchorTs(item: MsgItem): number | null {
 
 interface AnchorEntry {
   key: string;
-  endTs: number;
+  fromTs: number;
 }
 
 export interface AnchorIndex {
@@ -261,17 +264,16 @@ const emptyAnchorIndex: AnchorIndex = { prefix: [], suffix: [], lastEndTs: 0 };
 
 function collectAnchors(items: readonly MsgItem[], startEndTs: number): { entries: AnchorEntry[]; lastEndTs: number } {
   const entries: AnchorEntry[] = [];
-  let previousEndTs = startEndTs;
+  let lastEndTs = startEndTs;
   for (const item of items) {
-    const endTs = itemAnchorTs(item);
-    if (endTs === null) continue;
+    const anchor = itemAnchor(item);
+    if (anchor === null) continue;
     // Items are chronological, but clamp so a missing timestamp cannot make a
     // later item a worse anchor than an earlier one.
-    const clamped = Math.max(previousEndTs, endTs);
-    entries.push({ key: item.key, endTs: clamped });
-    previousEndTs = clamped;
+    entries.push({ key: item.key, fromTs: Math.max(lastEndTs, anchor.fromTs) });
+    lastEndTs = Math.max(lastEndTs, anchor.fromTs, anchor.endTs);
   }
-  return { entries, lastEndTs: previousEndTs };
+  return { entries, lastEndTs };
 }
 
 function lastAnchorKeyAtOrBefore(entries: readonly AnchorEntry[], targetTs: number, fallback: string): string {
@@ -280,7 +282,7 @@ function lastAnchorKeyAtOrBefore(entries: readonly AnchorEntry[], targetTs: numb
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
     const entry = entries[mid];
-    if (entry && entry.endTs <= targetTs) lo = mid + 1;
+    if (entry && entry.fromTs <= targetTs) lo = mid + 1;
     else hi = mid;
   }
   const match = lo > 0 ? entries[lo - 1] : undefined;
@@ -317,7 +319,7 @@ export function assignAnchorsFromIndex<T extends { anchorTs: number }>(
   const suffixFirst = index.suffix[0];
   for (const activity of activities) {
     const key =
-      suffixFirst && activity.anchorTs >= suffixFirst.endTs
+      suffixFirst && activity.anchorTs >= suffixFirst.fromTs
         ? lastAnchorKeyAtOrBefore(index.suffix, activity.anchorTs, fallback)
         : index.prefix.length > 0
           ? lastAnchorKeyAtOrBefore(index.prefix, activity.anchorTs, fallback)
@@ -330,8 +332,8 @@ export function assignAnchorsFromIndex<T extends { anchorTs: number }>(
 }
 
 // assignNativeAnchors maps each activity to the key of the transcript item it
-// renders below: the last content item at or before its anchor timestamp. A
-// settled card therefore appears where it settled, and a running card stays
+// renders below: the last content item at or before its anchor timestamp, or
+// the collapsed turn that contains it. A settled card therefore appears where it settled, and a running card stays
 // where it spawned. An activity before any content, or without a timestamp,
 // falls back to the first anchorable item. The anchor rules are shared by every
 // anchored card kind, so the entry type is the common timing shape rather than
