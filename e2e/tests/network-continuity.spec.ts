@@ -172,7 +172,7 @@ test("silent streams recover without replacing the conversation being read", asy
     ).toBeLessThan(1);
     await expect(draft).toHaveText("Keep this unsent draft");
     expect(requests.filter((path) => path.endsWith("/tasks/events"))).toHaveLength(1);
-    expect(requests.filter((path) => path.includes("/history/events?"))).toHaveLength(2);
+    await expect.poll(() => requests.filter((path) => path.includes("/history/events?")).length).toBe(2);
     // This disclosure belongs to the published snapshot, so retiring the live
     // connection must neither abort it nor require a second disclosure request.
     await expect(page.getByRole("status", { name: "Loading setup logs" })).toBeVisible();

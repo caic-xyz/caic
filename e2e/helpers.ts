@@ -20,7 +20,6 @@ export function apiRoute(suffix: string): string {
   return `**${API_PREFIX}${suffix}`;
 }
 
-// Record the host auth bridge used by device-login journeys and acknowledge native access.
 /**
  * Serves the page's task-list stream from a local server that keeps it open, as
  * caic does. A route fulfilled with a finished body ends the stream, and the app
@@ -45,6 +44,7 @@ export async function holdTaskEvents(page: Page, events: TaskListEvent[]): Promi
   );
 }
 
+// Record the host auth bridge used by device-login journeys and acknowledge native access.
 export async function installDeviceLoginAuthBridge(context: BrowserContext, eventKey: string) {
   await context.addInitScript((storageKey) => {
     Object.defineProperty(window, "goModeFrontendDocument", { value: Promise.resolve("device-document") });
@@ -188,10 +188,17 @@ async function purgeTasks(api: APIClient, taskIDs: Iterable<string>) {
           return task.state;
         };
         // Wait for startup before asking the server to purge the task.
-        await expect.poll(async () => startingStates.includes(await readState()), { timeout: 30_000 }).toBe(false);
+        if (startingStates.includes(task.state)) {
+          await expect
+            .poll(async () => startingStates.includes(await readState()), {
+              timeout: 30_000,
+              intervals: [25, 50, 100, 250],
+            })
+            .toBe(false);
+        }
         if (task.state === "failed" || task.state === "purged") return null;
         if (task.state !== "purging") await api.purgeTask(id);
-        await expect.poll(readState, { timeout: 15_000, intervals: [100, 250, 500] }).toBe("purged");
+        await expect.poll(readState, { timeout: 15_000, intervals: [25, 50, 100, 250] }).toBe("purged");
         return null;
       } catch (error) {
         if (error instanceof APIError && error.status === 404) return null;
@@ -357,7 +364,7 @@ export async function waitForTaskState(
   await expect(async () => {
     task = await api.getTask(taskId);
     expect(task.state).toBe(state);
-  }).toPass({ timeout: timeoutMs, intervals: [100, 250, 500] });
+  }).toPass({ timeout: timeoutMs, intervals: [25, 50, 100, 250] });
   return task;
 }
 

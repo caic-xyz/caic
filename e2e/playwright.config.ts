@@ -98,16 +98,26 @@ export default defineConfig({
   testIgnore: includeVisuals ? [] : visualSpecs,
   grep: runBenchmarks ? benchmarkTag : undefined,
   grepInvert: runBenchmarks ? undefined : benchmarkTag,
+  // Run independent tests within each spec file concurrently; specs that mutate
+  // shared server preferences or capture visual sequences opt out explicitly.
+  fullyParallel: !includeVisuals && !runBenchmarks,
   // A busy host (load average above 100) stretched waits past the 60 s test and
   // 5 s assertion defaults while every failing test passed on rerun. Passing
   // runs never wait on these limits.
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  // Cap workers at half the available CPUs (at most 4) so concurrent Chromium
-  // renderers, SwiftShader WebGL, and OCCT workers do not starve one another on
-  // 4-core CI runners while keeping large local hosts within a predictable
-  // memory budget.
-  workers: includeVisuals || runBenchmarks ? 1 : Math.min(4, Math.max(1, Math.floor(os.availableParallelism() / 2))),
+  // Cap workers at half the available CPUs and at most one per 2 GiB of RAM (up
+  // to 6) so concurrent Chromium renderers, SwiftShader WebGL, and OCCT workers
+  // do not starve one another on 4-core CI runners while scaling cleanly on
+  // large hosts without GC/WebGL contention.
+  workers:
+    includeVisuals || runBenchmarks
+      ? 1
+      : Math.min(
+          6,
+          Math.max(1, Math.floor(os.availableParallelism() / 2)),
+          Math.max(1, Math.floor(os.totalmem() / (2 * 1024 ** 3))),
+        ),
   outputDir: process.env.CAIC_E2E_OUTPUT_DIR,
   // The dot reporter keeps progress to one line; failures still print in full at the end.
   reporter: "dot",
@@ -153,8 +163,21 @@ export default defineConfig({
       : { executablePath },
     locale: "en-US",
     timezoneId: "UTC",
-    trace: "retain-on-failure",
+    // Retain action logs, console output, DOM snapshots, and network HAR on
+    // failure for scripts/summarize_playwright_trace.py and Playwright Trace
+    // Viewer, while skipping per-action screencast PNGs (screenshot:
+    // "only-on-failure" still captures the failure screenshot).
+    trace: { mode: "retain-on-failure", screenshots: false },
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium" }],
+  // Run trace-disabled heap-retention tests first so they execute against a
+  // fresh server instead of spawning a late worker wave at the tail of the run.
+  // task-preview.spec.ts sets trace: "off" itself at file scope.
+  projects:
+    includeVisuals || runBenchmarks
+      ? [{ name: "chromium" }]
+      : [
+          { name: "chromium-no-trace", testMatch: /task-preview\.spec\.ts/ },
+          { name: "chromium", testIgnore: [...visualSpecs, /task-preview\.spec\.ts/] },
+        ],
 });

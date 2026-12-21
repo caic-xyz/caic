@@ -30,7 +30,7 @@ frontend-deps:
 	@pnpm install --frozen-lockfile --silent
 
 generate-sdks:
-	@go generate ./...
+	@go generate ./backend/internal/server/api/v1
 
 frontend-build: frontend-deps generate-sdks
 	@pnpm --silent build

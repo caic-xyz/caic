@@ -1,8 +1,8 @@
 // Browser journeys cover device approval and cookie use, session management, and host protection.
 
-import { test, expect, type BrowserContext, type Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v2/types.gen";
-import { installDeviceLoginAuthBridge, resizeViewport, API_PREFIX } from "../helpers";
+import { expect, installDeviceLoginAuthBridge, resizeViewport, test, API_PREFIX } from "../helpers";
 
 const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
 if (!origin) throw new Error("Missing configured device-login test origin");
@@ -381,7 +381,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
           user_code: "BCDF-GHJK-MNPQ",
           verification_uri: `${origin}/device`,
           expires_in: 600,
-          interval: 1,
+          interval: 0.05,
         },
       }),
     );

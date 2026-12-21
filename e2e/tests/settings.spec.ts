@@ -6,6 +6,9 @@ import type { ErrorResponse, VersionResp } from "../../sdk/caic/ts/v2/types.gen"
 
 // Settings journeys exercise the server's saved preferences through browser reloads.
 test.use({ taskPreferences: null });
+// Each test mutates and restores the server's shared preferences file, so keep
+// this spec serialized even when the suite runs tests in parallel.
+test.describe.configure({ mode: "default" });
 
 // Settings exercise version presentation and requests without a live GitHub check.
 test.beforeEach(async ({ page }) => {
