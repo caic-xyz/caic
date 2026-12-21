@@ -1,4 +1,4 @@
-// Tests delta compaction across Pi, Claude Code, Antigravity, and Codex, including text, thinking, and tool-output deltas, multi-chunk coalescing, mid-stream handoff, interrupted turns, fallback turn duration, buffered byte bounds, and uncompacted-reference equivalence.
+// Tests delta compaction across Pi, Claude Code, Antigravity, and Codex, including text, thinking, and tool-output deltas, mid-stream handoff, interrupted turns, fallback turn duration, buffered byte bounds, and uncompacted-reference equivalence.
 
 package history
 
@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -492,8 +491,8 @@ func testSourceDeltaCompaction(t *testing.T) {
 					gotDelta = events[i].Message.ToolOutputDelta
 				}
 			}
-			if gotDelta == nil || gotDelta.Delta != `{"ok":true}` || !gotDelta.Replace || gotDelta.ContentType != v2.ToolOutputJSON || gotDelta.Formatted == "" {
-				t.Fatalf("coalesced toolOutputDelta = %+v, want JSON replace delta %q", gotDelta, `{"ok":true}`)
+			if gotDelta == nil || gotDelta.Delta != `{"ok":true}` || !gotDelta.Replace {
+				t.Fatalf("coalesced toolOutputDelta = %+v, want replace delta %q", gotDelta, `{"ok":true}`)
 			}
 			if !reflect.DeepEqual(reconstructToolOutputs(events), reconstructToolOutputs(ref.events)) {
 				t.Fatalf("folded tool outputs = %v, want %v", reconstructToolOutputs(events), reconstructToolOutputs(ref.events))
@@ -1212,47 +1211,6 @@ func testSourceDeltaCompaction(t *testing.T) {
 		var buf bytes.Buffer
 		if err := source.WriteSlice(t.Context(), secondSnap, *sections[0].Body, &buf); err != nil {
 			t.Fatalf("WriteSlice: %v", err)
-		}
-	})
-
-	t.Run("multi-chunk non-superseded delta run coalesces into anchor and final delta", func(t *testing.T) {
-		t.Parallel()
-		// A completed non-superseded signature-only thinking run spanning
-		// RecordsPerChunk (256) coalesces into its first anchor delta plus a
-		// single coalesced delta holding the remainder (rebuild isolation is
-		// enforced by per-Source projection epochs at the HTTP layer).
-		lines := make([]string, 0, RecordsPerChunk+16)
-		lines = append(lines,
-			claudeHeader,
-			`{"t":"user_input","ts":1.000,"text":"think across chunks"}`,
-		)
-		for len(lines) < int(RecordsPerChunk)-6 {
-			lines = append(lines, `{"t":"log","line":"pad"}`)
-		}
-		var wantText strings.Builder
-		for i := range 14 {
-			tok := fmt.Sprintf("tok-%d ", i)
-			wantText.WriteString(tok)
-			lines = append(lines, `{"t":"agent","ts":1.100,"msg":{"type":"stream_event","session_id":"s1","event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":`+strconv.Quote(tok)+`}}}}`)
-		}
-		lines = append(lines,
-			`{"t":"agent","ts":1.300,"msg":{"type":"stream_event","session_id":"s1","event":{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"c2ln"}}}}`,
-			`{"t":"agent","ts":1.400,"msg":{"type":"assistant","session_id":"s1","message":{"content":[{"type":"thinking","thinking":"","signature":"c2ln"}]}}}`,
-			`{"t":"agent","ts":1.500,"msg":{"type":"result","subtype":"success","session_id":"s1","duration_ms":500}}`,
-		)
-		path := writeFixture(t, lines...)
-
-		source, _ := newFixtureSource(t, path)
-		snap, err := source.Refresh(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		events := collectEvents(t, source, snap)
-		if got := countDeltaEvents(events); got != 2 {
-			t.Fatalf("coalesced deltas = %d, want 2 (anchor + coalesced tail)", got)
-		}
-		if got := concatDeltaText(events, v2.EventKindThinkingDelta); got != wantText.String() {
-			t.Fatalf("coalesced thinking = %q, want %q", got, wantText.String())
 		}
 	})
 

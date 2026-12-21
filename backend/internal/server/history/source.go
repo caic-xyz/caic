@@ -31,10 +31,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/usage"
 )
 
-// RecordsPerChunk is the fixed v2 raw-record alignment advertised in
-// [v2.HistoryBootstrap] for clients predating [v2.HistorySection.Slices].
-const RecordsPerChunk uint64 = 256
-
 // RecordEndIndex selects all outputs of a physical record in slice requests.
 // Discovery responses always contain actual normalized positions instead.
 const RecordEndIndex uint32 = math.MaxUint32

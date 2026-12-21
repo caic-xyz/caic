@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventDiffStat, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, ToolOutputContentType, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -841,13 +841,6 @@ export function validateEventTodo(raw: ValidatorInput): EventTodo {
   };
 }
 
-export function validateEventDiffStat(raw: ValidatorInput): EventDiffStat {
-  const obj = asObject(raw, "EventDiffStat");
-  return {
-    ...(Object.prototype.hasOwnProperty.call(obj, "diffStat") ? { diffStat: validateArray(obj["diffStat"], "EventDiffStat.diffStat", (v) => validateDiffFileStat(v)) } : {}),
-  };
-}
-
 export function validateEventError(raw: ValidatorInput): EventError {
   const obj = asObject(raw, "EventError");
   if (!Object.prototype.hasOwnProperty.call(obj, "err")) throw new TypeError("missing required field: EventError.err");
@@ -971,8 +964,6 @@ export function validateEventToolOutputDelta(raw: ValidatorInput): EventToolOutp
     toolUseID: asString(obj["toolUseID"], "EventToolOutputDelta.toolUseID"),
     delta: asString(obj["delta"], "EventToolOutputDelta.delta"),
     ...(Object.prototype.hasOwnProperty.call(obj, "replace") ? { replace: asBoolean(obj["replace"], "EventToolOutputDelta.replace") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "contentType") ? { contentType: (asString(obj["contentType"], "EventToolOutputDelta.contentType") as ToolOutputContentType) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "formatted") ? { formatted: asString(obj["formatted"], "EventToolOutputDelta.formatted") } : {}),
   };
 }
 
@@ -1113,10 +1104,6 @@ export function validateEventMessage(raw: ValidatorInput): EventMessage {
       if (!Object.prototype.hasOwnProperty.call(obj, "todo")) throw new TypeError("missing required field: EventMessage.todo");
       Object.defineProperty(result, "todo", { value: validateEventTodo(obj["todo"]), enumerable: true, writable: true, configurable: true });
       break;
-    case "diffStat":
-      if (!Object.prototype.hasOwnProperty.call(obj, "diffStat")) throw new TypeError("missing required field: EventMessage.diffStat");
-      Object.defineProperty(result, "diffStat", { value: validateEventDiffStat(obj["diffStat"]), enumerable: true, writable: true, configurable: true });
-      break;
     case "error":
       if (!Object.prototype.hasOwnProperty.call(obj, "error")) throw new TypeError("missing required field: EventMessage.error");
       Object.defineProperty(result, "error", { value: validateEventError(obj["error"]), enumerable: true, writable: true, configurable: true });
@@ -1203,7 +1190,6 @@ export function validateHistoryBootstrap(raw: ValidatorInput): HistoryBootstrap 
   if (!Object.prototype.hasOwnProperty.call(obj, "projectionVersion")) throw new TypeError("missing required field: HistoryBootstrap.projectionVersion");
   if (!Object.prototype.hasOwnProperty.call(obj, "generation")) throw new TypeError("missing required field: HistoryBootstrap.generation");
   if (!Object.prototype.hasOwnProperty.call(obj, "scope")) throw new TypeError("missing required field: HistoryBootstrap.scope");
-  if (!Object.prototype.hasOwnProperty.call(obj, "recordsPerChunk")) throw new TypeError("missing required field: HistoryBootstrap.recordsPerChunk");
   if (!Object.prototype.hasOwnProperty.call(obj, "through")) throw new TypeError("missing required field: HistoryBootstrap.through");
   if (!Object.prototype.hasOwnProperty.call(obj, "cursor")) throw new TypeError("missing required field: HistoryBootstrap.cursor");
   if (!Object.prototype.hasOwnProperty.call(obj, "resourceBase")) throw new TypeError("missing required field: HistoryBootstrap.resourceBase");
@@ -1211,7 +1197,6 @@ export function validateHistoryBootstrap(raw: ValidatorInput): HistoryBootstrap 
     projectionVersion: asString(obj["projectionVersion"], "HistoryBootstrap.projectionVersion"),
     generation: asString(obj["generation"], "HistoryBootstrap.generation"),
     scope: asString(obj["scope"], "HistoryBootstrap.scope"),
-    recordsPerChunk: asNumber(obj["recordsPerChunk"], "HistoryBootstrap.recordsPerChunk"),
     through: asNumber(obj["through"], "HistoryBootstrap.through"),
     cursor: asString(obj["cursor"], "HistoryBootstrap.cursor"),
     resourceBase: asString(obj["resourceBase"], "HistoryBootstrap.resourceBase"),

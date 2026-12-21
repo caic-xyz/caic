@@ -382,21 +382,12 @@ func TestSmoke(t *testing.T) {
 
 			t.Run("TerminalHistoryRestart", func(t *testing.T) {
 				history := func() string {
-					var manifest v2.HistoryManifest
-					getJSON(t, baseURL, "/api/caic/v1/tasks/"+taskID+"/history/manifest", &manifest)
-					bootstrap := manifest.Bootstrap
-					var body strings.Builder
-					for first := uint64(1); first <= bootstrap.Through; first += bootstrap.RecordsPerChunk {
-						last := min(first+bootstrap.RecordsPerChunk-1, bootstrap.Through)
-						var events []v2.HistoryEvent
-						getJSON(t, baseURL, fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, last), &events)
-						data, err := json.Marshal(events)
-						if err != nil {
-							t.Fatal(err)
-						}
-						body.Write(data)
+					events := smokeHistoryEvents(t, baseURL, taskID)
+					data, err := json.Marshal(events)
+					if err != nil {
+						t.Fatal(err)
 					}
-					return body.String()
+					return string(data)
 				}
 				first := history()
 				baseURL = smoke.restart()
@@ -1190,6 +1181,22 @@ func postJSON(t *testing.T, baseURL, path string, reqBody, dst any) {
 	if err := resp.Body.Close(); err != nil {
 		t.Fatalf("close POST %s: %v", path, err)
 	}
+}
+
+// smokeHistoryEvents fetches every projected section-body event for taskID via API v2.
+func smokeHistoryEvents(t *testing.T, baseURL, taskID string) []v2.HistoryEvent {
+	var manifest v2.HistoryManifest
+	getJSON(t, baseURL, "/api/caic/v2/tasks/"+taskID+"/history/manifest", &manifest)
+	bootstrap := manifest.Bootstrap
+	var all []v2.HistoryEvent
+	for s := range manifest.Sections {
+		for _, sl := range manifest.Sections[s].Slices {
+			var events []v2.HistoryEvent
+			getJSON(t, baseURL, fmt.Sprintf("%s/slice/%d/%d/%d/%d", bootstrap.ResourceBase, sl.First.RecordID, sl.First.Index, sl.Last.RecordID, sl.Last.Index), &events)
+			all = append(all, events...)
+		}
+	}
+	return all
 }
 
 // smokeHistoryStreamURL starts before the first physical record so smoke checks

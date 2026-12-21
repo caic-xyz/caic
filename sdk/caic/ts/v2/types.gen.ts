@@ -130,7 +130,6 @@ export type EventKind =
   | "system"
   | "userInput"
   | "todo"
-  | "diffStat"
   | "error"
   | "thinking"
   | "thinkingDelta"
@@ -161,7 +160,6 @@ export const EventKindResult = "result";
 export const EventKindSystem = "system";
 export const EventKindUserInput = "userInput";
 export const EventKindTodo = "todo";
-export const EventKindDiffStat = "diffStat";
 export const EventKindError = "error";
 export const EventKindThinking = "thinking";
 export const EventKindThinkingDelta = "thinkingDelta";
@@ -557,17 +555,6 @@ export const TaskStatePurging = "purging";
 export const TaskStateCrashed = "crashed";
 export const TaskStateFailed = "failed";
 export const TaskStatePurged = "purged";
-
-export type ToolOutputContentType =
-  | "text"
-  | "json"
-  | "markdown";
-/**
- * Supported values.
- */
-export const ToolOutputText = "text";
-export const ToolOutputJSON = "json";
-export const ToolOutputMarkdown = "markdown";
 
 export type VoiceGatewayMode =
   | "disabled"
@@ -2191,14 +2178,12 @@ export interface WebFetchResp {
  * and task generation. Generation changes on server restart, task replacement,
  * or rebuilding a projector whose prior instance published uncompacted
  * live-tail deltas; a stale reference returns 409 and requires manifest
- * rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
- * for clients predating `HistorySection.Slices`.
+ * rediscovery.
  */
 export interface HistoryBootstrap {
   projectionVersion: string;
   generation: string;
   scope: string;
-  recordsPerChunk: number /* uint64 */;
   through: number /* uint64 */;
   cursor: string;
   resourceBase: string;
@@ -2215,8 +2200,8 @@ export interface HistoryPosition {
 }
 
 /**
- * HistorySlice selects inclusive normalized positions, independently of raw
- * chunk alignment. An absent slice denotes an empty section.
+ * HistorySlice selects inclusive normalized positions. An absent slice denotes
+ * an empty section.
  */
 export interface HistorySlice {
   first: HistoryPosition;
@@ -2418,14 +2403,6 @@ export interface EventTodo {
   todos: TodoItem[];
 }
 
-/**
- * EventDiffStat is retained for v2 compatibility; the server no longer emits
- * diffStat history events. Task diff summaries come from Task.diffStat.
- */
-export interface EventDiffStat {
-  diffStat?: DiffStat;
-}
-
 /** EventError reports an agent subprocess failure. */
 export interface EventError {
   err: string;
@@ -2575,9 +2552,6 @@ export interface EventToolOutputDelta {
   toolUseID: string;
   delta: string;
   replace?: boolean;
-  contentType?: ToolOutputContentType;
-  /** Pretty-printed JSON or other transformation. */
-  formatted?: string;
 }
 
 /** EventWidget is emitted when the agent produces a complete HTML widget. */
@@ -2668,7 +2642,6 @@ export interface EventMessage {
   system?: EventSystem;
   userInput?: Prompt;
   todo?: EventTodo;
-  diffStat?: EventDiffStat;
   error?: EventError;
   thinking?: EventThinking;
   thinkingDelta?: EventThinkingDelta;

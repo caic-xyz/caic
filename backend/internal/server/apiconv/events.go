@@ -498,22 +498,14 @@ func (tt *ToolTimingTracker) convertMessage(recordID uint64, messageIndex int, m
 		}}
 	case *agent.ToolOutputDeltaMessage:
 		if m.Delta != "" {
-			ev := &v2.EventToolOutputDelta{
-				ToolUseID: m.ToolUseID,
-				Delta:     m.Delta,
-				Replace:   m.Replace,
-			}
-			contentType, formatted := FormatToolOutput(m.Delta)
-			if contentType != "" {
-				ev.ContentType = contentType
-			}
-			if formatted != "" {
-				ev.Formatted = formatted
-			}
 			return []v2.EventMessage{{
-				Kind:            v2.EventKindToolOutputDelta,
-				Ts:              ts,
-				ToolOutputDelta: ev,
+				Kind: v2.EventKindToolOutputDelta,
+				Ts:   ts,
+				ToolOutputDelta: &v2.EventToolOutputDelta{
+					ToolUseID: m.ToolUseID,
+					Delta:     m.Delta,
+					Replace:   m.Replace,
+				},
 			}}
 		}
 		return nil

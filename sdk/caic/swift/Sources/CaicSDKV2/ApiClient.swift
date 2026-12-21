@@ -631,7 +631,7 @@ public final class ApiClient {
     public func getHistorySetup(id: String, scope: String, version: String, generation: String, through: String) async throws -> [HistoryEvent] {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/history/\(scope)/\(version)/\(generation)/setup/\(through)")
     }
-    /// Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges.
+    /// Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges.
     public func getHistorySlice(id: String, scope: String, version: String, generation: String, first: String, firstIndex: String, last: String, lastIndex: String) async throws -> [HistoryEvent] {
         try await request("GET", path: "/api/caic/v2/tasks/\(id)/history/\(scope)/\(version)/\(generation)/slice/\(first)/\(firstIndex)/\(last)/\(lastIndex)")
     }

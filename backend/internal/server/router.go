@@ -444,7 +444,9 @@ func (r *Router) buildAPIHandler() http.Handler {
 		// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
 		mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1"+suffix, h)
 	}
-	m("/tasks", r.taskHandlers.routes())
+	mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2/tasks", r.taskHandlers.routes())
+	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
+	mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1/tasks", r.taskHandlers.v1Routes())
 	mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2/usage", r.usageHandlers.routes())
 	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
 	mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1/usage", r.usageHandlers.v1Routes())

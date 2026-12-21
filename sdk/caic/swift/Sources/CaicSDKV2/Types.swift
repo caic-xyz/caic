@@ -252,7 +252,6 @@ public struct EventKind: Codable, Equatable, Hashable {
     public static let System = EventKind("system")
     public static let UserInput = EventKind("userInput")
     public static let Todo = EventKind("todo")
-    public static let DiffStat = EventKind("diffStat")
     public static let Error = EventKind("error")
     public static let Thinking = EventKind("thinking")
     public static let ThinkingDelta = EventKind("thinkingDelta")
@@ -873,28 +872,6 @@ public struct TaskState: Codable, Equatable, Hashable {
     public static let Purged = TaskState("purged")
 
     public static func other(_ value: String) -> TaskState { TaskState(value) }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        value = try c.decode(String.self)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        try c.encode(value)
-    }
-}
-
-public struct ToolOutputContentType: Codable, Equatable, Hashable {
-    public let value: String
-
-    public init(_ value: String) { self.value = value }
-
-    public static let ToolOutputText = ToolOutputContentType("text")
-    public static let ToolOutputJSON = ToolOutputContentType("json")
-    public static let ToolOutputMarkdown = ToolOutputContentType("markdown")
-
-    public static func other(_ value: String) -> ToolOutputContentType { ToolOutputContentType(value) }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -4411,22 +4388,19 @@ public struct WebFetchResp: Codable {
 /// and task generation. Generation changes on server restart, task replacement,
 /// or rebuilding a projector whose prior instance published uncompacted
 /// live-tail deltas; a stale reference returns 409 and requires manifest
-/// rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
-/// for clients predating `HistorySection.Slices`.
+/// rediscovery.
 public struct HistoryBootstrap: Codable {
     public let projectionVersion: String
     public let generation: String
     public let scope: String
-    public let recordsPerChunk: Int
     public let through: Int
     public let cursor: String
     public let resourceBase: String
 
-    public init(projectionVersion: String, generation: String, scope: String, recordsPerChunk: Int, through: Int, cursor: String, resourceBase: String) {
+    public init(projectionVersion: String, generation: String, scope: String, through: Int, cursor: String, resourceBase: String) {
         self.projectionVersion = projectionVersion
         self.generation = generation
         self.scope = scope
-        self.recordsPerChunk = recordsPerChunk
         self.through = through
         self.cursor = cursor
         self.resourceBase = resourceBase
@@ -4446,8 +4420,8 @@ public struct HistoryPosition: Codable {
     }
 }
 
-/// HistorySlice selects inclusive normalized positions, independently of raw
-/// chunk alignment. An absent slice denotes an empty section.
+/// HistorySlice selects inclusive normalized positions. An absent slice denotes
+/// an empty section.
 public struct HistorySlice: Codable {
     public let first: HistoryPosition
     public let last: HistoryPosition
@@ -4798,16 +4772,6 @@ public struct EventTodo: Codable {
     }
 }
 
-/// EventDiffStat is retained for v2 compatibility; the server no longer emits
-/// diffStat history events. Task diff summaries come from Task.diffStat.
-public struct EventDiffStat: Codable {
-    public let diffStat: DiffStat?
-
-    public init(diffStat: DiffStat? = nil) {
-        self.diffStat = diffStat
-    }
-}
-
 /// EventError reports an agent subprocess failure.
 public struct EventError: Codable {
     public let err: String
@@ -5001,16 +4965,11 @@ public struct EventToolOutputDelta: Codable {
     public let toolUseID: String
     public let delta: String
     public let replace: Bool?
-    public let contentType: ToolOutputContentType?
-    /// Pretty-printed JSON or other transformation.
-    public let formatted: String?
 
-    public init(toolUseID: String, delta: String, replace: Bool? = nil, contentType: ToolOutputContentType? = nil, formatted: String? = nil) {
+    public init(toolUseID: String, delta: String, replace: Bool? = nil) {
         self.toolUseID = toolUseID
         self.delta = delta
         self.replace = replace
-        self.contentType = contentType
-        self.formatted = formatted
     }
 }
 
@@ -5175,7 +5134,6 @@ public struct EventMessage: Codable {
     public let system: EventSystem?
     public let userInput: Prompt?
     public let todo: EventTodo?
-    public let diffStat: EventDiffStat?
     public let error: EventError?
     public let thinking: EventThinking?
     public let thinkingDelta: EventThinkingDelta?
@@ -5193,7 +5151,7 @@ public struct EventMessage: Codable {
     public let commitSnapshot: EventCommitSnapshot?
     public let skillLoad: EventSkillLoad?
 
-    public init(source: EventMessageSource? = nil, kind: EventKind, ts: Int, `init`: EventInit? = nil, text: EventText? = nil, textDelta: EventTextDelta? = nil, toolUse: EventToolUse? = nil, toolResult: EventToolResult? = nil, ask: EventAsk? = nil, usage: EventUsage? = nil, result: EventResult? = nil, system: EventSystem? = nil, userInput: Prompt? = nil, todo: EventTodo? = nil, diffStat: EventDiffStat? = nil, error: EventError? = nil, thinking: EventThinking? = nil, thinkingDelta: EventThinkingDelta? = nil, subagentStart: EventSubagentStart? = nil, subagentEnd: EventSubagentEnd? = nil, nativeSubagent: EventNativeSubagent? = nil, backgroundCommand: EventBackgroundCommand? = nil, backgroundRetired: EventBackgroundRetired? = nil, log: EventLog? = nil, syncActivity: EventSyncActivity? = nil, toolOutputDelta: EventToolOutputDelta? = nil, widget: EventWidget? = nil, widgetDelta: EventWidgetDelta? = nil, rateLimit: EventRateLimit? = nil, commitSnapshot: EventCommitSnapshot? = nil, skillLoad: EventSkillLoad? = nil) {
+    public init(source: EventMessageSource? = nil, kind: EventKind, ts: Int, `init`: EventInit? = nil, text: EventText? = nil, textDelta: EventTextDelta? = nil, toolUse: EventToolUse? = nil, toolResult: EventToolResult? = nil, ask: EventAsk? = nil, usage: EventUsage? = nil, result: EventResult? = nil, system: EventSystem? = nil, userInput: Prompt? = nil, todo: EventTodo? = nil, error: EventError? = nil, thinking: EventThinking? = nil, thinkingDelta: EventThinkingDelta? = nil, subagentStart: EventSubagentStart? = nil, subagentEnd: EventSubagentEnd? = nil, nativeSubagent: EventNativeSubagent? = nil, backgroundCommand: EventBackgroundCommand? = nil, backgroundRetired: EventBackgroundRetired? = nil, log: EventLog? = nil, syncActivity: EventSyncActivity? = nil, toolOutputDelta: EventToolOutputDelta? = nil, widget: EventWidget? = nil, widgetDelta: EventWidgetDelta? = nil, rateLimit: EventRateLimit? = nil, commitSnapshot: EventCommitSnapshot? = nil, skillLoad: EventSkillLoad? = nil) {
         self.source = source
         self.kind = kind
         self.ts = ts
@@ -5208,7 +5166,6 @@ public struct EventMessage: Codable {
         self.system = system
         self.userInput = userInput
         self.todo = todo
-        self.diffStat = diffStat
         self.error = error
         self.thinking = thinking
         self.thinkingDelta = thinkingDelta

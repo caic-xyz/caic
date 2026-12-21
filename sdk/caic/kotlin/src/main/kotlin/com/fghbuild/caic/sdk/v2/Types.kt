@@ -476,10 +476,6 @@ sealed interface EventKind {
         override val value = "todo"
     }
     @Serializable
-    data object DiffStat : EventKind {
-        override val value = "diffStat"
-    }
-    @Serializable
     data object Error : EventKind {
         override val value = "error"
     }
@@ -564,7 +560,6 @@ object EventKindSerializer : KSerializer<EventKind> {
             "system" -> EventKind.System
             "userInput" -> EventKind.UserInput
             "todo" -> EventKind.Todo
-            "diffStat" -> EventKind.DiffStat
             "error" -> EventKind.Error
             "thinking" -> EventKind.Thinking
             "thinkingDelta" -> EventKind.ThinkingDelta
@@ -1667,39 +1662,6 @@ object TaskStateSerializer : KSerializer<TaskState> {
             "failed" -> TaskState.Failed
             "purged" -> TaskState.Purged
             else -> TaskState.Other(v)
-        }
-    }
-}
-
-@Serializable(with = ToolOutputContentTypeSerializer::class)
-sealed interface ToolOutputContentType {
-    val value: String
-    @Serializable
-    data object ToolOutputText : ToolOutputContentType {
-        override val value = "text"
-    }
-    @Serializable
-    data object ToolOutputJSON : ToolOutputContentType {
-        override val value = "json"
-    }
-    @Serializable
-    data object ToolOutputMarkdown : ToolOutputContentType {
-        override val value = "markdown"
-    }
-    @Serializable
-    data class Other(override val value: String) : ToolOutputContentType
-}
-
-object ToolOutputContentTypeSerializer : KSerializer<ToolOutputContentType> {
-    override val descriptor = PrimitiveSerialDescriptor("ToolOutputContentType", PrimitiveKind.STRING)
-    override fun serialize(encoder: Encoder, value: ToolOutputContentType) = encoder.encodeString(value.value)
-    override fun deserialize(decoder: Decoder): ToolOutputContentType {
-        val v = decoder.decodeString()
-        return when (v) {
-            "text" -> ToolOutputContentType.ToolOutputText
-            "json" -> ToolOutputContentType.ToolOutputJSON
-            "markdown" -> ToolOutputContentType.ToolOutputMarkdown
-            else -> ToolOutputContentType.Other(v)
         }
     }
 }
@@ -3404,15 +3366,13 @@ data class WebFetchResp(val title: String, val content: String)
  * and task generation. Generation changes on server restart, task replacement,
  * or rebuilding a projector whose prior instance published uncompacted
  * live-tail deltas; a stale reference returns 409 and requires manifest
- * rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
- * for clients predating `HistorySection.Slices`.
+ * rediscovery.
  */
 @Serializable
 data class HistoryBootstrap(
     val projectionVersion: String,
     val generation: String,
     val scope: String,
-    val recordsPerChunk: Long,
     val through: Long,
     val cursor: String,
     val resourceBase: String,
@@ -3430,8 +3390,8 @@ data class HistoryPosition(
 )
 
 /**
- * HistorySlice selects inclusive normalized positions, independently of raw
- * chunk alignment. An absent slice denotes an empty section.
+ * HistorySlice selects inclusive normalized positions. An absent slice denotes
+ * an empty section.
  */
 @Serializable
 data class HistorySlice(val first: HistoryPosition, val last: HistoryPosition)
@@ -3638,13 +3598,6 @@ data class EventTodo(
     val todos: List<TodoItem>,
 )
 
-/**
- * EventDiffStat is retained for v2 compatibility; the server no longer emits
- * diffStat history events. Task diff summaries come from Task.diffStat.
- */
-@Serializable
-data class EventDiffStat(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diffStat: DiffStat? = null)
-
 /** EventError reports an agent subprocess failure. */
 @Serializable
 data class EventError(val err: String)
@@ -3795,9 +3748,6 @@ data class EventToolOutputDelta(
     @SerialName("toolUseID") val toolUseID: String,
     val delta: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val replace: Boolean? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val contentType: ToolOutputContentType? = null,
-    /** Pretty-printed JSON or other transformation. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val formatted: String? = null,
 )
 
 /** EventWidget is emitted when the agent produces a complete HTML widget. */
@@ -3898,7 +3848,6 @@ data class EventMessage(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val system: EventSystem? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val userInput: Prompt? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val todo: EventTodo? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val diffStat: EventDiffStat? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: EventError? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val thinking: EventThinking? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val thinkingDelta: EventThinkingDelta? = null,

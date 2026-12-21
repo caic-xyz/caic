@@ -30,7 +30,6 @@ const (
 	EventKindSystem            EventKind = "system"
 	EventKindUserInput         EventKind = "userInput"
 	EventKindTodo              EventKind = "todo"
-	EventKindDiffStat          EventKind = "diffStat"
 	EventKindError             EventKind = "error"
 	EventKindThinking          EventKind = "thinking"
 	EventKindThinkingDelta     EventKind = "thinkingDelta"
@@ -82,7 +81,6 @@ type EventMessage struct {
 	System            *EventSystem            `json:"system,omitzero"`
 	UserInput         *Prompt                 `json:"userInput,omitzero"`
 	Todo              *EventTodo              `json:"todo,omitzero"`
-	DiffStat          *EventDiffStat          `json:"diffStat,omitzero"`
 	Error             *EventError             `json:"error,omitzero"`
 	Thinking          *EventThinking          `json:"thinking,omitzero"`
 	ThinkingDelta     *EventThinkingDelta     `json:"thinkingDelta,omitzero"`
@@ -384,12 +382,6 @@ type EventTodo struct {
 	Todos     []TodoItem `json:"todos"`
 }
 
-// EventDiffStat is retained for v2 compatibility; the server no longer emits
-// diffStat history events. Task diff summaries come from Task.diffStat.
-type EventDiffStat struct {
-	DiffStat DiffStat `json:"diffStat,omitzero"`
-}
-
 // EventError reports an agent subprocess failure.
 type EventError struct {
 	Err string `json:"err"`
@@ -554,24 +546,10 @@ type EventBackgroundRetired struct {
 // When Replace is true, Delta replaces prior accumulated output for ToolUseID
 // rather than appending to it.
 type EventToolOutputDelta struct {
-	ToolUseID   string                `json:"toolUseID"`
-	Delta       string                `json:"delta"`
-	Replace     bool                  `json:"replace,omitzero"`
-	ContentType ToolOutputContentType `json:"contentType,omitempty"`
-	Formatted   string                `json:"formatted,omitempty"` // Pretty-printed JSON or other transformation.
+	ToolUseID string `json:"toolUseID"`
+	Delta     string `json:"delta"`
+	Replace   bool   `json:"replace,omitzero"`
 }
-
-// ToolOutputContentType identifies the type of a tool output for rendering.
-type ToolOutputContentType string
-
-const (
-	// ToolOutputText indicates plain text output.
-	ToolOutputText ToolOutputContentType = "text"
-	// ToolOutputJSON indicates JSON output.
-	ToolOutputJSON ToolOutputContentType = "json"
-	// ToolOutputMarkdown indicates markdown output.
-	ToolOutputMarkdown ToolOutputContentType = "markdown"
-)
 
 // EventWidget is emitted when the agent produces a complete HTML widget.
 type EventWidget struct {

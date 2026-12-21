@@ -1024,7 +1024,6 @@ class RawGroupStream {
         // splitting consecutive tool groups.
         return PUSH_NOOP;
       case "commitSnapshot":
-      case "diffStat":
         // Metadata-only; repository summaries load the current diff state separately.
         return PUSH_NOOP;
       case "skillLoad":

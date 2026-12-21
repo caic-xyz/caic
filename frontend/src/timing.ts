@@ -100,7 +100,6 @@ function isVisualTimelineEvent(event: EventMessage): boolean {
     case "widgetDelta":
       return true;
     case "commitSnapshot":
-    case "diffStat":
     case "init":
     case "log":
     case "nativeSubagent":

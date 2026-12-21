@@ -12,7 +12,6 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
-	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/history/data"
 	taskhistory "github.com/caic-xyz/caic/backend/internal/task/history"
 )
@@ -277,7 +276,7 @@ func (c *deltaCompactor) handleNonDelta(m *v2.EventMessage, root bool) {
 		c.coalesceSource(&m.Source)
 	default:
 		// Out-of-band lifecycle and metadata events (rateLimit, commitSnapshot,
-		// diffStat, log, syncActivity, nativeSubagent, backgroundCommand,
+		// log, syncActivity, nativeSubagent, backgroundCommand,
 		// backgroundRetired, subagentStart, subagentEnd) do not end an active
 		// text, thinking, or tool-output stream.
 	}
@@ -359,7 +358,6 @@ func (c *deltaCompactor) coalesceRun(key *deltaKey, run *deltaRun) {
 		d := lastEv.Message.ToolOutputDelta
 		d.Delta = sb.String()
 		d.Replace = replace
-		d.ContentType, d.Formatted = apiconv.FormatToolOutput(d.Delta)
 	default:
 	}
 }
@@ -566,7 +564,7 @@ func eventPayloadBytes(m *v2.EventMessage) int {
 		}
 		return n
 	case v2.EventKindToolOutputDelta:
-		return len(m.ToolOutputDelta.Delta) + len(m.ToolOutputDelta.Formatted)
+		return len(m.ToolOutputDelta.Delta)
 	case v2.EventKindToolResult:
 		return len(m.ToolResult.Error)
 	case v2.EventKindUserInput:

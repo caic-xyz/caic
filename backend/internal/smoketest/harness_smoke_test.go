@@ -285,28 +285,21 @@ type smokeHistorySummary struct {
 
 // smokeHistory summarizes the task's complete projected history.
 func smokeHistory(t *testing.T, smoke *smokeServer, taskID string) smokeHistorySummary {
-	var manifest v2.HistoryManifest
-	getJSON(t, smoke.baseURL, "/api/caic/v1/tasks/"+taskID+"/history/manifest", &manifest)
-	bootstrap := manifest.Bootstrap
+	events := smokeHistoryEvents(t, smoke.baseURL, taskID)
 	var summary smokeHistorySummary
-	for first := uint64(1); first <= bootstrap.Through; first += bootstrap.RecordsPerChunk {
-		end := min(first+bootstrap.RecordsPerChunk-1, bootstrap.Through)
-		var events []v2.HistoryEvent
-		getJSON(t, smoke.baseURL, fmt.Sprintf("%s/slice/%d/0/%d/end", bootstrap.ResourceBase, first, end), &events)
-		for i := range events {
-			message := &events[i].Message
-			if text := message.Text; text != nil {
-				summary.Text = text.Text
-			}
-			if message.Result != nil {
-				summary.Results++
-			}
-			if message.ToolUse != nil {
-				summary.Tools = append(summary.Tools, message.ToolUse.Name)
-			}
-			if message.System != nil && message.System.Subtype == v2.EventSystemSubtypeCompactBoundary {
-				summary.Compactions++
-			}
+	for i := range events {
+		message := &events[i].Message
+		if text := message.Text; text != nil {
+			summary.Text = text.Text
+		}
+		if message.Result != nil {
+			summary.Results++
+		}
+		if message.ToolUse != nil {
+			summary.Tools = append(summary.Tools, message.ToolUse.Name)
+		}
+		if message.System != nil && message.System.Subtype == v2.EventSystemSubtypeCompactBoundary {
+			summary.Compactions++
 		}
 	}
 	return summary

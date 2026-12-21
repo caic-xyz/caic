@@ -3177,7 +3177,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges.",
+        "description": "Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges.",
         "parameters": [
           {
             "name": "id",
@@ -5504,15 +5504,6 @@
         ],
         "description": "EventCostSource distinguishes harness-reported cost from a token-price estimate.\n\n- `estimated`: EventCostEstimated is calculated from model token prices.\n- `reported`: EventCostReported is supplied by the harness."
       },
-      "EventDiffStat": {
-        "type": "object",
-        "description": "EventDiffStat is retained for v2 compatibility; the server no longer emits\ndiffStat history events. Task diff summaries come from Task.diffStat.",
-        "properties": {
-          "diffStat": {
-            "$ref": "#/components/schemas/DiffStat"
-          }
-        }
-      },
       "EventError": {
         "type": "object",
         "description": "EventError reports an agent subprocess failure.",
@@ -5593,7 +5584,6 @@
           "system",
           "userInput",
           "todo",
-          "diffStat",
           "error",
           "thinking",
           "thinkingDelta",
@@ -5640,9 +5630,6 @@
           },
           "commitSnapshot": {
             "$ref": "#/components/schemas/EventCommitSnapshot"
-          },
-          "diffStat": {
-            "$ref": "#/components/schemas/EventDiffStat"
           },
           "error": {
             "$ref": "#/components/schemas/EventError"
@@ -6373,15 +6360,8 @@
         "type": "object",
         "description": "EventToolOutputDelta is a streaming output update from a running tool.\nWhen Replace is true, Delta replaces prior accumulated output for ToolUseID\nrather than appending to it.",
         "properties": {
-          "contentType": {
-            "$ref": "#/components/schemas/ToolOutputContentType"
-          },
           "delta": {
             "type": "string"
-          },
-          "formatted": {
-            "type": "string",
-            "description": "Pretty-printed JSON or other transformation."
           },
           "replace": {
             "type": "boolean"
@@ -7114,7 +7094,7 @@
       },
       "HistoryBootstrap": {
         "type": "object",
-        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart, task replacement,\nor rebuilding a projector whose prior instance published uncompacted\nlive-tail deltas; a stale reference returns 409 and requires manifest\nrediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained\nfor clients predating `HistorySection.Slices`.",
+        "description": "HistoryBootstrap identifies the raw prefix captured with a `HistoryManifest`.\nResourceBase scopes immutable resources to the account, projection version,\nand task generation. Generation changes on server restart, task replacement,\nor rebuilding a projector whose prior instance published uncompacted\nlive-tail deltas; a stale reference returns 409 and requires manifest\nrediscovery.",
         "properties": {
           "cursor": {
             "type": "string"
@@ -7124,10 +7104,6 @@
           },
           "projectionVersion": {
             "type": "string"
-          },
-          "recordsPerChunk": {
-            "type": "integer",
-            "minimum": 0
           },
           "resourceBase": {
             "type": "string"
@@ -7144,7 +7120,6 @@
           "projectionVersion",
           "generation",
           "scope",
-          "recordsPerChunk",
           "through",
           "cursor",
           "resourceBase"
@@ -7428,7 +7403,7 @@
       },
       "HistorySlice": {
         "type": "object",
-        "description": "HistorySlice selects inclusive normalized positions, independently of raw\nchunk alignment. An absent slice denotes an empty section.",
+        "description": "HistorySlice selects inclusive normalized positions. An absent slice denotes\nan empty section.",
         "properties": {
           "first": {
             "$ref": "#/components/schemas/HistoryPosition"
@@ -10300,15 +10275,6 @@
           "content",
           "status"
         ]
-      },
-      "ToolOutputContentType": {
-        "type": "string",
-        "enum": [
-          "text",
-          "json",
-          "markdown"
-        ],
-        "description": "ToolOutputContentType identifies the type of a tool output for rendering.\n\n- `text`: ToolOutputText indicates plain text output.\n- `json`: ToolOutputJSON indicates JSON output.\n- `markdown`: ToolOutputMarkdown indicates markdown output."
       },
       "UnassessedQuotaWindow": {
         "type": "object",

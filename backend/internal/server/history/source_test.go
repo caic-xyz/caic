@@ -5,7 +5,6 @@ package history
 import (
 	"bytes"
 	"cmp"
-	"compress/gzip"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -3053,138 +3052,9 @@ func benchmarkSource(b *testing.B, path string, appends []string) {
 	}
 }
 
-// TestSourceLocalChunkSizes measures physical-record-count chunks from recent
-// plain production logs without retaining or printing conversation contents.
-// Run with CAIC_HISTORY_LOG_DIRECTORY=$HOME/.cache/caic/tasks go test
-// ./backend/internal/server/history -run '^TestSourceLocalChunkSizes$' -v.
-// Local production data is optional and is excluded from normal benchmarks.
-func TestSourceLocalChunkSizes(t *testing.T) {
-	t.Parallel()
-	dir := os.Getenv("CAIC_HISTORY_LOG_DIRECTORY")
-	if dir == "" {
-		t.Skip("set CAIC_HISTORY_LOG_DIRECTORY for local physical-record measurements")
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dataset, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := dataset.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	type sizes struct {
-		raw  []int64
-		gzip []int64
-	}
-	counts := []uint64{128, 256, 512}
-	measurements := make(map[uint64]*sizes)
-	for _, count := range counts {
-		measurements[count] = &sizes{}
-	}
-	files := 0
-	var records uint64
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".jsonl") {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if info.ModTime().Before(time.Now().Add(-48 * time.Hour)) {
-			continue
-		}
-		input, err := dataset.Open(entry.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		// Keep source datasets read-only. A bounded file-size snapshot also
-		// prevents concurrent production appends changing the measured prefix.
-		copyPath := filepath.Join(t.TempDir(), "task.jsonl")
-		copyFile, err := os.OpenFile(filepath.Clean(copyPath), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err != nil {
-			_ = input.Close()
-			t.Fatal(err)
-		}
-		_, copyErr := io.CopyN(copyFile, input, info.Size())
-		if err := errors.Join(copyErr, input.Close(), copyFile.Close()); err != nil {
-			t.Fatal(err)
-		}
-		started := time.Now()
-		source, err := NewSource(t.Context(), copyPath, t.TempDir(), "", backends.Default("", nil))
-		if err != nil {
-			t.Fatal(err)
-		}
-		snapshot, err := source.Refresh(t.Context())
-		if err != nil {
-			_ = source.Close()
-			t.Fatal(err)
-		}
-		files++
-		records += snapshot.Through
-		t.Logf("local log=%d harness=%s raw records=%d input bytes=%d spool bytes=%d cold projection=%s", files, source.cursor.Harness, snapshot.Through, info.Size(), source.end, time.Since(started))
-		for _, count := range counts {
-			for first := uint64(1); first+count-1 <= snapshot.Through; first += count {
-				last := first + count - 1
-				var body strings.Builder
-				body.WriteByte('[')
-				comma := false
-				for pos := first; pos <= last; {
-					end := min(last, ((pos-1)/RecordsPerChunk+1)*RecordsPerChunk)
-					part, err := readRange(source, t.Context(), snapshot, pos, end)
-					if err != nil {
-						_ = source.Close()
-						t.Fatal(err)
-					}
-					if len(part) > 2 {
-						if comma {
-							body.WriteByte(',')
-						}
-						body.WriteString(part[1 : len(part)-1])
-						comma = true
-					}
-					pos = end + 1
-				}
-				body.WriteByte(']')
-				var compressed bytes.Buffer
-				zip, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
-				if err != nil {
-					t.Fatal(err)
-				}
-				_, writeErr := zip.Write([]byte(body.String()))
-				if err := errors.Join(writeErr, zip.Close()); err != nil {
-					t.Fatal(err)
-				}
-				measurements[count].raw = append(measurements[count].raw, int64(body.Len()))
-				measurements[count].gzip = append(measurements[count].gzip, int64(compressed.Len()))
-			}
-		}
-		if err := source.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	t.Logf("recent plain logs=%d physical records=%d", files, records)
-	for _, count := range counts {
-		m := measurements[count]
-		slices.Sort(m.raw)
-		slices.Sort(m.gzip)
-		if len(m.raw) == 0 {
-			t.Fatalf("no complete %d-record chunks", count)
-		}
-		median := (len(m.raw) - 1) / 2
-		p99 := (len(m.raw)*99+99)/100 - 1
-		t.Logf("records/chunk=%d chunks=%d JSON median=%d p99=%d max=%d gzip1 median=%d p99=%d max=%d bytes", count, len(m.raw), m.raw[median], m.raw[p99], m.raw[len(m.raw)-1], m.gzip[median], m.gzip[p99], m.gzip[len(m.gzip)-1])
-	}
-}
-
 // TestSourceLocalArchive measures projection health, latency, spool bytes, wire
-// bytes, chunk counts, and diffStat/delta volume across the largest local plain
-// and compressed logs without retaining or printing task IDs or transcript text.
+// bytes, slice counts, and delta volume across the largest local plain and
+// compressed logs without retaining or printing task IDs or transcript text.
 // Run with CAIC_HISTORY_LOG_DIRECTORY=$HOME/.cache/caic/tasks go test
 // ./backend/internal/server/history -run '^TestSourceLocalArchive$' -v.
 func TestSourceLocalArchive(t *testing.T) {
@@ -3322,17 +3192,15 @@ func TestSourceLocalArchive(t *testing.T) {
 			curWire, curChunks = measureSliceWire(t, source, snap, &sections[len(sections)-1])
 		}
 		var all wireEventCounter
-		for first := uint64(1); first <= snap.Through; {
-			last := min(((first-1)/RecordsPerChunk+1)*RecordsPerChunk, snap.Through)
+		if snap.Through > 0 {
 			slice := v2.HistorySlice{
-				First: v2.HistoryPosition{RecordID: first},
-				Last:  v2.HistoryPosition{RecordID: last, Index: RecordEndIndex},
+				First: v2.HistoryPosition{RecordID: 1},
+				Last:  v2.HistoryPosition{RecordID: snap.Through, Index: RecordEndIndex},
 			}
 			if err := source.WriteSlice(t.Context(), snap, slice, &all); err != nil {
 				_ = source.Close()
 				t.Fatal(err)
 			}
-			first = last + 1
 		}
 		spool := source.end
 		h := source.cursor.Harness

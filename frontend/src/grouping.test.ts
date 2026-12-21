@@ -1324,7 +1324,6 @@ describe("non-Codex incremental grouping", () => {
       { ...usageEvent(), ts: 230 },
       { kind: "textDelta", ts: 240, textDelta: { text: "\n" } },
       { kind: "text", ts: 250, text: { text: "\n" } },
-      { kind: "diffStat", ts: 255, diffStat: {} },
       { kind: "commitSnapshot", ts: 256, commitSnapshot: { repositoryCommits: [] } },
       {
         kind: "todo",
@@ -1382,7 +1381,6 @@ describe("non-Codex incremental grouping", () => {
     const first = grouper.group(events);
 
     events.push(
-      { kind: "diffStat", ts: 4, diffStat: {} },
       { kind: "commitSnapshot", ts: 5, commitSnapshot: { repositoryCommits: [] } },
       {
         kind: "todo",

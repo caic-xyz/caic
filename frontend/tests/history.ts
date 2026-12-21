@@ -255,7 +255,6 @@ export function historyManifest(events: readonly HistoryEvent[], initialPrompt: 
       projectionVersion: "3",
       generation: "test",
       scope: "owner",
-      recordsPerChunk: fixtureRecordsPerChunk,
       through,
       cursor: `3.test.${through}.end`,
       resourceBase: "/history/owner/3/test",

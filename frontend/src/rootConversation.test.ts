@@ -255,7 +255,6 @@ describe("one current root context", () => {
           reportedModel: "m",
         },
       });
-      events.push({ kind: "diffStat", ts: ts++, diffStat: {} });
       for (let i = 0; i < 6; i++) {
         events.push({ kind: "textDelta", ts: ts++, textDelta: { text: `r${block}-${i} ` } });
       }

@@ -25,13 +25,11 @@ type HistoryEvent struct {
 // and task generation. Generation changes on server restart, task replacement,
 // or rebuilding a projector whose prior instance published uncompacted
 // live-tail deltas; a stale reference returns 409 and requires manifest
-// rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
-// for clients predating [HistorySection.Slices].
+// rediscovery.
 type HistoryBootstrap struct {
 	ProjectionVersion string `json:"projectionVersion"`
 	Generation        string `json:"generation"`
 	Scope             string `json:"scope"`
-	RecordsPerChunk   uint64 `json:"recordsPerChunk"`
 	Through           uint64 `json:"through"`
 	Cursor            string `json:"cursor"`
 	ResourceBase      string `json:"resourceBase"`
@@ -91,8 +89,8 @@ type HistoryManifest struct {
 	Metadata  HistoryMetadata  `json:"metadata"`
 }
 
-// HistorySlice selects inclusive normalized positions, independently of raw
-// chunk alignment. An absent slice denotes an empty section.
+// HistorySlice selects inclusive normalized positions. An absent slice denotes
+// an empty section.
 type HistorySlice struct {
 	First HistoryPosition `json:"first"`
 	Last  HistoryPosition `json:"last"`

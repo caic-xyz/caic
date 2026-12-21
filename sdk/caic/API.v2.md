@@ -88,7 +88,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/tasks/events/voice` | Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v2/tasks/{id}/history/manifest` | Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. |  | `HistoryManifest` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}` | Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. |  | `HistoryEvent[]` |
-| GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. This permits stable fixed-record pages inside a section; use exact section positions at its edges. |  | `HistoryEvent[]` |
+| GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
@@ -255,7 +255,6 @@ EventKind identifies the type of SSE event.
 | `system` |  |
 | `userInput` |  |
 | `todo` |  |
-| `diffStat` |  |
 | `error` |  |
 | `thinking` |  |
 | `thinkingDelta` |  |
@@ -584,16 +583,6 @@ TaskState is the lifecycle state of a task.
 | `crashed` |  |
 | `failed` |  |
 | `purged` |  |
-
-### ToolOutputContentType
-
-ToolOutputContentType identifies the type of a tool output for rendering.
-
-| Value | Description |
-|-------|-------------|
-| `text` | ToolOutputText indicates plain text output. |
-| `json` | ToolOutputJSON indicates JSON output. |
-| `markdown` | ToolOutputMarkdown indicates markdown output. |
 
 ### VoiceGatewayMode
 
@@ -2258,15 +2247,13 @@ ResourceBase scopes immutable resources to the account, projection version,
 and task generation. Generation changes on server restart, task replacement,
 or rebuilding a projector whose prior instance published uncompacted
 live-tail deltas; a stale reference returns 409 and requires manifest
-rediscovery. RecordsPerChunk defines fixed v2 raw-record alignment retained
-for clients predating `HistorySection.Slices`.
+rediscovery.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `projectionVersion` | `string` |  | yes |
 | `generation` | `string` |  | yes |
 | `scope` | `string` |  | yes |
-| `recordsPerChunk` | `uint64` |  | yes |
 | `through` | `uint64` |  | yes |
 | `cursor` | `string` |  | yes |
 | `resourceBase` | `string` |  | yes |
@@ -2284,8 +2271,8 @@ zero-output controls occupy record IDs too; IDs are not semantic event counts.
 
 ### HistorySlice
 
-HistorySlice selects inclusive normalized positions, independently of raw
-chunk alignment. An absent slice denotes an empty section.
+HistorySlice selects inclusive normalized positions. An absent slice denotes
+an empty section.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
@@ -2500,15 +2487,6 @@ EventTodo is emitted when the agent writes/updates its todo list.
 | `toolUseID` | `string` |  | yes |
 | `todos` | `TodoItem[]` |  | yes |
 
-### EventDiffStat
-
-EventDiffStat is retained for v2 compatibility; the server no longer emits
-diffStat history events. Task diff summaries come from Task.diffStat.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `diffStat` | `DiffStat` |  |  |
-
 ### EventError
 
 EventError reports an agent subprocess failure.
@@ -2647,8 +2625,6 @@ rather than appending to it.
 | `toolUseID` | `string` |  | yes |
 | `delta` | `string` |  | yes |
 | `replace` | `boolean` |  |  |
-| `contentType` | `ToolOutputContentType` |  |  |
-| `formatted` | `string` | Pretty-printed JSON or other transformation. |  |
 
 ### EventWidget
 
@@ -2747,7 +2723,6 @@ EventMessage is one backend-neutral message in cached history and its live strea
 | `system` | `EventSystem` |  |  |
 | `userInput` | `Prompt` |  |  |
 | `todo` | `EventTodo` |  |  |
-| `diffStat` | `EventDiffStat` |  |  |
 | `error` | `EventError` |  |  |
 | `thinking` | `EventThinking` |  |  |
 | `thinkingDelta` | `EventThinkingDelta` |  |  |
