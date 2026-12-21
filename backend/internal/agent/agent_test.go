@@ -299,6 +299,17 @@ type closeErrorWriter struct {
 
 func (w *closeErrorWriter) Close() error { return w.err }
 
+type cancelOnWriteWriter struct {
+	conn Conn
+}
+
+func (w *cancelOnWriteWriter) Write(p []byte) (int, error) {
+	w.conn.Cancel()
+	return len(p), nil
+}
+
+func (*cancelOnWriteWriter) Close() error { return nil }
+
 type closeErrorReader struct {
 	io.Reader
 
@@ -469,6 +480,22 @@ func TestNewConn(t *testing.T) {
 			// The failed reply stays unconfirmed: no visible failure, no completion.
 			if kinds, _, _ := frames(t, logBuf.Bytes()); !slices.Equal(kinds, []v4.Kind{v4.KindInputDelivery, v4.KindInput}) {
 				t.Fatalf("records = %v", kinds)
+			}
+		})
+		t.Run("valid_completed_write_before_shutdown", func(t *testing.T) {
+			t.Parallel()
+			records := newTestRecords(t, t.Context(), DiscardLogSink{}, nil)
+			payload := []byte(`{"t":"mcp_response","id":"tools","result":{}}` + "\n")
+			for range 200 {
+				w := &cancelOnWriteWriter{}
+				c := NewConn(t.Context(), logtest.New(t), w, records, nil)
+				w.conn = c
+				if err := c.SendRaw(payload); err != nil {
+					t.Fatalf("SendRaw = %v, want nil after completed write", err)
+				}
+				if err := c.ReadMessages(io.NopCloser(strings.NewReader("")), nil); err != nil {
+					t.Fatalf("ReadMessages = %v", err)
+				}
 			}
 		})
 	})

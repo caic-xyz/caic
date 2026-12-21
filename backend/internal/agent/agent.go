@@ -415,7 +415,15 @@ func (c *conn) sendInput(ctx context.Context, w *inputWork) error {
 	case err := <-w.ack:
 		return err
 	case <-c.inputDone:
-		return errors.New("agent input stopped")
+		// writeInputs closes inputDone only after returning; prefer an
+		// already-delivered ack over shutdown so a completed write is not
+		// reported as stopped.
+		select {
+		case err := <-w.ack:
+			return err
+		default:
+			return errors.New("agent input stopped")
+		}
 	}
 }
 
