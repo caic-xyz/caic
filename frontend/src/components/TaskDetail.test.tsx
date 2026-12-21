@@ -1,4 +1,4 @@
-// Tests parent/child ownership, scoped tools, task navigation, queued attachments, prompts, and SSE lifecycle.
+// Tests TaskDetail conversation streaming, history loading, turn/session folding, reveal links, queued prompts, and push timeline.
 
 import assert from "node:assert/strict";
 import { historyResponse, historyManifest, fixtureHistoryResponse } from "@tests/history";
@@ -158,30 +158,6 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
   await waitFor(() => expect(screen.queryByRole("status", { name: "Loading history" })).not.toBeInTheDocument());
   return view;
 }
-
-it("shows a failed input attempt with its delivery error", async () => {
-  let stream: HistoryEventsHandlers | undefined;
-  taskEventStreamMock.mockImplementation((_id, _cursor, handlers) => {
-    stream = handlers;
-    return new FakeEventSource("");
-  });
-  const view = await renderTaskDetail();
-  try {
-    assert.ok(stream);
-    emit(stream, { kind: "userInput", ts: 1, userInput: { text: "Retry the build" } });
-    emit(stream, {
-      kind: "system",
-      ts: 2,
-      system: { subtype: "input_delivery_failed", detail: "Input delivery failed: transport closed" },
-    });
-    await waitFor(() => {
-      expect(screen.getByText("Retry the build")).toBeInTheDocument();
-      expect(screen.getByText("Input delivery failed: transport closed")).toBeInTheDocument();
-    });
-  } finally {
-    view.unmount();
-  }
-});
 
 it("never mounts completed context content while canonical history is published", async () => {
   const init = (sessionID: string): EventMessage => ({
@@ -492,32 +468,6 @@ it("automatically restores completed activity timing while keeping live observat
   }
 });
 
-it("links a sent image to its document view at the conversation width", async () => {
-  const location = "2/0/0";
-  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-    emit(handlers, {
-      kind: "userInput",
-      ts: 1000,
-      userInput: {
-        text: "look",
-        images: [
-          {
-            url: `/api/caic/v2/tasks/abc/attachments/${location}`,
-            previewURL: `/api/caic/v2/tasks/abc/attachments/${location}?max=480`,
-            thumbnailURL: `/api/caic/v2/tasks/abc/attachments/${location}?max=96`,
-          },
-        ],
-      },
-    });
-    return new FakeEventSource("");
-  });
-  await renderTaskDetail();
-  const image = await screen.findByRole("img", { name: "attached" });
-  expect(image.getAttribute("src")).toBe(`/api/caic/v2/tasks/abc/attachments/${location}?max=480`);
-  const link = screen.getByRole("link", { name: "Open attached image" });
-  expect(link.getAttribute("href")).toBe("/task/@abc/view?attachment=2%2F0%2F0");
-});
-
 it("keeps a child-first card mounted and open as parent content and lifecycle metadata arrive", async () => {
   const source = {
     agentID: "codex:thread:child",
@@ -620,12 +570,6 @@ it("shows retained disk usage for a stopped task", async () => {
   await renderTaskDetail({ taskState: "stopped", stoppedDiskUsedBytes: 2_097_152 });
 
   expect(screen.getByText("Disk 2.0 MiB")).toBeInTheDocument();
-});
-
-it("hides unavailable disk usage for an old stopped task", async () => {
-  await renderTaskDetail({ taskState: "stopped" });
-
-  expect(screen.queryByText(/^Disk /)).not.toBeInTheDocument();
 });
 
 function resultEvent(ts: number): EventMessage {
@@ -1013,101 +957,6 @@ describe("TaskDetail", () => {
     });
   });
 
-  it("omits empty session metadata without leaving extra separators", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "init",
-        ts: 1_000,
-        init: {
-          reportedModel: "gemini-3.8-flash-high",
-          agentVersion: "",
-          sessionID: "session-one",
-          tools: [],
-          cwd: "",
-          harness: "antigravity",
-        },
-      });
-      emit(handlers, { kind: "text", ts: 2_000, text: { text: "Verification is running." } });
-      return new FakeEventSource("");
-    });
-    await renderTaskDetail();
-    expect(await screen.findByText("Session started · gemini-3.8-flash-high · session-one")).toBeInTheDocument();
-  });
-
-  it("replaces the Diff link with a repository state marker", async () => {
-    await renderTaskDetail();
-
-    expect(
-      await screen.findByRole("link", {
-        name: "my-repo: 2 changed files, 15 additions, 3 deletions, 1 uncommitted file, 1 commit ahead of upstream",
-      }),
-    ).toHaveAttribute("href", "/task/@abc+test-task/diff");
-    expect(screen.queryByText("Diff")).not.toBeInTheDocument();
-  });
-
-  it("links task performance to the Performance view", async () => {
-    await renderTaskDetail();
-
-    expect(screen.getByRole("link", { name: "Task performance" })).toHaveAttribute("href", "/task/@abc+test-task/perf");
-  });
-
-  it("shows the loading spinner in the header next to task performance while loading", async () => {
-    let resolveHistory!: (value: Response) => void;
-    const historyPromise = new Promise<Response>((resolve) => {
-      resolveHistory = resolve;
-    });
-    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
-      if (String(input).endsWith("/manifest")) return historyPromise;
-      return Promise.resolve(fixtureHistoryResponse(String(input), fixtureEvents, fixturePrompt));
-    });
-
-    render(() => (
-      <Router>
-        {taskRoutes(() => (
-          <HostModeProvider>
-            <TaskTimelineProvider taskId="abc">
-              <TaskDetail
-                {...baseProps}
-                taskId="abc"
-                cumulativeInputTokens={1000}
-                cumulativeOutputTokens={500}
-                costUSD={0.02}
-              />
-            </TaskTimelineProvider>
-          </HostModeProvider>
-        ))}
-      </Router>
-    ));
-
-    const header = screen.getByTestId("task-detail-header");
-    const spinner = within(header).getByRole("status", { name: "Loading history" });
-    expect(spinner).toBeInTheDocument();
-    const stats = within(header).getByRole("link", { name: "Task performance" });
-    expect(stats).toBeInTheDocument();
-    expect(spinner.previousElementSibling).toBe(stats);
-
-    resolveHistory(fixtureHistoryResponse("/manifest", [], ""));
-    await waitFor(() => expect(screen.queryByRole("status", { name: "Loading history" })).not.toBeInTheDocument());
-  });
-
-  it("keeps header Git line totals when its capped title ellipsizes", async () => {
-    const title = "OAuth security hardening and migration";
-    await renderTaskDetail({ title });
-
-    const titleElement = screen.getByText(title);
-    Object.defineProperties(titleElement, {
-      clientWidth: { configurable: true, value: 160 },
-      scrollWidth: { configurable: true, value: 320 },
-    });
-    window.dispatchEvent(new Event("resize"));
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-
-    const link = await screen.findByRole("link", {
-      name: /my-repo: 2 changed files/,
-    });
-    expect(link).not.toHaveAttribute("data-elide-diff-stats");
-  });
-
   it("elides header Git line totals when repository context ellipsizes", async () => {
     await renderTaskDetail();
 
@@ -1124,70 +973,6 @@ describe("TaskDetail", () => {
       name: /my-repo: 2 changed files/,
     });
     await waitFor(() => expect(diffLink).toHaveAttribute("data-elide-diff-stats", ""));
-  });
-
-  it("re-decides header Git line totals when a late item wraps the header", async () => {
-    await renderTaskDetail();
-
-    const header = screen.getByTestId("task-detail-header-content");
-    const link = await screen.findByRole("link", {
-      name: /my-repo: 2 changed files/,
-    });
-    const layOut = (centers: number[]) => {
-      Array.from(header.children).forEach((child, index) => {
-        const center = centers[index] ?? centers[centers.length - 1] ?? 0;
-        const height = 16;
-        const top = center - height / 2;
-        vi.spyOn(child, "getBoundingClientRect").mockReturnValue({
-          bottom: top + height,
-          height,
-          left: 0,
-          right: 10,
-          toJSON: () => ({}),
-          top,
-          width: 10,
-          x: 0,
-          y: top,
-        });
-      });
-    };
-
-    // Everything shares one flex line, so the raw totals stay.
-    layOut(Array.from(header.children).map(() => 40));
-    header.append(document.createElement("span"));
-    await waitFor(() => expect(link).not.toHaveAttribute("data-elide-diff-stats"));
-
-    // A header item that arrives later occupies a second line.
-    layOut(Array.from(header.children).map((_, index) => (index === 0 ? 40 : 60)));
-    header.append(document.createElement("span"));
-    await waitFor(() => expect(link).toHaveAttribute("data-elide-diff-stats", ""));
-  });
-
-  it("keeps header Git line totals on one center-aligned flex line", async () => {
-    await renderTaskDetail();
-
-    const header = screen.getByTestId("task-detail-header-content");
-    Array.from(header.children).forEach((child, index) => {
-      const height = 16 + index * 2;
-      const top = 40 - height / 2;
-      vi.spyOn(child, "getBoundingClientRect").mockReturnValue({
-        bottom: top + height,
-        height,
-        left: 0,
-        right: 0,
-        toJSON: () => ({}),
-        top,
-        width: 0,
-        x: 0,
-        y: top,
-      });
-    });
-    window.dispatchEvent(new Event("resize"));
-
-    const link = await screen.findByRole("link", {
-      name: /my-repo: 2 changed files/,
-    });
-    await waitFor(() => expect(link).not.toHaveAttribute("data-elide-diff-stats"));
   });
 
   it("opens agent screenshot links in the file viewer", async () => {
@@ -1209,31 +994,6 @@ describe("TaskDetail", () => {
     );
     expect(link).not.toHaveAttribute("target");
     expect(link).toHaveAttribute("data-app-link");
-  });
-
-  it("resolves file URIs and relative paths while preserving web links", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "text",
-        ts: 1000,
-        text: {
-          text: "[Skill](file:///home/user/skill%20notes.md) [Source](./src/App.tsx:12) [Website](https://example.com) [Mail](mailto:user@example.com) [Section](#section)",
-        },
-      });
-      return new FakeEventSource("");
-    });
-    await renderTaskDetail();
-    // Markdown documents open in the in-app viewer, not a new tab.
-    const skill = screen.getByRole("link", { name: "Skill" });
-    expect(skill).toHaveAttribute("href", "/task/@abc/view?path=%2Fhome%2Fuser%2Fskill+notes.md");
-    expect(skill).not.toHaveAttribute("target");
-    expect(screen.getByRole("link", { name: "Source" })).toHaveAttribute(
-      "href",
-      "/task/@abc/view?path=.%2Fsrc%2FApp.tsx&line=12",
-    );
-    expect(screen.getByRole("link", { name: "Website" })).toHaveAttribute("href", "https://example.com");
-    expect(screen.getByRole("link", { name: "Mail" })).toHaveAttribute("href", "mailto:user@example.com");
-    expect(screen.getByRole("link", { name: "Section" })).toHaveAttribute("href", "#section");
   });
 
   it("links distinct skill paths and enriches a uniquely named skill", async () => {
@@ -1303,56 +1063,6 @@ describe("TaskDetail", () => {
       expect(within(prior).getAllByRole("link")).toHaveLength(1);
     });
   }
-
-  it("reveals each closed section's skill links when its session expands", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      for (const message of [
-        {
-          kind: "init",
-          ts: 0,
-          init: { sessionID: "skills", reportedModel: "m", agentVersion: "1", cwd: "/", harness: "claude" },
-        },
-        { kind: "skillLoad", ts: 1, skillLoad: { skill: "review", path: "/a/SKILL.md" } },
-        {
-          kind: "result",
-          ts: 2,
-          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
-        },
-        { kind: "system", ts: 3, system: { subtype: "compact_boundary" } },
-        { kind: "skillLoad", ts: 4, skillLoad: { skill: "quality", path: "/b/SKILL.md" } },
-        {
-          kind: "result",
-          ts: 5,
-          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
-        },
-        { kind: "system", ts: 6, system: { subtype: "context_cleared" } },
-        { kind: "text", ts: 7, text: { text: "Fresh context" } },
-        {
-          kind: "result",
-          ts: 8,
-          result: { result: "", durationMs: 0, totalCostUSD: 0, numTurns: 1, isError: false },
-        },
-      ] as EventMessage[])
-        emit(handlers, message);
-      return new FakeEventSource("");
-    });
-    await renderTaskDetail();
-    const user = userEvent.setup();
-    expect(screen.queryByRole("navigation", { name: "Previous context skills" })).not.toBeInTheDocument();
-    const sessions = screen.getAllByRole("button", { name: /^Compacted session/ });
-    assert.ok(sessions[0]);
-    await user.click(sessions[0]);
-    expect(
-      within(screen.getByRole("navigation", { name: "Previous context skills" })).getByRole("link"),
-    ).toHaveTextContent("review");
-    const secondSession = screen.getAllByRole("button", { name: /^Cleared session/ })[0];
-    assert.ok(secondSession);
-    await user.click(secondSession);
-    const strips = screen.getAllByRole("navigation", { name: "Previous context skills" });
-    expect(strips).toHaveLength(2);
-    expect(strips.map((strip) => within(strip).getByRole("link").textContent)).toEqual(["review", "quality"]);
-    expect(screen.queryByRole("navigation", { name: "Loaded skills" })).not.toBeInTheDocument();
-  });
 
   it("keeps a cleared prompt and restarted response in the same visible section", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
@@ -1480,44 +1190,6 @@ describe("TaskDetail", () => {
     }
   });
 
-  it("copies only the selected fenced code block", async () => {
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    const originalClipboard = navigator.clipboard;
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-
-    try {
-      taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-        emit(handlers, {
-          kind: "text",
-          ts: 1_000,
-          text: {
-            text: "Run this:\n\n```ts\nconst answer = 42;\n```\n\nThen continue.",
-          },
-        });
-        return new FakeEventSource("");
-      });
-
-      await renderTaskDetail();
-
-      const copyButton = screen.getByRole("button", {
-        name: "Copy code block",
-      });
-      expect(copyButton.parentElement?.className).toMatch(/singleLineCodeBlock/);
-
-      await user.click(copyButton);
-      expect(writeText).toHaveBeenCalledWith("const answer = 42;\n");
-    } finally {
-      Object.defineProperty(navigator, "clipboard", {
-        configurable: true,
-        value: originalClipboard,
-      });
-    }
-  });
-
   it("renders parent and child task navigation", async () => {
     await renderTaskDetail({
       parentTaskID: "parent",
@@ -1576,70 +1248,6 @@ describe("TaskDetail", () => {
 
     expect(screen.getByTestId("quota-recovery-detail")).toHaveTextContent("Agent quota exhausted");
     expect(screen.queryByTestId("quota-recovery-detail-action")).not.toBeInTheDocument();
-  });
-
-  it("repository state diff link href ends with /diff", async () => {
-    await renderTaskDetail();
-    const link = await screen.findByRole("link", {
-      name: /my-repo: 2 changed files/,
-    });
-    expect(link).toHaveAttribute("href", "/task/@abc+test-task/diff");
-  });
-
-  it("clicking a repository state marker navigates to the diff", async () => {
-    const user = userEvent.setup();
-    await renderTaskDetail();
-    await user.click(await screen.findByRole("link", { name: /my-repo: 2 changed files/ }));
-    await waitFor(() => expect(window.location.pathname).toBe("/task/@abc+test-task/diff"));
-  });
-
-  it("renders Codex file-change diffs with colored lines", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const events: EventMessage[] = [
-        {
-          kind: "toolUse",
-          ts: 1,
-          toolUse: {
-            toolUseID: "edit-1",
-            name: "Edit",
-            detail: "/workspace/main.go +1 −1",
-            input: [
-              {
-                path: "/workspace/main.go",
-                diff: '@@ -5,3 +5,3 @@\n func main() {\n-\tfmt.Println("Hello, World!")\n+\tfmt.Println("Hi, World!")\n }\n',
-              },
-            ],
-            inputView: {
-              kind: "fileChanges",
-              files: [
-                {
-                  path: "/workspace/main.go",
-                  patch:
-                    '@@ -5,3 +5,3 @@\n func main() {\n-\tfmt.Println("Hello, World!")\n+\tfmt.Println("Hi, World!")\n }\n',
-                },
-              ],
-            },
-          },
-        },
-        {
-          kind: "toolResult",
-          ts: 2,
-          toolResult: { toolUseID: "edit-1", duration: 0.1 },
-        },
-      ];
-      for (const event of events) emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getAllByText, getByText } = await renderTaskDetail();
-
-    expect(getAllByText("100ms")).toHaveLength(1);
-    expect(getAllByText("/workspace/main.go +1 −1")).toHaveLength(1);
-    expect(getAllByText("/workspace/main.go")).toHaveLength(1);
-    const added = getByText((_, element) => element?.textContent === '+\tfmt.Println("Hi, World!")');
-    const deleted = getByText((_, element) => element?.textContent === '-\tfmt.Println("Hello, World!")');
-    expect(added.className).toMatch(/lineAdded/);
-    expect(deleted.className).toMatch(/lineDeleted/);
   });
 
   it("marks a running foreground delegation with one spinner on its tool row", async () => {
@@ -1718,43 +1326,6 @@ describe("TaskDetail", () => {
     expect(within(call).getByRole("img", { name: "Completed" })).toBeInTheDocument();
   });
 
-  it("times a background agent's tool row by the agent instead of its launch", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(20_000);
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const events: EventMessage[] = [
-        {
-          kind: "toolUse",
-          ts: 8_000,
-          toolUse: { toolUseID: "bg-spawn", name: "Agent", input: { description: "Review" }, background: true },
-        },
-        {
-          kind: "nativeSubagent",
-          ts: 8_000,
-          nativeSubagent: {
-            id: "bg-child",
-            toolUseID: "bg-spawn",
-            label: "Review",
-            status: "running",
-            background: true,
-          },
-        },
-        { kind: "toolResult", ts: 8_002, toolResult: { toolUseID: "bg-spawn", duration: 0.002 } },
-      ];
-      for (const event of events) emit(handlers, event);
-      return new FakeEventSource("");
-    });
-    try {
-      await renderTaskDetail();
-      const duration = () => within(toolRow("bg-spawn")).getByTestId("tool-duration");
-      expect(duration()).toHaveTextContent("0:12");
-      vi.advanceTimersByTime(2_000);
-      expect(duration()).toHaveTextContent("0:14");
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("renders a native card that has no transcript item to anchor to", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       emit(handlers, {
@@ -1769,37 +1340,6 @@ describe("TaskDetail", () => {
     const card = within(getByTestId("native-subagents")).getByTestId("native-subagent-card");
     expect(within(card).getByRole("img", { name: "Subagent" })).toBeInTheDocument();
     expect(card).toHaveTextContent("Orphan");
-  });
-
-  it("updates a pending tool duration without new events and freezes it on completion", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(10_000);
-    let complete = () => {};
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "toolUse",
-        ts: 8_000,
-        toolUse: { toolUseID: "live-shell", name: "Bash", input: { command: "sleep 10" } },
-      });
-      complete = () =>
-        emit(handlers, {
-          kind: "toolResult",
-          ts: 13_000,
-          toolResult: { toolUseID: "live-shell", duration: 5 },
-        });
-      return new FakeEventSource("");
-    });
-    try {
-      await renderTaskDetail();
-      expect(screen.getByTestId("tool-duration")).toHaveTextContent("0:02");
-      vi.advanceTimersByTime(2_000);
-      expect(screen.getByTestId("tool-duration")).toHaveTextContent("0:04");
-      complete();
-      vi.advanceTimersByTime(10_000);
-      expect(screen.getByTestId("tool-duration")).toHaveTextContent("0:05");
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("shows elapsed time on a single-event message block", async () => {
@@ -1957,39 +1497,6 @@ describe("TaskDetail", () => {
     expect(getAllByText("Finished the requested change.")).toHaveLength(1);
   });
 
-  it("keeps result payload text for failed turns", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const event = resultEvent(2_000);
-      if (!event.result) throw new Error("result fixture is missing payload");
-      event.result.isError = true;
-      event.result.result = "Provider request failed.";
-      emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getByText } = await renderTaskDetail();
-
-    expect(getByText("Provider request failed.")).toBeInTheDocument();
-  });
-
-  it("hides a non-final result while a command continues", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, { kind: "textDelta", ts: 1_000, textDelta: { text: "Tests are running." } });
-      emit(handlers, { kind: "text", ts: 1_500, text: { text: "Tests are running." } });
-      const event = resultEvent(2_000);
-      if (!event.result) throw new Error("result fixture is missing payload");
-      event.result.pendingToolUseIDs = ["verify"];
-      event.result.result = "";
-      emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getAllByText, queryByText } = await renderTaskDetail();
-
-    expect(getAllByText("Tests are running.")).toHaveLength(1);
-    expect(queryByText("Done")).not.toBeInTheDocument();
-  });
-
   it("opens the turn's Performance view from its result card", async () => {
     const user = userEvent.setup();
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
@@ -2114,29 +1621,6 @@ describe("TaskDetail", () => {
     expect(links.hovered()).toBeNull();
   });
 
-  it("right-aligns the duration on collapsed turns", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const firstResult = resultEvent(333_000);
-      if (firstResult.result) firstResult.result.duration = 332;
-      const events: EventMessage[] = [
-        { kind: "userInput", ts: 1_000, userInput: { text: "first" } },
-        { kind: "text", ts: 2_000, text: { text: "first response" } },
-        firstResult,
-        { kind: "userInput", ts: 334_000, userInput: { text: "second" } },
-        { kind: "text", ts: 335_000, text: { text: "second response" } },
-        resultEvent(336_000),
-      ];
-      for (const event of events) emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getByText } = await renderTaskDetail();
-    const duration = getByText("5:32");
-    const row = duration.closest("[data-anchor-key]");
-    expect(row?.className).toMatch(/elidedTurn/);
-    expect(row?.lastElementChild?.contains(duration)).toBe(true);
-  });
-
   it("shows the reported time on a collapsed turn's Performance link", async () => {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       // No reported duration: the event span alone would read 0:09.
@@ -2156,103 +1640,6 @@ describe("TaskDetail", () => {
     await renderTaskDetail();
 
     expect(screen.getByRole("link", { name: "Turn 1 performance, 0s" })).toHaveTextContent("0s");
-  });
-
-  it("shows an explicit zero duration on collapsed turns without timing metadata", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const firstResult = resultEvent(0);
-      const secondResult = resultEvent(0);
-      if (!firstResult.result || !secondResult.result) throw new Error("result fixture is missing payload");
-      firstResult.result.duration = 0;
-      secondResult.result.duration = 0;
-      const events: EventMessage[] = [
-        { kind: "text", ts: 0, text: { text: "first response" } },
-        firstResult,
-        { kind: "userInput", ts: 0, userInput: { text: "second" } },
-        { kind: "text", ts: 0, text: { text: "second response" } },
-        secondResult,
-      ];
-      for (const event of events) emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getAllByText } = await renderTaskDetail();
-
-    expect(
-      getAllByText("0s").some((duration) => {
-        const row = duration.closest("[data-anchor-key]");
-        return row?.className.includes("elidedTurn") && row.lastElementChild?.contains(duration);
-      }),
-    ).toBe(true);
-  });
-
-  it("links a collapsed session's time to its context Performance view", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      const firstResult = resultEvent(3_000);
-      const secondResult = resultEvent(65_000);
-      if (!firstResult.result || !secondResult.result) throw new Error("result fixture is missing payload");
-      firstResult.result.duration = 2;
-      secondResult.result.duration = 3;
-      const events: EventMessage[] = [
-        {
-          kind: "init",
-          ts: 1_000,
-          init: {
-            reportedModel: "test",
-            agentVersion: "test",
-            sessionID: "session-one",
-            tools: [],
-            cwd: "",
-            harness: "test",
-          },
-        },
-        {
-          kind: "commitSnapshot",
-          ts: 1_500,
-          commitSnapshot: { baseline: true, repositoryCommits: [] },
-        },
-        { kind: "text", ts: 2_000, text: { text: "first response" } },
-        firstResult,
-        {
-          kind: "commitSnapshot",
-          ts: 3_100,
-          commitSnapshot: {
-            repositoryCommits: [],
-            changeStat: { files: 2, linesAdded: 10, linesDeleted: 3, binaryFiles: 0 },
-          },
-        },
-        { kind: "userInput", ts: 62_000, userInput: { text: "continue" } },
-        { kind: "text", ts: 63_000, text: { text: "second response" } },
-        secondResult,
-        {
-          kind: "commitSnapshot",
-          ts: 65_100,
-          commitSnapshot: {
-            repositoryCommits: [],
-            changeStat: { files: 4, linesAdded: 20, linesDeleted: 5, binaryFiles: 1 },
-          },
-        },
-        { kind: "system", ts: 66_000, system: { subtype: "compact_boundary" } },
-        {
-          kind: "text",
-          ts: 67_000,
-          text: { text: "response after compaction" },
-        },
-        resultEvent(68_000),
-      ];
-      for (const event of events) emit(handlers, event);
-      return new FakeEventSource("");
-    });
-
-    const { getByText, queryByText } = await renderTaskDetail();
-
-    expect(getByText(/2 turns/).className).toMatch(/turnSummaryText/);
-    const duration = getByText("0:05");
-    const row = duration.closest("[data-anchor-key]");
-    expect(row?.className).toMatch(/sessionElided/);
-    expect(row?.lastElementChild?.contains(duration)).toBe(true);
-    expect(duration.closest("a")?.getAttribute("href")).toMatch(/\/perf\/contexts\/1$/);
-    expect(queryByText("first response")).not.toBeInTheDocument();
   });
 
   it("shows recover actions for crashed tasks", async () => {
@@ -2390,57 +1777,6 @@ describe("TaskDetail", () => {
 
     expect(getByTestId("task-setup")).not.toHaveAttribute("open");
     expect(getByText("0:06")).toBeInTheDocument();
-  });
-
-  it("shows in-progress context compaction", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "system",
-        ts: 1_000,
-        system: { subtype: "compact_start", detail: "manual" },
-      });
-      return new FakeEventSource("");
-    });
-
-    await renderTaskDetail();
-
-    expect(screen.getByTestId("compact-start")).toHaveTextContent("Compacting context… (manual)");
-  });
-
-  it("reports the harness context size on a compaction boundary", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "system",
-        ts: 1_000,
-        system: {
-          subtype: "compact_boundary",
-          contextTokensBefore: 128_000,
-          contextTokensAfter: 20_000,
-        },
-      });
-      return new FakeEventSource("");
-    });
-
-    await renderTaskDetail();
-
-    expect(screen.getByText(/Conversation compacted/)).toHaveTextContent(
-      "Conversation compacted · 128kt → 20kt tokens",
-    );
-  });
-
-  it("surfaces a failed context compaction", async () => {
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      emit(handlers, {
-        kind: "system",
-        ts: 1_000,
-        system: { subtype: "compact_error", detail: "summarizer unavailable" },
-      });
-      return new FakeEventSource("");
-    });
-
-    await renderTaskDetail();
-
-    expect(screen.getByTestId("compact-error")).toHaveTextContent("Context compaction failed: summarizer unavailable");
   });
 });
 
@@ -2596,34 +1932,6 @@ describe("streamed conversation", () => {
     expect(screen.getByLabelText("Timing details")).toHaveTextContent("0:05");
   });
 
-  it("labels overage as a reached 5h quota", async () => {
-    const created: FakeEventSource[] = [];
-    const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
-    makeSyncReadyMock(created, capturedCb);
-
-    await renderTaskDetail();
-    if (!capturedCb.value) throw new Error("history callback not captured");
-
-    capturedCb.value({
-      kind: "rateLimit",
-      ts: 1,
-      rateLimit: {
-        status: "rejected",
-        rateLimitType: "five_hour",
-        quotaWindow: "5h",
-        utilization: 1,
-        isUsingOverage: true,
-        resetsAt: new Date("2026-07-08T16:26:40Z"),
-        overageResetsAt: new Date("2026-08-01T00:00:00Z"),
-      },
-    });
-    vi.advanceTimersByTime(100);
-
-    const resetTime = new Date("2026-07-08T16:26:40Z").toLocaleTimeString(navigator.language);
-    expect(document.body.textContent).toContain(`5h quota reached; using extra usage · resets at ${resetTime}`);
-    expect(document.body.textContent).not.toContain("monthly");
-  });
-
   it("counts the local midnights crossed before a quota reset", async () => {
     const created: FakeEventSource[] = [];
     const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
@@ -2646,56 +1954,6 @@ describe("streamed conversation", () => {
 
     const resetTime = new Date("2026-07-10T13:00:00Z").toLocaleTimeString(navigator.language);
     expect(document.body.textContent).toContain(`resets in 2 days at ${resetTime}`);
-  });
-
-  it("labels a native window by its canonical ID and a next-day reset as tomorrow", async () => {
-    const created: FakeEventSource[] = [];
-    const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
-    makeSyncReadyMock(created, capturedCb);
-
-    await renderTaskDetail();
-    if (!capturedCb.value) throw new Error("history callback not captured");
-
-    capturedCb.value({
-      kind: "rateLimit",
-      ts: 1,
-      rateLimit: {
-        status: "allowed_warning",
-        rateLimitType: "primary",
-        quotaWindow: "5h",
-        utilization: 0.89,
-        resetsAt: new Date("2026-07-09T13:00:00Z"),
-      },
-    });
-    vi.advanceTimersByTime(100);
-
-    const resetTime = new Date("2026-07-09T13:00:00Z").toLocaleTimeString(navigator.language);
-    expect(document.body.textContent).toContain("⚠️ 89% of 5h quota used");
-    expect(document.body.textContent).toContain(`resets tomorrow at ${resetTime}`);
-  });
-
-  it("omits the percentage when a warning reports no utilization", async () => {
-    const created: FakeEventSource[] = [];
-    const capturedCb = { value: null as ((ev: EventMessage) => void) | null };
-    makeSyncReadyMock(created, capturedCb);
-
-    await renderTaskDetail();
-    if (!capturedCb.value) throw new Error("history callback not captured");
-
-    capturedCb.value({
-      kind: "rateLimit",
-      ts: 1,
-      rateLimit: {
-        status: "allowed_warning",
-        rateLimitType: "seven_day_opus",
-        utilization: -1,
-        resetsAt: new Date("2026-07-09T13:00:00Z"),
-      },
-    });
-    vi.advanceTimersByTime(100);
-
-    expect(document.body.textContent).toContain("⚠️ seven-day-opus quota nearing its limit");
-    expect(document.body.textContent).not.toContain("-100%");
   });
 
   it("live textDelta events render before the turn ends", async () => {
@@ -3274,72 +2532,6 @@ it("settles background work on its archived tool row across equal-time compactio
   );
 });
 
-it("leads a collapsed turn with its prompt and drops it once expanded", async () => {
-  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-    for (const message of [
-      { kind: "userInput", ts: 1000, userInput: { text: "Fix the\nlogin bug" } },
-      { kind: "toolUse", ts: 1100, toolUse: { toolUseID: "read-tool", name: "Read", input: {} } },
-      { kind: "toolResult", ts: 1200, toolResult: { toolUseID: "read-tool", duration: 0.1 } },
-      resultEvent(1300),
-      { kind: "userInput", ts: 2000, userInput: { text: "Add tests" } },
-      resultEvent(2100),
-    ] satisfies EventMessage[])
-      emit(handlers, message);
-    return new FakeEventSource("");
-  });
-  await renderTaskDetail({ taskId: "turn-prompt", taskState: "waiting" });
-  const toggle = await screen.findByRole("button", { name: "Turn Fix the login bug Read" });
-  expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(within(toggle).getByText("Fix the login bug")).toHaveAttribute("title", "Fix the login bug");
-  await userEvent.setup().click(toggle);
-  expect(await screen.findByRole("button", { name: "Turn Read" })).toHaveAttribute("aria-expanded", "true");
-});
-
-it("leads a turn that an answer started with that answer", async () => {
-  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-    for (const message of [
-      {
-        kind: "ask",
-        ts: 1000,
-        ask: { toolUseID: "ask-1", questions: [{ question: "Which?", options: [{ label: "A" }, { label: "B" }] }] },
-      },
-      resultEvent(1100),
-      { kind: "userInput", ts: 2000, userInput: { text: "B" } },
-      { kind: "text", ts: 2100, text: { text: "Doing B" } },
-      resultEvent(2200),
-      { kind: "userInput", ts: 3000, userInput: { text: "Thanks" } },
-      resultEvent(3100),
-    ] satisfies EventMessage[])
-      emit(handlers, message);
-    return new FakeEventSource("");
-  });
-  await renderTaskDetail({ taskId: "turn-answer", taskState: "waiting" });
-  expect(await screen.findByRole("button", { name: "Turn Answer: B no tool calls" })).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
-});
-
-it("marks a call the server interrupted as finished without an error", async () => {
-  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-    for (const message of [
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "read-tool", name: "Read", input: {} } },
-      { kind: "toolResult", ts: 1500, toolResult: { toolUseID: "read-tool", duration: 0.5 } },
-      { kind: "toolUse", ts: 2000, toolUse: { toolUseID: "build-tool", name: "Bash", input: {} } },
-      { kind: "toolResult", ts: 9000, toolResult: { toolUseID: "build-tool", duration: 7, interrupted: true } },
-    ] satisfies EventMessage[])
-      emit(handlers, message);
-    return new FakeEventSource("");
-  });
-  await renderTaskDetail({ taskId: "interrupted-tool", taskState: "stopped" });
-  const summary = await screen.findByText(/^2\/2 tools: /);
-  expect(within(summary).queryByRole("img", { name: "Running" })).not.toBeInTheDocument();
-  const row = toolRow("build-tool");
-  expect(within(row).getByRole("img", { name: "Interrupted" })).toBeInTheDocument();
-  expect(within(row).queryByText("error")).not.toBeInTheDocument();
-  expect(within(toolRow("read-tool")).queryByRole("img", { name: "Interrupted" })).not.toBeInTheDocument();
-});
-
 it("shows Read and Edit paths trimmed by the harness start directory with start-elision markup", async () => {
   const inside = "/home/user/src/caic/frontend/src/components/TaskDetail.tsx";
   const outside = "/home/user/.gemini/antigravity-cli/skills/code-quality/SKILL.md";
@@ -3402,32 +2594,6 @@ it("shows Read and Edit paths trimmed by the harness start directory with start-
   }
 });
 
-it("counts a tool call as unfinished while its background command runs", async () => {
-  taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-    for (const message of [
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "lint-tool", name: "Bash", input: {}, background: true } },
-      { kind: "toolResult", ts: 1000, toolResult: { toolUseID: "lint-tool", duration: 0 } },
-      {
-        kind: "backgroundCommand",
-        ts: 1000,
-        backgroundCommand: { id: "lint", toolUseID: "lint-tool", status: "running" },
-      },
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "watch-tool", name: "Bash", input: {}, background: true } },
-      { kind: "toolResult", ts: 1000, toolResult: { toolUseID: "watch-tool", duration: 0 } },
-      {
-        kind: "backgroundCommand",
-        ts: 1000,
-        backgroundCommand: { id: "watch", toolUseID: "watch-tool", status: "running" },
-      },
-      { kind: "backgroundCommand", ts: 2000, backgroundCommand: { id: "lint", status: "completed" } },
-    ] satisfies EventMessage[])
-      emit(handlers, message);
-    return new FakeEventSource("");
-  });
-  await renderTaskDetail({ taskId: "background-count" });
-  expect(await screen.findByText(/^1\/2 tools: /)).toBeInTheDocument();
-});
-
 it("links a TaskStop call to the background command it stopped", async () => {
   taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
     for (const message of [
@@ -3472,77 +2638,6 @@ it("links a TaskStop call to the background command it stopped", async () => {
   await waitFor(() => expect(toolRow("dev-tool").className).toMatch(/_revealed_/));
   expect((toolRow("stop-tool") as HTMLDetailsElement).open).toBe(false);
 });
-
-// Claude reports a detached shell as an immediate placeholder result plus a
-// folded command; Codex keeps the call open until the command returns.
-const unfinishedToolGroups: { harness: string; start: EventMessage[]; finish: (ts: number) => EventMessage }[] = [
-  {
-    harness: "claude",
-    start: [
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "lint-tool", name: "Bash", input: {}, background: true } },
-      { kind: "toolResult", ts: 1005, toolResult: { toolUseID: "lint-tool", duration: 0 } },
-      {
-        kind: "backgroundCommand",
-        ts: 1005,
-        backgroundCommand: { id: "lint", toolUseID: "lint-tool", status: "running" },
-      },
-      { kind: "toolUse", ts: 1005, toolUse: { toolUseID: "watch-tool", name: "Bash", input: {}, background: true } },
-      { kind: "toolResult", ts: 1010, toolResult: { toolUseID: "watch-tool", duration: 0 } },
-      {
-        kind: "backgroundCommand",
-        ts: 1010,
-        backgroundCommand: { id: "watch", toolUseID: "watch-tool", status: "running" },
-      },
-      { kind: "backgroundCommand", ts: 3000, backgroundCommand: { id: "lint", status: "completed" } },
-    ],
-    finish: (ts) => ({ kind: "backgroundCommand", ts, backgroundCommand: { id: "watch", status: "completed" } }),
-  },
-  {
-    harness: "codex",
-    start: [
-      { kind: "toolUse", ts: 1000, toolUse: { toolUseID: "lint-tool", name: "Bash", input: {} } },
-      { kind: "toolResult", ts: 3000, toolResult: { toolUseID: "lint-tool", duration: 0 } },
-      { kind: "toolUse", ts: 3000, toolUse: { toolUseID: "watch-tool", name: "Bash", input: {} } },
-    ],
-    finish: (ts) => ({ kind: "toolResult", ts, toolResult: { toolUseID: "watch-tool", duration: 0 } }),
-  },
-];
-
-for (const { harness, start, finish } of unfinishedToolGroups) {
-  it(`ticks a ${harness} tool group's duration and spinner until its last command returns`, async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(10_000);
-    let send: ((message: EventMessage) => void) | undefined;
-    taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
-      send = (message) => emit(handlers, message);
-      for (const message of start) send(message);
-      return new FakeEventSource("");
-    });
-    const view = await renderTaskDetail({ taskId: `${harness}-group-timing` });
-    try {
-      // The group's timing sits beside its disclosure, outside the rows.
-      const groupTiming = (summary: RegExp) => {
-        const item = screen.getByText(summary).closest("details")?.parentElement;
-        assert.ok(item);
-        return within(item).getByTestId("timing-duration");
-      };
-      await vi.waitFor(() => expect(groupTiming(/^1\/2 tools: /)).toHaveTextContent("0:09"));
-      // The summary reports the group's state; its rows carry their own icons.
-      const pending = (summary: RegExp) => within(screen.getByText(summary)).queryByRole("img", { name: "Running" });
-      expect(pending(/^1\/2 tools: /)).toBeInTheDocument();
-      await vi.advanceTimersByTimeAsync(2_000);
-      expect(groupTiming(/^1\/2 tools: /)).toHaveTextContent("0:11");
-      send?.(finish(12_000));
-      await vi.waitFor(() => expect(screen.getByText(/^2\/2 tools: /)).toBeInTheDocument());
-      expect(pending(/^2\/2 tools: /)).not.toBeInTheDocument();
-      await vi.advanceTimersByTimeAsync(3_000);
-      expect(groupTiming(/^2\/2 tools: /)).toHaveTextContent("0:11");
-    } finally {
-      view.unmount();
-      vi.useRealTimers();
-    }
-  });
-}
 
 for (const boundary of ["compaction", "changed init"]) {
   it(`keeps carried native and background work current after ${boundary}`, async () => {

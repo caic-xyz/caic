@@ -324,13 +324,6 @@ a.headerPR:hover {
   border-top: 1px solid var(--color-border-strong);
 }
 
-.logLine {
-  margin-bottom: 0.1rem;
-  font-family: monospace;
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
-
 .agentError {
   padding: 0.4rem 0.6rem;
   margin-bottom: 0.25rem;

@@ -65,7 +65,6 @@ declare const classes: {
   readonly "indentTurn": string;
   readonly "inputForm": string;
   readonly "loadInputBtn": string;
-  readonly "logLine": string;
   readonly "messageArea": string;
   readonly "messageContent": string;
   readonly "messageTiming": string;

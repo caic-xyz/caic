@@ -4,7 +4,7 @@ import { For, Show, createEffect, createMemo } from "solid-js";
 
 import type { EventTodo } from "@sdk/types.gen";
 
-import { detailsOpenState } from "./TaskDetail";
+import { detailsOpenState } from "./detailsOpenState";
 import styles from "./ProgressPanel.module.css";
 
 function todoStatusIcon(status: string): string {
