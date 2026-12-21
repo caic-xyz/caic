@@ -498,6 +498,25 @@ func TestNewConn(t *testing.T) {
 				}
 			}
 		})
+		t.Run("error_after_cancel", func(t *testing.T) {
+			t.Parallel()
+			records := newTestRecords(t, t.Context(), DiscardLogSink{}, nil)
+			payload := []byte(`{"t":"mcp_response","id":"tools","result":{}}` + "\n")
+			for range 64 {
+				stdin := &closeErrorWriter{}
+				c := NewConn(t.Context(), logtest.New(t), stdin, records, nil)
+				c.Cancel()
+				if err := c.SendRaw(payload); err == nil || !strings.Contains(err.Error(), "agent input stopped") {
+					t.Fatalf("SendRaw after Cancel = %v, want agent input stopped", err)
+				}
+				if err := c.ReadMessages(io.NopCloser(strings.NewReader("")), nil); err != nil {
+					t.Fatalf("ReadMessages = %v", err)
+				}
+				if stdin.Len() != 0 {
+					t.Fatalf("stdin wrote %q after Cancel, want empty", stdin.String())
+				}
+			}
+		})
 	})
 
 	// A nil registry serves no task-scoped MCP requests.

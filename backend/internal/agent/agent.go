@@ -403,6 +403,14 @@ func (c *conn) SendStop(ctx context.Context) { _ = c.sendInput(ctx, &inputWork{o
 func (c *conn) Cancel() { c.cancelRead() }
 
 func (c *conn) sendInput(ctx context.Context, w *inputWork) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	select {
+	case <-c.interrupted:
+		return errors.New("agent input stopped")
+	default:
+	}
 	w.ack = make(chan error, 1)
 	select {
 	case c.inputs <- w:
@@ -430,6 +438,11 @@ func (c *conn) sendInput(ctx context.Context, w *inputWork) error {
 func (c *conn) writeInputs() {
 	defer close(c.inputDone)
 	for {
+		select {
+		case <-c.interrupted:
+			return
+		default:
+		}
 		select {
 		case <-c.interrupted:
 			return
