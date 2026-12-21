@@ -806,7 +806,7 @@ export interface UserSettings {
   /** RuntimeSettings stores CPU architecture and limits by runtime name. */
   runtimeSettings?: { [key: string]: RuntimeSettings};
   /**
-   * PurgeDelay is the recovery window in nanoseconds before a stopped task is
+   * PurgeDelay is the recovery window in seconds before a stopped task is
    * permanently deleted.
    */
   purgeDelay: number /* seconds */;
@@ -1794,7 +1794,7 @@ export interface ProcessInfo {
   mem: number /* float64 */;
   /** RSSBytes is the resident set size in bytes. */
   rssBytes: number /* uint64 */;
-  /** CPUTime is the cumulative user and system CPU time in nanoseconds. */
+  /** CPUTime is the cumulative user and system CPU time in seconds. */
   cpuTime: number /* seconds */;
   /** StartedAt is when the process started. */
   startedAt: Date;

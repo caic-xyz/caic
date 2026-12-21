@@ -331,7 +331,7 @@ match = re.search(r'name="consent_token" value="([^"]+)"', html)
 if not match:
     log("consent token missing")
     sys.exit(2)
-post_url = urllib.parse.urljoin(url, "/api/caic/v1/oauth/authorize")
+post_url = urllib.parse.urljoin(url, "/oauth/authorize")
 data = urllib.parse.urlencode({"consent_token": match.group(1)}).encode()
 req = urllib.request.Request(post_url, data=data, headers={**headers, "Content-Type": "application/x-www-form-urlencoded"})
 with urllib.request.urlopen(req, timeout=30) as resp:

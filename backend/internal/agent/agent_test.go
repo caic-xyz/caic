@@ -870,19 +870,12 @@ func TestSession(t *testing.T) {
 		s := NewSession(ctx, cmd, NewConn(ctx, logtest.New(t), writer, newTestRecords(t, ctx, DiscardLogSink{}, nil), nil), stdout, logtest.New(t))
 		t.Cleanup(func() { cancel(); _ = output.Close(); _ = s.Wait() })
 		s.ProbeStartup([]byte(`{"type":"probe"}` + "\n"))
-		select {
-		case <-started:
-		case <-time.After(time.Second):
-			t.Fatal("startup probe did not reach stdin")
-		}
+		// A probe that never reaches stdin, or a blocked one that prevents
+		// shutdown, hangs here until the go test timeout dumps the goroutines.
+		<-started
 		cancel()
-		select {
-		case <-s.Done():
-			if err := s.Wait(); !errors.Is(err, context.Canceled) {
-				t.Fatalf("Wait error = %v, want canceled", err)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("blocked startup probe prevented shutdown")
+		if err := s.Wait(); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want canceled", err)
 		}
 	})
 	t.Run("Lifecycle", func(t *testing.T) {

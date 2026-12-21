@@ -31,8 +31,100 @@ func TestSanitizeHost(t *testing.T) {
 	identity := newHostReplacer("/tmp/caic-record-123", "/tmp/home.x7", "jdoe@example.org", "Jane Doe", "root", "md-7f3a")
 	in := `{"file":"/tmp/caic-record-123/main.go","cwd":"/home/jdoe/.cache/go-build","codexHome":"/tmp/home.x7/.codex","author":"Jane Doe <jdoe@example.org>","text":"Design jdoe's frames on md-7f3a","session_id":"abc"}`
 	want := `{"file":"/workspace/main.go","cwd":"/workspace/.cache/go-build","codexHome":"/workspace/.codex","author":"Test User <user@example.com>","text":"Design user's frames on host","session_id":"test-session"}`
-	if got := sanitize(in, identity); got != want {
+	got, err := sanitize(in, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
 		t.Errorf("sanitize =\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestSanitizeAccountTier(t *testing.T) {
+	t.Parallel()
+	identity := strings.NewReplacer()
+	const placeholder = `{"name":"Example Tier","id":"example-tier"}`
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name string
+			in   string
+			want string
+		}{
+			{
+				name: "upgradeUri",
+				in:   `{"msg":{"result":{"_meta":{"antigravity":{"tier":{"name":"Zeppelin {Max}","id":"zeppelin-max","upgradeUri":"https://example.com/upgrade?from=zeppelin-max"}}}},"id":2}}`,
+				want: `{"msg":{"result":{"_meta":{"antigravity":{"tier":` + placeholder + `}}},"id":2}}`,
+			},
+			{
+				name: "unknown shapes",
+				in:   `{"_meta":{"antigravity":{"tier": {"plan":{"label":"Zeppelin"}} ,"other":1}}}` + "\n" + `{"_meta":{"antigravity":{"tier":"zeppelin-max"}}}`,
+				want: `{"_meta":{"antigravity":{"tier": ` + placeholder + ` ,"other":1}}}` + "\n" + `{"_meta":{"antigravity":{"tier":` + placeholder + `}}}`,
+			},
+			{
+				name: "capability flag and unrelated tiers",
+				in:   `{"_meta":{"antigravity":{"tier":true}},"service_tier":"standard","tier":{"name":"Fast"}}`,
+				want: `{"_meta":{"antigravity":{"tier":true}},"service_tier":"standard","tier":{"name":"Fast"}}`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got, err := sanitize(tc.in, identity)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != tc.want {
+					t.Errorf("sanitize =\n%s\nwant\n%s", got, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		if got, err := sanitize(`{"_meta":{"antigravity":{"tier":{"name":"Zepp`, identity); err == nil {
+			t.Errorf("sanitize = %s, want an error for a truncated record", got)
+		}
+	})
+}
+
+// TestWriteGoldenFileAccountTier re-publishes a committed resume recording
+// whose authenticate and session/resume results hold a synthetic tier.
+func TestWriteGoldenFileAccountTier(t *testing.T) {
+	t.Parallel()
+	fixture, err := os.ReadFile("../../agent/antigravity/testdata/session-resume.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const placeholder = `"tier":{"name":"Example Tier","id":"example-tier"}`
+	if n := strings.Count(string(fixture), placeholder); n != 2 {
+		t.Fatalf("fixture holds %d tiers, want 2", n)
+	}
+	lines := strings.SplitAfter(strings.TrimSpace(string(fixture)), "\n")
+	// writeGoldenFile replaces the journal's header and appends the footer.
+	journal := strings.ReplaceAll(strings.Join(lines[:len(lines)-1], ""), placeholder,
+		`"tier":{"name":"Zeppelin Max","id":"zeppelin-max","upgradeUri":"https://example.com/upgrade"}`)
+	dir := t.TempDir()
+	journalPath := filepath.Join(dir, "journal.jsonl")
+	if err := os.WriteFile(journalPath, []byte(journal), 0o600); err != nil { //nolint:gosec // path is test-controlled
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "testdata", "session-resume.jsonl")
+	if err := writeGoldenFile(t.Context(), journalPath, backends[string(harness.Antigravity)], scenarios["session-resume"], output, dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{output, strings.TrimSuffix(output, ".jsonl") + ".md"} {
+		got, err := os.ReadFile(path) //nolint:gosec // path is test-controlled
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, leak := range []string{"Zeppelin", "zeppelin", "example.com/upgrade"} {
+			if strings.Contains(string(got), leak) {
+				t.Errorf("%s holds %q", filepath.Base(path), leak)
+			}
+		}
+		if n := strings.Count(string(got), placeholder); path == output && n != 2 {
+			t.Errorf("recording holds %d placeholder tiers, want 2", n)
+		}
 	}
 }
 

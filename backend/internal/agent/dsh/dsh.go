@@ -168,7 +168,7 @@ func (modelCodec) Select(requested, current string, options []acp.ConfigOptionVa
 }
 func (modelCodec) Decode(route string) (string, error) { return decodeDSHModel(route) }
 
-// startedSubagentPrefix starts the subagent tool's output; the child's name
+// startedSubagentPrefix starts a subagent tool's output; the child's name
 // follows. See packages/subagent/tool-subagent/src/index.ts.
 const startedSubagentPrefix = "started subagent "
 
@@ -221,7 +221,19 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 			return messages, nil
 		case acp.StatusFailed:
 			delete(p.subagents, tool.ToolCallID)
-			return agentacp.DropToolMessages(messages, tool.ToolCallID), nil
+			// The card shows the call's error and names the call, not the
+			// child: the update names no child, and a retry can start one
+			// under the name this call requested. It omits the requested
+			// model and effort, which no child ran with.
+			return append(agentacp.DropToolMessages(messages, tool.ToolCallID), &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{
+				ToolUseID: tool.ToolCallID,
+				Scope:     agent.NativeSubagentScopeAgent,
+				ID:        "dsh:tool:" + tool.ToolCallID,
+				Label:     pending.label,
+				Prompt:    pending.prompt,
+				Status:    agent.NativeSubagentStatusFailed,
+				Result:    agentacp.ToolError(tool, nil),
+			}}), nil
 		default:
 			return agentacp.DropToolMessages(messages, tool.ToolCallID), nil
 		}
@@ -250,14 +262,20 @@ func (p *toolParser) Parse(sessionID string, _ bool, tool *acp.ToolCallUpdateUpd
 					// can suppress the tool without changing analytics or its outcome.
 					messages = slices.Insert(messages, i, insert...)
 				}
-			case strings.EqualFold(use.Name, genaidsh.ToolSubagent):
-				// The native subagent tool names the delegated task and returns
+			case strings.EqualFold(use.Name, genaidsh.ToolSubagent), strings.EqualFold(use.Name, genaidsh.ToolSubagentFork):
+				// subagent_fork is a second instance of the subagent tool: it takes
+				// the same input, returns the same output, names its children from
+				// the same set, and settles with the same prompt response. This is
+				// derived from the dsh source; no recording holds a call. See
+				// EVIDENCE.md.
+				//
+				// A native subagent tool names the delegated task and returns
 				// the child's name on completion. Wait for that name before
 				// projecting a native card; the generic tool call is machinery.
 				var in genaidsh.SubagentToolInput
-				if err := json.Unmarshal(tool.RawInput, &in); err == nil {
-					p.subagents[tool.ToolCallID] = subagentCall{label: in.Description, prompt: in.Prompt}
-				}
+				// A malformed input still identifies the delegation by its call.
+				_ = json.Unmarshal(tool.RawInput, &in)
+				p.subagents[tool.ToolCallID] = subagentCall{label: in.Description, prompt: in.Prompt}
 				return agentacp.DropToolMessages(messages, tool.ToolCallID), nil
 			case strings.EqualFold(use.Name, genaidsh.ToolWaitAgent):
 				// wait_agent blocks until the caller's inbox has input, such as a

@@ -8530,7 +8530,7 @@
             "description": "CPU is the lifetime-average CPU percentage reported by ps (100% per core)."
           },
           "cpuTime": {
-            "description": "CPUTime is the cumulative user and system CPU time in nanoseconds.",
+            "description": "CPUTime is the cumulative user and system CPU time in seconds.",
             "allOf": [
               {
                 "type": "number",
@@ -11048,7 +11048,7 @@
             "description": "MirrorGitTags copies host Git tags into new task checkouts. Omit it on\nupdate to preserve the current preference."
           },
           "purgeDelay": {
-            "description": "PurgeDelay is the recovery window in nanoseconds before a stopped task is\npermanently deleted.",
+            "description": "PurgeDelay is the recovery window in seconds before a stopped task is\npermanently deleted.",
             "allOf": [
               {
                 "type": "number",

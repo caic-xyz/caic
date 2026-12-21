@@ -3,6 +3,8 @@
 package acp
 
 import (
+	"encoding/json/jsontext"
+
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/maruel/genai/acp"
 )
@@ -56,4 +58,12 @@ type ToolParser interface {
 	// SettlePrompt returns lifecycle evidence to emit before result and may
 	// annotate it with pending work. stop is empty for a JSON-RPC error response.
 	SettlePrompt(sessionID string, stop acp.StopReason, result *agent.ResultMessage) []agent.Message
+}
+
+// SessionObserver is a [ToolParser] that interprets tool calls with session
+// state, such as the model catalog.
+type SessionObserver interface {
+	// ObserveSession receives the result of each successful session/new,
+	// session/load, or session/resume request.
+	ObserveSession(result jsontext.Value) error
 }

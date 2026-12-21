@@ -921,7 +921,7 @@ func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string,
 		return "", fmt.Errorf("marshal result: %w", err)
 	}
 
-	return sanitize(string(metaJSON)+"\n"+string(raw)+string(resultJSON)+"\n", identity), nil
+	return sanitize(string(metaJSON)+"\n"+string(raw)+string(resultJSON)+"\n", identity)
 }
 
 var (
@@ -931,16 +931,56 @@ var (
 	reContainer = regexp.MustCompile(`"container"\s*:\s*"[^"]*"`)
 )
 
-// sanitize replaces the recording host's identity, then volatile IDs and
-// secrets.
-func sanitize(text string, identity *strings.Replacer) string {
+// sanitize replaces the account's subscription tier and the recording host's
+// identity, then volatile IDs and secrets, in newline-delimited JSON records.
+func sanitize(text string, identity *strings.Replacer) (string, error) {
+	text, err := replaceAccountTier(text)
+	if err != nil {
+		return "", err
+	}
 	text = identity.Replace(text)
 	text = reSessionID.ReplaceAllString(text, `"session_id":"test-session"`)
 	text = reUUID.ReplaceAllString(text, `"uuid":"test-uuid"`)
 	text = strings.ReplaceAll(text, "/home/user/", "/workspace/")
 	text = reSecret.ReplaceAllString(text, `$1:"REDACTED"`)
 	text = reContainer.ReplaceAllString(text, `"container":"test-container"`)
-	return text
+	return text, nil
+}
+
+// accountTier replaces the subscription tier of the account that recorded.
+const accountTier = `{"name":"Example Tier","id":"example-tier"}`
+
+// replaceAccountTier replaces each value at _meta.antigravity.tier, which agy
+// reports in its authenticate and session results. It matches the location, not
+// known tiers or the value's fields, and fails on text it cannot parse, so a new
+// tier is never published. A boolean there is agy's capability flag, kept.
+func replaceAccountTier(text string) (string, error) {
+	var out strings.Builder
+	copied := int64(0)
+	dec := jsontext.NewDecoder(strings.NewReader(text), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	for {
+		if _, err := dec.ReadToken(); errors.Is(err, io.EOF) {
+			out.WriteString(text[copied:])
+			return out.String(), nil
+		} else if err != nil {
+			return "", fmt.Errorf("find account tier: %w", err)
+		}
+		// An even length follows a complete member; an odd one, a member name.
+		if kind, n := dec.StackIndex(dec.StackDepth()); kind != jsontext.KindBeginObject || n%2 == 0 || !strings.HasSuffix(string(dec.StackPointer()), "/_meta/antigravity/tier") {
+			continue
+		}
+		if k := dec.PeekKind(); k == jsontext.KindTrue || k == jsontext.KindFalse {
+			continue
+		}
+		value, err := dec.ReadValue()
+		if err != nil {
+			return "", fmt.Errorf("read account tier: %w", err)
+		}
+		end := dec.InputOffset()
+		out.WriteString(text[copied : end-int64(len(value))])
+		out.WriteString(accountTier)
+		copied = end
+	}
 }
 
 // hostReplacer replaces what differs between recording hosts: the host work

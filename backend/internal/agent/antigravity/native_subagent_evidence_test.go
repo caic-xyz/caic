@@ -1,4 +1,4 @@
-// Tests the recorded agy invoke_subagent evidence: its prompt response settles the card, live, replayed, and across a restart, and an inherited model names none.
+// Tests the recorded agy invoke_subagent evidence: its prompt response settles the card, live, replayed, and across a restart, and its requested model resolves against the models the session lists.
 
 package antigravity
 
@@ -53,18 +53,62 @@ func TestNativeSubagentJokeEvidence(t *testing.T) {
 	})
 }
 
-// TestNativeSubagentInheritedModel pins that "inherit", which earlier task
-// logs hold as the invoke_subagent model, names no model.
-func TestNativeSubagentInheritedModel(t *testing.T) {
+// TestNativeSubagentModel pins the model and effort a card shows for the Model
+// an invoke_subagent call names, given the models the session listed.
+func TestNativeSubagentModel(t *testing.T) {
 	t.Parallel()
-	w := New("", nil).NewWire()
-	if _, err := w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[]}}`)); err != nil {
-		t.Fatal(err)
+	const newSession, resumed = "testdata/native-subagent-model.jsonl", "testdata/session-resume.jsonl"
+	t.Run("recorded delegation", func(t *testing.T) {
+		t.Parallel()
+		got := agenttest.NativeSubagents(agenttest.ParseJSONL(t, newSession, New("", nil).NewWire()))
+		if len(got) != 2 {
+			t.Fatalf("observations = %+v, want running then settled", got)
+		}
+		for _, s := range got {
+			if s.Model != "gemini-4-carbon" || s.Effort != "high" {
+				t.Fatalf("card = %+v, want gemini-4-carbon at high", s)
+			}
+		}
+	})
+	delegate := func(model string) string {
+		return `{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"c","name":"invoke_subagent","status":"in_progress","kind":"other","title":"Run invoke_subagent","rawInput":{"Model":"` + model + `","Prompt":"fix it","Role":"Fixer","TypeName":"self"}}}}`
 	}
-	got := agenttest.ParseNativeSubagents(t, w,
-		`{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"c","name":"invoke_subagent","status":"in_progress","kind":"other","title":"Run invoke_subagent","rawInput":{"Model":"inherit","Prompt":"fix it","Role":"Fixer","TypeName":"self"}}}}`,
-	)
-	if len(got) != 1 || got[0].Model != "" {
-		t.Fatalf("observations = %#v, want one card without a model", got)
+	check := func(t *testing.T, w agent.WireFormat, name, model, effort string) {
+		got := agenttest.ParseNativeSubagents(t, w, delegate(name))
+		if len(got) == 0 || got[0].Model != model || got[0].Effort != effort {
+			t.Fatalf("observations = %+v, want model %q effort %q", got, model, effort)
+		}
 	}
+	for _, tc := range []struct {
+		name, recording, requested, model, effort string
+	}{
+		{"new session", newSession, "Gemini Neon (XHigh)", "gemini-4-neon", "xhigh"},
+		{"resumed session", resumed, "Gemini 4 Neon (XHigh)", "gemini-4-neon", "xhigh"},
+		{"base only", newSession, "Orchestrator (Neon)", "gemini-pro-orchestrator-neon", ""},
+		{"base ending like an effort", resumed, "GPT-OSS 120B (Medium)", "gpt-oss-120b-medium", ""},
+		{"unknown name", newSession, "Unlisted Model (High)", "Unlisted Model (High)", ""},
+		{"inherit", newSession, "inherit", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := New("", nil).NewWire()
+			agenttest.ParseJSONL(t, tc.recording, w)
+			check(t, w, tc.requested, tc.model, tc.effort)
+		})
+	}
+	t.Run("unlisted base", func(t *testing.T) {
+		t.Parallel()
+		w := New("", nil).NewWire()
+		if _, err := w.ParseInput([]byte(`{"jsonrpc":"2.0","id":1,"method":"session/new","params":{"cwd":"/w","mcpServers":[]}}`)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.ParseOutput([]byte(`{"jsonrpc":"2.0","id":1,"result":{"sessionId":"s","models":{"availableModels":[{"modelId":"other-high","name":"Other (High)"}]},"configOptions":[{"id":"model","name":"Model","category":"model","type":"select","currentValue":"base","options":[{"value":"base","name":"Base"}]}]}}`)); err != nil {
+			t.Fatal(err)
+		}
+		check(t, w, "Other (High)", "Other (High)", "")
+	})
+	t.Run("no session response", func(t *testing.T) {
+		t.Parallel()
+		check(t, New("", nil).NewWire(), "Gemini Carbon (High)", "Gemini Carbon (High)", "")
+	})
 }

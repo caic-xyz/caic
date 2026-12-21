@@ -490,6 +490,7 @@ func TestValidatePreferenceSettings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			tc.settings.PurgeDelay = apidto.Milliseconds(15_000)
 			err := validatePreferenceSettings(&tc.settings)
 			apiErr, ok := errors.AsType[*api.Error](err)
 			if !ok {

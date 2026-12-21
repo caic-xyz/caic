@@ -2569,6 +2569,36 @@ func TestBuildHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("preferences rejects purge delay out of range", func(t *testing.T) {
+		t.Parallel()
+		for _, version := range []string{"v1", "v2"} {
+			for _, delay := range []string{"0", "9.999", "86400.001"} {
+				t.Run(version+"/"+delay, func(t *testing.T) {
+					t.Parallel()
+					s := newTestRouter(t, nil)
+					h, err := s.buildHandler()
+					if err != nil {
+						t.Fatal(err)
+					}
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/"+version+"/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":`+delay+`}}`))
+					req.Header.Set("Content-Type", "application/json")
+					w := httptest.NewRecorder()
+					h.ServeHTTP(w, req)
+					if w.Code != http.StatusBadRequest {
+						t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusBadRequest, w.Body.String())
+					}
+					got := decodeError(t, w)
+					if got.Code != api.CodeBadRequest || got.Message != "purgeDelay must be between 10s and 24h0m0s" {
+						t.Errorf("error = %+v", got)
+					}
+					if got := s.prefs.Get("default").Settings.PurgeDelay; got != 15*time.Second {
+						t.Errorf("persisted purge delay = %s, want the default", got)
+					}
+				})
+			}
+		}
+	})
+
 	t.Run("untrusted peer cannot spoof allowed origin", func(t *testing.T) {
 		t.Parallel()
 		for _, tc := range []struct {

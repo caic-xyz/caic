@@ -1402,7 +1402,7 @@ public struct UserSettings: Codable {
     public let harnesses: HarnessSettings?
     /// RuntimeSettings stores CPU architecture and limits by runtime name.
     public let runtimeSettings: [String: RuntimeSettings]?
-    /// PurgeDelay is the recovery window in nanoseconds before a stopped task is
+    /// PurgeDelay is the recovery window in seconds before a stopped task is
     /// permanently deleted.
     public let purgeDelay: TimeInterval
     /// MirrorGitTags copies host Git tags into new task checkouts. Omit it on
@@ -3603,7 +3603,7 @@ public struct ProcessInfo: Codable {
     public let mem: Double
     /// RSSBytes is the resident set size in bytes.
     public let rssBytes: Int
-    /// CPUTime is the cumulative user and system CPU time in nanoseconds.
+    /// CPUTime is the cumulative user and system CPU time in seconds.
     public let cpuTime: TimeInterval
     /// StartedAt is when the process started.
     public let startedAt: Date

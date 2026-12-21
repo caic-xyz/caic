@@ -297,8 +297,11 @@ type preferenceTokenBudget struct {
 	value *int
 }
 
-// validatePreferenceSettings verifies settings that require runtime-owned data.
+// validatePreferenceSettings verifies settings whose valid values a domain package owns.
 func validatePreferenceSettings(settings *v2.UserSettings) error {
+	if err := preferences.ValidatePurgeDelay(settings.PurgeDelay.AsDuration()); err != nil {
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: err.Error()}
+	}
 	for _, budget := range []preferenceTokenBudget{
 		{"harnesses.pi.reserveTokens", settings.Harnesses.Pi.ReserveTokens},
 		{"harnesses.pi.keepRecentTokens", settings.Harnesses.Pi.KeepRecentTokens},

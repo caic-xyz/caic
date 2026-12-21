@@ -26,6 +26,12 @@ Tools:
 
 </details>
 
+### 🤖 Native agent: Tell README.md joke — failed
+
+**Prompt**: Tell a short, original joke about README.md (the file). Return only the joke text, no extra commentary.
+
+**Result**: Error: child model selection is disabled for this tool instance
+
 <details><summary>💭 Thinking</summary>
 
 The tool rejected. The instruction: "If the tool rejects the model or effort selection, return the exact error instead of retrying without them."

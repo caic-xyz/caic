@@ -263,14 +263,6 @@ func TestValidate(t *testing.T) {
 				t.Errorf("mount containerPath = %q, want unset", got)
 			}
 		})
-		t.Run("InvalidPurgeDelay", func(t *testing.T) {
-			t.Parallel()
-			var r UpdatePreferencesReq
-			if err := json.Unmarshal([]byte(`{"settings":{"purgeDelay":9}}`), &r); err != nil {
-				t.Fatalf("Unmarshal: %v", err)
-			}
-			assertBadRequest(t, r.Validate(), "purgeDelay must be between 10s and 24h0m0s")
-		})
 		t.Run("UnknownTopLevelField", func(t *testing.T) {
 			t.Parallel()
 			var r UpdatePreferencesReq

@@ -61,6 +61,40 @@ type tools struct {
 	woken bool
 	// stepText reports that the woken turn's current model call streamed text.
 	stepText bool
+	// models maps the display name of each model the session lists to the ID
+	// and effort it stands for; see [tools.ObserveSession].
+	models map[string]modelChoice
+}
+
+// ObserveSession implements [agentacp.SessionObserver]. It indexes the
+// session's models by display name, which is how invoke_subagent names one.
+//
+// No field states a listed model's base ID or effort. A split of its ID counts
+// only when it yields a base ID that the model option lists, and an ID that is
+// itself a base has no effort. See EVIDENCE.md#native-subagents.
+func (t *tools) ObserveSession(result jsontext.Value) error {
+	var session acp.SessionStateResult
+	if err := json.Unmarshal(result, &session); err != nil {
+		return err
+	}
+	var bases []string
+	for i := range session.ConfigOptions {
+		if option := &session.ConfigOptions[i]; option.ID == acp.ConfigOptionModel {
+			bases = agentacp.ConfigValues(option.Options)
+		}
+	}
+	t.models = make(map[string]modelChoice, len(session.Models.AvailableModels))
+	for i := range session.Models.AvailableModels {
+		m := &session.Models.AvailableModels[i]
+		choice := modelChoice{id: m.ModelID}
+		if !slices.Contains(bases, choice.id) {
+			choice.id, choice.effort = splitModelEffort(m.ModelID)
+		}
+		if slices.Contains(bases, choice.id) {
+			t.models[m.Name] = choice
+		}
+	}
+	return nil
 }
 
 // Parse canonicalizes the announced input and adds the output that agy
@@ -448,10 +482,11 @@ func (t *tools) endWoken(sid string) []agent.Message {
 // first update announces the child; a completed update only acknowledges the
 // spawn, so the card keeps running until the prompt settles it.
 //
-// The card shows the input's Model display name as given and no effort.
-// Deriving an effort from the name needs the session/new catalog that
-// EVIDENCE.md#native-subagents describes, and a ToolParser sees only
-// session/update records.
+// The card shows the base model ID and the effort that the input's Model
+// display name stands for, as the task shows its own model. They are what the
+// parent requested; agy does not report what the child ran with. A name that
+// [tools.ObserveSession] resolves to no listed base model stays as given, with
+// no effort.
 func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Message) []agent.Message {
 	messages = agentacp.DropToolMessages(messages, tool.ToolCallID)
 	i := slices.IndexFunc(t.running, func(s agent.NativeSubagent) bool { return s.ToolUseID == tool.ToolCallID })
@@ -482,6 +517,10 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 		if s.Model == inheritModel {
 			s.Model = ""
 		}
+		if m, ok := t.models[s.Model]; ok {
+			s.Model = m.id
+			s.Effort = m.effort
+		}
 		if tool.Status != acp.StatusFailed {
 			t.running = append(t.running, s)
 		}
@@ -492,11 +531,19 @@ func (t *tools) delegate(tool *acp.ToolCallUpdateUpdate, messages []agent.Messag
 	return append(messages, &agent.NativeSubagentMessage{Subagent: s})
 }
 
+// modelChoice is a base model ID and the effort one of its variants adds.
+type modelChoice struct {
+	id     string
+	effort string // Empty for a model without effort variants.
+}
+
 // inheritModel is the invoke_subagent Model that runs the child on the parent's
 // model. Its card shows no model.
 const inheritModel = "inherit"
 
 func newTools() agentacp.ToolParser { return &tools{} }
+
+var _ agentacp.SessionObserver = (*tools)(nil)
 
 // rawOutput decodes agy's tool rawOutput. agy sends none for a failed call.
 func rawOutput(raw jsontext.Value) (output, failure string) {

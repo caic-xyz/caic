@@ -571,6 +571,17 @@ func (w *wireFormat) parseOutputRecord(line []byte) ([]agent.Message, error) {
 	if err != nil {
 		return nil, err
 	}
+	if observer, ok := w.tools.(SessionObserver); ok && len(metadata) == 1 {
+		if _, started := metadata[0].(*agent.InitMessage); started {
+			result, err := agent.JSONField(line, "result")
+			if err != nil {
+				return nil, err
+			}
+			if err := observer.ObserveSession(result); err != nil {
+				return nil, fmt.Errorf("observe session result: %w", err)
+			}
+		}
+	}
 	var sessionID string
 	if w.tools != nil && acp.Method(probe.Method) == acp.MethodSessionUpdate {
 		// A harness may scope its native identities by session.

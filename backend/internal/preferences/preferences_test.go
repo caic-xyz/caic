@@ -51,7 +51,7 @@ func TestPreferences(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		for _, delay := range []time.Duration{MinPurgeDelay, MaxPurgeDelay} {
+		for _, delay := range []time.Duration{minPurgeDelay, maxPurgeDelay} {
 			t.Run("valid_purge_delay_"+delay.String(), func(t *testing.T) {
 				t.Parallel()
 				p := newPreferences()
@@ -65,8 +65,8 @@ func TestPreferences(t *testing.T) {
 			name  string
 			delay time.Duration
 		}{
-			{name: "purge_delay_below_minimum", delay: MinPurgeDelay - time.Second},
-			{name: "purge_delay_above_maximum", delay: MaxPurgeDelay + time.Second},
+			{name: "purge_delay_below_minimum", delay: minPurgeDelay - time.Second},
+			{name: "purge_delay_above_maximum", delay: maxPurgeDelay + time.Second},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
@@ -78,7 +78,7 @@ func TestPreferences(t *testing.T) {
 		}
 		t.Run("invalid_container_platform", func(t *testing.T) {
 			t.Parallel()
-			p := &Preferences{Version: currentVersion, Settings: Settings{RuntimeSettings: map[string]RuntimeSettings{"docker": {ContainerPlatform: "linux/386"}}, PurgeDelay: MinPurgeDelay}}
+			p := &Preferences{Version: currentVersion, Settings: Settings{RuntimeSettings: map[string]RuntimeSettings{"docker": {ContainerPlatform: "linux/386"}}, PurgeDelay: minPurgeDelay}}
 			if err := p.Validate(); err == nil {
 				t.Fatal("expected error for invalid container platform")
 			}
@@ -115,7 +115,7 @@ func TestPreferences(t *testing.T) {
 			p := &Preferences{
 				Version: currentVersion,
 				Settings: Settings{
-					PurgeDelay: MinPurgeDelay,
+					PurgeDelay: minPurgeDelay,
 					CacheMappings: []CacheMapping{
 						{HostPath: "/host/a", ContainerPath: "/container/a", Enabled: true},
 					},
@@ -130,7 +130,7 @@ func TestPreferences(t *testing.T) {
 			p := &Preferences{
 				Version: currentVersion,
 				Settings: Settings{
-					PurgeDelay:    MinPurgeDelay,
+					PurgeDelay:    minPurgeDelay,
 					CacheMappings: []CacheMapping{{HostPath: "~/.cache/tool", Enabled: true}},
 					CustomMounts:  []MountMapping{{HostPath: "~/.claude", Enabled: true}},
 				},
@@ -172,7 +172,7 @@ func TestPreferences(t *testing.T) {
 			p := &Preferences{
 				Version: currentVersion,
 				Settings: Settings{
-					PurgeDelay: MinPurgeDelay,
+					PurgeDelay: minPurgeDelay,
 					CustomMounts: []MountMapping{
 						{HostPath: "/host/a", ContainerPath: "/container/a", Enabled: true},
 					},
@@ -406,7 +406,7 @@ func TestSettings(t *testing.T) {
 	t.Parallel()
 	t.Run("Validate", func(t *testing.T) {
 		t.Parallel()
-		for _, delay := range []time.Duration{MinPurgeDelay, 91 * time.Second, MaxPurgeDelay} {
+		for _, delay := range []time.Duration{minPurgeDelay, 91 * time.Second, maxPurgeDelay} {
 			t.Run("valid_"+delay.String(), func(t *testing.T) {
 				t.Parallel()
 				s := defaultSettings()
@@ -420,8 +420,8 @@ func TestSettings(t *testing.T) {
 			name  string
 			delay time.Duration
 		}{
-			{name: "below_minimum", delay: MinPurgeDelay - time.Second},
-			{name: "above_maximum", delay: MaxPurgeDelay + time.Second},
+			{name: "below_minimum", delay: minPurgeDelay - time.Second},
+			{name: "above_maximum", delay: maxPurgeDelay + time.Second},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()

@@ -35,12 +35,12 @@ import (
 // replay delivered exactly the recorded lifecycle.
 func runSmokeReplay(t *testing.T, fixture *smokeServer, h harness.Name, tc *smokeReplayCase) {
 	var repos []v2.Repo
-	getJSON(t, fixture.baseURL, "/api/caic/v1/server/repos", &repos)
+	getJSON(t, fixture.baseURL, "/api/caic/v2/server/repos", &repos)
 	if len(repos) == 0 {
 		t.Fatal("no repository available for the replay task")
 	}
 	var created v2.Task
-	postJSON(t, fixture.baseURL, "/api/caic/v1/tasks", v2.CreateTaskReq{
+	postJSON(t, fixture.baseURL, "/api/caic/v2/tasks", v2.CreateTaskReq{
 		InitialPrompt: v2.Prompt{Text: tc.recording.Prompt},
 		Repos:         []v2.RepoSpec{{Name: repos[0].Path}},
 		Harness:       v2.Harness(h),
@@ -152,7 +152,7 @@ func waitForReplayDelivered(t *testing.T, cacheDir, taskID string) {
 func stopAndPurgeTask(t *testing.T, fixture *smokeServer, taskID string) {
 	smokeStop(t, fixture, taskID)
 	waitForTaskState(t, fixture, taskID, "stopped")
-	postJSON(t, fixture.baseURL, "/api/caic/v1/tasks/"+taskID+"/purge", nil, nil)
+	postJSON(t, fixture.baseURL, "/api/caic/v2/tasks/"+taskID+"/purge", nil, nil)
 	waitForTaskState(t, fixture, taskID, "purged")
 	t.Logf("task %s: stopped and purged", taskID)
 }

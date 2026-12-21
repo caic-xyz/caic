@@ -26,10 +26,10 @@ import (
 const (
 	// DefaultGitTagGlob selects every host tag.
 	DefaultGitTagGlob = "*"
-	// MinPurgeDelay is the shortest supported task purge recovery window.
-	MinPurgeDelay time.Duration = 10 * time.Second
-	// MaxPurgeDelay is the longest supported task purge recovery window.
-	MaxPurgeDelay time.Duration = 24 * time.Hour
+	// minPurgeDelay is the shortest supported task purge recovery window.
+	minPurgeDelay time.Duration = 10 * time.Second
+	// maxPurgeDelay is the longest supported task purge recovery window.
+	maxPurgeDelay time.Duration = 24 * time.Hour
 )
 
 // CacheMapping maps a host directory to a container path for cache/state sharing.
@@ -247,8 +247,13 @@ func (s *Settings) Validate() error {
 			return fmt.Errorf("runtimeSettings[%q]: %w", name, err)
 		}
 	}
-	if s.PurgeDelay < MinPurgeDelay || s.PurgeDelay > MaxPurgeDelay {
-		return fmt.Errorf("purgeDelay must be between %s and %s", MinPurgeDelay, MaxPurgeDelay)
+	return ValidatePurgeDelay(s.PurgeDelay)
+}
+
+// ValidatePurgeDelay checks that d is a supported task purge recovery window.
+func ValidatePurgeDelay(d time.Duration) error {
+	if d < minPurgeDelay || d > maxPurgeDelay {
+		return fmt.Errorf("purgeDelay must be between %s and %s", minPurgeDelay, maxPurgeDelay)
 	}
 	return nil
 }

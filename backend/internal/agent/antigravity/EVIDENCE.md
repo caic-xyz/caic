@@ -14,8 +14,10 @@ The agy 1.5 recordings ran with HOME holding only
 `~/.gemini/antigravity-cli/antigravity-oauth-token`, so no user instructions
 or skills reached the model. The agy 1.6.1 recording ran with the host's
 `~/.gemini` mounted, and none of its records reads user instructions or
-skills. In every recording, the subscription tier in the `authenticate` and
-`session/new` results is replaced with `{"name":"Example Tier","id":"example-tier"}`.
+skills. agy reports the account's subscription tier at `_meta.antigravity.tier`
+in the `authenticate`, `session/new`, and `session/resume` results;
+`record-trace` replaces it with `{"name":"Example Tier","id":"example-tier"}`.
+No recording holds a `session/load` result.
 
 `live_test.go` passed in an md container with agy 1.5.14, `gemini-3.8-flash`,
 and an invalid `GEMINI_API_KEY` in the environment. The mounted
@@ -141,7 +143,11 @@ model other than the parent's at high effort, and each `rawInput` holds
 `"Model":"Gemini Carbon (High)"`. That is a display name: `session/new` lists
 it in `models.availableModels` with `modelId` `gemini-4-carbon-high`, and its
 `configOptions` list the base model `gemini-4-carbon` ("Gemini Carbon") and
-the `thought_level` `high` ("High"). `invoke_subagent` has no effort
+the `thought_level` `high` ("High"). `thought_level` lists only the selected
+model's efforts; in each recording they equal the suffixes of that model's
+`availableModels` IDs. Some models have no effort variant: their
+`availableModels` ID is itself a base ID, as `gemini-pro-orchestrator-neon` is, or
+`gpt-oss-120b-medium` in the agy 1.5 recordings. `invoke_subagent` has no effort
 parameter; the parent's thoughts say that the model name encodes the effort.
 No record reports the model or effort the child ran at.
 

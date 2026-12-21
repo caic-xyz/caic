@@ -1995,7 +1995,7 @@ data class UserSettings(
     /** RuntimeSettings stores CPU architecture and limits by runtime name. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runtimeSettings: Map<String, RuntimeSettings>? = null,
     /**
-     * PurgeDelay is the recovery window in nanoseconds before a stopped task is
+     * PurgeDelay is the recovery window in seconds before a stopped task is
      * permanently deleted.
      */
     val purgeDelay: Duration,
@@ -3010,7 +3010,7 @@ data class ProcessInfo(
     val mem: Double,
     /** RSSBytes is the resident set size in bytes. */
     val rssBytes: Long,
-    /** CPUTime is the cumulative user and system CPU time in nanoseconds. */
+    /** CPUTime is the cumulative user and system CPU time in seconds. */
     val cpuTime: Duration,
     /** StartedAt is when the process started. */
     val startedAt: Instant,

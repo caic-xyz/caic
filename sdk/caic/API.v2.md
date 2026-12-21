@@ -831,7 +831,7 @@ UserSettings holds user-configurable behavioral settings.
 | `baseImage` | `string` | BaseImage overrides the default runtime base image. Empty means use the default. |  |
 | `harnesses` | `HarnessSettings` | Harnesses holds the settings for each configured agent harness. |  |
 | `runtimeSettings` | `Record<string, RuntimeSettings>` | RuntimeSettings stores CPU architecture and limits by runtime name. |  |
-| `purgeDelay` | `duration (seconds)` | PurgeDelay is the recovery window in nanoseconds before a stopped task is permanently deleted. | yes |
+| `purgeDelay` | `duration (seconds)` | PurgeDelay is the recovery window in seconds before a stopped task is permanently deleted. | yes |
 | `mirrorGitTags` | `boolean` | MirrorGitTags copies host Git tags into new task checkouts. Omit it on update to preserve the current preference. |  |
 | `runtimeName` | `string` | RuntimeName is the preferred runtime backend for new tasks. |  |
 | `wellKnownCaches` | `Record<string, boolean>` | WellKnownCaches maps cache name to enabled state. Absent or false means disabled, true means enabled. Caches are opt-in. |  |
@@ -1845,7 +1845,7 @@ ProcessInfo describes a single process running inside the task runtime instance.
 | `cpu` | `float64` | CPU is the lifetime-average CPU percentage reported by ps (100% per core). | yes |
 | `mem` | `float64` | Mem is the percentage of physical memory used at the time of inspection. | yes |
 | `rssBytes` | `uint64` | RSSBytes is the resident set size in bytes. | yes |
-| `cpuTime` | `duration (seconds)` | CPUTime is the cumulative user and system CPU time in nanoseconds. | yes |
+| `cpuTime` | `duration (seconds)` | CPUTime is the cumulative user and system CPU time in seconds. | yes |
 | `startedAt` | `time (seconds)` | StartedAt is when the process started. | yes |
 | `command` | `string` | Command is the full command line reported by the runtime. | yes |
 

@@ -847,21 +847,16 @@ func (r *AgentRuntime) FinishSession(ctx context.Context, t *Task, h *SessionHan
 	return true, errors.Join(joinErr, appendErr, closeErr)
 }
 
-// TODO(2026-07-01): remove the [filepath.Base] fallback once all pre-ContainerPath
-// runtime instances have cycled out.
-
-// WorkingDirectory returns the working directory path inside a runtime instance.
-// Uses the task's primary repo ContainerPath when available; otherwise falls back
-// to computing it from the checkout's Dir basename (legacy). Returns /home/user
-// for no-repo checkouts.
+// WorkingDirectory returns the working directory path inside a runtime instance:
+// the primary repo's [repo.Mount.ContainerPath], or /home/user for a no-repo
+// task. Task creation and adoption set that path on every mount of a task that
+// has an instance; an empty one yields "", which [agent.PrepareRelay] rejects.
 func (r *AgentRuntime) WorkingDirectory(t *Task) string {
-	if p := t.Primary(); p != nil && p.ContainerPath != "" {
-		return md.ResolveContainerPath(p.ContainerPath)
-	}
-	if r.Checkout == nil {
+	p := t.Primary()
+	if p == nil {
 		return "/home/user"
 	}
-	return "/home/user/src/" + filepath.Base(r.Checkout.Dir)
+	return md.ResolveContainerPath(p.ContainerPath)
 }
 
 // checkUnmodifiedBranches probes a reachable instance after graceful agent

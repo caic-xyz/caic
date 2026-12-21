@@ -17,7 +17,6 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/ksid"
 
-	"github.com/caic-xyz/caic/backend/internal/preferences"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
 )
 
@@ -1542,7 +1541,7 @@ type ProcessInfo struct {
 	Mem float64 `json:"mem"`
 	// RSSBytes is the resident set size in bytes.
 	RSSBytes uint64 `json:"rssBytes"`
-	// CPUTime is the cumulative user and system CPU time in nanoseconds.
+	// CPUTime is the cumulative user and system CPU time in seconds.
 	CPUTime apidto.Duration `json:"cpuTime"`
 	// StartedAt is when the process started.
 	StartedAt apidto.Time `json:"startedAt"`
@@ -1676,7 +1675,7 @@ type UserSettings struct {
 	Harnesses HarnessSettings `json:"harnesses,omitzero"`
 	// RuntimeSettings stores CPU architecture and limits by runtime name.
 	RuntimeSettings map[string]RuntimeSettings `json:"runtimeSettings,omitempty"`
-	// PurgeDelay is the recovery window in nanoseconds before a stopped task is
+	// PurgeDelay is the recovery window in seconds before a stopped task is
 	// permanently deleted.
 	PurgeDelay apidto.Duration `json:"purgeDelay"`
 	// MirrorGitTags copies host Git tags into new task checkouts. Omit it on
@@ -1736,9 +1735,6 @@ func (r *UpdatePreferencesReq) UnmarshalJSON(data []byte) error {
 func (r *UpdatePreferencesReq) Validate() error {
 	if !r.settingsSet {
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "settings is required"}
-	}
-	if d := r.Settings.PurgeDelay.AsDuration(); d < preferences.MinPurgeDelay || d > preferences.MaxPurgeDelay {
-		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("purgeDelay must be between %s and %s", preferences.MinPurgeDelay, preferences.MaxPurgeDelay)}
 	}
 	for name, settings := range r.Settings.RuntimeSettings {
 		if name == "" {

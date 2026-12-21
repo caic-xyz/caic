@@ -429,12 +429,12 @@ func TestSubagentTool(t *testing.T) {
 	}
 }
 
-// TestSubagentMachinery replays recorded subagent tool calls that start no card
-// of their own. In the delegation, the parent waits for its child with
+// TestSubagentMachinery replays recorded subagent tool calls whose generic tool
+// messages stay hidden. In the delegation, the parent waits for its child with
 // wait_agent, which reports only {"timedOut":false}; the prompt response still
 // settles the spawned card. dsh rejects a subagent call that selects the child's
-// model, because caic's acp profile leaves selection disabled, so the failed
-// call starts no child and leaves no card.
+// model, because caic's acp profile leaves selection disabled; the call leaves
+// only a failed card.
 func TestSubagentMachinery(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -446,7 +446,7 @@ func TestSubagentMachinery(t *testing.T) {
 		want     []agent.NativeSubagentStatus
 	}{
 		{"WaitAgent", "native-subagent-joke", "call_00_FSmtxv0AQL5UaVu1vPGi8801", `"title":"wait_agent"`, []agent.NativeSubagentStatus{agent.NativeSubagentStatusRunning, agent.NativeSubagentStatusCompleted}},
-		{"RejectedModelSelection", "native-subagent-model", "call_00_OsIRw30zuGrUI8lreJrZ6717", `"status":"failed","content":[{"type":"content","content":{"type":"text","text":"Error: child model selection is disabled for this tool instance"}}]`, nil},
+		{"RejectedModelSelection", "native-subagent-model", "call_00_OsIRw30zuGrUI8lreJrZ6717", `"status":"failed","content":[{"type":"content","content":{"type":"text","text":"Error: child model selection is disabled for this tool instance"}}]`, []agent.NativeSubagentStatus{agent.NativeSubagentStatusFailed}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

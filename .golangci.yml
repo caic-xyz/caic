@@ -106,6 +106,18 @@ linters:
             - github.com/maruel/apisdkgen/apispec
             # Storage times and durations.
             - github.com/maruel/apisdkgen/apidto
+        api-dto:
+          # backend/internal/server/api/AGENTS.md owns this boundary. Tests are
+          # covered: a cross-layer contract check belongs in a dependent package.
+          files:
+            - "**/backend/internal/server/api/v*/*.go"
+          list-mode: strict
+          # A trailing $ matches the exact path instead of a prefix.
+          allow:
+            - $gostd
+            - github.com/caic-xyz/caic/backend/internal/server/api$
+            - github.com/maruel/apisdkgen/
+            - github.com/maruel/ksid$
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:

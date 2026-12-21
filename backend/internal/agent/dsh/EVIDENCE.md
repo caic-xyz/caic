@@ -70,7 +70,10 @@ any of them before it creates a child. A call without them keeps the
 configured or parent route, which never reaches ACP.
 `testdata/native-subagent-model.jsonl` records dsh 0.2.2-rc.5 receiving
 `model` and `reasoning_effort` anyway: the call fails with `Error: child model
-selection is disabled for this tool instance` and no card appears.
+selection is disabled for this tool instance`.
+
+No recording and none of the 3 local dsh logs holds a `subagent_fork` call.
+In `testdata/native-subagent-model.jsonl` the model lists it among its tools.
 
 ## Background work
 
@@ -99,7 +102,12 @@ From `dsh-v0.2.2-rc.5`:
 | `subagent` takes `description`, `prompt`, and an optional `name`; it outputs `started subagent <name>`                                                      | `packages/subagent/tool-subagent/src/index.ts`                                                                                      |
 | `subagent` advertises `provider`, `model`, and `reasoning_effort` only with `modelSelection`; otherwise a call with any of them fails before a child exists | `packages/subagent/tool-subagent/src/index.ts`, `requestedAgentOptions` in `packages/subagent/tool-subagent/src/model-selection.ts` |
 | The `acp` profile stacks the `base` and `acp-app` bundles; `base` loads `tool-subagent` without `modelSelection`                                            | `packages/util/official-bundles/src/bundles.ts`, `packages/bundle/base/cordis.patch.yml`                                            |
+| `base` loads `tool-subagent` twice: as `subagent` with the `spawn` provider and as `subagent_fork` with `fork`; `acp-app` disables neither                  | `packages/bundle/base/cordis.patch.yml`, `packages/bundle/acp-app/cordis.patch.yml`                                                 |
+| Both providers start local children through one `startLocal`, which reserves their names from the parent's one set                                          | `packages/subagent/subagent/src/manager.ts`, `names.ts`                                                                             |
+| The `fork` child is seeded with the parent's log up to its last completed turn                                                                              | `completedTurnPrefix` in `packages/subagent/subagent-fork-in-process/src/index.ts`                                                  |
 | A name is `agent-N` or the model's choice, unique among one parent session's children                                                                       | `packages/subagent/subagent/src/names.ts`, `catalog.ts`                                                                             |
+| A call that fails to start a child releases the name it reserved                                                                                            | `startLocal` in `packages/subagent/subagent/src/manager.ts`                                                                         |
+| Arguments that are not valid JSON reach `rawInput` as a string                                                                                              | `parseToolArguments` in `packages/acp/acp/src/updates.ts`                                                                           |
 | A child from before names reports its Session ID as its name                                                                                                | `agentAddress` in `packages/subagent/subagent/src/names.ts`                                                                         |
 | `wait_agent` waits for any inbox input and returns only `{"timedOut":…}`                                                                                    | `packages/subagent/tool-subagent-control/src/wait-agent.ts`                                                                         |
 | `end_turn` waits for the subagent tree; `cancelled` stops only the root                                                                                     | `settleAfterQuiescence` in `packages/acp/acp/src/session.ts`, `packages/acp/acp/README.md`                                          |
