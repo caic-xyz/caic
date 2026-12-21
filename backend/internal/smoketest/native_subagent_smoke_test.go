@@ -6,7 +6,7 @@
 
 //go:build smoke
 
-package main
+package smoketest_test
 
 import (
 	"bufio"

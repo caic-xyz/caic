@@ -12,7 +12,7 @@ to check a wire claim.
 owns the `.md` goldens.
 
 `live_test.go` covers tools, task MCP, SSH reconnect, and resume.
-`cmd/caic/harness_smoke_test.go` runs agy tasks through the server with
+`internal/smoketest/harness_smoke_test.go` runs agy tasks through the server with
 `CAIC_SMOKE_HARNESS=antigravity`.
 
 ## Stream-json history

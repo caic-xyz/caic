@@ -4,7 +4,7 @@
 // source code is governed by the Apache v2 license that can be found in the
 // LICENSE file.
 
-package main
+package smoketest_test
 
 import (
 	"path/filepath"
@@ -98,7 +98,7 @@ type smokeReplayCase struct {
 // newSmokeReplayCase loads one retained recording into a replay recording.
 func newSmokeReplayCase(t *testing.T, h harness.Name, file string) smokeReplayCase {
 	newWire := func() agent.WireFormat { return smokeReplayWire(h) }
-	path := filepath.Join("..", "..", "internal", "agent", smokeReplayEvidenceDir[h], "testdata", file)
+	path := filepath.Join("..", "agent", smokeReplayEvidenceDir[h], "testdata", file)
 	evidence := agenttest.LoadNativeSubagentEvidence(t, path, newWire)
 	split := evidence.RunningSplit(t)
 	if split >= len(evidence.Payloads) {

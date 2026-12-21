@@ -2,7 +2,7 @@
 
 //go:build smoke
 
-package main
+package smoketest_test
 
 import (
 	"context"
@@ -40,7 +40,7 @@ import (
 //   - CAIC_SMOKE_MD_CONFIG_HOME reuses a disposable md configuration and its
 //     image; do not run other tests using it concurrently.
 //
-// Run: CAIC_SMOKE_HARNESS=antigravity go test -tags=smoke -run TestHarnessLifecycle -v -timeout=60m ./backend/cmd/caic/
+// Run: CAIC_SMOKE_HARNESS=antigravity go test -tags=smoke -run TestHarnessLifecycle -v -timeout=60m ./backend/internal/smoketest/
 //
 //nolint:paralleltest // The smoke fixture sets process-wide XDG_CONFIG_HOME.
 func TestHarnessLifecycle(t *testing.T) {

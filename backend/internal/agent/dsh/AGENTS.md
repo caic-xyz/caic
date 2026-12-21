@@ -24,7 +24,7 @@ conversation resume, live/restored event uniqueness, and failed-startup cleanup.
 A failed handshake must explicitly stop its relay daemon; killing the SSH
 attachment alone deliberately leaves the daemon alive.
 
-[`harness_smoke_test.go`](../../../cmd/caic/harness_smoke_test.go) runs dsh
+[`harness_smoke_test.go`](../../smoketest/harness_smoke_test.go) runs dsh
 through the server with `CAIC_SMOKE_HARNESS=dsh` and
 `CAIC_SMOKE_HARNESS_ENV=DEEPSEEK_API_KEY`.
 

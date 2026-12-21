@@ -161,7 +161,7 @@ test-e2e: frontend-deps generate-sdks playwright-browser
 # and 1 s warm, with the smoke SSH configuration in the OS user cache. The full
 # suite also runs the lifecycle fork and native replay scenarios, which take minutes.
 test-smoke:
-	@go test -count=1 -tags="smoke" -run TestSmoke -v -timeout 30m -coverprofile=coverage.out ./backend/cmd/caic/
+	@go test -count=1 -tags="smoke" -run TestSmoke -v -timeout 30m -coverprofile=coverage.out ./backend/internal/smoketest/
 
 git-hooks: frontend-deps
 	@./scripts/install-git-hooks.sh

@@ -4,7 +4,7 @@
 // inventory, runtime events, CI, usage providers, VNC, and agent processes
 // with deterministic fakes, so the suite never depends on Docker, Podman, md,
 // SSH, external LLMs, or network credentials. A smoke test for the real
-// runtime must not use it; see backend/cmd/caic/smoke_test.go.
+// runtime must not use it; see backend/internal/smoketest/smoke_test.go.
 //
 // Playwright transpiles the TypeScript itself, so e2e/tsconfig.json exists
 // solely for `make verify`, which checks both the root project
