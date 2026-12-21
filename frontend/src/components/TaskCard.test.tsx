@@ -91,19 +91,46 @@ describe("TaskCard", () => {
       expect(screen.getByText("Renamed task")).toBeInTheDocument();
     });
 
-    it("cancels on Escape and skips an unchanged title or clearing an automatic one", async () => {
+    it("cancels on Escape and skips an unchanged manual title", async () => {
       const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
-      renderCard(() => <TaskCard {...props({ selected: true })} />);
+      renderCard(() => <TaskCard {...props({ selected: true, titleManual: true })} />);
       const user = userEvent.setup();
       await user.click(screen.getByText("Task"));
       await user.type(screen.getByRole("textbox", { name: "Task title" }), " more{Escape}");
       await user.click(screen.getByText("Task"));
       await user.keyboard("{Enter}");
+      expect(setTaskTitle).not.toHaveBeenCalled();
+      expect(screen.getByText("Task")).toBeInTheDocument();
+    });
+
+    it("keeps or regenerates an automatic title on Enter", async () => {
+      const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
+      renderCard(() => <TaskCard {...props({ selected: true })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      await user.keyboard("{Enter}");
+      expect(setTaskTitle).toHaveBeenLastCalledWith("1", { title: "Task" });
       await user.click(screen.getByText("Task"));
       await user.clear(screen.getByRole("textbox", { name: "Task title" }));
       await user.keyboard("{Enter}");
+      expect(setTaskTitle).toHaveBeenLastCalledWith("1", { title: "" });
+      expect(setTaskTitle).toHaveBeenCalledTimes(2);
+    });
+
+    it("saves on blur only what the user edited when the title was regenerated meanwhile", async () => {
+      const setTaskTitle = vi.spyOn(api, "setTaskTitle").mockResolvedValue({ status: "ok" });
+      const [title, setTitle] = createSignal("Task");
+      renderCard(() => <TaskCard {...props({ selected: true, title: title() })} />);
+      const user = userEvent.setup();
+      await user.click(screen.getByText("Task"));
+      setTitle("Generated");
+      await user.tab();
       expect(setTaskTitle).not.toHaveBeenCalled();
-      expect(screen.getByText("Task")).toBeInTheDocument();
+      await user.click(screen.getByText("Generated"));
+      await user.type(screen.getByRole("textbox", { name: "Task title" }), " and edited");
+      setTitle("Generated again");
+      await user.tab();
+      expect(setTaskTitle).toHaveBeenCalledExactlyOnceWith("1", { title: "Generated and edited" });
     });
 
     it("keeps typed text when the task updates during editing", async () => {

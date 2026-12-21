@@ -484,12 +484,12 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 			tk.SetManualTitle("Chosen")
 			r, _ := mustTaskRun(t, tk)
 			for _, step := range []struct {
-				record, want string
-				manual       bool
+				record, want, loaded string
+				manual               bool
 			}{
-				{"", "Chosen", true}, // The header alone.
-				{"Renamed", "Renamed", true},
-				{"", "Renamed", false},
+				{"", "Chosen", "Chosen", true}, // The header alone.
+				{"Renamed", "Renamed", "Renamed", true},
+				{"", "test", "", false}, // Restoration generates a title when none is loaded.
 			} {
 				if step.record != "" || !step.manual {
 					if err := r.RecordHost(t.Context(), tk, agent.NewMetaTitleMessage(step.record)); err != nil {
@@ -503,14 +503,14 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				if err != nil || len(rows) != 1 {
 					t.Fatalf("load = %v, %v", rows, err)
 				}
-				if rows[0].Title != step.want || rows[0].TitleManual != step.manual {
-					t.Fatalf("loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.want, step.manual)
+				if rows[0].Title != step.loaded || rows[0].TitleManual != step.manual {
+					t.Fatalf("loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.loaded, step.manual)
 				}
 				if err := rows[0].LoadMessages(); err != nil {
 					t.Fatal(err)
 				}
-				if rows[0].Title != step.want || rows[0].TitleManual != step.manual {
-					t.Fatalf("messages loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.want, step.manual)
+				if rows[0].Title != step.loaded || rows[0].TitleManual != step.manual {
+					t.Fatalf("messages loaded title = %q, %t; want %q, %t", rows[0].Title, rows[0].TitleManual, step.loaded, step.manual)
 				}
 			}
 		})

@@ -24,6 +24,8 @@ test("renaming the selected card keeps the chosen title until it is cleared", as
   await field.fill("");
   await field.press("Enter");
   await expect.poll(async () => (await api.getTask(id)).titleManual ?? false).toBe(false);
+  // The cleared title goes away at once; the prompt stands in for the next one.
+  await expect(card.getByText(prompt, { exact: true })).toBeVisible();
 });
 
 test.describe("phone", () => {

@@ -110,6 +110,7 @@ type LoadedTask struct {
 	path           string         // Absolute path for lazy message loading via LoadMessages.
 	resolver       ParserResolver // Fresh parser factory supplied by the task owner.
 	messagesLoaded bool           // A completed semantic scan may validly produce no messages.
+	titleRecorded  bool           // A MetaTitleMessage replaced the header title, possibly with none.
 }
 
 func loadSemanticTask(path string, resolver ParserResolver) (*LoadedTask, error) {
@@ -450,10 +451,9 @@ func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.Time
 				loaded.ForgePR = msg.ForgePR
 			}
 		case *agent.MetaTitleMessage:
+			loaded.Title = msg.Title
 			loaded.TitleManual = msg.Title != ""
-			if loaded.TitleManual {
-				loaded.Title = msg.Title
-			}
+			loaded.titleRecorded = true
 		case *agent.MetaResultMessage:
 			applyMetaResult(loaded, msg)
 		case *agent.DiffStatMessage:
@@ -525,7 +525,8 @@ func isProjectedControl(msg agent.Message) bool {
 
 func applySemanticTask(lt, loaded *LoadedTask, messages bool) {
 	lt.SessionMetadata = loaded.SessionMetadata
-	if loaded.Title != "" {
+	// A recorded reset clears the header's title, so restoration generates one.
+	if loaded.Title != "" || loaded.titleRecorded {
 		lt.Title = loaded.Title
 	}
 	lt.TitleManual = loaded.TitleManual

@@ -2220,12 +2220,15 @@ func (t *Task) addParsedMessage(parsed agent.TimedMessage) (stateChanged bool) {
 	t.mu.Lock()
 	if title, ok := m.(*agent.MetaTitleMessage); ok {
 		// Invalidate in-flight generated titles. An empty title reenables
-		// automatic titling and keeps the current title until the next one.
+		// automatic titling and restores the prompt fallback: title generation
+		// is told the current title and asked to keep it when it still fits.
 		t.titleGeneration++
 		previous, wasManual := t.title, t.titleManual
 		t.titleManual = title.Title != ""
 		if t.titleManual {
 			t.setTitleLocked(title.Title)
+		} else {
+			t.setTitleLocked(t.InitialPrompt.Text)
 		}
 		t.mu.Unlock()
 		return previous != t.title || wasManual != t.titleManual

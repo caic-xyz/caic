@@ -34,9 +34,10 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
     if (!editing()) return;
     setEditing(false);
     const value = input.value.trim();
-    // An empty title returns to automatic titling; the current title stays
-    // until the server generates the next one.
-    if (value ? value === title() : !o.titleManual()) return;
+    // An empty title always asks the server to generate one now. A title that
+    // is already set by the user needs no request; an automatic one becomes
+    // the user's, even with the same text.
+    if (value && value === title() && o.titleManual()) return;
     setSaved(value || undefined);
     api.setTaskTitle(o.taskId(), { title: value }).catch((error: unknown) => {
       setSaved(undefined);
@@ -45,6 +46,9 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
   }
 
   function Field(props: { class?: string; onClose?: () => void }) {
+    // Read once: task stream updates, even with the same title, would
+    // otherwise overwrite what the user types.
+    const opened = untrack(title);
     return (
       <input
         ref={(el) =>
@@ -54,9 +58,7 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
           })
         }
         class={`${styles.field} ${props.class ?? ""}`}
-        // Read once: task stream updates, even with the same title, would
-        // otherwise overwrite what the user types.
-        value={untrack(title)}
+        value={opened}
         maxLength={80}
         placeholder="Automatic title"
         aria-label="Task title"
@@ -75,7 +77,12 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
             props.onClose?.();
           }
         }}
-        onBlur={(event) => save(event.currentTarget)}
+        onBlur={(event) => {
+          // Leaving without typing must not pin the title shown at the start,
+          // which the server may have replaced since.
+          if (event.currentTarget.value === opened) setEditing(false);
+          else save(event.currentTarget);
+        }}
       />
     );
   }

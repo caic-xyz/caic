@@ -4062,8 +4062,17 @@ func TestTask(t *testing.T) {
 			if !tk.addParsedMessage(agent.TimedMessage{Message: agent.NewMetaTitleMessage("")}) {
 				t.Error("reset did not report a change")
 			}
-			if got, manual := tk.TitleState(); got != "Renamed" || manual {
-				t.Errorf("TitleState after reset = %q, %v; want Renamed, false", got, manual)
+			if got, manual := tk.TitleState(); got != "test" || manual {
+				t.Errorf("TitleState after reset = %q, %v; want test, false", got, manual)
+			}
+			p := &titleSequenceProvider{replies: []string{"Generated"}}
+			tk.Provider = p
+			tk.GenerateTitle(t.Context(), logtest.New(t), func() {})
+			if got, manual := tk.TitleState(); got != "Generated" || manual {
+				t.Errorf("TitleState after generation = %q, %v; want Generated, false", got, manual)
+			}
+			if len(p.requests) != 1 || strings.Contains(p.requests[0][0].String(), "Renamed") {
+				t.Errorf("requests = %v, want one without the cleared title", p.requests)
 			}
 		})
 	})
