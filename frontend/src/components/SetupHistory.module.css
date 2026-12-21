@@ -1,0 +1,49 @@
+/* Collapsible container setup log disclosure and preformatted output. */
+
+.taskSetup {
+  margin: 0.35rem 0;
+}
+
+.taskSetupTitle {
+  box-sizing: border-box;
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  color: var(--color-on-primary-container);
+  cursor: pointer;
+  list-style: none;
+  background: var(--color-primary-container);
+  border: none;
+  border-radius: var(--radius-md);
+}
+
+.taskSetupTitle::-webkit-details-marker {
+  display: none;
+}
+
+.taskSetupTitle::before {
+  margin-right: 0.4em;
+  font-size: 0.7em;
+  content: "▶" / "";
+}
+
+.taskSetup:hover .taskSetupTitle,
+.taskSetup[open] .taskSetupTitle {
+  background: var(--color-primary-container-hover);
+}
+
+.taskSetup[open] .taskSetupTitle::before {
+  content: "▼" / "";
+}
+
+.taskSetupLogs {
+  margin: 0.35rem 0 0;
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

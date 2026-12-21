@@ -51,7 +51,7 @@ import { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubag
 import StatusIcon from "./StatusIcon";
 import ThinkingCard from "./ThinkingCard";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
-import styles from "./TaskDetail.module.css";
+import styles from "./ToolCallCard.module.css";
 
 // Shares the single start-directory memo from TaskDetail across every tool row.
 export const TaskStartDirContext = createContext<Accessor<string>>(() => "");

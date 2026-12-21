@@ -4,7 +4,7 @@ import { createEffect, createSignal, For, Show, type Accessor } from "solid-js";
 import type { AskQuestion, EventAsk } from "@sdk/types.gen";
 
 import AutoResizeTextarea from "./AutoResizeTextarea";
-import styles from "./TaskDetail.module.css";
+import styles from "./AskQuestionCard.module.css";
 
 // Answers submitted locally but not yet confirmed via SSE userInput event.
 // Keyed by toolUseID so the state survives component remounts caused by

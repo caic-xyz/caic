@@ -6,7 +6,7 @@ import SkillIcon from "@material-symbols/svg-400/outlined/menu_book.svg?solid";
 import type { EventSkillLoad } from "@sdk/types.gen";
 
 import { taskViewURL } from "../runtimePath";
-import styles from "./TaskDetail.module.css";
+import styles from "./SkillStrip.module.css";
 
 export default function SkillStrip(props: { taskId: string; skills: EventSkillLoad[]; label: string }) {
   const byKey = createMemo(

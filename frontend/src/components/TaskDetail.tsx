@@ -95,6 +95,7 @@ import { TaskStartDirContext } from "./ToolCallCard";
 import { GroupContent, GroupTiming, hasGroupTiming, SessionBoundaryItem } from "./TranscriptGroup";
 import TurnRow, { turnCovers } from "./TurnRow";
 import styles from "./TaskDetail.module.css";
+import transcriptStyles from "./transcriptPrimitives.module.css";
 
 // Per-task expansion state for collapsed past turns and sessions.
 // Turn keys come from turnKey; session keys are "session:<sectionID>".
@@ -1264,7 +1265,7 @@ export default function TaskDetail(props: Props) {
                     <h4 id="task-prompt-title" class={styles.taskPromptTitle}>
                       Prompt
                     </h4>
-                    <div class={styles.userInputMsg}>
+                    <div class={transcriptStyles.userInputMsg}>
                       <Markdown text={prompt} breaks />
                     </div>
                   </section>
@@ -1354,7 +1355,7 @@ export default function TaskDetail(props: Props) {
                       <Match when={grpItem()}>
                         {(gi) => (
                           <div
-                            class={gi().indent === "turn" ? styles.indentTurn : undefined}
+                            class={gi().indent === "turn" ? transcriptStyles.indentTurn : undefined}
                             data-testid={gi().group.messageKey ? "stream-message" : undefined}
                             data-message-key={gi().group.messageKey}
                             data-anchor-key={groupAnchor(gi().group)}

@@ -14,7 +14,7 @@ import AgentTimeline from "./AgentTimeline";
 import Duration from "./Duration";
 import { TurnDurationLink } from "./InvocationDurations";
 import NamedIcon from "./NamedIcon";
-import styles from "./TaskDetail.module.css";
+import styles from "./TurnRow.module.css";
 
 // TurnRow toggles a past turn and counts its tool calls by tool. A collapsed
 // row leads with the input that started the turn; an expanded row omits it

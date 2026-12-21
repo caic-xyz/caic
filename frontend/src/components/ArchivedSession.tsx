@@ -30,7 +30,8 @@ import RetryAlert from "./RetryAlert";
 import SkillStrip from "./SkillStrip";
 import SyncActivity from "./SyncActivity";
 import TurnRow from "./TurnRow";
-import styles from "./TaskDetail.module.css";
+import styles from "./ArchivedSession.module.css";
+import transcriptStyles from "./transcriptPrimitives.module.css";
 
 export default function ArchivedSession(props: {
   section: HistorySection;
@@ -141,7 +142,7 @@ function ArchivedSessionBody(props: {
   return (
     <>
       <Show when={body.loading()}>
-        <span class={styles.historyLoading} role="status" aria-label="Loading session history">
+        <span class={transcriptStyles.historyLoading} role="status" aria-label="Loading session history">
           <LoadingIcon aria-hidden="true" />
         </span>
       </Show>
@@ -172,7 +173,7 @@ function ArchivedSessionBody(props: {
                 onToggle={(event) => props.onToggleTurn(event, key())}
               />
               <Show when={expanded()}>
-                <div class={styles.indentTurn}>
+                <div class={transcriptStyles.indentTurn}>
                   {props.renderGroups(
                     () => turn.groups,
                     (event) => positions().get(event) ?? null,

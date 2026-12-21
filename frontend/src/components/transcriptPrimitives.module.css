@@ -1,0 +1,41 @@
+/* Shared transcript primitives: disclosure loading indicator, turn indent, and user prompt bubble. */
+
+.userInputMsg {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  overflow-wrap: break-word;
+  background: var(--color-user-msg-bg);
+  border-radius: var(--radius-lg);
+}
+
+/* padding-bottom: 1px prevents last-child margin collapse so the border reaches the next sibling. */
+.indentTurn {
+  padding-bottom: 1px;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 2px solid var(--color-border-light);
+}
+
+.historyLoading {
+  display: flex;
+  justify-content: center;
+  color: var(--color-text-secondary);
+}
+
+.historyLoading svg {
+  width: 1em;
+  height: 1em;
+  animation: history-loading 1s linear infinite;
+}
+
+@keyframes history-loading {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .historyLoading svg {
+    animation: none;
+  }
+}

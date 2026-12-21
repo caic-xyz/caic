@@ -25,7 +25,8 @@ import ThinkingCard from "./ThinkingCard";
 import TimingIcon from "./TimingIcon";
 import { toolGroupWork, ToolMessageGroup, toolResultText } from "./ToolCallCard";
 import WidgetCard from "./WidgetCard";
-import styles from "./TaskDetail.module.css";
+import styles from "./TranscriptGroup.module.css";
+import transcriptStyles from "./transcriptPrimitives.module.css";
 
 // Renders the content for a single message group.
 // group is a reactive accessor so group().kind etc track correctly in JSX.
@@ -61,7 +62,7 @@ export function GroupContent(props: {
       </Match>
       <Match when={group().kind === "userInput" && group().events[0]?.userInput} keyed>
         {(ui) => (
-          <div class={styles.userInputMsg}>
+          <div class={`${transcriptStyles.userInputMsg} ${styles.userInputItem}`}>
             <Markdown text={ui.text} breaks />
             <Show when={ui.images?.length}>
               <div class={styles.userInputImages}>

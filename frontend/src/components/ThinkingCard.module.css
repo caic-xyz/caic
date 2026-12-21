@@ -1,0 +1,36 @@
+/* Collapsible thinking block disclosure, excerpt preview, and prose body. */
+
+.thinkingBlock {
+  padding: 0.25rem 0.5rem;
+  margin-bottom: 0.25rem;
+  background: var(--color-bg-code);
+  border-left: 2px solid var(--color-thinking-border);
+  border-radius: var(--radius-md);
+}
+
+.thinkingBlock summary {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.thinkingExcerpt {
+  margin-left: 0.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.thinkingText {
+  margin: 0.15rem 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}

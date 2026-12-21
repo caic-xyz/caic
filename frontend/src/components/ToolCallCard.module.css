@@ -1,0 +1,295 @@
+/* Single and grouped tool call disclosures, inputs, diffs, outputs, and plan actions. */
+
+.planAction {
+  margin-top: 0.5rem;
+}
+
+.planContent {
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+  overflow-x: auto;
+  background: var(--color-plan-surface);
+  border: 1px solid var(--color-plan-border);
+  border-radius: var(--radius-lg);
+}
+
+.toolGroup {
+  padding: 0.25rem 0.5rem;
+  margin-bottom: 0.25rem;
+  background: var(--color-bg-code);
+  border-radius: var(--radius-md);
+}
+
+.toolGroup > summary {
+  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.toolGroupInner {
+  margin-top: 0.25rem;
+}
+
+.toolBlock {
+  padding: 0.25rem 0.5rem;
+  margin-bottom: 0.25rem;
+  background: var(--color-bg-input);
+  border-radius: var(--radius-md);
+}
+
+.toolBlock summary {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* A drawn marker keeps the summary a flex row, so its duration ends at the
+   block's content edge like every other transcript row. */
+.toolBlock > summary {
+  display: flex;
+  align-items: baseline;
+  list-style: none;
+}
+
+.toolBlock > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolBlock > summary::before {
+  margin-right: 0.4em;
+  font-size: 0.7em;
+  content: "▶" / "";
+}
+
+.toolBlock[open] > summary::before {
+  content: "▼" / "";
+}
+
+.toolSummaryContent {
+  display: flex;
+  flex: 1;
+  gap: 0.5rem;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.toolSummaryMain {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.toolBlockPre {
+  max-height: 200px;
+  overflow: auto;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
+
+.toolInputList {
+  margin: 0.15rem 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.toolInputRow {
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.toolInputKey {
+  font-weight: 500;
+  color: var(--color-text-tertiary);
+}
+
+.toolInputBlock {
+  padding-left: 1em;
+  margin: 0;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.fileChangesInput {
+  margin: 0.15rem 0;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.toolPatchFile {
+  padding-left: 0.5rem;
+  margin-top: 0.35rem;
+  border-left: 2px solid var(--color-border);
+}
+
+.toolPatchPath {
+  margin-bottom: 0.15rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+}
+
+.subagentList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0.2rem 0;
+  font-size: 0.75rem;
+}
+
+.subagentRow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--color-border);
+}
+
+.subagentHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
+.subagentAgent {
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.subagentPhase {
+  color: var(--color-text-tertiary);
+}
+
+.subagentTask {
+  margin: 0;
+  color: var(--color-text-secondary);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.toolGroup > summary > .toolPending {
+  margin-left: 0.4em;
+}
+
+.toolBackground {
+  margin-right: 0.3em;
+  font-size: 0.85em;
+  font-weight: bold;
+  color: var(--color-text-muted);
+}
+
+.toolInterrupted {
+  margin-right: 0.3em;
+  font-size: 0.85em;
+}
+
+.toolDetail {
+  min-width: 0;
+  margin-left: 0.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.toolDetailLink {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.toolDetailLink:hover {
+  color: var(--color-text-primary);
+}
+
+.toolDetailLink:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: 2px;
+}
+
+.toolDetailStart {
+  text-align: left;
+  direction: rtl;
+}
+
+.toolDuration {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.toolError {
+  flex-shrink: 0;
+  margin-left: 0.5em;
+  font-size: 0.75rem;
+  font-weight: bold;
+  color: var(--color-error);
+}
+
+.toolErrorPre {
+  max-height: 150px;
+  padding: 0.25rem 0.5rem;
+  overflow: auto;
+  font-size: 0.75rem;
+  color: var(--color-error);
+  white-space: pre-wrap;
+  background: var(--color-danger-surface);
+  border-radius: var(--radius-sm);
+}
+
+.toolOutputDelta {
+  max-height: 200px;
+  padding: 0.25rem 0.5rem;
+  overflow: auto;
+  font-family: monospace;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  white-space: pre-wrap;
+  border-radius: var(--radius-sm);
+}
+
+.toolOutputLink {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-link);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.toolOutputLink:hover {
+  text-decoration: underline;
+}
+
+.loadInputBtn {
+  padding: 0.25rem 0.75rem;
+  margin: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  background: var(--color-bg-input);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.loadInputBtn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.loadInputBtn:hover:not(:disabled) {
+  color: var(--color-text-secondary);
+  background: var(--color-bg-hover);
+}
+
+@media (width <= 768px) {
+  .toolBlockPre {
+    max-height: 150px;
+  }
+}

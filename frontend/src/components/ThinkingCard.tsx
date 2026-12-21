@@ -7,7 +7,7 @@ import type { EventMessage } from "@sdk/types.gen";
 import { messageIdentity } from "../grouping";
 import { detailsOpenState } from "./detailsOpenState";
 import NamedIcon from "./NamedIcon";
-import styles from "./TaskDetail.module.css";
+import styles from "./ThinkingCard.module.css";
 
 const thinkingSentences = new Intl.Segmenter(navigator.language, { granularity: "sentence" });
 

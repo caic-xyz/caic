@@ -9,7 +9,8 @@ import { historyPositionKey } from "../historyPosition";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import RetryAlert from "./RetryAlert";
 import TimingIcon from "./TimingIcon";
-import styles from "./TaskDetail.module.css";
+import styles from "./SetupHistory.module.css";
+import transcriptStyles from "./transcriptPrimitives.module.css";
 
 // A setup that appears to last longer than this is reconstructed history with
 // unavailable producer timestamps, not a credible container startup duration.
@@ -67,7 +68,7 @@ function SetupHistoryBody() {
   return (
     <>
       <Show when={body.loading()}>
-        <span class={styles.historyLoading} role="status" aria-label="Loading setup logs">
+        <span class={transcriptStyles.historyLoading} role="status" aria-label="Loading setup logs">
           <LoadingIcon aria-hidden="true" />
         </span>
       </Show>

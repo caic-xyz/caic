@@ -1,0 +1,74 @@
+/* Archived context section disclosures, indent framing, and header metadata. */
+
+.turnSummaryText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Left-border indent lines: indicate which container an item belongs to, like the task sidebar.
+   padding-bottom: 1px prevents margin-collapse of the last child's bottom-margin so the border
+   extends flush to the next sibling item, making the line appear continuous. */
+.indentSession {
+  padding-bottom: 1px;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 3px solid var(--color-border);
+}
+
+/* Session-level eliding: visually heavier than turn eliding to reflect the hierarchy. */
+.sessionElided {
+  box-sizing: border-box;
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  width: 100%;
+  padding: 0.3rem 0.6rem;
+  margin-bottom: 0.4rem;
+  contain: layout style;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--color-on-primary-container);
+  background: var(--color-session-bg);
+  border-radius: var(--radius-md);
+}
+
+.sessionToggle {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.sessionToggle::before {
+  margin-right: 0.4em;
+  font-size: 0.7em;
+  content: "▶" / "";
+}
+
+.sessionToggle:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: 2px;
+}
+
+.sessionElided:hover {
+  background: var(--color-session-bg-hover);
+}
+
+.sessionElidedExpanded {
+  margin-bottom: 0.1rem;
+  background: var(--color-session-bg-hover);
+}
+
+.sessionElidedExpanded .sessionToggle::before {
+  content: "▼" / "";
+}

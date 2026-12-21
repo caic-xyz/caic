@@ -22,7 +22,7 @@ import StatsIcon from "./StatsIcon";
 import { createTaskTitleEditor } from "./TaskTitleEditor";
 import TaskViewControls from "./TaskViewControls";
 import Tooltip from "./Tooltip";
-import styles from "./TaskDetail.module.css";
+import styles from "./TaskDetailHeader.module.css";
 
 const CI_STATUS_CLASS: Record<CIStatus, string> = {
   incomplete: styles.ciStatus_incomplete,
