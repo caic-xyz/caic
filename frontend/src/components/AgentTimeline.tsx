@@ -32,6 +32,9 @@ function bars(spans: readonly TimeSpan[], axis: Axis, y: number, least: number):
     .join("");
 }
 
+// The waiting badge is brown on the dark theme, so its bars take a yellow.
+const barColor = (state: TaskState) => (state === "waiting" ? "var(--color-chart-waiting)" : stateColor(state));
+
 const stateNames: Partial<Record<TaskState, string>> = { out_of_quota: "out of quota", has_plan: "plan ready" };
 
 // The track is as long as the row's elapsed time, on a scale where longestMs
@@ -91,7 +94,7 @@ export default function AgentTimeline(props: { time: AgentTime | null; longestMs
           <title>{value().label}</title>
           <path class={styles.track} d={value().track} />
           <For each={value().idle}>
-            {({ state, path }) => <path class={styles.idle} style={{ "--state-color": stateColor(state) }} d={path} />}
+            {({ state, path }) => <path class={styles.idle} style={{ "--state-color": barColor(state) }} d={path} />}
           </For>
           <path class={styles.turns} d={value().turns} />
           <path class={styles.work} d={value().work} />

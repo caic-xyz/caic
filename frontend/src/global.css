@@ -190,6 +190,9 @@
   --color-chart-child-tool: #24619e;
   --color-chart-command: #666;
 
+  /* Waiting time in the subagent timelines. */
+  --color-chart-waiting: #f2d024;
+
   /* Resource series share the task resource charts' encoding: CPU 5.2:1 and
      memory 5.3:1 on the chart surface; hue separates the two. */
   --color-chart-cpu: var(--color-primary);
@@ -340,6 +343,7 @@
     --color-chart-context: #9cc3f0;
     --color-chart-compaction: #ff9e7a;
     --color-chart-model: #818d9b;
+    --color-chart-waiting: #dcd23c;
     --color-chart-child-tool: #8cc4ff;
     --color-chart-command: #a9b5c3;
     --color-user-msg-bg: #22364b;

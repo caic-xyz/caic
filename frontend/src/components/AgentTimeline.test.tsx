@@ -77,7 +77,7 @@ describe("AgentTimeline", () => {
     ).toEqual([
       ["var(--color-state-asking-bg)", "M100.0 0h300.0v2h-300.0z"],
       ["var(--color-state-out-of-quota-bg)", "M600.0 0h100.0v2h-100.0z"],
-      ["var(--color-state-waiting-bg)", "M900.0 0h100.0v2h-100.0z"],
+      ["var(--color-chart-waiting)", "M900.0 0h100.0v2h-100.0z"],
     ]);
     expect(paths[4]?.getAttribute("d")).toBe("M0.0 0h100.0v2h-100.0zM400.0 0h100.0v2h-100.0z");
     expect(container.querySelector("title")?.textContent).toBe(

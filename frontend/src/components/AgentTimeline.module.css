@@ -14,7 +14,7 @@
 }
 
 .idle {
-  --state-color: var(--color-state-waiting-bg);
+  --state-color: var(--color-chart-waiting);
 
   fill: var(--state-color);
 }
