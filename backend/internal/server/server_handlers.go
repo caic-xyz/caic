@@ -843,8 +843,8 @@ func (h *serverHandlers) adminRoute(next http.HandlerFunc) http.HandlerFunc {
 }
 
 // routes returns the handler for server configuration, preferences, and repo
-// endpoints. Patterns are relative to the /api/caic/v1 version prefix, stripped
-// at mount time. config and version are also registered publicly on the root
+// endpoints. Patterns are relative to the API version prefix, stripped at mount
+// time. config and version are also registered publicly on the root
 // mux (exempt from RequireUser); that exact-match registration takes precedence.
 func (h *serverHandlers) routes() http.Handler {
 	m := http.NewServeMux()

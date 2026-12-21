@@ -92,8 +92,8 @@ func (h *runtimeProcessHandlers) getTask(r *http.Request) (*taskmgr.Entry, error
 }
 
 // routes returns the handler for task runtime process inspection and signaling.
-// Patterns are relative to the /api/caic/v1 version prefix, stripped at mount
-// time; {id} is the task ID.
+// Patterns are relative to the API version prefix, stripped at mount time;
+// {id} is the task ID.
 func (h *runtimeProcessHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /processes/{id}", h.HandleGetProcesses)

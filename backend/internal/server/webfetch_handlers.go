@@ -109,7 +109,7 @@ func extractHTML(data []byte) (title, content string) {
 }
 
 // routes returns the handler for the server-side URL fetch endpoint. Patterns
-// are relative to the /api/caic/v1 version prefix, stripped at mount time.
+// are relative to the API version prefix, stripped at mount time.
 func (h *webFetchHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("POST /web/fetch", handle(h.webFetch))

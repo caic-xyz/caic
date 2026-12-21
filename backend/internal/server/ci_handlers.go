@@ -231,8 +231,8 @@ func (h *ciHandlers) fixPR(ctx context.Context, req *v2.BotFixPRReq) (*v2.Status
 }
 
 // routes returns the handler for CI repair triggers and CI log retrieval.
-// Patterns are relative to the /api/caic/v1 version prefix, stripped at mount
-// time; {id} is the task ID.
+// Patterns are relative to the API version prefix, stripped at mount time;
+// {id} is the task ID.
 func (h *ciHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("POST /ci/fix-ci", handle(h.fixCI))
