@@ -5427,6 +5427,44 @@ public struct HistoryRunningTurn: Codable {
     }
 }
 
+/// HistoryIdleSpan is a period during which the task did not run, with the state
+/// its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+/// can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+/// covers any time without a harness process, whatever ended it. EndedAt is
+/// absent while the state lasts; a quota block ends at its reset, possibly in the
+/// future, and waiting follows it.
+public struct HistoryIdleSpan: Codable {
+    public let state: TaskState
+    public let startedAt: Date
+    public let endedAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case state
+        case startedAt
+        case endedAt
+    }
+
+    public init(state: TaskState, startedAt: Date, endedAt: Date? = nil) {
+        self.state = state
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.state = try c.decode(TaskState.self, forKey: .state)
+        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
+        self.endedAt = try c.decodeIfPresent(Double.self, forKey: .endedAt).map { Date(apiSeconds: $0) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.state, forKey: .state)
+        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
+        try c.encodeIfPresent(self.endedAt.map { $0.apiSeconds }, forKey: .endedAt)
+    }
+}
+
 /// HistoryToolTiming aggregates completed tools across root and child actors.
 public struct HistoryToolTiming: Codable {
     public let name: String
@@ -5709,6 +5747,8 @@ public struct HistoryMetadata: Codable {
     public let setupEndedAt: Date?
     public let turns: [HistoryTurn]
     public let runningTurn: HistoryRunningTurn?
+    /// Oldest first, without overlap.
+    public let idle: [HistoryIdleSpan]?
     public let tools: [HistoryToolTiming]
     public let activities: [HistoryActivity]
     public let backgroundCommands: [HistoryBackgroundCommand]
@@ -5724,6 +5764,7 @@ public struct HistoryMetadata: Codable {
         case setupEndedAt
         case turns
         case runningTurn
+        case idle
         case tools
         case activities
         case backgroundCommands
@@ -5733,13 +5774,14 @@ public struct HistoryMetadata: Codable {
         case todo
     }
 
-    public init(routingRevision: Int, routing: [HistoryRoute], hasInitialPrompt: Bool, setupEndedAt: Date? = nil, turns: [HistoryTurn], runningTurn: HistoryRunningTurn? = nil, tools: [HistoryToolTiming], activities: [HistoryActivity], backgroundCommands: [HistoryBackgroundCommand], initialInit: HistoryEvent? = nil, initialInput: HistoryPosition? = nil, setup: HistorySlice? = nil, todo: EventTodo? = nil) {
+    public init(routingRevision: Int, routing: [HistoryRoute], hasInitialPrompt: Bool, setupEndedAt: Date? = nil, turns: [HistoryTurn], runningTurn: HistoryRunningTurn? = nil, idle: [HistoryIdleSpan]? = nil, tools: [HistoryToolTiming], activities: [HistoryActivity], backgroundCommands: [HistoryBackgroundCommand], initialInit: HistoryEvent? = nil, initialInput: HistoryPosition? = nil, setup: HistorySlice? = nil, todo: EventTodo? = nil) {
         self.routingRevision = routingRevision
         self.routing = routing
         self.hasInitialPrompt = hasInitialPrompt
         self.setupEndedAt = setupEndedAt
         self.turns = turns
         self.runningTurn = runningTurn
+        self.idle = idle
         self.tools = tools
         self.activities = activities
         self.backgroundCommands = backgroundCommands
@@ -5757,6 +5799,7 @@ public struct HistoryMetadata: Codable {
         self.setupEndedAt = try c.decodeIfPresent(Double.self, forKey: .setupEndedAt).map { Date(apiSeconds: $0) }
         self.turns = try c.decode([HistoryTurn].self, forKey: .turns)
         self.runningTurn = try c.decodeIfPresent(HistoryRunningTurn.self, forKey: .runningTurn)
+        self.idle = try c.decodeIfPresent([HistoryIdleSpan].self, forKey: .idle)
         self.tools = try c.decode([HistoryToolTiming].self, forKey: .tools)
         self.activities = try c.decode([HistoryActivity].self, forKey: .activities)
         self.backgroundCommands = try c.decode([HistoryBackgroundCommand].self, forKey: .backgroundCommands)
@@ -5774,6 +5817,7 @@ public struct HistoryMetadata: Codable {
         try c.encodeIfPresent(self.setupEndedAt.map { $0.apiSeconds }, forKey: .setupEndedAt)
         try c.encode(self.turns, forKey: .turns)
         try c.encodeIfPresent(self.runningTurn, forKey: .runningTurn)
+        try c.encodeIfPresent(self.idle, forKey: .idle)
         try c.encode(self.tools, forKey: .tools)
         try c.encode(self.activities, forKey: .activities)
         try c.encode(self.backgroundCommands, forKey: .backgroundCommands)

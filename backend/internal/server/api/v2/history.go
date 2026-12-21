@@ -389,6 +389,18 @@ type HistoryActivityRun struct {
 	EndedAt   apidto.Time `json:"endedAt,omitzero"`
 }
 
+// HistoryIdleSpan is a period during which the task did not run, with the state
+// its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+// can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+// covers any time without a harness process, whatever ended it. EndedAt is
+// absent while the state lasts; a quota block ends at its reset, possibly in the
+// future, and waiting follows it.
+type HistoryIdleSpan struct {
+	State     TaskState   `json:"state"`
+	StartedAt apidto.Time `json:"startedAt"`
+	EndedAt   apidto.Time `json:"endedAt,omitzero"`
+}
+
 // HistoryBackgroundCommand is a detached command's folded, payload-free
 // lifecycle. Clients attach it to the tool call identified by Source and
 // ToolUseID; OutputRef names the container file holding its output.
@@ -426,6 +438,7 @@ type HistoryMetadata struct {
 	SetupEndedAt       apidto.Time                `json:"setupEndedAt,omitzero"`
 	Turns              []HistoryTurn              `json:"turns"`
 	RunningTurn        *HistoryRunningTurn        `json:"runningTurn,omitzero"`
+	Idle               []HistoryIdleSpan          `json:"idle,omitempty"` // Oldest first, without overlap.
 	Tools              []HistoryToolTiming        `json:"tools"`
 	Activities         []HistoryActivity          `json:"activities"`
 	BackgroundCommands []HistoryBackgroundCommand `json:"backgroundCommands"`

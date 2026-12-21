@@ -2854,6 +2854,21 @@ no question is open or other work runs; AskMS excludes that wait.
 | `askMs` | `int64` |  |  |
 | `askingSince` | `time (seconds)` |  |  |
 
+### HistoryIdleSpan
+
+HistoryIdleSpan is a period during which the task did not run, with the state
+its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+covers any time without a harness process, whatever ended it. EndedAt is
+absent while the state lasts; a quota block ends at its reset, possibly in the
+future, and waiting follows it.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `state` | `TaskState` |  | yes |
+| `startedAt` | `time (seconds)` |  | yes |
+| `endedAt` | `time (seconds)` |  |  |
+
 ### HistoryToolTiming
 
 HistoryToolTiming aggregates completed tools across root and child actors.
@@ -2947,6 +2962,7 @@ identifies the first root input, permitting prompt deduplication by position.
 | `setupEndedAt` | `time (seconds)` |  |  |
 | `turns` | `HistoryTurn[]` |  | yes |
 | `runningTurn` | `HistoryRunningTurn` |  |  |
+| `idle` | `HistoryIdleSpan[]` | Oldest first, without overlap. |  |
 | `tools` | `HistoryToolTiming[]` |  | yes |
 | `activities` | `HistoryActivity[]` |  | yes |
 | `backgroundCommands` | `HistoryBackgroundCommand[]` |  | yes |

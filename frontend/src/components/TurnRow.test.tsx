@@ -57,6 +57,7 @@ describe("TurnRow", () => {
         {taskRoutes(() => (
           <TurnRow
             turnAgentTime={() => null}
+            longestTurnMs={0}
             turn={turn}
             turnKey="session:1:turn:0:1000"
             expanded={expanded()}
@@ -96,6 +97,7 @@ describe("TurnRow", () => {
         {taskRoutes(() => (
           <TurnRow
             turnAgentTime={() => null}
+            longestTurnMs={0}
             turn={turn}
             turnKey="session:1:turn:1:2000"
             expanded={false}
@@ -127,6 +129,7 @@ describe("TurnRow", () => {
         {taskRoutes(() => (
           <TurnRow
             turnAgentTime={() => null}
+            longestTurnMs={0}
             turn={turn}
             turnKey="session:1:turn:0:1000"
             expanded={false}
@@ -154,6 +157,7 @@ describe("TurnRow", () => {
         {taskRoutes(() => (
           <TurnRow
             turnAgentTime={() => null}
+            longestTurnMs={0}
             turn={turn}
             turnKey="session:1:turn:0:0"
             expanded={false}

@@ -1,8 +1,11 @@
-// AgentTimeline draws under a collapsed turn or context when its root turns and its subagents worked, on one time axis.
+// AgentTimeline draws under a collapsed turn or context when its turns and subagents worked, to scale with its peers.
 
-import { createMemo, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 
-import type { AgentTime, TimeSpan } from "../agentRuns";
+import type { TaskState } from "@sdk/types.gen";
+
+import { agentTimeBounds, withoutSpans, type AgentTime, type TimeSpan } from "../agentRuns";
+import { stateColor } from "../formatting";
 import { createLiveDuration } from "../liveDuration";
 import { formatTimingDuration } from "../timing";
 import styles from "./AgentTimeline.module.css";
@@ -11,21 +14,30 @@ const width = 1000;
 // A shorter span would vanish, so it draws this wide.
 const minWidth = 3;
 
-function bars(spans: readonly TimeSpan[], start: number, end: number, y: number): string {
-  const scale = width / Math.max(1, end - start);
+interface Axis {
+  start: number;
+  end: number;
+  // length is the row's own, and scale the units per millisecond.
+  length: number;
+  scale: number;
+}
+
+function bars(spans: readonly TimeSpan[], axis: Axis, y: number, least: number): string {
   return spans
     .map((span) => {
-      const w = Math.max(minWidth, ((span.end ?? end) - span.start) * scale);
-      const x = Math.min(width - w, (span.start - start) * scale);
+      const w = Math.max(least, ((span.end ?? axis.end) - span.start) * axis.scale);
+      const x = Math.min(axis.length - w, (span.start - axis.start) * axis.scale);
       return `M${x.toFixed(1)} ${y}h${w.toFixed(1)}v2h-${w.toFixed(1)}z`;
     })
     .join("");
 }
 
-// Each row has its own axis, from its first turn's start until its work or the
-// last turn ended, so the tooltip states its length. One path per lane keeps
-// the DOM small for a context of many turns.
-export default function AgentTimeline(props: { time: AgentTime | null }) {
+const stateNames: Partial<Record<TaskState, string>> = { out_of_quota: "out of quota", has_plan: "plan ready" };
+
+// The track is as long as the row's elapsed time, on a scale where longestMs
+// fills the width, so rows given the same longestMs compare by length. One path
+// per lane keeps the DOM small for a context of many turns.
+export default function AgentTimeline(props: { time: AgentTime | null; longestMs: number }) {
   const live = createLiveDuration(
     () => props.time?.liveSince ?? null,
     () => null,
@@ -33,15 +45,35 @@ export default function AgentTimeline(props: { time: AgentTime | null }) {
   );
   const axis = createMemo(() => {
     const time = props.time;
-    const start = time?.turns[0]?.start;
-    if (!time || start === undefined || time.agents.size === 0) return null;
-    const ends = [...time.turns, ...time.work].map((span) => span.end ?? 0);
-    const now = time.liveSince === null ? 0 : time.liveSince + (live() ?? 0);
-    const end = ends.reduce((max, at) => Math.max(max, at), now);
+    const bounds = agentTimeBounds(time, live() ?? 0);
+    if (!time || !bounds) return null;
+    const { start, end } = bounds;
+    // A growing row's clock can tick just before the one behind longestMs.
+    const scale = width / Math.max(1, props.longestMs, end - start);
+    const length = Math.max(minWidth, (end - start) * scale);
+    const on: Axis = { start, end, length, scale };
+    const states = new Map<TaskState, { spans: TimeSpan[]; ms: number }>();
+    for (const span of time.idle) {
+      const until = Math.min(span.end ?? end, end);
+      if (until <= span.start) continue;
+      const total = states.get(span.state) ?? { spans: [], ms: 0 };
+      total.spans.push({ start: span.start, end: until });
+      total.ms += until - span.start;
+      states.set(span.state, total);
+    }
+    const idle = [...states].map(([state, { spans, ms }]) => ({ state, ms, path: bars(spans, on, 0, 0) }));
+    const totals = idle
+      .filter(({ ms }) => ms >= 1000)
+      .map(({ state, ms }) => `, ${stateNames[state] ?? state} ${formatTimingDuration(ms)}`);
+    const track = `h${length.toFixed(1)}v2H0z`;
+    // A question interrupts its turn, so the turn's bar leaves it visible.
+    const asks = states.get("asking")?.spans ?? [];
     return {
-      label: `Turns above, subagents below, over ${formatTimingDuration(end - start)}`,
-      turns: bars(time.turns, start, end, 0),
-      work: bars(time.work, start, end, 3),
+      label: `Turns above, subagents below, over ${formatTimingDuration(end - start)}${totals.join("")}`,
+      track: `M0 0${track}M0 3${track}`,
+      idle,
+      turns: bars(withoutSpans(time.turns, asks), on, 0, minWidth),
+      work: bars(time.work, on, 3, minWidth),
     };
   });
   return (
@@ -57,7 +89,10 @@ export default function AgentTimeline(props: { time: AgentTime | null }) {
           data-testid="agent-timeline"
         >
           <title>{value().label}</title>
-          <path class={styles.track} d={`M0 0h${width}v2H0zM0 3h${width}v2H0z`} />
+          <path class={styles.track} d={value().track} />
+          <For each={value().idle}>
+            {({ state, path }) => <path class={styles.idle} style={{ "--state-color": stateColor(state) }} d={path} />}
+          </For>
           <path class={styles.turns} d={value().turns} />
           <path class={styles.work} d={value().work} />
         </svg>

@@ -7199,6 +7199,27 @@
           "message"
         ]
       },
+      "HistoryIdleSpan": {
+        "type": "object",
+        "description": "HistoryIdleSpan is a period during which the task did not run, with the state\nits card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking\ncan overlap a turn or a subagent, which then waits or works meanwhile. Stopped\ncovers any time without a harness process, whatever ended it. EndedAt is\nabsent while the state lasts; a quota block ends at its reset, possibly in the\nfuture, and waiting follows it.",
+        "properties": {
+          "endedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "state": {
+            "$ref": "#/components/schemas/TaskState"
+          }
+        },
+        "required": [
+          "state",
+          "startedAt"
+        ]
+      },
       "HistoryManifest": {
         "type": "object",
         "description": "HistoryManifest discovers context sections without downloading their bodies.\nMetadata is mutable at Bootstrap.Through; bodies are immutable finite slices.",
@@ -7240,6 +7261,13 @@
           },
           "hasInitialPrompt": {
             "type": "boolean"
+          },
+          "idle": {
+            "type": "array",
+            "description": "Oldest first, without overlap.",
+            "items": {
+              "$ref": "#/components/schemas/HistoryIdleSpan"
+            }
           },
           "initialInit": {
             "$ref": "#/components/schemas/HistoryEvent"

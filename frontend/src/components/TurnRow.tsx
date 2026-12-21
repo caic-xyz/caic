@@ -26,6 +26,8 @@ export default function TurnRow(props: {
   expanded: boolean;
   timing: HistoryTurn | null | undefined;
   turnAgentTime: (turn: number) => AgentTime | null;
+  /** The longest elapsed time among the task's turn rows, which scales the timeline. */
+  longestTurnMs: number;
   onToggle: (event: MouseEvent) => void;
 }) {
   const summary = () => turnSummary(props.turn);
@@ -70,7 +72,7 @@ export default function TurnRow(props: {
         </Show>
       </div>
       <Show when={!props.expanded}>
-        <AgentTimeline time={agentTime()} />
+        <AgentTimeline time={agentTime()} longestMs={props.longestTurnMs} />
       </Show>
     </>
   );

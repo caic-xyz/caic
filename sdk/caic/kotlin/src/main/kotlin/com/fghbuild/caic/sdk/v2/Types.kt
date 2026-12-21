@@ -3980,6 +3980,21 @@ data class HistoryRunningTurn(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val askingSince: Instant? = null,
 )
 
+/**
+ * HistoryIdleSpan is a period during which the task did not run, with the state
+ * its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+ * can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+ * covers any time without a harness process, whatever ended it. EndedAt is
+ * absent while the state lasts; a quota block ends at its reset, possibly in the
+ * future, and waiting follows it.
+ */
+@Serializable
+data class HistoryIdleSpan(
+    val state: TaskState,
+    val startedAt: Instant,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val endedAt: Instant? = null,
+)
+
 /** HistoryToolTiming aggregates completed tools across root and child actors. */
 @Serializable
 data class HistoryToolTiming(
@@ -4091,6 +4106,8 @@ data class HistoryMetadata(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val setupEndedAt: Instant? = null,
     val turns: List<HistoryTurn>,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runningTurn: HistoryRunningTurn? = null,
+    /** Oldest first, without overlap. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val idle: List<HistoryIdleSpan>? = null,
     val tools: List<HistoryToolTiming>,
     val activities: List<HistoryActivity>,
     val backgroundCommands: List<HistoryBackgroundCommand>,

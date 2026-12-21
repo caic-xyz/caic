@@ -43,7 +43,7 @@ import {
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 
-import { agentRuns, agentTimeByTurn, type AgentRun } from "../agentRuns";
+import { agentRuns, agentTimeByTurn, longestAgentTime, sumAgentTime, type AgentRun } from "../agentRuns";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
@@ -62,6 +62,7 @@ import { compareHistoryPosition, historyPositionKey } from "../historyPosition";
 import { displayedAtRoot as historyRoot } from "../historyRouting";
 import { createHistoryScroll } from "../historyScroll";
 import type { DraftImage } from "../images";
+import { createLiveDuration } from "../liveDuration";
 import { assignAnchorsFromIndex, assignNativeAnchors, buildAnchorIndex } from "../nativeSubagents";
 import { formatQuotaCountdown } from "../quota";
 import { abortOnUserScroll, revealElement, waitForElement, whenVisible } from "../revealElement";
@@ -1126,9 +1127,34 @@ export default function TaskDetail(props: Props) {
     return <NativeAgents runs={archived()} settled={nativeSettled()} renderTranscript={renderNativeTranscript} />;
   };
   const agentTimes = createMemo(() =>
-    agentTimeByTurn(metadata()?.turns ?? [], metadata()?.runningTurn ?? null, runs(), nativeSettled()),
+    agentTimeByTurn(
+      metadata()?.turns ?? [],
+      metadata()?.runningTurn ?? null,
+      runs(),
+      metadata()?.idle ?? [],
+      nativeSettled(),
+    ),
   );
   const turnAgentTime = (turn: number) => agentTimes().get(turn) ?? null;
+  const contextAgentTimes = createMemo(() => {
+    const turns = Map.groupBy(metadata()?.turns ?? [], (turn) => turn.sectionID);
+    return new Map(
+      archivedIDs().map((id) => [
+        id,
+        sumAgentTime((turns.get(id) ?? []).flatMap((turn) => turnAgentTime(turn.number) ?? [])),
+      ]),
+    );
+  });
+  // Only the last turn's subagent time can still grow.
+  const agentsLiveSince = () => [...agentTimes().values()].at(-1)?.liveSince ?? null;
+  const agentsLive = createLiveDuration(
+    agentsLiveSince,
+    () => null,
+    () => agentsLiveSince() !== null,
+  );
+  // Turns and contexts scale apart: a context's turns would vanish on its scale.
+  const longestTurnMs = createMemo(() => longestAgentTime(agentTimes().values(), agentsLive() ?? 0));
+  const longestContextMs = createMemo(() => longestAgentTime(contextAgentTimes().values(), agentsLive() ?? 0));
 
   const startDir = useTaskStartDir();
   const markdownTaskId = createMemo(() => props.taskId);
@@ -1287,7 +1313,10 @@ export default function TaskDetail(props: Props) {
                         onToggle={(event) => anchoredToggleSession(event, id)}
                         renderGroups={renderArchivedGroups}
                         renderRuns={() => renderArchivedRuns(id)}
+                        agentTime={contextAgentTimes().get(id) ?? null}
+                        longestContextMs={longestContextMs()}
                         turnAgentTime={turnAgentTime}
+                        longestTurnMs={longestTurnMs()}
                       />
                     )}
                   </Show>
@@ -1345,6 +1374,7 @@ export default function TaskDetail(props: Props) {
                             expanded={t().expanded}
                             timing={turnTiming(t().turn)}
                             turnAgentTime={turnAgentTime}
+                            longestTurnMs={longestTurnMs()}
                             onToggle={(event) => anchoredToggleTurn(event, t().key)}
                           />
                         )}

@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryActivityRun, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryActivityRun, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryIdleSpan, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryToolTiming, HistoryTurn, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -1305,6 +1305,17 @@ export function validateHistoryRunningTurn(raw: ValidatorInput): HistoryRunningT
   };
 }
 
+export function validateHistoryIdleSpan(raw: ValidatorInput): HistoryIdleSpan {
+  const obj = asObject(raw, "HistoryIdleSpan");
+  if (!Object.prototype.hasOwnProperty.call(obj, "state")) throw new TypeError("missing required field: HistoryIdleSpan.state");
+  if (!Object.prototype.hasOwnProperty.call(obj, "startedAt")) throw new TypeError("missing required field: HistoryIdleSpan.startedAt");
+  return {
+    state: (asString(obj["state"], "HistoryIdleSpan.state") as TaskState),
+    startedAt: asTime(obj["startedAt"], "HistoryIdleSpan.startedAt"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "endedAt") ? { endedAt: asTime(obj["endedAt"], "HistoryIdleSpan.endedAt") } : {}),
+  };
+}
+
 export function validateHistoryToolTiming(raw: ValidatorInput): HistoryToolTiming {
   const obj = asObject(raw, "HistoryToolTiming");
   if (!Object.prototype.hasOwnProperty.call(obj, "name")) throw new TypeError("missing required field: HistoryToolTiming.name");
@@ -1398,6 +1409,7 @@ export function validateHistoryMetadata(raw: ValidatorInput): HistoryMetadata {
     ...(Object.prototype.hasOwnProperty.call(obj, "setupEndedAt") ? { setupEndedAt: asTime(obj["setupEndedAt"], "HistoryMetadata.setupEndedAt") } : {}),
     turns: validateArray(obj["turns"], "HistoryMetadata.turns", (v) => validateHistoryTurn(v)),
     ...(Object.prototype.hasOwnProperty.call(obj, "runningTurn") ? { runningTurn: validateHistoryRunningTurn(obj["runningTurn"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "idle") ? { idle: validateArray(obj["idle"], "HistoryMetadata.idle", (v) => validateHistoryIdleSpan(v)) } : {}),
     tools: validateArray(obj["tools"], "HistoryMetadata.tools", (v) => validateHistoryToolTiming(v)),
     activities: validateArray(obj["activities"], "HistoryMetadata.activities", (v) => validateHistoryActivity(v)),
     backgroundCommands: validateArray(obj["backgroundCommands"], "HistoryMetadata.backgroundCommands", (v) => validateHistoryBackgroundCommand(v)),

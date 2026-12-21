@@ -64,6 +64,7 @@ type sectionIndex struct {
 	askIdle bool
 	askMS   int64
 	askMark int64
+	idles   idleFold
 	// halted reports that the harness process exited during the pending turn:
 	// its start stands, but the turn no longer runs until root input or
 	// activity resumes it.
@@ -93,6 +94,7 @@ func newSectionIndex() sectionIndex {
 		current: v2.HistorySection{ID: "1", Skills: []v2.EventSkillLoad{}},
 		tools:   map[toolKey]toolStart{}, totals: map[string]v2.HistoryToolTiming{},
 		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, activityRuns: map[string][]activityRun{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
+		idles: idleFold{asks: map[agent.ToolKey]struct{}{}, quotas: map[quotaKey]time.Time{}},
 		turns: []v2.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
 	}
 }
@@ -263,6 +265,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 		}
 	}
 	s.noteAskIdle(m.Ts)
+	s.noteIdle(m.Ts)
 	s.last = p
 	s.indexRecords(e)
 }
@@ -367,10 +370,12 @@ func (s *sectionIndex) observeStart(p v2.HistoryPosition, ts int64) {
 	}
 }
 
-// observeContext folds one raw record into the root context size.
+// observeContext folds one raw record into the root context size and the idle
+// state.
 func (s *sectionIndex) observeContext(msg agent.Message) {
 	s.contextMeter.Observe(msg, s.contextSession.SessionID)
 	s.contextSession.Apply(msg)
+	s.idles.observe(msg)
 }
 
 // observeTurnEnd closes a turn that its end left open: the end's projected
@@ -526,6 +531,7 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	}
 	metadata.Turns = slices.Clone(s.turns)
 	metadata.RunningTurn = s.runningTurn()
+	metadata.Idle = s.idles.appendSpan(slices.Clone(s.idles.spans), 0)
 	metadata.Tools = make([]v2.HistoryToolTiming, 0, len(s.totals))
 	for _, t := range s.totals {
 		metadata.Tools = append(metadata.Tools, t)
@@ -841,6 +847,7 @@ func (s *sectionIndex) hostExited(at time.Time) {
 		s.retireCommand(i)
 	}
 	s.noteAskIdle(at.UnixMilli())
+	s.noteIdle(at.UnixMilli())
 }
 
 // retire folds a card that the harness stopped listing without an outcome: a
@@ -1074,6 +1081,49 @@ func (s *sectionIndex) addSectionAsks(sections []v2.HistorySection) {
 	for i := range sections {
 		sections[i].AskMS = min(asks[sections[i].ID], sections[i].DurationMS)
 	}
+}
+
+// noteIdle derives the task's idle state after the event at ts, in the order
+// taskrun settles a turn. It is empty until the first turn starts.
+func (s *sectionIndex) noteIdle(ts int64) {
+	if s.idles.set(s.idleState(), ts) {
+		s.revision++
+	}
+}
+
+func (s *sectionIndex) idleState() v2.TaskState {
+	f := &s.idles
+	running := s.startPos.RecordID != 0 && !s.halted
+	switch {
+	case f.exited:
+		return v2.TaskStateStopped
+	case len(f.asks) > 0:
+		return v2.TaskStateAsking
+	case running || len(s.turns) == 0:
+		return ""
+	case f.exitPlan && f.plan:
+		return v2.TaskStateHasPlan
+	case f.continues || s.keepsRunning():
+		return ""
+	default:
+		return v2.TaskStateWaiting
+	}
+}
+
+// keepsRunning reports whether detached work keeps the task running after its
+// turn ended: a detached subagent, or a command whose end wakes the agent.
+func (s *sectionIndex) keepsRunning() bool {
+	for id := range s.activities {
+		if a := s.activities[id]; a.Background && a.Status == string(v2.EventNativeSubagentStatusRunning) {
+			return true
+		}
+	}
+	for i := range s.backgroundCommands {
+		if c := &s.backgroundCommands[i]; c.Status == "running" && !c.Watch && c.WakesAgent {
+			return true
+		}
+	}
+	return false
 }
 
 type summaryCounter struct {

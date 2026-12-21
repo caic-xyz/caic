@@ -2769,6 +2769,20 @@ export interface HistoryRunningTurn {
   askingSince?: Date;
 }
 
+/**
+ * HistoryIdleSpan is a period during which the task did not run, with the state
+ * its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+ * can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+ * covers any time without a harness process, whatever ended it. EndedAt is
+ * absent while the state lasts; a quota block ends at its reset, possibly in the
+ * future, and waiting follows it.
+ */
+export interface HistoryIdleSpan {
+  state: TaskState;
+  startedAt: Date;
+  endedAt?: Date;
+}
+
 /** HistoryToolTiming aggregates completed tools across root and child actors. */
 export interface HistoryToolTiming {
   name: string;
@@ -2875,6 +2889,8 @@ export interface HistoryMetadata {
   setupEndedAt?: Date;
   turns: HistoryTurn[];
   runningTurn?: HistoryRunningTurn;
+  /** Oldest first, without overlap. */
+  idle?: HistoryIdleSpan[];
   tools: HistoryToolTiming[];
   activities: HistoryActivity[];
   backgroundCommands: HistoryBackgroundCommand[];

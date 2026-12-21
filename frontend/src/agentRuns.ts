@@ -1,6 +1,13 @@
 // Splits native subagents into their runs and measures how long they worked while no root turn ran.
 
-import type { EventMessage, HistoryActivity, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
+import type {
+  EventMessage,
+  HistoryActivity,
+  HistoryIdleSpan,
+  HistoryRunningTurn,
+  HistoryTurn,
+  TaskState,
+} from "@sdk/types.gen";
 
 // AgentRun is one run of a native subagent, shown as one card. Immutable.
 export interface AgentRun {
@@ -61,6 +68,11 @@ export interface TimeSpan {
   end: number | null;
 }
 
+// IdleSpan is a period in which the task's card showed an idle state.
+export interface IdleSpan extends TimeSpan {
+  state: TaskState;
+}
+
 // AgentTime is the subagent work around one or more root turns.
 export interface AgentTime {
   // agents holds the IDs of the subagents that ran from the first turn's start
@@ -75,6 +87,9 @@ export interface AgentTime {
   // at least one agent worked, cut where the next turn starts.
   turns: readonly TimeSpan[];
   work: readonly TimeSpan[];
+  // idle holds when the task waited, from the first turn's start until the turn
+  // after the last one started. Asking can overlap turns and work.
+  idle: readonly IdleSpan[];
 }
 
 // agentTimeByTurn maps turn numbers to the subagent time around each turn. A
@@ -84,6 +99,7 @@ export function agentTimeByTurn(
   turns: readonly HistoryTurn[],
   runningTurn: HistoryRunningTurn | null,
   runs: readonly AgentRun[],
+  idle: readonly HistoryIdleSpan[],
   settled: boolean,
 ): ReadonlyMap<number, AgentTime> {
   let previousEnd = 0;
@@ -101,6 +117,7 @@ export function agentTimeByTurn(
       ms: 0,
       liveSince: null as number | null,
       work: [] as TimeSpan[],
+      idle: [] as IdleSpan[],
     };
   });
   windows.forEach((window, i) => {
@@ -141,10 +158,21 @@ export function agentTimeByTurn(
       else window.ms += Math.max(0, to - from);
     }
   }
+  for (const span of idle) {
+    const from = span.startedAt.getTime();
+    const until = span.endedAt?.getTime() ?? Infinity;
+    for (let i = firstWindow(from); i < windows.length; i++) {
+      const window = windows[i];
+      if (!window || window.start >= until) break;
+      const start = Math.max(from, window.start);
+      const end = Math.min(until, window.next);
+      if (end > start) window.idle.push({ state: span.state, start, end: end === Infinity ? null : end });
+    }
+  }
   return new Map(
-    windows.map(({ number, start, end, agents, ms, liveSince, work }) => [
+    windows.map(({ number, start, end, agents, ms, liveSince, work, idle: waits }) => [
       number,
-      { agents, ms, liveSince, turns: [{ start, end }], work },
+      { agents, ms, liveSince, turns: [{ start, end }], work, idle: waits },
     ]),
   );
 }
@@ -157,5 +185,46 @@ export function sumAgentTime(times: readonly AgentTime[]): AgentTime {
     liveSince: times.find((time) => time.liveSince !== null)?.liveSince ?? null,
     turns: times.flatMap((time) => time.turns),
     work: times.flatMap((time) => time.work),
+    idle: times.flatMap((time) => time.idle),
   };
+}
+
+// agentTimeBounds spans from the first turn's start until the last turn or work
+// ended, idle time included. liveMs is the time since liveSince. It is null
+// without subagents, whose rows draw no timeline.
+export function agentTimeBounds(time: AgentTime | null, liveMs: number): { start: number; end: number } | null {
+  const start = time?.turns[0]?.start;
+  if (!time || start === undefined || time.agents.size === 0) return null;
+  const now = time.liveSince === null ? 0 : time.liveSince + liveMs;
+  const end = [...time.turns, ...time.work].reduce((max, span) => Math.max(max, span.end ?? 0), now);
+  return { start, end };
+}
+
+// longestAgentTime is the longest elapsed time in milliseconds among rows, or 0
+// when none had subagents.
+export function longestAgentTime(times: Iterable<AgentTime>, liveMs: number): number {
+  let longest = 0;
+  for (const time of times) {
+    const bounds = agentTimeBounds(time, liveMs);
+    if (bounds) longest = Math.max(longest, bounds.end - bounds.start);
+  }
+  return longest;
+}
+
+// withoutSpans cuts the holes, sorted and disjoint, out of the spans.
+export function withoutSpans(spans: readonly TimeSpan[], holes: readonly TimeSpan[]): TimeSpan[] {
+  return spans.flatMap((span) => {
+    const pieces: TimeSpan[] = [];
+    const end = span.end ?? Infinity;
+    let start = span.start;
+    for (const hole of holes) {
+      if (hole.start >= end) break;
+      const until = hole.end ?? Infinity;
+      if (until <= start) continue;
+      if (hole.start > start) pieces.push({ start, end: hole.start });
+      start = until;
+    }
+    if (start < end) pieces.push({ start, end: span.end });
+    return pieces;
+  });
 }

@@ -1,4 +1,4 @@
-/* Styles for the two lanes under a collapsed row; colors match the turn timeline's lanes. */
+/* Styles for the two lanes under a collapsed row, in the hues of the task states. */
 
 .timeline {
   box-sizing: border-box;
@@ -13,10 +13,13 @@
   fill: var(--color-border-light);
 }
 
-.turns {
-  fill: var(--color-chart-model);
+.idle {
+  --state-color: var(--color-state-waiting-bg);
+
+  fill: var(--state-color);
 }
 
+.turns,
 .work {
-  fill: var(--color-plan);
+  fill: var(--color-success);
 }
