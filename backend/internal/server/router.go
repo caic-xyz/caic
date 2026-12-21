@@ -470,7 +470,7 @@ func (r *Router) buildAPIHandler() http.Handler {
 	// The embedded gateway answers only when caic owns a bridge. An external or
 	// disabled gateway has no routes here.
 	if r.voiceBridge != nil {
-		gateway := voicegateway.NewEmbeddedHandler(r.log.With("cmp", "voicegateway"), func() voicegateway.MediaBridge { return r.voiceBridge }, r.voiceBridge)
+		gateway := voicegateway.NewEmbeddedHandler(r.log.With("cmp", "voicegateway"), r.voiceBridge)
 		for _, version := range voiceapi.ProtocolVersions() {
 			mountPrefix(apiMux, "", "/api/voicegateway/"+version.String(), gateway)
 		}

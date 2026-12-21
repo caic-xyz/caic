@@ -2350,7 +2350,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusOK {
 			t.Fatalf("token endpoint = %d, want 200", got)
 		}
-		if got := status(t, h, cookie, "/api/voicegateway/v3/voice/text"); got != http.StatusNotFound {
+		if got := status(t, h, cookie, "/api/voicegateway/v3/voice/choices"); got != http.StatusNotFound {
 			t.Fatalf("v3 gateway route = %d, want 404", got)
 		}
 	})
@@ -2364,11 +2364,10 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		// A bridge without a local-stack backend cannot serve text sessions.
 		for _, v := range voiceapi.ProtocolVersions() {
-			path := "/api/voicegateway/" + v.String() + "/voice/text"
-			if got := status(t, h, cookie, path); got != http.StatusServiceUnavailable {
-				t.Fatalf("%s = %d, want 503", path, got)
+			path := "/api/voicegateway/" + v.String() + "/voice/choices"
+			if got := status(t, h, cookie, path); got != http.StatusOK {
+				t.Fatalf("%s = %d, want 200", path, got)
 			}
 		}
 		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusNotFound {
@@ -2384,7 +2383,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		for _, path := range []string{"/api/voicegateway/v3/voice/text", "/api/caic/v1/voice/token"} {
+		for _, path := range []string{"/api/voicegateway/v3/voice/choices", "/api/caic/v1/voice/token"} {
 			if got := status(t, h, cookie, path); got != http.StatusNotFound {
 				t.Fatalf("%s = %d, want 404", path, got)
 			}

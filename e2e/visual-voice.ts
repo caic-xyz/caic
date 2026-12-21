@@ -10,7 +10,7 @@ import type {
   ToolResult,
   TurnStatus,
   UserMessage,
-  VoiceTextTicketResp,
+  VoiceSessionTicketResp,
 } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
 
 /** Replaces the browser's speech services before the page loads. The
@@ -97,10 +97,10 @@ export async function scriptTextGateway(
   const setup = Promise.withResolvers<SessionSetup>();
   const played = Promise.withResolvers<PlayedTurn[]>();
   const sessionID = "visual-text-session";
-  await page.route("**/api/voicegateway/v3/voice/text/ticket", (route) =>
-    route.fulfill({ json: { ticket: "visual-ticket" } satisfies VoiceTextTicketResp }),
+  await page.route("**/api/voicegateway/v3/voice/session/ticket", (route) =>
+    route.fulfill({ json: { ticket: "visual-ticket" } satisfies VoiceSessionTicketResp }),
   );
-  await page.routeWebSocket("**/api/voicegateway/v3/voice/text/browser", (socket) => {
+  await page.routeWebSocket("**/api/voicegateway/v3/voice/session/browser", (socket) => {
     const records: PlayedTurn[] = [];
     // Each user message and each tool result starts a model step; the gateway
     // numbers tool calls per session and hashes each step's response ID.
@@ -159,6 +159,9 @@ export async function scriptTextGateway(
         case "context.update":
           // Passive context. A request to respond would start an unscripted turn.
           if ((message as { generate?: boolean }).generate) fail(new Error("Unexpected generated context update"));
+          return;
+        case "session.close":
+          socket.close();
           return;
         default:
           fail(new Error(`Unexpected client message ${message.kind}`));

@@ -60,7 +60,7 @@ test("browser voice setup reads focus from shared conversation context", async (
       },
     }),
   );
-  await page.route("**/api/voicegateway/v3/voice/text/ticket", (route) =>
+  await page.route("**/api/voicegateway/v3/voice/session/ticket", (route) =>
     route.fulfill({ json: { ticket: "test-ticket" } }),
   );
   let conversation = "";
@@ -85,7 +85,7 @@ test("browser voice setup reads focus from shared conversation context", async (
     await route.fulfill({ response, json: body });
   });
   const setup = Promise.withResolvers<{ kind: string; context: { text: string } }>();
-  await page.routeWebSocket("**/api/voicegateway/v3/voice/text/browser", (socket) => {
+  await page.routeWebSocket("**/api/voicegateway/v3/voice/session/browser", (socket) => {
     socket.onMessage((message) => {
       const value = JSON.parse(String(message));
       if (value.kind === "session.setup") setup.resolve(value);
@@ -195,9 +195,9 @@ test("browser voice explains an unavailable microphone without starting a connec
       },
     }),
   );
-  let offers = 0;
-  await page.route("**/api/voicegateway/v3/voice/rtc/offer", (route) => {
-    offers++;
+  let tickets = 0;
+  await page.route("**/api/voicegateway/v3/voice/session/ticket", (route) => {
+    tickets++;
     return route.abort();
   });
   const errors: string[] = [];
@@ -212,7 +212,7 @@ test("browser voice explains an unavailable microphone without starting a connec
   ).toBeVisible();
   await expect(microphone).toHaveAccessibleDescription("Microphone requires HTTPS or a supported browser.");
   await expect(microphone).toBeVisible();
-  expect(offers).toBe(0);
+  expect(tickets).toBe(0);
   expect(errors).toEqual([]);
 });
 
