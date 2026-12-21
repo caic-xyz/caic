@@ -52,7 +52,6 @@ describe("RepoChipStrip", () => {
         onAdd={vi.fn()}
         onRemove={vi.fn()}
         onSetBranch={vi.fn()}
-        showClone={false}
       />
     ));
 
@@ -80,7 +79,6 @@ describe("RepoChipStrip", () => {
         onAdd={onAdd}
         onRemove={vi.fn()}
         onSetBranch={vi.fn()}
-        showClone={false}
       />
     ));
 
@@ -90,31 +88,5 @@ describe("RepoChipStrip", () => {
 
     expect(onAdd).toHaveBeenCalledWith("repos/b");
     expect(screen.queryByRole("listbox", { name: "Manage repositories" })).not.toBeInTheDocument();
-  });
-
-  it("omits selected repositories from the add menu", async () => {
-    const user = userEvent.setup();
-    const onAdd = vi.fn();
-
-    render(() => (
-      <RepoChipStrip
-        repos={() => [repoA, repoB]}
-        selectedRepos={() => [{ path: repoA.path, branch: "" }]}
-        availableRecent={() => []}
-        availableRest={() => [repoA, repoB]}
-        onAdd={onAdd}
-        onRemove={vi.fn()}
-        onSetBranch={vi.fn()}
-        showClone={false}
-      />
-    ));
-
-    await user.click(screen.getByRole("button", { name: "Manage repositories" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Manage repositories" })).toHaveFocus());
-    expect(screen.queryByRole("option", { name: repoA.path })).not.toBeInTheDocument();
-    expect(screen.getByRole("option", { name: repoB.path })).toBeInTheDocument();
-    await user.keyboard("{Enter}");
-
-    expect(onAdd).toHaveBeenCalledWith(repoB.path);
   });
 });

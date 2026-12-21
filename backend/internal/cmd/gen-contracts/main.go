@@ -1,6 +1,6 @@
 // Command gen-contracts generates caic's versioned SDKs and the storage schema of each persisted data/vN package.
 //
-// It runs from backend/internal/server/api/v1, through go generate there.
+// It runs from backend/internal/server/api, through go generate there.
 package main
 
 import (
@@ -42,30 +42,30 @@ func mainImpl() error {
 	flag.Parse()
 	apis := []apisdkgen.API{
 		apisdkgen.NewAPI(
-			"../../../../../sdk/caic", "CaicSDK",
+			"../../../../sdk/caic", "CaicSDK",
 			// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-			apisdkgen.NewVersion("v1", ".", v1.SDKAPI),
-			apisdkgen.NewVersion("v2", "../v2", v2.SDKAPI),
+			apisdkgen.NewVersion("v1", "v1", v1.SDKAPI),
+			apisdkgen.NewVersion("v2", "v2", v2.SDKAPI),
 		),
 	}
 	schemas := []apisdkgen.StorageSchema{
-		apisdkgen.NewStorageSchema("../../../agent/acp/data/v1/schema.json", acpv1.Storage),
-		apisdkgen.NewStorageSchema("../../../agent/antigravity/data/v1/schema.json", antigravityv1.Storage),
-		apisdkgen.NewStorageSchema("../../../agent/data/harnesscache/v2/schema.json", harnesscachev2.Storage),
-		apisdkgen.NewStorageSchema("../../../app/data/v1/schema.json", appv1.Storage),
-		apisdkgen.NewStorageSchema("../../../auth/data/v2/schema.json", authv2.Storage),
-		apisdkgen.NewStorageSchema("../../../config/data/v1/schema.json", configv1.Storage),
-		apisdkgen.NewStorageSchema("../../../forge/forgecache/data/v2/schema.json", forgecachev2.Storage),
-		apisdkgen.NewStorageSchema("../../../preferences/data/v1/schema.json", preferencesv1.Storage),
-		apisdkgen.NewStorageSchema("../../../preferences/data/v2/schema.json", preferencesv2.Storage),
-		apisdkgen.NewStorageSchema("../../data/audit/v2/schema.json", auditv2.Storage),
-		apisdkgen.NewStorageSchema("../../../smoketest/data/v1/schema.json", smoketestv1.Storage),
-		apisdkgen.NewStorageSchema("../../../task/history/data/headercache/v18/schema.json", headercachev18.Storage),
-		apisdkgen.NewStorageSchema("../../../taskslog/data/inputqueue/v1/schema.json", inputqueuev1.Storage),
-		apisdkgen.NewStorageSchema("../../../taskslog/data/v3/schema.json", taskslogv3.Storage),
-		apisdkgen.NewStorageSchema("../../../taskslog/data/v4/schema.json", taskslogv4.Storage),
-		apisdkgen.NewStorageSchema("../../../usagedb/data/v1/schema.json", usagedbv1.Storage),
-		apisdkgen.NewStorageSchema("../../../../../metricsdb/data/v3/schema.json", metricsdbv3.Storage),
+		apisdkgen.NewStorageSchema("../../agent/acp/data/v1/schema.json", acpv1.Storage),
+		apisdkgen.NewStorageSchema("../../agent/antigravity/data/v1/schema.json", antigravityv1.Storage),
+		apisdkgen.NewStorageSchema("../../agent/data/harnesscache/v2/schema.json", harnesscachev2.Storage),
+		apisdkgen.NewStorageSchema("../../app/data/v1/schema.json", appv1.Storage),
+		apisdkgen.NewStorageSchema("../../auth/data/v2/schema.json", authv2.Storage),
+		apisdkgen.NewStorageSchema("../../config/data/v1/schema.json", configv1.Storage),
+		apisdkgen.NewStorageSchema("../../forge/forgecache/data/v2/schema.json", forgecachev2.Storage),
+		apisdkgen.NewStorageSchema("../../preferences/data/v1/schema.json", preferencesv1.Storage),
+		apisdkgen.NewStorageSchema("../../preferences/data/v2/schema.json", preferencesv2.Storage),
+		apisdkgen.NewStorageSchema("../data/audit/v2/schema.json", auditv2.Storage),
+		apisdkgen.NewStorageSchema("../../smoketest/data/v1/schema.json", smoketestv1.Storage),
+		apisdkgen.NewStorageSchema("../../task/history/data/headercache/v18/schema.json", headercachev18.Storage),
+		apisdkgen.NewStorageSchema("../../taskslog/data/inputqueue/v1/schema.json", inputqueuev1.Storage),
+		apisdkgen.NewStorageSchema("../../taskslog/data/v3/schema.json", taskslogv3.Storage),
+		apisdkgen.NewStorageSchema("../../taskslog/data/v4/schema.json", taskslogv4.Storage),
+		apisdkgen.NewStorageSchema("../../usagedb/data/v1/schema.json", usagedbv1.Storage),
+		apisdkgen.NewStorageSchema("../../../../metricsdb/data/v3/schema.json", metricsdbv3.Storage),
 	}
 	if *check {
 		return apisdkgen.Verify(apis, schemas)

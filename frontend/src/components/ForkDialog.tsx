@@ -71,7 +71,6 @@ export default function ForkDialog() {
             }
             availableRecent={s.forkAvailableRecent}
             availableRest={s.forkAvailableRest}
-            showClone={false}
           />
         </Show>
         <div class={styles.forkRow}>

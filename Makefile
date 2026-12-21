@@ -30,7 +30,7 @@ frontend-deps:
 	@pnpm install --frozen-lockfile --silent
 
 generate-sdks:
-	@go generate ./backend/internal/server/api/v1
+	@go generate ./backend/internal/server/api
 
 frontend-build: frontend-deps generate-sdks
 	@pnpm --silent build
@@ -61,7 +61,7 @@ build: frontend-build
 verify: custom-gcl frontend-deps git-hooks
 	@./scripts/run-concurrently.sh \
 		contracts,release-notes,workflows,go,js,ts,eslint,python,shell,misc \
-		'cd ./backend/internal/server/api/v1 && go run ../../../cmd/gen-contracts -check' \
+		'cd ./backend/internal/server/api && go run ../../cmd/gen-contracts -check' \
 		'go tool release check' \
 		'go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12' \
 		'./custom-gcl run --show-stats=false ./... && go mod tidy -diff' \

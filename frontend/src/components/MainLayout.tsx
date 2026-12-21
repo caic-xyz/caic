@@ -63,10 +63,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
         <RepoChipStrip
           repos={s.repos}
           selectedRepos={s.selectedRepos}
-          onAdd={(path) => {
-            if (!s.selectedRepos().some((r) => r.path === path))
-              s.setSelectedRepos((prev) => [...prev, { path, branch: "" }]);
-          }}
+          onAdd={(path) => s.setSelectedRepos((prev) => [...prev, { path, branch: "" }])}
           onRemove={(path) => s.setSelectedRepos((prev) => prev.filter((r) => r.path !== path))}
           onSetBranch={(path, branch) =>
             s.setSelectedRepos((prev) => prev.map((r) => (r.path === path ? { ...r, branch } : r)))

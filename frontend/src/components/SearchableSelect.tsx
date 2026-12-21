@@ -10,11 +10,10 @@ import styles from "./SearchableSelect.module.css";
 export interface SearchableOption {
   value: string;
   label: JSX.Element;
-  /** Text used for filtering and match ranking; defaults to the text label or option value. */
-  search?: string;
+  /** Text used for filtering and match ranking. */
+  search: string;
   /** Optional group label rendered before the first matching option in a group. */
   group?: string;
-  selected?: boolean;
 }
 
 interface Props {
@@ -23,16 +22,15 @@ interface Props {
   ariaLabel: string;
   ariaKeyShortcuts?: string;
   onChange: (value: string) => void;
-  placeholder?: string;
+  placeholder: string;
   /** Pinned first option, e.g. "Default". Always shown at the top. */
-  emptyOption?: SearchableOption;
+  emptyOption?: { value: string; label: JSX.Element };
   /** Overrides the trigger text; defaults to the selected option's label. */
   triggerLabel?: JSX.Element;
   hideCaret?: boolean;
   noOptionsLabel?: JSX.Element;
-  disabled?: boolean;
   title?: string;
-  class?: string;
+  class: string;
   menuClass?: string;
   /** Fired when the popup opens, e.g. to lazily load options. */
   onOpen?: () => void;
@@ -62,23 +60,17 @@ export default function SearchableSelect(props: Props) {
   let menuRef: HTMLDivElement | undefined;
   const optionRefs: (HTMLButtonElement | undefined)[] = [];
 
-  const visibleOptions = createMemo(() => {
+  const visibleOptions = createMemo((): { value: string; label: JSX.Element; group?: string }[] => {
     const initialFilter = filter().toLowerCase();
     const opts = initialFilter
       ? props
           .options()
-          .map((option, index) => ({
+          .map((option) => ({
             option,
-            index,
-            search: (
-              option.search ??
-              (typeof option.label === "string" || typeof option.label === "number"
-                ? String(option.label)
-                : option.value)
-            ).toLowerCase(),
+            search: option.search.toLowerCase(),
           }))
           .filter(({ search }) => search.includes(initialFilter))
-          .sort((a, b) => matchRank(a.search, initialFilter) - matchRank(b.search, initialFilter) || a.index - b.index)
+          .sort((a, b) => matchRank(a.search, initialFilter) - matchRank(b.search, initialFilter))
           .map(({ option }) => option)
       : props.options();
     const base = !initialFilter && props.emptyOption ? [props.emptyOption] : [];
@@ -88,7 +80,7 @@ export default function SearchableSelect(props: Props) {
   const selectedLabel = () => {
     if (props.value === "" && props.emptyOption) return props.emptyOption.label;
     const found = props.options().find((o) => o.value === props.value);
-    return found ? found.label : props.value || props.placeholder || "";
+    return found ? found.label : props.value;
   };
 
   function selectedOptionIndex() {
@@ -97,7 +89,6 @@ export default function SearchableSelect(props: Props) {
   }
 
   function openMenu(initialOption: "selected" | "last") {
-    if (props.disabled) return;
     openerRef = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setFilter("");
     setActive(initialOption === "last" ? Math.max(0, visibleOptions().length - 1) : selectedOptionIndex());
@@ -128,8 +119,8 @@ export default function SearchableSelect(props: Props) {
     setOpen(false);
   }
   createEffect(() => {
-    if (open()) document.addEventListener("mousedown", onClickOutside, true);
-    else document.removeEventListener("mousedown", onClickOutside, true);
+    if (!open()) return;
+    document.addEventListener("mousedown", onClickOutside, true);
     onCleanup(() => document.removeEventListener("mousedown", onClickOutside, true));
   });
 
@@ -140,8 +131,8 @@ export default function SearchableSelect(props: Props) {
     }
   }
   createEffect(() => {
-    if (open()) document.addEventListener("keydown", onDocKey, true);
-    else document.removeEventListener("keydown", onDocKey, true);
+    if (!open()) return;
+    document.addEventListener("keydown", onDocKey, true);
     onCleanup(() => document.removeEventListener("keydown", onDocKey, true));
   });
 
@@ -167,7 +158,6 @@ export default function SearchableSelect(props: Props) {
   });
 
   function onTriggerKeyDown(e: KeyboardEvent) {
-    if (props.disabled) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       openMenu(e.key === "ArrowUp" ? "last" : "selected");
@@ -191,9 +181,6 @@ export default function SearchableSelect(props: Props) {
       e.preventDefault();
       const v = visibleOptions()[active()];
       if (v) commit(v.value);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      closeMenu();
     } else if (e.key === "Tab") {
       setOpen(false);
     }
@@ -206,12 +193,11 @@ export default function SearchableSelect(props: Props) {
           triggerRef = el;
         }}
         type="button"
-        class={`${styles.trigger} ${props.class ?? ""}`}
+        class={`${styles.trigger} ${props.class}`}
         aria-haspopup="listbox"
         aria-expanded={open()}
         aria-label={props.ariaLabel}
         aria-keyshortcuts={props.ariaKeyShortcuts}
-        disabled={props.disabled}
         title={props.title}
         data-testid={props["data-testid"]}
         onClick={() => (open() ? closeMenu(false) : openMenu("selected"))}
@@ -240,7 +226,7 @@ export default function SearchableSelect(props: Props) {
               }}
               type="text"
               class={styles.input}
-              placeholder={props.placeholder ?? "Search…"}
+              placeholder={props.placeholder}
               value={filter()}
               aria-label={props.ariaLabel}
               role="combobox"
@@ -265,9 +251,9 @@ export default function SearchableSelect(props: Props) {
                     }}
                     type="button"
                     id={`${listboxId}-opt-${i()}`}
-                    class={`${styles.option}${i() === active() ? ` ${styles.optionActive}` : ""}${(opt.selected ?? opt.value === props.value) ? ` ${styles.optionSelected}` : ""}`}
+                    class={`${styles.option}${i() === active() ? ` ${styles.optionActive}` : ""}${opt.value === props.value ? ` ${styles.optionSelected}` : ""}`}
                     role="option"
-                    aria-selected={opt.selected ?? opt.value === props.value}
+                    aria-selected={opt.value === props.value}
                     onMouseEnter={() => setActive(i())}
                     onClick={() => commit(opt.value)}
                   >

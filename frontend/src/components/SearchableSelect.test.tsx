@@ -19,6 +19,7 @@ function setup(initial = "a") {
   const onOpen = vi.fn();
   render(() => (
     <SearchableSelect
+      class="trigger"
       ariaLabel="Pick"
       value={initial}
       options={options}
@@ -72,28 +73,18 @@ describe("SearchableSelect", () => {
     expect(screen.getByRole("option", { name: "Default" })).toBeInTheDocument();
   });
 
-  it("filters numeric labels and falls back to the value for rendered labels", async () => {
-    const user = userEvent.setup();
-    const choices: SearchableOption[] = [
-      { value: "number", label: 42 },
-      { value: "rendered-value", label: <span>Rendered</span> },
-    ];
-    render(() => <SearchableSelect ariaLabel="Pick" value="number" options={() => choices} onChange={vi.fn()} />);
-    await user.click(screen.getByRole("button", { name: "Pick" }));
-    const input = screen.getByRole("combobox", { name: "Pick" });
-    await user.type(input, "42");
-    expect(screen.getByRole("option", { name: "42" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Rendered" })).not.toBeInTheDocument();
-    await user.clear(input);
-    await user.type(input, "rendered-value");
-    expect(screen.getByRole("option", { name: "Rendered" })).toBeInTheDocument();
-  });
-
   it("renders the popup inside its dialog so it remains above the modal backdrop", async () => {
     const user = userEvent.setup();
     render(() => (
       <dialog open data-testid="dialog">
-        <SearchableSelect ariaLabel="Pick" value="a" options={options} onChange={vi.fn()} />
+        <SearchableSelect
+          class="trigger"
+          ariaLabel="Pick"
+          value="a"
+          options={options}
+          placeholder="Search…"
+          onChange={vi.fn()}
+        />
       </dialog>
     ));
 
@@ -130,7 +121,14 @@ describe("SearchableSelect", () => {
       search: `option ${i}`,
     }));
     render(() => (
-      <SearchableSelect ariaLabel="Deep picker" value="option-25" options={() => deepOptions} onChange={vi.fn()} />
+      <SearchableSelect
+        class="trigger"
+        ariaLabel="Deep picker"
+        value="option-25"
+        options={() => deepOptions}
+        placeholder="Search…"
+        onChange={vi.fn()}
+      />
     ));
 
     const trigger = screen.getByRole("button", { name: "Deep picker" });
@@ -169,12 +167,14 @@ describe("SearchableSelect", () => {
     const user = userEvent.setup();
     render(() => (
       <SearchableSelect
+        class="trigger"
         ariaLabel="Repository"
         value=""
         options={() => [
           { value: "foo/bar", label: "foo/bar", search: "foo/bar" },
           { value: "foo/foobar", label: "foo/foobar", search: "foo/foobar" },
         ]}
+        placeholder="Filter repositories…"
         onChange={vi.fn()}
       />
     ));

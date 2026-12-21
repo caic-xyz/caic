@@ -6,7 +6,6 @@ declare const classes: {
   readonly "menu": string;
   readonly "option": string;
   readonly "optionActive": string;
-  readonly "optionMuted": string;
   readonly "optionSelected": string;
   readonly "trigger": string;
   readonly "triggerLabel": string;

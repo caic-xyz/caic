@@ -49,6 +49,10 @@
   text-overflow: ellipsis;
 }
 
+.optionMuted {
+  color: var(--color-text-muted);
+}
+
 .branchAction {
   flex: none;
   font-size: 0.75rem;
@@ -122,11 +126,6 @@
   fill: currentcolor;
 }
 
-.cloneButton:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
-.cloneButton:hover:not(:disabled) {
+.cloneButton:hover {
   background: var(--color-bg-input-hover);
 }

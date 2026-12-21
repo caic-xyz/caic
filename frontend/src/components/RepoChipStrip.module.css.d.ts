@@ -10,6 +10,7 @@ declare const classes: {
   readonly "chipLabel": string;
   readonly "chipRemove": string;
   readonly "cloneButton": string;
+  readonly "optionMuted": string;
   readonly "repoChip": string;
   readonly "repoChips": string;
 };

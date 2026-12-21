@@ -3,6 +3,8 @@
 // (e.g. api/v1).
 package api
 
+//go:generate go run github.com/caic-xyz/caic/backend/internal/cmd/gen-contracts
+
 // Validatable is implemented by request types that can validate their fields.
 type Validatable interface {
 	Validate() error

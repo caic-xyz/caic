@@ -5,7 +5,6 @@ import { createSignal, For, Show } from "solid-js";
 import type { BranchInfo, Repo } from "@sdk/types.gen";
 
 import SearchableSelect, { type SearchableOption } from "./SearchableSelect";
-import selectStyles from "./SearchableSelect.module.css";
 import styles from "./RepoChipStrip.module.css";
 import { api } from "../api";
 import CloneIcon from "@material-symbols/svg-400/outlined/cloud_download.svg?solid";
@@ -20,8 +19,6 @@ interface Props {
   onSetBranch: (path: string, branch: string) => void;
   availableRecent: () => Repo[];
   availableRest: () => Repo[];
-  /** Show the clone button (default true). */
-  showClone?: boolean;
   onClone?: () => void;
   "data-testid"?: string;
 }
@@ -52,7 +49,7 @@ export default function RepoChipStrip(props: Props) {
     return (
       <span class={styles.branchOption}>
         <span>
-          <span class={selectStyles.optionMuted}>Default</span> ({remote ? `${remote}/` : ""}
+          <span class={styles.optionMuted}>Default</span> ({remote ? `${remote}/` : ""}
           {branch})
         </span>{" "}
         {branchActionLabel("branch_off")}
@@ -67,7 +64,7 @@ export default function RepoChipStrip(props: Props) {
         <span class={styles.branchOption}>
           <span class={styles.branchOptionName}>
             {b.name}
-            {b.remote && <span class={selectStyles.optionMuted}> ({b.remote})</span>}
+            {b.remote && <span class={styles.optionMuted}> ({b.remote})</span>}
           </span>{" "}
           {branchActionLabel(b.action)}
         </span>
@@ -77,9 +74,7 @@ export default function RepoChipStrip(props: Props) {
   }
 
   const addRepoOptions = (): SearchableOption[] => {
-    const selectedPaths = new Set(props.selectedRepos().map((repo) => repo.path));
     const recent = [...props.availableRecent()]
-      .filter((repo) => !selectedPaths.has(repo.path))
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((repo) => ({
         value: repo.path,
@@ -87,15 +82,12 @@ export default function RepoChipStrip(props: Props) {
         search: repo.path,
         group: "Recent",
       }));
-    const rest = props
-      .availableRest()
-      .filter((repo) => !selectedPaths.has(repo.path))
-      .map((repo) => ({
-        value: repo.path,
-        label: repo.path,
-        search: repo.path,
-        group: recent.length > 0 ? "All repositories" : undefined,
-      }));
+    const rest = props.availableRest().map((repo) => ({
+      value: repo.path,
+      label: repo.path,
+      search: repo.path,
+      group: recent.length > 0 ? "All repositories" : undefined,
+    }));
     return [...recent, ...rest];
   };
 
@@ -159,7 +151,7 @@ export default function RepoChipStrip(props: Props) {
           />
         </div>
       </Show>
-      <Show when={props.showClone !== false && props.onClone}>
+      <Show when={props.onClone}>
         <button
           type="button"
           class={styles.cloneButton}

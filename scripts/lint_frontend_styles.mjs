@@ -2,7 +2,7 @@
 // Lints frontend CSS tokens, modules, raw colors, and presentation embedded in TSX.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { resolve, dirname, extname } from "node:path";
+import { basename, resolve, dirname, extname } from "node:path";
 import postcss from "postcss";
 import selectorParser from "postcss-selector-parser";
 import valueParser from "postcss-value-parser";
@@ -53,6 +53,8 @@ Checks:
   Shared CSS tokens       Each token declared in the shared token file must be referenced somewhere in the frontend.
   CSS modules             Every local .module.css class must be default-imported and referenced through that module.
                           Dynamic styles[expression] access is forbidden; use an explicit Record<Variant, string>.
+                          PascalCase .module.css files are private to their sibling component (both TS/TSX imports
+                          and CSS composes); shared styles belong in a camelCase foundation .module.css module.
   Raw colors              CSS and HTML may use literal colors only in the shared token file's custom-property declarations.
                           TS/TSX string literals may not contain literal hex or functional colors. transparent and
                           currentcolor are allowed because they derive no fixed palette value.
@@ -447,6 +449,7 @@ function typeScriptAnalysis(path) {
   const inlineSvg = [];
   const inlineStyles = [];
   const ambiguousSvgImports = [];
+  const cssModuleImportSpecs = [];
   const variableUses = [];
   const moduleImports = cssModuleImports(sourceFile, path);
   const styleUses = new Map(moduleImports.map((moduleImport) => [moduleImport.alias, new Set()]));
@@ -454,11 +457,26 @@ function typeScriptAnalysis(path) {
   const customPropertyStyles = [];
 
   for (const statement of sourceFile.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) {
+    if (
+      (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) ||
+      statement.moduleSpecifier === undefined ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    ) {
       continue;
     }
     const moduleSpecifier = statement.moduleSpecifier.text;
-    if (isSvgModuleSpecifier(moduleSpecifier) && !isExplicitSvgModuleSpecifier(moduleSpecifier)) {
+    if (moduleSpecifier.endsWith(".module.css")) {
+      cssModuleImportSpecs.push({
+        line: sourceFileLine(sourceFile, statement.moduleSpecifier),
+        path: resolve(dirname(path), moduleSpecifier),
+        specifier: moduleSpecifier,
+      });
+    }
+    if (
+      ts.isImportDeclaration(statement) &&
+      isSvgModuleSpecifier(moduleSpecifier) &&
+      !isExplicitSvgModuleSpecifier(moduleSpecifier)
+    ) {
       ambiguousSvgImports.push({
         path,
         line: sourceFileLine(sourceFile, statement.moduleSpecifier),
@@ -525,9 +543,16 @@ function typeScriptAnalysis(path) {
     if (
       ts.isCallExpression(node) &&
       node.expression.kind === ts.SyntaxKind.ImportKeyword &&
-      ts.isStringLiteral(node.arguments[0])
+      ts.isStringLiteralLike(node.arguments[0])
     ) {
       const moduleSpecifier = node.arguments[0].text;
+      if (moduleSpecifier.endsWith(".module.css")) {
+        cssModuleImportSpecs.push({
+          line: sourceFileLine(sourceFile, node.arguments[0]),
+          path: resolve(dirname(path), moduleSpecifier),
+          specifier: moduleSpecifier,
+        });
+      }
       if (isSvgModuleSpecifier(moduleSpecifier) && !isExplicitSvgModuleSpecifier(moduleSpecifier)) {
         ambiguousSvgImports.push({ path, line: sourceFileLine(sourceFile, node.arguments[0]), value: moduleSpecifier });
       }
@@ -539,6 +564,7 @@ function typeScriptAnalysis(path) {
   return {
     ambiguousSvgImports,
     colors,
+    cssModuleImportSpecs,
     customPropertyStyles,
     dynamicStyleUses,
     inlineStyles,
@@ -672,6 +698,46 @@ function main(argv) {
     }
   }
 
+  // PascalCase CSS modules are private to their sibling component. Shared styles use camelCase foundations.
+  const privateModuleErrors = [];
+  for (const [path, analysis] of typeScript) {
+    if (/\.test\.tsx?$/u.test(path)) {
+      continue;
+    }
+    const importerDir = dirname(resolve(path));
+    const importerBase = basename(path).replace(/\.tsx?$/u, "");
+    for (const spec of analysis.cssModuleImportSpecs) {
+      const cssBase = basename(spec.path, ".module.css");
+      if (!/^[A-Z]/u.test(cssBase)) {
+        continue;
+      }
+      if (importerDir !== dirname(spec.path) || importerBase !== cssBase) {
+        privateModuleErrors.push({
+          path,
+          line: spec.line,
+          value: `${spec.specifier} (private to ${cssBase}.tsx)`,
+        });
+      }
+    }
+  }
+  for (const [cssPath, root] of cssRoots) {
+    const cssDir = dirname(resolve(cssPath));
+    root.walkDecls("composes", (declaration) => {
+      for (const match of declaration.value.matchAll(/\bfrom\s+["']([^"']+\.module\.css)["']/gu)) {
+        const specifier = match[1];
+        const targetPath = resolve(cssDir, specifier);
+        const targetBase = basename(targetPath, ".module.css");
+        if (/^[A-Z]/u.test(targetBase) && targetPath !== resolve(cssPath)) {
+          privateModuleErrors.push({
+            path: cssPath,
+            line: sourceLine(declaration),
+            value: `${specifier} (private to ${targetBase}.tsx)`,
+          });
+        }
+      }
+    });
+  }
+
   const colorErrors = [
     ...[...cssRoots].flatMap(([path, root]) => hardcodedCssColors(path, root, tokenPath)),
     ...htmlFiles.flatMap((path) => {
@@ -738,6 +804,13 @@ function main(argv) {
     }
     failed = true;
   }
+  failed =
+    printErrors(
+      "Error: private CSS module imported outside its owning component. Move shared styles to a camelCase foundation .module.css module:",
+      privateModuleErrors,
+      (left, right) =>
+        left.path.localeCompare(right.path) || left.line - right.line || left.value.localeCompare(right.value),
+    ) || failed;
   failed =
     printErrors(
       `Error: hardcoded color values. Replace each with var(--token); add a shared token in ${args.tokenFile} only when needed:`,

@@ -19,11 +19,6 @@
   box-shadow: 0 0 0 2px var(--color-primary-ring);
 }
 
-.trigger:disabled {
-  cursor: not-allowed;
-  opacity: 0.5;
-}
-
 .triggerLabel {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -100,8 +95,4 @@
 
 .optionSelected {
   font-weight: 600;
-}
-
-.optionMuted {
-  color: var(--color-text-muted);
 }
