@@ -594,8 +594,8 @@ func TestTask(t *testing.T) {
 		for _, message := range messages {
 			addTaskMessage(tk, message)
 		}
-		if tk.GetState() != task.StateWaiting || tk.sessionMetadata.SessionID != "root" || tk.sessionMetadata.ReportedModel != "root-model" || tk.costTracker.Model != "root-model" || tk.inPlanMode {
-			t.Fatalf("child changed root state: state=%s session=%s model=%s costmodel=%s plan=%t", tk.GetState(), tk.sessionMetadata.SessionID, tk.sessionMetadata.ReportedModel, tk.costTracker.Model, tk.inPlanMode)
+		if tk.GetState() != task.StateWaiting || tk.sessionMetadata.SessionID != "root" || tk.sessionMetadata.ReportedModel != "root-model" || tk.costTracker.Model != "root-model" || tk.work.Plan.InMode {
+			t.Fatalf("child changed root state: state=%s session=%s model=%s costmodel=%s plan=%t", tk.GetState(), tk.sessionMetadata.SessionID, tk.sessionMetadata.ReportedModel, tk.costTracker.Model, tk.work.Plan.InMode)
 		}
 		if tk.contextMeter.API.InputTokens != 12 || tk.reportedContextWindow != 100 || tk.liveUsage.InputTokens != 30 {
 			t.Fatalf("root context/totals changed: latest=%+v window=%d totals=%+v", tk.contextMeter.API, tk.reportedContextWindow, tk.liveUsage)
@@ -3085,8 +3085,8 @@ func TestTask(t *testing.T) {
 					t.Fatalf("state = %v, want running while the child's shell still runs", got)
 				}
 				addTaskMessage(live, messages[len(messages)-1])
-				if live.GetState() != task.StateWaiting || live.backgroundCommands.Commands()[0].Status != agent.BackgroundCommandStatusUnknown {
-					t.Fatalf("state = %v, commands = %#v after host exit", live.GetState(), live.backgroundCommands.Commands())
+				if live.GetState() != task.StateWaiting || live.work.Commands.Commands()[0].Status != agent.BackgroundCommandStatusUnknown {
+					t.Fatalf("state = %v, commands = %#v after host exit", live.GetState(), live.work.Commands.Commands())
 				}
 			})
 			t.Run("CommandBeforeResultAndFailureSettlement", func(t *testing.T) {

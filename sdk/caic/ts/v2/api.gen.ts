@@ -125,7 +125,7 @@ function decodeHistorySection(v: unknown): unknown {
 }
 
 function decodeHistoryMetadata(v: unknown): unknown {
-  return decodeObject(v, [["setupEndedAt", decodeTime], ["turns", (v) => decodeArray(v, decodeHistoryTurn)], ["runningTurn", decodeHistoryRunningTurn], ["idle", (v) => decodeArray(v, decodeHistoryIdleSpan)], ["activities", (v) => decodeArray(v, decodeHistoryActivity)], ["backgroundCommands", (v) => decodeArray(v, decodeHistoryBackgroundCommand)], ["initialInit", decodeHistoryEvent]]);
+  return decodeObject(v, [["setupEndedAt", decodeTime], ["turns", (v) => decodeArray(v, decodeHistoryTurn)], ["runningTurn", decodeHistoryRunningTurn], ["activities", (v) => decodeArray(v, decodeHistoryActivity)], ["backgroundCommands", (v) => decodeArray(v, decodeHistoryBackgroundCommand)], ["initialInit", decodeHistoryEvent]]);
 }
 
 function decodeEventMessage(v: unknown): unknown {
@@ -137,15 +137,11 @@ function decodeQuotaRateLimit(v: unknown): unknown {
 }
 
 function decodeHistoryTurn(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["at", decodeTime]]);
+  return decodeObject(v, [["startedAt", decodeTime], ["at", decodeTime], ["row", decodeHistoryTurnRow]]);
 }
 
 function decodeHistoryRunningTurn(v: unknown): unknown {
   return decodeObject(v, [["startedAt", decodeTime], ["askingSince", decodeTime]]);
-}
-
-function decodeHistoryIdleSpan(v: unknown): unknown {
-  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
 }
 
 function decodeHistoryActivity(v: unknown): unknown {
@@ -160,7 +156,19 @@ function decodeEventRateLimit(v: unknown): unknown {
   return decodeObject(v, [["resetsAt", decodeTime], ["overageResetsAt", decodeTime]]);
 }
 
+function decodeHistoryTurnRow(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["backgroundSince", decodeTime], ["background", (v) => decodeArray(v, decodeHistoryTimeSpan)], ["idle", (v) => decodeArray(v, decodeHistoryIdleSpan)]]);
+}
+
 function decodeHistoryActivityRun(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
+}
+
+function decodeHistoryTimeSpan(v: unknown): unknown {
+  return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
+}
+
+function decodeHistoryIdleSpan(v: unknown): unknown {
   return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
 }
 

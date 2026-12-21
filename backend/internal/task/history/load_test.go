@@ -299,7 +299,7 @@ func TestLoadLogHeader(t *testing.T) {
 			{Message: &agent.ResultMessage{DurationMs: 10_000}, ProducerTime: time.Unix(110, 0)},
 			{Message: subagent(agent.NativeSubagentStatusCompleted), ProducerTime: time.Unix(500, 0)},
 		})
-		if got := p.turnMetrics.Duration; got != 400*time.Second {
+		if got := p.work.Metrics.Duration; got != 400*time.Second {
 			t.Fatalf("Duration = %v; want 6m40s", got)
 		}
 	})

@@ -1,9 +1,10 @@
-// Tests that idle spans carry the states the live task publishes, with their times.
+// Tests that idle spans carry the states the live task publishes, and that rows add up to its work time.
 
 package history
 
 import (
 	"encoding/json/jsontext"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -62,14 +63,11 @@ func TestIdleSpans(t *testing.T) {
 				if _, err := source.Refresh(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-				_, _, metadata, err := source.Sections(t.Context(), "")
-				if err != nil {
-					t.Fatal(err)
-				}
 				state := v2.TaskState("")
-				for _, span := range metadata.Idle {
-					if span.StartedAt.AsTime().Compare(time.Unix(int64(n+1), 0)) <= 0 && (span.EndedAt.IsZero() || span.EndedAt.AsTime().After(time.Unix(int64(n+1), 0))) {
-						state = span.State
+				now := time.Unix(int64(n+1), 0).UnixMilli()
+				for _, s := range source.sections.clock.idleSpans() {
+					if s.start <= now && (s.end == 0 || s.end > now) {
+						state = s.state
 					}
 				}
 				got = append(got, state)
@@ -103,14 +101,101 @@ func TestIdleSpans(t *testing.T) {
 			t.Fatal(err)
 		}
 		at := apidto.UnixMilli
+		// The second turn starts at 8, where the first one's row ends.
+		var got []v2.HistoryIdleSpan
+		for i := range metadata.Turns {
+			got = append(got, metadata.Turns[i].Row.Idle...)
+		}
 		want := []v2.HistoryIdleSpan{
 			{State: v2.TaskStateOutOfQuota, StartedAt: at(4000), EndedAt: at(6000)},
 			{State: v2.TaskStateWaiting, StartedAt: at(6000), EndedAt: at(8000)},
 			{State: v2.TaskStateWaiting, StartedAt: at(9000), EndedAt: at(10000)},
 			{State: v2.TaskStateStopped, StartedAt: at(10000)},
 		}
-		if !slices.Equal(metadata.Idle, want) {
-			t.Fatalf("idle = %+v, want %+v", metadata.Idle, want)
+		if !slices.Equal(got, want) {
+			t.Fatalf("idle = %+v, want %+v", got, want)
 		}
 	})
+}
+
+func TestTurnRows(t *testing.T) {
+	t.Parallel()
+	native := func(id string, status agent.NativeSubagentStatus, background bool) agent.Message {
+		return &agent.NativeSubagentMessage{Subagent: agent.NativeSubagent{ID: id, RunID: "001", Background: background, Status: status}}
+	}
+	command := func(id string, status agent.BackgroundCommandStatus, watch, wakes bool) agent.Message {
+		return &agent.BackgroundCommandMessage{Command: agent.BackgroundCommand{ID: id, Status: status, Watch: watch, WakesAgent: wakes}}
+	}
+	const (
+		agentRuns   = agent.NativeSubagentStatusRunning
+		agentDone   = agent.NativeSubagentStatusCompleted
+		commandRuns = agent.BackgroundCommandStatusRunning
+		commandDone = agent.BackgroundCommandStatusCompleted
+	)
+	type row struct {
+		BackgroundMS    int64
+		BackgroundSince int64
+		AgentIDs        []string
+		Background      []span
+	}
+	for _, c := range []struct {
+		name    string
+		records []timedRecord
+		want    []row
+	}{
+		{"counts overlapping work once and only between turns", []timedRecord{
+			at(1_000, prompt()), at(1_500, native("a", agentRuns, true)), at(1_600, native("b", agentRuns, true)), at(2_000, result()),
+			at(4_000, native("a", agentDone, true)), at(5_000, prompt()), at(5_500, native("b", agentDone, true)), at(6_000, result()),
+		}, []row{
+			{3_000, 0, []string{"a", "b"}, []span{{1_500, 5_000}}},
+			{0, 0, []string{"b"}, []span{{5_000, 5_500}}},
+		}},
+		{"counts commands whose end wakes the agent, not watches or others", []timedRecord{
+			at(1_000, prompt()), at(1_100, command("monitor", commandRuns, true, true)), at(1_200, command("server", commandRuns, false, false)),
+			at(1_500, command("build", commandRuns, false, true)), at(2_000, result()), at(3_000, command("build", commandDone, false, true)),
+		}, []row{{1_000, 0, nil, []span{{1_500, 3_000}}}}},
+		{"shows a foreground subagent only during its turn", []timedRecord{
+			at(1_000, prompt()), at(1_500, native("a", agentRuns, false)), at(2_000, result()), at(3_000, native("a", agentDone, false)),
+		}, []row{{0, 0, []string{"a"}, []span{{1_500, 2_000}}}}},
+		{"grows while work runs after the last turn", []timedRecord{
+			at(1_000, prompt()), at(1_500, native("a", agentRuns, true)), at(2_000, result()),
+		}, []row{{0, 2_000, []string{"a"}, []span{{1_500, 0}}}}},
+		{"counts work until the host exits", []timedRecord{
+			at(1_000, prompt()), at(1_500, native("a", agentRuns, true)), at(2_000, result()), at(4_000, &agent.ExitMessage{}),
+		}, []row{{2_000, 0, []string{"a"}, []span{{1_500, 4_000}}}}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLiveTimeline(t)
+			f.add(c.records...)
+			_, _, metadata, err := f.source.Sections(t.Context(), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]row, 0, len(metadata.Turns))
+			var total time.Duration
+			for i := range metadata.Turns {
+				turn := &metadata.Turns[i]
+				r := row{BackgroundMS: turn.Row.BackgroundMS, AgentIDs: turn.Row.AgentIDs}
+				if since := turn.Row.BackgroundSince; !since.IsZero() {
+					r.BackgroundSince = unixMilli(since)
+				}
+				for _, s := range turn.Row.Background {
+					cut := span{start: unixMilli(s.StartedAt)}
+					if !s.EndedAt.IsZero() {
+						cut.end = unixMilli(s.EndedAt)
+					}
+					r.Background = append(r.Background, cut)
+				}
+				got = append(got, r)
+				total += time.Duration(turn.DurationMS-turn.AskMS+r.BackgroundMS) * time.Millisecond
+			}
+			if !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("rows = %+v\nwant %+v", got, c.want)
+			}
+			if live := f.source.sections.clock.work.Metrics.Duration; total != live {
+				t.Fatalf("rows add up to %v, the card shows %v", total, live)
+			}
+		})
+	}
 }

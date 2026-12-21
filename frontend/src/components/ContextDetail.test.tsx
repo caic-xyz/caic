@@ -21,6 +21,7 @@ function turn(number: number, sectionID: string, durationMs: number, contextToke
     model: "test-model",
     durationMs,
     durationAPIMs: durationMs / 2,
+    row: { startedAt: new Date(`2026-01-01T00:0${number}:00Z`) },
     usage: {
       inputTokens: 1_000,
       outputTokens: 500,

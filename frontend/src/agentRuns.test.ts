@@ -1,9 +1,9 @@
-// Tests run splitting and the subagent time that rows add to root turn time.
+// Tests run splitting and the background work that rows show around root turns.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { HistoryActivity, HistoryActivityRun, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
-import { agentRuns, agentTimeByTurn, longestAgentTime, sumAgentTime, withoutSpans } from "./agentRuns";
+import type { HistoryActivity, HistoryActivityRun, HistoryTurn, HistoryTurnRow } from "@sdk/types.gen";
+import { agentRuns, longestAgentTime, sumAgentTime, turnAgentTime, withoutSpans } from "./agentRuns";
 
 function run(runID: string, status: string, start: number, end: number | null): HistoryActivityRun {
   return {
@@ -29,7 +29,7 @@ function agent(id: string, runs: HistoryActivityRun[]): HistoryActivity {
   };
 }
 
-function turn(number: number, start: number, end: number): HistoryTurn {
+function turn(number: number, start: number, end: number, row: Partial<HistoryTurnRow> = {}): HistoryTurn {
   return {
     recordID: number,
     index: 0,
@@ -41,23 +41,8 @@ function turn(number: number, start: number, end: number): HistoryTurn {
     usage: { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, reportedModel: "" },
     durationMs: end - start,
     durationAPIMs: 0,
+    row: { startedAt: new Date(start), ...row },
   };
-}
-
-const running: HistoryRunningTurn = { number: 3, sectionID: "1", startedAt: new Date(9_000) };
-
-function times(
-  turns: HistoryTurn[],
-  runningTurn: HistoryRunningTurn | null,
-  agents: HistoryActivity[],
-  settled: boolean,
-) {
-  return [...agentTimeByTurn(turns, runningTurn, agents.flatMap(agentRuns), [], [], settled)].map(([number, time]) => ({
-    number,
-    agents: [...time.agents],
-    ms: time.ms,
-    liveSince: time.liveSince,
-  }));
 }
 
 describe("agentRuns", () => {
@@ -81,95 +66,45 @@ describe("agentRuns", () => {
   });
 });
 
-describe("agentTimeByTurn", () => {
-  const turns = [turn(1, 1_000, 2_000), turn(2, 5_000, 6_000)];
-  it("counts overlapping agents once and only between turns", () => {
-    const agents = [
-      agent("a", [run("1", "completed", 1_500, 4_000)]),
-      agent("b", [run("1", "completed", 1_600, 5_500)]),
-    ];
-    const got = times(turns, running, agents, false);
-    assert.deepEqual(got, [
-      { number: 1, agents: ["a", "b"], ms: 3_000, liveSince: null },
-      { number: 2, agents: ["b"], ms: 0, liveSince: null },
-    ]);
+describe("turnAgentTime", () => {
+  const first = turn(1, 1_000, 2_000, {
+    agentIDs: ["a", "b"],
+    backgroundMs: 3_000,
+    background: [{ startedAt: new Date(1_500), endedAt: new Date(5_000) }],
+    idle: [{ state: "asking", startedAt: new Date(1_200), endedAt: new Date(1_400) }],
   });
-  it("places turns and merged agent work on each row's axis, cut where the next turn starts", () => {
-    const agents = [agent("a", [run("1", "completed", 1_500, 4_000)]), agent("b", [run("1", "running", 3_500, null)])];
-    const rows = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], [], false);
-    assert.deepEqual(
-      [...rows.values()].map((row) => ({ turns: row.turns, work: row.work })),
-      [
-        { turns: [{ start: 1_000, end: 2_000 }], work: [{ start: 1_500, end: 5_000 }] },
-        { turns: [{ start: 5_000, end: 6_000 }], work: [{ start: 5_000, end: null }] },
+  const last = turn(2, 5_000, 6_000, {
+    agentIDs: ["b"],
+    backgroundSince: new Date(6_000),
+    background: [{ startedAt: new Date(5_000) }],
+  });
+  it("sums rows and counts an agent once", () => {
+    const total = sumAgentTime([turnAgentTime(first, false), turnAgentTime(last, false)]);
+    assert.deepEqual(total, {
+      agents: new Set(["a", "b"]),
+      ms: 3_000,
+      liveSince: 6_000,
+      turns: [
+        { start: 1_000, end: 2_000 },
+        { start: 5_000, end: 6_000 },
       ],
-    );
-  });
-  it("adds commands that keep the task running, but not watches or agents", () => {
-    const command = (id: string, start: number, end: number, watch: boolean, wakesAgent: boolean) => ({
-      id,
-      status: "completed",
-      startedAt: new Date(start),
-      endedAt: new Date(end),
-      watch,
-      wakesAgent,
+      work: [
+        { start: 1_500, end: 5_000 },
+        { start: 5_000, end: null },
+      ],
+      idle: [{ state: "asking", start: 1_200, end: 1_400 }],
     });
-    const commands = [
-      command("build", 1_500, 3_000, false, true),
-      command("monitor", 1_500, 4_000, true, true),
-      command("server", 1_500, 4_500, false, false),
-    ];
-    const agents = [agent("a", [run("1", "completed", 2_500, 3_500)])];
-    const first = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), commands, [], false).get(1);
-    assert.deepEqual([[...(first?.agents ?? [])], first?.ms], [["a"], 1_500]);
-    assert.equal(longestAgentTime(agentTimeByTurn(turns, null, [], commands, [], false).values(), 0), 2_000);
   });
-  it("splits idle spans between the rows of the turns they follow", () => {
-    const idle = [
-      { state: "asking" as const, startedAt: new Date(1_200), endedAt: new Date(1_400) },
-      { state: "waiting" as const, startedAt: new Date(4_000), endedAt: new Date(5_100) },
-      { state: "stopped" as const, startedAt: new Date(6_000) },
-    ];
-    const rows = agentTimeByTurn(turns, null, [], [], idle, false);
-    assert.deepEqual(
-      [...rows.values()].map((row) => row.idle),
-      [
-        [
-          { state: "asking", start: 1_200, end: 1_400 },
-          { state: "waiting", start: 4_000, end: 5_000 },
-        ],
-        [
-          { state: "waiting", start: 5_000, end: 5_100 },
-          { state: "stopped", start: 6_000, end: null },
-        ],
-      ],
-    );
+  it("drops a settled task's open work, whose end is unknown", () => {
+    const { ms, liveSince, work } = turnAgentTime(last, true);
+    assert.deepEqual({ ms, liveSince, work }, { ms: 0, liveSince: null, work: [] });
   });
-  it("adds every run of a resumed agent", () => {
-    const agents = [agent("a", [run("1", "completed", 1_500, 3_000), run("2", "completed", 5_500, 8_000)])];
-    const total = sumAgentTime([...agentTimeByTurn(turns, running, agents.flatMap(agentRuns), [], [], false).values()]);
-    assert.deepEqual([[...total.agents], total.ms, total.liveSince], [["a"], 3_000, null]);
-  });
-  it("grows only while the agent runs after the last turn", () => {
-    const agents = [agent("a", [run("1", "running", 5_500, null)])];
-    assert.deepEqual(times(turns, null, agents, false)[1], { number: 2, agents: ["a"], ms: 0, liveSince: 6_000 });
-    // The next turn's own time covers the work from its start.
-    assert.deepEqual(times(turns, running, agents, false)[1], { number: 2, agents: ["a"], ms: 3_000, liveSince: null });
-    // A settled task's running report is stale, so its end is unknown.
-    assert.deepEqual(times(turns, null, agents, true)[1], { number: 2, agents: ["a"], ms: 0, liveSince: null });
-  });
-});
-
-describe("longestAgentTime", () => {
-  const turns = [turn(1, 1_000, 2_000), turn(2, 5_000, 6_000), turn(3, 20_000, 90_000)];
-  it("includes idle and growing time and skips rows without subagents", () => {
-    const agents = [agent("a", [run("1", "completed", 1_500, 4_000)])];
-    const settled = agentTimeByTurn(turns, null, agents.flatMap(agentRuns), [], [], true);
-    assert.equal(longestAgentTime(settled.values(), 0), 3_000);
-    assert.equal(longestAgentTime([sumAgentTime([...settled.values()].slice(0, 2))], 0), 5_000);
-    const live = [agent("a", [run("1", "running", 5_500, null)])];
-    const growing = agentTimeByTurn(turns.slice(0, 2), null, live.flatMap(agentRuns), [], [], false);
-    assert.equal(longestAgentTime(growing.values(), 7_000), 8_000);
+  it("scales to the longest row, growing and idle time included, without rows that draw no timeline", () => {
+    const plain = turn(3, 20_000, 90_000);
+    const settled = [first, last, plain].map((item) => turnAgentTime(item, true));
+    assert.equal(longestAgentTime(settled, 0), 4_000);
+    assert.equal(longestAgentTime([sumAgentTime(settled.slice(0, 2))], 0), 5_000);
+    assert.equal(longestAgentTime([turnAgentTime(last, false)], 7_000), 8_000);
   });
 });
 

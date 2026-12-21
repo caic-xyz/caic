@@ -5251,6 +5251,130 @@ public struct HistoryRoute: Codable {
     }
 }
 
+/// HistoryTimeSpan is a period; EndedAt is absent while it lasts.
+public struct HistoryTimeSpan: Codable {
+    public let startedAt: Date
+    public let endedAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case startedAt
+        case endedAt
+    }
+
+    public init(startedAt: Date, endedAt: Date? = nil) {
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
+        self.endedAt = try c.decodeIfPresent(Double.self, forKey: .endedAt).map { Date(apiSeconds: $0) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
+        try c.encodeIfPresent(self.endedAt.map { $0.apiSeconds }, forKey: .endedAt)
+    }
+}
+
+/// HistoryIdleSpan is a period during which the task did not run, with the state
+/// its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+/// can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+/// covers any time without a harness process, whatever ended it. EndedAt is
+/// absent while the state lasts; a quota block ends at its reset, possibly in the
+/// future, and waiting follows it.
+public struct HistoryIdleSpan: Codable {
+    public let state: TaskState
+    public let startedAt: Date
+    public let endedAt: Date?
+
+    private enum CodingKeys: String, CodingKey {
+        case state
+        case startedAt
+        case endedAt
+    }
+
+    public init(state: TaskState, startedAt: Date, endedAt: Date? = nil) {
+        self.state = state
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.state = try c.decode(TaskState.self, forKey: .state)
+        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
+        self.endedAt = try c.decodeIfPresent(Double.self, forKey: .endedAt).map { Date(apiSeconds: $0) }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.state, forKey: .state)
+        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
+        try c.encodeIfPresent(self.endedAt.map { $0.apiSeconds }, forKey: .endedAt)
+    }
+}
+
+/// HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,
+/// which is At minus DurationMS but not before the previous turn's At, until the
+/// next turn's StartedAt. The task's work time is the sum over its turns of
+/// DurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.
+public struct HistoryTurnRow: Codable {
+    public let startedAt: Date
+    /// BackgroundMS is the time that background work kept the task running after
+    /// the turn ended, and BackgroundSince starts the part that still grows,
+    /// which BackgroundMS excludes.
+    public let backgroundMs: Int?
+    public let backgroundSince: Date?
+    /// AgentIDs names the activities that ran in the row, in order of their start.
+    public let agentIDs: [String]?
+    /// Background holds when subagents or commands that keep the task running
+    /// worked, during the turn too, and Idle when the task waited. Each is oldest
+    /// first, without overlap; asking can overlap the turn and background work.
+    public let background: [HistoryTimeSpan]?
+    public let idle: [HistoryIdleSpan]?
+
+    private enum CodingKeys: String, CodingKey {
+        case startedAt
+        case backgroundMs
+        case backgroundSince
+        case agentIDs
+        case background
+        case idle
+    }
+
+    public init(startedAt: Date, backgroundMs: Int? = nil, backgroundSince: Date? = nil, agentIDs: [String]? = nil, background: [HistoryTimeSpan]? = nil, idle: [HistoryIdleSpan]? = nil) {
+        self.startedAt = startedAt
+        self.backgroundMs = backgroundMs
+        self.backgroundSince = backgroundSince
+        self.agentIDs = agentIDs
+        self.background = background
+        self.idle = idle
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
+        self.backgroundMs = try c.decodeIfPresent(Int.self, forKey: .backgroundMs)
+        self.backgroundSince = try c.decodeIfPresent(Double.self, forKey: .backgroundSince).map { Date(apiSeconds: $0) }
+        self.agentIDs = try c.decodeIfPresent([String].self, forKey: .agentIDs)
+        self.background = try c.decodeIfPresent([HistoryTimeSpan].self, forKey: .background)
+        self.idle = try c.decodeIfPresent([HistoryIdleSpan].self, forKey: .idle)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
+        try c.encodeIfPresent(self.backgroundMs, forKey: .backgroundMs)
+        try c.encodeIfPresent(self.backgroundSince.map { $0.apiSeconds }, forKey: .backgroundSince)
+        try c.encodeIfPresent(self.agentIDs, forKey: .agentIDs)
+        try c.encodeIfPresent(self.background, forKey: .background)
+        try c.encodeIfPresent(self.idle, forKey: .idle)
+    }
+}
+
 /// HistoryTurn retains numeric invocation facts independently of transcript
 /// lifetime. SectionID associates the turn with its context. Pricing is obtained
 /// separately through getHistoryCosts using the embedded exact position.
@@ -5273,6 +5397,7 @@ public struct HistoryRoute: Codable {
 /// ContextTokens is the root context size when the turn ended, as the task's
 /// context meter measures it: the native occupancy when the harness reports it,
 /// else the input context of the last root API call. Zero means unknown.
+/// Row places the turn, and the background work and idle time around it.
 public struct HistoryTurn: Codable {
     public let recordID: Int
     public let index: Int
@@ -5291,6 +5416,7 @@ public struct HistoryTurn: Codable {
     public let changeStat: EventChangeStat?
     public let cost: EventCost?
     public let contextTokens: Int?
+    public let row: HistoryTurnRow
 
     private enum CodingKeys: String, CodingKey {
         case recordID
@@ -5310,9 +5436,10 @@ public struct HistoryTurn: Codable {
         case changeStat
         case cost
         case contextTokens
+        case row
     }
 
-    public init(recordID: Int, index: Int, number: Int, sectionID: String, startedAt: Date, at: Date, model: String, effort: String? = nil, usage: EventUsage, durationMs: Int, durationAPIMs: Int, askMs: Int? = nil, waitInput: HistoryPosition? = nil, waitMs: Int? = nil, changeStat: EventChangeStat? = nil, cost: EventCost? = nil, contextTokens: Int? = nil) {
+    public init(recordID: Int, index: Int, number: Int, sectionID: String, startedAt: Date, at: Date, model: String, effort: String? = nil, usage: EventUsage, durationMs: Int, durationAPIMs: Int, askMs: Int? = nil, waitInput: HistoryPosition? = nil, waitMs: Int? = nil, changeStat: EventChangeStat? = nil, cost: EventCost? = nil, contextTokens: Int? = nil, row: HistoryTurnRow) {
         self.recordID = recordID
         self.index = index
         self.number = number
@@ -5330,6 +5457,7 @@ public struct HistoryTurn: Codable {
         self.changeStat = changeStat
         self.cost = cost
         self.contextTokens = contextTokens
+        self.row = row
     }
 
     public init(from decoder: Decoder) throws {
@@ -5351,6 +5479,7 @@ public struct HistoryTurn: Codable {
         self.changeStat = try c.decodeIfPresent(EventChangeStat.self, forKey: .changeStat)
         self.cost = try c.decodeIfPresent(EventCost.self, forKey: .cost)
         self.contextTokens = try c.decodeIfPresent(Int.self, forKey: .contextTokens)
+        self.row = try c.decode(HistoryTurnRow.self, forKey: .row)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -5372,6 +5501,7 @@ public struct HistoryTurn: Codable {
         try c.encodeIfPresent(self.changeStat, forKey: .changeStat)
         try c.encodeIfPresent(self.cost, forKey: .cost)
         try c.encodeIfPresent(self.contextTokens, forKey: .contextTokens)
+        try c.encode(self.row, forKey: .row)
     }
 }
 
@@ -5424,44 +5554,6 @@ public struct HistoryRunningTurn: Codable {
         try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
         try c.encodeIfPresent(self.askMs, forKey: .askMs)
         try c.encodeIfPresent(self.askingSince.map { $0.apiSeconds }, forKey: .askingSince)
-    }
-}
-
-/// HistoryIdleSpan is a period during which the task did not run, with the state
-/// its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
-/// can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
-/// covers any time without a harness process, whatever ended it. EndedAt is
-/// absent while the state lasts; a quota block ends at its reset, possibly in the
-/// future, and waiting follows it.
-public struct HistoryIdleSpan: Codable {
-    public let state: TaskState
-    public let startedAt: Date
-    public let endedAt: Date?
-
-    private enum CodingKeys: String, CodingKey {
-        case state
-        case startedAt
-        case endedAt
-    }
-
-    public init(state: TaskState, startedAt: Date, endedAt: Date? = nil) {
-        self.state = state
-        self.startedAt = startedAt
-        self.endedAt = endedAt
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
-        self.state = try c.decode(TaskState.self, forKey: .state)
-        self.startedAt = Date(apiSeconds: try c.decode(Double.self, forKey: .startedAt))
-        self.endedAt = try c.decodeIfPresent(Double.self, forKey: .endedAt).map { Date(apiSeconds: $0) }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Self.CodingKeys.self)
-        try c.encode(self.state, forKey: .state)
-        try c.encode(self.startedAt.apiSeconds, forKey: .startedAt)
-        try c.encodeIfPresent(self.endedAt.map { $0.apiSeconds }, forKey: .endedAt)
     }
 }
 
@@ -5747,8 +5839,6 @@ public struct HistoryMetadata: Codable {
     public let setupEndedAt: Date?
     public let turns: [HistoryTurn]
     public let runningTurn: HistoryRunningTurn?
-    /// Oldest first, without overlap.
-    public let idle: [HistoryIdleSpan]?
     public let tools: [HistoryToolTiming]
     public let activities: [HistoryActivity]
     public let backgroundCommands: [HistoryBackgroundCommand]
@@ -5764,7 +5854,6 @@ public struct HistoryMetadata: Codable {
         case setupEndedAt
         case turns
         case runningTurn
-        case idle
         case tools
         case activities
         case backgroundCommands
@@ -5774,14 +5863,13 @@ public struct HistoryMetadata: Codable {
         case todo
     }
 
-    public init(routingRevision: Int, routing: [HistoryRoute], hasInitialPrompt: Bool, setupEndedAt: Date? = nil, turns: [HistoryTurn], runningTurn: HistoryRunningTurn? = nil, idle: [HistoryIdleSpan]? = nil, tools: [HistoryToolTiming], activities: [HistoryActivity], backgroundCommands: [HistoryBackgroundCommand], initialInit: HistoryEvent? = nil, initialInput: HistoryPosition? = nil, setup: HistorySlice? = nil, todo: EventTodo? = nil) {
+    public init(routingRevision: Int, routing: [HistoryRoute], hasInitialPrompt: Bool, setupEndedAt: Date? = nil, turns: [HistoryTurn], runningTurn: HistoryRunningTurn? = nil, tools: [HistoryToolTiming], activities: [HistoryActivity], backgroundCommands: [HistoryBackgroundCommand], initialInit: HistoryEvent? = nil, initialInput: HistoryPosition? = nil, setup: HistorySlice? = nil, todo: EventTodo? = nil) {
         self.routingRevision = routingRevision
         self.routing = routing
         self.hasInitialPrompt = hasInitialPrompt
         self.setupEndedAt = setupEndedAt
         self.turns = turns
         self.runningTurn = runningTurn
-        self.idle = idle
         self.tools = tools
         self.activities = activities
         self.backgroundCommands = backgroundCommands
@@ -5799,7 +5887,6 @@ public struct HistoryMetadata: Codable {
         self.setupEndedAt = try c.decodeIfPresent(Double.self, forKey: .setupEndedAt).map { Date(apiSeconds: $0) }
         self.turns = try c.decode([HistoryTurn].self, forKey: .turns)
         self.runningTurn = try c.decodeIfPresent(HistoryRunningTurn.self, forKey: .runningTurn)
-        self.idle = try c.decodeIfPresent([HistoryIdleSpan].self, forKey: .idle)
         self.tools = try c.decode([HistoryToolTiming].self, forKey: .tools)
         self.activities = try c.decode([HistoryActivity].self, forKey: .activities)
         self.backgroundCommands = try c.decode([HistoryBackgroundCommand].self, forKey: .backgroundCommands)
@@ -5817,7 +5904,6 @@ public struct HistoryMetadata: Codable {
         try c.encodeIfPresent(self.setupEndedAt.map { $0.apiSeconds }, forKey: .setupEndedAt)
         try c.encode(self.turns, forKey: .turns)
         try c.encodeIfPresent(self.runningTurn, forKey: .runningTurn)
-        try c.encodeIfPresent(self.idle, forKey: .idle)
         try c.encode(self.tools, forKey: .tools)
         try c.encode(self.activities, forKey: .activities)
         try c.encode(self.backgroundCommands, forKey: .backgroundCommands)

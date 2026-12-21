@@ -7,7 +7,6 @@ package taskrun
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"iter"
@@ -145,38 +144,24 @@ type Task struct {
 	stateSeq               uint64            // Monotonic sequence of recorded state transitions.
 	stateTransitions       []StateTransition // Bounded journal of recent state transitions.
 	sessionMetadata        agent.SessionMetadata
-	contextMeter           agent.ContextMeter              // Root context size, as the history projection folds it.
-	reportedContextWindow  int                             // Context window size reported by the agent (0 = unknown).
-	planFile               string                          // Path to plan file inside instance, captured from Write tool_use.
-	planContent            string                          // Content of the plan file, captured from Write tool_use input.
-	planExitID             string                          // ToolUseID of the ExitPlanMode carrying planContent; "" after context_cleared.
-	planDismissed          bool                            // True after a context boundary; suppresses plan tracking until the next ResultMessage.
-	inPlanMode             bool                            // True while the agent is in plan mode (between EnterPlanMode and ExitPlanMode).
-	completedRootTurns     int                             // Completed root turns, including turns reconstructed from history.
-	titleGeneration        uint64                          // Orders concurrent title requests so stale responses cannot replace newer titles.
-	title                  string                          // Short title: the prompt, then LLM-generated unless titleManual.
-	titleManual            bool                            // A user set title; automatic titling stays off.
-	timelinePrefix         []agent.TimedMessage            // Imported durable history; ownership transfers at adoption.
-	timeline               []agent.TimedMessage            // Live tail and ordinary one-slice histories.
-	timelineReaders        int                             // Active zero-copy iterators and snapshots.
-	timelineCompactPending []int                           // Final-message indexes waiting for readers to release timeline slots.
-	nativeSubagents        agent.NativeSubagentTimeline    // harness-native subagent cards folded from timeline
-	backgroundCommands     agent.BackgroundCommandTimeline // harness-native detached shell cards folded from timeline
-	backgroundStarts       map[string]backgroundStart      // First running observation of each card's current run, by card ID.
-	turnContinues          bool                            // The last root result reported that the root turn continues past it.
-	turnEnded              bool                            // The last root turn has a trailing result or host exit; only background work or a queued turn keeps the task running.
-	turnAsks               []turnAsk                       // Unanswered root questions of the current turn, oldest first.
-	turnExitPlan           bool                            // The current turn presented a plan with ExitPlanMode.
-	inputDelivering        bool                            // An input delivery started and has no outcome yet.
-	deferredInput          bool                            // A root input arrived while its delivery is unresolved.
-	deferredInputAt        time.Time                       // When the deferred input arrived; its acceptance starts the turn then.
-	lastProducerAt         time.Time                       // Latest recorded producer time; state transitions of messages without one use it.
+	contextMeter           agent.ContextMeter         // Root context size, as the history projection folds it.
+	reportedContextWindow  int                        // Context window size reported by the agent (0 = unknown).
+	completedRootTurns     int                        // Completed root turns, including turns reconstructed from history.
+	titleGeneration        uint64                     // Orders concurrent title requests so stale responses cannot replace newer titles.
+	title                  string                     // Short title: the prompt, then LLM-generated unless titleManual.
+	titleManual            bool                       // A user set title; automatic titling stays off.
+	timelinePrefix         []agent.TimedMessage       // Imported durable history; ownership transfers at adoption.
+	timeline               []agent.TimedMessage       // Live tail and ordinary one-slice histories.
+	timelineReaders        int                        // Active zero-copy iterators and snapshots.
+	timelineCompactPending []int                      // Final-message indexes waiting for readers to release timeline slots.
+	backgroundStarts       map[string]backgroundStart // First running observation of each card's current run, by card ID.
+	lastProducerAt         time.Time                  // Latest recorded producer time; state transitions of messages without one use it.
 	skillReads             agent.SkillReadTracker
 
 	wakeSubs       []chan struct{} // active coalescing timeline wakeup subscribers
 	handle         *SessionHandle  // current active session; nil when no session is attached
 	costTracker    task.CostTracker
-	turnMetrics    task.TurnMetrics
+	work           task.Work // What the task does, folded from timeline.
 	liveUsage      agent.Usage
 	lastUsage      agent.Usage  // Most recent ResultMessage usage (active context).
 	cacheExpiresAt time.Time    // When the prompt cache from the last API call expires.
@@ -643,7 +628,7 @@ func (t *Task) SetSessionMetadata(m agent.SessionMetadata) {
 func (t *Task) GetPlanFile() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.planFile
+	return t.work.Plan.File
 }
 
 // HasSession reports whether a session handle is attached.
@@ -886,13 +871,6 @@ type BackgroundActivity struct {
 	TurnEnded bool
 }
 
-// turnAsk is an unanswered root question and the pending user action the
-// harness reported for it, if any.
-type turnAsk struct {
-	key    agent.ToolKey
-	action *v4.PendingUserAction
-}
-
 // backgroundStart records the first running observation of a card's run. Run
 // is the subagent RunID: only a new run restarts the clock. Pauses,
 // retirements, and host exits keep it, matching the task history's StartedAt.
@@ -956,7 +934,7 @@ func (t *Task) BackgroundActivity() BackgroundActivity {
 	counts := t.backgroundCountsLocked()
 	return BackgroundActivity{
 		Counts: counts, Items: t.backgroundItemsLocked(counts),
-		WakingCommands: t.backgroundCommands.Active(), TurnEnded: t.turnEnded,
+		WakingCommands: t.work.Commands.Active(), TurnEnded: t.work.TurnEnded,
 	}
 }
 
@@ -1107,9 +1085,9 @@ func (t *Task) PendingUserActions() []v4.PendingUserAction {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	var actions []v4.PendingUserAction
-	for _, a := range t.turnAsks {
-		if a.action != nil {
-			actions = append(actions, agent.ClonePendingUserAction(*a.action))
+	for _, a := range t.work.Asks {
+		if a.Action != nil {
+			actions = append(actions, agent.ClonePendingUserAction(*a.Action))
 		}
 	}
 	return actions
@@ -1176,12 +1154,12 @@ func (t *Task) SeedTimelineParts(prefix, suffix []agent.TimedMessage, settled []
 	next := 0
 	for i, entry := range view.Forward() {
 		for ; next < len(settled) && settled[next] <= i; next++ {
-			t.hostExitedLocked()
+			t.work.HostExited()
 		}
 		t.foldMessageLocked(entry.Message, entry.ProducerTime, entry.ProducerTime, true)
 	}
 	for ; next < len(settled); next++ {
-		t.hostExitedLocked()
+		t.work.HostExited()
 	}
 }
 
@@ -1752,21 +1730,6 @@ func (t *Task) generateTitle(ctx context.Context, log *slog.Logger, run *Run, no
 	log.InfoContext(ctx, "title generated", "title", title, "dur", dur)
 }
 
-// clearContextLocked resets turn and plan state when a root context boundary
-// is applied as of at: the turn, question, or plan of the cleared
-// conversation no longer applies, so the task waits. The caller holds t.mu.
-func (t *Task) clearContextLocked(at time.Time) {
-	t.inPlanMode = false
-	t.planFile = ""
-	t.planContent = ""
-	t.planDismissed = true
-	t.planExitID = ""
-	t.turnAsks, t.turnExitPlan, t.turnContinues, t.turnEnded = nil, false, false, true
-	if s := t.stateLocked(); s == task.StateRunning || s == task.StateAsking || s == task.StateHasPlan {
-		t.setActivityLocked(task.StateWaiting, at)
-	}
-}
-
 // snapshotLocked builds a Snapshot. Callers hold t.mu.
 func (t *Task) snapshotLocked() Snapshot {
 	var sample *runtime.Stats
@@ -1797,15 +1760,15 @@ func (t *Task) snapshotLocked() Snapshot {
 		RequestedEffort:    t.RequestedEffort,
 		ContextWindowLimit: t.reportedContextWindow,
 		ContextUsed:        t.contextMeter.Used,
-		InPlanMode:         t.inPlanMode,
-		PlanFile:           t.planFile,
-		PlanContent:        t.planContent,
-		PlanExitID:         t.planExitID,
+		InPlanMode:         t.work.Plan.InMode,
+		PlanFile:           t.work.Plan.File,
+		PlanContent:        t.work.Plan.Content,
+		PlanExitID:         t.work.Plan.ExitID,
 		CostUSD:            t.costTracker.TotalUSD,
 		CostKnown:          t.costTracker.Known,
 		CostComplete:       t.costTracker.Complete(),
-		NumTurns:           t.turnMetrics.NumTurns,
-		Duration:           t.turnMetrics.Duration,
+		NumTurns:           t.work.Metrics.NumTurns,
+		Duration:           t.work.Metrics.Duration,
 		Usage:              t.liveUsage.Clone(),
 		LastUsage:          t.lastUsage.Clone(),
 		LastAPIUsage:       t.contextMeter.API.Clone(),
@@ -1833,9 +1796,9 @@ func (t *Task) snapshotLocked() Snapshot {
 
 func (t *Task) backgroundCountsLocked() BackgroundCounts {
 	return BackgroundCounts{
-		Commands: t.backgroundCommands.Running(),
-		Watches:  t.backgroundCommands.ActiveWatches(),
-		Agents:   t.nativeSubagents.ActiveBackground(),
+		Commands: t.work.Commands.Running(),
+		Watches:  t.work.Commands.ActiveWatches(),
+		Agents:   t.work.Subagents.ActiveBackground(),
 	}
 }
 
@@ -1845,7 +1808,7 @@ func (t *Task) backgroundItemsLocked(counts BackgroundCounts) []BackgroundItem {
 		return nil
 	}
 	items := make([]BackgroundItem, 0, n)
-	for c := range t.backgroundCommands.All {
+	for c := range t.work.Commands.All {
 		if c.Status != agent.BackgroundCommandStatusRunning {
 			continue
 		}
@@ -1855,7 +1818,7 @@ func (t *Task) backgroundItemsLocked(counts BackgroundCounts) []BackgroundItem {
 		}
 		items = append(items, BackgroundItem{Kind: kind, ID: c.ID, Label: c.Label, StartedAt: t.backgroundStarts[c.ID].at})
 	}
-	for s := range t.nativeSubagents.All {
+	for s := range t.work.Subagents.All {
 		if s.Background && s.Status == agent.NativeSubagentStatusRunning {
 			items = append(items, BackgroundItem{
 				Kind: BackgroundKindAgent, ID: s.ID, Label: s.Label, StartedAt: t.backgroundStarts[s.ID].at,
@@ -1867,29 +1830,22 @@ func (t *Task) backgroundItemsLocked(counts BackgroundCounts) []BackgroundItem {
 	return items
 }
 
-// foldBackgroundLocked folds a background lifecycle message into the card
-// timelines and records the first running observation of each card's run.
-// It reports changes to the summary of work already running.
-func (t *Task) foldBackgroundLocked(m agent.Message, at time.Time) bool {
+// observeBackgroundLocked records the first running observation of each card's
+// run after the fold of a background lifecycle message, from the card as it was
+// before. It reports changes to the summary of work already running.
+func (t *Task) observeBackgroundLocked(m agent.Message, subagent *agent.NativeSubagent, command *agent.BackgroundCommand, at time.Time) bool {
 	switch m := m.(type) {
 	case *agent.NativeSubagentMessage:
-		before, _ := t.nativeSubagents.Subagent(m.Subagent.ID)
 		startedAt := t.backgroundStarts[m.Subagent.ID].at
-		t.nativeSubagents.Apply(&m.Subagent)
-		s, _ := t.nativeSubagents.Subagent(m.Subagent.ID)
+		s, _ := t.work.Subagents.Subagent(m.Subagent.ID)
 		t.observeBackgroundStartLocked(s.ID, s.RunID, s.Status == agent.NativeSubagentStatusRunning, at)
 		return s.Background && s.Status == agent.NativeSubagentStatusRunning &&
-			(s.Label != before.Label || s.Kind != before.Kind || s.Scope != before.Scope ||
+			(s.Label != subagent.Label || s.Kind != subagent.Kind || s.Scope != subagent.Scope ||
 				!t.backgroundStarts[s.ID].at.Equal(startedAt))
 	case *agent.BackgroundCommandMessage:
-		before, _ := t.backgroundCommands.Command(m.Command.ID)
-		t.backgroundCommands.Apply(&m.Command)
-		c, _ := t.backgroundCommands.Command(m.Command.ID)
+		c, _ := t.work.Commands.Command(m.Command.ID)
 		t.observeBackgroundStartLocked(c.ID, "", c.Status == agent.BackgroundCommandStatusRunning, at)
-		return c.Status == agent.BackgroundCommandStatusRunning && c.Label != before.Label
-	case *agent.BackgroundRetiredMessage:
-		t.nativeSubagents.Retire(m.ID)
-		t.backgroundCommands.Retire(m.ID)
+		return c.Status == agent.BackgroundCommandStatusRunning && c.Label != command.Label
 	}
 	return false
 }
@@ -1915,16 +1871,6 @@ func (t *Task) observeBackgroundStartLocked(id, run string, running bool, at tim
 		t.backgroundStarts = make(map[string]backgroundStart)
 	}
 	t.backgroundStarts[id] = backgroundStart{run: run, at: at}
-}
-
-// hostExitedLocked ends the open root turn, every running card, and the
-// queued turn: the root harness process hosted them and can no longer report
-// them. Unanswered questions and a presented plan stay until a turn starts.
-func (t *Task) hostExitedLocked() {
-	t.nativeSubagents.HostExited()
-	t.backgroundCommands.HostExited()
-	t.turnContinues = false
-	t.turnEnded = true
 }
 
 // latestCommitSnapshot returns a copy of the most recently recorded repository
@@ -2166,32 +2112,6 @@ func (t *Task) publishLocked(prev task.State, at time.Time) {
 	}
 }
 
-// settledTurnStateLocked returns the state a parent turn settles into once its
-// trailing ResultMessage has arrived: asking or presenting a plan when the user
-// still owes input, running while the harness has queued a turn by itself or a
-// detached subagent or a shell command whose end wakes the agent is active, and
-// waiting otherwise. A harness can end the parent turn while background work
-// continues, so such a card keeps the task busy after the parent stops
-// producing output. When that work ends, the harness queues a turn to report
-// it; the task stays running until that turn's result or a host exit. A
-// running watch or a command whose end wakes no agent never keeps the task
-// running: the agent waits for the user meanwhile. A foreground card that is
-// still running at the result is stale evidence and falls back to waiting.
-//
-// The caller must hold t.mu.
-func (t *Task) settledTurnStateLocked() task.State {
-	switch {
-	case len(t.turnAsks) > 0:
-		return task.StateAsking
-	case t.turnExitPlan && t.planContent != "":
-		return task.StateHasPlan
-	case t.turnContinues || t.nativeSubagents.ActiveBackground() > 0 || t.backgroundCommands.Active() > 0:
-		return task.StateRunning
-	default:
-		return task.StateWaiting
-	}
-}
-
 // settleTurnLocked settles the activity of an ended root turn as of at. A
 // task still starting settles too: the agent can report a result before its
 // session goes live. The caller holds t.mu.
@@ -2200,7 +2120,7 @@ func (t *Task) settleTurnLocked(at time.Time) {
 	if cur != task.StateRunning && cur != task.StateStarting && cur != task.StateWaiting && cur != task.StateAsking {
 		return
 	}
-	t.setActivityLocked(t.settledTurnStateLocked(), at)
+	t.setActivityLocked(t.work.Settled(), at)
 }
 
 // turnStartedAtLocked returns the start of the running agent work Duration
@@ -2209,7 +2129,7 @@ func (t *Task) settleTurnLocked(at time.Time) {
 func (t *Task) turnStartedAtLocked() time.Time {
 	switch t.stateLocked() {
 	case task.StateRunning, task.StateAsking, task.StateHasPlan:
-		return t.turnMetrics.LiveSince()
+		return t.work.Metrics.LiveSince()
 	default:
 		return time.Time{}
 	}
@@ -2252,16 +2172,16 @@ func (t *Task) addParsedMessage(parsed agent.TimedMessage) (stateChanged bool) {
 		// The settlement trailer ends the agent process, which can die with its
 		// container without recording an exit. It is not part of the timeline.
 		before := t.backgroundCountsLocked()
-		t.hostExitedLocked()
+		t.work.HostExited()
 		changed := t.backgroundCountsLocked() != before
 		t.mu.Unlock()
 		return changed
 	}
 	initialState := t.stateLocked()
-	initialPlanMode, initialPlanID, initialPlanContent := t.inPlanMode, t.planExitID, t.planContent
+	initialPlanMode, initialPlanID, initialPlanContent := t.work.Plan.InMode, t.work.Plan.ExitID, t.work.Plan.Content
 	summaryChanged := false
 	defer func() {
-		stateChanged = summaryChanged || t.stateLocked() != initialState || t.inPlanMode != initialPlanMode || t.planExitID != initialPlanID || t.planContent != initialPlanContent
+		stateChanged = summaryChanged || t.stateLocked() != initialState || t.work.Plan.InMode != initialPlanMode || t.work.Plan.ExitID != initialPlanID || t.work.Plan.Content != initialPlanContent
 		t.mu.Unlock()
 	}()
 	producerAt := parsed.ProducerTime
@@ -2312,10 +2232,28 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 	} else {
 		t.lastProducerAt = producerAt
 	}
-	t.turnMetrics.Observe(m, producerAt)
+	var counts BackgroundCounts
+	var subagent agent.NativeSubagent
+	var command agent.BackgroundCommand
+	switch m.(type) {
+	case *agent.NativeSubagentMessage, *agent.BackgroundCommandMessage, *agent.BackgroundRetiredMessage, *agent.ExitMessage:
+		counts = t.backgroundCountsLocked()
+	}
+	switch m := m.(type) {
+	case *agent.NativeSubagentMessage:
+		subagent, _ = t.work.Subagents.Subagent(m.Subagent.ID)
+	case *agent.BackgroundCommandMessage:
+		command, _ = t.work.Commands.Command(m.Command.ID)
+	}
+	start := t.work.Observe(m, stateAt, producerAt)
 	t.exitStatus.Observe(m)
-	if !child {
-		t.observeTurnLocked(m, stateAt)
+	if start.Started {
+		t.startTurnLocked(start)
+	}
+	if _, ok := m.(*agent.AskMessage); ok && !child {
+		if cur := t.activityStateLocked(); cur == task.StateStarting || cur == task.StateRunning || cur == task.StateWaiting || cur == task.StateHasPlan {
+			t.setActivityLocked(task.StateAsking, stateAt)
+		}
 	}
 	if agent.IsInputDeliveryControl(m) {
 		return false
@@ -2324,9 +2262,6 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		t.recordRateLimitLocked(rateLimit, stateAt, producerAt)
 	}
 	if !child {
-		if tu, ok := m.(*agent.ToolUseMessage); ok {
-			t.trackToolUse(tu)
-		}
 		// A compaction boundary rewrites the summary's live context fill, so the
 		// task list must refresh even though the task state is unchanged.
 		summaryChanged = t.observeContextLocked(m, at, priorMetadata.SessionID)
@@ -2342,17 +2277,10 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 	// host exit.
 	switch m.(type) {
 	case *agent.NativeSubagentMessage, *agent.BackgroundCommandMessage, *agent.BackgroundRetiredMessage, *agent.ExitMessage:
-		before := t.backgroundCountsLocked()
-		detailsChanged := t.foldBackgroundLocked(m, at)
-		// The root harness process hosts its native subagents, so its exit ends
-		// their observable lifecycle and they no longer keep the task running.
-		if _, ok := m.(*agent.ExitMessage); ok && !child {
-			t.hostExitedLocked()
-		}
-		summaryChanged = summaryChanged || detailsChanged || t.backgroundCountsLocked() != before
-		t.turnMetrics.SetBackground(task.NewBackgroundWork(&t.nativeSubagents, &t.backgroundCommands), producerAt)
-		if cur := t.activityStateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.turnEnded {
-			if next := t.settledTurnStateLocked(); next != cur {
+		detailsChanged := t.observeBackgroundLocked(m, &subagent, &command, at)
+		summaryChanged = summaryChanged || detailsChanged || t.backgroundCountsLocked() != counts
+		if cur := t.activityStateLocked(); (cur == task.StateWaiting || cur == task.StateRunning) && t.work.TurnEnded {
+			if next := t.work.Settled(); next != cur {
 				t.setActivityLocked(next, stateAt)
 			}
 		}
@@ -2371,12 +2299,13 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		summaryChanged = true
 	}
 	if sm, ok := m.(*agent.SystemMessage); ok && !child && sm.Subtype == v4.SystemSubtypeContextCleared {
-		t.clearContextLocked(stateAt)
+		if s := t.stateLocked(); s == task.StateRunning || s == task.StateAsking || s == task.StateHasPlan {
+			t.setActivityLocked(task.StateWaiting, stateAt)
+		}
 	}
 	// Transition to waiting/asking when a result arrives.
 	if rm, ok := m.(*agent.ResultMessage); ok && !child {
 		t.completedRootTurns++
-		t.turnContinues = rm.TurnContinues
 		if len(rm.DiffStat) > 0 {
 			t.setLiveDiffStatLocked(rm.DiffStat)
 		}
@@ -2384,11 +2313,9 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 		if rm.ContextWindow > 0 {
 			t.reportedContextWindow = rm.ContextWindow
 		}
-		t.planDismissed = false
 		t.settleTurnLocked(stateAt)
 	}
 	if _, ok := m.(*agent.TurnEndedMessage); ok && !child {
-		t.turnContinues = false
 		t.settleTurnLocked(stateAt)
 	}
 	if !child {
@@ -2401,114 +2328,21 @@ func (t *Task) foldMessageLocked(m agent.Message, at, producerAt time.Time, repl
 	return summaryChanged
 }
 
-// observeTurnLocked folds a root message into the turn boundaries and the
-// evidence of the current turn: an accepted prompt or a TurnStartedMessage
-// starts a turn, its trailing result ends it, and the turn collects its
-// unanswered questions and whether it presented a plan. Agent output neither
-// starts nor ends a turn. A root input whose delivery is unresolved takes
-// effect once delivery completes or root output proves it was accepted; a
-// failed delivery discards it, so the task keeps the state the attempt started
-// from. The caller holds t.mu.
-func (t *Task) observeTurnLocked(m agent.Message, at time.Time) {
-	if task.AcceptedInputOutput(m) {
-		t.resolveInputLocked(true)
-	}
-	switch m := m.(type) {
-	case *agent.SystemMessage:
-		switch m.Subtype { //nolint:exhaustive // Only delivery controls settle inputs.
-		case v4.SystemSubtypeInputDeliveryStarted:
-			t.resolveInputLocked(false)
-			t.inputDelivering = true
-		case v4.SystemSubtypeInputDeliveryCompleted:
-			t.resolveInputLocked(true)
-		case v4.SystemSubtypeInputDeliveryFailed:
-			t.resolveInputLocked(false)
-		}
-	case *agent.TurnStartedMessage:
-		t.startTurnLocked(at)
-	case *agent.ResultMessage:
-		if t.turnEnded {
-			t.turnAsks, t.turnExitPlan = nil, false
-		}
-		t.turnEnded = true
-	case *agent.TurnEndedMessage:
-		t.turnEnded = true
-	case *agent.UserInputMessage:
-		if t.inputDelivering {
-			t.deferredInput, t.deferredInputAt = true, at
-		} else {
-			t.acceptInputLocked(at)
-		}
-	case *agent.AskMessage:
-		t.continueTurnLocked()
-		key := agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)
-		if !slices.ContainsFunc(t.turnAsks, func(a turnAsk) bool { return a.key == key && m.ToolUseID != "" }) {
-			t.turnAsks = append(t.turnAsks, turnAsk{key: key})
-		}
-		if cur := t.activityStateLocked(); cur == task.StateStarting || cur == task.StateRunning || cur == task.StateWaiting || cur == task.StateHasPlan {
-			t.setActivityLocked(task.StateAsking, at)
-		}
-	case *agent.ToolResultMessage:
-		if m.ToolUseID != "" && m.Error == "" {
-			key := agent.ToolKeyForSource(m.Provenance(), m.ToolUseID)
-			t.turnAsks = slices.DeleteFunc(t.turnAsks, func(a turnAsk) bool { return a.key == key })
-		}
-	case *agent.PendingUserActionMessage:
-		if m.Action.Kind != agent.PendingUserActionAskUserQuestion || m.Action.ToolUseID == "" {
-			return
-		}
-		key := agent.ToolKeyForSource(m.Provenance(), m.Action.ToolUseID)
-		if i := slices.IndexFunc(t.turnAsks, func(a turnAsk) bool { return a.key == key }); i >= 0 {
-			t.turnAsks[i].action = &m.Action
-		}
-	case *agent.ToolUseMessage:
-		if m.Name == agent.ToolExitPlanMode {
-			t.turnExitPlan = true
-		}
-	}
-}
-
-// resolveInputLocked ends an unresolved input delivery and applies its input,
-// as of its arrival, once accepted.
-func (t *Task) resolveInputLocked(accepted bool) {
-	if accepted && t.deferredInput {
-		t.acceptInputLocked(t.deferredInputAt)
-	}
-	t.inputDelivering, t.deferredInput, t.deferredInputAt = false, false, time.Time{}
-}
-
-// acceptInputLocked applies an accepted root input: it answers every open
-// question and starts a turn.
-func (t *Task) acceptInputLocked(at time.Time) {
-	t.turnAsks = nil
-	t.startTurnLocked(at)
-}
-
-// startTurnLocked starts a root turn after a trailing result; during a turn it
-// changes nothing. A waiting task, or one that a restart left starting, runs.
-// So does an asking task without unanswered questions; a question of the
-// current turn keeps asking until input answers it. The caller holds t.mu.
-func (t *Task) startTurnLocked(at time.Time) {
-	t.continueTurnLocked()
+// startTurnLocked runs the task for a root turn that started or accepted an
+// input. A waiting task, or one that a restart left starting, runs. So does an
+// asking task without unanswered questions; a question of the current turn
+// keeps asking until input answers it. The caller holds t.mu.
+func (t *Task) startTurnLocked(start task.TurnStart) {
 	switch t.activityStateLocked() {
 	case task.StateStarting, task.StateWaiting, task.StateHasPlan:
 	case task.StateAsking:
-		if len(t.turnAsks) > 0 {
+		if start.Asking {
 			return
 		}
 	default:
 		return
 	}
-	t.setActivityLocked(task.StateRunning, at)
-}
-
-// continueTurnLocked keeps the current root turn; after a trailing result it
-// starts a new one.
-func (t *Task) continueTurnLocked() {
-	if t.turnEnded {
-		t.turnEnded = false
-		t.turnAsks, t.turnExitPlan = nil, false
-	}
+	t.setActivityLocked(task.StateRunning, start.At)
 }
 
 func rateLimitFromMessage(m *agent.RateLimitMessage, observedAt time.Time) RateLimit {
@@ -2576,54 +2410,6 @@ func activeRateLimit(rateLimits map[quotaWindowKey]RateLimit, now time.Time) Rat
 		}
 	}
 	return active
-}
-
-// writeToolInput is the JSON input schema for the Write tool_use block.
-type writeToolInput struct {
-	FilePath string `json:"file_path"`
-	Content  string `json:"content"`
-}
-
-// editToolInput is the JSON input schema for the Edit tool_use block.
-type editToolInput struct {
-	FilePath   string `json:"file_path"`
-	OldString  string `json:"old_string"`
-	NewString  string `json:"new_string"`
-	ReplaceAll bool   `json:"replace_all"`
-}
-
-// trackToolUse inspects a ToolUseMessage for plan-related tools and updates
-// PlanFile, InPlanMode, and which ExitPlanMode carries the current plan
-// (planExitID in the task snapshot). The caller must hold t.mu.
-func (t *Task) trackToolUse(tu *agent.ToolUseMessage) {
-	switch tu.Name {
-	case "EnterPlanMode":
-		t.inPlanMode = true
-	case agent.ToolExitPlanMode:
-		t.inPlanMode = false
-		t.planExitID = tu.ToolUseID
-	case agent.ToolWrite:
-		if t.planDismissed {
-			return
-		}
-		var input writeToolInput
-		if json.Unmarshal(tu.Input, &input) == nil && strings.Contains(input.FilePath, ".claude/plans/") {
-			t.planFile = input.FilePath
-			t.planContent = input.Content
-		}
-	case agent.ToolEdit:
-		if t.planDismissed {
-			return
-		}
-		var input editToolInput
-		if json.Unmarshal(tu.Input, &input) == nil && t.planFile == input.FilePath && t.planContent != "" {
-			if input.ReplaceAll {
-				t.planContent = strings.ReplaceAll(t.planContent, input.OldString, input.NewString)
-			} else {
-				t.planContent = strings.Replace(t.planContent, input.OldString, input.NewString, 1)
-			}
-		}
-	}
 }
 
 // terminalLogSummary projects the live task and its bounded terminal result

@@ -26,6 +26,7 @@ function turn(number: number): HistoryTurn {
     model: "test-model",
     durationMs: 80_000,
     durationAPIMs: 60_000,
+    row: { startedAt: new Date("2026-01-01T00:00:00Z") },
     usage: {
       inputTokens: 1_200,
       outputTokens: 500,

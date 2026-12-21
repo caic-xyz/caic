@@ -2705,6 +2705,52 @@ export interface HistoryRoute {
   agentID?: string;
 }
 
+/** HistoryTimeSpan is a period; EndedAt is absent while it lasts. */
+export interface HistoryTimeSpan {
+  startedAt: Date;
+  endedAt?: Date;
+}
+
+/**
+ * HistoryIdleSpan is a period during which the task did not run, with the state
+ * its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
+ * can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
+ * covers any time without a harness process, whatever ended it. EndedAt is
+ * absent while the state lasts; a quota block ends at its reset, possibly in the
+ * future, and waiting follows it.
+ */
+export interface HistoryIdleSpan {
+  state: TaskState;
+  startedAt: Date;
+  endedAt?: Date;
+}
+
+/**
+ * HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,
+ * which is At minus DurationMS but not before the previous turn's At, until the
+ * next turn's StartedAt. The task's work time is the sum over its turns of
+ * DurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.
+ */
+export interface HistoryTurnRow {
+  startedAt: Date;
+  /**
+   * BackgroundMS is the time that background work kept the task running after
+   * the turn ended, and BackgroundSince starts the part that still grows,
+   * which BackgroundMS excludes.
+   */
+  backgroundMs?: number /* int64 */;
+  backgroundSince?: Date;
+  /** AgentIDs names the activities that ran in the row, in order of their start. */
+  agentIDs?: string[];
+  /**
+   * Background holds when subagents or commands that keep the task running
+   * worked, during the turn too, and Idle when the task waited. Each is oldest
+   * first, without overlap; asking can overlap the turn and background work.
+   */
+  background?: HistoryTimeSpan[];
+  idle?: HistoryIdleSpan[];
+}
+
 /**
  * HistoryTurn retains numeric invocation facts independently of transcript
  * lifetime. SectionID associates the turn with its context. Pricing is obtained
@@ -2728,6 +2774,7 @@ export interface HistoryRoute {
  * ContextTokens is the root context size when the turn ended, as the task's
  * context meter measures it: the native occupancy when the harness reports it,
  * else the input context of the last root API call. Zero means unknown.
+ * Row places the turn, and the background work and idle time around it.
  */
 export interface HistoryTurn {
   recordID: number /* uint64 */;
@@ -2747,6 +2794,7 @@ export interface HistoryTurn {
   changeStat?: EventChangeStat;
   cost?: EventCost;
   contextTokens?: number /* int */;
+  row: HistoryTurnRow;
 }
 
 /**
@@ -2767,20 +2815,6 @@ export interface HistoryRunningTurn {
   startedAt: Date;
   askMs?: number /* int64 */;
   askingSince?: Date;
-}
-
-/**
- * HistoryIdleSpan is a period during which the task did not run, with the state
- * its card showed: waiting, out_of_quota, asking, has_plan, or stopped. Asking
- * can overlap a turn or a subagent, which then waits or works meanwhile. Stopped
- * covers any time without a harness process, whatever ended it. EndedAt is
- * absent while the state lasts; a quota block ends at its reset, possibly in the
- * future, and waiting follows it.
- */
-export interface HistoryIdleSpan {
-  state: TaskState;
-  startedAt: Date;
-  endedAt?: Date;
 }
 
 /** HistoryToolTiming aggregates completed tools across root and child actors. */
@@ -2889,8 +2923,6 @@ export interface HistoryMetadata {
   setupEndedAt?: Date;
   turns: HistoryTurn[];
   runningTurn?: HistoryRunningTurn;
-  /** Oldest first, without overlap. */
-  idle?: HistoryIdleSpan[];
   tools: HistoryToolTiming[];
   activities: HistoryActivity[];
   backgroundCommands: HistoryBackgroundCommand[];

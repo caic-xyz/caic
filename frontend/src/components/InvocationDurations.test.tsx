@@ -20,6 +20,7 @@ const turn: HistoryTurn = {
   cost: { usd: 0.125, source: "reported" },
   durationMs: 5000,
   durationAPIMs: 4000,
+  row: { startedAt: new Date("2025-12-31T23:59:55Z") },
   usage: {
     inputTokens: 1000,
     outputTokens: 500,

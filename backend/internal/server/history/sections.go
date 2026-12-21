@@ -15,6 +15,7 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 	"github.com/maruel/apisdkgen/apidto"
 )
 
@@ -57,14 +58,7 @@ type sectionIndex struct {
 	promptWait     int // Turn whose wait the pending prompt ended, or -1.
 	startAt        time.Time
 	startPos       v2.HistoryPosition
-	// asks holds the open root questions' tool use IDs. askIdle reports that
-	// the pending turn only waits for answers since askMark; askMS sums its
-	// earlier such waits.
-	asks    map[string]struct{}
-	askIdle bool
-	askMS   int64
-	askMark int64
-	idles   idleFold
+	clock          workClock
 	// halted reports that the harness process exited during the pending turn:
 	// its start stands, but the turn no longer runs until root input or
 	// activity resumes it.
@@ -93,8 +87,8 @@ func newSectionIndex() sectionIndex {
 	return sectionIndex{
 		current: v2.HistorySection{ID: "1", Skills: []v2.EventSkillLoad{}},
 		tools:   map[toolKey]toolStart{}, totals: map[string]v2.HistoryToolTiming{},
-		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, activityRuns: map[string][]activityRun{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1, asks: map[string]struct{}{},
-		idles: idleFold{asks: map[agent.ToolKey]struct{}{}, quotas: map[quotaKey]time.Time{}},
+		activities: map[string]v2.HistoryActivity{}, activityOrigins: map[string]v2.HistoryPosition{}, activityRuns: map[string][]activityRun{}, backgroundCommands: []v2.HistoryBackgroundCommand{}, backgroundIndex: map[string]int{}, transcripts: map[string]struct{}{}, routing: map[activityRoute]uint64{}, pendingScopes: map[string]map[string]uint64{}, transcriptOrigins: map[transcriptOrigin]transcriptObservation{}, runningPositions: map[string]transcriptObservation{}, lifecycleAnchors: map[string]time.Time{}, waiting: -1, promptWait: -1,
+		clock: workClock{quotas: map[quotaKey]time.Time{}},
 		turns: []v2.HistoryTurn{}, lastResultFact: -1, actorRecords: map[string][]uint64{}, delegationRecords: map[delegationScope][]uint64{},
 	}
 }
@@ -105,7 +99,6 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 		s.revision++
 	}
 	p := eventPosition(e)
-	s.accrueAsk(m.Ts)
 	s.observeTool(m)
 	s.observeActivity(e)
 	rootBoundary := !historyChild(&m.Source) && (m.Init != nil || m.System != nil && (m.System.Subtype == v2.EventSystemSubtypeCompactBoundary || m.System.Subtype == v2.EventSystemSubtypeContextCleared))
@@ -152,14 +145,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 				s.clearPrompt()
 			case v2.EventSystemSubtypeInputDeliveryFailed:
 				// An undelivered prompt neither starts a turn nor ends the previous
-				// turn's wait. Projected history omits delivery completion, so only
-				// root output proves that the prompt was accepted.
-				// TODO: Project prompt delivery completion into history. Today a
-				// failed steer that follows a delivered prompt with no root output
-				// yet discards that prompt here, so the turn starts later than
-				// task.TurnMetrics reports. Fix it by recording delivery completion
-				// in the projected events and treating a delivered prompt like
-				// promptAccepted.
+				// turn's wait.
 				if !s.promptAccepted {
 					if s.promptWait >= 0 {
 						t := &s.turns[s.promptWait]
@@ -225,7 +211,6 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 		if m.SkillLoad != nil {
 			s.addSkill(*m.SkillLoad)
 		}
-		s.observeAsk(m)
 		if m.Result != nil && !historyChild(&m.Source) {
 			r := m.Result
 			model := r.Usage.ReportedModel
@@ -241,7 +226,7 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 				duration = max(0, m.Ts-s.startAt.UnixMilli())
 				s.facts[len(s.facts)-1].duration = float64(duration) / 1000
 			}
-			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.askMS, duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
+			s.turns = append(s.turns, v2.HistoryTurn{HistoryPosition: p, Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), At: apidto.FromTime(historyTime(m.Ts)), Model: model, Effort: s.effort, Usage: r.Usage, DurationMS: duration, DurationAPIMS: int64(math.Round(r.DurationAPI * 1000)), AskMS: min(s.clock.work.Metrics.LastAsked().Milliseconds(), duration), Cost: r.Cost, ContextTokens: s.contextMeter.Tokens()})
 			s.turnStarts = append(s.turnStarts, s.startPos)
 			s.waiting = len(s.turns) - 1
 			s.clearPrompt()
@@ -264,8 +249,6 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 			s.afterBackgroundPrompt = len(m.Result.PendingToolUseIDs) != 0
 		}
 	}
-	s.noteAskIdle(m.Ts)
-	s.noteIdle(m.Ts)
 	s.last = p
 	s.indexRecords(e)
 }
@@ -345,10 +328,6 @@ func (s *sectionIndex) close(e *v2.HistoryEvent) {
 // does.
 func (s *sectionIndex) clearPrompt() {
 	s.halted = false
-	clear(s.asks)
-	s.askIdle = false
-	s.askMS = 0
-	s.askMark = 0
 	s.promptPos = v2.HistoryPosition{}
 	s.promptAccepted = false
 	s.promptWait = -1
@@ -370,12 +349,19 @@ func (s *sectionIndex) observeStart(p v2.HistoryPosition, ts int64) {
 	}
 }
 
-// observeContext folds one raw record into the root context size and the idle
-// state.
-func (s *sectionIndex) observeContext(msg agent.Message) {
+// observeRaw folds one raw message into the root context size and the work
+// clock. Raw messages carry what projected events omit: failed questions,
+// presented plans, delivery completion, and results that the harness follows
+// with a turn.
+func (s *sectionIndex) observeRaw(msg agent.Message, at time.Time) {
 	s.contextMeter.Observe(msg, s.contextSession.SessionID)
 	s.contextSession.Apply(msg)
-	s.idles.observe(msg)
+	if s.clock.observe(msg, at) {
+		s.revision++
+	}
+	if m, ok := msg.(*agent.SystemMessage); ok && !m.Provenance().IsChild() && m.Subtype == v4.SystemSubtypeInputDeliveryCompleted && s.promptPos.RecordID != 0 {
+		s.promptAccepted = true
+	}
 }
 
 // observeTurnEnd closes a turn that its end left open: the end's projected
@@ -387,83 +373,15 @@ func (s *sectionIndex) observeTurnEnd(msg agent.Message) {
 	}
 }
 
-// observeAsk tracks the root agent's open questions: each is open from its
-// ask event to the tool result that carries the user's answer.
-func (s *sectionIndex) observeAsk(m *v2.EventMessage) {
-	if historyChild(&m.Source) {
-		return
-	}
-	if m.Ask != nil && m.Ask.ToolUseID != "" && m.Ts > 0 {
-		if _, ok := s.asks[m.Ask.ToolUseID]; !ok {
-			s.asks[m.Ask.ToolUseID] = struct{}{}
-			s.revision++
-		}
-	}
-	if m.ToolResult != nil {
-		if _, ok := s.asks[m.ToolResult.ToolUseID]; ok {
-			delete(s.asks, m.ToolResult.ToolUseID)
-			s.revision++
-		}
-	}
-}
-
-// accrueAsk adds the wait since askMark to askMS when the turn only waited
-// for answers until the event at ts. Only events change that state, so it
-// holds between them.
-func (s *sectionIndex) accrueAsk(ts int64) {
-	if s.askIdle && ts > s.askMark {
-		s.askMS += ts - s.askMark
-		s.askMark = ts
-	}
-}
-
-// noteAskIdle records whether the turn only waits for answers after the event
-// at ts. A change alters the running turn, so it revises the metadata.
-func (s *sectionIndex) noteAskIdle(ts int64) {
-	idle := len(s.asks) > 0 && s.idle()
-	if idle == s.askIdle {
-		return
-	}
-	s.askIdle = idle
-	if idle && ts > 0 {
-		s.askMark = ts
-	}
-	s.revision++
-}
-
-// idle reports that the turn does nothing but wait for answers: no tool call
-// of this turn other than a question, subagent, or background command runs.
-// Work that runs while a question is open is the agent's time, not the user's.
-// A watch only observes, so it is not work, as in task.TurnMetrics.
-// A tool call from an earlier turn that never got a result does not count.
-func (s *sectionIndex) idle() bool {
-	start := s.startAt.UnixMilli()
-	for key, tool := range s.tools {
-		if _, ok := s.asks[key.id]; !ok && tool.ts >= start {
-			return false
-		}
-	}
-	for id := range s.activities {
-		if s.activities[id].Status == string(v2.EventNativeSubagentStatusRunning) {
-			return false
-		}
-	}
-	for i := range s.backgroundCommands {
-		if c := &s.backgroundCommands[i]; c.Status == "running" && !c.Watch {
-			return false
-		}
-	}
-	return true
-}
-
 // runningTurn reports the turn in progress, if any.
 func (s *sectionIndex) runningTurn() *v2.HistoryRunningTurn {
 	if s.startPos.RecordID == 0 || s.halted {
 		return nil
 	}
-	turn := &v2.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: s.askMS}
-	if s.askIdle {
-		turn.AskingSince = apidto.FromTime(historyTime(s.askMark))
+	asked, since := s.clock.work.Metrics.Asked()
+	turn := &v2.HistoryRunningTurn{Number: len(s.turns) + 1, SectionID: s.current.ID, StartedAt: apidto.FromTime(s.startAt), AskMS: asked.Milliseconds()}
+	if !since.IsZero() {
+		turn.AskingSince = apidto.FromTime(since.UTC())
 	}
 	return turn
 }
@@ -532,7 +450,7 @@ func (s *sectionIndex) snapshot() ([]v2.HistorySection, v2.HistoryMetadata) {
 	}
 	metadata.Turns = slices.Clone(s.turns)
 	metadata.RunningTurn = s.runningTurn()
-	metadata.Idle = s.idles.appendSpan(slices.Clone(s.idles.spans), 0)
+	s.fillRows(&metadata)
 	metadata.Tools = make([]v2.HistoryToolTiming, 0, len(s.totals))
 	for _, t := range s.totals {
 		metadata.Tools = append(metadata.Tools, t)
@@ -847,8 +765,6 @@ func (s *sectionIndex) hostExited(at time.Time) {
 	for i := range s.backgroundCommands {
 		s.retireCommand(i)
 	}
-	s.noteAskIdle(at.UnixMilli())
-	s.noteIdle(at.UnixMilli())
 }
 
 // retire folds a card that the harness stopped listing without an outcome: a
@@ -1078,53 +994,101 @@ func (s *sectionIndex) addSectionAsks(sections []v2.HistorySection) {
 	for i := range s.turns {
 		asks[s.turns[i].SectionID] += s.turns[i].AskMS
 	}
-	asks[s.current.ID] += s.askMS
+	asked, _ := s.clock.work.Metrics.Asked()
+	asks[s.current.ID] += asked.Milliseconds()
 	for i := range sections {
 		sections[i].AskMS = min(asks[sections[i].ID], sections[i].DurationMS)
 	}
 }
 
-// noteIdle derives the task's idle state after the event at ts, in the order
-// taskrun settles a turn. It is empty until the first turn starts.
-func (s *sectionIndex) noteIdle(ts int64) {
-	if s.idles.set(s.idleState(), ts) {
-		s.revision++
+// fillRows lays the task's background work and idle time out over the rows of
+// its completed turns.
+func (s *sectionIndex) fillRows(m *v2.HistoryMetadata) {
+	turns := m.Turns
+	if len(turns) == 0 {
+		return
+	}
+	starts := make([]int64, len(turns)+1) // Then the running turn's, or 0.
+	previous := int64(0)
+	for i := range turns {
+		end := unixMilli(turns[i].At)
+		starts[i] = min(end, max(previous, end-turns[i].DurationMS))
+		turns[i].Row.StartedAt = apidto.UnixMilli(starts[i])
+		previous = end
+	}
+	if m.RunningTurn != nil {
+		starts[len(turns)] = max(previous, unixMilli(m.RunningTurn.StartedAt))
+	}
+	// Each span reaches the rows that it overlaps, which end where the next starts.
+	each := func(sp span, f func(i int, cut span)) {
+		first, _ := slices.BinarySearch(starts[:len(turns)], sp.start+1)
+		for i := max(0, first-1); i < len(turns) && (sp.end == 0 || starts[i] < sp.end); i++ {
+			cut := span{max(sp.start, starts[i]), sp.end}
+			if next := starts[i+1]; next != 0 && (cut.end == 0 || next < cut.end) {
+				cut.end = next
+			}
+			if cut.end == 0 || cut.end > cut.start {
+				f(i, cut)
+			}
+		}
+	}
+	for _, sp := range s.clock.background {
+		each(sp, func(i int, cut span) {
+			row := &turns[i].Row
+			row.Background = append(row.Background, timeSpan(cut))
+			after := max(cut.start, unixMilli(turns[i].At))
+			if cut.end == 0 {
+				row.BackgroundSince = apidto.UnixMilli(after)
+			} else {
+				row.BackgroundMS += max(0, cut.end-after)
+			}
+		})
+	}
+	for _, sp := range s.clock.idleSpans() {
+		each(sp.span, func(i int, cut span) {
+			t := timeSpan(cut)
+			turns[i].Row.Idle = append(turns[i].Row.Idle, v2.HistoryIdleSpan{State: sp.state, StartedAt: t.StartedAt, EndedAt: t.EndedAt})
+		})
+	}
+	for _, run := range s.agentSpans() {
+		each(run.span, func(i int, _ span) {
+			if row := &turns[i].Row; !slices.Contains(row.AgentIDs, run.id) {
+				row.AgentIDs = append(row.AgentIDs, run.id)
+			}
+		})
 	}
 }
 
-func (s *sectionIndex) idleState() v2.TaskState {
-	f := &s.idles
-	running := s.startPos.RecordID != 0 && !s.halted
-	switch {
-	case f.exited:
-		return v2.TaskStateStopped
-	case len(f.asks) > 0:
-		return v2.TaskStateAsking
-	case running || len(s.turns) == 0:
-		return ""
-	case f.exitPlan && f.plan:
-		return v2.TaskStateHasPlan
-	case f.continues || s.keepsRunning():
-		return ""
-	default:
-		return v2.TaskStateWaiting
-	}
+type agentSpan struct {
+	span
+
+	id string
 }
 
-// keepsRunning reports whether detached work keeps the task running after its
-// turn ended: a detached subagent, or a command whose end wakes the agent.
-func (s *sectionIndex) keepsRunning() bool {
+// agentSpans returns every subagent run with a known start, in order of start.
+// A run that ended without a report counts only where it started.
+func (s *sectionIndex) agentSpans() []agentSpan {
+	var out []agentSpan
 	for id := range s.activities {
-		if a := s.activities[id]; a.Background && a.Status == string(v2.EventNativeSubagentStatusRunning) {
-			return true
+		a := s.activities[id]
+		for _, run := range s.runsOf(&a) {
+			if run.StartedAt.IsZero() {
+				continue
+			}
+			sp := agentSpan{span{start: unixMilli(run.StartedAt)}, id}
+			switch {
+			case !run.EndedAt.IsZero():
+				sp.end = max(sp.start+1, unixMilli(run.EndedAt))
+			case run.Status != string(v2.EventNativeSubagentStatusRunning):
+				sp.end = sp.start + 1
+			}
+			out = append(out, sp)
 		}
 	}
-	for i := range s.backgroundCommands {
-		if c := &s.backgroundCommands[i]; c.Status == "running" && !c.Watch && c.WakesAgent {
-			return true
-		}
-	}
-	return false
+	slices.SortFunc(out, func(a, b agentSpan) int {
+		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.id, b.id))
+	})
+	return out
 }
 
 type summaryCounter struct {

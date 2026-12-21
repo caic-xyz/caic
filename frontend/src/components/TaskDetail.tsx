@@ -43,7 +43,7 @@ import {
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 
-import { agentRuns, agentTimeByTurn, longestAgentTime, sumAgentTime, type AgentRun } from "../agentRuns";
+import { agentRuns, longestAgentTime, sumAgentTime, turnAgentTime as readAgentTime, type AgentRun } from "../agentRuns";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
@@ -1126,15 +1126,8 @@ export default function TaskDetail(props: Props) {
       );
     return <NativeAgents runs={archived()} settled={nativeSettled()} renderTranscript={renderNativeTranscript} />;
   };
-  const agentTimes = createMemo(() =>
-    agentTimeByTurn(
-      metadata()?.turns ?? [],
-      metadata()?.runningTurn ?? null,
-      runs(),
-      metadata()?.backgroundCommands ?? [],
-      metadata()?.idle ?? [],
-      nativeSettled(),
-    ),
+  const agentTimes = createMemo(
+    () => new Map((metadata()?.turns ?? []).map((turn) => [turn.number, readAgentTime(turn, nativeSettled())])),
   );
   const turnAgentTime = (turn: number) => agentTimes().get(turn) ?? null;
   const contextAgentTimes = createMemo(() => {

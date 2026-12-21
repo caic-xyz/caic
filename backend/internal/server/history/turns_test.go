@@ -255,6 +255,19 @@ func testRunningTurn(t *testing.T) {
 			t.Fatalf("completed: model = %d, spans = %+v\nwant %+v", got.ModelMS, s, wantSpans)
 		}
 	})
+	t.Run("a failed steer keeps the start of a delivered prompt", func(t *testing.T) {
+		t.Parallel()
+		f := newLiveTimeline(t)
+		f.add(
+			at(1_000, agent.InputDeliveryStarted(), prompt()), at(1_500, agent.InputDeliveryCompleted()),
+			at(2_000, agent.InputDeliveryStarted(), prompt()), at(2_500, agent.InputDeliveryFailed(errors.New("closed"))),
+			at(3_000, &agent.TextMessage{Text: "working"}),
+		)
+		want := &v2.HistoryRunningTurn{Number: 1, SectionID: "1", StartedAt: apidto.UnixMilli(1_000)}
+		if r := f.running(); !reflect.DeepEqual(r, want) {
+			t.Fatalf("running = %+v, want %+v", r, want)
+		}
+	})
 	t.Run("work running beside a question is the agent's time", func(t *testing.T) {
 		t.Parallel()
 		// Minimized from a task log: Claude starts a background subagent, then

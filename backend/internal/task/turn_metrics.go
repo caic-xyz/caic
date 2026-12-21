@@ -38,7 +38,9 @@ type TurnMetrics struct {
 	askingSince time.Time     // Start of the current wait for an answer; zero outside one.
 	askedInSpan bool          // The current wait interrupted a busy span, which its end resumes.
 	resumedAt   time.Time     // End of the turn's last wait outside a busy span.
-	asked       time.Duration // The turn's finished waits, which its native duration includes.
+	asked       time.Duration // The turn's finished waits since its process started, which its native duration includes.
+	waited      time.Duration // All of the turn's finished waits, which its elapsed time includes.
+	lastAsked   time.Duration // What the last completed turn's own duration includes of its waits.
 	counted     time.Duration // The turn's work before those waits, already in Duration.
 }
 
@@ -58,8 +60,22 @@ func (s *TurnMetrics) LiveSince() time.Time {
 	}
 }
 
-// SetBackground records, as of at, which background work runs. The caller owns
-// the lifecycle folds and reports their outcome after each change.
+// InTurn reports whether a root turn is in progress.
+func (s *TurnMetrics) InTurn() bool { return !s.startedAt.IsZero() }
+
+// Asked returns how long the root turn in progress only waited for answers,
+// and when its current such wait started, or zero outside one. The duration
+// excludes the current wait.
+func (s *TurnMetrics) Asked() (waited time.Duration, since time.Time) {
+	return s.waited, s.askingSince
+}
+
+// LastAsked returns the part of the last completed turn's own duration, native
+// or elapsed, during which it only waited for answers.
+func (s *TurnMetrics) LastAsked() time.Duration { return s.lastAsked }
+
+// SetBackground records, as of at, which background work runs. [Work] owns the
+// lifecycle folds and reports their outcome after each change.
 func (s *TurnMetrics) SetBackground(w BackgroundWork, at time.Time) {
 	s.background = w
 	s.updateIdleSpan(at)
@@ -78,6 +94,10 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 	switch m := msg.(type) {
 	case *agent.ResultMessage:
 		s.stopAsking(at)
+		s.lastAsked = s.waited
+		if _, ok := agent.NativeDuration(m); ok {
+			s.lastAsked = s.asked
+		}
 		s.NumTurns += max(m.NumTurns, 1)
 		if s.busySince.IsZero() {
 			if duration, ok := agent.NativeDuration(m); ok {
@@ -95,6 +115,7 @@ func (s *TurnMetrics) Observe(msg agent.Message, at time.Time) {
 		s.background = BackgroundWork{}
 		s.endSpan(at)
 		if !s.askingSince.IsZero() {
+			s.waited += max(0, at.Sub(s.askingSince))
 			s.askingSince, s.askedInSpan, s.resumedAt = time.Time{}, false, at
 		}
 		clear(s.asks)
@@ -187,10 +208,12 @@ func (s *TurnMetrics) stopAsking(at time.Time) {
 	if s.askingSince.IsZero() {
 		return
 	}
+	wait := max(0, at.Sub(s.askingSince))
+	s.asked += wait
+	s.waited += wait
 	if s.askedInSpan {
 		s.busySince = at
 	} else {
-		s.asked += max(0, at.Sub(s.askingSince))
 		s.resumedAt = at
 	}
 	s.askingSince, s.askedInSpan = time.Time{}, false
@@ -202,7 +225,7 @@ func (s *TurnMetrics) resetTurn() {
 	s.accepted, s.askedInSpan = false, false
 	clear(s.asks)
 	clear(s.tools)
-	s.asked, s.counted = 0, 0
+	s.asked, s.waited, s.counted = 0, 0, 0
 }
 
 // updateIdleSpan opens a busy span at when detached work runs while the root
@@ -234,12 +257,4 @@ type BackgroundWork struct {
 	// Any also covers a foreground subagent and a command whose end wakes no
 	// agent, which count only beside an open question.
 	Any bool
-}
-
-// NewBackgroundWork summarizes the folded lifecycles.
-func NewBackgroundWork(subagents *agent.NativeSubagentTimeline, commands *agent.BackgroundCommandTimeline) BackgroundWork {
-	return BackgroundWork{
-		Detached: subagents.ActiveBackground() > 0 || commands.Active() > 0,
-		Any:      subagents.Active() > 0 || commands.Running() > 0,
-	}
 }

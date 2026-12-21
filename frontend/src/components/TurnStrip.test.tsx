@@ -19,6 +19,7 @@ function turn(number: number, durationMs: number): HistoryTurn {
     model: "model",
     durationMs,
     durationAPIMs: 0,
+    row: { startedAt: new Date("2026-01-01T00:00:00Z") },
     usage: { inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0, reportedModel: "" },
   };
 }

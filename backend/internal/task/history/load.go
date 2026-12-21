@@ -403,33 +403,16 @@ func ExportDiscussion(path string, resolver ParserResolver) (string, error) {
 // accounting survives a trailer without cost or usage until EOF, when the
 // latest authoritative trailer and every root result are known.
 type taskMetadataProjection struct {
-	turnMetrics task.TurnMetrics
-	subagents   agent.NativeSubagentTimeline // Background work extends turnMetrics as on the live task.
-	commands    agent.BackgroundCommandTimeline
-	costs       task.CostTracker
-	usage       agent.Usage // Root usage summed as the live task sums it.
+	work  task.Work
+	costs task.CostTracker
+	usage agent.Usage // Root usage summed as the live task sums it.
 }
 
 func (p *taskMetadataProjection) apply(loaded *LoadedTask, messages []agent.TimedMessage) {
 	for _, parsed := range messages {
-		p.turnMetrics.Observe(parsed.Message, parsed.ProducerTime)
+		p.work.Observe(parsed.Message, parsed.ProducerTime, parsed.ProducerTime)
 		loaded.Apply(parsed.Message)
 		switch msg := parsed.Message.(type) {
-		case *agent.NativeSubagentMessage:
-			p.subagents.Apply(&msg.Subagent)
-			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
-		case *agent.BackgroundCommandMessage:
-			p.commands.Apply(&msg.Command)
-			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
-		case *agent.BackgroundRetiredMessage:
-			p.subagents.Retire(msg.ID)
-			p.commands.Retire(msg.ID)
-			p.turnMetrics.SetBackground(task.NewBackgroundWork(&p.subagents, &p.commands), parsed.ProducerTime)
-		case *agent.ExitMessage:
-			if !msg.Provenance().IsChild() {
-				p.subagents.HostExited()
-				p.commands.HostExited()
-			}
 		case *agent.MetaMessage:
 			loaded.Harness = harness.Name(msg.Harness)
 			loaded.TitleManual = msg.TitleManual
@@ -482,10 +465,10 @@ func (p *taskMetadataProjection) finish(loaded *LoadedTask) {
 	}
 	r := loaded.LastTrailer
 	if r.Duration == 0 {
-		r.Duration = p.turnMetrics.Duration
+		r.Duration = p.work.Metrics.Duration
 	}
 	if r.NumTurns == 0 {
-		r.NumTurns = p.turnMetrics.NumTurns
+		r.NumTurns = p.work.Metrics.NumTurns
 	}
 	// A trailer without a cost or usage, such as a crash, takes the amounts
 	// folded from every result, not the last result's report: a harness's

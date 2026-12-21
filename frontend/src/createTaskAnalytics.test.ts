@@ -51,6 +51,7 @@ function manifestValue() {
       model: "original",
       durationMs: 1000,
       durationAPIMs: 900,
+      row: { startedAt: "2025-12-31T23:59:59Z" as never },
       usage: {
         inputTokens: 10,
         outputTokens: 2,

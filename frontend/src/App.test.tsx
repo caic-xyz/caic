@@ -1250,6 +1250,7 @@ describe("Performance turn view", () => {
       model: "model",
       durationMs: (i + 1) * 1000,
       durationAPIMs: 0,
+      row: { startedAt: new Date("2026-01-01T00:00:00Z") },
       usage: {
         inputTokens: 0,
         outputTokens: 0,

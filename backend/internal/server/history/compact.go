@@ -50,6 +50,7 @@ type recordEffect struct {
 	eventPos    int // relative to the record's first event
 	fact        *data.Fact
 	rawMsg      agent.Message
+	rawAt       time.Time // The producer time of rawMsg.
 	turnEndMsg  agent.Message
 	hostExitAt  time.Time
 	hasHostExit bool
@@ -161,7 +162,7 @@ func (c *deltaCompactor) projectRecord(record taskhistory.Record) pendingRecord 
 		m := parsed.Message
 		first := len(c.events) - evStart
 		fact := costFactFor(parsed, v2.HistoryPosition{RecordID: record.ID, Index: uint32(first)}) //nolint:gosec // A 32 MiB record cannot emit 2^32 projections.
-		c.effects = append(c.effects, recordEffect{eventPos: first, fact: fact, rawMsg: m})
+		c.effects = append(c.effects, recordEffect{eventPos: first, fact: fact, rawMsg: m, rawAt: parsed.ProducerTime})
 		var projected []v2.EventMessage
 		if _, settled := m.(*agent.MetaResultMessage); settled {
 			// The host settled the task, possibly after its container died
@@ -459,7 +460,7 @@ func (c *deltaCompactor) commitRecord(rec *pendingRecord) error {
 				}
 			}
 			if eff.rawMsg != nil {
-				s.sections.observeContext(eff.rawMsg)
+				s.sections.observeRaw(eff.rawMsg, eff.rawAt)
 			}
 			if eff.turnEndMsg != nil {
 				s.sections.observeTurnEnd(eff.turnEndMsg)

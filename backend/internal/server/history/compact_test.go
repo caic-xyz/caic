@@ -179,7 +179,7 @@ func projectUncompacted(t testing.TB, path, initialPrompt string) uncompactedPro
 		var recIndex uint32
 		for messageIndex, parsed := range record.Messages {
 			m := parsed.Message
-			sections.observeContext(m)
+			sections.observeRaw(m, parsed.ProducerTime)
 			var projected []v2.EventMessage
 			if _, settled := m.(*agent.MetaResultMessage); settled {
 				projected = tracker.InterruptOpenTools(parsed.ProducerTime)

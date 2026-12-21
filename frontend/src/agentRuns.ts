@@ -1,14 +1,6 @@
-// Splits native subagents into their runs and measures how long they worked while no root turn ran.
+// Splits native subagents into their runs and reads the background work that the server places in each turn's row.
 
-import type {
-  EventMessage,
-  HistoryActivity,
-  HistoryBackgroundCommand,
-  HistoryIdleSpan,
-  HistoryRunningTurn,
-  HistoryTurn,
-  TaskState,
-} from "@sdk/types.gen";
+import type { EventMessage, HistoryActivity, HistoryTimeSpan, HistoryTurn, TaskState } from "@sdk/types.gen";
 
 // AgentRun is one run of a native subagent, shown as one card. Immutable.
 export interface AgentRun {
@@ -76,111 +68,35 @@ export interface IdleSpan extends TimeSpan {
 
 // AgentTime is the background work, by subagents or commands, around one or more root turns.
 export interface AgentTime {
-  // agents holds the IDs of the subagents that ran from the first turn's start
-  // until the turn after the last one started.
+  // agents holds the IDs of the subagents that ran in the rows.
   agents: ReadonlySet<string>;
-  // ms is the wall time during which any background work ran after a turn
-  // ended and before the next one started. It adds to turn time without overlap.
+  // ms is the time that background work adds to turn time.
   ms: number;
   // liveSince starts the part of that time that still grows, which ms excludes.
   liveSince: number | null;
-  // turns holds the turns themselves, and work the merged spans during which
-  // any of it ran, cut where the next turn starts.
+  // turns holds the turns themselves, and work when any of it ran.
   turns: readonly TimeSpan[];
   work: readonly TimeSpan[];
-  // idle holds when the task waited, from the first turn's start until the turn
-  // after the last one started. Asking can overlap turns and work.
+  // idle holds when the task waited. Asking can overlap turns and work.
   idle: readonly IdleSpan[];
 }
 
-// agentTimeByTurn maps turn numbers to the background work around each turn, by
-// the rules of the task card's work time: subagents and the commands that keep
-// the task running, not watches. Work without a reported end adds no time,
-// unless it still runs. settled marks a task whose running reports are stale.
-export function agentTimeByTurn(
-  turns: readonly HistoryTurn[],
-  runningTurn: HistoryRunningTurn | null,
-  runs: readonly AgentRun[],
-  commands: readonly HistoryBackgroundCommand[],
-  idle: readonly HistoryIdleSpan[],
-  settled: boolean,
-): ReadonlyMap<number, AgentTime> {
-  let previousEnd = 0;
-  const windows = turns.map((turn) => {
-    const end = turn.at.getTime();
-    // The reported duration, not the first activity, starts the turn: rows show it.
-    const start = Math.min(end, Math.max(previousEnd, end - turn.durationMs));
-    previousEnd = end;
-    return {
-      number: turn.number,
-      start,
-      end,
-      next: Infinity,
-      agents: new Set<string>(),
-      ms: 0,
-      liveSince: null as number | null,
-      work: [] as TimeSpan[],
-      idle: [] as IdleSpan[],
-    };
-  });
-  windows.forEach((window, i) => {
-    window.next = windows[i + 1]?.start ?? runningTurn?.startedAt.getTime() ?? Infinity;
-  });
-  const firstWindow = (at: number) =>
-    Math.max(
-      0,
-      windows.findLastIndex((window) => window.start <= at),
-    );
-  const spans: { start: number; end: number }[] = [];
-  const started = [
-    ...runs.map(({ activity }) => ({ agent: activity.id, item: activity })),
-    ...commands.filter((item) => item.wakesAgent && !item.watch).map((item) => ({ agent: null, item })),
-  ]
-    .flatMap(({ agent, item }) => (item.startedAt ? [{ agent, item, start: item.startedAt.getTime() }] : []))
-    .sort((a, b) => a.start - b.start);
-  for (const { agent, item, start } of started) {
-    const live = item.status === "running" && !settled;
-    const end = item.endedAt?.getTime() ?? (live ? Infinity : start);
-    for (let i = firstWindow(start); agent !== null && i < windows.length; i++) {
-      const window = windows[i];
-      if (!window || (window.start > start && window.start >= end)) break;
-      window.agents.add(agent);
-    }
-    const last = spans.at(-1);
-    if (last && start <= last.end) last.end = Math.max(last.end, end);
-    else spans.push({ start, end });
-  }
-  for (const span of spans) {
-    for (let i = firstWindow(span.start); i < windows.length; i++) {
-      const window = windows[i];
-      if (!window || window.start >= span.end) break;
-      const cut = Math.min(span.end, window.next);
-      const start = Math.max(span.start, window.start);
-      if (cut > start) window.work.push({ start, end: cut === Infinity ? null : cut });
-      if (window.end >= span.end) break;
-      const from = Math.max(span.start, window.end);
-      const to = Math.min(span.end, window.next);
-      if (to === Infinity) window.liveSince = from;
-      else window.ms += Math.max(0, to - from);
-    }
-  }
-  for (const span of idle) {
-    const from = span.startedAt.getTime();
-    const until = span.endedAt?.getTime() ?? Infinity;
-    for (let i = firstWindow(from); i < windows.length; i++) {
-      const window = windows[i];
-      if (!window || window.start >= until) break;
-      const start = Math.max(from, window.start);
-      const end = Math.min(until, window.next);
-      if (end > start) window.idle.push({ state: span.state, start, end: end === Infinity ? null : end });
-    }
-  }
-  return new Map(
-    windows.map(({ number, start, end, agents, ms, liveSince, work, idle: waits }) => [
-      number,
-      { agents, ms, liveSince, turns: [{ start, end }], work, idle: waits },
-    ]),
-  );
+function timeSpan(span: HistoryTimeSpan): TimeSpan {
+  return { start: span.startedAt.getTime(), end: span.endedAt?.getTime() ?? null };
+}
+
+// turnAgentTime reads a turn's row. settled marks a task whose open background
+// work is stale, so it adds no time.
+export function turnAgentTime(turn: HistoryTurn, settled: boolean): AgentTime {
+  const { row } = turn;
+  return {
+    agents: new Set(row.agentIDs),
+    ms: row.backgroundMs ?? 0,
+    liveSince: settled ? null : (row.backgroundSince?.getTime() ?? null),
+    turns: [{ start: row.startedAt.getTime(), end: turn.at.getTime() }],
+    work: (row.background ?? []).map(timeSpan).filter((span) => !settled || span.end !== null),
+    idle: (row.idle ?? []).map((span) => ({ state: span.state, ...timeSpan(span) })),
+  };
 }
 
 // sumAgentTime totals the subagent time of consecutive turns, such as a context's.

@@ -141,6 +141,7 @@ type HistorySection struct {
 // ContextTokens is the root context size when the turn ended, as the task's
 // context meter measures it: the native occupancy when the harness reports it,
 // else the input context of the last root API call. Zero means unknown.
+// Row places the turn, and the background work and idle time around it.
 type HistoryTurn struct {
 	HistoryPosition
 
@@ -159,6 +160,33 @@ type HistoryTurn struct {
 	ChangeStat    *EventChangeStat `json:"changeStat,omitzero"`
 	Cost          EventCost        `json:"cost,omitzero"`
 	ContextTokens int              `json:"contextTokens,omitzero"`
+	Row           HistoryTurnRow   `json:"row"`
+}
+
+// HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,
+// which is At minus DurationMS but not before the previous turn's At, until the
+// next turn's StartedAt. The task's work time is the sum over its turns of
+// DurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.
+type HistoryTurnRow struct {
+	StartedAt apidto.Time `json:"startedAt"`
+	// BackgroundMS is the time that background work kept the task running after
+	// the turn ended, and BackgroundSince starts the part that still grows,
+	// which BackgroundMS excludes.
+	BackgroundMS    int64       `json:"backgroundMs,omitzero"`
+	BackgroundSince apidto.Time `json:"backgroundSince,omitzero"`
+	// AgentIDs names the activities that ran in the row, in order of their start.
+	AgentIDs []string `json:"agentIDs,omitempty"`
+	// Background holds when subagents or commands that keep the task running
+	// worked, during the turn too, and Idle when the task waited. Each is oldest
+	// first, without overlap; asking can overlap the turn and background work.
+	Background []HistoryTimeSpan `json:"background,omitempty"`
+	Idle       []HistoryIdleSpan `json:"idle,omitempty"`
+}
+
+// HistoryTimeSpan is a period; EndedAt is absent while it lasts.
+type HistoryTimeSpan struct {
+	StartedAt apidto.Time `json:"startedAt"`
+	EndedAt   apidto.Time `json:"endedAt,omitzero"`
 }
 
 // HistoryRunningTurn is the root turn in progress: a root prompt or root
@@ -438,7 +466,6 @@ type HistoryMetadata struct {
 	SetupEndedAt       apidto.Time                `json:"setupEndedAt,omitzero"`
 	Turns              []HistoryTurn              `json:"turns"`
 	RunningTurn        *HistoryRunningTurn        `json:"runningTurn,omitzero"`
-	Idle               []HistoryIdleSpan          `json:"idle,omitempty"` // Oldest first, without overlap.
 	Tools              []HistoryToolTiming        `json:"tools"`
 	Activities         []HistoryActivity          `json:"activities"`
 	BackgroundCommands []HistoryBackgroundCommand `json:"backgroundCommands"`

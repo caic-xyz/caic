@@ -7262,13 +7262,6 @@
           "hasInitialPrompt": {
             "type": "boolean"
           },
-          "idle": {
-            "type": "array",
-            "description": "Oldest first, without overlap.",
-            "items": {
-              "$ref": "#/components/schemas/HistoryIdleSpan"
-            }
-          },
           "initialInit": {
             "$ref": "#/components/schemas/HistoryEvent"
           },
@@ -7506,6 +7499,23 @@
           "retained"
         ]
       },
+      "HistoryTimeSpan": {
+        "type": "object",
+        "description": "HistoryTimeSpan is a period; EndedAt is absent while it lasts.",
+        "properties": {
+          "endedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          }
+        },
+        "required": [
+          "startedAt"
+        ]
+      },
       "HistoryToolTiming": {
         "type": "object",
         "description": "HistoryToolTiming aggregates completed tools across root and child actors.",
@@ -7530,7 +7540,7 @@
       },
       "HistoryTurn": {
         "type": "object",
-        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask\nto its answer or the result, and no other tool call, subagent, or background\ncommand runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at\nWaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.",
+        "description": "HistoryTurn retains numeric invocation facts independently of transcript\nlifetime. SectionID associates the turn with its context. Pricing is obtained\nseparately through getHistoryCosts using the embedded exact position.\n\nNumber counts root turns from 1 across every context section of the task;\ndelegated child results are not turns. StartedAt is the first root prompt or\nroot activity after the previous root result, as in the task's turn metrics.\nA turn the harness queues by itself, such as one delivering the end of\nbackground work, starts at its first root activity. Compaction keeps the\nstart; a context clear discards it, and so does a failed delivery of the\nstarting prompt before root output accepted it. A turn without any root\nprompt or activity starts at its result. At is the result. DurationMS is the\nharness-reported turn duration, else the time from StartedAt to At, as in\nthe task's turn metrics. AskMS is the part of DurationMS that the turn spent\nonly waiting for the user's answers: a root question is open, from its ask\nto its answer or the result, and no other tool call, subagent, or background\ncommand runs, watches aside. The agent's own time is DurationMS minus AskMS. WaitMS is the time from At to the prompt at\nWaitInput, which starts the next turn.\nEffort is the root reasoning effort reported by the last init.\nContextTokens is the root context size when the turn ended, as the task's\ncontext meter measures it: the native occupancy when the harness reports it,\nelse the input context of the last root API call. Zero means unknown.\nRow places the turn, and the background work and idle time around it.",
         "properties": {
           "askMs": {
             "type": "integer",
@@ -7577,6 +7587,9 @@
             "type": "integer",
             "minimum": 0
           },
+          "row": {
+            "$ref": "#/components/schemas/HistoryTurnRow"
+          },
           "sectionID": {
             "type": "string"
           },
@@ -7605,7 +7618,8 @@
           "model",
           "usage",
           "durationMs",
-          "durationAPIMs"
+          "durationAPIMs",
+          "row"
         ]
       },
       "HistoryTurnCall": {
@@ -7755,6 +7769,48 @@
           "kind",
           "count",
           "durationMs"
+        ]
+      },
+      "HistoryTurnRow": {
+        "type": "object",
+        "description": "HistoryTurnRow is a turn's share of the task's elapsed time: from StartedAt,\nwhich is At minus DurationMS but not before the previous turn's At, until the\nnext turn's StartedAt. The task's work time is the sum over its turns of\nDurationMS minus AskMS plus BackgroundMS, and the time since BackgroundSince.",
+        "properties": {
+          "agentIDs": {
+            "type": "array",
+            "description": "AgentIDs names the activities that ran in the row, in order of their start.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "background": {
+            "type": "array",
+            "description": "Background holds when subagents or commands that keep the task running\nworked, during the turn too, and Idle when the task waited. Each is oldest\nfirst, without overlap; asking can overlap the turn and background work.",
+            "items": {
+              "$ref": "#/components/schemas/HistoryTimeSpan"
+            }
+          },
+          "backgroundMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "BackgroundMS is the time that background work kept the task running after\nthe turn ended, and BackgroundSince starts the part that still grows,\nwhich BackgroundMS excludes."
+          },
+          "backgroundSince": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          },
+          "idle": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryIdleSpan"
+            }
+          },
+          "startedAt": {
+            "type": "number",
+            "description": "Seconds since the Unix epoch, with millisecond precision."
+          }
+        },
+        "required": [
+          "startedAt"
         ]
       },
       "HistoryTurnSpan": {
