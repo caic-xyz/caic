@@ -386,7 +386,9 @@ func parseCompactGitStatus(out string) (runtime.RepositoryStatus, error) {
 // current worktree, and an attempt that fails because a file vanished under it
 // -- a build rewriting generated files while an agent works -- is retried with a
 // fresh view instead of failing the whole report. A path that is already gone
-// when the index is built is skipped: it has no contents to report.
+// when the index is built is skipped: it has no contents to report. So is a file
+// that the user cannot read, which would fail the diff of every other file; git
+// status still lists it.
 func untrackedDiffSetup() string {
 	return strings.Join([]string{
 		`index_path=$(git rev-parse --git-path index)`,
@@ -402,7 +404,7 @@ func untrackedDiffSetup() string {
 	while IFS= read -r -d '' path; do
 		# An untracked nested repository is reported as a directory and has no
 		# file contents to diff.
-		if [ -d "$path" ]; then continue; fi
+		if [ -d "$path" ] || { [ ! -L "$path" ] && [ ! -r "$path" ]; }; then continue; fi
 		if ! GIT_INDEX_FILE="$tmp_index" git --literal-pathspecs add -N -- "$path" 2> "$add_errors"; then
 			if [ ! -e "$path" ] && [ ! -L "$path" ]; then continue; fi
 			cat "$add_errors" >&2

@@ -889,6 +889,37 @@ fi`)
 			t.Errorf("uncommitted = %v, want nested/", untracked)
 		}
 	})
+	t.Run("valid leaves an unreadable untracked file out of the diff", func(t *testing.T) {
+		t.Parallel()
+		if os.Geteuid() == 0 {
+			t.Skip("root reads any file")
+		}
+		dir := initStatusRepo(t)
+		for name, mode := range map[string]os.FileMode{"readable.txt": 0o600, "secret.txt": 0} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("content\n"), mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, stderr := runGitStatusCommand(t, dir, os.Environ())
+		status, err := parseGitStatus(out)
+		if err != nil {
+			t.Fatalf("parseGitStatus() error %v\nstdout:\n%s\nstderr:\n%s", err, out, stderr)
+		}
+		uncommitted := make([]string, len(status.Uncommitted))
+		for i, file := range status.Uncommitted {
+			uncommitted[i] = file.Path
+		}
+		diff := make([]string, len(status.DiffStat))
+		for i, file := range status.DiffStat {
+			diff[i] = file.Path
+		}
+		if !slices.Contains(uncommitted, "secret.txt") {
+			t.Errorf("uncommitted = %v, want secret.txt", uncommitted)
+		}
+		if slices.Contains(diff, "secret.txt") || !slices.Contains(diff, "readable.txt") {
+			t.Errorf("diff stat = %v, want readable.txt without secret.txt", diff)
+		}
+	})
 	t.Run("initial Gitlink checkout ignores a different transferred host HEAD", func(t *testing.T) {
 		t.Parallel()
 		dir := initStatusRepo(t)

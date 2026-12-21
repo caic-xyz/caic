@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -639,6 +640,13 @@ def test_exit_control_members() -> None:
         _assert_shared_control(record)
 
 
+def _wait_until(condition: Callable[[], bool]) -> None:
+    deadline = time.monotonic() + 10
+    while not condition():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.01)
+
+
 def test_diff_watcher_control() -> None:
     """The watcher publishes the parsed diff of the work tree as a shared control."""
     relay = _load_relay()
@@ -657,18 +665,98 @@ def test_diff_watcher_control() -> None:
             thread = threading.Thread(target=daemon.diff_watcher_thread)
             thread.start()
             daemon.diff_activity.set()
-            deadline = time.monotonic() + 10
-            while not output.data.endswith(b"\n") and time.monotonic() < deadline:
-                time.sleep(0.01)
+            _wait_until(lambda: output.data.endswith(b"\n"))
+            first = bytes(output.data)
+
+            # Neither a git failure nor an unexpected error publishes a diff or
+            # ends the watcher.
+            head = Path(work_dir, ".git", "HEAD")
+            head.rename(head.with_suffix(".bak"))
+            attempts = []
+            read_diff = daemon._read_diff
+
+            def failing_read_diff(*args):
+                try:
+                    return read_diff(*args)
+                except RuntimeError:
+                    attempts.append("git")
+                    raise
+
+            daemon._read_diff = failing_read_diff
+            daemon.diff_activity.set()
+            _wait_until(lambda: attempts == ["git"])
+
+            def broken_read_diff(*args):
+                attempts.append("unexpected")
+                raise KeyError(args)
+
+            daemon._read_diff = broken_read_diff
+            daemon.diff_activity.set()
+            _wait_until(lambda: attempts == ["git", "unexpected"])
+            assert bytes(output.data) == first
+
+            head.with_suffix(".bak").rename(head)
+            Path(work_dir, "new.txt").write_text("one\n", encoding="utf-8")
+            daemon._read_diff = read_diff
+            daemon.diff_activity.set()
+            _wait_until(lambda: len(output.data) > len(first) and output.data.endswith(b"\n"))
             proc.returncode = 0
             daemon.diff_activity.set()
             thread.join(timeout=10)
             assert not thread.is_alive()
-            (record,) = _decode_records(bytes(output.data))
-            assert record["diff_stat"] == [{"path": "new.txt", "added": 2, "deleted": 0}]
-            _assert_shared_control(record)
+            records = _decode_records(bytes(output.data))
+            assert [record["diff_stat"] for record in records] == [
+                [{"path": "new.txt", "added": 2, "deleted": 0}],
+                [{"path": "new.txt", "added": 1, "deleted": 0}],
+            ]
+            _assert_shared_control(records[0])
         finally:
             shutil.rmtree(relay.RELAY_DIR)
+
+
+def test_read_diff_untracked_paths() -> None:
+    """New files count whatever nested repository or unreadable file sits beside them."""
+    relay = _load_relay()
+    with tempfile.TemporaryDirectory(prefix="caic-relay-diff-test-") as work_dir:
+        root = Path(work_dir)
+
+        def git(repo: Path, *args: str) -> None:
+            config = ["-c", "user.name=test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"]
+            subprocess.run(["git", *config, *args], cwd=repo, check=True, capture_output=True)
+
+        git(root, "init", "-q")
+        root.joinpath("tracked").write_text("one\n", encoding="utf-8")
+        git(root, "add", "tracked")
+        git(root, "commit", "-q", "-m", "base")
+        root.joinpath("tracked").write_text("one\ntwo\n", encoding="utf-8")
+        root.joinpath("new*").write_text("new\n", encoding="utf-8")
+        root.joinpath("dangling").symlink_to("nowhere")
+        if os.geteuid() != 0:  # Root reads any file.
+            root.joinpath("secret").write_text("secret\n", encoding="utf-8")
+            root.joinpath("secret").chmod(0)
+        for name in ("empty", "clone", "submodule"):
+            nested = root / name
+            nested.mkdir()
+            git(nested, "init", "-q")
+            nested.joinpath("file").write_text("nested\n", encoding="utf-8")
+            if name != "empty":
+                git(nested, "add", "file")
+                git(nested, "commit", "-q", "-m", "nested")
+        git(root, "add", "submodule")
+        index = root.joinpath(".git", "index").read_bytes()
+
+        daemon, _proc, _output, _client = _new_daemon(relay)
+        daemon.work_dir = work_dir
+        with tempfile.TemporaryDirectory(prefix="caic-relay-index-test-") as index_dir:
+            env = {**os.environ, "GIT_INDEX_FILE": os.path.join(index_dir, "diff.index")}
+            stats = relay._parse_numstat(daemon._read_diff("HEAD", env))
+        assert {stat["path"]: stat["added"] for stat in stats} == {
+            "dangling": 1,
+            "new*": 1,
+            "submodule": 1,
+            "tracked": 1,
+        }
+        assert root.joinpath(".git", "index").read_bytes() == index
 
 
 def test_native_bytes_and_outer_shape() -> None:
@@ -1232,6 +1320,7 @@ def main() -> int:
         test_shared_controls,
         test_exit_control_members,
         test_diff_watcher_control,
+        test_read_diff_untracked_paths,
         test_native_bytes_and_outer_shape,
         test_invalid_native_values_use_bounded_diagnostics,
         test_large_records_are_lossless,

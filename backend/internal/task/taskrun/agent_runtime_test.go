@@ -887,6 +887,46 @@ func TestAgentRuntime(t *testing.T) { //nolint:tparallel // Relay subprocess cas
 				t.Fatalf("replayed UnmappedRepos after removal = %+v, want none", got)
 			}
 		})
+		t.Run("mutating_tool", func(t *testing.T) {
+			t.Parallel()
+			stub := testContainer()
+			r := newTestAgentRuntimeWithRuntime(t, stub, nil, "")
+			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, harness.Claude, "", "")
+			tk.SetRuntimeConnectionInfo(runtime.NewID("test-runtime", "ctr-1"), runtime.ConnectionTarget{SSHHost: "ctr-1"}, "", 0)
+			setState(tk, task.StateRunning)
+			run := beginTestExecution(t, r, tk)
+			send := func(t *testing.T, line string) {
+				if err := taskNative(t.Context(), run.records, line); err != nil {
+					t.Fatal(err)
+				}
+			}
+			useTool := func(t *testing.T, id, name string) {
+				send(t, fmt.Sprintf(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":%q,"name":%q,"input":{}}]}}`, id, name))
+				send(t, fmt.Sprintf(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":%q,"content":"ok"}]}}`, id))
+			}
+			check := func(t *testing.T, when string, want ...v4.UnmappedRepo) {
+				if got := tk.Snapshot().UnmappedRepos; !slices.Equal(got, want) {
+					t.Fatalf("UnmappedRepos %s = %+v, want %+v", when, got, want)
+				}
+			}
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{clone}, nil)
+			useTool(t, "t1", "Read")
+			check(t, "after a read")
+			useTool(t, "t2", "Bash")
+			check(t, "after a command", wantClone)
+
+			// A failed scan pauses the scans after tools until the turn ends.
+			stub.SetUnmappedRepos(nil, errors.New("ssh: connection refused"))
+			useTool(t, "t3", "Bash")
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{clone, reference}, nil)
+			useTool(t, "t4", "Bash")
+			check(t, "after a failed scan", wantClone)
+			send(t, `{"type":"result","result":"done","num_turns":1}`)
+			check(t, "at the turn end", wantClone, wantReference)
+			stub.SetUnmappedRepos([]runtime.UnmappedRepo{reference}, nil)
+			useTool(t, "t5", "Bash")
+			check(t, "in the next turn", wantReference)
+		})
 		t.Run("revive", func(t *testing.T) {
 			t.Parallel()
 			stub := testContainer()

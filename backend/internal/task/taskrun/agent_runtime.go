@@ -729,11 +729,15 @@ func (r *AgentRuntime) RecordRepositorySummary(ctx context.Context, t *Task, rea
 // runtime delays a turn end or a purge by at most this long.
 const unmappedScanTimeout = 30 * time.Second
 
+// unmappedToolScanTimeout bounds the scan after a mutating tool. It is short
+// because the scan delays the records of a working agent.
+const unmappedToolScanTimeout = 5 * time.Second
+
 // RecordUnmappedRepos scans t's running instance for unmapped repositories
 // and records the result when it differs from the task's latest one. A failed
 // scan is logged and keeps the previous result.
 func (r *AgentRuntime) RecordUnmappedRepos(ctx context.Context, t *Task) error {
-	repos, ok := r.scanUnmappedRepos(ctx, t)
+	repos, ok := r.scanUnmappedRepos(ctx, t, unmappedScanTimeout)
 	if !ok {
 		return nil
 	}
@@ -882,13 +886,13 @@ func (r *AgentRuntime) checkUnmodifiedBranches(ctx context.Context, t *Task, log
 }
 
 // scanUnmappedRepos reads the unmapped repositories of t's instance. It
-// reports false without an instance or when the scan fails.
-func (r *AgentRuntime) scanUnmappedRepos(ctx context.Context, t *Task) ([]v4.UnmappedRepo, bool) {
+// reports false without an instance or when the scan fails or exceeds timeout.
+func (r *AgentRuntime) scanUnmappedRepos(ctx context.Context, t *Task, timeout time.Duration) ([]v4.UnmappedRepo, bool) {
 	id := t.RuntimeInstanceID()
 	if id == "" || r.Runtimes == nil {
 		return nil, false
 	}
-	scanCtx, cancel := context.WithTimeout(ctx, unmappedScanTimeout)
+	scanCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	found, err := r.Runtimes.UnmappedRepos(scanCtx, id)
 	if err != nil {

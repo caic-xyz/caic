@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/repo"
@@ -33,6 +34,9 @@ type Run struct {
 	workSealed      bool
 	pendingMutating map[agent.ToolKey]struct{}
 	prepared        *repo.GitSnapshot
+	// unmappedPaused skips the unmapped-repository scans after tools once one
+	// failed, until the turn ends. Only PrepareRecords uses it.
+	unmappedPaused bool
 }
 
 // RecordAppended advances the remote cursor only after physical acceptance.
@@ -57,6 +61,22 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 	runtime := r.runtime
 	t := r.task
 	target := t.GitTarget()
+	var unmappedRepos []v4.UnmappedRepo
+	unmappedOK := false
+	// scanDuring runs probe while it scans for unmapped repositories. Both wait
+	// on the instance; the overlap makes the records wait only for the slower.
+	scanDuring := func(timeout time.Duration, probe func()) bool {
+		var repos []v4.UnmappedRepo
+		var ok bool
+		var scanning sync.WaitGroup
+		scanning.Go(func() { repos, ok = runtime.scanUnmappedRepos(r.ctx, t, timeout) })
+		probe()
+		scanning.Wait()
+		if ok {
+			unmappedRepos, unmappedOK = repos, true
+		}
+		return ok
+	}
 	for _, parsed := range messages {
 		switch msg := parsed.Message.(type) {
 		case *agent.ToolUseMessage:
@@ -69,46 +89,46 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 				continue
 			}
 			delete(r.pendingMutating, key)
-			if runtime.Runtimes == nil || runtime.Checkout == nil {
+			if runtime.Runtimes == nil {
 				continue
 			}
-			snapshot, _ := runtime.Checkout.DiffStat(r.ctx, runtime.Log, runtime.Runtimes, target) //nolint:contextcheck // Git preparation must stop with its execution, while Records survives to preserve final evidence.
+			readDiff := func() {
+				if runtime.Checkout == nil {
+					return
+				}
+				snapshot, _ := runtime.Checkout.DiffStat(r.ctx, runtime.Log, runtime.Runtimes, target)
+				r.prepared = &snapshot
+			}
+			if r.unmappedPaused {
+				readDiff()
+			} else {
+				r.unmappedPaused = !scanDuring(unmappedToolScanTimeout, readDiff)
+			}
 			if err := r.ctx.Err(); err != nil {
 				return nil, err
 			}
-			r.prepared = &snapshot
 		case *agent.ResultMessage:
 			if msg.Source.IsChild() {
 				continue
 			}
-			// The unmapped-repository scan and the turn snapshot each wait on
-			// the instance; overlap them so the turn end waits for the slower.
-			var unmappedRepos []v4.UnmappedRepo
-			var unmappedOK bool
-			var scanning sync.WaitGroup
-			scanning.Go(func() {
-				unmappedRepos, unmappedOK = runtime.scanUnmappedRepos(r.ctx, t)
-			})
+			r.unmappedPaused = false
 			var snapshot repo.GitSnapshot
 			var commits []v4.RepositoryCommit
 			var change *v4.ChangeStat
 			hasSnapshot := runtime.Runtimes != nil && runtime.Checkout != nil
-			if hasSnapshot {
+			scanDuring(unmappedScanTimeout, func() {
+				if !hasSnapshot {
+					return
+				}
 				previous := t.latestCommitSnapshot()
 				var baseline []v4.RepositoryCommit
 				if previous != nil {
 					baseline = previous.RepositoryCommits
 				}
-				snapshot, commits, change, _ = runtime.Checkout.TurnSnapshot(r.ctx, runtime.Log, runtime.Runtimes, target, baseline) //nolint:contextcheck // Git preparation must stop with its execution, while Records survives to preserve final evidence.
-			}
-			scanning.Wait()
+				snapshot, commits, change, _ = runtime.Checkout.TurnSnapshot(r.ctx, runtime.Log, runtime.Runtimes, target, baseline)
+			})
 			if err := r.ctx.Err(); err != nil {
 				return nil, err
-			}
-			if unmappedOK {
-				if um := t.unmappedReposChange(unmappedRepos); um != nil {
-					derived = append(derived, um)
-				}
 			}
 			if !hasSnapshot {
 				continue
@@ -122,6 +142,11 @@ func (r *Run) PrepareRecords(_ context.Context, messages []agent.TimedMessage) (
 				msg.DiffStat, _ = snapshot.Summary(t.liveDiffStat, t.liveRepoStates)
 			}
 			t.mu.Unlock()
+		}
+	}
+	if unmappedOK {
+		if um := t.unmappedReposChange(unmappedRepos); um != nil {
+			derived = append(derived, um)
 		}
 	}
 	if r.prepared != nil {

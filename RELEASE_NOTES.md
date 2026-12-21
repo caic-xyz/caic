@@ -34,6 +34,9 @@
 
 ## Fixes
 
+- A task keeps its changed files and line counts when git fails in its container while the agent works. They disappeared until the next successful check. This applies to agents started after the upgrade.
+- New files show in a task's changed files while the agent works when the repository contains a nested Git repository without commits. A new file that the agent cannot read no longer blocks the changed files of the whole repository; it is left out of the diff. Changes seen while a tool runs need an agent started after the upgrade.
+- The warning about repositories that are not synchronized to the host updates after each command or edit of the agent, instead of only when its turn ends.
 - A task's work time no longer includes the time it only waits for your answer to a question, and no longer drops while the question is open. Work beside an open question still counts. A background command that keeps the task running after its turn now counts as work too; a monitor never does. Unfinished tasks get the corrected time when the server restarts; finished tasks keep their recorded one.
 - A DeepSeek Harness subagent call that fails now shows a failed subagent card with dsh's error, such as when the agent asks for a model dsh does not let it select. The call and its error used to stay hidden.
 - A DeepSeek Harness `subagent_fork` call shows a subagent card, like `subagent`. It used to show only as a tool call.

@@ -641,6 +641,7 @@ class _Daemon:
         tmp_index = os.path.join(RELAY_DIR, "diff.index")
         diff_env = {**os.environ, "GIT_INDEX_FILE": tmp_index}
         prev_raw = None
+        prev_error = None
         last_run = 0.0
         diff_ref = "base"
         try:
@@ -678,43 +679,60 @@ class _Daemon:
                 if self.proc.poll() is not None:
                     break
             last_run = time.monotonic()
+            # Any failure keeps the last published diff, and the next activity
+            # tries again: an empty diff would tell the backend that the work
+            # tree has no changes.
             try:
-                subprocess.run(
-                    ["git", "read-tree", diff_ref],
-                    cwd=self.work_dir,
-                    env=diff_env,
-                    capture_output=True,
-                    timeout=5,
-                )
-                subprocess.run(
-                    ["git", "add", "--intent-to-add", "--all"],
-                    cwd=self.work_dir,
-                    env=diff_env,
-                    capture_output=True,
-                    timeout=5,
-                )
-                cp = subprocess.run(
-                    ["git", "diff", "--numstat", "--stat", diff_ref],
-                    cwd=self.work_dir,
-                    env=diff_env,
-                    capture_output=True,
-                    timeout=5,
-                )
-                raw = cp.stdout.decode("utf-8", errors="replace")
-            except (subprocess.TimeoutExpired, OSError):
+                raw = self._read_diff(diff_ref, diff_env)
+                if raw != prev_raw:
+                    self.publish_control(
+                        "diff_stat",
+                        {"diff_stat": _parse_numstat(raw), "ts": _control_timestamp(_observe_unix_ns())},
+                        to_client=True,
+                    )
+                    prev_raw = raw
+                prev_error = None
+            except Exception as error:  # noqa: BLE001 - one bad diff must not end the watcher.
+                # A work tree without a repository fails on every activity.
+                if str(error) != prev_error:
+                    logging.warning("diff watcher: %s", error, exc_info=True)
+                prev_error = str(error)
+
+    def _read_diff(self, diff_ref, diff_env):
+        """Return git diff --numstat --stat of the work tree against diff_ref."""
+
+        def git(*args, env=diff_env, stdin=b""):
+            cp = subprocess.run(
+                ["git", "--literal-pathspecs", *args],
+                cwd=self.work_dir,
+                env=env,
+                input=stdin,
+                capture_output=True,
+                timeout=5,
+            )
+            if cp.returncode != 0:
+                stderr = cp.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(f"git {args[0]} exited with {cp.returncode}: {stderr}")
+            return cp.stdout
+
+        git("read-tree", diff_ref)
+        files = []
+        nested = []
+        for path in git("ls-files", "-z", "--others", "--exclude-standard").split(b"\0"):
+            if path.endswith(b"/"):
+                nested.append(path[:-1])
                 continue
-            if raw == prev_raw:
-                continue
-            prev_raw = raw
-            diff_stat = _parse_numstat(raw)
-            try:
-                self.publish_control(
-                    "diff_stat",
-                    {"diff_stat": diff_stat, "ts": _control_timestamp(_observe_unix_ns())},
-                    to_client=True,
-                )
-            except (OSError, ValueError):
-                pass
+            # An unreadable file would fail the diff of every other file.
+            full = os.path.join(os.fsencode(self.work_dir), path)
+            if path and (os.path.islink(full) or os.access(full, os.R_OK)):
+                files.append(path)
+        if nested:
+            # A nested repository has no file contents to diff, unless the real
+            # index tracks it: then it is a submodule added since diff_ref.
+            files += [p for p in git("ls-files", "-z", "--", *nested, env=os.environ).split(b"\0") if p]
+        if files:
+            git("add", "--intent-to-add", "--pathspec-from-file=-", "--pathspec-file-nul", stdin=b"\0".join(files))
+        return git("diff", "--numstat", "--stat", diff_ref).decode("utf-8", errors="replace")
 
     def accept_thread(self, srv):
         """Accept client connections on the Unix socket."""

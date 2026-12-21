@@ -1063,7 +1063,8 @@ type SyncActivityMessage v4.SyncActivityMessage
 
 // StrippedEnvMessage is emitted by the relay when it strips environment
 // variables (e.g. ANTHROPIC_API_KEY) before spawning the agent subprocess.
-// The backend uses these values to re-inject them after auth completes.
+// It names the variables only: the relay discards their values, and nothing
+// restores them.
 type StrippedEnvMessage v4.StrippedEnvMessage
 
 // DiffStatMessage is emitted periodically by the relay's diff watcher thread
