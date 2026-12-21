@@ -1244,7 +1244,7 @@ func RelayOutputSize(ctx context.Context, target runtime.ConnectionTarget) (int6
 // records are retained so adoption can persist output produced while offline.
 // Provider interpretation follows physical reconciliation with local history.
 func ReadRelayTail(ctx context.Context, target runtime.ConnectionTarget, maxBytes int64) (timeline RelaySnapshot, size int64, err error) {
-	generation, err := relayOutputGeneration(ctx, target)
+	started, err := readRelayStart(ctx, target)
 	if err != nil {
 		return RelaySnapshot{}, 0, err
 	}
@@ -1252,15 +1252,16 @@ func ReadRelayTail(ctx context.Context, target runtime.ConnectionTarget, maxByte
 	if err != nil {
 		return RelaySnapshot{}, 0, err
 	}
-	timeline, offset, err := readRelaySnapshot(ctx, target, maxBytes, size, generation)
+	timeline, offset, err := readRelaySnapshot(ctx, target, maxBytes, size, started.Generation)
+	timeline.Protocol = started.Protocol
 	if err != nil {
 		return timeline, offset, err
 	}
-	currentGeneration, err := relayOutputGeneration(ctx, target)
+	current, err := readRelayStart(ctx, target)
 	if err != nil {
 		return timeline, offset, err
 	}
-	if currentGeneration != generation {
+	if current.Generation != started.Generation {
 		return RelaySnapshot{}, 0, errors.New("relay output generation changed during snapshot")
 	}
 	return timeline, offset, nil
@@ -1295,26 +1296,28 @@ func readRelaySnapshot(ctx context.Context, target runtime.ConnectionTarget, max
 	return timeline, offset, nil
 }
 
-func relayOutputGeneration(ctx context.Context, target runtime.ConnectionTarget) (string, error) {
-	out, err := relayGenerationCommand(ctx, target).Output()
+// readRelayStart returns what the relay daemon reported about itself in its
+// first record, or the zero value when it reported nothing.
+func readRelayStart(ctx context.Context, target runtime.ConnectionTarget) (v4.RelayStartMessage, error) {
+	out, err := relayStartCommand(ctx, target).Output()
 	if err != nil {
-		return "", fmt.Errorf("read relay generation: %w", err)
+		return v4.RelayStartMessage{}, fmt.Errorf("read relay start: %w", err)
 	}
 	line, _, found := bytes.Cut(out, []byte{'\n'})
 	if !found {
-		return "", nil
+		return v4.RelayStartMessage{}, nil
 	}
 	frame, err := taskslog.DecodeFrame(line)
-	if frame.Kind != v4.KindRelayGeneration {
-		return "", nil
+	if frame.Kind != v4.KindRelayStart && frame.Kind != v4.KindRelayGeneration {
+		return v4.RelayStartMessage{}, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("decode relay generation: %w", err)
+		return v4.RelayStartMessage{}, fmt.Errorf("decode relay start: %w", err)
 	}
-	return frame.Control.(*v4.RelayGenerationMessage).Generation, nil //nolint:forcetypeassert // DecodeFrame builds this type for KindRelayGeneration.
+	return *frame.Control.(*v4.RelayStartMessage), nil //nolint:forcetypeassert // DecodeFrame builds this type for both kinds.
 }
 
-func relayGenerationCommand(ctx context.Context, target runtime.ConnectionTarget) *exec.Cmd {
+func relayStartCommand(ctx context.Context, target runtime.ConnectionTarget) *exec.Cmd {
 	return SSHCommand(ctx, target, "head", "-c", "4096", RelayOutputPath)
 }
 

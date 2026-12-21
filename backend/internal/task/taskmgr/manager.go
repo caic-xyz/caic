@@ -2742,6 +2742,11 @@ func (imp *instanceImport) probe(ctx context.Context) error {
 		readCtx, readCancel := context.WithTimeout(ctx, 30*time.Second)
 		imp.relayTimeline, imp.relaySize, relayErr = m.relay.ReadTail(readCtx, c.AgentTarget, 10<<20) // 10 MiB tail
 		readCancel()
+		if !imp.relayConfirmedDead {
+			// The agent keeps running for a caic that supports its relay. An
+			// unsupported relay may also be why its output is unreadable.
+			relayErr = errors.Join(imp.relayTimeline.CheckProtocol(), relayErr)
+		}
 		if relayErr != nil {
 			m.log.WarnContext(ctx, "relay", "msg", "read output failed", "repo", relPath, "br", branch, "instance", c.ID, "err", relayErr)
 			if !imp.relayConfirmedDead {

@@ -436,3 +436,42 @@ func TestDecodeFrameRelayControls(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeFrameRelayStart(t *testing.T) {
+	t.Parallel()
+	t.Run("valid", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			line     string
+			protocol int
+		}{
+			{`{"t":"relay_start","generation":"g","protocol":2}`, 2},
+			{`{"t":"relay_start","generation":"g","protocol":2,"later":{"member":[1]}}`, 2},
+			{`{"t":"relay_generation","generation":"g"}`, 1},
+		} {
+			t.Run(tc.line, func(t *testing.T) {
+				t.Parallel()
+				frame, err := DecodeFrame([]byte(tc.line))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if m, ok := frame.Control.(*v4.RelayStartMessage); !ok || m.Generation != "g" || m.Protocol != tc.protocol {
+					t.Fatalf("control = %+v", frame.Control)
+				}
+			})
+		}
+	})
+	t.Run("error", func(t *testing.T) {
+		t.Parallel()
+		for _, line := range []string{
+			`{"t":"relay_start","generation":"","protocol":1}`,
+			`{"t":"relay_start","generation":"g"}`,
+			`{"t":"relay_start","generation":"g","protocol":-1}`,
+			`{"t":"relay_generation","generation":"g","later":1}`,
+		} {
+			if _, err := DecodeFrame([]byte(line)); err == nil {
+				t.Errorf("accepted %s", line)
+			}
+		}
+	})
+}

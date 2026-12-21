@@ -32,8 +32,8 @@ func MarshalLogMessage(m Message) ([]byte, error) {
 		record = (*v4.ExitMessage)(m)
 	case *MetaSessionMessage:
 		record = (*v4.MetaSessionMessage)(m)
-	case *RelayGenerationMessage:
-		record = (*v4.RelayGenerationMessage)(m)
+	case *RelayStartMessage:
+		record = (*v4.RelayStartMessage)(m)
 	case *ModelInfoMessage:
 		record = (*v4.ModelInfoMessage)(m)
 	case *MetaResultMessage:

@@ -783,6 +783,7 @@ def test_timestamp_failures_precede_emission() -> None:
         assert output.data == b""
         assert client.sent == b""
 
+    assert relay._control_timestamp(1_700_000_000_123_500_000) == 1_700_000_000.124
     valid = relay._encode_agent_record(b"true", 500_000)
     assert _AGENT_RECORD.fullmatch(valid)
 
@@ -843,7 +844,8 @@ def test_stdout_chunk_carry_blank_and_eof_flush() -> None:
     assert isinstance(agents[1]["msg"], str), agents[1]
     assert records[-1]["t"] == "exit"
     assert bytes(client.sent) == bytes(output.data)
-    assert clock.calls == 4
+    assert records[-1]["ts"] == 1_700_000_000.004
+    assert clock.calls == 5
 
 
 def test_logged_stdin_is_file_only_and_partial_eof_is_dropped() -> None:
@@ -953,9 +955,9 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
         assert proc.stdin is not None
         assert proc.stdout is not None
         generation = proc.stdout.readline()
-        generation_record = json.loads(generation)
-        assert generation_record["t"] == "relay_generation"
-        assert generation_record["generation"]
+        start_record = json.loads(generation)
+        assert start_record["t"] == "relay_start"
+        assert start_record["generation"]
         proc.stdin.write(b'{"source":"stdin"}\n')
         proc.stdin.flush()
         live = proc.stdout.readline()
@@ -1087,7 +1089,8 @@ def test_exit_and_environment_controls() -> None:
             chunk = os.read(proc.stdout.fileno(), 1)
             assert chunk, "relay closed stdout before attachment"
             stdout += chunk
-        assert json.loads(stdout)["t"] == "relay_generation", stdout
+        assert json.loads(stdout)["t"] == "relay_start", stdout
+        assert json.loads(stdout)["protocol"] == _load_relay().PROTOCOL
         Path(release_path).touch()
         stdout += _read_stdout_to_eof(proc, timeout=5)
         proc.stdin.close()
@@ -1098,7 +1101,7 @@ def test_exit_and_environment_controls() -> None:
             persisted = output_file.read()
         assert stdout == persisted
         records = _decode_records(persisted)
-        assert [record["t"] for record in records] == ["relay_generation", "agent", "stripped_env", "exit"]
+        assert [record["t"] for record in records] == ["relay_start", "agent", "stripped_env", "exit"]
         assert records[0]["generation"]
         assert records[2]["variables"] == {"CAIC_RELAY_TEST_SECRET": ""}
         assert records[3]["exit_code"] == 0
@@ -1151,7 +1154,7 @@ def test_start_failure_before_handshake() -> None:
             out = _read_stdout_to_eof(proc, timeout=10)
             _, err = proc.communicate(timeout=10)
             records = _decode_records(out)
-            assert [record["t"] for record in records] == ["relay_generation", "exit"], (out, err)
+            assert [record["t"] for record in records] == ["relay_start", "exit"], (out, err)
             assert records[1]["exit_code"] != 0
             assert "caic-test-missing-executable" in records[1]["error"]
         finally:

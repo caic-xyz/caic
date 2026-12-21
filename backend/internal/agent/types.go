@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/agent/relay"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	"github.com/caic-xyz/caic/backend/internal/tokens"
 
@@ -53,6 +55,16 @@ type RelayRecordBoundary struct {
 type RelaySnapshot struct {
 	RelayRecords []RelayRecordBoundary
 	Encoded      []byte
+	Protocol     int // Live protocol version the daemon reported; zero when it reported nothing, which means 1.
+}
+
+// CheckProtocol returns an error when this backend must not attach to the
+// daemon that wrote the snapshot, such as one that a later caic started.
+func (s *RelaySnapshot) CheckProtocol() error {
+	if p := cmp.Or(s.Protocol, 1); p != relay.Protocol {
+		return fmt.Errorf("unsupported relay protocol %d: this caic supports %d; use the caic version that started the task", p, relay.Protocol)
+	}
+	return nil
 }
 
 // NativeDurationMessage is implemented by messages that carry an authoritative
@@ -1145,9 +1157,9 @@ type MetaMessage v4.MetaMessage
 // evolve independently.
 type MetaSessionMessage v4.MetaSessionMessage
 
-// RelayGenerationMessage marks the durable-log boundary corresponding to a
-// newly created relay output file. It is excluded from the visible timeline.
-type RelayGenerationMessage v4.RelayGenerationMessage
+// RelayStartMessage describes a relay daemon and marks the durable-log boundary
+// corresponding to its newly created output file. It is excluded from the visible timeline.
+type RelayStartMessage v4.RelayStartMessage
 
 // RecordSource identifies whether a physical append advances a live relay cursor.
 type RecordSource uint8

@@ -39,7 +39,8 @@ const (
 	KindText                Kind = "text"
 	KindUserInput           Kind = "user_input"
 	KindMCPRequest          Kind = "mcp_request"
-	KindRelayGeneration     Kind = "relay_generation"
+	KindRelayGeneration     Kind = "relay_generation" // Written by earlier relays instead of relay_start.
+	KindRelayStart          Kind = "relay_start"
 	// KindElided stands in for a record a settled log no longer stores, so
 	// every later record keeps its one-based history position.
 	KindElided Kind = "elided"
@@ -472,7 +473,20 @@ type MetaSessionMessage struct {
 	AutoCompactTokenLimit *int `json:"auto_compact_token_limit,omitzero"`
 }
 
-// RelayGenerationMessage is the persisted RelayGenerationMessage representation.
+// RelayStartMessage describes the relay daemon that wrote the records after it.
+// The daemon writes it first, so a backend reads it before it attaches. Decoding
+// ignores members it does not know, unlike for other controls, so a later relay
+// can describe more of itself to a backend that predates them.
+type RelayStartMessage struct {
+	MessageProvenance
+
+	Kind       Kind   `json:"t"`
+	Generation string `json:"generation"` // Unique per daemon.
+	Protocol   int    `json:"protocol"`   // Live protocol version.
+}
+
+// RelayGenerationMessage is what earlier relays wrote instead of
+// [RelayStartMessage].
 type RelayGenerationMessage struct {
 	MessageProvenance
 

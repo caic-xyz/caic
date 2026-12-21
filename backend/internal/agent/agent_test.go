@@ -26,6 +26,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/agent/relay"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 
@@ -1126,16 +1127,16 @@ func (w *stopTestWriter) Write(p []byte) (int, error) {
 func TestRelayNativeRecordEncoding(t *testing.T) {
 	t.Parallel()
 
-	t.Run("record limit matches relay", func(t *testing.T) {
+	t.Run("constants match relay", func(t *testing.T) {
 		t.Parallel()
 		cmd := exec.CommandContext(t.Context(), "uv", "run", "--locked", "python", "-c",
-			`import runpy; print(runpy.run_path("relay/relay_v2.py")["_MAX_ENCODED_RECORD_LEN"])`)
+			`import runpy; r = runpy.run_path("relay/relay_v2.py"); print(r["_MAX_ENCODED_RECORD_LEN"], r["PROTOCOL"])`)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("relay record limit: %v: %s", err, out)
+			t.Fatalf("relay constants: %v: %s", err, out)
 		}
-		if string(out) != fmt.Sprintln(taskslog.MaxRecordSize) {
-			t.Fatalf("relay limit = %s, Go limit = %d", out, taskslog.MaxRecordSize)
+		if want := fmt.Sprintln(taskslog.MaxRecordSize, relay.Protocol); string(out) != want {
+			t.Fatalf("relay record limit and protocol = %s, Go has %s", out, want)
 		}
 	})
 
@@ -1194,9 +1195,9 @@ func TestDirectionalNativeRecords(t *testing.T) {
 	if got, want := string(parsedInput), `{"method":"set_model"}`; got != want {
 		t.Fatalf("input payload = %q, want %q", got, want)
 	}
-	relay, err := parser.ParseRecord(lines[1])
-	if err != nil || relay.Provenance.Source != RecordSourceRelay {
-		t.Fatalf("relay = %#v, %v; want relay record", relay, err)
+	output, err := parser.ParseRecord(lines[1])
+	if err != nil || output.Provenance.Source != RecordSourceRelay {
+		t.Fatalf("relay = %#v, %v; want relay record", output, err)
 	}
 	if string(parsedOutput) != `{"type":"message"}` || string(parsedInput) != `{"method":"set_model"}` {
 		t.Fatalf("input = %s, output = %s", parsedInput, parsedOutput)
@@ -1210,7 +1211,7 @@ func TestDirectionalNativeRecords(t *testing.T) {
 	if err := NewConn(t.Context(), logtest.New(t), &closeErrorWriter{}, owner, nil).ReadMessages(io.NopCloser(bytes.NewReader(log.Bytes())), nil); err != nil {
 		t.Fatal(err)
 	}
-	want := slices.Concat(input.Messages, relay.Messages)
+	want := slices.Concat(input.Messages, output.Messages)
 	if !reflect.DeepEqual(live, want) || !bytes.Equal(sink.Bytes(), log.Bytes()) {
 		t.Fatalf("live = %#v, want %#v; persisted = %q", live, want, sink.Bytes())
 	}
@@ -1223,7 +1224,7 @@ func TestMarshalLogMessage(t *testing.T) {
 		messages := []Message{
 			&TextMessage{}, &UserInputMessage{}, ContextCleared(), InputDeliveryStarted(), InputDeliveryCompleted(), InputDeliveryFailed(errors.New("closed")), &LogMessage{},
 			&StrippedEnvMessage{}, &DiffStatMessage{}, &ExitMessage{},
-			&MetaSessionMessage{}, &RelayGenerationMessage{Generation: "g"}, &ModelInfoMessage{},
+			&MetaSessionMessage{}, &RelayStartMessage{Generation: "g", Protocol: 1}, &ModelInfoMessage{},
 			&MetaResultMessage{}, &MetaPRMessage{}, &TurnCommitSnapshotMessage{}, &PendingUserActionMessage{},
 		}
 		source := v4.MessageSource{ThreadID: "child", TurnID: "turn", ItemID: "item", RootThreadID: "root", AgentID: "native:child", DelegationToolUseID: "delegate"}
@@ -1426,10 +1427,11 @@ func TestMarshalLogMessage(t *testing.T) {
 		}
 	})
 
-	t.Run("RelayGenerationRoundTrip", func(t *testing.T) {
+	t.Run("RelayStartRoundTrip", func(t *testing.T) {
 		t.Parallel()
-		data, err := MarshalLogMessage(&RelayGenerationMessage{
+		data, err := MarshalLogMessage(&RelayStartMessage{
 			Generation: "generation-1",
+			Protocol:   relay.Protocol,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -1949,12 +1951,53 @@ func TestReadRelayTailRecords(t *testing.T) {
 	})
 }
 
-func TestRelayGenerationCommand(t *testing.T) {
+func TestReadRelayTail(t *testing.T) {
+	// The fake ssh runs the real commands locally on a copy of the relay state.
+	dir := t.TempDir()
+	script := "#!/bin/sh\nfor a; do last=$a; done\nexec sh -c \"$(printf %s \"$last\" | sed \"s#" + RelayDir + "#$RELAY_TEST_DIR#g\")\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(script), 0o700); err != nil { //nolint:gosec // Private SSH test fixtures must be executable.
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("RELAY_TEST_DIR", dir)
+	const native = `{"t":"agent","ts":1.000,"msg":{"type":"ignored"}}` + "\n"
+	for _, tc := range []struct { //nolint:paralleltest // The test sets process-wide PATH.
+		name      string
+		start     string
+		protocol  int
+		supported bool
+	}{
+		{"current", fmt.Sprintf(`{"t":"relay_start","generation":"g","protocol":%d}`+"\n", relay.Protocol), relay.Protocol, true},
+		{"later", `{"t":"relay_start","generation":"g","protocol":999,"later":true}` + "\n", 999, false},
+		{"generation only", `{"t":"relay_generation","generation":"g"}` + "\n", 1, true},
+		{"no start record", "", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := tc.start + native
+			if err := os.WriteFile(filepath.Join(dir, "output.jsonl"), []byte(output), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Bound the tail to the last record: the start record is read apart.
+			timeline, size, err := ReadRelayTail(t.Context(), runtime.ConnectionTarget{SSHHost: "host"}, int64(len(native)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if size != int64(len(output)) || string(timeline.Encoded) != native || timeline.Protocol != tc.protocol {
+				t.Fatalf("size = %d, snapshot = %+v", size, timeline)
+			}
+			if err := timeline.CheckProtocol(); (err == nil) != tc.supported {
+				t.Fatalf("CheckProtocol() = %v, want supported = %t", err, tc.supported)
+			}
+		})
+	}
+}
+
+func TestRelayStartCommand(t *testing.T) {
 	t.Parallel()
-	cmd := relayGenerationCommand(t.Context(), runtime.ConnectionTarget{SSHHost: "container"})
+	cmd := relayStartCommand(t.Context(), runtime.ConnectionTarget{SSHHost: "container"})
 	want := []string{"container", "head -c 4096 " + RelayOutputPath}
 	if got := cmd.Args[len(cmd.Args)-2:]; !reflect.DeepEqual(got, want) {
-		t.Fatalf("relay generation command args = %#v, want suffix %#v", cmd.Args, want)
+		t.Fatalf("relay start command args = %#v, want suffix %#v", cmd.Args, want)
 	}
 }
 

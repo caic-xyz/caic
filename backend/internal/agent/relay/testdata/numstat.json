@@ -100,5 +100,16 @@
         "deleted": 0
       }
     ]
+  },
+  {
+    "name": "unicode_line_separator_in_path",
+    "output": "1\t2\ta\u2028b.txt\n",
+    "diff_stat": [
+      {
+        "path": "a\u2028b.txt",
+        "added": 1,
+        "deleted": 2
+      }
+    ]
   }
 ]

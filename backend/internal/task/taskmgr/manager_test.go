@@ -7157,6 +7157,64 @@ func TestManager(t *testing.T) {
 				})
 			}
 		})
+		t.Run("error_unsupported_relay_protocol_keeps_instance", func(t *testing.T) {
+			t.Parallel()
+			taskID := ksid.NewID()
+			logDir := filepath.Join(t.TempDir(), "tasks")
+			if err := os.MkdirAll(logDir, 0o750); err != nil {
+				t.Fatal(err)
+			}
+			original := `{"t":"caic_meta","version":4,"prompt":"test","repos":[{"name":"repo/a","branch":"caic-10"}],"harness":"reconnect"}` + "\n"
+			logPath := filepath.Join(logDir, taskID.String()+".jsonl")
+			if err := os.WriteFile(logPath, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			backend := &reconnectInputBackend{FakeBackend: &agenttest.FakeBackend{HarnessName: "reconnect"}}
+			t.Cleanup(backend.stop)
+			sys := &runtimetest.FakeBackend{}
+			fake := &runtimetest.FakeInfo{Meta: map[string]string{
+				"newer-relay\x00caic.id":      taskID.String(),
+				"newer-relay\x00caic.harness": "reconnect",
+			}}
+			reg := agent.Backends{"reconnect": backend}
+			m := newTestManager(t, Config{
+				ServerCtx: t.Context(),
+				LogStore:  taskhistory.NewStore(logtest.New(t), taskslog.NewStore(logDir), reg),
+				Runtimes:  newTestRuntime(t, sys, fake),
+				Backends:  reg,
+			})
+			m.relay = fakeRelayReader{
+				statusFn: func(context.Context, runtime.ConnectionTarget) (bool, string, error) {
+					return true, "alive", nil
+				},
+				readTailFn: func(context.Context, runtime.ConnectionTarget, int64) (agent.RelaySnapshot, int64, error) {
+					// A later relay can also write records this caic cannot decode.
+					return agent.RelaySnapshot{Protocol: 999}, 0, errors.New("unknown record")
+				},
+				readLogFn: func(context.Context, runtime.ConnectionTarget, int) string { return "" },
+			}
+			registerCheckout(t, m.Checkouts, "repo/a", &repo.Checkout{Dir: "/home/user/src/repo/a"})
+			id := runtime.NewID("test-runtime", "newer-relay")
+			adopted, err := m.ImportInstances(t.Context(), []runtime.Instance{{
+				ID:          id,
+				AgentTarget: runtime.ConnectionTarget{SSHHost: "newer-relay"},
+				State:       runtime.InstanceRunning,
+				Repos: []runtime.Repo{{
+					GitRoot:       "/home/user/src/repo/a",
+					Branch:        "caic-10",
+					ContainerPath: "/home/user/src/repo/a",
+				}},
+			}})
+			if err == nil || !strings.Contains(err.Error(), "unsupported relay protocol 999") || len(adopted) != 0 {
+				t.Fatalf("adopted = %d, err = %v, want an unsupported relay protocol", len(adopted), err)
+			}
+			if got := sys.Status(id); got == runtimetest.StatusStopped {
+				t.Error("stopped an instance whose agent still runs")
+			}
+			if got, err := os.ReadFile(logPath); err != nil || string(got) != original { //nolint:gosec // test-controlled path.
+				t.Errorf("task log = %q, %v, want it unchanged", got, err)
+			}
+		})
 		t.Run("error_missing_local_log_refuses_adoption", func(t *testing.T) {
 			t.Parallel()
 			taskID := ksid.NewID()

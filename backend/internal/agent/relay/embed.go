@@ -21,10 +21,8 @@ import _ "embed"
 //   - Live relay protocol: preserve framing, control messages, byte offsets,
 //     attach, MCP routing, and shutdown across backend restarts. A backend must
 //     adopt supported existing daemons without replacing them. An incompatible
-//     change needs an explicit protocol discriminator and compatibility check
-//     before attachment, plus an adapter or a declared unsupported boundary.
-//     The current protocol has no separate negotiated version; a filename does
-//     not provide that check.
+//     change increments [Protocol] and needs an adapter for the previous version
+//     or a declared unsupported boundary.
 //   - Launch CLI: caic deploys the embedded script before starting a new daemon.
 //     Update CLI arguments and callers together. Such coordinated changes need
 //     no protocol or log version bump when live adoption and replay stay valid.
@@ -37,3 +35,9 @@ import _ "embed"
 //
 //go:embed relay_v2.py
 var ScriptV2 []byte
+
+// Protocol is the live relay protocol version this backend can attach to. The
+// daemon reports its own version in relay_start, the first record it writes,
+// which the backend reads before attachment. A daemon that reports none predates
+// that record and has version 1. PROTOCOL in relay_v2.py must match.
+const Protocol = 1

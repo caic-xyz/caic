@@ -65,6 +65,11 @@ CLAUDE_CODE_CAIC_MCP_CONFIG_PATH = os.path.join(RELAY_DIR, "caic-mcp.json")
 CAIC_MCP_SOCK_PATH = os.path.join(RELAY_DIR, "caic-mcp.sock")
 PI_CAIC_MCP_EXTENSION_PATH = os.path.join(RELAY_DIR, "caic-mcp.ts")
 
+# Version of what a backend relies on in a running daemon: the attach command,
+# socket framing, byte offsets, MCP routing, and shutdown. relay.Protocol in
+# embed.go must match and states when to change it.
+PROTOCOL = 1
+
 # Max size of a single read from subprocess stdout.
 BUF_SIZE = 65536
 # The attach command writes this stderr line after it connects to the live
@@ -234,7 +239,7 @@ _MAX_ENCODED_RECORD_LEN = 128 << 20
 _MAX_UNIX_SECONDS = (1 << 63) - 1 - 62_135_596_800
 _DIAGNOSTIC_PREVIEW_BYTES = 1024
 _JSON_WHITESPACE = b" \t\r\n"
-_RELAY_CONTROL_TOKENS = frozenset(("diff_stat", "exit", "stripped_env", "mcp_request", "relay_generation"))
+_RELAY_CONTROL_TOKENS = frozenset(("diff_stat", "exit", "stripped_env", "mcp_request", "relay_start"))
 
 
 def _observe_unix_ns():
@@ -242,20 +247,30 @@ def _observe_unix_ns():
     return time.time_ns()
 
 
-def _format_timestamp(observed_unix_ns):
-    """Round one raw Unix-nanosecond observation to canonical milliseconds."""
+def _round_unix_ms(observed_unix_ns):
+    """Round one raw Unix-nanosecond observation to positive milliseconds."""
     if isinstance(observed_unix_ns, bool) or not isinstance(observed_unix_ns, int):
         raise ValueError("producer observation must be an integer Unix-nanosecond value")
     if observed_unix_ns <= 0:
         raise ValueError("producer observation must be positive")
 
     total_milliseconds = (observed_unix_ns + 500_000) // 1_000_000
-    seconds, milliseconds = divmod(total_milliseconds, 1000)
-    if seconds == 0 and milliseconds == 0:
+    if total_milliseconds == 0:
         raise ValueError("rounded producer timestamp must be positive")
-    if seconds > _MAX_UNIX_SECONDS:
+    if total_milliseconds // 1000 > _MAX_UNIX_SECONDS:
         raise ValueError("rounded producer timestamp is outside the supported Unix time range")
+    return total_milliseconds
+
+
+def _format_timestamp(observed_unix_ns):
+    """Format an observation as the canonical timestamp of a native record."""
+    seconds, milliseconds = divmod(_round_unix_ms(observed_unix_ns), 1000)
     return f"{seconds}.{milliseconds:03d}".encode("ascii")
+
+
+def _control_timestamp(observed_unix_ns):
+    """Return an observation as the "ts" number of a control, rounded like a native record's."""
+    return _round_unix_ms(observed_unix_ns) / 1000
 
 
 def _reject_json_constant(value):
@@ -334,7 +349,8 @@ def _parse_numstat(numstat):
     """
     result = []
     stat_lines = []
-    for line in numstat.strip().splitlines():
+    # splitlines would also split a path at a Unicode line separator.
+    for line in numstat.strip().split("\n"):
         line = line.strip()
         if not line:
             continue
@@ -540,7 +556,7 @@ class _Daemon:
         fields = {
             "exit_code": exit_code,
             "cmd": self.cmd_args,
-            "ts": time.time(),
+            "ts": _control_timestamp(_observe_unix_ns()),
         }
         if exit_code < 0:
             fields["signal"] = -exit_code
@@ -682,10 +698,9 @@ class _Daemon:
                     cwd=self.work_dir,
                     env=diff_env,
                     capture_output=True,
-                    text=True,
                     timeout=5,
                 )
-                raw = cp.stdout
+                raw = cp.stdout.decode("utf-8", errors="replace")
             except (subprocess.TimeoutExpired, OSError):
                 continue
             if raw == prev_raw:
@@ -695,7 +710,7 @@ class _Daemon:
             try:
                 self.publish_control(
                     "diff_stat",
-                    {"diff_stat": diff_stat, "ts": time.time()},
+                    {"diff_stat": diff_stat, "ts": _control_timestamp(_observe_unix_ns())},
                     to_client=True,
                 )
             except (OSError, ValueError):
@@ -979,8 +994,11 @@ def serve(cmd_args, work_dir, log_stdin, strip_env, set_env, shutdown_grace, har
         redacted = {k: "" for k in pending_env}
         env_event = _encode_control("stripped_env", {"variables": redacted})
     d = _Daemon(None, output_file, work_dir, log_stdin, env_event, cmd_args)
-    generation_event = _encode_control("relay_generation", {"generation": str(uuid.uuid4())})
-    d.publish_records(generation_event, to_client=False)
+    # The first record describes this daemon to a backend, which reads at most
+    # 4096 bytes of it before it attaches. Backends ignore members they do not
+    # know, so more can be added.
+    start_event = _encode_control("relay_start", {"generation": str(uuid.uuid4()), "protocol": PROTOCOL})
+    d.publish_records(start_event, to_client=False)
     threading.Thread(target=d.accept_thread, args=(srv,), daemon=True).start()
     caic_mcp_srv = None
     if caic_mcp:
@@ -1113,7 +1131,7 @@ def attach_client(offset, require_replay, announce):
         # takes down the daemon. Detect that before starting the stdout thread
         # so serve-attach can replay the persisted startup error instead of
         # silently closing stdout. Leave the first byte for normal streaming.
-        # serve writes relay_generation before accepting clients, so the
+        # serve writes relay_start before accepting clients, so the
         # initial replay from offset 0 has data even if the agent awaits stdin.
         if require_replay and not conn.recv(1, socket.MSG_PEEK):
             raise ConnectionResetError("relay closed before replay")

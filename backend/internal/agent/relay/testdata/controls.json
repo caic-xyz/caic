@@ -4,10 +4,10 @@
     "token": "diff_stat",
     "fields": {
       "diff_stat": [],
-      "ts": 1700000000.1234
+      "ts": 1700000000.123
     },
     "producer_unix_ms": 1700000000123,
-    "record_bytes": "{\"t\":\"diff_stat\",\"diff_stat\":[],\"ts\":1700000000.1234}\n"
+    "record_bytes": "{\"t\":\"diff_stat\",\"diff_stat\":[],\"ts\":1700000000.123}\n"
   },
   {
     "name": "diff_stat_files",
@@ -28,10 +28,10 @@
           "newSize": 2048
         }
       ],
-      "ts": 1700000000.1236
+      "ts": 1700000000.124
     },
     "producer_unix_ms": 1700000000124,
-    "record_bytes": "{\"t\":\"diff_stat\",\"diff_stat\":[{\"path\":\"src/main.go\",\"added\":10,\"deleted\":3},{\"path\":\"image.png\",\"added\":0,\"deleted\":0,\"binary\":true,\"oldSize\":12,\"newSize\":2048}],\"ts\":1700000000.1236}\n"
+    "record_bytes": "{\"t\":\"diff_stat\",\"diff_stat\":[{\"path\":\"src/main.go\",\"added\":10,\"deleted\":3},{\"path\":\"image.png\",\"added\":0,\"deleted\":0,\"binary\":true,\"oldSize\":12,\"newSize\":2048}],\"ts\":1700000000.124}\n"
   },
   {
     "name": "exit_success",
@@ -41,10 +41,10 @@
       "cmd": [
         "fake-agent"
       ],
-      "ts": 1700000000.9996
+      "ts": 1700000001.0
     },
     "producer_unix_ms": 1700000001000,
-    "record_bytes": "{\"t\":\"exit\",\"exit_code\":0,\"cmd\":[\"fake-agent\"],\"ts\":1700000000.9996}\n"
+    "record_bytes": "{\"t\":\"exit\",\"exit_code\":0,\"cmd\":[\"fake-agent\"],\"ts\":1700000001.0}\n"
   },
   {
     "name": "exit_signal",
@@ -104,12 +104,13 @@
     "record_bytes": "{\"t\":\"mcp_request\",\"id\":\"request-2\",\"method\":\"tools/call\",\"name\":\"task_create\",\"arguments\":{\"prompt\":\"write tests\",\"options\":[1,true,null]}}\n"
   },
   {
-    "name": "relay_generation",
-    "token": "relay_generation",
+    "name": "relay_start",
+    "token": "relay_start",
     "fields": {
-      "generation": "3f0c6a52-52a5-4b67-9f0e-6f1d3f3c9d11"
+      "generation": "3f0c6a52-52a5-4b67-9f0e-6f1d3f3c9d11",
+      "protocol": 1
     },
     "producer_unix_ms": 0,
-    "record_bytes": "{\"t\":\"relay_generation\",\"generation\":\"3f0c6a52-52a5-4b67-9f0e-6f1d3f3c9d11\"}\n"
+    "record_bytes": "{\"t\":\"relay_start\",\"generation\":\"3f0c6a52-52a5-4b67-9f0e-6f1d3f3c9d11\",\"protocol\":1}\n"
   }
 ]

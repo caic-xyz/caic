@@ -36,6 +36,7 @@ var Storage = apispec.Storage{
 		reflect.TypeFor[UserInputMessage](),
 		reflect.TypeFor[MCPRequestMessage](),
 		reflect.TypeFor[RelayGenerationMessage](),
+		reflect.TypeFor[RelayStartMessage](),
 		reflect.TypeFor[ElidedMessage](),
 	},
 }

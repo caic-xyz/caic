@@ -58,6 +58,7 @@ var controls = map[v4.Kind]control{
 	v4.KindUserInput:           {newOf[v4.UserInputMessage], []string{"images", "text", "ts"}},
 	v4.KindMCPRequest:          {newOf[v4.MCPRequestMessage], []string{"arguments", "id", "method", "name"}},
 	v4.KindRelayGeneration:     {newOf[v4.RelayGenerationMessage], []string{"generation"}},
+	v4.KindRelayStart:          {newOf[v4.RelayStartMessage], []string{"generation", "protocol"}},
 	v4.KindElided:              {newOf[v4.ElidedMessage], nil},
 }
 
@@ -112,6 +113,8 @@ func controlKind(v any) (v4.Kind, error) {
 		return v4.KindMCPRequest, nil
 	case *v4.RelayGenerationMessage:
 		return v4.KindRelayGeneration, nil
+	case *v4.RelayStartMessage:
+		return v4.KindRelayStart, nil
 	case *v4.ElidedMessage:
 		return v4.KindElided, nil
 	}
@@ -308,7 +311,8 @@ func validateControlFields(token v4.Kind, allowed, fields []string) error {
 		}
 		// The strict owned-schema decoder validates caic_meta fields after
 		// this pass has enforced the discriminator and duplicate-key rules.
-		if token == v4.KindMeta || field == "t" || field == "source" || slices.Contains(allowed, field) {
+		// relay_start may describe a later relay with members unknown here.
+		if token == v4.KindMeta || token == v4.KindRelayStart || field == "t" || field == "source" || slices.Contains(allowed, field) {
 			continue
 		}
 		return fmt.Errorf("corrupt %s record: unknown top-level field %q", token, field)
@@ -554,6 +558,15 @@ func decodeControl(kind v4.Kind, out any, line []byte) (any, error) {
 	case *v4.RelayGenerationMessage:
 		if m.Generation == "" {
 			return nil, errors.New("generation is empty")
+		}
+		// Relays that wrote this record all speak protocol 1.
+		return &v4.RelayStartMessage{MessageProvenance: m.MessageProvenance, Kind: m.Kind, Generation: m.Generation, Protocol: 1}, nil
+	case *v4.RelayStartMessage:
+		if m.Generation == "" {
+			return nil, errors.New("generation is empty")
+		}
+		if m.Protocol <= 0 {
+			return nil, fmt.Errorf("invalid relay protocol %d", m.Protocol)
 		}
 	case *v4.MCPRequestMessage:
 		if m.ID == "" || (m.Method != "tools/list" && (m.Method != "tools/call" || m.Name == "")) {

@@ -16,10 +16,10 @@ import (
 func FrameProvenance(frame *taskslog.Frame) RecordProvenance {
 	var p RecordProvenance
 	switch frame.Kind { //nolint:exhaustive // Only relay-owned kinds carry remote cursor provenance.
-	case v4.KindAgent, v4.KindDiffStat, v4.KindExit, v4.KindStrippedEnv, v4.KindMCPRequest, v4.KindRelayGeneration:
+	case v4.KindAgent, v4.KindDiffStat, v4.KindExit, v4.KindStrippedEnv, v4.KindMCPRequest, v4.KindRelayGeneration, v4.KindRelayStart:
 		p.Source = RecordSourceRelay
 	}
-	if m, ok := frame.Control.(*v4.RelayGenerationMessage); ok {
+	if m, ok := frame.Control.(*v4.RelayStartMessage); ok {
 		p.Generation = m.Generation
 	}
 	return p
@@ -112,7 +112,7 @@ func (p *LogRecordParser) DecodeFrame(frame *taskslog.Frame) (ParsedRecord, erro
 		if m.ContextWindow > 0 {
 			p.contextWindow = int(m.ContextWindow)
 		}
-	case *v4.RelayGenerationMessage, *v4.ElidedMessage:
+	case *v4.RelayStartMessage, *v4.ElidedMessage:
 	case *v4.SystemMessage:
 		msg := SystemMessage(*m)
 		if frame.Kind == v4.KindContextCleared {

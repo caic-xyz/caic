@@ -598,7 +598,7 @@ func (c *messageChecker) check(message []byte, input bool) ([]agent.Message, err
 // TODO: Only ACP responses are correlated, so relay re-sends in other
 // harnesses go unnoticed. Codex and Pi logs written 2026-09-21 to 2026-09-23
 // (before handshake relay records were persisted) hold whole re-sends after a
-// relay_generation marker, and 23 newer Codex and Pi logs hold short runs of
+// relay_generation or relay_start marker, and 23 newer Codex and Pi logs hold short runs of
 // records identical to earlier ones after a marker. It is unconfirmed whether
 // the newer runs are re-sends or legitimately repeated lines. Compare the
 // records after each marker with those before it and report duplicates that

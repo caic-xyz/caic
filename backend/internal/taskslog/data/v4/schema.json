@@ -400,9 +400,10 @@
         "user_input",
         "mcp_request",
         "relay_generation",
+        "relay_start",
         "elided"
       ],
-      "description": "Kind is the top-level \"t\" member naming a task-log record's kind. Decoding\nfills a control's Kind field from the record. Encoding ignores the field and\nwrites the kind of the control's Go type, so constructed controls leave it\nzero.\n\n- `git_summary`: KindGitSummary identifies host-generated repository summaries.\n- `elided`: KindElided stands in for a record a settled log no longer stores, so every later record keeps its one-based history position."
+      "description": "Kind is the top-level \"t\" member naming a task-log record's kind. Decoding\nfills a control's Kind field from the record. Encoding ignores the field and\nwrites the kind of the control's Go type, so constructed controls leave it\nzero.\n\n- `git_summary`: KindGitSummary identifies host-generated repository summaries.\n- `relay_generation`: Written by earlier relays instead of relay_start.\n- `elided`: KindElided stands in for a record a settled log no longer stores, so every later record keeps its one-based history position."
     },
     "LogMessage": {
       "type": "object",
@@ -1290,13 +1291,54 @@
     },
     "RelayGenerationMessage": {
       "type": "object",
-      "description": "RelayGenerationMessage is the persisted RelayGenerationMessage representation.",
+      "description": "RelayGenerationMessage is what earlier relays wrote instead of\n`RelayStartMessage`.",
       "properties": {
         "generation": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MessageSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Kind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "RelayStartMessage": {
+      "type": "object",
+      "description": "RelayStartMessage describes the relay daemon that wrote the records after it.\nThe daemon writes it first, so a backend reads it before it attaches. Decoding\nignores members it does not know, unlike for other controls, so a later relay\ncan describe more of itself to a backend that predates them.",
+      "properties": {
+        "generation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Unique per daemon."
+        },
+        "protocol": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64",
+          "description": "Live protocol version."
         },
         "source": {
           "anyOf": [
