@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1952,6 +1953,9 @@ func TestReadRelayTailRecords(t *testing.T) {
 }
 
 func TestReadRelayTail(t *testing.T) {
+	if goruntime.GOOS != "linux" {
+		t.Skip("executes GNU stat and dd from the Linux container locally")
+	}
 	// The fake ssh runs the real commands locally on a copy of the relay state.
 	dir := t.TempDir()
 	script := "#!/bin/sh\nfor a; do last=$a; done\nexec sh -c \"$(printf %s \"$last\" | sed \"s#" + RelayDir + "#$RELAY_TEST_DIR#g\")\"\n"
