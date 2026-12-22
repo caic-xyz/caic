@@ -1739,12 +1739,7 @@ data class ImageConstraints(
 
 /** VoiceGatewayMetadata reports structured voice gateway support. */
 @Serializable
-data class VoiceGatewayMetadata(
-    val mode: VoiceGatewayMode,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val url: String? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val authRequired: Boolean? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val capabilities: List<String>? = null,
-)
+data class VoiceGatewayMetadata(val mode: VoiceGatewayMode)
 
 /** RuntimeInfo is the JSON representation of an available task runtime backend. */
 @Serializable

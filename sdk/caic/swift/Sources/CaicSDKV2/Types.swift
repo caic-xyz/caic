@@ -946,15 +946,9 @@ public struct ImageConstraints: Codable {
 /// VoiceGatewayMetadata reports structured voice gateway support.
 public struct VoiceGatewayMetadata: Codable {
     public let mode: VoiceGatewayMode
-    public let url: String?
-    public let authRequired: Bool?
-    public let capabilities: [String]?
 
-    public init(mode: VoiceGatewayMode, url: String? = nil, authRequired: Bool? = nil, capabilities: [String]? = nil) {
+    public init(mode: VoiceGatewayMode) {
         self.mode = mode
-        self.url = url
-        self.authRequired = authRequired
-        self.capabilities = capabilities
     }
 }
 

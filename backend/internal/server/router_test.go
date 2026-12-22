@@ -2278,12 +2278,6 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 		if got.Mode != v2.VoiceGatewayModeExternal {
 			t.Fatalf("Mode = %q, want external", got.Mode)
 		}
-		if got.URL != "https://voice.example.com" {
-			t.Fatalf("URL = %q, want https://voice.example.com", got.URL)
-		}
-		if !got.AuthRequired {
-			t.Fatal("AuthRequired = false, want true")
-		}
 	})
 
 	t.Run("embedded", func(t *testing.T) {
@@ -2291,9 +2285,6 @@ func TestVoiceGatewayMetadata(t *testing.T) {
 		got := voiceGatewayMetadata(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{})
 		if got.Mode != v2.VoiceGatewayModeEmbedded {
 			t.Fatalf("Mode = %q, want embedded", got.Mode)
-		}
-		if got.AuthRequired {
-			t.Fatal("AuthRequired = true, want false")
 		}
 	})
 
@@ -2410,7 +2401,7 @@ func TestExternalVoiceToken(t *testing.T) {
 		InstanceID: "caic-main",
 		SigningKey: key,
 	}
-	settings := newGoModeSettings("test", voiceGatewayMetadata(&s.voiceGateway, s.voiceBridge), true)
+	settings := newGoModeSettings("test", &s.voiceGateway, s.voiceBridge, true)
 	s.goModeHandler, err = gomode.NewHandler(&settings)
 	if err != nil {
 		t.Fatal(err)
@@ -2482,13 +2473,10 @@ func TestExternalVoiceToken(t *testing.T) {
 
 func TestGoModeSettings(t *testing.T) {
 	t.Parallel()
-	voice := v2.VoiceGatewayMetadata{
-		Mode:         v2.VoiceGatewayModeExternal,
-		URL:          "https://voice.example.com",
-		AuthRequired: true,
-		Capabilities: []string{"voice.gatewayGeminiLive"},
-	}
-	got := newGoModeSettings("test", voice, true)
+	got := newGoModeSettings("test", &VoiceGatewayConfig{
+		Mode: VoiceGatewayModeExternal,
+		URL:  "https://voice.example.com",
+	}, nil, true)
 	if got.Service != "caic" {
 		t.Fatalf("Service = %q, want caic", got.Service)
 	}
@@ -2514,7 +2502,7 @@ func TestGoModeSettings(t *testing.T) {
 		t.Fatalf("Validate() error = %v", err)
 	}
 
-	embedded := newGoModeSettings("test", v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeEmbedded}, false)
+	embedded := newGoModeSettings("test", &VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{}, false)
 	if embedded.WebShell.VoiceGateway.URL != "/" || embedded.WebShell.VoiceGateway.AuthRequired {
 		t.Fatalf("Embedded VoiceGateway = %+v", embedded.WebShell.VoiceGateway)
 	}

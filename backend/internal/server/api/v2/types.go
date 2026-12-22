@@ -267,10 +267,7 @@ const (
 
 // VoiceGatewayMetadata reports structured voice gateway support.
 type VoiceGatewayMetadata struct {
-	Mode         VoiceGatewayMode `json:"mode"`
-	URL          string           `json:"url,omitempty"`
-	AuthRequired bool             `json:"authRequired,omitzero"`
-	Capabilities []string         `json:"capabilities,omitempty"`
+	Mode VoiceGatewayMode `json:"mode"`
 }
 
 // UserResp is returned by GET /auth/me.

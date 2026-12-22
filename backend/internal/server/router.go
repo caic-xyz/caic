@@ -166,7 +166,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 		}
 	}
 	voiceMetadata := voiceGatewayMetadata(&d.VoiceGateway, d.VoiceBridge)
-	goModeSettings := newGoModeSettings(d.Version, voiceMetadata, !d.AuthStore.Local())
+	goModeSettings := newGoModeSettings(d.Version, &d.VoiceGateway, d.VoiceBridge, !d.AuthStore.Local())
 	goModeHandler, err := gomode.NewHandler(&goModeSettings)
 	if err != nil {
 		return nil, err

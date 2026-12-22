@@ -6,6 +6,7 @@ import (
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
+	"github.com/gomodedev/gomode/voicegateway/voicertc"
 )
 
 const (
@@ -18,7 +19,7 @@ const (
 	goModeVoiceTokenEndpoint      = "/api/caic/v2/voice/token" //nolint:gosec // HTTP route, not a credential.
 )
 
-func newGoModeSettings(version string, voice v2.VoiceGatewayMetadata, authRequired bool) gomode.Settings {
+func newGoModeSettings(version string, gateway *VoiceGatewayConfig, bridge *voicertc.Bridge, authRequired bool) gomode.Settings {
 	return gomode.Settings{
 		Service:        goModeServiceCaic,
 		ServiceVersion: version,
@@ -26,7 +27,7 @@ func newGoModeSettings(version string, voice v2.VoiceGatewayMetadata, authRequir
 		WebShell: gomode.WebShellSettings{
 			BridgeVersion: goModeBridge,
 			ToolGroups:    newGoModeToolGroups(authRequired),
-			VoiceGateway:  newGoModeVoiceGatewaySettings(voice),
+			VoiceGateway:  newGoModeVoiceGatewaySettings(gateway, bridge),
 		},
 	}
 }
@@ -46,17 +47,17 @@ func newGoModeToolGroups(authRequired bool) []gomode.ToolGroup {
 	}
 }
 
-func newGoModeVoiceGatewaySettings(voice v2.VoiceGatewayMetadata) gomode.VoiceGatewaySettings {
+func newGoModeVoiceGatewaySettings(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) gomode.VoiceGatewaySettings {
 	settings := gomode.VoiceGatewaySettings{Required: false}
-	switch voice.Mode {
-	case v2.VoiceGatewayModeDisabled:
+	switch voiceGatewayMetadata(gateway, bridge).Mode {
 	case v2.VoiceGatewayModeEmbedded:
 		settings.URL = goModeEmbeddedVoiceGatewayURL
-		settings.AuthRequired = voice.AuthRequired
+		settings.AuthRequired = false
 	case v2.VoiceGatewayModeExternal:
-		settings.URL = voice.URL
-		settings.AuthRequired = voice.AuthRequired
+		settings.URL = gateway.URL
+		settings.AuthRequired = true
 		settings.TokenEndpoint = goModeVoiceTokenEndpoint
+	case v2.VoiceGatewayModeDisabled:
 	}
 	return settings
 }

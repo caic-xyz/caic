@@ -620,9 +620,6 @@ VoiceGatewayMetadata reports structured voice gateway support.
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `mode` | `VoiceGatewayMode` |  | yes |
-| `url` | `string` |  |  |
-| `authRequired` | `boolean` |  |  |
-| `capabilities` | `string[]` |  |  |
 
 ### RuntimeInfo
 

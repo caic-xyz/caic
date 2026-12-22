@@ -11115,20 +11115,8 @@
         "type": "object",
         "description": "VoiceGatewayMetadata reports structured voice gateway support.",
         "properties": {
-          "authRequired": {
-            "type": "boolean"
-          },
-          "capabilities": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "mode": {
             "$ref": "#/components/schemas/VoiceGatewayMode"
-          },
-          "url": {
-            "type": "string"
           }
         },
         "required": [

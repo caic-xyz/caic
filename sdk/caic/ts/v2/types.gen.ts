@@ -589,9 +589,6 @@ export interface ImageConstraints {
 /** VoiceGatewayMetadata reports structured voice gateway support. */
 export interface VoiceGatewayMetadata {
   mode: VoiceGatewayMode;
-  url?: string;
-  authRequired?: boolean;
-  capabilities?: string[];
 }
 
 /** RuntimeInfo is the JSON representation of an available task runtime backend. */

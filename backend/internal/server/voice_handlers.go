@@ -46,7 +46,7 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, oauthIssuer voicegateway.Nar
 	}
 }
 
-// voiceGatewayMetadata reports the gateway mode the Go Mode manifest advertises.
+// voiceGatewayMetadata reports the effective voice gateway mode for the web UI.
 // Embedded mode downgrades to disabled when caic has no in-process bridge.
 func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) v2.VoiceGatewayMetadata {
 	mode := gateway.Mode
@@ -61,18 +61,9 @@ func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) 
 		if bridge == nil {
 			return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
 		}
-		return v2.VoiceGatewayMetadata{
-			Mode:         v2.VoiceGatewayModeEmbedded,
-			AuthRequired: false,
-			Capabilities: []string{"voice.gatewayGeminiLive"},
-		}
+		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeEmbedded}
 	case VoiceGatewayModeExternal:
-		return v2.VoiceGatewayMetadata{
-			Mode:         v2.VoiceGatewayModeExternal,
-			URL:          gateway.URL,
-			AuthRequired: true,
-			Capabilities: []string{"voice.gatewayGeminiLive"},
-		}
+		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeExternal}
 	default:
 		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
 	}

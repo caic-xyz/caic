@@ -108,7 +108,7 @@ for (const width of [390, 1000, 1440]) {
   test(`document workspace keeps task and viewer state at ${width}px`, async ({ page, api, uniquePrompt }) => {
     await resizeViewport(page, { width, height: 900 });
     const config = await api.getConfig();
-    config.voiceGateway = { mode: "embedded", url: "/" };
+    config.voiceGateway = { mode: "embedded" };
     await page.route(apiRoute("/server/config"), (route) => route.fulfill({ json: toWire(config) }));
     await page.route("**/.well-known/gomode.json", (route) =>
       route.fulfill({
