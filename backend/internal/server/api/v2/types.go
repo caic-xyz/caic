@@ -243,31 +243,15 @@ type Config struct {
 	// TailscaleAvailableUntil is when new tasks stop being able to enable
 	// Tailscale, ahead of the API access token expiry. Zero when Tailscale is
 	// unavailable or the token never expires.
-	TailscaleAvailableUntil apidto.Time          `json:"tailscaleAvailableUntil,omitzero"`
-	USBAvailable            bool                 `json:"usbAvailable"`
-	DisplayAvailable        bool                 `json:"displayAvailable"`
-	SudoAvailable           bool                 `json:"sudoAvailable"`
-	GitHubTokenAvailable    bool                 `json:"gitHubTokenAvailable"`
-	VoiceGateway            VoiceGatewayMetadata `json:"voiceGateway"`
-	GitHubAppEnabled        bool                 `json:"gitHubAppEnabled,omitzero"`
-	AuthProviders           []string             `json:"authProviders,omitempty"` // e.g. ["github","gitlab"]
-	MCPOAuthAvailable       bool                 `json:"mcpOAuthAvailable"`
-	Runtimes                []RuntimeInfo        `json:"runtimes,omitempty"`
-}
-
-// VoiceGatewayMode is the advertised service-side voice gateway mode.
-type VoiceGatewayMode string
-
-// Voice gateway modes.
-const (
-	VoiceGatewayModeDisabled VoiceGatewayMode = "disabled"
-	VoiceGatewayModeEmbedded VoiceGatewayMode = "embedded"
-	VoiceGatewayModeExternal VoiceGatewayMode = "external"
-)
-
-// VoiceGatewayMetadata reports structured voice gateway support.
-type VoiceGatewayMetadata struct {
-	Mode VoiceGatewayMode `json:"mode"`
+	TailscaleAvailableUntil apidto.Time   `json:"tailscaleAvailableUntil,omitzero"`
+	USBAvailable            bool          `json:"usbAvailable"`
+	DisplayAvailable        bool          `json:"displayAvailable"`
+	SudoAvailable           bool          `json:"sudoAvailable"`
+	GitHubTokenAvailable    bool          `json:"gitHubTokenAvailable"`
+	GitHubAppEnabled        bool          `json:"gitHubAppEnabled,omitzero"`
+	AuthProviders           []string      `json:"authProviders,omitempty"` // e.g. ["github","gitlab"]
+	MCPOAuthAvailable       bool          `json:"mcpOAuthAvailable"`
+	Runtimes                []RuntimeInfo `json:"runtimes,omitempty"`
 }
 
 // UserResp is returned by GET /auth/me.

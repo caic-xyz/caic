@@ -6,7 +6,6 @@ import (
 	"net/http"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
-	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
@@ -46,9 +45,9 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, oauthIssuer voicegateway.Nar
 	}
 }
 
-// voiceGatewayMetadata reports the effective voice gateway mode for the web UI.
+// effectiveVoiceGatewayMode resolves the active voice gateway mode.
 // Embedded mode downgrades to disabled when caic has no in-process bridge.
-func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) v2.VoiceGatewayMetadata {
+func effectiveVoiceGatewayMode(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) VoiceGatewayMode {
 	mode := gateway.Mode
 	if mode == "" {
 		mode = VoiceGatewayModeDisabled
@@ -59,12 +58,12 @@ func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) 
 	switch mode {
 	case VoiceGatewayModeEmbedded:
 		if bridge == nil {
-			return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
+			return VoiceGatewayModeDisabled
 		}
-		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeEmbedded}
+		return VoiceGatewayModeEmbedded
 	case VoiceGatewayModeExternal:
-		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeExternal}
+		return VoiceGatewayModeExternal
 	default:
-		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}
+		return VoiceGatewayModeDisabled
 	}
 }

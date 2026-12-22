@@ -20,12 +20,12 @@ func TestVoiceGatewayConfig(t *testing.T) {
 		t.Parallel()
 		t.Run("external requires URL", func(t *testing.T) {
 			t.Parallel()
-			cfg := VoiceGatewayConfig{Mode: VoiceGatewayModeExternal}
+			cfg := VoiceGatewayConfig{Mode: VoiceGatewayModeExternal, InstanceID: "caic-main", Issuer: "https://caic.example.com"}
 			err := cfg.Validate()
 			if err == nil {
 				t.Fatal("expected error")
 			}
-			if !strings.Contains(err.Error(), "voice gateway URL") {
+			if !strings.Contains(err.Error(), "gateway URL") {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})
@@ -96,7 +96,7 @@ func TestVoiceGatewayConfig(t *testing.T) {
 				InstanceID: "caic-main",
 				SigningKey: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)),
 			}
-			if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "https://") {
+			if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "HTTPS") {
 				t.Fatalf("Validate() error = %v, want HTTPS requirement", err)
 			}
 			cfg.URL = "http://127.0.0.1:2242"

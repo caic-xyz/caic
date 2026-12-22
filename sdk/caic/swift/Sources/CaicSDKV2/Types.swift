@@ -884,28 +884,6 @@ public struct TaskState: Codable, Equatable, Hashable {
     }
 }
 
-public struct VoiceGatewayMode: Codable, Equatable, Hashable {
-    public let value: String
-
-    public init(_ value: String) { self.value = value }
-
-    public static let Disabled = VoiceGatewayMode("disabled")
-    public static let Embedded = VoiceGatewayMode("embedded")
-    public static let External = VoiceGatewayMode("external")
-
-    public static func other(_ value: String) -> VoiceGatewayMode { VoiceGatewayMode(value) }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        value = try c.decode(String.self)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        try c.encode(value)
-    }
-}
-
 public struct WarningCategory: Codable, Equatable, Hashable {
     public let value: String
 
@@ -943,15 +921,6 @@ public struct ImageConstraints: Codable {
     }
 }
 
-/// VoiceGatewayMetadata reports structured voice gateway support.
-public struct VoiceGatewayMetadata: Codable {
-    public let mode: VoiceGatewayMode
-
-    public init(mode: VoiceGatewayMode) {
-        self.mode = mode
-    }
-}
-
 /// RuntimeInfo is the JSON representation of an available task runtime backend.
 public struct RuntimeInfo: Codable {
     public let name: String
@@ -975,7 +944,6 @@ public struct Config: Codable {
     public let displayAvailable: Bool
     public let sudoAvailable: Bool
     public let gitHubTokenAvailable: Bool
-    public let voiceGateway: VoiceGatewayMetadata
     public let gitHubAppEnabled: Bool?
     /// e.g. ["github","gitlab"]
     public let authProviders: [String]?
@@ -992,14 +960,13 @@ public struct Config: Codable {
         case displayAvailable
         case sudoAvailable
         case gitHubTokenAvailable
-        case voiceGateway
         case gitHubAppEnabled
         case authProviders
         case mcpOAuthAvailable
         case runtimes
     }
 
-    public init(imageConstraints: ImageConstraints, version: String? = nil, displayName: String, tailscaleAvailable: Bool, tailscaleAvailableUntil: Date? = nil, usbAvailable: Bool, displayAvailable: Bool, sudoAvailable: Bool, gitHubTokenAvailable: Bool, voiceGateway: VoiceGatewayMetadata, gitHubAppEnabled: Bool? = nil, authProviders: [String]? = nil, mcpOAuthAvailable: Bool, runtimes: [RuntimeInfo]? = nil) {
+    public init(imageConstraints: ImageConstraints, version: String? = nil, displayName: String, tailscaleAvailable: Bool, tailscaleAvailableUntil: Date? = nil, usbAvailable: Bool, displayAvailable: Bool, sudoAvailable: Bool, gitHubTokenAvailable: Bool, gitHubAppEnabled: Bool? = nil, authProviders: [String]? = nil, mcpOAuthAvailable: Bool, runtimes: [RuntimeInfo]? = nil) {
         self.imageConstraints = imageConstraints
         self.version = version
         self.displayName = displayName
@@ -1009,7 +976,6 @@ public struct Config: Codable {
         self.displayAvailable = displayAvailable
         self.sudoAvailable = sudoAvailable
         self.gitHubTokenAvailable = gitHubTokenAvailable
-        self.voiceGateway = voiceGateway
         self.gitHubAppEnabled = gitHubAppEnabled
         self.authProviders = authProviders
         self.mcpOAuthAvailable = mcpOAuthAvailable
@@ -1027,7 +993,6 @@ public struct Config: Codable {
         self.displayAvailable = try c.decode(Bool.self, forKey: .displayAvailable)
         self.sudoAvailable = try c.decode(Bool.self, forKey: .sudoAvailable)
         self.gitHubTokenAvailable = try c.decode(Bool.self, forKey: .gitHubTokenAvailable)
-        self.voiceGateway = try c.decode(VoiceGatewayMetadata.self, forKey: .voiceGateway)
         self.gitHubAppEnabled = try c.decodeIfPresent(Bool.self, forKey: .gitHubAppEnabled)
         self.authProviders = try c.decodeIfPresent([String].self, forKey: .authProviders)
         self.mcpOAuthAvailable = try c.decode(Bool.self, forKey: .mcpOAuthAvailable)
@@ -1045,7 +1010,6 @@ public struct Config: Codable {
         try c.encode(self.displayAvailable, forKey: .displayAvailable)
         try c.encode(self.sudoAvailable, forKey: .sudoAvailable)
         try c.encode(self.gitHubTokenAvailable, forKey: .gitHubTokenAvailable)
-        try c.encode(self.voiceGateway, forKey: .voiceGateway)
         try c.encodeIfPresent(self.gitHubAppEnabled, forKey: .gitHubAppEnabled)
         try c.encodeIfPresent(self.authProviders, forKey: .authProviders)
         try c.encode(self.mcpOAuthAvailable, forKey: .mcpOAuthAvailable)

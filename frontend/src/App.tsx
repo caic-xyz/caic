@@ -17,7 +17,7 @@ import { ConversationViewportContext } from "./ConversationViewportContext";
 import { MarkdownConversationContext } from "./MarkdownConversationContext";
 import VoiceTaskFocus from "./VoiceTaskFocus";
 import BrowserVoiceShell from "./BrowserVoiceShell";
-import { HostModeProvider, useHostMode } from "@gomodedev/gomode/web/HostMode";
+import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
 import { CodeLoadError } from "./codeLoad";
@@ -33,7 +33,7 @@ import Toasts from "./components/Toasts";
 import UsageBadges from "./components/UsageBadges";
 import CloneRepoDialog from "./components/CloneRepoDialog";
 import MobileVoiceTasks from "./components/MobileVoiceTasks";
-import { getVoiceTaskNumber, voiceConnected } from "./voiceTaskState";
+import { getVoiceTaskNumber, voiceAvailable, voiceConnected } from "./voiceTaskState";
 import styles from "./App.module.css";
 import { useTaskView } from "./taskView";
 
@@ -138,7 +138,6 @@ function Shell(props: { children?: JSX.Element }) {
   const s = useAppState();
   const location = useLocation();
   const routing = useIsRouting();
-  const hostMode = useHostMode();
   const auth = s.auth;
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const status = () => connectionStatus(s.connected(), s.settledError(), s.settledLoading());
@@ -241,13 +240,7 @@ function Shell(props: { children?: JSX.Element }) {
           </Show>
 
           <ForkDialog />
-          <KeyboardShortcuts
-            open={shortcutsOpen()}
-            onOpenChange={setShortcutsOpen}
-            voiceAvailable={
-              hostMode.browserVoiceEnabled() && s.voiceGatewayAvailable() && s.frontendPreparation().ready()
-            }
-          />
+          <KeyboardShortcuts open={shortcutsOpen()} onOpenChange={setShortcutsOpen} voiceAvailable={voiceAvailable()} />
           <VoiceTaskFocus mobile={mobile} />
           <div
             class={`${styles.voiceShell} ${fullscreen() ? styles.chromeHidden : ""}`}

@@ -126,25 +126,7 @@ Object.defineProperty(dom.window, "cancelAnimationFrame", {
   value: (id: number) => globalThis.cancelAnimationFrame(id),
 });
 
-// jsdom does not implement window.matchMedia; stub it so components that call
-// it (e.g. for touch-device detection) don't throw in tests.
-// TODO(2026-12-21): bump jsdom to 31.3.0 and delete this stub. jsdom 31.1.0
-// added window.matchMedia(), but pnpm-workspace.yaml's minimumReleaseAge blocks
-// it until 2026-12-18 (31.3.0 until 2026-12-21). The stub always reports
-// matches: false; check that tests relying on that still pass with the real
-// implementation, which evaluates queries against a 1024x768 screen.
-const matchMediaStub = (query: string) => ({
-  matches: false,
-  media: query,
-  onchange: null,
-  addListener: () => {},
-  removeListener: () => {},
-  addEventListener: () => {},
-  removeEventListener: () => {},
-  dispatchEvent: () => false,
-});
-Object.defineProperty(dom.window, "matchMedia", { configurable: true, value: matchMediaStub });
-globalTarget["matchMedia"] = matchMediaStub;
+globalTarget["matchMedia"] = dom.window.matchMedia.bind(dom.window);
 
 // Component code reads DOM constructors from the global scope, where jsdom
 // exposes them only on its window. ResizeObserver is absent entirely, so stub

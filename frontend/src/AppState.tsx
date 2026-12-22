@@ -212,7 +212,6 @@ function createAppStore() {
   const [gitHubTokenEnabled, setGitHubTokenEnabled] = createSignal(false);
   const [caicMCP, setCaicMCP] = createSignal(true);
   const [mcpOAuthAvailable, setMCPOAuthAvailable] = createSignal(false);
-  const [voiceGatewayAvailable, setVoiceGatewayAvailable] = createSignal(false);
   const [recentCount, setRecentCount] = createSignal(0);
   const [actionId, setActionId] = createSignal<string | null>(null);
 
@@ -448,7 +447,6 @@ function createAppStore() {
     setSudoAvailable(config.sudoAvailable);
     setGitHubTokenAvailable(config.gitHubTokenAvailable);
     setMCPOAuthAvailable(config.mcpOAuthAvailable);
-    setVoiceGatewayAvailable(config.voiceGateway.mode !== "disabled");
     const displayName = config.displayName || window.location.hostname.split(".")[0];
     document.title = `${displayName} — caic`;
   };
@@ -458,7 +456,7 @@ function createAppStore() {
       const config = await api.getConfig();
       if (currentStream()) applyServerConfig(config);
     } catch {
-      if (currentStream()) setVoiceGatewayAvailable(false);
+      // Transient config refresh failure keeps the last known server settings.
     }
   }
 
@@ -1926,7 +1924,6 @@ function createAppStore() {
     setGitHubTokenEnabled,
     caicMCP,
     setCaicMCP,
-    voiceGatewayAvailable,
     // sidebar + actions
     now,
     serverHealth,

@@ -7,32 +7,35 @@ import { fetchVoiceAuthorization } from "@gomodedev/gomode/web/BrowserVoiceManif
 import type { voiceSession } from "@gomodedev/gomode/web/VoiceSession";
 import { useAppState } from "./AppState";
 import { TaskNumberMap } from "./TaskNumberMap";
-import { setBrowserVoiceConversationID, setVoiceConnected, setVoiceTaskNumberMap } from "./voiceTaskState";
+import {
+  setBrowserVoiceConversationID,
+  setVoiceAvailable,
+  setVoiceConnected,
+  setVoiceTaskNumberMap,
+} from "./voiceTaskState";
 
 export default function BrowserVoiceShell() {
   const s = useAppState();
   return (
-    <Show when={s.voiceGatewayAvailable()}>
-      <Show when={s.frontendPreparation()} keyed>
-        {(preparation) => (
-          <SharedBrowserVoiceShell
-            service="caic"
-            toolGroup="tasks"
-            clientName="caic-frontend"
-            preparation={preparation}
-            authorize={(endpoint) =>
-              fetchVoiceAuthorization(endpoint, {
-                service: "caic",
-                method: "GET",
-                failureMessage: "Voice authorization failed.",
-              })
-            }
-            setupFailed="Voice assistant unavailable."
-          >
-            {({ session }) => <VoiceTaskUpdates tasks={s.tasks} session={session} />}
-          </SharedBrowserVoiceShell>
-        )}
-      </Show>
+    <Show when={s.frontendPreparation()} keyed>
+      {(preparation) => (
+        <SharedBrowserVoiceShell
+          service="caic"
+          toolGroup="tasks"
+          clientName="caic-frontend"
+          preparation={preparation}
+          authorize={(endpoint) =>
+            fetchVoiceAuthorization(endpoint, {
+              service: "caic",
+              method: "GET",
+              failureMessage: "Voice authorization failed.",
+            })
+          }
+          setupFailed="Voice assistant unavailable."
+        >
+          {({ session }) => <VoiceTaskUpdates tasks={s.tasks} session={session} />}
+        </SharedBrowserVoiceShell>
+      )}
     </Show>
   );
 }
@@ -40,6 +43,7 @@ export default function BrowserVoiceShell() {
 export function VoiceTaskUpdates(props: { tasks: Accessor<Task[]>; session: typeof voiceSession }) {
   // The MCP server owns model context. This adapter only maintains screen-facing numbers.
   const numberMap = new TaskNumberMap();
+  setVoiceAvailable(true);
   createEffect(() => {
     setBrowserVoiceConversationID(props.session.state.conversationActive ? props.session.conversationID : null);
   });
@@ -51,6 +55,7 @@ export function VoiceTaskUpdates(props: { tasks: Accessor<Task[]>; session: type
   });
 
   onCleanup(() => {
+    setVoiceAvailable(false);
     setBrowserVoiceConversationID(null);
     setVoiceConnected(false);
     setVoiceTaskNumberMap(null);

@@ -158,14 +158,17 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 				log.WarnContext(ctx, "external voice gateway uses oauth tokens without an OAuth authorization server; configure OAuth login with a fixed external_url")
 			}
 		case len(d.VoiceGateway.SigningKey) == ed25519.PrivateKeySize:
-			publicKey, err := gomode.EncodeServiceSigningPublicKey(ed25519.PublicKey(d.VoiceGateway.SigningKey[ed25519.SeedSize:]))
+			issuer, err := newVoiceTokenIssuer(&d.VoiceGateway, nil)
+			if err != nil {
+				return nil, err
+			}
+			publicKey, err := issuer.SigningPublicKey()
 			if err != nil {
 				return nil, err
 			}
 			log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", voicegateway.TokenModeScoped, "public_key", publicKey)
 		}
 	}
-	voiceMetadata := voiceGatewayMetadata(&d.VoiceGateway, d.VoiceBridge)
 	goModeSettings := newGoModeSettings(d.Version, &d.VoiceGateway, d.VoiceBridge, !d.AuthStore.Local())
 	goModeHandler, err := gomode.NewHandler(&goModeSettings)
 	if err != nil {
@@ -265,7 +268,6 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			githubOAuth:     d.GitHubOAuth,
 			gitlabOAuth:     d.GitLabOAuth,
 			googleOAuth:     d.GoogleOAuth,
-			voiceGateway:    voiceMetadata,
 		},
 		taskHandlers: &taskHandlers{
 			workers:     workers,

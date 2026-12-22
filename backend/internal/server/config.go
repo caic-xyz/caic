@@ -279,33 +279,21 @@ func (c *VoiceGatewayConfig) Validate() error {
 	case "", VoiceGatewayModeDisabled:
 		return nil
 	case VoiceGatewayModeExternal:
-		if c.URL == "" {
-			return errors.New("voice gateway URL is required for external mode")
-		}
-		if err := validateBaseURL("voice gateway URL", c.URL); err != nil {
-			return err
-		}
-		if !isSecureURL(c.URL) {
-			return errors.New("voice gateway URL must use https:// except for loopback development origins")
-		}
-		if c.Issuer == "" || strings.EqualFold(c.Issuer, "auto") {
+		if strings.EqualFold(c.Issuer, "auto") {
 			return errors.New("server.external_url must be a fixed URL for an external voice gateway")
 		}
-		if err := validateBaseURL("server.external_url", c.Issuer); err != nil {
+		if err := voicegateway.ValidateExternalOrigins(c.URL, c.Issuer, c.InstanceID); err != nil {
 			return err
 		}
-		if c.InstanceID == "" {
-			return errors.New("voice gateway instance ID is required for external mode")
+		tokenMode := c.TokenMode
+		if tokenMode == "" {
+			tokenMode = voicegateway.TokenModeScoped
 		}
-		switch c.TokenMode {
-		case "", voicegateway.TokenModeScoped:
-			if len(c.SigningKey) != ed25519.PrivateKeySize {
-				return errors.New("voice gateway Ed25519 signing key is required for external mode with scoped tokens")
-			}
-		case voicegateway.TokenModeOAuth:
-			// The OAuth authorization server owns the signing key.
-		default:
-			return fmt.Errorf("voice gateway token mode must be %q or %q, got %q", voicegateway.TokenModeScoped, voicegateway.TokenModeOAuth, c.TokenMode)
+		if err := tokenMode.Validate(); err != nil {
+			return err
+		}
+		if tokenMode == voicegateway.TokenModeScoped && len(c.SigningKey) != ed25519.PrivateKeySize {
+			return errors.New("voice gateway Ed25519 signing key is required for external mode with scoped tokens")
 		}
 		return nil
 	case VoiceGatewayModeEmbedded:

@@ -556,17 +556,6 @@ export const TaskStateCrashed = "crashed";
 export const TaskStateFailed = "failed";
 export const TaskStatePurged = "purged";
 
-export type VoiceGatewayMode =
-  | "disabled"
-  | "embedded"
-  | "external";
-/**
- * Supported values.
- */
-export const VoiceGatewayModeDisabled = "disabled";
-export const VoiceGatewayModeEmbedded = "embedded";
-export const VoiceGatewayModeExternal = "external";
-
 export type WarningCategory =
   | "ci_poll_failed"
   | "runtime_restore_failed";
@@ -584,11 +573,6 @@ export interface ImageConstraints {
   allowedMediaTypes: string[];
   maxImageBytes: number /* int */;
   maxPromptImageBytes: number /* int */;
-}
-
-/** VoiceGatewayMetadata reports structured voice gateway support. */
-export interface VoiceGatewayMetadata {
-  mode: VoiceGatewayMode;
 }
 
 /** RuntimeInfo is the JSON representation of an available task runtime backend. */
@@ -612,7 +596,6 @@ export interface Config {
   displayAvailable: boolean;
   sudoAvailable: boolean;
   gitHubTokenAvailable: boolean;
-  voiceGateway: VoiceGatewayMetadata;
   gitHubAppEnabled?: boolean;
   /** e.g. ["github","gitlab"] */
   authProviders?: string[];

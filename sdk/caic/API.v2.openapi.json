@@ -4957,9 +4957,6 @@
           },
           "version": {
             "type": "string"
-          },
-          "voiceGateway": {
-            "$ref": "#/components/schemas/VoiceGatewayMetadata"
           }
         },
         "required": [
@@ -4970,7 +4967,6 @@
           "displayAvailable",
           "sudoAvailable",
           "gitHubTokenAvailable",
-          "voiceGateway",
           "mcpOAuthAvailable"
         ]
       },
@@ -11110,27 +11106,6 @@
           "updateAvailable",
           "autoUpdateEnabled"
         ]
-      },
-      "VoiceGatewayMetadata": {
-        "type": "object",
-        "description": "VoiceGatewayMetadata reports structured voice gateway support.",
-        "properties": {
-          "mode": {
-            "$ref": "#/components/schemas/VoiceGatewayMode"
-          }
-        },
-        "required": [
-          "mode"
-        ]
-      },
-      "VoiceGatewayMode": {
-        "type": "string",
-        "enum": [
-          "disabled",
-          "embedded",
-          "external"
-        ],
-        "description": "VoiceGatewayMode is the advertised service-side voice gateway mode."
       },
       "Warning": {
         "type": "object",

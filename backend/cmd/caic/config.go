@@ -5,9 +5,6 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
-	"crypto/x509"
-	"encoding/pem"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -141,14 +138,12 @@ func tomlToServerConfig(ctx context.Context, tc *configv1.Config, cfgDir string)
 		}
 	}
 
-	var voiceTokenMode voicegateway.TokenMode
-	switch tc.VoiceGateway.TokenMode {
-	case "", string(voicegateway.TokenModeScoped):
+	voiceTokenMode := voicegateway.TokenMode(tc.VoiceGateway.TokenMode)
+	if voiceTokenMode == "" {
 		voiceTokenMode = voicegateway.TokenModeScoped
-	case string(voicegateway.TokenModeOAuth):
-		voiceTokenMode = voicegateway.TokenModeOAuth
-	default:
-		return nil, "", "", "", fmt.Errorf("voice gateway token_mode must be %q or %q, got %q", voicegateway.TokenModeScoped, voicegateway.TokenModeOAuth, tc.VoiceGateway.TokenMode)
+	}
+	if err := voiceTokenMode.Validate(); err != nil {
+		return nil, "", "", "", fmt.Errorf("voice gateway token_mode: %w", err)
 	}
 	var voiceSigningKey ed25519.PrivateKey
 	if voiceGatewayMode == server.VoiceGatewayModeExternal && tc.VoiceGateway.SigningPrivateKeyPEM != "" {
@@ -156,18 +151,9 @@ func tomlToServerConfig(ctx context.Context, tc *configv1.Config, cfgDir string)
 		if err != nil {
 			return nil, "", "", "", fmt.Errorf("voice gateway signing key: %w", err)
 		}
-		block, _ := pem.Decode(keyPEM)
-		if block == nil {
-			return nil, "", "", "", errors.New("voice gateway signing key: invalid PEM")
-		}
-		key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		voiceSigningKey, err = voicegateway.ParseScopedSigningKey(keyPEM)
 		if err != nil {
 			return nil, "", "", "", fmt.Errorf("voice gateway signing key: %w", err)
-		}
-		var ok bool
-		voiceSigningKey, ok = key.(ed25519.PrivateKey)
-		if !ok {
-			return nil, "", "", "", errors.New("voice gateway signing key must be Ed25519")
 		}
 	}
 

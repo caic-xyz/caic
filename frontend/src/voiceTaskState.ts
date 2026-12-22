@@ -4,6 +4,9 @@ import { createSignal } from "solid-js";
 
 import type { TaskNumberMap } from "./TaskNumberMap";
 
+/** Whether browser voice discovery succeeded and its runtime is mounted. */
+export const [voiceAvailable, setVoiceAvailable] = createSignal(false);
+
 /** Whether a voice gateway session is currently connected. */
 export const [voiceConnected, setVoiceConnected] = createSignal(false);
 

@@ -2259,40 +2259,40 @@ func TestLoadPurgedTasks(t *testing.T) {
 	})
 }
 
-func TestVoiceGatewayMetadata(t *testing.T) {
+func TestEffectiveVoiceGatewayMode(t *testing.T) {
 	t.Parallel()
 	t.Run("default disabled", func(t *testing.T) {
 		t.Parallel()
-		got := voiceGatewayMetadata(&VoiceGatewayConfig{}, nil)
-		if got.Mode != v2.VoiceGatewayModeDisabled {
-			t.Fatalf("Mode = %q, want disabled", got.Mode)
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{}, nil)
+		if got != VoiceGatewayModeDisabled {
+			t.Fatalf("Mode = %q, want disabled", got)
 		}
 	})
 
 	t.Run("external", func(t *testing.T) {
 		t.Parallel()
-		got := voiceGatewayMetadata(&VoiceGatewayConfig{
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{
 			Mode: VoiceGatewayModeExternal,
 			URL:  "https://voice.example.com",
 		}, nil)
-		if got.Mode != v2.VoiceGatewayModeExternal {
-			t.Fatalf("Mode = %q, want external", got.Mode)
+		if got != VoiceGatewayModeExternal {
+			t.Fatalf("Mode = %q, want external", got)
 		}
 	})
 
 	t.Run("embedded", func(t *testing.T) {
 		t.Parallel()
-		got := voiceGatewayMetadata(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{})
-		if got.Mode != v2.VoiceGatewayModeEmbedded {
-			t.Fatalf("Mode = %q, want embedded", got.Mode)
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, &voicertc.Bridge{})
+		if got != VoiceGatewayModeEmbedded {
+			t.Fatalf("Mode = %q, want embedded", got)
 		}
 	})
 
 	t.Run("embedded without a bridge", func(t *testing.T) {
 		t.Parallel()
-		got := voiceGatewayMetadata(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, nil)
-		if got.Mode != v2.VoiceGatewayModeDisabled {
-			t.Fatalf("Mode = %q, want disabled", got.Mode)
+		got := effectiveVoiceGatewayMode(&VoiceGatewayConfig{Mode: VoiceGatewayModeEmbedded}, nil)
+		if got != VoiceGatewayModeDisabled {
+			t.Fatalf("Mode = %q, want disabled", got)
 		}
 	})
 }

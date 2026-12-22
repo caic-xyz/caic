@@ -584,16 +584,6 @@ TaskState is the lifecycle state of a task.
 | `failed` |  |
 | `purged` |  |
 
-### VoiceGatewayMode
-
-VoiceGatewayMode is the advertised service-side voice gateway mode.
-
-| Value | Description |
-|-------|-------------|
-| `disabled` |  |
-| `embedded` |  |
-| `external` |  |
-
 ### WarningCategory
 
 WarningCategory identifies a warning independently of translated display text.
@@ -612,14 +602,6 @@ ImageConstraints describes image-picker byte budgets and supported MIME types.
 | `allowedMediaTypes` | `string[]` |  | yes |
 | `maxImageBytes` | `int` |  | yes |
 | `maxPromptImageBytes` | `int` |  | yes |
-
-### VoiceGatewayMetadata
-
-VoiceGatewayMetadata reports structured voice gateway support.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `mode` | `VoiceGatewayMode` |  | yes |
 
 ### RuntimeInfo
 
@@ -644,7 +626,6 @@ Config reports server capabilities to the frontend.
 | `displayAvailable` | `boolean` |  | yes |
 | `sudoAvailable` | `boolean` |  | yes |
 | `gitHubTokenAvailable` | `boolean` |  | yes |
-| `voiceGateway` | `VoiceGatewayMetadata` |  | yes |
 | `gitHubAppEnabled` | `boolean` |  |  |
 | `authProviders` | `string[]` | e.g. ["github","gitlab"] |  |
 | `mcpOAuthAvailable` | `boolean` |  | yes |

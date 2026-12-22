@@ -25,7 +25,7 @@ test("native preparation waits for the empty complete task snapshot", async ({ p
     }
     const response = await route.fetch();
     const config: Config = await response.json();
-    await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });
+    await route.fulfill({ response, json: config });
   });
   await page.route(apiRoute("/tasks/events"), async (route) => {
     requested.resolve();
@@ -77,11 +77,6 @@ test("browser voice and its keyboard shortcut wait for initial task preparation"
   page.on("request", (request) => {
     if (request.resourceType() === "script") scripts.push(request.url());
     if (request.url().includes("/api/voicegateway/")) voiceRequests.push(request.url());
-  });
-  await page.route(apiRoute("/server/config"), async (route) => {
-    const response = await route.fetch();
-    const config: Config = await response.json();
-    await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });
   });
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();

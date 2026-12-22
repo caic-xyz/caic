@@ -1,17 +1,11 @@
 // Exercises production voice discovery and JS/CSS setup recovery through keyboard retry.
 
-import { expect, test, createTaskAPI, waitForTaskState, resizeViewport, type Page, apiRoute } from "../helpers";
-import type { Config } from "../../sdk/caic/ts/v2/types.gen";
+import { expect, test, createTaskAPI, waitForTaskState, resizeViewport, type Page } from "../helpers";
 
 // Network failures must reach the production loader rather than a worker cache.
 test.use({ serviceWorkers: "block" });
 
 async function advertiseVoice(page: Page) {
-  await page.route(apiRoute("/server/config"), async (route) => {
-    const response = await route.fetch();
-    const config: Config = await response.json();
-    await route.fulfill({ response, json: { ...config, voiceGateway: { mode: "embedded" } } satisfies Config });
-  });
   await page.route("**/.well-known/gomode.json", async (route) => {
     const response = await route.fetch();
     const manifest = await response.json();

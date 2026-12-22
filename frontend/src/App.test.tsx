@@ -291,6 +291,10 @@ beforeEach(() => {
     service: "caic",
     webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
   }));
+  fetchRouter.apiGet(/\/api\/voicegateway\/v3\/voice\/choices$/, () => ({
+    choices: [{ id: "test", label: "Test voice", transports: ["webrtc"] }],
+    defaults: [{ transport: "webrtc", id: "test" }],
+  }));
   taskSources.length = 0;
   usageSources.length = 0;
   initialTaskSnapshot = [];
@@ -565,7 +569,7 @@ it("rebinds prepared task data after a same-account session replacement", async 
 
 it("keeps browser voice controls unavailable until the initial complete task snapshot", async () => {
   initialTaskSnapshot = null;
-  vi.mocked(api.getConfig).mockResolvedValue({ voiceGateway: { mode: "embedded" } } as Config);
+  vi.mocked(api.getConfig).mockResolvedValue({} as Config);
   const view = renderApp();
   await waitForTaskEventsSubscription();
   await waitFor(() => expect(api.getConfig).toHaveBeenCalled());
@@ -1330,7 +1334,6 @@ describe("App keyboard shortcuts", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "embedded" },
     });
     renderApp();
     await screen.findByTestId("voice-overlay");
@@ -1419,7 +1422,6 @@ describe("App keyboard shortcuts", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
       runtimes: [{ name: "docker" }, { name: "podman" }],
     });
     renderApp();
@@ -1995,7 +1997,6 @@ describe("App Tailscale availability", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
     });
     renderApp();
     await user.click(await screen.findByRole("button", { name: "Show features" }));
@@ -2516,61 +2517,51 @@ describe("App repo chips: No repository", () => {
     expect(focusedVoiceTask()).toBeNull();
   });
 
-  it("does not mount browser voice when the server disables the voice gateway", async () => {
-    vi.mocked(api.getConfig).mockResolvedValue({
-      imageConstraints: {
-        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
-        maxImageBytes: 10485760,
-        maxPromptImageBytes: 20971520,
-      },
-      displayName: "test",
-      tailscaleAvailable: false,
-      usbAvailable: false,
-      displayAvailable: false,
-      sudoAvailable: false,
-      gitHubTokenAvailable: false,
-      mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
-    });
-
-    renderApp();
-
-    await waitFor(() => expect(api.getConfig).toHaveBeenCalledOnce());
-    expect(screen.queryByTestId("voice-overlay")).not.toBeInTheDocument();
-  });
-
-  it("refreshes browser voice availability when task events reconnect", async () => {
-    const disabledConfig = {
-      imageConstraints: {
-        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
-        maxImageBytes: 10485760,
-        maxPromptImageBytes: 20971520,
-      },
-      displayName: "test",
-      tailscaleAvailable: false,
-      usbAvailable: false,
-      displayAvailable: false,
-      sudoAvailable: false,
-      gitHubTokenAvailable: false,
-      mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" as const },
-    };
-    const enabledConfig = {
-      ...disabledConfig,
-      voiceGateway: { mode: "embedded" as const },
-    };
-    vi.mocked(api.getConfig).mockResolvedValueOnce(disabledConfig).mockResolvedValueOnce(enabledConfig);
+  it("does not mount browser voice when the manifest disables the voice gateway", async () => {
+    fetchRouter.apiGet("/.well-known/gomode.json", () => ({
+      apiVersion: 1,
+      service: "caic",
+      webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: {} },
+    }));
 
     renderApp();
 
     await waitFor(() => expect(api.getConfig).toHaveBeenCalledOnce());
     await screen.findByTestId("chip-label-repos/a");
     expect(screen.queryByTestId("voice-overlay")).not.toBeInTheDocument();
+  });
+
+  it("refreshes server config when task events reconnect", async () => {
+    const initialConfig = {
+      imageConstraints: {
+        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        maxImageBytes: 10485760,
+        maxPromptImageBytes: 20971520,
+      },
+      displayName: "Initial",
+      tailscaleAvailable: false,
+      usbAvailable: false,
+      displayAvailable: false,
+      sudoAvailable: false,
+      gitHubTokenAvailable: false,
+      mcpOAuthAvailable: false,
+    };
+    const reconnectedConfig = {
+      ...initialConfig,
+      displayName: "Reconnected",
+    };
+    vi.mocked(api.getConfig).mockResolvedValueOnce(initialConfig).mockResolvedValueOnce(reconnectedConfig);
+
+    renderApp();
+
+    await waitFor(() => expect(api.getConfig).toHaveBeenCalledOnce());
+    await screen.findByTestId("chip-label-repos/a");
+    expect(document.title).toBe("Initial — caic");
 
     dispatchOpen();
 
     await waitFor(() => expect(api.getConfig).toHaveBeenCalledTimes(2));
-    await screen.findByTestId("voice-overlay");
+    await waitFor(() => expect(document.title).toBe("Reconnected — caic"));
   });
 
   for (const completion of ["success", "failure"] as const) {
@@ -2584,7 +2575,6 @@ describe("App repo chips: No repository", () => {
         sudoAvailable: false,
         gitHubTokenAvailable: false,
         mcpOAuthAvailable: false,
-        voiceGateway: { mode: "disabled" },
         imageConstraints: { allowedMediaTypes: ["image/png"], maxImageBytes: 1024, maxPromptImageBytes: 2048 },
       };
       const retired = deferred<Config>();
@@ -2604,8 +2594,8 @@ describe("App repo chips: No repository", () => {
         await waitFor(() => expect(taskEventSubscriptions).toBe(3));
         dispatchOpen();
         await waitFor(() => expect(api.getConfig).toHaveBeenCalledTimes(3));
-        current.resolve({ ...config, displayName: "Current config", voiceGateway: { mode: "embedded" } });
-        await screen.findByTestId("voice-overlay");
+        current.resolve({ ...config, displayName: "Current config" });
+        await waitFor(() => expect(document.title).toBe("Current config — caic"));
         if (completion === "success") {
           retired.resolve({
             ...config,
@@ -2618,7 +2608,6 @@ describe("App repo chips: No repository", () => {
           await expect(retired.promise).rejects.toThrow("Retired config failure");
         }
         expect(document.title).toBe("Current config — caic");
-        expect(screen.getByTestId("voice-overlay")).toBeInTheDocument();
         const form = screen.getByTestId("new-task-form");
         chooseDraftImage(form, new File(["ok"], "current.png", { type: "image/png" }));
         expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
@@ -2642,7 +2631,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "embedded" },
     });
 
     renderApp();
@@ -2965,7 +2953,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
       runtimes: [{ name: "docker" }, { name: "podman" }],
     });
     vi.mocked(api.startImageRefresh).mockResolvedValue({ state: "succeeded" });
@@ -2995,7 +2982,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
       runtimes: [{ name: "docker" }, { name: "podman" }],
     });
     vi.mocked(api.getImageRefresh).mockImplementation(async (runtimeName) =>
@@ -3024,7 +3010,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
       runtimes: [{ name: "docker" }],
     });
     let finishSave: ((value: PreferencesResp) => void) | undefined;
@@ -3081,7 +3066,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: false,
-      voiceGateway: { mode: "disabled" },
     });
 
     renderApp("/settings?section=server");
@@ -3105,7 +3089,6 @@ describe("App repo chips: No repository", () => {
       sudoAvailable: false,
       gitHubTokenAvailable: false,
       mcpOAuthAvailable: true,
-      voiceGateway: { mode: "disabled" },
     });
 
     renderApp("/settings?section=server");
@@ -3972,7 +3955,6 @@ it("edits CPU settings independently for each runtime", async () => {
     sudoAvailable: false,
     gitHubTokenAvailable: false,
     mcpOAuthAvailable: false,
-    voiceGateway: { mode: "disabled" },
     runtimes: [{ name: "docker" }, { name: "podman" }],
   };
   const prefs: PreferencesResp = {
@@ -4060,7 +4042,6 @@ function enableImageDrafts() {
     sudoAvailable: false,
     gitHubTokenAvailable: false,
     mcpOAuthAvailable: false,
-    voiceGateway: { mode: "disabled" },
   });
   const create = vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:${crypto.randomUUID()}`);
   const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});

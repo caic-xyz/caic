@@ -65,7 +65,6 @@ type serverHandlers struct {
 	gitlabOAuth       *oauthclient.ProviderConfig
 	googleOAuth       *oauthclient.ProviderConfig
 	mcpOAuthAvailable bool
-	voiceGateway      v2.VoiceGatewayMetadata
 }
 
 func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v2.Config, error) {
@@ -82,7 +81,6 @@ func (h *serverHandlers) getConfig(ctx context.Context, _ *api.EmptyReq) (*v2.Co
 		DisplayAvailable:     true,
 		SudoAvailable:        true,
 		GitHubTokenAvailable: h.forgeMgr.GitHubToken() != "" || h.githubOAuth != nil,
-		VoiceGateway:         h.voiceGateway,
 		GitHubAppEnabled:     h.forgeMgr.GitHubApp() != nil,
 		MCPOAuthAvailable:    h.mcpOAuthAvailable,
 	}

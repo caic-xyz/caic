@@ -3,7 +3,6 @@
 package server
 
 import (
-	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
@@ -49,15 +48,15 @@ func newGoModeToolGroups(authRequired bool) []gomode.ToolGroup {
 
 func newGoModeVoiceGatewaySettings(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) gomode.VoiceGatewaySettings {
 	settings := gomode.VoiceGatewaySettings{Required: false}
-	switch voiceGatewayMetadata(gateway, bridge).Mode {
-	case v2.VoiceGatewayModeEmbedded:
+	switch effectiveVoiceGatewayMode(gateway, bridge) {
+	case VoiceGatewayModeEmbedded:
 		settings.URL = goModeEmbeddedVoiceGatewayURL
 		settings.AuthRequired = false
-	case v2.VoiceGatewayModeExternal:
+	case VoiceGatewayModeExternal:
 		settings.URL = gateway.URL
 		settings.AuthRequired = true
 		settings.TokenEndpoint = goModeVoiceTokenEndpoint
-	case v2.VoiceGatewayModeDisabled:
+	case VoiceGatewayModeDisabled:
 	}
 	return settings
 }

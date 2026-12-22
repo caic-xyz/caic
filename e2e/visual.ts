@@ -51,7 +51,6 @@ export interface VisualPage {
 
 export async function prepareVisualPage(page: Page): Promise<VisualPage> {
   await page.clock.setFixedTime(visualEpoch);
-  let voice = false;
   // Histories are re-timed from the real task start, which is later than the
   // fixed clock: running work reads 0ms unless its scene moves the history.
   const historyStartByTask = new Map<string, number>();
@@ -77,7 +76,6 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     const client = createApiClient((url, init) => fetch(new URL(url, route.request().url()), init));
     const config = await client.getConfig();
     config.runtimes = [{ name: "md" }];
-    if (voice) config.voiceGateway = { mode: "embedded" };
     await route.fulfill({ json: toWire(config) });
   });
   await page.route(apiRoute("/server/runtimes/*/image/refresh"), (route) => {
@@ -344,7 +342,6 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
       historyStartByTask.set(id, startMs);
     },
     async advertiseVoice(choices) {
-      voice = true;
       // The fake server has no voice gateway: discovery names an embedded
       // one, and the scene fixes its voice choices.
       await page.route("**/.well-known/gomode.json", async (route) => {

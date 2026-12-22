@@ -1666,39 +1666,6 @@ object TaskStateSerializer : KSerializer<TaskState> {
     }
 }
 
-@Serializable(with = VoiceGatewayModeSerializer::class)
-sealed interface VoiceGatewayMode {
-    val value: String
-    @Serializable
-    data object Disabled : VoiceGatewayMode {
-        override val value = "disabled"
-    }
-    @Serializable
-    data object Embedded : VoiceGatewayMode {
-        override val value = "embedded"
-    }
-    @Serializable
-    data object External : VoiceGatewayMode {
-        override val value = "external"
-    }
-    @Serializable
-    data class Other(override val value: String) : VoiceGatewayMode
-}
-
-object VoiceGatewayModeSerializer : KSerializer<VoiceGatewayMode> {
-    override val descriptor = PrimitiveSerialDescriptor("VoiceGatewayMode", PrimitiveKind.STRING)
-    override fun serialize(encoder: Encoder, value: VoiceGatewayMode) = encoder.encodeString(value.value)
-    override fun deserialize(decoder: Decoder): VoiceGatewayMode {
-        val v = decoder.decodeString()
-        return when (v) {
-            "disabled" -> VoiceGatewayMode.Disabled
-            "embedded" -> VoiceGatewayMode.Embedded
-            "external" -> VoiceGatewayMode.External
-            else -> VoiceGatewayMode.Other(v)
-        }
-    }
-}
-
 @Serializable(with = WarningCategorySerializer::class)
 sealed interface WarningCategory {
     val value: String
@@ -1737,10 +1704,6 @@ data class ImageConstraints(
     val maxPromptImageBytes: Int,
 )
 
-/** VoiceGatewayMetadata reports structured voice gateway support. */
-@Serializable
-data class VoiceGatewayMetadata(val mode: VoiceGatewayMode)
-
 /** RuntimeInfo is the JSON representation of an available task runtime backend. */
 @Serializable
 data class RuntimeInfo(val name: String)
@@ -1762,7 +1725,6 @@ data class Config(
     val displayAvailable: Boolean,
     val sudoAvailable: Boolean,
     val gitHubTokenAvailable: Boolean,
-    val voiceGateway: VoiceGatewayMetadata,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val gitHubAppEnabled: Boolean? = null,
     /** e.g. ["github","gitlab"] */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val authProviders: List<String>? = null,
