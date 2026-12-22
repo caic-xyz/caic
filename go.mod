@@ -10,7 +10,7 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gobwas/glob v1.1.0
 	github.com/gofrs/flock v0.13.2
-	github.com/gomodedev/gomode v0.7.2-0.20261222010352-d63b9f9dff30
+	github.com/gomodedev/gomode v0.7.2-0.20261222023708-4e7c4a83de46
 	github.com/google/go-cmp v0.7.0
 	github.com/huin/goupnp v1.3.1
 	github.com/invopop/jsonschema v0.14.0

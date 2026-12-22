@@ -94,7 +94,7 @@ func TestLocalUsage(t *testing.T) {
 							entry.Finish(result)
 						}
 						w := httptest.NewRecorder()
-						s.buildAPIHandler().ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
+						s.buildAPIHandler(nil).ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
 						var dto v2.Task
 						if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil {
 							t.Fatal(err)
@@ -511,7 +511,7 @@ func TestUsageHandlers(t *testing.T) {
 			},
 		})
 
-		h := s.buildAPIHandler()
+		h := s.buildAPIHandler(nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage/dashboard", nil))
 		if w.Code != http.StatusOK {
@@ -609,7 +609,7 @@ func TestUsageV1Adapter(t *testing.T) {
 		Label:    "Anthropic",
 		AuthKind: usage.AuthKindAPIKey,
 	}}}
-	h := s.buildAPIHandler()
+	h := s.buildAPIHandler(nil)
 
 	w1 := httptest.NewRecorder()
 	h.ServeHTTP(w1, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", http.NoBody))
@@ -661,7 +661,7 @@ func BenchmarkUsageHandlers(b *testing.B) {
 			TurnBoundary: true,
 			Delta:        usagedbv1.Delta{TokenBuckets: usagedbv1.TokenBuckets{Input: 100, Output: 50}, Turns: 1},
 		})
-		h := s.buildAPIHandler()
+		h := s.buildAPIHandler(nil)
 		b.ReportAllocs()
 		b.ResetTimer()
 		for b.Loop() {

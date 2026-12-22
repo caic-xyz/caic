@@ -15,8 +15,6 @@ import (
 	"sync"
 	"time"
 
-	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
-
 	"github.com/maruel/apisdkgen/apidto"
 	"github.com/maruel/genai"
 	"github.com/maruel/ksid"
@@ -437,7 +435,7 @@ func (r *Router) Serve(ctx context.Context, ln net.Listener) error {
 
 // buildAPIHandler assembles the protected API mux with all route concerns
 // and a 404 catch-all for unmatched /api/ paths, wrapped in RequireUser.
-func (r *Router) buildAPIHandler() http.Handler {
+func (r *Router) buildAPIHandler(voiceGateway http.Handler) http.Handler {
 	apiMux := http.NewServeMux()
 	m := func(suffix string, h http.Handler) {
 		mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2"+suffix, h)
@@ -468,11 +466,13 @@ func (r *Router) buildAPIHandler() http.Handler {
 		m("/oauth/grants", oauthGrantRoutes(r.oauthServer))
 	}
 	// The embedded gateway answers only when caic owns a bridge. An external or
-	// disabled gateway has no routes here.
-	if r.voiceBridge != nil {
-		gateway := voicegateway.NewEmbeddedHandler(r.log.With("cmp", "voicegateway"), r.voiceBridge)
-		for _, version := range voiceapi.ProtocolVersions() {
-			mountPrefix(apiMux, "", "/api/voicegateway/"+version.String(), gateway)
+	// disabled gateway has no routes here. Ticket-authenticated browser
+	// upgrades are registered directly on the root mux in buildHandler.
+	if voiceGateway != nil {
+		for rt := range voicegateway.EmbeddedRoutes() {
+			if !rt.TicketAuth {
+				apiMux.Handle(rt.Pattern, voiceGateway)
+			}
 		}
 	}
 	apiMux.Handle("/api/", http.NotFoundHandler())
@@ -544,15 +544,26 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	// --- Public: webhooks (HMAC-authenticated, not session) ---
 	mountPrefix(mux, "", "/webhooks", r.webhooks.routes())
 
+	var voiceGateway http.Handler
+	if r.voiceBridge != nil {
+		voiceGateway = voicegateway.NewEmbeddedHandler(r.log.With("cmp", "voicegateway"), r.voiceBridge, caicVoiceAuth{})
+		for rt := range voicegateway.EmbeddedRoutes() {
+			if rt.TicketAuth {
+				mux.Handle(rt.Pattern, voiceGateway)
+			}
+		}
+	}
+
 	// --- Protected API subtrees ---
 	//
 	// All /api/ routes go through RequireUser. Exact-path
-	// registrations (e.g. /api/caic/v1/mcp for MCP bearer auth) are registered
+	// registrations (e.g. /api/caic/v1/mcp for MCP bearer auth, and
+	// ticket-authenticated embedded voice browser upgrades) are registered
 	// directly on the root mux and take precedence over this subtree mount.
 	//
 	// apiMux owns the route concerns, the version-prefix handling, and the 404
 	// catch-all for unmatched /api/ paths.
-	mux.Handle("/api/", r.buildAPIHandler())
+	mux.Handle("/api/", r.buildAPIHandler(voiceGateway))
 
 	// Profiling (opt-in via -pprof / CAIC_PPROF).
 	if r.pprof {
@@ -612,6 +623,22 @@ func (r *Router) buildHandler() (http.Handler, error) {
 		ctx := context.WithValue(req.Context(), httpLoggerKey{}, log)
 		inner.ServeHTTP(w, req.WithContext(ctx))
 	})), nil
+}
+
+type caicVoiceAuth struct{}
+
+func (caicVoiceAuth) Identify(ctx context.Context) (owner string, state any) {
+	if u, ok := auth.UserFromContext(ctx); ok && u != nil {
+		return u.ID, u
+	}
+	return "", nil
+}
+
+func (caicVoiceAuth) Restore(ctx context.Context, state any) context.Context {
+	if u, ok := state.(*auth.User); ok && u != nil {
+		return auth.NewContext(ctx, u)
+	}
+	return ctx
 }
 
 // mountPrefix mounts a handler at prefix on mux, stripping base from the URL

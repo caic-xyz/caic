@@ -92,3 +92,17 @@ if ! make frontend-build; then
   echo "make frontend-build failed; apply the upgrade steps above, then rerun it." >&2
   exit 1
 fi
+
+echo
+echo "# Checking Go compilation"
+if ! go test -run='^$' ./...; then
+  echo "Go compilation failed; apply the upgrade steps above." >&2
+  exit 1
+fi
+
+echo
+echo "# Checking TypeScript types"
+if ! pnpm exec tsc --noEmit -p tsconfig.json || ! pnpm exec tsc --noEmit -p e2e/tsconfig.json; then
+  echo "TypeScript typecheck failed; apply the upgrade steps above." >&2
+  exit 1
+fi

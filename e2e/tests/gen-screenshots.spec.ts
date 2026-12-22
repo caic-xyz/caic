@@ -12,7 +12,7 @@ import {
   waitForVisualReadiness,
 } from "../visual";
 import { visualEpoch, visualPositionTime } from "../visual-fixtures";
-import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "../visual-voice";
+import { fakeBrowserSpeech, scriptTextGateway, type VoiceTurn } from "@gomodedev/gomode/web/VoicePlaywright";
 import { formatTimingDuration } from "../../frontend/src/timing";
 import type { Locator, Page } from "@playwright/test";
 import type { ErrorResponse } from "../../sdk/caic/ts/v2/types.gen";
