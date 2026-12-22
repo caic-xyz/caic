@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gomodedev/gomode/voicegateway"
+
 	voicegatewayv2 "github.com/gomodedev/gomode/voicegateway/data/v2"
 
 	"github.com/gomodedev/gomode/httpserver/geoip"
@@ -49,7 +51,7 @@ func TestVoiceGatewayConfig(t *testing.T) {
 				URL:        "https://voice.example.com",
 				Issuer:     "https://caic.example.com",
 				InstanceID: "caic-main",
-				TokenMode:  VoiceTokenModeOAuth,
+				TokenMode:  voicegateway.TokenModeOAuth,
 			}
 			if err := cfg.Validate(); err != nil {
 				t.Fatal(err)

@@ -3,7 +3,7 @@
 import { createEffect, onCleanup, Show, type Accessor } from "solid-js";
 import type { Task } from "@sdk/types.gen";
 import SharedBrowserVoiceShell from "@gomodedev/gomode/web/BrowserVoiceShell";
-import type { ServiceAuthorization } from "@gomodedev/gomode/sdk/voicegateway/v3/types.gen.ts";
+import { fetchVoiceAuthorization } from "@gomodedev/gomode/web/BrowserVoiceManifest";
 import type { voiceSession } from "@gomodedev/gomode/web/VoiceSession";
 import { useAppState } from "./AppState";
 import { TaskNumberMap } from "./TaskNumberMap";
@@ -20,7 +20,13 @@ export default function BrowserVoiceShell() {
             toolGroup="tasks"
             clientName="caic-frontend"
             preparation={preparation}
-            authorize={authorizeVoice}
+            authorize={(endpoint) =>
+              fetchVoiceAuthorization(endpoint, {
+                service: "caic",
+                method: "GET",
+                failureMessage: "Voice authorization failed.",
+              })
+            }
             setupFailed="Voice assistant unavailable."
           >
             {({ session }) => <VoiceTaskUpdates tasks={s.tasks} session={session} />}
@@ -50,10 +56,4 @@ export function VoiceTaskUpdates(props: { tasks: Accessor<Task[]>; session: type
     setVoiceTaskNumberMap(null);
   });
   return null;
-}
-
-async function authorizeVoice(endpoint: string): Promise<ServiceAuthorization> {
-  const response = await fetch(endpoint, { credentials: "same-origin", cache: "no-store" });
-  if (!response.ok) throw new Error(`Voice token request returned HTTP ${response.status}`);
-  return (await response.json()) as ServiceAuthorization;
 }

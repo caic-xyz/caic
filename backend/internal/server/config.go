@@ -261,25 +261,13 @@ const (
 	VoiceGatewayModeExternal VoiceGatewayMode = "external"
 )
 
-// VoiceTokenMode selects the token form caic issues for an external gateway.
-type VoiceTokenMode string
-
-// External voice gateway token modes.
-const (
-	// VoiceTokenModeScoped issues the transitional scoped Ed25519 token.
-	VoiceTokenModeScoped VoiceTokenMode = "scoped"
-	// VoiceTokenModeOAuth issues a narrow OAuth 2.0 access token through caic's
-	// authorization server so the gateway can verify it with discovery and JWKS.
-	VoiceTokenModeOAuth VoiceTokenMode = "oauth"
-)
-
 // VoiceGatewayConfig is caic's effective reference to a voice gateway.
 type VoiceGatewayConfig struct {
 	Mode       VoiceGatewayMode
 	URL        string
 	Issuer     string
 	InstanceID string
-	TokenMode  VoiceTokenMode
+	TokenMode  voicegateway.TokenMode
 	SigningKey ed25519.PrivateKey
 	Config     voicegateway.ResolvedConfig
 	WebRTC     voicegatewayv2.WebRTC
@@ -310,14 +298,14 @@ func (c *VoiceGatewayConfig) Validate() error {
 			return errors.New("voice gateway instance ID is required for external mode")
 		}
 		switch c.TokenMode {
-		case "", VoiceTokenModeScoped:
+		case "", voicegateway.TokenModeScoped:
 			if len(c.SigningKey) != ed25519.PrivateKeySize {
 				return errors.New("voice gateway Ed25519 signing key is required for external mode with scoped tokens")
 			}
-		case VoiceTokenModeOAuth:
+		case voicegateway.TokenModeOAuth:
 			// The OAuth authorization server owns the signing key.
 		default:
-			return fmt.Errorf("voice gateway token mode must be %q or %q, got %q", VoiceTokenModeScoped, VoiceTokenModeOAuth, c.TokenMode)
+			return fmt.Errorf("voice gateway token mode must be %q or %q, got %q", voicegateway.TokenModeScoped, voicegateway.TokenModeOAuth, c.TokenMode)
 		}
 		return nil
 	case VoiceGatewayModeEmbedded:

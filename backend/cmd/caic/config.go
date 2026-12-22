@@ -45,7 +45,7 @@ func defaultConfig() configv1.Config {
 			"pi":       {},
 		},
 		VoiceGateway: configv1.VoiceGateway{
-			TokenMode:   string(server.VoiceTokenModeScoped),
+			TokenMode:   string(voicegateway.TokenModeScoped),
 			Mode:        configv1.VoiceGatewayModeDisabled,
 			STUNServers: voicegateway.NewWebRTCConfig().STUNServers,
 		},
@@ -141,14 +141,14 @@ func tomlToServerConfig(ctx context.Context, tc *configv1.Config, cfgDir string)
 		}
 	}
 
-	var voiceTokenMode server.VoiceTokenMode
+	var voiceTokenMode voicegateway.TokenMode
 	switch tc.VoiceGateway.TokenMode {
-	case "", string(server.VoiceTokenModeScoped):
-		voiceTokenMode = server.VoiceTokenModeScoped
-	case string(server.VoiceTokenModeOAuth):
-		voiceTokenMode = server.VoiceTokenModeOAuth
+	case "", string(voicegateway.TokenModeScoped):
+		voiceTokenMode = voicegateway.TokenModeScoped
+	case string(voicegateway.TokenModeOAuth):
+		voiceTokenMode = voicegateway.TokenModeOAuth
 	default:
-		return nil, "", "", "", fmt.Errorf("voice gateway token_mode must be %q or %q, got %q", server.VoiceTokenModeScoped, server.VoiceTokenModeOAuth, tc.VoiceGateway.TokenMode)
+		return nil, "", "", "", fmt.Errorf("voice gateway token_mode must be %q or %q, got %q", voicegateway.TokenModeScoped, voicegateway.TokenModeOAuth, tc.VoiceGateway.TokenMode)
 	}
 	var voiceSigningKey ed25519.PrivateKey
 	if voiceGatewayMode == server.VoiceGatewayModeExternal && tc.VoiceGateway.SigningPrivateKeyPEM != "" {

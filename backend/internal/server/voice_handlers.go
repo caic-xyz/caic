@@ -3,29 +3,28 @@
 package server
 
 import (
-	"encoding/json/v2"
-	"errors"
 	"net/http"
-	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
-	"github.com/gomodedev/gomode"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/voicegateway"
-	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
-	"github.com/maruel/apisdkgen/apidto"
 )
 
-// voiceTokenIssuer mints a narrow OAuth access token for the external gateway.
-type voiceTokenIssuer interface {
-	IssueNarrowToken(user oauth.User, audience, scope string, ttl time.Duration) (string, error)
+// newVoiceTokenIssuer constructs the shared [voicegateway.TokenIssuer] for caic's
+// external voice gateway configuration.
+func newVoiceTokenIssuer(gateway *VoiceGatewayConfig, oauthIssuer voicegateway.NarrowTokenIssuer) (*voicegateway.TokenIssuer, error) {
+	if gateway.TokenMode == voicegateway.TokenModeOAuth {
+		return voicegateway.NewOAuthTokenIssuer(goModeServiceCaic, gateway.InstanceID, gateway.Issuer, oauthIssuer)
+	}
+	return voicegateway.NewScopedTokenIssuer(goModeServiceCaic, gateway.InstanceID, gateway.Issuer, gateway.SigningKey)
 }
 
 // voiceTokenHandler serves the external gateway token endpoint. The route is
 // registered only in external gateway mode, so the handler assumes it.
-func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) http.HandlerFunc {
+func voiceTokenHandler(gateway *VoiceGatewayConfig, oauthIssuer voicegateway.NarrowTokenIssuer) http.HandlerFunc {
+	issuer, issuerErr := newVoiceTokenIssuer(gateway, oauthIssuer)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Context().Err() != nil {
@@ -37,45 +36,14 @@ func voiceTokenHandler(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) htt
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
-		subject := oauth.User{ID: user.ID, Username: user.ID, Authority: accountAuthority(user.AccountEpoch)}
-		token, err := issueVoiceToken(gateway, issuer, subject)
-		if err != nil {
-			httpLogger(r.Context()).ErrorContext(r.Context(), "issue voice gateway token", "err", err)
+		if issuerErr != nil {
+			httpLogger(r.Context()).ErrorContext(r.Context(), "issue voice gateway token", "err", issuerErr)
 			http.Error(w, "voice token unavailable", http.StatusInternalServerError)
 			return
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if err := json.MarshalWrite(w, voicev3.ServiceAuthorization{
-			Kind:       goModeServiceCaic,
-			InstanceID: gateway.InstanceID,
-			BaseURL:    gateway.Issuer,
-			Token:      token,
-		}); err != nil {
-			httpLogger(r.Context()).WarnContext(r.Context(), "write voice gateway token", "err", err)
-		}
+		subject := oauth.User{ID: user.ID, Username: user.ID, Authority: accountAuthority(user.AccountEpoch)}
+		issuer.ServeToken(httpLogger(r.Context()), w, r, subject)
 	}
-}
-
-// issueVoiceToken mints the external gateway token for subject: a narrow OAuth
-// 2.0 access token when configured, otherwise the transitional scoped Ed25519
-// token.
-func issueVoiceToken(gateway *VoiceGatewayConfig, issuer voiceTokenIssuer, subject oauth.User) (string, error) {
-	if gateway.TokenMode == VoiceTokenModeOAuth {
-		if issuer == nil {
-			return "", errors.New("OAuth authorization server is not configured")
-		}
-		return issuer.IssueNarrowToken(subject, gomode.ScopedTokenAudience, voicegateway.DefaultVoiceScope, 5*time.Minute)
-	}
-	claims := &gomode.ScopedTokenClaims{
-		ServiceKind:       goModeServiceCaic,
-		ServiceInstanceID: gateway.InstanceID,
-		BackendOrigin:     gateway.Issuer,
-		Subject:           subject.ID,
-		Capabilities:      []string{voicegateway.DefaultVoiceScope},
-		Audience:          gomode.ScopedTokenAudience,
-		Expiry:            apidto.FromTime(time.Now().Add(5 * time.Minute)),
-	}
-	return gomode.IssueServiceScopedToken(claims, gateway.SigningKey)
 }
 
 // voiceGatewayMetadata reports the gateway mode the Go Mode manifest advertises.
@@ -96,14 +64,14 @@ func voiceGatewayMetadata(gateway *VoiceGatewayConfig, bridge *voicertc.Bridge) 
 		return v2.VoiceGatewayMetadata{
 			Mode:         v2.VoiceGatewayModeEmbedded,
 			AuthRequired: false,
-			Capabilities: []string{"voice.gatewayGeminiLive", "voice.rtcDiagnostics"},
+			Capabilities: []string{"voice.gatewayGeminiLive"},
 		}
 	case VoiceGatewayModeExternal:
 		return v2.VoiceGatewayMetadata{
 			Mode:         v2.VoiceGatewayModeExternal,
 			URL:          gateway.URL,
 			AuthRequired: true,
-			Capabilities: []string{"voice.gatewayGeminiLive", "voice.rtcDiagnostics"},
+			Capabilities: []string{"voice.gatewayGeminiLive"},
 		}
 	default:
 		return v2.VoiceGatewayMetadata{Mode: v2.VoiceGatewayModeDisabled}

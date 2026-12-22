@@ -151,9 +151,9 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	log = log.With("cmp", "server")
 	if d.VoiceGateway.Mode == VoiceGatewayModeExternal {
 		switch {
-		case d.VoiceGateway.TokenMode == VoiceTokenModeOAuth:
+		case d.VoiceGateway.TokenMode == voicegateway.TokenModeOAuth:
 			if !d.AuthStore.Local() && d.OAuthIssuer != "" {
-				log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", VoiceTokenModeOAuth, "jwks_uri", d.VoiceGateway.Issuer+"/oauth/jwks")
+				log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", voicegateway.TokenModeOAuth, "jwks_uri", d.VoiceGateway.Issuer+"/oauth/jwks")
 			} else {
 				log.WarnContext(ctx, "external voice gateway uses oauth tokens without an OAuth authorization server; configure OAuth login with a fixed external_url")
 			}
@@ -162,7 +162,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			if err != nil {
 				return nil, err
 			}
-			log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", VoiceTokenModeScoped, "public_key", publicKey)
+			log.InfoContext(ctx, "external voice gateway issuer", "issuer", d.VoiceGateway.Issuer, "instance", d.VoiceGateway.InstanceID, "token_mode", voicegateway.TokenModeScoped, "public_key", publicKey)
 		}
 	}
 	voiceMetadata := voiceGatewayMetadata(&d.VoiceGateway, d.VoiceBridge)
@@ -453,7 +453,7 @@ func (r *Router) buildAPIHandler(voiceGateway http.Handler) http.Handler {
 	m("/ci", r.ciHandlers.routes())
 	m("/web", r.webFetchHandlers.routes())
 	if r.voiceGateway.Mode == VoiceGatewayModeExternal {
-		var issuer voiceTokenIssuer
+		var issuer voicegateway.NarrowTokenIssuer
 		if r.oauthServer != nil {
 			issuer = r.oauthServer
 		}
@@ -546,7 +546,9 @@ func (r *Router) buildHandler() (http.Handler, error) {
 
 	var voiceGateway http.Handler
 	if r.voiceBridge != nil {
-		voiceGateway = voicegateway.NewEmbeddedHandler(r.log.With("cmp", "voicegateway"), r.voiceBridge, caicVoiceAuth{})
+		voiceLog := r.log.With("cmp", "voicegateway")
+		admitted := voicegateway.NewAdmissionServer(voiceLog, r.voiceBridge, caicVoiceAuth{}, voicegateway.DefaultAdmissionConfig(), voicegateway.UnboundLifetime{})
+		voiceGateway = voicegateway.NewEmbeddedHandler(voiceLog, admitted, caicVoiceAuth{})
 		for rt := range voicegateway.EmbeddedRoutes() {
 			if rt.TicketAuth {
 				mux.Handle(rt.Pattern, voiceGateway)

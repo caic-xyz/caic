@@ -31,20 +31,20 @@ func (f *fakeVoiceTokenIssuer) IssueNarrowToken(user oauth.User, audience, scope
 	return f.token, f.err
 }
 
-func externalVoiceGateway(tokenMode VoiceTokenMode) *VoiceGatewayConfig {
+func externalVoiceGateway(tokenMode voicegateway.TokenMode) *VoiceGatewayConfig {
 	cfg := &VoiceGatewayConfig{
 		Mode:       VoiceGatewayModeExternal,
 		Issuer:     "https://caic.example.com",
 		InstanceID: "caic-main",
 		TokenMode:  tokenMode,
 	}
-	if tokenMode != VoiceTokenModeOAuth {
+	if tokenMode != voicegateway.TokenModeOAuth {
 		cfg.SigningKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	}
 	return cfg
 }
 
-func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voiceTokenIssuer) (*httptest.ResponseRecorder, voicev3.ServiceAuthorization) {
+func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voicegateway.NarrowTokenIssuer) (*httptest.ResponseRecorder, voicev3.ServiceAuthorization) {
 	w := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(localOperatorContext(testHTTPContext(t)), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
 	voiceTokenHandler(gateway, issuer)(w, req)
@@ -71,7 +71,7 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 		for _, user := range []auth.User{fresh, original} {
 			req := httptest.NewRequestWithContext(auth.NewContext(testHTTPContext(t), &user), http.MethodGet, "/voice/token", http.NoBody)
 			response := httptest.NewRecorder()
-			voiceTokenHandler(externalVoiceGateway(VoiceTokenModeOAuth), s.oauthServer)(response, req)
+			voiceTokenHandler(externalVoiceGateway(voicegateway.TokenModeOAuth), s.oauthServer)(response, req)
 			if user.AccountEpoch == fresh.AccountEpoch {
 				if response.Code != http.StatusOK {
 					t.Fatalf("fresh authority failed: %d %s", response.Code, response.Body.String())
@@ -87,7 +87,7 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 		issuer := &fakeVoiceTokenIssuer{token: "token"}
 		req := httptest.NewRequestWithContext(auth.NewContext(testHTTPContext(t), &auth.User{ID: "usr_renewed", AccountEpoch: 2}), http.MethodGet, "/voice/token", http.NoBody)
 		response := httptest.NewRecorder()
-		voiceTokenHandler(externalVoiceGateway(VoiceTokenModeOAuth), issuer)(response, req)
+		voiceTokenHandler(externalVoiceGateway(voicegateway.TokenModeOAuth), issuer)(response, req)
 		if response.Code != http.StatusOK || issuer.user.Authority != "2" {
 			t.Fatalf("captured voice authority: %d %+v", response.Code, issuer.user)
 		}
@@ -95,7 +95,7 @@ func TestVoiceTokenHandlerOAuth(t *testing.T) {
 
 	t.Parallel()
 	issuer := &fakeVoiceTokenIssuer{token: "header.payload.signature"}
-	w, service := fetchVoiceToken(t, externalVoiceGateway(VoiceTokenModeOAuth), issuer)
+	w, service := fetchVoiceToken(t, externalVoiceGateway(voicegateway.TokenModeOAuth), issuer)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
 	}
@@ -121,7 +121,7 @@ func TestVoiceTokenHandler(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
-			voiceTokenHandler(externalVoiceGateway(VoiceTokenModeScoped), nil)(w, req)
+			voiceTokenHandler(externalVoiceGateway(voicegateway.TokenModeScoped), nil)(w, req)
 			if w.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want 401", w.Code)
 			}
@@ -131,7 +131,7 @@ func TestVoiceTokenHandler(t *testing.T) {
 
 func TestVoiceTokenHandlerOAuthRequiresIssuer(t *testing.T) {
 	t.Parallel()
-	w, _ := fetchVoiceToken(t, externalVoiceGateway(VoiceTokenModeOAuth), nil)
+	w, _ := fetchVoiceToken(t, externalVoiceGateway(voicegateway.TokenModeOAuth), nil)
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", w.Code)
 	}
@@ -139,7 +139,7 @@ func TestVoiceTokenHandlerOAuthRequiresIssuer(t *testing.T) {
 
 func TestVoiceTokenHandlerScoped(t *testing.T) {
 	t.Parallel()
-	cfg := externalVoiceGateway(VoiceTokenModeScoped)
+	cfg := externalVoiceGateway(voicegateway.TokenModeScoped)
 	w, service := fetchVoiceToken(t, cfg, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
