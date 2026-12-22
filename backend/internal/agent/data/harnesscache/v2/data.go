@@ -1,3 +1,5 @@
+// harness cache schema v2: harnesses.json, model inventory, effort options, context window, env hash
+
 // Package v2 defines version 2 of the on-disk per-harness model inventory cache.
 package v2
 

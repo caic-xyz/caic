@@ -1,3 +1,5 @@
+// GitHub REST client: PR create, find and merge, check runs, Actions job logs, HTML error trimming
+
 // Package github implements [forge.Forge] for github.com using the GitHub REST API.
 // Uses net/http directly; no extra dependencies.
 package github

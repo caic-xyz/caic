@@ -1,3 +1,5 @@
+// inspect-task-log CLI: task log fold, task state, quota block, last root messages
+
 // Command inspect-task-log folds one task log the way adoption does and prints the resulting task state, quota block, and last messages.
 package main
 

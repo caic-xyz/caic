@@ -1,3 +1,5 @@
+// daily usage rollup types: Event, QuotaChange, day, harness and model rollups, cache-write conversion
+
 // Package usagedb owns the daily usage rollup over coding-agent task activity.
 //
 // Storage is one plain or zstd-compressed JSONL file of delta rows per UTC day,

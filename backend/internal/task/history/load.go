@@ -1,3 +1,5 @@
+// task log loading: header projection, header cache, metadata scan, discussion export, per-repo cap
+
 // Package history reconstructs task metadata and conversations from physical journals.
 
 package history

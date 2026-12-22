@@ -1,3 +1,5 @@
+// gen-contracts CLI: apisdkgen SDK generation, data/vN storage schema.json, -check
+
 // Command gen-contracts generates caic's versioned SDKs and the storage schema of each persisted data/vN package.
 //
 // It runs from backend/internal/server/api, through go generate there.

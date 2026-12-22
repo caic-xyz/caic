@@ -1,3 +1,5 @@
+// history journal schema: pricing facts, usage counters, cache writes, record IDs
+
 // Package data defines the private, rebuildable history journal schema for pricing and per-call usage.
 package data
 

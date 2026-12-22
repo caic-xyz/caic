@@ -1,3 +1,5 @@
+// default backend set: harness name to backend constructor registry
+
 // Package backends constructs configured agent backend sets.
 package backends
 

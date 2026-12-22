@@ -1,3 +1,5 @@
+// metrics log schema v3: record, file header, resource, kind, unit, outcome
+
 // Package v3 defines version 3 of the persisted daily metrics log.
 package v3
 

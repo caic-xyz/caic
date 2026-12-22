@@ -1,3 +1,5 @@
+// input queue schema v1: queued prompt sidecar, prompt images
+
 // Package v1 defines version 1 of the durable queued-prompt sidecar schema.
 package v1
 

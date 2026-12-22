@@ -1,3 +1,5 @@
+// task log schema v4: "t" record kind, meta, title, relay start, unmapped repos, message, ask records
+
 // Package v4 defines version 4 of caic-owned physical task-log records.
 package v4
 

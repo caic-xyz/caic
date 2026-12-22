@@ -1,3 +1,5 @@
+// Codex backend: app-server JSON-RPC handshake, model inventory probe, wire format, runtime quota read
+
 // Package codex implements app-server transport and shared ordered session metadata and accounting.
 //
 // It translates the Codex CLI app-server JSON-RPC 2.0 protocol into normalized

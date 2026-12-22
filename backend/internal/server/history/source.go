@@ -1,3 +1,5 @@
+// history Source: incremental projection, disk spool, sparse record index, range slicing, snapshots
+
 // Package history incrementally projects raw task records into immutable bodies, section summaries, turn timelines, and pricing observations.
 package history
 

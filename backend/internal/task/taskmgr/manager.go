@@ -1,3 +1,5 @@
+// task manager: registry, Lifecycle, container import, relay recovery, disk and stats polling, purge
+
 // Package taskmgr coordinates account-fenced execution, task history, and runtime resource monitoring.
 //
 // It sits between the HTTP adapter (internal/server) and task execution

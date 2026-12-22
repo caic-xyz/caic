@@ -1,3 +1,5 @@
+// agent core: Conn, WireFormat, MessageParser, interceptors, ordered recording, relay shutdown protocol
+
 // Package agent owns coding-agent sessions, directional history, ordered inputs, and bounded protocol replies.
 // Backend implementations live in sub-packages (e.g. agent/claudecode).
 //

@@ -1,3 +1,5 @@
+// check-agent-logs CLI: harness log validation, replay fold comparison, price audit, newest harness versions
+
 // Command check-agent-logs validates recent v3 and v4 harness records and replayed task state, reports missing offline model prices and unclassified Claude background tools, and lists each harness's newest version.
 package main
 

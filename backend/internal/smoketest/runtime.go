@@ -1,3 +1,5 @@
+// smoke and e2e fixtures: fake RuntimeBackend, fixture repos, harness cache seeding, canned processes
+
 // Package smoketest provides fake runtime and repository fixtures for smoke and e2e tests.
 
 package smoketest

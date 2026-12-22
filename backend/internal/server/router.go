@@ -1,3 +1,5 @@
+// HTTP router: Router, Dependencies, API mux, middleware, webhook, background workers, Serve
+
 // Package server provides the HTTP router serving the API and embedded frontend.
 package server
 

@@ -1,3 +1,5 @@
+// agy stream-json schema v1: prompt input message, text content blocks, caic_image
+
 // Package v1 defines version 1 of caic's extension of agy stream-json prompt records.
 package v1
 

@@ -1,3 +1,5 @@
+// embedded frontend: go:embed dist, built web UI assets
+
 // Package frontend embeds the built frontend assets.
 package frontend
 

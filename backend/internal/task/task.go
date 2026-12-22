@@ -1,3 +1,5 @@
+// task values: State, OwnerPolicy, CreateRequest, Result
+
 // Package task defines task lifecycle values, shared commands, and reusable event folds.
 package task
 

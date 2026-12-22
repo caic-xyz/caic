@@ -1,3 +1,5 @@
+// app settings schema v1: session secret, OAuth signing key, Tailscale API key and tags
+
 // Package v1 defines version 1 of the independent app startup settings file schema.
 package v1
 

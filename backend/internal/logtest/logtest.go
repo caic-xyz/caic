@@ -1,3 +1,5 @@
+// test helpers: slog logger over t.Output, milliseconds since test start
+
 // Package logtest gives each test a logger that writes to its own output.
 
 package logtest

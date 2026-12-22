@@ -1,0 +1,73 @@
+# end to end tests
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AGENTS.md`: end to end tests
+- `browser.test.ts`: Tests cross-platform Chrome discovery and pinned browser selection for CI and screenshots.
+- `browser.ts`: Selects installed Chrome for local tests and installs bundled Chromium when required.
+- `helpers.ts`: Shared e2e fixtures: browser diagnostics, isolated task choices and cleanup, typed API client, and utilities.
+- `playwright.config.ts`: Configures fake backend browser tests, optional benchmarks, and pinned Chromium for CI and visuals.
+- `tests/account-menu.spec.ts`: End-to-end tests for account-menu layout and navigation.
+- `tests/background-activity.spec.ts`: Browser coverage for the task-card background tooltip, task-detail chips, reveal fallbacks, and reload while work settles.
+- `tests/cad-axes.spec.ts`: Browser coverage for CAD corner hover/tap actions, axis restoration, and drag-through rotation under reduced motion.
+- `tests/cad-translucency.spec.ts`: Browser coverage for camera-depth translucency, icon controls, mode changes, and curved STEP rendering.
+- `tests/concurrent-streams.spec.ts`: Browser tests for concurrent owned tools, bounded output, independent failures, SSE drop/replay, and history totals.
+- `tests/context-view.spec.ts`: Browser coverage for the context Performance view: transcript entry and end icons, compacted, cleared, and current contexts, stepping, and layout.
+- `tests/device-login.spec.ts`: Browser journeys cover device approval and cookie use, session management, and host protection.
+- `tests/diff-mobile.spec.ts`: Browser tests cover nested repository review, word wrap, mobile paths, missing commits, and patch retry focus.
+- `tests/diff-retention.spec.ts`: Browser coverage and heap measurements for collapsed and cached diff payloads.
+- `tests/diff-review.spec.ts`: Browser review checks cover large patches, shifted locations, navigation, wrapping, and touch.
+- `tests/dsh.spec.ts`: Browser coverage for DeepSeek Harness selection, native capabilities, follow-up, and restored history.
+- `tests/error-handling.spec.ts`: Browser coverage for mobile warning details, not-found pages, and connection recovery.
+- `tests/event-connections.spec.ts`: Browser coverage for independent task/usage reconnects and retained drafts across real SSE transport replacement.
+- `tests/file-links.spec.ts`: Browser coverage for unified container-file viewing, raw streams, CAD, PDFs, safe text, images, and missing files.
+- `tests/file-workspace.spec.ts`: Browser coverage for persistent task/document panes, viewport full screen, history, and CAD identity.
+- `tests/fork-mobile.spec.ts`: E2E tests for mobile fork-task navigation and layout.
+- `tests/frontend-preparation.spec.ts`: Verifies scoped task preparation and deferred browser voice loading in the production caic bundle.
+- `tests/gen-screenshots.spec.ts`: Generate paired screenshots and widget animation for the documentation sites.
+- `tests/history-http.spec.ts`: Browser coverage for exact native SSE cursors and live handoff through gated history bootstrap.
+- `tests/image-attach.spec.ts`: E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
+- `tests/image-viewer.spec.ts`: Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
+- `tests/keyboard-navigation.spec.ts`: End-to-end keyboard-only navigation through repository selection, task creation, and task focus.
+- `tests/media-files.spec.ts`: Browser coverage for document audio/video autoplay, responsive native controls, failures, and cleanup.
+- `tests/mermaid.spec.ts`: Browser coverage, optional stylesheet parity, and cold-load measurements for inline Mermaid diagrams.
+- `tests/monitoring.spec.ts`: Browser coverage for Monitoring navigation, lazy sections, history, and inactive request cleanup.
+- `tests/multi-turn.spec.ts`: Browser coverage for follow-up submission, live output, timed history, and clipboard errors.
+- `tests/native-subagents.spec.ts`: Tests native activity and background work rendering, keyboard disclosure, mobile containment, background counts, and restored SSE history.
+- `tests/network-continuity.spec.ts`: Browser coverage for silent open SSE stalls and conversation continuity through failed recovery.
+- `tests/page-zoom.spec.ts`: Browser coverage for native page zoom, quotas, task cards, pending prompts, and account-menu access.
+- `tests/plan-and-ask.spec.ts`: E2E tests for ExitPlanMode "Clear and execute plan" button and AskUserQuestion card.
+- `tests/processes.spec.ts`: Browser coverage for true-depth continuous process trees, bottom-aligned headers, and keyboard disclosures.
+- `tests/prompt-input.spec.ts`: Screenshots of the prompt input with short and long text to verify button layout.
+- `tests/prompt-overflow.spec.ts`: Browser regressions for long prompts staying within the task form and conversation viewport.
+- `tests/push-timeline.spec.ts`: Browser coverage for the push timeline entry: live output, failure, cancel, reload, and narrow layout.
+- `tests/queued-input.spec.ts`: Browser coverage for queued prompt appending, keyboard recall, attachment restoration, steering, and delivery.
+- `tests/quota-recovery.spec.ts`: E2E tests for guided quota recovery on desktop and mobile task paths.
+- `tests/resource-charts.spec.ts`: Browser coverage for task resource levels, throttle status, charts, and live crosshair readings.
+- `tests/route-loading.spec.ts`: Browser coverage for deferred optional pages, scoped loading, retained conversations, and failed-chunk recovery.
+- `tests/server-health.spec.ts`: Browser coverage for always-visible CPU/memory levels, live SSE readings, stream liveness, and header containment.
+- `tests/service-worker-icons.spec.ts`: Browser coverage for compact quota tags, provider logos, and offline logo caching.
+- `tests/settings.spec.ts`: Browser coverage for native compaction budgets, saved thresholds, settings layout, destination ordering, and mapping edits.
+- `tests/skill-context.spec.ts`: Browser coverage for context skills, disclosures, compacted live-tail scrolling, and recursive Markdown navigation.
+- `tests/step-compression.spec.ts`: Browser coverage for compressed STEP links, geometry import, and archive errors.
+- `tests/step-facets.spec.ts`: Browser coverage for faceted STEP geometry, rigid assemblies, polygons, and responsive dense loading.
+- `tests/step-loading.spec.ts`: Browser coverage for STEP loading feedback, fullscreen transitions, file switching, closing, and error recovery.
+- `tests/step-pipeline.spec.ts`: Exercises STEP indexing before network completion, cancellation, and late archive validation over gated HTTP streams.
+- `tests/system-stats.spec.ts`: Browser coverage for health-driven system history, retained warnings, reconnect, and narrow-screen layout.
+- `tests/task-card-repo-state.spec.ts`: Browser coverage for task-card tooltips, repository layout, and live diff refreshes.
+- `tests/task-detail-perf.spec.ts`: Browser DOM-churn regression gates and CDP benchmarks for task-detail history loading and live streaming.
+- `tests/task-lifecycle.spec.ts`: End-to-end tests for the task lifecycle using a fake backend.
+- `tests/task-preview.spec.ts`: Browser coverage for lazy archived transcripts, stable actor caching, and released decoded payloads.
+- `tests/task-subview-history.spec.ts`: Browser coverage for persistent task views, shared history, and full screen on mobile and desktop.
+- `tests/task-title.spec.ts`: Browser coverage for renaming a task from its card or task header and returning to automatic titling.
+- `tests/tasks-api.spec.ts`: Exercises the generated SDK across concurrent task creation, sync, input, restart, and purge.
+- `tests/thinking-preview.spec.ts`: Browser coverage for combined Codex thinking previews, keyboard disclosure, and narrow-screen containment.
+- `tests/turn-timeline.spec.ts`: Browser coverage for the turn view: a running turn growing live, dense and simple timelines, per-call tokens, tool time, resource lanes, span-to-transcript reveal, and transcript-to-span marks.
+- `tests/turn-view.spec.ts`: Browser coverage for the turn Performance view: transcript entry, strip, stepping, keyboard, dense tasks, and layout.
+- `tests/unmapped-repos.spec.ts`: Browser coverage for repositories outside the task's mappings: card rows, the detail list, and the purge warning.
+- `tests/usage-dashboard.spec.ts`: End-to-end coverage for the cross-task usage dashboard and mobile containment.
+- `tests/voice-mobile.spec.ts`: Browser coverage for voice setup focus, choices, microphone recovery, native focus, mobile task navigation, and the mobile prompt above the voice panel.
+- `tests/voice-setup.spec.ts`: Exercises production voice discovery and JS/CSS setup recovery through keyboard retry.
+- `tests/widget.spec.ts`: E2E tests for generative UI widget rendering.
+- `visual-fixtures.ts`: Deterministic API fixtures and timing rules for documentation resource charts, usage trends, and turns.
+- `visual.ts`: Deterministic browser setup and paired appearance captures for documentation screenshots.

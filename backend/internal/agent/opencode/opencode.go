@@ -1,3 +1,5 @@
+// OpenCode backend: ACP launch, model discovery and limits, compaction budget env
+
 // Package opencode implements OpenCode launch, discovery, native delegation, and skill evidence over shared ACP.
 //
 // caic needs a multi-turn process, so it runs OpenCode over ACP rather than

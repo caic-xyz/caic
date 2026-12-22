@@ -1,3 +1,5 @@
+// GitLab REST client: merge requests, pipeline job statuses, MR, job and compare URLs
+
 // Package gitlab implements [forge.Forge] for gitlab.com using the GitLab REST API.
 // Uses net/http directly; no extra dependencies.
 package gitlab

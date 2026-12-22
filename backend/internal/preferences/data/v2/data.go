@@ -1,3 +1,5 @@
+// preferences schema v2: users file, repo prefs, mounts, harness settings, Git tag globs, purge delay seconds
+
 // Package v2 defines version 2 of the persisted user preferences schema.
 package v2
 

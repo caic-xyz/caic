@@ -1,3 +1,5 @@
+// fake runtime schema v1: persisted fake instances and their repos
+
 // Package v1 defines version 1 of the fake runtime's instance file, which keeps
 // fake containers across restarts of the fake server.
 package v1

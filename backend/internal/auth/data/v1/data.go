@@ -1,3 +1,5 @@
+// auth schema v1: users file, roles, identity provider, OAuth tokens, time.Time timestamps
+
 // Package v1 defines version 1 of the persisted users, account fences, and host sessions schemas.
 package v1
 

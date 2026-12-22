@@ -1,3 +1,5 @@
+// backend assembly: App lifetime, runtime init, settled history registration, AI provider, HTTP serve
+
 // Package app assembles the caic backend application.
 package app
 

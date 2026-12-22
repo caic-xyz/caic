@@ -1,3 +1,5 @@
+// harness identifiers: antigravity, claude, codex, dsh, opencode, pi, resume session ID requirement
+
 // Package harness defines coding agent harness identifiers shared across backend domains.
 package harness
 

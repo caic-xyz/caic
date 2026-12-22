@@ -1,3 +1,5 @@
+// forge client resolution: PATs, GitHub App installations, user OAuth tokens, rate-limit throttles
+
 // Package forgemgr resolves forge clients for repos, manages per-user
 // rate-limit throttles, and caches GitHub App installation IDs.
 package forgemgr

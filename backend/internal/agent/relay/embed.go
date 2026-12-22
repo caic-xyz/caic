@@ -1,3 +1,5 @@
+// relay embed: relay_v2.py, persistent agent relay across SSH disconnects and backend restarts
+
 // Package relay embeds the maintained Python relay used for writable task logs inside containers.
 //
 // The relay is a persistent process relay that keeps coding agents alive

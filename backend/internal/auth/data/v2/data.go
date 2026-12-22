@@ -1,3 +1,5 @@
+// auth schema v2: users file, roles, identity provider, OAuth tokens, apidto.Time timestamps
+
 // Package v2 defines version 2 of the persisted users, account fences, and host sessions schemas.
 package v2
 

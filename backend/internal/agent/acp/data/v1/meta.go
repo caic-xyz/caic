@@ -1,3 +1,5 @@
+// ACP schema v1: resource_link _meta, caic prompt image metadata
+
 // Package v1 defines version 1 of caic's ACP extension metadata.
 package v1
 

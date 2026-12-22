@@ -1,3 +1,5 @@
+// Antigravity backend: agy ACP launch, model discovery and sorting, stream-json/ACP router, quota settlement
+
 // Package antigravity implements agy sessions over shared ACP and reads stream-json records from earlier agy tasks.
 //
 // Tasks that ran before ACP recorded agy's print-mode NDJSON.

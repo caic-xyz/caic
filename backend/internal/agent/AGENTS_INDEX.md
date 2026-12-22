@@ -1,0 +1,65 @@
+# Agent Harness Protocols
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AGENTS.md`: Agent Harness Protocols
+- `acp/AGENTS_INDEX.md`: Shared Agent Client Protocol
+- `agent.go`: agent core: Conn, WireFormat, MessageParser, interceptors, ordered recording, relay shutdown protocol
+- `agent_test.go`: Tests and benchmarks for the agent package, covering wire format handling and session lifecycle.
+- `agenttest/agenttest.go`: test helpers: JSONL fixture parsing, turn boundaries, Markdown export golden tests, message names
+- `agenttest/backend.go`: Shared agent backend, wire, and gated input test doubles.
+- `agenttest/backend_test.go`: Tests agent backend and wire doubles.
+- `agenttest/log_sink.go`: Test log sink for recording physical task-log records.
+- `agenttest/mcp.go`: Shared MCP fixture models accepted work that survives a caller disconnect.
+- `agenttest/native_subagent.go`: Parses records into native-subagent observations, replays recorded and minimized task logs through the live wire parser and the task-log parser, and projects the harness-neutral contract each log pins.
+- `agenttest/native_subagent_test.go`: Tests the harness-neutral contract projection used to compare live and fixture native-subagent evidence.
+- `agenttest/records.go`: Shared record-handler fake and native-input fixtures for ordered recording tests.
+- `antigravity/AGENTS_INDEX.md`: Antigravity CLI Backend
+- `backend.go`: Defines backend capabilities, model inventories, and fresh full and metadata parser factories.
+- `backend_test.go`: Tests for the Backend interface's Base defaults and model inventory lookups.
+- `backends/backends.go`: default backend set: harness name to backend constructor registry
+- `backends/backends_test.go`: Tests backend registration, isolated wires, and directional native history decoding.
+- `backends_test.go`: Tests configured backend lookup and independent full and metadata parser factories.
+- `cache.go`: Shared disk cache for per-harness model inventories.
+- `cache_test.go`: Tests model inventories and their shared cache behavior.
+- `claudecode/AGENTS_INDEX.md`: Claude Code Agent Backend
+- `codex/AGENTS_INDEX.md`: Codex CLI Agent Backend
+- `contextmeter.go`: Root context meter shared by the live task and its history projection, so both fold records into one context size.
+- `data/harnesscache/v2/data.go`: harness cache schema v2: harnesses.json, model inventory, effort options, context window, env hash
+- `data/harnesscache/v2/schema.go`: Storage schema specification for harnesses.json.
+- `dataurl.go`: Decodes base64 image data URLs carried by harness prompt records.
+- `dataurl_test.go`: Tests image data URL parsing and the URLs it rejects.
+- `dsh/AGENTS_INDEX.md`: DeepSeek Harness ACP Backend
+- `export.go`: Renders parsed task discussions as markdown with confirmed skills and reported native activity.
+- `export_test.go`: Tests task-discussion Markdown rendering against reviewed golden fixtures.
+- `harness/harness.go`: harness identifiers: antigravity, claude, codex, dsh, opencode, pi, resume session ID requirement
+- `json.go`: Borrows native JSON envelope fields for harness dispatch without copying payloads.
+- `json_test.go`: Tests native JSON field decoding and the lifetime of borrowed envelope payloads.
+- `log_data.go`: Encodes semantic controls and forwards exact native records to physical journal writers.
+- `log_record.go`: Converts validated frames to ordered events, adjacent delivery timing, and relay provenance.
+- `log_record_test.go`: Focused tests and benchmarks for strict canonical task-log record decoding.
+- `mcp_executor.go`: Manager-owned bounded MCP calls outlive canceled agent streams without losing capacity accounting.
+- `mcp_executor_test.go`: Tests bounded MCP ownership across canceled streams, reconnects, and shutdown.
+- `metadata.go`: Runtime session metadata and ordered root-event policies shared by task loading and execution.
+- `metadata_test.go`: Tests ordered root metadata updates and restoration precedence.
+- `models.go`: Model list and reasoning-effort ordering.
+- `models_test.go`: Tests for model and reasoning-effort ordering.
+- `native_subagent.go`: Native-subagent and background-command replay state preserve only the lifecycle facts a harness reported.
+- `native_subagent_test.go`: Tests replay of the native-subagent and background-command lifecycle contracts.
+- `opencode/AGENTS_INDEX.md`: OpenCode ACP Backend
+- `pi/AGENTS_INDEX.md`: Pi Coding Agent Backend
+- `records.go`: Serializes durable task records, ordered provider interpretation, and publication through one bounded owner.
+- `records_external_test.go`: Tests accepted-byte ordering, terminal interpretation failures, and derived-record publication barriers.
+- `records_test.go`: Tests ordered record admission, in-memory framing, and prompt ingestion performance.
+- `relay/AGENTS_INDEX.md`: Container Process Relay
+- `responses.go`: Bounded automatic protocol replies keep stdout independent of blocked stdin.
+- `skillread.go`: Skill-read inference, confirmation, and presentation distinguish native machinery from loaded skills.
+- `skillread_test.go`: Tests and benchmarks skill inference, confirmation, and native tool presentation correlation.
+- `ssh.go`: SSH commands and file writes into runtime targets, delegating SSH transport policy to runtime.
+- `ssh_test.go`: Tests SSH argv quoting through a real POSIX shell and the remote command shape.
+- `toolnames.go`: Canonical tool names every harness parser emits for the tools clients know by name.
+- `types.go`: Shared message types and duration-aware token accounting for the agent abstraction layer.
+- `types_test.go`: Tests for shared agent message and quota provider types.
+- `version.go`: Records the running harness version for harnesses whose protocol does not report it.
+- `version_test.go`: Tests harness version parsing against each CLI's --version output.
+- `widget.go`: Shared widget MCP server script embedded for deployment to containers.

@@ -1,3 +1,5 @@
+// md runtime adapter: md client, container instances, slog line writer
+
 // Package mdruntime adapts md containers to caic runtime interfaces.
 
 package mdruntime

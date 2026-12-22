@@ -1,3 +1,5 @@
+// metrics log: daily JSONL files, zstd rollover, 90-day retention, startup restore, SweepOthers
+
 // Package metricsdb manages durable, restart-restored operation metrics.
 //
 // Each resource owns a SHA-256-named directory of UTC daily JSONL files. A

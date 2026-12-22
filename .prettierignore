@@ -12,9 +12,9 @@ sdk/caic
 backend/docs/ARCHITECTURE.md
 **/testdata/**
 backend/internal/agent/*/testdata/*.md
-# AGENTS.md indexes are written by scripts/update_agents_file_index.py.
+# Agent instructions keep their own wrapping; scripts/update_agents_file_index.py writes AGENTS_INDEX.md.
 AGENTS.md
-CLAUDE.md
+AGENTS_INDEX.md
 # Playwright and screenshot failure artifacts written by the e2e targets.
 test-results
 visual-screenshots-failures

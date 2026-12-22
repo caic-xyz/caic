@@ -1,3 +1,5 @@
+// OpenCode launch config schema: title disable, compaction buffer, keep tokens
+
 // Package data defines native OpenCode launch configuration owned by its adapter.
 package data
 

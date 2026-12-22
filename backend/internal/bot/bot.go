@@ -1,3 +1,5 @@
+// forge bot: issue, PR and comment events, task dispatch, result comment watcher, pending comment resume
+
 // Package bot implements forge event-driven task automation: prompt
 // construction, task dispatch via the API, and result comment posting.
 //

@@ -1,3 +1,5 @@
+// Tailscale API v2 Key schema: auth key capabilities, devices, device create
+
 // Package data defines the Tailscale API key object that caic reads.
 package data
 

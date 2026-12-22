@@ -1,3 +1,5 @@
+// test doubles: FakeBackend instance lifecycle, signal delivery, RepositorySpy
+
 // Package runtimetest provides shared test doubles for the runtime package's
 // interfaces, reusable by any package that depends on a runtime seam.
 package runtimetest

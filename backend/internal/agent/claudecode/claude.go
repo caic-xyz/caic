@@ -1,3 +1,5 @@
+// Claude Code backend: launch, relay attach, widget plugin, wire format, question answer correlation, model inventory
+
 // Package claudecode implements Claude Code sessions with delegation-scoped content, request-correlated answers, controls, and accounting.
 package claudecode
 

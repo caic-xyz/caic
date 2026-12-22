@@ -1,3 +1,5 @@
+// CI results cache: terminal check-run results, JSON file persistence, commit keys
+
 // Package forgecache provides a persistent cache for CI check-run results from
 // code hosting forges (GitHub, GitLab, etc.). Only terminal results (all checks
 // completed) are stored. The cache is backed by a single JSON file and is safe

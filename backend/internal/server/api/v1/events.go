@@ -1,3 +1,5 @@
+// API v1 SSE events: EventMessage, EventInit, ask, cost, diff stat, rate limit, native subagent
+
 // Package v1 defines SSE event types and API data transfer objects for the caic API.
 // Types are generated into TypeScript, Kotlin, and Swift via apisdkgen.
 //

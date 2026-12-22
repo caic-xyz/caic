@@ -1,3 +1,5 @@
+// preferences schema v1: users file, repo prefs, mounts, harness settings, nanosecond purge delay
+
 // Package v1 defines version 1 of the persisted user preferences schema.
 package v1
 

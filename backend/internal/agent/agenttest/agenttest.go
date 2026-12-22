@@ -1,3 +1,5 @@
+// test helpers: JSONL fixture parsing, turn boundaries, Markdown export golden tests, message names
+
 // Package agenttest provides shared test helpers and doubles for agent packages.
 package agenttest
 

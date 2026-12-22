@@ -1,3 +1,5 @@
+// forge interface: Forge, Commenter, PR, check runs, CI status, remote URL parsing
+
 // Package forge defines the interface for interacting with code hosting forges
 // (GitHub, GitLab, etc.) and provides URL parsing and a factory function for
 // selecting the right implementation based on a remote URL.

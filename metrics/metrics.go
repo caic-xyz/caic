@@ -1,3 +1,5 @@
+// metrics contract: Recorder, Store, counters, gauges, histograms, dotted operation names, outcomes
+
 // Package metrics aggregates numeric measurements of named operations.
 //
 // It is the shared instrumentation contract for caic binaries. The caic server

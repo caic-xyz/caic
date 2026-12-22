@@ -1,3 +1,5 @@
+// test helpers: Git config isolation, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM
+
 // Package gittest isolates tests from the Git configuration of the host.
 package gittest
 

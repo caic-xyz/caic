@@ -1,3 +1,5 @@
+// test doubles: in-memory Tailscale KeyStore
+
 // Package tailscaletest provides test doubles for the tailscale package.
 package tailscaletest
 

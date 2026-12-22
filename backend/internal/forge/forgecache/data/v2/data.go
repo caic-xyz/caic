@@ -1,3 +1,5 @@
+// forge cache schema v2: per-commit CI check results, notification dedup timestamps
+
 // Package v2 defines version 2 of the on-disk CI results and notification cache.
 package v2
 

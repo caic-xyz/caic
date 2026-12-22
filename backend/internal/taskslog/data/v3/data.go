@@ -1,3 +1,5 @@
+// task log schema v3: meta, result, message, diff stat, ask records, native records
+
 // Package v3 defines version 3 of caic-owned physical task-log records.
 package v3
 

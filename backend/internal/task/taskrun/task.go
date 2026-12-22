@@ -1,3 +1,5 @@
+// task runtime: Transition, GoLive, message history, background activity, rate limits, repos, PR, CI
+
 // Package taskrun orchestrates coding-agent state and ordered conversation and Git history.
 //
 // It owns branch creation, instance lifecycle, agent execution, resource

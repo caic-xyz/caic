@@ -1,0 +1,54 @@
+# Go Backend Server and Agents
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `AGENTS.md`: Go Backend Server and Agents
+- `cmd/caic/AGENTS_INDEX.md`: caic server command: flags, TOML configuration, and fake e2e mode
+- `docs/ARCHITECTURE.md`: Backend Architecture
+- `docs/PLAN_TASK_HIERARCHY.md`: Bounded, supervisable CAIC-MCP delegation
+- `docs/TRACING.md`: Execution Tracing
+- `frontend/frontend.go`: embedded frontend: go:embed dist, built web UI assets
+- `internal/agent/AGENTS_INDEX.md`: Agent Harness Protocols
+- `internal/app/AGENTS_INDEX.md`: Application assembly, background maintenance, and forge automation adapters
+- `internal/auth/AGENTS_INDEX.md`: User accounts, roles, and persistent sessions
+- `internal/bot/bot.go`: forge bot: issue, PR and comment events, task dispatch, result comment watcher, pending comment resume
+- `internal/bot/bot_test.go`: Tests comment watcher cancellation and shutdown.
+- `internal/ci/checks.go`: CI check-run evaluation and complete, bounded failure prompts with linked diagnostic excerpts.
+- `internal/ci/checks_test.go`: Tests and benchmarks CI check evaluation, failure prompts, and streamed log retention.
+- `internal/ci/excerpts_test.go`: Tests bounded CI prompts across provider outcomes and many failed checks.
+- `internal/ci/service.go`: CI service: orchestrates CI monitoring, coalesced polling alerts, auto-fix loops, and PR creation for forge-connected repos.
+- `internal/ci/service_test.go`: Tests CI monitoring and retries, service shutdown, owner admission, and journal-first pull request publication.
+- `internal/ci/status_store.go`: Repository CI status cache and matching helpers.
+- `internal/ci/status_store_test.go`: Tests for repository CI status cache behavior.
+- `internal/ci/task.go`: CI task contracts, categorized polling warnings, and PR creation flow.
+- `internal/cmd/AGENTS_INDEX.md`: Developer commands: task-log checks, contract generation, trace recording, and MCP auth and UPnP probes
+- `internal/config/data/v1/data.go`: config schema v1: config.toml sections, harness, server, GitHub, GitLab, OAuth, voice gateway
+- `internal/config/data/v1/schema.go`: Storage schema specification for config.toml.
+- `internal/forge/AGENTS_INDEX.md`: Forge abstraction, GitHub and GitLab clients, and the CI result cache
+- `internal/gittest/gittest.go`: test helpers: Git config isolation, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM
+- `internal/gittest/repo.go`: Repository fixtures shared by packages that need real Git objects.
+- `internal/logtest/logtest.go`: test helpers: slog logger over t.Output, milliseconds since test start
+- `internal/preferences/data.go`: Preferences file decoding and explicit projections between disk and runtime values.
+- `internal/preferences/data/v1/data.go`: preferences schema v1: users file, repo prefs, mounts, harness settings, nanosecond purge delay
+- `internal/preferences/data/v1/schema.go`: Storage schema specification for preferences.json.
+- `internal/preferences/data/v2/data.go`: preferences schema v2: users file, repo prefs, mounts, harness settings, Git tag globs, purge delay seconds
+- `internal/preferences/data/v2/schema.go`: Storage schema specification for preferences.json.
+- `internal/preferences/data_test.go`: Tests historical preferences schemas, omission defaults, and exact write contracts.
+- `internal/preferences/preferences.go`: preferences store: per-user settings, JSON file, atomic writes, defaults, purge delay validation
+- `internal/preferences/preferences_test.go`: Tests for user preferences validation and persistence.
+- `internal/repo/AGENTS_INDEX.md`: Git checkouts, submodules, and repository safety
+- `internal/runtime/AGENTS_INDEX.md`: Container runtime abstraction and its md implementation
+- `internal/server/AGENTS_INDEX.md`: HTTP API, MCP tools, SSE streams, and server-side stores
+- `internal/smoketest/AGENTS_INDEX.md`: Smoke tests, and the fake agents, runtimes, CI, and usage fixtures they share with e2e tests
+- `internal/tailscale/apikey.go`: Tailscale API access token: expiry lookup, revocation refresh, headroom, ErrNoAPIKey, KeysURL
+- `internal/tailscale/apikey_test.go`: Tests Tailscale API access token expiry lookups over an HTTP stub.
+- `internal/tailscale/credential.go`: Credential owns the Tailscale API access token and node tags, and verifies administrator changes.
+- `internal/tailscale/credential_test.go`: Tests token precedence, verified saves, fallback on removal, and node tags over an HTTP stub.
+- `internal/tailscale/data/key.go`: Tailscale API v2 Key schema: auth key capabilities, devices, device create
+- `internal/tailscale/tailscaletest/store.go`: test doubles: in-memory Tailscale KeyStore
+- `internal/task/AGENTS_INDEX.md`: Task lifecycle, execution, and persisted history
+- `internal/taskslog/AGENTS_INDEX.md`: Versioned task-log format, reader, and writer
+- `internal/tokens/cache.go`: token cache writes: TTL buckets, partitioning, add, subtract
+- `internal/tokens/cache_test.go`: Tests cache lifetime normalization, immutable aggregation, and partial accounting coverage.
+- `internal/usage/AGENTS_INDEX.md`: Provider usage and quota fetchers
+- `internal/usagedb/AGENTS_INDEX.md`: Persistent daily usage rollup

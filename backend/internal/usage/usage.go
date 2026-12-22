@@ -1,3 +1,5 @@
+// provider quota: fetchers, backoff, rate-limit windows, balances, task quota Tracker
+
 // Package usage provides cached fetchers, task quota tracking, and domain types
 // for LLM provider usage quotas.
 package usage

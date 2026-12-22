@@ -1,3 +1,5 @@
+// Tailscale API access token: expiry lookup, revocation refresh, headroom, ErrNoAPIKey, KeysURL
+
 // Package tailscale gates Tailscale support on a Tailscale API access token
 // that can mint the pre-authorized auth keys runtime instances join with.
 package tailscale

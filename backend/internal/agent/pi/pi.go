@@ -1,3 +1,5 @@
+// Pi backend: JSONL RPC launch, relay attach, extension UI auto-response, event mapping, wire format
+
 // Package pi implements Pi RPC sessions, native compaction budgets, shared token accounting, and run boundaries.
 //
 // Pi uses a custom type-dispatched JSONL protocol over stdin/stdout (not

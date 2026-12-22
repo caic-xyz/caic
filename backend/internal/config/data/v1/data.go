@@ -1,3 +1,5 @@
+// config schema v1: config.toml sections, harness, server, GitHub, GitLab, OAuth, voice gateway
+
 // Package v1 defines version 1 of caic's TOML configuration schema.
 package v1
 

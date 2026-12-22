@@ -1,3 +1,5 @@
+// preferences store: per-user settings, JSON file, atomic writes, defaults, purge delay validation
+
 // Package preferences manages persistent user preferences with in-memory
 // caching and atomic file persistence. All users' preferences are stored in a
 // single JSON file keyed by user ID ("default" for the auth-free local

@@ -1,3 +1,5 @@
+// task log files: serialized append writer, zstd compression, plain or compressed reader, log names
+
 // Package taskslog owns physical task-log framing, files, compression, and bounded raw iteration.
 package taskslog
 

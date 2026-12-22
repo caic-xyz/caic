@@ -1,3 +1,5 @@
+// runtime interfaces: System, Lifecycle, Repository, Files, Monitor, instance metadata, qualified IDs, events
+
 // Package runtime defines caic-owned task execution runtime interfaces and types.
 package runtime
 

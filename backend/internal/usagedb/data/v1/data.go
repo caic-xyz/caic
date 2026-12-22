@@ -1,3 +1,5 @@
+// usage DB schema v1: daily usage rows, quota rows, token buckets, tool timings
+
 // Package v1 defines version 1 of the persisted daily usage and quota row schemas.
 //
 // Day files carry no version marker; they are version 1. Adding an optional

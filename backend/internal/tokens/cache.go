@@ -1,3 +1,5 @@
+// token cache writes: TTL buckets, partitioning, add, subtract
+
 // Package tokens preserves cache-write counts by reported duration with immutable aggregation.
 package tokens
 
