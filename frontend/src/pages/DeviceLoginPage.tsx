@@ -1,6 +1,7 @@
-// Public pairing pages refresh the approving account/session in place and expose shared recovery with normal caic cookie sessions.
+// Public pairing pages refresh the approving account/session in place, prefill a scanned code, and expose shared recovery with normal caic cookie sessions.
 
 import { Show } from "solid-js";
+import { useSearchParams } from "@solidjs/router";
 import { DeviceLoginApproval, DeviceLoginDisplay } from "@gomodedev/gomode/web/DeviceLogin";
 import { useAuth } from "../AuthContext";
 import LoginPage from "./LoginPage";
@@ -37,6 +38,14 @@ export function DeviceLoginPage() {
 
 export function DeviceApprovalPage() {
   const auth = useAuth();
+  // verification_uri_complete, encoded in the display's QR code, carries the code.
+  const [search] = useSearchParams();
+  const userCode = () => (typeof search.user_code === "string" ? search.user_code : undefined);
+  // Keep the scanned code through the sign-in redirect.
+  const next = () => {
+    const code = userCode();
+    return code ? `/device?${new URLSearchParams({ user_code: code })}` : "/device";
+  };
   const verifyApprover = async (signal: AbortSignal) => {
     const shown = auth.user();
     if (!(await auth.refreshIdentity(signal)) || signal.aborted) return false;
@@ -60,7 +69,7 @@ export function DeviceApprovalPage() {
           </main>
         }
       >
-        <Show when={auth.user()?.sessionID} fallback={<LoginPage next="/device" />}>
+        <Show when={auth.user()?.sessionID} fallback={<LoginPage next={next()} />}>
           <main class={styles.page}>
             <h1>Approve device sign-in</h1>
             <p>
@@ -71,6 +80,7 @@ export function DeviceApprovalPage() {
             </button>
             <DeviceLoginApproval
               endpoints={endpoints}
+              userCode={userCode()}
               headers={() => ({ "X-Caic-Session": auth.user()?.sessionID ?? "" })}
               onAuthenticationRequired={auth.reloadIdentity}
               verifyApprover={verifyApprover}

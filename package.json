@@ -20,7 +20,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@gomodedev/gomode": "github:gomodedev/gomode#e82cb3ec0747ec9134ce96a67eefcf7268adab18",
+    "@gomodedev/gomode": "github:gomodedev/gomode#b2c879593afe44fefdd7e8ebf564855a1e2d60ae",
     "@material-symbols/svg-400": "0.49.0",
     "@novnc/novnc": "1.7.0",
     "@observablehq/plot": "0.6.19",
@@ -33,7 +33,8 @@
     "pele": "1.13.0",
     "saxes": "6.0.0",
     "solid-js": "1.9.18",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "uqr": "0.1.3"
   },
   "devDependencies": {
     "@babel/core": "7.29.7",

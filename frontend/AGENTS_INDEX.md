@@ -79,7 +79,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `src/nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `src/nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `src/pages/DeviceLoginPage.module.css`: Host tokens and responsive page spacing for shared device pairing views.
-- `src/pages/DeviceLoginPage.tsx`: Public pairing pages refresh the approving account/session in place and expose shared recovery with normal caic cookie sessions.
+- `src/pages/DeviceLoginPage.tsx`: Public pairing pages refresh the approving account/session in place, prefill a scanned code, and expose shared recovery with normal caic cookie sessions.
 - `src/pages/DiffPage.tsx`: DiffPage is the /task/:taskId/diff route for a task's file changes.
 - `src/pages/EmptyPage.tsx`: EmptyPage is the index route for "/" with no detail content beside the sidebar.
 - `src/pages/FileViewerPage.module.css`: Document pane that retains its renderer when the workspace maximizes or restores it.

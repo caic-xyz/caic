@@ -167,8 +167,8 @@ importers:
   .:
     dependencies:
       '@gomodedev/gomode':
-        specifier: github:gomodedev/gomode#e82cb3ec0747ec9134ce96a67eefcf7268adab18
-        version: https://codeload.github.com/gomodedev/gomode/tar.gz/e82cb3ec0747ec9134ce96a67eefcf7268adab18(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
+        specifier: github:gomodedev/gomode#b2c879593afe44fefdd7e8ebf564855a1e2d60ae
+        version: https://codeload.github.com/gomodedev/gomode/tar.gz/b2c879593afe44fefdd7e8ebf564855a1e2d60ae(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)
       '@material-symbols/svg-400':
         specifier: 0.49.0
         version: 0.49.0
@@ -208,6 +208,9 @@ importers:
       three:
         specifier: 0.187.0
         version: 0.187.0
+      uqr:
+        specifier: 0.1.3
+        version: 0.1.3
     devDependencies:
       '@babel/core':
         specifier: 7.29.7
@@ -720,8 +723,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/e82cb3ec0747ec9134ce96a67eefcf7268adab18':
-    resolution: {gitHosted: true, integrity: sha512-uxlYWejB0ThqTf0YOcLcDwEqFpDSFQ46301lQv/KsYSjvI4I/VDATQv9bG6HUnvFkW4lUCv3Q2xSZNTu4C61Mg==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/e82cb3ec0747ec9134ce96a67eefcf7268adab18}
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/b2c879593afe44fefdd7e8ebf564855a1e2d60ae':
+    resolution: {gitHosted: true, integrity: sha512-pYuN0qRNx5hLuogHWOqNsaqBOukul2fh+vuhLDZzLwY5+0H0BHLKmiR8gZ07cP8olytl5ouA0aSjxUfvKt8g/Q==, tarball: https://codeload.github.com/gomodedev/gomode/tar.gz/b2c879593afe44fefdd7e8ebf564855a1e2d60ae}
     version: 0.1.0
     engines: {node: '>=26 <27', pnpm: '>=12.17.0'}
     peerDependencies:
@@ -2706,6 +2709,9 @@ packages:
     peerDependencies:
       browserslist: '>= 4.21.0'
 
+  uqr@0.1.3:
+    resolution: {integrity: sha512-0rjE8iEJe4YmT9TOhwsZtqCMRLc5DXZUI2UEYUUg63ikBkqqE5EYWaI0etFe/5KUcmcYwLih2RND1kq+hrUJXA==}
+
   uri-js@4.4.1:
     resolution: {integrity: sha512-7rKUyy33Q1yc98pQ1DAmLtwX109F7TIfWlW1Ydo8Wl1ii1SeHieeh0HHfPeL2fMXK6z0s8ecKs9frCuLJvndBg==}
 
@@ -3213,11 +3219,12 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/e82cb3ec0747ec9134ce96a67eefcf7268adab18(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
+  '@gomodedev/gomode@https://codeload.github.com/gomodedev/gomode/tar.gz/b2c879593afe44fefdd7e8ebf564855a1e2d60ae(@solidjs/router@1.0.0(solid-js@1.9.18))(solid-js@1.9.18)':
     dependencies:
       '@material-symbols/svg-400': 0.49.0
       '@solidjs/router': 1.0.0(solid-js@1.9.18)
       solid-js: 1.9.18
+      uqr: 0.1.3
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -5024,6 +5031,8 @@ snapshots:
       browserslist: 4.29.6
       escalade: 3.2.0
       picocolors: 1.1.1
+
+  uqr@0.1.3: {}
 
   uri-js@4.4.1:
     dependencies:

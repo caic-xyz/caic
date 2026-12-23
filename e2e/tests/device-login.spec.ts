@@ -71,7 +71,7 @@ test("device sign-in requires explicit browser approval and updates native ident
 
     await input.pressSequentially(raw.slice(-1));
     await expect(approval.getByText("127.0.0.0/24", { exact: true })).toBeVisible();
-    await expect(approval.getByText(/Never approve a code sent by someone else/)).toBeVisible();
+    await expect(approval.getByText(/Never approve a code or link sent by someone else/)).toBeVisible();
     await expect(approval.getByRole("button", { name: "Approve sign-in" })).toBeVisible();
     expect(lookups).toBe(1);
 
@@ -113,6 +113,41 @@ test("device sign-in requires explicit browser approval and updates native ident
       expect(created.status()).toBe(200);
       expect((await created.json()).id).toBeTruthy();
     });
+    expect(errors).toEqual([]);
+  } finally {
+    await display.close();
+    await approver.close();
+  }
+});
+
+test("the QR address opens approval with the code filled in, through sign-in", async ({ browser }) => {
+  const display = await browser.newContext({ baseURL: origin });
+  const approver = await browser.newContext({ baseURL: origin });
+  const screen = await display.newPage();
+  const approval = await approver.newPage();
+  const errors: string[] = [];
+  screen.on("pageerror", (e) => errors.push(e.message));
+  approval.on("pageerror", (e) => errors.push(e.message));
+  try {
+    const started = screen.waitForResponse((r) => r.url().endsWith("/auth/device/start"));
+    await screen.goto("/device-login");
+    const response = await started;
+    expect(response.status()).toBe(200);
+    const { user_code, verification_uri_complete } = (await response.json()) as {
+      user_code: string;
+      verification_uri_complete: string;
+    };
+    expect(verification_uri_complete).toBe(`${origin}/device?user_code=${user_code}`);
+    await expect(screen.getByRole("img", { name: "QR code of the address with the device code" })).toBeVisible();
+
+    await approval.goto(verification_uri_complete);
+    await approval.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
+    await expect(approval).toHaveURL(verification_uri_complete);
+    await expect(approval.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
+    await expect(approval.getByText(/Never approve a code or link sent by someone else/)).toBeVisible();
+    await expect(screen.getByRole("status")).toHaveText("Waiting for approval…");
+    await approval.getByRole("button", { name: "Approve sign-in" }).click();
+    await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
     expect(errors).toEqual([]);
   } finally {
     await display.close();
@@ -380,6 +415,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
           device_code: "private-test-secret",
           user_code: "BCDF-GHJK-MNPQ",
           verification_uri: `${origin}/device`,
+          verification_uri_complete: `${origin}/device?user_code=BCDF-GHJK-MNPQ`,
           expires_in: 600,
           interval: 0.05,
         },
