@@ -8,7 +8,7 @@ import AheadIcon from "@material-symbols/svg-400/outlined/arrow_upward.svg?solid
 import BehindIcon from "@material-symbols/svg-400/outlined/arrow_downward.svg?solid";
 import ConflictIcon from "@material-symbols/svg-400/outlined/warning.svg?solid";
 import OperationIcon from "@material-symbols/svg-400/outlined/sync.svg?solid";
-import SubmoduleIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
+import SubmoduleIcon from "@material-symbols/svg-400/outlined/folder_data.svg?solid";
 import StashIcon from "@material-symbols/svg-400/outlined/inventory_2.svg?solid";
 import UnmappedIcon from "@material-symbols/svg-400/outlined/link_off.svg?solid";
 
