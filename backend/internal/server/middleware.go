@@ -14,15 +14,15 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
+	"github.com/gomodedev/gomode/devicelogin"
 )
 
 // compressMiddleware returns a handler that compresses responses based on
 // the client's Accept-Encoding header.
 func compressMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Completion must observe every fallible body write before recording its outcome.
 		// Only compression is bypassed; all request protections remain in the outer stack.
-		if r.URL.Path == "/auth/device/poll" {
+		if r.URL.Path == devicelogin.PollPath {
 			next.ServeHTTP(w, r)
 			return
 		}

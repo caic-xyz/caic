@@ -22,6 +22,7 @@
 
 ## Upgrading
 
+- Device sign-in moved from `/auth/device/start`, `poll`, `lookup`, and `approve` to Go Mode's `/api/devicelogin/v1/` routes. A browser still showing a device sign-in or approval page from before the upgrade fails until it reloads. A proxy that allowlists caic paths allows the new ones.
 - API v2: `EventResult` has no `subtype`, unlike v1, where it holds a different value for each harness, such as `success`, `result`, or `error`. Read `isError` to tell whether the turn failed.
 - API v2: `EventToolOutputDelta` has no `contentType` or `formatted` fields (read `delta`; v1 `toolOutputDelta` events also omit those optional fields), `EventMessage` has no `diffStat` kind or payload (use `Task.diffStat` and `HistoryTurn.changeStat`), and `HistoryBootstrap` has no `recordsPerChunk` field (page sections with `HistorySection.slices`).
 - Building caic now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.

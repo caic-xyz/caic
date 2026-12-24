@@ -86,7 +86,7 @@ func TestDeviceLogin(t *testing.T) {
 		return w
 	}
 	start := func(t *testing.T, h http.Handler) devicelogin.StartResponse {
-		w := post(t, h, "/auth/device/start", "{}", "", "")
+		w := post(t, h, "/api/devicelogin/v1/start", "{}", "", "")
 		if w.Code != 200 {
 			t.Fatalf("start %d: %s", w.Code, w.Body.String())
 		}
@@ -97,7 +97,7 @@ func TestDeviceLogin(t *testing.T) {
 		return out
 	}
 	lookup := func(t *testing.T, h http.Handler, credential, code string) devicelogin.LookupResponse {
-		w := post(t, h, "/auth/device/lookup", `{"user_code":"`+code+`"}`, credential, "")
+		w := post(t, h, "/api/devicelogin/v1/lookup", `{"user_code":"`+code+`"}`, credential, "")
 		if w.Code != 200 {
 			t.Fatalf("lookup %d: %s", w.Code, w.Body.String())
 		}
@@ -145,12 +145,12 @@ func TestDeviceLogin(t *testing.T) {
 				}
 				code := start(t, mux)
 				detail := lookup(t, mux, credential, code.UserCode)
-				if w := post(t, mux, "/auth/device/approve", `{"user_code":"`+code.UserCode+`","approve":true}`, credential, detail.CSRFToken); w.Code != 200 {
+				if w := post(t, mux, "/api/devicelogin/v1/approve", `{"user_code":"`+code.UserCode+`","approve":true}`, credential, detail.CSRFToken); w.Code != 200 {
 					t.Fatal(w.Body.String())
 				}
 				afterPollInterval(t, func(t *testing.T) {
 					poll := func() {
-						r := httptest.NewRequestWithContext(ctx, http.MethodPost, "https://caic.example.com/auth/device/poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
+						r := httptest.NewRequestWithContext(ctx, http.MethodPost, "https://caic.example.com/api/devicelogin/v1/poll", strings.NewReader(`{"device_code":"`+code.DeviceCode+`"}`))
 						r.Header.Set("Content-Type", "application/json")
 						r.Header.Set("Accept-Encoding", "gzip")
 						r.RemoteAddr = "192.0.2.4:1234"
@@ -215,15 +215,15 @@ func TestDeviceLogin(t *testing.T) {
 		c := start(t, h)
 		d := lookup(t, h, credential, c.UserCode)
 		decision := `{"user_code":"` + c.UserCode + `","approve":true}`
-		if w := post(t, h, "/auth/device/approve", decision, credential, ""); w.Code != 403 {
+		if w := post(t, h, "/api/devicelogin/v1/approve", decision, credential, ""); w.Code != 403 {
 			t.Fatalf("missing CSRF: %d", w.Code)
 		}
-		if w := post(t, h, "/auth/device/approve", decision, credential, d.CSRFToken); w.Code != 200 {
+		if w := post(t, h, "/api/devicelogin/v1/approve", decision, credential, d.CSRFToken); w.Code != 200 {
 			t.Fatalf("approve: %d %s", w.Code, w.Body.String())
 		}
 		poll := `{"device_code":"` + c.DeviceCode + `"}`
 		afterPollInterval(t, func(t *testing.T) {
-			w := post(t, h, "/auth/device/poll", poll, "", "")
+			w := post(t, h, "/api/devicelogin/v1/poll", poll, "", "")
 			if w.Code != 200 {
 				t.Fatalf("poll: %d %s", w.Code, w.Body.String())
 			}
@@ -316,10 +316,10 @@ func TestDeviceLogin(t *testing.T) {
 			}
 			delegated := start(t, h)
 			proof := lookup(t, h, cookie.Value, delegated.UserCode)
-			if response := post(t, h, "/auth/device/approve", `{"user_code":"`+delegated.UserCode+`","approve":true}`, cookie.Value, proof.CSRFToken); response.Code != 200 {
+			if response := post(t, h, "/api/devicelogin/v1/approve", `{"user_code":"`+delegated.UserCode+`","approve":true}`, cookie.Value, proof.CSRFToken); response.Code != 200 {
 				t.Fatalf("delegate approval: %d %s", response.Code, response.Body.String())
 			}
-			if w := post(t, h, "/auth/device/poll", poll, "", ""); w.Code == 200 {
+			if w := post(t, h, "/api/devicelogin/v1/poll", poll, "", ""); w.Code == 200 {
 				t.Fatal("approval reused")
 			}
 			events := readAuditEvents(t, path)
@@ -371,11 +371,11 @@ func TestDeviceLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := `{"user_code":"` + c.UserCode + `","approve":true}`
-		if w := post(t, h, "/auth/device/approve", body, replacement, d.CSRFToken); w.Code != 403 {
+		if w := post(t, h, "/api/devicelogin/v1/approve", body, replacement, d.CSRFToken); w.Code != 403 {
 			t.Fatalf("stale decision proof: %d %s", w.Code, w.Body.String())
 		}
 		fresh := lookup(t, h, replacement, c.UserCode)
-		if w := post(t, h, "/auth/device/approve", body, replacement, fresh.CSRFToken); w.Code != 200 {
+		if w := post(t, h, "/api/devicelogin/v1/approve", body, replacement, fresh.CSRFToken); w.Code != 200 {
 			t.Fatalf("fresh decision proof: %d %s", w.Code, w.Body.String())
 		}
 	})
@@ -383,12 +383,12 @@ func TestDeviceLogin(t *testing.T) {
 		_, h, _, path, credential := setup(t)
 		c := start(t, h)
 		d := lookup(t, h, credential, c.UserCode)
-		w := post(t, h, "/auth/device/approve", `{"user_code":"`+c.UserCode+`","approve":false}`, credential, d.CSRFToken)
+		w := post(t, h, "/api/devicelogin/v1/approve", `{"user_code":"`+c.UserCode+`","approve":false}`, credential, d.CSRFToken)
 		if w.Code != 200 {
 			t.Fatalf("deny %d", w.Code)
 		}
 		afterPollInterval(t, func(t *testing.T) {
-			w = post(t, h, "/auth/device/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
+			w = post(t, h, "/api/devicelogin/v1/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
 			if !strings.Contains(w.Body.String(), "access_denied") || len(w.Result().Cookies()) != 0 {
 				t.Fatalf("denied poll %d %s", w.Code, w.Body.String())
 			}
@@ -402,13 +402,13 @@ func TestDeviceLogin(t *testing.T) {
 		s, h, _, _, credential := setup(t)
 		c := start(t, h)
 		d := lookup(t, h, credential, c.UserCode)
-		w := post(t, h, "/auth/device/approve", `{"user_code":"`+c.UserCode+`","approve":true}`, credential, d.CSRFToken)
+		w := post(t, h, "/api/devicelogin/v1/approve", `{"user_code":"`+c.UserCode+`","approve":true}`, credential, d.CSRFToken)
 		if w.Code != 200 {
 			t.Fatal(w.Body.String())
 		}
 		s.authHandlers.githubAllowedUsers = []string{"other"}
 		afterPollInterval(t, func(t *testing.T) {
-			w = post(t, h, "/auth/device/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
+			w = post(t, h, "/api/devicelogin/v1/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
 			if w.Code != 403 || len(w.Result().Cookies()) != 0 {
 				t.Fatalf("policy %d %s", w.Code, w.Body.String())
 			}
@@ -418,11 +418,11 @@ func TestDeviceLogin(t *testing.T) {
 		s, h, user, _, credential := setup(t)
 		c := start(t, h)
 		body := `{"user_code":"` + c.UserCode + `"}`
-		if w := post(t, h, "/auth/device/lookup", body, "", ""); w.Code != 401 {
+		if w := post(t, h, "/api/devicelogin/v1/lookup", body, "", ""); w.Code != 401 {
 			t.Fatalf("anonymous lookup %d", w.Code)
 		}
 		s.authHandlers.githubAllowedUsers = []string{"other"}
-		if w := post(t, h, "/auth/device/lookup", body, credential, ""); w.Code != 403 {
+		if w := post(t, h, "/api/devicelogin/v1/lookup", body, credential, ""); w.Code != 403 {
 			t.Fatalf("ineligible lookup %d", w.Code)
 		}
 		s.authHandlers.githubAllowedUsers = nil
@@ -439,7 +439,7 @@ func TestDeviceLogin(t *testing.T) {
 			t.Fatal(err)
 		}
 		s.authHandlers.githubAllowedUsers = []string{"other"}
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/auth/device/poll", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/devicelogin/v1/poll", nil)
 		if session, err := host.CreateSession(r, subject); err == nil || session != nil {
 			t.Fatalf("session created = %v, error = %v", session != nil, err)
 		}
@@ -454,12 +454,12 @@ func TestDeviceLogin(t *testing.T) {
 		}
 		c := start(t, h)
 		d := lookup(t, h, credential, c.UserCode)
-		w := post(t, h, "/auth/device/approve", `{"user_code":"`+c.UserCode+`","approve":true}`, credential, d.CSRFToken)
+		w := post(t, h, "/api/devicelogin/v1/approve", `{"user_code":"`+c.UserCode+`","approve":true}`, credential, d.CSRFToken)
 		if w.Code != 500 {
 			t.Fatalf("audit failure %d %s", w.Code, w.Body.String())
 		}
 		afterPollInterval(t, func(t *testing.T) {
-			w = post(t, h, "/auth/device/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
+			w = post(t, h, "/api/devicelogin/v1/poll", `{"device_code":"`+c.DeviceCode+`"}`, "", "")
 			if !strings.Contains(w.Body.String(), "authorization_pending") {
 				t.Fatalf("audit issued session: %s", w.Body.String())
 			}
@@ -468,13 +468,13 @@ func TestDeviceLogin(t *testing.T) {
 	t.Run("off without provider", func(t *testing.T) {
 		s, h, _, _, _ := setup(t)
 		s.authHandlers.githubOAuth = nil
-		if w := post(t, h, "/auth/device/start", "{}", "", ""); w.Code != 404 {
+		if w := post(t, h, "/api/devicelogin/v1/start", "{}", "", ""); w.Code != 404 {
 			t.Fatalf("off %d", w.Code)
 		}
 	})
 	t.Run("host protection retained", func(t *testing.T) {
 		_, h, _, _, _ := setup(t)
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://evil.example/auth/device/start", strings.NewReader("{}"))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://evil.example/api/devicelogin/v1/start", strings.NewReader("{}"))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -488,7 +488,7 @@ func TestDeviceLogin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w := post(t, h, "/auth/device/start", "{}", "", ""); w.Code != 404 {
+		if w := post(t, h, "/api/devicelogin/v1/start", "{}", "", ""); w.Code != 404 {
 			t.Fatalf("no-auth pairing %d", w.Code)
 		}
 	})
@@ -503,7 +503,7 @@ func TestDeviceLogin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if w := post(t, h, "/auth/device/start", "{}", "", ""); w.Code != 403 {
+		if w := post(t, h, "/api/devicelogin/v1/start", "{}", "", ""); w.Code != 403 {
 			t.Fatalf("IP protection %d", w.Code)
 		}
 	})

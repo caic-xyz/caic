@@ -512,10 +512,11 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	// handleGetMe and handleLogout check the session internally and return 404
 	// when unauthenticated.
 	mountPrefix(mux, "", "/auth", r.authHandlers.routes())
-	mux.HandleFunc("POST /auth/device/start", r.deviceLogin.Start)
-	mux.HandleFunc("POST /auth/device/poll", r.deviceLogin.Poll)
-	mux.HandleFunc("POST /auth/device/lookup", r.deviceLogin.Lookup)
-	mux.HandleFunc("POST /auth/device/approve", r.deviceLogin.Approve)
+	// Device login routes are exact paths, so they precede the RequireUser /api/ subtree.
+	mux.HandleFunc("POST "+devicelogin.StartPath, r.deviceLogin.Start)
+	mux.HandleFunc("POST "+devicelogin.PollPath, r.deviceLogin.Poll)
+	mux.HandleFunc("POST "+devicelogin.LookupPath, r.deviceLogin.Lookup)
+	mux.HandleFunc("POST "+devicelogin.ApprovePath, r.deviceLogin.Approve)
 
 	// OAuth routes only when auth is configured.
 	if r.oauthServer != nil {

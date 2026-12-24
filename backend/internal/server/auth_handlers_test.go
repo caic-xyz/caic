@@ -113,7 +113,7 @@ func TestAuthHandlers(t *testing.T) {
 	t.Run("sessionInfo", func(t *testing.T) {
 		t.Parallel()
 		h := &authHandlers{}
-		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost/auth/device/poll", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://localhost/api/devicelogin/v1/poll", nil)
 		r.Header.Set("User-Agent", strings.Repeat("é", 129))
 		if got := h.sessionInfo(r, "provider").UserAgent; got != strings.Repeat("é", 128) {
 			t.Fatalf("session user agent = %q", got)

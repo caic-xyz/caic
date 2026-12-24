@@ -18,11 +18,11 @@ async function signInDevice(screen: Page, approver: BrowserContext) {
   await screen.goto("/device-login");
   const code = await screen.getByLabel("Device code", { exact: true }).innerText();
   const headers = { Origin: origin, "X-Caic-Session": identity.sessionID };
-  const lookup = await approver.request.post("/auth/device/lookup", { data: { user_code: code }, headers });
+  const lookup = await approver.request.post("/api/devicelogin/v1/lookup", { data: { user_code: code }, headers });
   expect(lookup.status()).toBe(200);
   const details = (await lookup.json()) as { user_code: string; csrf_token: string };
   expect(details).toMatchObject({ user_code: code, csrf_token: expect.any(String) });
-  const approved = await approver.request.post("/auth/device/approve", {
+  const approved = await approver.request.post("/api/devicelogin/v1/approve", {
     data: { user_code: code, approve: true },
     headers: { ...headers, "X-Device-Login-CSRF": details.csrf_token },
   });
@@ -60,7 +60,7 @@ test("device sign-in requires explicit browser approval and updates native ident
     await expect(approval.getByRole("link", { name: "Back to caic" })).toHaveCount(0);
     let lookups = 0;
     approval.on("request", (request) => {
-      if (request.url().endsWith("/auth/device/lookup")) lookups++;
+      if (request.url().endsWith("/api/devicelogin/v1/lookup")) lookups++;
     });
     const raw = code.replaceAll("-", "").toLowerCase();
     await input.pressSequentially(raw.slice(0, -1));
@@ -129,7 +129,7 @@ test("the QR address opens approval with the code filled in, through sign-in", a
   screen.on("pageerror", (e) => errors.push(e.message));
   approval.on("pageerror", (e) => errors.push(e.message));
   try {
-    const started = screen.waitForResponse((r) => r.url().endsWith("/auth/device/start"));
+    const started = screen.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/start"));
     await screen.goto("/device-login");
     const response = await started;
     expect(response.status()).toBe(200);
@@ -258,7 +258,7 @@ test("session management revokes another device while retaining local loading an
 });
 
 test("device pairing rejects an untrusted request host", async ({ request }) => {
-  const response = await request.post(`${origin}/auth/device/start`, {
+  const response = await request.post(`${origin}/api/devicelogin/v1/start`, {
     headers: { Host: "evil.example", "Content-Type": "application/json" },
     data: {},
   });
@@ -409,7 +409,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
     const approval = await approver.newPage();
     const errors: string[] = [];
     for (const page of [screen, approval]) page.on("pageerror", (e) => errors.push(e.message));
-    await screen.route("**/auth/device/start", (route) =>
+    await screen.route("**/api/devicelogin/v1/start", (route) =>
       route.fulfill({
         json: {
           device_code: "private-test-secret",
@@ -430,7 +430,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
       ["network", "Sign-in could not be confirmed. Check whether this browser is signed in, or create a new code."],
     ]) {
       await test.step(`display ${error}`, async () => {
-        await screen.route("**/auth/device/poll", (route) =>
+        await screen.route("**/api/devicelogin/v1/poll", (route) =>
           error === "network"
             ? route.abort()
             : route.fulfill({ status: error === "rate_limited" ? 429 : 400, json: { error } }),
@@ -443,7 +443,7 @@ test("pairing errors offer recovery without silently repeating an approval or ex
         await expect
           .poll(() => screen.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
           .toBe(true);
-        await screen.unroute("**/auth/device/poll");
+        await screen.unroute("**/api/devicelogin/v1/poll");
       });
     }
     await approval.goto("/device");
@@ -466,14 +466,14 @@ test("pairing errors offer recovery without silently repeating an approval or ex
     ]) {
       await test.step(`approval ${error}`, async () => {
         const lookupFailure = error === "expired_token" || error === "rate_limited";
-        await approval.route("**/auth/device/lookup", (route) =>
+        await approval.route("**/api/devicelogin/v1/lookup", (route) =>
           route.fulfill(
             lookupFailure
               ? { status: error === "rate_limited" ? 429 : 400, headers: { "Retry-After": "60" }, json: { error } }
               : { json: details },
           ),
         );
-        await approval.route("**/auth/device/approve", (route) =>
+        await approval.route("**/api/devicelogin/v1/approve", (route) =>
           error === "network" ? route.abort() : route.fulfill({ status: 500, json: { error } }),
         );
         await approval.goto("/device");
@@ -484,8 +484,8 @@ test("pairing errors offer recovery without silently repeating an approval or ex
         await expect
           .poll(() => approval.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
           .toBe(true);
-        await approval.unroute("**/auth/device/lookup");
-        await approval.unroute("**/auth/device/approve");
+        await approval.unroute("**/api/devicelogin/v1/lookup");
+        await approval.unroute("**/api/devicelogin/v1/approve");
       });
     }
     expect(errors).toEqual([]);
@@ -538,7 +538,7 @@ test("same-account session replacement requires code re-entry and rejects an old
       finishReplacement = resolve;
     });
     await page.route(
-      "**/auth/device/approve",
+      "**/api/devicelogin/v1/approve",
       async (route) => {
         try {
           staleBody = route.request().postData() ?? "";
@@ -555,7 +555,7 @@ test("same-account session replacement requires code re-entry and rejects an old
       sessionStorage.removeItem("test-auth-events");
       (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
     });
-    const rejected = page.waitForResponse((response) => response.url().endsWith("/auth/device/approve"));
+    const rejected = page.waitForResponse((response) => response.url().endsWith("/api/devicelogin/v1/approve"));
     await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
     expect((await rejected).status()).toBe(401);
     await replacementFinished;
@@ -573,7 +573,7 @@ test("same-account session replacement requires code re-entry and rejects an old
     const current = (await (await approver.request.get("/auth/me")).json()) as { sessionID: string };
     // Removing or updating the public pin cannot reuse the old CSRF proof.
     for (const pin of ["", current.sessionID]) {
-      const replay = await approver.request.post("/auth/device/approve", {
+      const replay = await approver.request.post("/api/devicelogin/v1/approve", {
         data: JSON.parse(staleBody) as object,
         headers: {
           "X-Device-Login-CSRF": staleHeaders["x-device-login-csrf"] ?? "",
