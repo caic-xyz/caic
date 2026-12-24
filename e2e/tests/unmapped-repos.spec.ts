@@ -1,4 +1,4 @@
-// Browser coverage for repositories outside the task's mappings: card rows, the detail list, and the purge warning.
+// Browser coverage for repositories outside the task's mappings: card rows, the detail header marker, and the purge warning.
 import { ok } from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -35,14 +35,13 @@ test("a turn end reveals unmapped clones and the purge names the one at risk", a
     await expect(rows.nth(1)).toHaveText(/reference · main/);
     await expect(rows.nth(1)).not.toHaveAttribute("data-at-risk");
     await expect(rows.nth(0).getByRole("button", { name: "Not synchronized to the host" })).toBeVisible();
-    await expect(page.getByTestId("task-unmapped-repos")).toHaveText("2");
-    const atRisk = page.getByRole("list", { name: "Not synchronized to the host" });
-    await expect(atRisk.getByRole("listitem")).toHaveText([
-      "/home/user/src/parser2 changed files, 1 untracked file, 3 unpushed commits, 1 stash",
-    ]);
+    const marker = page
+      .getByTestId("task-detail-header")
+      .getByRole("button", { name: "2 repositories not synchronized to the host, 1 with unsaved work" });
+    // Summed parser work: 3 changed or untracked, 3 unpushed, 1 stash.
+    await expect(marker).toHaveText("331");
     await card.screenshot({ path: test.info().outputPath("task-card-unmapped-repos.png") });
     await page.getByTestId("task-detail-header").screenshot({ path: test.info().outputPath("task-detail-header.png") });
-    await atRisk.screenshot({ path: test.info().outputPath("task-detail-unmapped-at-risk.png") });
   });
 
   await test.step("purging asks first and names only the clone holding work", async () => {

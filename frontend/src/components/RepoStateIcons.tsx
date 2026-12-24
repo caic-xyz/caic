@@ -1,6 +1,6 @@
 // RepoStateIcons renders compact Git markers, including optional submodule warnings, stale summaries, and unmapped repositories.
 
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { A } from "@solidjs/router";
 
 import EditIcon from "@material-symbols/svg-400/outlined/edit_note.svg?solid";
@@ -136,29 +136,44 @@ export function UnmappedRepoBadge(props: { repo: UnmappedRepository }) {
   );
 }
 
+// UnmappedWorkMarkers shows unmapped work with the mapped rows' markers.
+function UnmappedWorkMarkers(props: { failed: boolean; changed: number; unpushed: number; stashes: number }) {
+  return (
+    <>
+      {props.failed && (
+        <span class={styles.stale}>
+          <ConflictIcon class={styles.icon} aria-hidden="true" />
+        </span>
+      )}
+      <CountMarker count={props.changed} icon={EditIcon} class={styles.dirty} />
+      <CountMarker count={props.unpushed} icon={AheadIcon} class={styles.dirty} />
+      <CountMarker count={props.stashes} icon={StashIcon} class={styles.dirty} />
+    </>
+  );
+}
+
 // UnmappedRepoIcons shows the work an unmapped repository holds that a purge would lose.
 export function UnmappedRepoIcons(props: { repo: UnmappedRepository }) {
   const label = () => unmappedRepoWork(props.repo);
   return (
     <Show when={label()}>
       <span class={styles.icons} role="img" aria-label={label()}>
-        {props.repo.error && (
-          <span class={styles.stale}>
-            <ConflictIcon class={styles.icon} aria-hidden="true" />
-          </span>
-        )}
-        <CountMarker count={props.repo.changed + props.repo.untracked} icon={EditIcon} class={styles.dirty} />
-        <CountMarker count={props.repo.unpushed} icon={AheadIcon} class={styles.dirty} />
-        <CountMarker count={props.repo.stashes} icon={StashIcon} class={styles.dirty} />
+        <UnmappedWorkMarkers
+          failed={!!props.repo.error}
+          changed={props.repo.changed + props.repo.untracked}
+          unpushed={props.repo.unpushed}
+          stashes={props.repo.stashes}
+        />
       </span>
     </Show>
   );
 }
 
-// UnmappedReposMarker summarizes a task's unmapped repositories in one compact
-// marker; its tooltip lists each one with its work at risk.
+// UnmappedReposMarker summarizes a task's unmapped repositories: the link_off
+// badge followed by the summed work markers; its tooltip lists each repository.
 export function UnmappedReposMarker(props: { repos: readonly UnmappedRepository[] }) {
   const atRisk = () => props.repos.filter((repo) => repo.atRisk).length;
+  const sum = (count: (repo: UnmappedRepository) => number) => props.repos.reduce((n, repo) => n + count(repo), 0);
   const label = () =>
     `${props.repos.length} ${props.repos.length === 1 ? "repository" : "repositories"} ${unmappedMeaning.toLowerCase()}` +
     (atRisk() > 0 ? `, ${atRisk()} with unsaved work` : "");
@@ -172,32 +187,14 @@ export function UnmappedReposMarker(props: { repos: readonly UnmappedRepository[
         ...props.repos.map((repo) => `${repo.containerPath} · ${unmappedRepoWork(repo) || "no unsaved work"}`),
       ].join("\n")}
     >
-      <span class={styles.unmappedCount} data-testid="task-unmapped-repos">
-        <UnmappedIcon class={styles.icon} aria-hidden="true" />
-        {props.repos.length}
-      </span>
+      <UnmappedIcon class={styles.icon} aria-hidden="true" />
+      <UnmappedWorkMarkers
+        failed={props.repos.some((repo) => repo.error)}
+        changed={sum((repo) => repo.changed + repo.untracked)}
+        unpushed={sum((repo) => repo.unpushed)}
+        stashes={sum((repo) => repo.stashes)}
+      />
     </Tooltip>
-  );
-}
-
-// UnmappedAtRiskList names each unmapped repository holding work a purge would
-// lose, with that work, without requiring hover.
-export function UnmappedAtRiskList(props: { repos: readonly UnmappedRepository[] }) {
-  const atRisk = () => props.repos.filter((repo) => repo.atRisk);
-  return (
-    <Show when={atRisk().length > 0}>
-      <ul class={styles.unmappedList} aria-label={unmappedMeaning} data-testid="task-unmapped-at-risk">
-        <For each={atRisk()}>
-          {(repo) => (
-            <li class={styles.unmappedListRow}>
-              <UnmappedIcon class={`${styles.icon} ${styles.dirty}`} aria-hidden="true" />
-              <span class={styles.unmappedListPath}>{repo.containerPath}</span>
-              <span class={`${styles.dirty} ${styles.unmappedListWork}`}>{unmappedRepoWork(repo)}</span>
-            </li>
-          )}
-        </For>
-      </ul>
-    </Show>
   );
 }
 

@@ -85,7 +85,6 @@ import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
 import PromptInput from "./PromptInput";
 import { bindPromptSubmitShortcut } from "./promptSubmitShortcut";
-import { UnmappedAtRiskList } from "./RepoStateIcons";
 import SetupHistory from "./SetupHistory";
 import SkillStrip from "./SkillStrip";
 import SyncActivity from "./SyncActivity";
@@ -1211,9 +1210,6 @@ export default function TaskDetail(props: Props) {
                 )}
               </For>
             </nav>
-          </Show>
-          <Show when={props.taskState !== "purged" && props.unmappedRepos}>
-            {(repos) => <UnmappedAtRiskList repos={repos()} />}
           </Show>
           <SkillStrip taskId={props.taskId} skills={currentSection()?.skills ?? []} label="Loaded skills" />
           <Show when={props.rateLimit?.blocked}>

@@ -15,11 +15,6 @@ declare const classes: {
   readonly "stale": string;
   readonly "submodules": string;
   readonly "unmappedBadge": string;
-  readonly "unmappedCount": string;
-  readonly "unmappedList": string;
-  readonly "unmappedListPath": string;
-  readonly "unmappedListRow": string;
-  readonly "unmappedListWork": string;
   readonly "unmappedMarker": string;
 };
 export default classes;
