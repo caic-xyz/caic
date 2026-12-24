@@ -17,6 +17,10 @@ on:
         description: Full tip SHA of the selected branch from release preview
         required: true
         type: string
+      allow-cancelled:
+        description: Accept push CI whose unsuccessful jobs were all cancelled
+        type: boolean
+        default: false
       branch:
         description: Pushed branch selected by release preview (defaults to the repository default branch)
         type: string
@@ -32,6 +36,7 @@ env:
   VERSION: ${{ inputs.version }}
   COMMIT: ${{ inputs.commit }}
   RELEASE_BRANCH: ${{ inputs.branch || github.event.repository.default_branch }}
+  ALLOW_CANCELLED: ${{ inputs.allow-cancelled }}
 
 jobs:
   build:
@@ -56,7 +61,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          release_sha=$(go tool release prepare "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT" --require-ci ci.yml)
+          release_sha=$(go tool release prepare "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT" --require-ci ci.yml --allow-cancelled="$ALLOW_CANCELLED")
           echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
       - name: Build the four release archives
         env:
@@ -103,4 +108,4 @@ jobs:
           RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
         run: >-
           go tool release publish-assets "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT"
-          --release-commit "$RELEASE_SHA" --require-ci ci.yml --assets "$RUNNER_TEMP/assets"
+          --release-commit "$RELEASE_SHA" --require-ci ci.yml --allow-cancelled="$ALLOW_CANCELLED" --assets "$RUNNER_TEMP/assets"
