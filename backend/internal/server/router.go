@@ -497,21 +497,25 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	// mux. The protected API subtree is mounted at /api/ and gated by
 	// RequireUser.
 	//
-	// Invariant: every route under /api/ requires a user: the auth-free local
-	// operator, or an authenticated account.
+	// Invariant: every route under /api/ requires a user, the auth-free local
+	// operator or an authenticated account, except these root-mux
+	// registrations, which take precedence over the /api/ subtree:
+	//   - The /api/caic/v2/auth/ subtree; its handlers check the session.
 	//   - /api/caic/v1/mcp accepts an MCP bearer token when remote OAuth is
 	//     configured, or a browser session or the local operator otherwise.
-	//   - /api/caic/v1/server/{config,version} are mirrored at /server-info/
-	//     for pre-login access; the /api/ variants are session-gated.
+	//   - The Go Mode device login exact paths under /api/devicelogin/v1/.
+	//   - The ticket-authenticated embedded voice gateway routes.
+	// /api/caic/v1/server/{config,version} are mirrored at /server-info/ for
+	// pre-login access; the /api/ variants are session-gated.
 	mux := http.NewServeMux()
 
-	// --- Public: OAuth login flow ---
+	// --- Public: OAuth login flow and session endpoints ---
 	//
-	// /auth/github/start, /auth/github/callback, /auth/gitlab/start,
-	// /auth/gitlab/callback, /auth/me, /auth/logout.
-	// handleGetMe and handleLogout check the session internally and return 404
-	// when unauthenticated.
+	// /auth/{provider}/start and /auth/{provider}/callback are page
+	// navigations. /api/caic/v2/auth/{me,logout,sessions} check the session
+	// themselves; the subtree mount takes precedence over /api/.
 	mountPrefix(mux, "", "/auth", r.authHandlers.routes())
+	mountPrefix(mux, "", "/api/caic/v2/auth", r.authHandlers.apiRoutes())
 	// Device login routes are exact paths, so they precede the RequireUser /api/ subtree.
 	mux.HandleFunc("POST "+devicelogin.StartPath, r.deviceLogin.Start)
 	mux.HandleFunc("POST "+devicelogin.PollPath, r.deviceLogin.Poll)
@@ -563,10 +567,8 @@ func (r *Router) buildHandler() (http.Handler, error) {
 
 	// --- Protected API subtrees ---
 	//
-	// All /api/ routes go through RequireUser. Exact-path
-	// registrations (e.g. /api/caic/v1/mcp for MCP bearer auth, and
-	// ticket-authenticated embedded voice browser upgrades) are registered
-	// directly on the root mux and take precedence over this subtree mount.
+	// Every /api/ route outside the root-mux registrations listed above goes
+	// through RequireUser.
 	//
 	// apiMux owns the route concerns, the version-prefix handling, and the 404
 	// catch-all for unmatched /api/ paths.

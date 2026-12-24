@@ -409,19 +409,19 @@ public final class ApiClient {
     }
     /// Returns the authenticated user's profile.
     public func getMe() async throws -> UserResp {
-        try await request("GET", path: "/auth/me")
+        try await request("GET", path: "/api/caic/v2/auth/me")
     }
     /// Revokes an owned host login session.
     public func revokeSession(sessionID: String) async throws -> StatusResp {
-        try await request("POST", path: "/auth/sessions/\(sessionID)/revoke")
+        try await request("POST", path: "/api/caic/v2/auth/sessions/\(sessionID)/revoke")
     }
     /// Lists active host login sessions.
     public func listSessions() async throws -> SessionsResp {
-        try await request("GET", path: "/auth/sessions")
+        try await request("GET", path: "/api/caic/v2/auth/sessions")
     }
     /// Invalidates the current session.
     public func logout() async throws -> StatusResp {
-        try await request("POST", path: "/auth/logout")
+        try await request("POST", path: "/api/caic/v2/auth/logout")
     }
     /// Returns server and per-repository preferences.
     public func getPreferences() async throws -> PreferencesResp {

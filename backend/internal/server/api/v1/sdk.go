@@ -68,14 +68,14 @@ var SDKAPI = apispec.Config[api.ErrorCode]{
 		{Code: api.CodeUpdateUnavailable, Status: 500},
 	},
 	AcceptBreaks: apispec.AcceptedBreaks{
-		Tag: "v0.16.0",
+		Tag: "v0.16.1",
 		Breaks: []string{
-			`type AuthBootstrapResp: field "authProviders" no longer accepts null`,
-			`type ProcessInfo: field "cpuTime" type changed from "integer(int64)" to "number"`,
-			`type SetTailscaleTagsReq: field "tags" no longer accepts null`,
-			`type TaskDirEntry: field "modified" type changed from "any" to "number"`,
-			`type TaskDirListing: field "entries" no longer accepts null`,
-			`type UserSettings: field "purgeDelay" type changed from "integer(int64)" to "number"`,
+			"route GET /auth/me getMe: removed",
+			"route GET /auth/sessions listSessions: removed",
+			"route POST /auth/logout logout: removed",
+			"route POST /auth/sessions/{sessionID}/revoke revokeSession: removed",
+			"type SessionResp: removed",
+			"type SessionsResp: removed",
 		},
 	},
 }

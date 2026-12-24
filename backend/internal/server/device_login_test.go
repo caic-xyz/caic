@@ -235,7 +235,7 @@ func TestDeviceLogin(t *testing.T) {
 			if cookie.Name != "caic_session" || cookie.MaxAge < 2591995 || cookie.MaxAge > 2592000 || !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" {
 				t.Fatalf("cookie: %v", cookie)
 			}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/auth/me", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/api/caic/v2/auth/me", nil)
 			req.AddCookie(cookie)
 			me := httptest.NewRecorder()
 			h.ServeHTTP(me, req)
@@ -326,7 +326,7 @@ func TestDeviceLogin(t *testing.T) {
 			if len(events) != 5 || events[0].UserID != user.ID || events[0].Decision != "allow" {
 				t.Fatalf("audit: %+v", events)
 			}
-			logout := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/auth/logout", nil)
+			logout := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/caic/v2/auth/logout", nil)
 			logout.AddCookie(cookie)
 			logout.Header.Set("X-Caic-Csrf", "1")
 			loggedOut := httptest.NewRecorder()
@@ -341,7 +341,7 @@ func TestDeviceLogin(t *testing.T) {
 			// Replaying the original cookie or bearer must fail; the provider
 			// session must survive logging out only the device session.
 			for _, bearer := range []bool{false, true} {
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/auth/me", nil)
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/api/caic/v2/auth/me", nil)
 				if bearer {
 					req.Header.Set("Authorization", "Bearer "+cookie.Value)
 				} else {
@@ -353,7 +353,7 @@ func TestDeviceLogin(t *testing.T) {
 					t.Errorf("logged-out device bearer=%v: %d", bearer, response.Code)
 				}
 			}
-			providerRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/auth/me", nil)
+			providerRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/api/caic/v2/auth/me", nil)
 			providerRequest.Header.Set("Authorization", "Bearer "+provider)
 			providerResponse := httptest.NewRecorder()
 			h.ServeHTTP(providerResponse, providerRequest)

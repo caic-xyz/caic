@@ -113,13 +113,13 @@ class ApiClient(
     /** Triggers a background server auto-update to the latest release. */
     suspend fun triggerUpdate(): UpdateResp = request("POST", "/api/caic/v2/server/update")
     /** Returns the authenticated user's profile. */
-    suspend fun getMe(): UserResp = request("GET", "/auth/me")
+    suspend fun getMe(): UserResp = request("GET", "/api/caic/v2/auth/me")
     /** Revokes an owned host login session. */
-    suspend fun revokeSession(sessionID: String): StatusResp = request("POST", "/auth/sessions/$sessionID/revoke")
+    suspend fun revokeSession(sessionID: String): StatusResp = request("POST", "/api/caic/v2/auth/sessions/$sessionID/revoke")
     /** Lists active host login sessions. */
-    suspend fun listSessions(): SessionsResp = request("GET", "/auth/sessions")
+    suspend fun listSessions(): SessionsResp = request("GET", "/api/caic/v2/auth/sessions")
     /** Invalidates the current session. */
-    suspend fun logout(): StatusResp = request("POST", "/auth/logout")
+    suspend fun logout(): StatusResp = request("POST", "/api/caic/v2/auth/logout")
     /** Returns server and per-repository preferences. */
     suspend fun getPreferences(): PreferencesResp = request("GET", "/api/caic/v2/server/preferences")
     /** Updates server settings and preferences. */

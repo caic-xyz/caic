@@ -33,15 +33,6 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v1/server/repos` | Clones a repository into the server's root directory. | `CloneRepoReq` | `Repo` |
 | GET | `/api/caic/v1/server/repos/branches` | Lists branches for a repository. |  | `RepoBranchesResp` |
 
-## Other
-
-| Method | Path | Description | Request | Response |
-|--------|------|-------------|---------|----------|
-| GET | `/auth/me` | Returns the authenticated user's profile. |  | `UserResp` |
-| POST | `/auth/sessions/{sessionID}/revoke` | Revokes an owned host login session. |  | `StatusResp` |
-| GET | `/auth/sessions` | Lists active host login sessions. |  | `SessionsResp` |
-| POST | `/auth/logout` | Invalidates the current session. |  | `StatusResp` |
-
 ## Oauth
 
 | Method | Path | Description | Request | Response |
@@ -683,49 +674,6 @@ UpdateResp is the response for POST /api/caic/v1/server/update.
 |-------|------|-------------|----------|
 | `status` | `string` | "started" or "already_up_to_date" | yes |
 
-### UserResp
-
-UserResp is returned by GET /auth/me.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `sessionID` | `string` | SessionID is a public identifier, never an authentication credential. | yes |
-| `id` | `string` |  | yes |
-| `role` | `Role` |  |  |
-| `provider` | `string` |  | yes |
-| `username` | `string` |  | yes |
-| `avatarURL` | `string` |  |  |
-
-### StatusResp
-
-StatusResp is a common response for mutation endpoints.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `status` | `string` |  | yes |
-
-### SessionResp
-
-SessionResp describes an active host login without exposing its credential.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `id` | `string` |  | yes |
-| `current` | `boolean` |  | yes |
-| `createdAt` | `time (seconds)` |  | yes |
-| `expiresAt` | `time (seconds)` |  | yes |
-| `source` | `string` |  | yes |
-| `ip` | `string` |  | yes |
-| `userAgent` | `string` |  | yes |
-
-### SessionsResp
-
-SessionsResp lists the signed-in user's sessions.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `sessions` | `SessionResp[]` |  | yes |
-
 ### RepoPrefsResp
 
 RepoPrefsResp holds per-repository preferences.
@@ -899,6 +847,14 @@ RevokeOAuthGrantReq is the request for POST /api/caic/v1/oauth/grants/{grantID}/
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
+
+### StatusResp
+
+StatusResp is a common response for mutation endpoints.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `status` | `string` |  | yes |
 
 ### Model
 

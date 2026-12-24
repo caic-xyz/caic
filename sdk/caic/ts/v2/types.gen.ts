@@ -622,7 +622,7 @@ export interface UpdateResp {
   status: string;
 }
 
-/** UserResp is returned by GET /auth/me. */
+/** UserResp is returned by GET /api/caic/v2/auth/me. */
 export interface UserResp {
   /** SessionID is a public identifier, never an authentication credential. */
   sessionID: string;
@@ -3134,7 +3134,7 @@ export interface TaskHistoryStreamError {
 /**
  * AuthBootstrapResp is injected into the SPA document before the frontend
  * hydrates. It mirrors the auth-related fields otherwise fetched from
- * /server-info/config and /auth/me.
+ * /server-info/config and GET /api/caic/v2/auth/me.
  */
 export interface AuthBootstrapResp {
   authProviders: string[];

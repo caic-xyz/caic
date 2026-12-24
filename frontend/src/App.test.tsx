@@ -504,7 +504,9 @@ it("keeps auth-disabled preparation usable after a task stream error and reconne
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation((input, init) =>
-      input === "/auth/me" ? Promise.resolve(new Response(null, { status: 404 })) : previousFetch(input, init),
+      input === "/api/caic/v2/auth/me"
+        ? Promise.resolve(new Response(null, { status: 404 }))
+        : previousFetch(input, init),
     );
   const view = renderApp();
   await waitFor(() => expect(readiness.at(-1)?.ready).toBe(true));
@@ -517,7 +519,7 @@ it("keeps auth-disabled preparation usable after a task stream error and reconne
   await Promise.resolve();
   vi.advanceTimersByTime(1000);
   expect(taskEventSubscriptions).toBe(2);
-  expect(fetch.mock.calls.some(([input]) => input === "/auth/me")).toBe(false);
+  expect(fetch.mock.calls.some(([input]) => input === "/api/caic/v2/auth/me")).toBe(false);
   expect(readiness).toHaveLength(preparedCount);
   expect(readiness.at(-1)?.ready).toBe(true);
   view.unmount();
@@ -531,7 +533,9 @@ it("revokes authenticated preparation when a task stream error confirms a missin
   const { auth, readiness } = preparationBridge();
   const previousFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
-    input === "/auth/me" ? Promise.resolve(new Response(null, { status: 404 })) : previousFetch(input, init),
+    input === "/api/caic/v2/auth/me"
+      ? Promise.resolve(new Response(null, { status: 404 }))
+      : previousFetch(input, init),
   );
   const view = renderApp();
   await waitFor(() => expect(readiness.at(-1)?.ready).toBe(true));
@@ -574,7 +578,7 @@ it("reloads instead of adopting another account over rendered task state", async
   };
   const previousFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
-    input === "/auth/me"
+    input === "/api/caic/v2/auth/me"
       ? Promise.resolve(Response.json({ id: "b", sessionID: "session-b", provider: "github", username: "account-b" }))
       : previousFetch(input, init),
   );
@@ -658,7 +662,7 @@ describe("structured warnings", () => {
   }
 });
 
-it("removes account data when the event stream discovers /auth/me returned 404", async () => {
+it("removes account data when the event stream discovers /api/caic/v2/auth/me returned 404", async () => {
   window.__CAIC_BOOTSTRAP__ = {
     authProviders: ["github"],
     user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
@@ -674,7 +678,7 @@ it("removes account data when the event stream discovers /auth/me returned 404",
 
   const priorFetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation((request, init) => {
-    if (request === "/auth/me") return Promise.resolve(new Response(null, { status: 404 }));
+    if (request === "/api/caic/v2/auth/me") return Promise.resolve(new Response(null, { status: 404 }));
     return priorFetch(request, init);
   });
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource | undefined;
@@ -4739,7 +4743,7 @@ for (const retirement of ["hidden", "offline", "dispose"] as const) {
     const signals: AbortSignal[] = [];
     const previousFetch = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
-      if (input !== "/auth/me") return previousFetch(input, init);
+      if (input !== "/api/caic/v2/auth/me") return previousFetch(input, init);
       assert.ok(init?.signal);
       signals.push(init.signal);
       return probe.promise;

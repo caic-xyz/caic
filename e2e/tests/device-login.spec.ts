@@ -5,7 +5,7 @@
 
 import type { BrowserContext, Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v2/types.gen";
-import { expect, installDeviceLoginAuthBridge, resizeViewport, test, API_PREFIX } from "../helpers";
+import { expect, installDeviceLoginAuthBridge, resizeViewport, test, API_PREFIX, apiRoute } from "../helpers";
 
 const origin = process.env.CAIC_E2E_AUTH_URL ?? "";
 if (!origin) throw new Error("Missing configured device-login test origin");
@@ -14,7 +14,7 @@ if (!origin) throw new Error("Missing configured device-login test origin");
 // display still exchanges its code through the real browser polling cadence.
 async function signInDevice(screen: Page, approver: BrowserContext) {
   expect((await approver.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-  const identityResponse = await approver.request.get("/auth/me");
+  const identityResponse = await approver.request.get(`${API_PREFIX}/auth/me`);
   expect(identityResponse.status()).toBe(200);
   const identity = (await identityResponse.json()) as UserResp;
   expect(identity.sessionID).toEqual(expect.any(String));
@@ -57,7 +57,7 @@ async function signInReturn(tab: Page): Promise<string> {
 }
 
 async function currentIdentity(context: BrowserContext): Promise<UserResp> {
-  const response = await context.request.get("/auth/me");
+  const response = await context.request.get(`${API_PREFIX}/auth/me`);
   expect(response.status()).toBe(200);
   return (await response.json()) as UserResp;
 }
@@ -108,14 +108,14 @@ test("device sign-in requires explicit browser approval and updates native ident
 
     // Lookup alone must leave the display waiting and unauthenticated.
     await expect(screen.getByRole("status")).toHaveText("Waiting for approval…");
-    const before = await display.request.get("/auth/me");
+    const before = await display.request.get(`${API_PREFIX}/auth/me`);
     expect(before.status()).toBe(404);
     await approval.getByRole("button", { name: "Approve sign-in" }).click();
     await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
     expect(
       await screen.evaluate(() => (JSON.parse(sessionStorage.getItem("auth-events") ?? "[]") as unknown[]).slice(-2)),
     ).toEqual([{ authChanging: true }, { authChanged: true, nativeAccess: true }]);
-    const me = await display.request.get("/auth/me");
+    const me = await display.request.get(`${API_PREFIX}/auth/me`);
     expect(me.status()).toBe(200);
     expect(await me.json()).toMatchObject({
       username: "device-approver",
@@ -188,7 +188,9 @@ test("the QR address opens approval with the code filled in, through sign-in", a
     await expect(approval.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await approval.getByRole("button", { name: "Approve sign-in" }).click();
     await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
-    expect(await (await display.request.get("/auth/me")).json()).toMatchObject({ username: "device-reviewer" });
+    expect(await (await display.request.get(`${API_PREFIX}/auth/me`)).json()).toMatchObject({
+      username: "device-reviewer",
+    });
     expect(errors).toEqual([]);
   } finally {
     await display.close();
@@ -207,21 +209,21 @@ test("session management revokes another device while retaining local loading an
   try {
     await signInDevice(screen, approver);
     const credential = (await display.cookies()).find((c) => c.name === "caic_session");
-    const response = await display.request.get("/auth/sessions");
+    const response = await display.request.get(`${API_PREFIX}/auth/sessions`);
     expect(response.status()).toBe(200);
     const body: { sessions: { id: string; current: boolean; source: string }[] } = await response.json();
     const device = body.sessions.find((s) => s.current);
     expect(device?.source).toBe("device");
     expect((await display.request.post(`${API_PREFIX}/tasks`, { data: {} })).status()).toBe(400);
     if (!device) throw new Error("Missing current device session");
-    const csrf = await approver.request.post(`/auth/sessions/${device.id}/revoke`);
+    const csrf = await approver.request.post(`${API_PREFIX}/auth/sessions/${device.id}/revoke`);
     expect(csrf.status()).toBe(403);
-    const wrongOrigin = await approver.request.post(`/auth/sessions/${device.id}/revoke`, {
+    const wrongOrigin = await approver.request.post(`${API_PREFIX}/auth/sessions/${device.id}/revoke`, {
       headers: { "X-Caic-CSRF": "1", Origin: "https://evil.example" },
     });
     expect(wrongOrigin.status()).toBe(403);
-    expect((await display.request.get("/auth/me")).status()).toBe(200);
-    await approval.route("**/auth/sessions", (route) =>
+    expect((await display.request.get(`${API_PREFIX}/auth/me`)).status()).toBe(200);
+    await approval.route(apiRoute("/auth/sessions"), (route) =>
       route.fulfill({
         status: 500,
         contentType: "application/json",
@@ -230,18 +232,18 @@ test("session management revokes another device while retaining local loading an
     );
     await approval.goto("/sessions");
     await expect(approval.getByRole("alert")).toHaveText("Could not load sessions.");
-    await approval.unroute("**/auth/sessions");
+    await approval.unroute(apiRoute("/auth/sessions"));
     const initial = Promise.withResolvers<void>();
     const refreshed = Promise.withResolvers<void>();
     const revocation = Promise.withResolvers<void>();
     let reads = 0;
     let revocations = 0;
-    await approval.route("**/auth/sessions", async (route) => {
+    await approval.route(apiRoute("/auth/sessions"), async (route) => {
       if (++reads === 1) await initial.promise;
       else await refreshed.promise;
       await route.continue();
     });
-    await approval.route(`**/auth/sessions/${device.id}/revoke`, async (route) => {
+    await approval.route(apiRoute(`/auth/sessions/${device.id}/revoke`), async (route) => {
       const response = await route.fetch();
       revocations++;
       await revocation.promise;
@@ -282,15 +284,15 @@ test("session management revokes another device while retaining local loading an
       refreshed.resolve();
       revocation.resolve();
     }
-    expect((await display.request.get("/auth/me")).status()).toBe(404);
+    expect((await display.request.get(`${API_PREFIX}/auth/me`)).status()).toBe(404);
     expect(
       (
-        await display.request.get("/auth/me", {
+        await display.request.get(`${API_PREFIX}/auth/me`, {
           headers: { Cookie: "", Authorization: `Bearer ${credential?.value}` },
         })
       ).status(),
     ).toBe(404);
-    expect((await approver.request.get("/auth/me")).status()).toBe(200);
+    expect((await approver.request.get(`${API_PREFIX}/auth/me`)).status()).toBe(200);
     expect(errors).toEqual([]);
   } finally {
     await display.close();
@@ -591,7 +593,9 @@ for (const change of ["session", "account"] as const) {
         await approve.click();
         expect((await approved).headers()["x-caic-session"]).toBe(final.sessionID);
         await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
-        expect(await (await display.request.get("/auth/me")).json()).toMatchObject({ username: accounts[1] });
+        expect(await (await display.request.get(`${API_PREFIX}/auth/me`)).json()).toMatchObject({
+          username: accounts[1],
+        });
       });
       expect(errors).toEqual([]);
     } finally {
@@ -622,7 +626,7 @@ test("a refusal after another tab signs out shows sign-in in place without the Q
     await other.goto("/device");
     await other.getByRole("button", { name: "Use another account", exact: true }).click();
     await expect(other.getByRole("link", { name: "Sign in with GitLab", exact: true })).toBeVisible();
-    expect((await approver.request.get("/auth/me")).status()).toBe(404);
+    expect((await approver.request.get(`${API_PREFIX}/auth/me`)).status()).toBe(404);
     await expect(approve).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await page.evaluate(() => {
@@ -658,17 +662,17 @@ test("session sign-out rediscovers a replacement cookie before settling native i
   try {
     const page = await context.newPage();
     expect((await context.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-    const before = (await (await context.request.get("/auth/me")).json()) as { sessionID: string };
+    const before = (await (await context.request.get(`${API_PREFIX}/auth/me`)).json()) as { sessionID: string };
     await page.goto("/sessions");
     const action = page.getByTestId(`session-${before.sessionID}`).getByRole("button", { name: "Sign out session" });
     await expect(action).toBeVisible();
     await page.evaluate(() => sessionStorage.removeItem("test-auth-events"));
     let replacement = "";
-    await page.route(`**/auth/sessions/${before.sessionID}/revoke`, async (route) => {
+    await page.route(apiRoute(`/auth/sessions/${before.sessionID}/revoke`), async (route) => {
       const revoked = await route.fetch();
       expect(revoked.ok()).toBe(true);
       expect((await context.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-      const current = (await (await context.request.get("/auth/me")).json()) as { sessionID: string };
+      const current = (await (await context.request.get(`${API_PREFIX}/auth/me`)).json()) as { sessionID: string };
       replacement = current.sessionID;
       expect(replacement).not.toBe(before.sessionID);
       await route.fulfill({ response: revoked });
@@ -682,12 +686,12 @@ test("session sign-out rediscovers a replacement cookie before settling native i
     ]);
     expect(
       (
-        await context.request.post(`/auth/sessions/${replacement}/revoke`, {
+        await context.request.post(`${API_PREFIX}/auth/sessions/${replacement}/revoke`, {
           headers: { "X-Caic-CSRF": "1", "X-Caic-Session": before.sessionID, Origin: origin },
         })
       ).status(),
     ).toBe(401);
-    expect((await context.request.get("/auth/me")).ok()).toBe(true);
+    expect((await context.request.get(`${API_PREFIX}/auth/me`)).ok()).toBe(true);
   } finally {
     await context.close();
   }
@@ -704,37 +708,39 @@ test("stale account logout preserves a same-account replacement session", async 
     await expect
       .poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("logout-auth-events") ?? "[]")))
       .toContainEqual({ authChanged: true, nativeAccess: true });
-    const original = await (await context.request.get("/auth/me")).json();
+    const original = await (await context.request.get(`${API_PREFIX}/auth/me`)).json();
     const originalCookie = (await context.cookies()).find((cookie) => cookie.name === "caic_session");
     if (!originalCookie) throw new Error("Missing original session");
     expect((await context.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-    const replacement = await (await context.request.get("/auth/me")).json();
+    const replacement = await (await context.request.get(`${API_PREFIX}/auth/me`)).json();
     expect(replacement.id).toBe(original.id);
     expect(replacement.sessionID).not.toBe(original.sessionID);
     await page.evaluate(() => sessionStorage.removeItem("logout-auth-events"));
     await page.evaluate(() => {
       (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
     });
-    const rejected = page.waitForResponse((response) => response.url().endsWith("/auth/logout"));
+    const rejected = page.waitForResponse((response) => response.url().endsWith(`${API_PREFIX}/auth/logout`));
     await page.getByRole("button", { name: "Use another account", exact: true }).click();
     expect((await rejected).status()).toBe(401);
     await expect(page.getByRole("button", { name: "Use another account", exact: true })).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
       "rendered",
     );
-    expect(await (await context.request.get("/auth/me")).json()).toMatchObject({ sessionID: replacement.sessionID });
-    const sessions = await (await context.request.get("/auth/sessions")).json();
+    expect(await (await context.request.get(`${API_PREFIX}/auth/me`)).json()).toMatchObject({
+      sessionID: replacement.sessionID,
+    });
+    const sessions = await (await context.request.get(`${API_PREFIX}/auth/sessions`)).json();
     expect(sessions.sessions).toContainEqual(expect.objectContaining({ id: replacement.sessionID, current: true }));
     await expect
       .poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("logout-auth-events") ?? "[]")))
       .toEqual([{ authChanging: true }, { authChanged: true, nativeAccess: true }]);
     // A fresh action uses the recovered session and revokes only that session.
-    const loggedOut = page.waitForResponse((response) => response.url().endsWith("/auth/logout"));
+    const loggedOut = page.waitForResponse((response) => response.url().endsWith(`${API_PREFIX}/auth/logout`));
     await page.getByRole("button", { name: "Use another account", exact: true }).click();
     expect((await loggedOut).status()).toBe(200);
     await expect(page.getByRole("link", { name: "Sign in with GitLab", exact: true })).toBeVisible();
-    expect((await context.request.get("/auth/me")).status()).toBe(404);
-    const remaining = await context.request.get("/auth/sessions", {
+    expect((await context.request.get(`${API_PREFIX}/auth/me`)).status()).toBe(404);
+    const remaining = await context.request.get(`${API_PREFIX}/auth/sessions`, {
       headers: { Cookie: "", Authorization: `Bearer ${originalCookie.value}` },
     });
     expect(remaining.status()).toBe(200);

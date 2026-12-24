@@ -1113,97 +1113,6 @@ public struct UpdateResp: Codable {
     }
 }
 
-/// UserResp is returned by GET /auth/me.
-public struct UserResp: Codable {
-    /// SessionID is a public identifier, never an authentication credential.
-    public let sessionID: String
-    public let id: String
-    public let role: Role?
-    public let provider: String
-    public let username: String
-    public let avatarURL: String?
-
-    public init(sessionID: String, id: String, role: Role? = nil, provider: String, username: String, avatarURL: String? = nil) {
-        self.sessionID = sessionID
-        self.id = id
-        self.role = role
-        self.provider = provider
-        self.username = username
-        self.avatarURL = avatarURL
-    }
-}
-
-/// StatusResp is a common response for mutation endpoints.
-public struct StatusResp: Codable {
-    public let status: String
-
-    public init(status: String) {
-        self.status = status
-    }
-}
-
-/// SessionResp describes an active host login without exposing its credential.
-public struct SessionResp: Codable {
-    public let id: String
-    public let current: Bool
-    public let createdAt: Date
-    public let expiresAt: Date
-    public let source: String
-    public let ip: String
-    public let userAgent: String
-
-    private enum CodingKeys: String, CodingKey {
-        case id
-        case current
-        case createdAt
-        case expiresAt
-        case source
-        case ip
-        case userAgent
-    }
-
-    public init(id: String, current: Bool, createdAt: Date, expiresAt: Date, source: String, ip: String, userAgent: String) {
-        self.id = id
-        self.current = current
-        self.createdAt = createdAt
-        self.expiresAt = expiresAt
-        self.source = source
-        self.ip = ip
-        self.userAgent = userAgent
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
-        self.id = try c.decode(String.self, forKey: .id)
-        self.current = try c.decode(Bool.self, forKey: .current)
-        self.createdAt = Date(apiSeconds: try c.decode(Double.self, forKey: .createdAt))
-        self.expiresAt = Date(apiSeconds: try c.decode(Double.self, forKey: .expiresAt))
-        self.source = try c.decode(String.self, forKey: .source)
-        self.ip = try c.decode(String.self, forKey: .ip)
-        self.userAgent = try c.decode(String.self, forKey: .userAgent)
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Self.CodingKeys.self)
-        try c.encode(self.id, forKey: .id)
-        try c.encode(self.current, forKey: .current)
-        try c.encode(self.createdAt.apiSeconds, forKey: .createdAt)
-        try c.encode(self.expiresAt.apiSeconds, forKey: .expiresAt)
-        try c.encode(self.source, forKey: .source)
-        try c.encode(self.ip, forKey: .ip)
-        try c.encode(self.userAgent, forKey: .userAgent)
-    }
-}
-
-/// SessionsResp lists the signed-in user's sessions.
-public struct SessionsResp: Codable {
-    public let sessions: [SessionResp]
-
-    public init(sessions: [SessionResp]) {
-        self.sessions = sessions
-    }
-}
-
 /// RepoPrefsResp holds per-repository preferences.
 public struct RepoPrefsResp: Codable {
     public let path: String
@@ -1540,6 +1449,15 @@ public struct OAuthGrantsResp: Codable {
 public struct RevokeOAuthGrantReq: Codable {
 
     public init() {
+    }
+}
+
+/// StatusResp is a common response for mutation endpoints.
+public struct StatusResp: Codable {
+    public let status: String
+
+    public init(status: String) {
+        self.status = status
     }
 }
 
@@ -6102,9 +6020,29 @@ public struct TaskHistoryStreamError: Codable {
     }
 }
 
+/// UserResp is the signed-in user in `AuthBootstrapResp`.
+public struct UserResp: Codable {
+    /// SessionID is a public identifier, never an authentication credential.
+    public let sessionID: String
+    public let id: String
+    public let role: Role?
+    public let provider: String
+    public let username: String
+    public let avatarURL: String?
+
+    public init(sessionID: String, id: String, role: Role? = nil, provider: String, username: String, avatarURL: String? = nil) {
+        self.sessionID = sessionID
+        self.id = id
+        self.role = role
+        self.provider = provider
+        self.username = username
+        self.avatarURL = avatarURL
+    }
+}
+
 /// AuthBootstrapResp is injected into the SPA document before the frontend
 /// hydrates. It mirrors the auth-related fields otherwise fetched from
-/// /server-info/config and /auth/me.
+/// /server-info/config and GET /api/caic/v2/auth/me.
 public struct AuthBootstrapResp: Codable {
     public let authProviders: [String]
     public let user: UserResp?

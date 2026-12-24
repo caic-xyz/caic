@@ -50,7 +50,7 @@ import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import type { FrontendPreparationScope } from "@gomodedev/gomode/web/FrontendVoiceTools";
 
 import type { RepoEntry } from "./components/RepoChipStrip";
-import { useAuth } from "./AuthContext";
+import { isConfirmedLoggedOut, useAuth } from "./AuthContext";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
@@ -912,15 +912,14 @@ function createAppStore() {
       if (signal.aborted) return true;
       if (auth.ready() && auth.providers().length === 0) return false;
       try {
-        const res = await fetch("/auth/me", {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
-        });
+        await api.getMe(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
         if (signal.aborted) return true;
-        if (res.status === 401 || res.status === 404) {
+      } catch (error) {
+        if (signal.aborted) return true;
+        if (isConfirmedLoggedOut(error)) {
           auth.confirmLoggedOut();
           return true;
         }
-      } catch {
         // Network errors do not confirm that the session is gone.
       }
       return false;

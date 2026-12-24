@@ -280,13 +280,13 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Triggers a background server auto-update to the latest release. */
     triggerUpdate: (signal?: AbortSignal): Promise<UpdateResp> => request<UpdateResp>("POST", "/api/caic/v2/server/update", undefined, undefined, signal),
     /** Returns the authenticated user's profile. */
-    getMe: (signal?: AbortSignal): Promise<UserResp> => request<UserResp>("GET", "/auth/me", undefined, undefined, signal),
+    getMe: (signal?: AbortSignal): Promise<UserResp> => request<UserResp>("GET", "/api/caic/v2/auth/me", undefined, undefined, signal),
     /** Revokes an owned host login session. */
-    revokeSession: (sessionID: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/auth/sessions/${encodeURIComponent(sessionID)}/revoke`, undefined, undefined, signal),
+    revokeSession: (sessionID: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v2/auth/sessions/${encodeURIComponent(sessionID)}/revoke`, undefined, undefined, signal),
     /** Lists active host login sessions. */
-    listSessions: (signal?: AbortSignal): Promise<SessionsResp> => request<SessionsResp>("GET", "/auth/sessions", undefined, undefined, signal, decodeSessionsResp),
+    listSessions: (signal?: AbortSignal): Promise<SessionsResp> => request<SessionsResp>("GET", "/api/caic/v2/auth/sessions", undefined, undefined, signal, decodeSessionsResp),
     /** Invalidates the current session. */
-    logout: (signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", "/auth/logout", undefined, undefined, signal),
+    logout: (signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", "/api/caic/v2/auth/logout", undefined, undefined, signal),
     /** Returns server and per-repository preferences. */
     getPreferences: (signal?: AbortSignal): Promise<PreferencesResp> => request<PreferencesResp>("GET", "/api/caic/v2/server/preferences", undefined, undefined, signal),
     /** Updates server settings and preferences. */

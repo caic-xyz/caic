@@ -655,38 +655,6 @@ export interface UpdateResp {
   status: string;
 }
 
-/** UserResp is returned by GET /auth/me. */
-export interface UserResp {
-  /** SessionID is a public identifier, never an authentication credential. */
-  sessionID: string;
-  id: string;
-  role?: Role;
-  provider: string;
-  username: string;
-  avatarURL?: string;
-}
-
-/** StatusResp is a common response for mutation endpoints. */
-export interface StatusResp {
-  status: string;
-}
-
-/** SessionResp describes an active host login without exposing its credential. */
-export interface SessionResp {
-  id: string;
-  current: boolean;
-  createdAt: Date;
-  expiresAt: Date;
-  source: string;
-  ip: string;
-  userAgent: string;
-}
-
-/** SessionsResp lists the signed-in user's sessions. */
-export interface SessionsResp {
-  sessions: SessionResp[];
-}
-
 /** RepoPrefsResp holds per-repository preferences. */
 export interface RepoPrefsResp {
   path: string;
@@ -863,6 +831,11 @@ export interface OAuthGrantsResp {
 
 /** RevokeOAuthGrantReq is the request for POST /api/caic/v1/oauth/grants/{grantID}/revoke. */
 export interface RevokeOAuthGrantReq {
+}
+
+/** StatusResp is a common response for mutation endpoints. */
+export interface StatusResp {
+  status: string;
 }
 
 /** Model describes the configuration choices supported by a harness model. */
@@ -3082,10 +3055,21 @@ export interface TaskHistoryStreamError {
   message: string;
 }
 
+/** UserResp is the signed-in user in `AuthBootstrapResp`. */
+export interface UserResp {
+  /** SessionID is a public identifier, never an authentication credential. */
+  sessionID: string;
+  id: string;
+  role?: Role;
+  provider: string;
+  username: string;
+  avatarURL?: string;
+}
+
 /**
  * AuthBootstrapResp is injected into the SPA document before the frontend
  * hydrates. It mirrors the auth-related fields otherwise fetched from
- * /server-info/config and /auth/me.
+ * /server-info/config and GET /api/caic/v2/auth/me.
  */
 export interface AuthBootstrapResp {
   authProviders: string[];

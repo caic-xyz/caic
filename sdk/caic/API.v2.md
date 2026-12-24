@@ -33,14 +33,14 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v2/server/repos` | Clones a repository into the server's root directory. | `CloneRepoReq` | `Repo` |
 | GET | `/api/caic/v2/server/repos/branches` | Lists branches for a repository. |  | `RepoBranchesResp` |
 
-## Other
+## Auth
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | `/auth/me` | Returns the authenticated user's profile. |  | `UserResp` |
-| POST | `/auth/sessions/{sessionID}/revoke` | Revokes an owned host login session. |  | `StatusResp` |
-| GET | `/auth/sessions` | Lists active host login sessions. |  | `SessionsResp` |
-| POST | `/auth/logout` | Invalidates the current session. |  | `StatusResp` |
+| GET | `/api/caic/v2/auth/me` | Returns the authenticated user's profile. |  | `UserResp` |
+| POST | `/api/caic/v2/auth/sessions/{sessionID}/revoke` | Revokes an owned host login session. |  | `StatusResp` |
+| GET | `/api/caic/v2/auth/sessions` | Lists active host login sessions. |  | `SessionsResp` |
+| POST | `/api/caic/v2/auth/logout` | Invalidates the current session. |  | `StatusResp` |
 
 ## Oauth
 
@@ -653,7 +653,7 @@ UpdateResp is the response for POST /api/caic/v2/server/update.
 
 ### UserResp
 
-UserResp is returned by GET /auth/me.
+UserResp is returned by GET /api/caic/v2/auth/me.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|

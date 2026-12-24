@@ -6,6 +6,172 @@
     "description": "RESTful JSON API served at `/api/caic/v2/`. SSE endpoints stream newline-delimited JSON events.\n\nThe read-only MCP tool `get_system_stats` takes `{}` and returns `SystemStatsResp`, the same snapshot as `GET /api/caic/v2/server/system-stats` (SDK method `getSystemStats`). It requires the explicitly granted `caic:server.admin` OAuth scope and is unavailable to task-scoped agents. Browser sessions and auth-disabled local clients retain full permissions. The global task-list SSE emits compact `health` events with `ServerHealth` on connection and each five-second collection, only to clients with server-admin permission; no health data enters individual task streams or logs. `cpuPerc` sums logical-CPU utilization (100% per CPU); `cpuCount` is machine capacity. `cpuLevel` and `memLevel` classify the latest successful sample as `warning` from 80% of machine capacity and `high` from 90%, and are omitted before the first successful sample, `cpuLevel` also while `cpuCount` is zero; CPU and memory high flags are true at `warning` or `high`. Sampling errors or collection gaps retain the last observed levels, flags, and readings; `time` is omitted before the first success. Retained readings accompany errors but do not represent current utilization. The tasks SSE stream announces its liveness period in a heartbeat on connect and repeats the heartbeat once per period, independently of sampling; clients detect missing stream traffic separately from resource warnings. The subscribable MCP resource `caic://system/health` exposes the same `ServerHealth` data, requires `caic:server.admin`, and is unavailable to task-scoped agents; subscriptions notify on each sampling result, with independent 15-second keepalives. `samples` contains up to 60 five-second observations, oldest first; the array is empty until the first successful collection. Optional `error` reports a sampling warning while retained samples remain readable. Each `cpus` entry has a stable logical CPU ID and `usagePerc` from 0–100%. Its array length is the online CPU count; sum the percentages for total usage (100% per fully busy CPU), or divide that sum by 100 for CPU equivalents. Task `EventStats.cpuPerc` uses the same total-usage convention; `cpuCeiling` is the configured upper bound in fractional CPU units, derived from the owning runtime logical CPU count, explicit quota, and configured CPU set; null means unknown. Inherited cgroup limits and process affinity are unreported, so effective task capacity is unknown. `runtimeCPUs` is the owning runtime logical CPU count, including remote/VM runtimes; null means unknown. `cpuQuota` preserves the explicit fractional quota: zero means no explicit quota, null means unknown. `cpuError` reports runtime metadata observation failures while usage remains readable. CPU configuration refreshes every 30 seconds during active streams; task aggregate stats do not reveal per-CPU distribution. Memory excludes available/reclaimable pages. Memory, network counters, and filesystem capacities use bytes. Network sums all interfaces and can count traffic on multiple interfaces; disk covers the server working-directory filesystem."
   },
   "paths": {
+    "/api/caic/v2/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "tags": [
+          "Auth"
+        ],
+        "description": "Invalidates the current session.",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
+    "/api/caic/v2/auth/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": [
+          "Auth"
+        ],
+        "description": "Returns the authenticated user's profile.",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
+    "/api/caic/v2/auth/sessions": {
+      "get": {
+        "operationId": "listSessions",
+        "tags": [
+          "Auth"
+        ],
+        "description": "Lists active host login sessions.",
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionsResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
+    "/api/caic/v2/auth/sessions/{sessionID}/revoke": {
+      "post": {
+        "operationId": "revokeSession",
+        "tags": [
+          "Auth"
+        ],
+        "description": "Revokes an owned host login session.",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
     "/api/caic/v2/ci/fix-ci": {
       "post": {
         "operationId": "botFixCI",
@@ -4401,172 +4567,6 @@
           }
         }
       }
-    },
-    "/auth/logout": {
-      "post": {
-        "operationId": "logout",
-        "tags": [
-          "Other"
-        ],
-        "description": "Invalidates the current session.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/me": {
-      "get": {
-        "operationId": "getMe",
-        "tags": [
-          "Other"
-        ],
-        "description": "Returns the authenticated user's profile.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/sessions": {
-      "get": {
-        "operationId": "listSessions",
-        "tags": [
-          "Other"
-        ],
-        "description": "Lists active host login sessions.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionsResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/sessions/{sessionID}/revoke": {
-      "post": {
-        "operationId": "revokeSession",
-        "tags": [
-          "Other"
-        ],
-        "description": "Revokes an owned host login session.",
-        "parameters": [
-          {
-            "name": "sessionID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4617,7 +4617,7 @@
       },
       "AuthBootstrapResp": {
         "type": "object",
-        "description": "AuthBootstrapResp is injected into the SPA document before the frontend\nhydrates. It mirrors the auth-related fields otherwise fetched from\n/server-info/config and /auth/me.",
+        "description": "AuthBootstrapResp is injected into the SPA document before the frontend\nhydrates. It mirrors the auth-related fields otherwise fetched from\n/server-info/config and GET /api/caic/v2/auth/me.",
         "properties": {
           "authProviders": {
             "type": "array",
@@ -10976,7 +10976,7 @@
       },
       "UserResp": {
         "type": "object",
-        "description": "UserResp is returned by GET /auth/me.",
+        "description": "UserResp is returned by GET /api/caic/v2/auth/me.",
         "properties": {
           "avatarURL": {
             "type": "string"

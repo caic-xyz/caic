@@ -254,7 +254,7 @@ type Config struct {
 	Runtimes                []RuntimeInfo `json:"runtimes,omitempty"`
 }
 
-// UserResp is returned by GET /auth/me.
+// UserResp is returned by GET /api/caic/v2/auth/me.
 type UserResp struct {
 	// SessionID is a public identifier, never an authentication credential.
 	SessionID string `json:"sessionID"`
@@ -267,7 +267,7 @@ type UserResp struct {
 
 // AuthBootstrapResp is injected into the SPA document before the frontend
 // hydrates. It mirrors the auth-related fields otherwise fetched from
-// /server-info/config and /auth/me.
+// /server-info/config and GET /api/caic/v2/auth/me.
 type AuthBootstrapResp struct {
 	AuthProviders []string  `json:"authProviders"`
 	User          *UserResp `json:"user,omitzero"`

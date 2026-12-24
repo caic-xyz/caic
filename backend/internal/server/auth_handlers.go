@@ -239,7 +239,7 @@ func (h *authHandlers) handleCallback(provider string) http.HandlerFunc {
 	}
 }
 
-// handleGetMe handles GET /auth/me.
+// handleGetMe handles GET /api/caic/v2/auth/me.
 func (h *authHandlers) handleGetMe(w http.ResponseWriter, r *http.Request) {
 	resp := h.userResp(r)
 	if resp == nil {
@@ -308,7 +308,7 @@ func (h *authHandlers) refreshTokenRefresher() auth.TokenRefresher {
 	}
 }
 
-// handleLogout handles POST /auth/logout.
+// handleLogout handles POST /api/caic/v2/auth/logout.
 func (h *authHandlers) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if !h.sessionMutationAllowed(w, r) {
 		return
@@ -413,11 +413,10 @@ func validWebRedirectPath(raw string) bool {
 	return strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(raw, "//")
 }
 
-// routes returns the handler for the OAuth login and session endpoints.
-// Patterns use absolute paths (/auth/...) and are mounted at /auth/ on the
-// root mux without prefix stripping. These routes are outside /api/ and
-// thus exempt from RequireUser; handleGetMe and handleLogout check the
-// session internally.
+// routes returns the handler for the OAuth login page navigations. Patterns
+// use absolute paths (/auth/{provider}/...) and are mounted at /auth/ on the
+// root mux without prefix stripping. They stay unversioned because operators
+// register the callback addresses with each provider.
 func (h *authHandlers) routes() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /auth/github/start", h.handleStart("github"))
@@ -426,10 +425,19 @@ func (h *authHandlers) routes() http.Handler {
 	m.HandleFunc("GET /auth/gitlab/callback", h.handleCallback("gitlab"))
 	m.HandleFunc("GET /auth/google/start", h.handleStart("google"))
 	m.HandleFunc("GET /auth/google/callback", h.handleCallback("google"))
-	m.HandleFunc("GET /auth/me", h.handleGetMe)
-	m.HandleFunc("POST /auth/logout", h.handleLogout)
-	m.HandleFunc("GET /auth/sessions", h.handleSessions)
-	m.HandleFunc("POST /auth/sessions/{sessionID}/revoke", h.handleRevokeSession)
+	return m
+}
+
+// apiRoutes returns the handler for the JSON session endpoints under
+// /api/caic/v2/auth/. The root mux mounts it ahead of the RequireUser /api/
+// subtree, so a caller without a session reaches it; each handler checks the
+// session itself.
+func (h *authHandlers) apiRoutes() http.Handler {
+	m := http.NewServeMux()
+	m.HandleFunc("GET /api/caic/v2/auth/me", h.handleGetMe)
+	m.HandleFunc("POST /api/caic/v2/auth/logout", h.handleLogout)
+	m.HandleFunc("GET /api/caic/v2/auth/sessions", h.handleSessions)
+	m.HandleFunc("POST /api/caic/v2/auth/sessions/{sessionID}/revoke", h.handleRevokeSession)
 	return m
 }
 

@@ -41,7 +41,7 @@ func TestAuthHandlers(t *testing.T) {
 			if err := s.SetRole(u.ID, role); err != nil {
 				t.Fatal(err)
 			}
-			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/auth/me", http.NoBody)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/api/caic/v2/auth/me", http.NoBody)
 			r.AddCookie(&http.Cookie{Name: "caic_session", Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)

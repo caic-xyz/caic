@@ -171,7 +171,7 @@ func (s *spaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // bootstrapSnippet builds the <script> element that seeds
 // window.__CAIC_BOOTSTRAP__ for the current request. The signed-in user, if
-// any, matches GET /auth/me. EscapeForHTML escapes <, > and & so the payload
+// any, matches GET /api/caic/v2/auth/me. EscapeForHTML escapes <, > and & so the payload
 // cannot terminate the script element early.
 func (s *spaHandler) bootstrapSnippet(r *http.Request) []byte {
 	data := v2.AuthBootstrapResp{AuthProviders: s.authProviders}

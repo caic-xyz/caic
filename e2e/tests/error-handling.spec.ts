@@ -19,7 +19,7 @@ test("categorized CI alerts stay quiet on replay and expose details on mobile", 
   let requests = 0;
   let episode = warning;
   // Keep the session probe valid so finite SSE fixtures exercise reconnects.
-  await page.route("**/auth/me", (route) =>
+  await page.route(apiRoute("/auth/me"), (route) =>
     route.fulfill({
       json: {
         id: "warning-test",

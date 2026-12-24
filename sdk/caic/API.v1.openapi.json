@@ -4322,172 +4322,6 @@
           }
         }
       }
-    },
-    "/auth/logout": {
-      "post": {
-        "operationId": "logout",
-        "tags": [
-          "Other"
-        ],
-        "description": "Invalidates the current session.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/me": {
-      "get": {
-        "operationId": "getMe",
-        "tags": [
-          "Other"
-        ],
-        "description": "Returns the authenticated user's profile.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UserResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/sessions": {
-      "get": {
-        "operationId": "listSessions",
-        "tags": [
-          "Other"
-        ],
-        "description": "Lists active host login sessions.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionsResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/auth/sessions/{sessionID}/revoke": {
-      "post": {
-        "operationId": "revokeSession",
-        "tags": [
-          "Other"
-        ],
-        "description": "Revokes an owned host login session.",
-        "parameters": [
-          {
-            "name": "sessionID",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StatusResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4538,7 +4372,7 @@
       },
       "AuthBootstrapResp": {
         "type": "object",
-        "description": "AuthBootstrapResp is injected into the SPA document before the frontend\nhydrates. It mirrors the auth-related fields otherwise fetched from\n/server-info/config and /auth/me.",
+        "description": "AuthBootstrapResp is injected into the SPA document before the frontend\nhydrates. It mirrors the auth-related fields otherwise fetched from\n/server-info/config and GET /api/caic/v2/auth/me.",
         "properties": {
           "authProviders": {
             "type": "array",
@@ -8910,59 +8744,6 @@
           "memHigh"
         ]
       },
-      "SessionResp": {
-        "type": "object",
-        "description": "SessionResp describes an active host login without exposing its credential.",
-        "properties": {
-          "createdAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "current": {
-            "type": "boolean"
-          },
-          "expiresAt": {
-            "type": "number",
-            "description": "Seconds since the Unix epoch, with millisecond precision."
-          },
-          "id": {
-            "type": "string"
-          },
-          "ip": {
-            "type": "string"
-          },
-          "source": {
-            "type": "string"
-          },
-          "userAgent": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "current",
-          "createdAt",
-          "expiresAt",
-          "source",
-          "ip",
-          "userAgent"
-        ]
-      },
-      "SessionsResp": {
-        "type": "object",
-        "description": "SessionsResp lists the signed-in user's sessions.",
-        "properties": {
-          "sessions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SessionResp"
-            }
-          }
-        },
-        "required": [
-          "sessions"
-        ]
-      },
       "SetTailscaleKeyReq": {
         "type": "object",
         "description": "SetTailscaleKeyReq is the request for POST /api/caic/v1/server/tailscale-key.",
@@ -10786,7 +10567,7 @@
       },
       "UserResp": {
         "type": "object",
-        "description": "UserResp is returned by GET /auth/me.",
+        "description": "UserResp is the signed-in user in `AuthBootstrapResp`.",
         "properties": {
           "avatarURL": {
             "type": "string"

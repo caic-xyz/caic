@@ -1753,7 +1753,7 @@ data class UpdateResp(
     val status: String,
 )
 
-/** UserResp is returned by GET /auth/me. */
+/** UserResp is returned by GET /api/caic/v2/auth/me. */
 @Serializable
 data class UserResp(
     /** SessionID is a public identifier, never an authentication credential. */
@@ -4333,7 +4333,7 @@ data class TaskHistoryStreamError(val message: String)
 /**
  * AuthBootstrapResp is injected into the SPA document before the frontend
  * hydrates. It mirrors the auth-related fields otherwise fetched from
- * /server-info/config and /auth/me.
+ * /server-info/config and GET /api/caic/v2/auth/me.
  */
 @Serializable
 data class AuthBootstrapResp(val authProviders: List<String>, @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val user: UserResp? = null)

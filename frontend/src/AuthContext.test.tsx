@@ -191,7 +191,7 @@ it("ignores a stale refresh after the identity changes", async () => {
   expect(postMessage).toHaveBeenLastCalledWith('{"authChanged":true,"nativeAccess":false}');
 });
 
-it("settles a fallback identity check as logged out when /auth/me returns 404", async () => {
+it("settles a fallback identity check as logged out when /api/caic/v2/auth/me returns 404", async () => {
   delete window.__CAIC_BOOTSTRAP__;
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
     new Response(JSON.stringify({ authProviders: ["github"] }), {
@@ -302,7 +302,7 @@ it("keeps the rendered identity when logout recovery fails", async () => {
   expect(postMessage).toHaveBeenNthCalledWith(2, '{"authChanging":true}');
 });
 
-it("settles logged out after /auth/me confirms the session is missing", async () => {
+it("settles logged out after /api/caic/v2/auth/me confirms the session is missing", async () => {
   const postMessage = renderAuth();
   await waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1));
 

@@ -274,7 +274,7 @@ type VoiceGatewayMetadata struct {
 	Capabilities []string         `json:"capabilities,omitempty"`
 }
 
-// UserResp is returned by GET /auth/me.
+// UserResp is the signed-in user in [AuthBootstrapResp].
 type UserResp struct {
 	// SessionID is a public identifier, never an authentication credential.
 	SessionID string `json:"sessionID"`
@@ -287,7 +287,7 @@ type UserResp struct {
 
 // AuthBootstrapResp is injected into the SPA document before the frontend
 // hydrates. It mirrors the auth-related fields otherwise fetched from
-// /server-info/config and /auth/me.
+// /server-info/config and GET /api/caic/v2/auth/me.
 type AuthBootstrapResp struct {
 	AuthProviders []string  `json:"authProviders"`
 	User          *UserResp `json:"user,omitzero"`
@@ -1964,20 +1964,4 @@ type SystemSample struct {
 type SystemStatsResp struct {
 	Samples []SystemSample `json:"samples"`
 	Error   string         `json:"error,omitempty"`
-}
-
-// SessionResp describes an active host login without exposing its credential.
-type SessionResp struct {
-	ID        string      `json:"id"`
-	Current   bool        `json:"current"`
-	CreatedAt apidto.Time `json:"createdAt"`
-	ExpiresAt apidto.Time `json:"expiresAt"`
-	Source    string      `json:"source"`
-	IP        string      `json:"ip"`
-	UserAgent string      `json:"userAgent"`
-}
-
-// SessionsResp lists the signed-in user's sessions.
-type SessionsResp struct {
-	Sessions []SessionResp `json:"sessions"`
 }

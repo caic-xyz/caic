@@ -19,7 +19,7 @@ interface AuthState {
   frontendPreparation: () => FrontendPreparation | null;
   /** Sign out and clear the session cookie. */
   logout: () => Promise<void>;
-  /** Settle as signed out after /auth/me confirms the session is missing. */
+  /** Settle as signed out after /api/caic/v2/auth/me confirms the session is missing. */
   confirmLoggedOut: () => void;
   /** Invalidate native identity before reloading the current cookie session. */
   reloadIdentity: (destination?: "/") => void;
@@ -41,7 +41,8 @@ declare global {
 
 const AuthContext = createContext<AuthState>();
 
-function isConfirmedLoggedOut(error: unknown): boolean {
+/** Reports whether a getMe failure confirms that the session is missing. */
+export function isConfirmedLoggedOut(error: unknown): boolean {
   return error instanceof APIError && (error.status === 401 || error.status === 404);
 }
 
@@ -113,7 +114,7 @@ export const AuthProvider: ParentComponent = (props) => {
           settled = true;
           nativeAccess = true;
         } catch (error) {
-          // /auth/me returns 404 when there is no user; 401 also confirms no session.
+          // /api/caic/v2/auth/me returns 404 when there is no user; 401 also confirms no session.
           settled = isConfirmedLoggedOut(error);
         }
       }
