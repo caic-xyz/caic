@@ -37,7 +37,7 @@ jobs:
     permissions:
       actions: read
       contents: write
-    uses: maruel/release/.github/workflows/release.yml@v0.1.9
+    uses: maruel/release/.github/workflows/release.yml@v0.1.10
     with:
       repository: caic-xyz/caic
       require-ci: ci.yml
