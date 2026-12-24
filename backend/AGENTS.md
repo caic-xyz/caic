@@ -22,7 +22,7 @@
   package beneath the owning component, such as `internal/taskslog/data/v4`,
   `internal/auth/data/v1`, or `internal/agent/data/harnesscache/v2`. Import it
   under a descriptive alias. A breaking change adds the next version under the
-  [versioning rules](../AGENTS.md#versioned-contracts). The
+  [persisted data rules](../AGENTS.md#contract-changes). The
   process-lifetime spool in `internal/server/history/data` is never read
   across releases and stays unversioned.
 - Keep schema definitions and serialization tags out of runtime implementation

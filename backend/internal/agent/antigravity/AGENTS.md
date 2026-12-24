@@ -17,9 +17,6 @@ owns the `.md` goldens.
 
 ## Stream-json history
 
-The stream-json reader is permanent: Versioned Contracts' dated removal does
-not apply to it.
-
 Use `github.com/maruel/genai/providers/antigravity` for stream-json DTOs.
 
 Keep the model absent from the init event of `testdata/cached-tools-excerpt.jsonl`.
