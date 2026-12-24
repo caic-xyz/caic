@@ -132,6 +132,7 @@ function createAppStore() {
   const auth = useAuth();
   const identity = auth.frontendPreparation();
   if (identity === null) throw new Error("Task state requires an established identity");
+  auth.bindAccountState();
   const [frontendPreparation, setFrontendPreparation] = createSignal<FrontendPreparationScope>(identity.createScope());
   createEffect(
     on(

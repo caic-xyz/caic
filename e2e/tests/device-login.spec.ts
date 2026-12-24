@@ -1,5 +1,8 @@
 // Browser journeys cover device approval and cookie use, session management, and host protection.
 
+// Go Mode allows 20 code checks and decisions and 10 code starts per client address per ten
+// minutes; every test here shares one address and one server, so keep the spec within that budget.
+
 import type { BrowserContext, Page } from "@playwright/test";
 import type { UserResp } from "../../sdk/caic/ts/v2/types.gen";
 import { expect, installDeviceLoginAuthBridge, resizeViewport, test, API_PREFIX } from "../helpers";
@@ -31,6 +34,34 @@ async function signInDevice(screen: Page, approver: BrowserContext) {
   await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
 }
 
+type Account = "device-approver" | "device-reviewer";
+
+// Sign the tab's context in at the e2e provider, returning to next. Each call
+// issues a new cookie session; the tab lands on the approval page.
+async function signInAs(tab: Page, account: Account, next: string) {
+  const start = await tab.context().request.get(`/auth/gitlab/start?next=${encodeURIComponent(next)}`, {
+    maxRedirects: 0,
+  });
+  expect(start.status()).toBe(302);
+  const provider = new URL(start.headers()["location"] ?? "");
+  if (account === "device-reviewer") provider.searchParams.set("fixture_account", "reviewer");
+  await tab.goto(provider.toString());
+  await expect(tab.getByText(`Signed in as ${account}.`)).toBeVisible();
+}
+
+// Reads the return address of the signed-out page's sign-in link.
+async function signInReturn(tab: Page): Promise<string> {
+  const link = tab.getByRole("link", { name: "Sign in with GitLab", exact: true });
+  const href = await link.getAttribute("href");
+  return new URL(href ?? "", origin).searchParams.get("next") ?? "";
+}
+
+async function currentIdentity(context: BrowserContext): Promise<UserResp> {
+  const response = await context.request.get("/auth/me");
+  expect(response.status()).toBe(200);
+  return (await response.json()) as UserResp;
+}
+
 test("device sign-in requires explicit browser approval and updates native identity", async ({ browser }) => {
   const display = await browser.newContext({ baseURL: origin, viewport: { width: 640, height: 480 } });
   const approver = await browser.newContext({ baseURL: origin });
@@ -51,7 +82,7 @@ test("device sign-in requires explicit browser approval and updates native ident
     await expect(approval.getByRole("link", { name: "Sign in with another device" })).toHaveCount(0);
     await approval.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
     await expect(approval).toHaveURL(`${origin}/device`);
-    await expect(approval.getByText("Signed in as device-approver (gitlab).")).toBeVisible();
+    await expect(approval.getByText("Signed in as device-approver.")).toBeVisible();
     await expect(screen.getByRole("link", { name: "Back to caic" })).toHaveCount(0);
 
     const input = approval.getByRole("textbox", { name: "Device code" });
@@ -142,12 +173,22 @@ test("the QR address opens approval with the code filled in, through sign-in", a
 
     await approval.goto(verification_uri_complete);
     await approval.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
-    await expect(approval).toHaveURL(verification_uri_complete);
+    await expect(approval).toHaveURL(`${origin}/device`);
     await expect(approval.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await expect(approval.getByText(/Never approve a code or link sent by someone else/)).toBeVisible();
     await expect(screen.getByRole("status")).toHaveText("Waiting for approval…");
+    await expect(approval.getByText("Signed in as device-approver.")).toBeVisible();
+
+    // The wrong account keeps the code through another sign-in.
+    await approval.getByRole("button", { name: "Use another account", exact: true }).click();
+    const next = await signInReturn(approval);
+    expect(new URL(next, origin).searchParams.get("user_code")).toBe(user_code);
+    await signInAs(approval, "device-reviewer", next);
+    await expect(approval).toHaveURL(`${origin}/device`);
+    await expect(approval.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await approval.getByRole("button", { name: "Approve sign-in" }).click();
     await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
+    expect(await (await display.request.get("/auth/me")).json()).toMatchObject({ username: "device-reviewer" });
     expect(errors).toEqual([]);
   } finally {
     await display.close();
@@ -341,66 +382,6 @@ test("shared pairing views fit narrow screens, wide screens, and native 200% zoo
   }
 });
 
-test("account changes require re-entering the code before approval", async ({ browser }) => {
-  const display = await browser.newContext({ baseURL: origin });
-  const approver = await browser.newContext({ baseURL: origin });
-  await installDeviceLoginAuthBridge(approver, "test-auth-events");
-  try {
-    const screen = await display.newPage();
-    const approval = await approver.newPage();
-    await screen.goto("/device-login");
-    const code = await screen.getByLabel("Device code", { exact: true }).innerText();
-    await approval.goto("/device");
-    await approval.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
-    await approval.getByRole("textbox", { name: "Device code" }).fill(code);
-    await expect(approval.getByRole("button", { name: "Approve sign-in" })).toBeVisible();
-    const accountTab = await approver.newPage();
-    await accountTab.goto("/device");
-    await accountTab.getByRole("button", { name: "Use another account" }).click();
-    await expect(accountTab.getByRole("button", { name: "Approve sign-in" })).toHaveCount(0);
-    // Obtain the normal signed state cookie, then choose another account at the
-    // e2e provider. Redirect-chain requests cannot be intercepted by page.route.
-    const start = await approver.request.get("/auth/gitlab/start?next=/device", { maxRedirects: 0 });
-    expect(start.status()).toBe(302);
-    const providerURL = new URL(start.headers()["location"] ?? "");
-    providerURL.searchParams.set("fixture_account", "reviewer");
-    await accountTab.goto(providerURL.toString());
-    await expect(accountTab.getByText("Signed in as device-reviewer (gitlab).")).toBeVisible();
-    // The original tab still renders the previous identity. Its fresh identity
-    // check must reject the stale approval before sending a decision.
-    await expect(approval.getByText("Signed in as device-approver (gitlab).")).toBeVisible();
-    await approval.evaluate(() => sessionStorage.removeItem("test-auth-events"));
-    await approval.evaluate(() => {
-      (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
-    });
-    const reloaded = approval.waitForEvent("load");
-    await approval.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await reloaded;
-    await expect(approval).toHaveURL(`${origin}/device`);
-    expect(
-      await approval.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument),
-    ).toBeUndefined();
-    await expect(approval.getByText("Signed in as device-reviewer (gitlab).")).toBeVisible();
-    expect(await approval.evaluate(() => JSON.parse(sessionStorage.getItem("test-auth-events") ?? "[]"))).toEqual([
-      { authChanging: true },
-      { authChanged: true, nativeAccess: true },
-    ]);
-    const retainedSession = await approver.request.get("/auth/me");
-    expect(retainedSession.status()).toBe(200);
-    expect(await retainedSession.json()).toMatchObject({ username: "device-reviewer", role: "member" });
-    await expect(approval.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(approval.getByRole("button", { name: "Approve sign-in" })).toHaveCount(0);
-    await approval.getByRole("textbox", { name: "Device code" }).fill(code);
-    await approval.getByRole("button", { name: "Approve sign-in" }).click();
-    await expect(screen).toHaveURL(`${origin}/`, { timeout: 15000 });
-    const me = await display.request.get("/auth/me");
-    expect(await me.json()).toMatchObject({ username: "device-reviewer", role: "member" });
-  } finally {
-    await display.close();
-    await approver.close();
-  }
-});
-
 test("pairing errors offer recovery without silently repeating an approval or exchange", async ({ browser }) => {
   const display = await browser.newContext({ baseURL: origin, viewport: { width: 320, height: 960 } });
   const approver = await browser.newContext({ baseURL: origin, viewport: { width: 320, height: 960 } });
@@ -495,146 +476,176 @@ test("pairing errors offer recovery without silently repeating an approval or ex
   }
 });
 
-test("same-account session replacement requires code re-entry and rejects an old decision replay", async ({
-  browser,
-}) => {
+// Another tab of the browser replaces the session this tab renders; the tab
+// keeps its approval as is until the server refuses it. Each refusal re-reads
+// the identity without reloading or unmounting the approval, so the refusal
+// stays visible and the QR code is not filled in again.
+for (const change of ["session", "account"] as const) {
+  test(`a refused approval and lookup after a replaced ${change} re-read the identity in place`, async ({
+    browser,
+  }, testInfo) => {
+    const display = await browser.newContext({ baseURL: origin });
+    const approver = await browser.newContext({ baseURL: origin, viewport: { width: 400, height: 900 } });
+    await installDeviceLoginAuthBridge(approver, "test-auth-events");
+    try {
+      const screen = await display.newPage();
+      const page = await approver.newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const started = screen.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/start"));
+      await screen.goto("/device-login");
+      const { user_code, verification_uri_complete } = (await (await started).json()) as {
+        user_code: string;
+        verification_uri_complete: string;
+      };
+      await page.goto(verification_uri_complete);
+      await page.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
+      await expect(page).toHaveURL(`${origin}/device`);
+      const input = page.getByRole("textbox", { name: "Device code" });
+      const approve = page.getByRole("button", { name: "Approve sign-in", exact: true });
+      await expect(approve).toBeVisible();
+      await expect(page.getByText("Signed in as device-approver.")).toBeVisible();
+      await page.evaluate(() => {
+        (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
+      });
+      const accounts =
+        change === "session"
+          ? (["device-approver", "device-approver"] as const)
+          : (["device-reviewer", "device-approver"] as const);
+
+      // Replaces the cookie session, then refuses the next request of the tab,
+      // which still names the previous session.
+      const refuse = async (operation: "approve" | "lookup", account: Account) => {
+        const previous = await currentIdentity(approver);
+        const shown = await page.getByText(/^Signed in as /).innerText();
+        const pending = operation === "approve" ? user_code : "";
+        await signInAs(await approver.newPage(), account, "/device");
+        const current = await currentIdentity(approver);
+        expect(current.sessionID).not.toBe(previous.sessionID);
+        await expect(page.getByText(shown)).toBeVisible();
+        await expect(input).toHaveValue(pending);
+        await page.evaluate(() => sessionStorage.removeItem("test-auth-events"));
+        const response = page.waitForResponse((r) => r.url().endsWith(`/api/devicelogin/v1/${operation}`));
+        if (operation === "approve") await approve.click();
+        else await input.fill(user_code);
+        const refusal = await response;
+        expect(refusal.status()).toBe(401);
+        expect(refusal.request().headers()["x-caic-session"]).toBe(previous.sessionID);
+        await expect(page.getByRole("status")).toHaveText("Your account or request changed. Check the code again.");
+        await expect(page.getByText(`Signed in as ${account}.`)).toBeVisible();
+        await expect(input).toHaveValue("");
+        await expect(input).toBeFocused();
+        await expect(approve).toHaveCount(0);
+        await expect(page).toHaveURL(`${origin}/device`);
+        expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
+          "rendered",
+        );
+        expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("test-auth-events") ?? "[]"))).toEqual([
+          { authChanging: true },
+          { authChanged: true, nativeAccess: true },
+        ]);
+        for (const width of [400, 1280]) {
+          await resizeViewport(page, { width, height: 900 });
+          await expect
+            .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+            .toBe(true);
+          await page.screenshot({ path: testInfo.outputPath(`refused-${operation}-${change}-${width}.png`) });
+        }
+        await resizeViewport(page, { width: 400, height: 900 });
+        return { refusal, current };
+      };
+
+      const { refusal, current } = await test.step("a refused approval", () => refuse("approve", accounts[0]));
+      // Removing or updating the public pin cannot reuse the old request token.
+      // Each replay spends the shared per-address lookup budget, so one case runs it.
+      if (change === "session") {
+        const stale = refusal.request();
+        for (const pin of ["", current.sessionID]) {
+          const replay = await approver.request.post("/api/devicelogin/v1/approve", {
+            data: JSON.parse(stale.postData() ?? "{}") as object,
+            headers: {
+              "X-Device-Login-CSRF": stale.headers()["x-device-login-csrf"] ?? "",
+              "X-Caic-Session": pin,
+              Origin: origin,
+            },
+          });
+          expect(replay.status()).toBe(403);
+        }
+      }
+      await test.step("a refused lookup", () => refuse("lookup", accounts[1]));
+      const final = await test.step("an account change after a refusal returns with an empty code", async () => {
+        await page.getByRole("button", { name: "Use another account", exact: true }).click();
+        const next = await signInReturn(page);
+        expect(next).toBe("/device");
+        await signInAs(page, accounts[1], next);
+        await expect(input).toHaveValue("");
+        await expect(approve).toHaveCount(0);
+        return currentIdentity(approver);
+      });
+
+      await test.step("the next decision names the current session", async () => {
+        const lookup = page.waitForRequest((r) => r.url().endsWith("/api/devicelogin/v1/lookup"));
+        await input.fill(user_code);
+        expect((await lookup).headers()["x-caic-session"]).toBe(final.sessionID);
+        const approved = page.waitForRequest((r) => r.url().endsWith("/api/devicelogin/v1/approve"));
+        await approve.click();
+        expect((await approved).headers()["x-caic-session"]).toBe(final.sessionID);
+        await expect(screen).toHaveURL(`${origin}/`, { timeout: 15_000 });
+        expect(await (await display.request.get("/auth/me")).json()).toMatchObject({ username: accounts[1] });
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      await display.close();
+      await approver.close();
+    }
+  });
+}
+
+test("a refusal after another tab signs out shows sign-in in place without the QR code", async ({ browser }) => {
   const display = await browser.newContext({ baseURL: origin });
   const approver = await browser.newContext({ baseURL: origin });
   await installDeviceLoginAuthBridge(approver, "test-auth-events");
   try {
     const screen = await display.newPage();
     const page = await approver.newPage();
+    const started = screen.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/start"));
     await screen.goto("/device-login");
-    const code = await screen.getByLabel("Device code", { exact: true }).innerText();
-    await page.goto("/device");
+    const { user_code, verification_uri_complete } = (await (await started).json()) as {
+      user_code: string;
+      verification_uri_complete: string;
+    };
+    await page.goto(verification_uri_complete);
     await page.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
-    await page.getByRole("textbox", { name: "Device code" }).fill(code);
-    await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    const original = (await (await approver.request.get("/auth/me")).json()) as { id: string; sessionID: string };
-    // Replace the cookie with a normal provider login without updating this tab.
-    expect((await approver.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-    const replacement = (await (await approver.request.get("/auth/me")).json()) as { id: string; sessionID: string };
-    expect(replacement.id).toBe(original.id);
-    expect(replacement.sessionID).not.toBe(original.sessionID);
-    await page.evaluate(() => {
-      (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
-    });
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(page.getByRole("textbox", { name: "Device code" })).toBeFocused();
-    await expect(page.getByRole("status")).toHaveText("Your account or request changed. Check the code again.");
-    expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
-      "rendered",
-    );
-    await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toHaveCount(0);
-    await page.getByRole("textbox", { name: "Device code" }).fill(code);
-    await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    let staleBody = "";
-    let staleHeaders: Record<string, string> = {};
-    // Replace again after the fresh /me check, just before the actual POST.
-    // One-shot interception removes the pattern before the identity reload can abort it.
-    let finishReplacement!: () => void;
-    const replacementFinished = new Promise<void>((resolve) => {
-      finishReplacement = resolve;
-    });
-    await page.route(
-      "**/api/devicelogin/v1/approve",
-      async (route) => {
-        try {
-          staleBody = route.request().postData() ?? "";
-          staleHeaders = route.request().headers();
-          expect((await approver.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-          await route.continue();
-        } finally {
-          finishReplacement();
-        }
-      },
-      { times: 1 },
-    );
+    const approve = page.getByRole("button", { name: "Approve sign-in", exact: true });
+    await expect(approve).toBeVisible();
+    const other = await approver.newPage();
+    await other.goto("/device");
+    await other.getByRole("button", { name: "Use another account", exact: true }).click();
+    await expect(other.getByRole("link", { name: "Sign in with GitLab", exact: true })).toBeVisible();
+    expect((await approver.request.get("/auth/me")).status()).toBe(404);
+    await expect(approve).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue(user_code);
     await page.evaluate(() => {
       sessionStorage.removeItem("test-auth-events");
       (window as unknown as { identityDocument?: string }).identityDocument = "rendered";
     });
-    const rejected = page.waitForResponse((response) => response.url().endsWith("/api/devicelogin/v1/approve"));
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
+    const rejected = page.waitForResponse((r) => r.url().endsWith("/api/devicelogin/v1/approve"));
+    await approve.click();
     expect((await rejected).status()).toBe(401);
-    await replacementFinished;
-    await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(page.getByRole("textbox", { name: "Device code" })).toBeFocused();
-    await expect(page.getByRole("status")).toHaveText("Your account or request changed. Check the code again.");
+    const signIn = page.getByRole("link", { name: "Sign in with GitLab", exact: true });
+    await expect(signIn).toBeVisible();
+    await expect(page).toHaveURL(`${origin}/device`);
     expect(await page.evaluate(() => (window as unknown as { identityDocument?: string }).identityDocument)).toBe(
       "rendered",
     );
-    await expect(page.getByText("Signed in as device-approver (gitlab).")).toBeVisible();
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("test-auth-events") ?? "[]"))).toEqual([
       { authChanging: true },
-      { authChanged: true, nativeAccess: true },
+      { authChanged: true, nativeAccess: false },
     ]);
-    const current = (await (await approver.request.get("/auth/me")).json()) as { sessionID: string };
-    // Removing or updating the public pin cannot reuse the old CSRF proof.
-    for (const pin of ["", current.sessionID]) {
-      const replay = await approver.request.post("/api/devicelogin/v1/approve", {
-        data: JSON.parse(staleBody) as object,
-        headers: {
-          "X-Device-Login-CSRF": staleHeaders["x-device-login-csrf"] ?? "",
-          "X-Caic-Session": pin,
-          Origin: origin,
-        },
-      });
-      expect(replay.status()).toBe(403);
-    }
-    await page.getByRole("textbox", { name: "Device code" }).fill(code);
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(screen).toHaveURL(`${origin}/`, { timeout: 15000 });
-    expect((await approver.request.get("/auth/me")).ok()).toBe(true);
-  } finally {
-    await display.close();
-    await approver.close();
-  }
-});
-
-test("a delayed missing-session probe rediscovers the replacement without revoking native access", async ({
-  browser,
-}) => {
-  const display = await browser.newContext({ baseURL: origin });
-  const approver = await browser.newContext({ baseURL: origin });
-  await installDeviceLoginAuthBridge(approver, "test-auth-events");
-  try {
-    const screen = await display.newPage();
-    const page = await approver.newPage();
-    await screen.goto("/device-login");
-    const code = await screen.getByLabel("Device code", { exact: true }).innerText();
-    await page.goto("/device");
-    await page.getByRole("link", { name: "Sign in with GitLab", exact: true }).click();
-    await page.getByRole("textbox", { name: "Device code" }).fill(code);
-    await expect(page.getByRole("button", { name: "Approve sign-in", exact: true })).toBeVisible();
-    expect(
-      (await approver.request.post("/auth/logout", { headers: { "X-Caic-CSRF": "1", Origin: origin } })).ok(),
-    ).toBe(true);
-    await page.evaluate(() => sessionStorage.removeItem("test-auth-events"));
-    await page.route(
-      "**/auth/me",
-      async (route) => {
-        const stale = await route.fetch();
-        expect(stale.status()).toBe(404);
-        expect((await approver.request.get("/auth/gitlab/start?next=/device")).ok()).toBe(true);
-        await route.fulfill({ response: stale });
-      },
-      { times: 1 },
-    );
-    const reloaded = page.waitForEvent("load");
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await reloaded;
+    await signIn.click();
+    await expect(page).toHaveURL(`${origin}/device`);
     await expect(page.getByRole("textbox", { name: "Device code" })).toHaveValue("");
-    await expect(page.getByText("Signed in as device-approver (gitlab).")).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem("test-auth-events") ?? "[]"))).toEqual([
-      { authChanging: true },
-      { authChanged: true, nativeAccess: true },
-    ]);
-    expect((await approver.request.get("/auth/me")).ok()).toBe(true);
-    await page.getByRole("textbox", { name: "Device code" }).fill(code);
-    await page.getByRole("button", { name: "Approve sign-in", exact: true }).click();
-    await expect(screen).toHaveURL(`${origin}/`, { timeout: 15000 });
+    await expect(approve).toHaveCount(0);
   } finally {
     await display.close();
     await approver.close();

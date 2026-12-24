@@ -1,7 +1,7 @@
-// Public pairing pages host the shared display and approval with normal caic cookie sessions, keeping a scanned code through sign-in.
+// Public pairing pages host the shared display and approval with normal caic cookie sessions, re-reading a refused approver in place and keeping an entered code through sign-in.
 
 import { Show } from "solid-js";
-import { useLocation } from "@solidjs/router";
+import { useLocation, useSearchParams } from "@solidjs/router";
 import { DeviceLoginApproval, DeviceLoginDisplay } from "@gomodedev/gomode/web/DeviceLogin";
 import { useAuth } from "../AuthContext";
 import LoginPage from "./LoginPage";
@@ -13,16 +13,14 @@ export function DeviceLoginPage() {
     <main class={styles.page}>
       <h1>Sign in to caic</h1>
       <Show when={auth.ready()} fallback={<p role="status">Checking session…</p>}>
-        <Show when={auth.providers().length > 0} fallback={<p>Device sign-in is unavailable.</p>}>
-          <DeviceLoginDisplay
-            options={{
-              onCheckSession: () => window.location.assign("/"),
-              onSession: () => {
-                auth.reloadIdentity("/");
-              },
-            }}
-          />
-        </Show>
+        <DeviceLoginDisplay
+          options={{
+            onCheckSession: () => window.location.assign("/"),
+            onSession: () => {
+              auth.reloadIdentity("/");
+            },
+          }}
+        />
       </Show>
     </main>
   );
@@ -31,35 +29,37 @@ export function DeviceLoginPage() {
 export function DeviceApprovalPage() {
   const auth = useAuth();
   const location = useLocation();
-  // The approver key covers what the page shows, so a refreshed identity that differs refuses the decision.
+  const [, setSearch] = useSearchParams();
+  // The server refuses a decision whose X-Caic-Session differs from the cookie session, so the
+  // header must name the session this page renders. A refusal re-reads the identity in place: the
+  // approval stays mounted and keeps its refusal while the approver changes, and a missing
+  // session swaps in sign-in. Sign-in returns to the current address, which keeps user_code only
+  // until the approval has mounted and consumed it; an account change puts the entered code back.
   const approver = () => {
     const u = auth.user();
-    return u?.sessionID
-      ? { key: [u.id, u.sessionID, u.username, u.provider].join("\u0000"), label: `${u.username} (${u.provider})` }
-      : null;
+    return u?.sessionID ? { username: u.username, sessionID: u.sessionID } : null;
+  };
+  const reread = () => {
+    // A failed read keeps the rendered identity; the next refusal reads it again.
+    auth.refreshIdentity().catch(() => undefined);
   };
   return (
     <Show when={auth.ready()} fallback={<p role="status">Checking session…</p>}>
-      <Show
-        when={auth.providers().length > 0}
-        fallback={
-          <main class={styles.page}>
-            <p>Device sign-in is unavailable.</p>
-          </main>
-        }
-      >
-        <Show when={auth.user()?.sessionID} fallback={<LoginPage next={location.pathname + location.search} />}>
+      <Show when={approver()} fallback={<LoginPage next={location.pathname + location.search} />}>
+        {(a) => (
           <main class={styles.page}>
             <h1>Approve device sign-in</h1>
             <DeviceLoginApproval
-              approver={approver()}
-              refreshApprover={auth.refreshIdentity}
-              onChangeAccount={() => void auth.logout()}
-              headers={() => ({ "X-Caic-Session": auth.user()?.sessionID ?? "" })}
-              onAuthenticationRequired={() => auth.reloadIdentity()}
+              account={a().username}
+              onChangeAccount={(userCode) => {
+                setSearch({ user_code: userCode }, { replace: true });
+                void auth.logout();
+              }}
+              headers={() => ({ "X-Caic-Session": a().sessionID })}
+              onAuthenticationRequired={reread}
             />
           </main>
-        </Show>
+        )}
       </Show>
     </Show>
   );

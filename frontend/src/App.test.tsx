@@ -567,6 +567,26 @@ it("rebinds prepared task data after a same-account session replacement", async 
   view.unmount();
 });
 
+it("reloads instead of adopting another account over rendered task state", async () => {
+  window.__CAIC_BOOTSTRAP__ = {
+    authProviders: ["github"],
+    user: { id: "a", sessionID: "session-a", provider: "github", username: "account-a" },
+  };
+  const previousFetch = globalThis.fetch;
+  vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+    input === "/auth/me"
+      ? Promise.resolve(Response.json({ id: "b", sessionID: "session-b", provider: "github", username: "account-b" }))
+      : previousFetch(input, init),
+  );
+  const view = renderApp();
+  await waitForTaskEventsSubscription();
+  if (!appAuth) throw new Error("Auth probe did not render");
+  await appAuth.refreshIdentity();
+  expect(appAuth.ready()).toBe(false);
+  expect(appAuth.user()?.id).toBe("a");
+  view.unmount();
+});
+
 it("keeps browser voice controls unavailable until the initial complete task snapshot", async () => {
   initialTaskSnapshot = null;
   vi.mocked(api.getConfig).mockResolvedValue({} as Config);

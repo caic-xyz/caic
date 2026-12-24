@@ -426,6 +426,7 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
+  font-family: var(--font-interface);
 }
 
 .login-card {
@@ -449,6 +450,11 @@ body {
   margin: 0;
   font-size: 0.9rem;
   color: var(--color-text-muted);
+}
+
+.login-unavailable {
+  margin: 0;
+  text-align: center;
 }
 
 .login-buttons {

@@ -7,7 +7,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `App.tsx`: Application shell: persistent chrome, scoped loading, and render/import failures with their recovery actions.
 - `AppState.tsx`: Account-owned task membership, task/usage connection lifetimes, voice readiness, settings, actions, caches, and drafts.
 - `AuthContext.test.tsx`: Tests native auth access across caic bootstrap, logout, and uncertain sessions.
-- `AuthContext.tsx`: Owns cookie identity, page-bound frontend preparation, and in-place or reloading account transitions.
+- `AuthContext.tsx`: Owns cookie identity, page-bound frontend preparation, and in-place account transitions, reloading only a document that holds another account's state.
 - `BrowserVoiceShell.test.tsx`: Tests UI task numbering and lifecycle around server-owned browser voice context.
 - `BrowserVoiceShell.tsx`: Adapts shared browser voice to caic authorization and UI task numbering.
 - `ConversationViewportContext.ts`: Shares the shell-owned mobile conversation scroll viewport with routed task history.

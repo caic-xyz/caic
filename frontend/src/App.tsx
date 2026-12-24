@@ -22,7 +22,7 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import { currentErrorReport } from "./errorReport";
 import { CodeLoadError } from "./codeLoad";
 import { AppStateProvider, useAppState } from "./AppState";
-import { useAuth } from "./AuthContext";
+import { accountKey, useAuth } from "./AuthContext";
 import LoginPage from "./pages/LoginPage";
 import ServerHealthIndicator from "./components/ServerHealthIndicator";
 import AccountMenu from "./components/AccountMenu";
@@ -263,7 +263,7 @@ export default function App(props: { children?: JSX.Element }) {
     if (!auth.ready()) return null;
     if (auth.providers().length === 0) return "auth-disabled";
     const user = auth.user();
-    return user ? `${user.provider}:${user.id}` : null;
+    return user ? accountKey(user) : null;
   };
 
   return (

@@ -3,12 +3,12 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `DeviceLoginPage.module.css`: Host tokens and responsive page spacing for shared device pairing views.
-- `DeviceLoginPage.tsx`: Public pairing pages host the shared display and approval with normal caic cookie sessions, keeping a scanned code through sign-in.
+- `DeviceLoginPage.tsx`: Public pairing pages host the shared display and approval with normal caic cookie sessions, re-reading a refused approver in place and keeping an entered code through sign-in.
 - `DiffPage.tsx`: DiffPage is the /task/:taskId/diff route for a task's file changes.
 - `EmptyPage.tsx`: EmptyPage is the index route for "/" with no detail content beside the sidebar.
 - `FileViewerPage.module.css`: Document pane that retains its renderer when the workspace maximizes or restores it.
 - `FileViewerPage.tsx`: FileViewerPage mounts one document renderer inside the persistent task workspace.
-- `LoginPage.tsx`: LoginPage offers provider login and device pairing, preserving approval return paths.
+- `LoginPage.tsx`: LoginPage offers provider login and device pairing, preserving approval return paths, or says no provider can sign in.
 - `MetricsPage.module.css`: Styles for Monitoring's server operation measurement tables.
 - `MetricsPage.tsx`: MetricsPage shows server operation measurements in Monitoring.
 - `MonitoringPage.module.css`: Styles for the shared Monitoring frame and section navigation.

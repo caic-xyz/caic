@@ -10,14 +10,14 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/gobwas/glob v1.1.0
 	github.com/gofrs/flock v0.13.2
-	github.com/gomodedev/gomode v0.7.2-0.20261224032516-9b53affa3853
+	github.com/gomodedev/gomode v0.7.2-0.20261224154255-f62e99f3fd43
 	github.com/google/go-cmp v0.7.0
 	github.com/huin/goupnp v1.3.1
 	github.com/invopop/jsonschema v0.14.0
 	github.com/klauspost/compress v1.21.0
 	github.com/lmittmann/tint v1.2.1
 	github.com/maruel/apisdkgen v0.5.2
-	github.com/maruel/genai v0.12.2-0.20261221193432-cd5f3ca60cfd
+	github.com/maruel/genai v0.13.0
 	github.com/maruel/ksid v0.1.3
 	github.com/maruel/roundtrippers v0.7.0
 	github.com/mattn/go-colorable v0.1.16

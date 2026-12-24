@@ -1,4 +1,4 @@
-// Owns cookie identity, page-bound frontend preparation, and in-place or reloading account transitions.
+// Owns cookie identity, page-bound frontend preparation, and in-place account transitions, reloading only a document that holds another account's state.
 
 import { batch, createContext, createSignal, useContext, onCleanup, onMount, type ParentComponent } from "solid-js";
 
@@ -23,8 +23,13 @@ interface AuthState {
   confirmLoggedOut: () => void;
   /** Invalidate native identity before reloading the current cookie session. */
   reloadIdentity: (destination?: "/") => void;
-  /** Refresh the cookie identity in place, or reload when the account or session is unusable. */
-  refreshIdentity: (signal?: AbortSignal) => Promise<boolean>;
+  /** Record that this document now holds state scoped to the current account, which only a reload clears. */
+  bindAccountState: () => void;
+  /**
+   * Re-read the cookie identity and adopt it in place: another session, signed out, or another account. A change
+   * to another account reloads instead once bindAccountState has run.
+   */
+  refreshIdentity: () => Promise<void>;
 }
 
 declare global {
@@ -40,6 +45,11 @@ function isConfirmedLoggedOut(error: unknown): boolean {
   return error instanceof APIError && (error.status === 401 || error.status === 404);
 }
 
+/** Names the account that owns account-scoped state; the app tree and the document reload both key on it. */
+export function accountKey(u: UserResp): string {
+  return `${u.provider}:${u.id}`;
+}
+
 export const AuthProvider: ParentComponent = (props) => {
   const nativeFrontend = createFrontendPreparationClient();
   const [ready, setReady] = createSignal(false);
@@ -47,6 +57,8 @@ export const AuthProvider: ParentComponent = (props) => {
   const [providers, setProviders] = createSignal<string[]>([]);
   const [user, setUser] = createSignal<UserResp | null>(null);
   const [frontendPreparation, setFrontendPreparation] = createSignal<FrontendPreparation | null>(null);
+  // Module-level caches outlive the account-keyed app tree, so the account they were built for owns the document.
+  let documentAccount: string | null = null;
   let disposed = false;
 
   function publishAuth(message: Record<string, unknown>) {
@@ -153,31 +165,34 @@ export const AuthProvider: ParentComponent = (props) => {
     else window.location.reload();
   };
 
-  const refreshIdentity = async (signal?: AbortSignal): Promise<boolean> => {
-    if (disposed) return false;
+  const bindAccountState = () => {
+    const u = user();
+    if (u) documentAccount ??= accountKey(u);
+  };
+
+  const refreshIdentity = async (): Promise<void> => {
+    if (disposed) return;
     const shown = user();
+    let fresh: UserResp | null;
     try {
-      const fresh = await createApiClient((url, init) => fetch(url, { ...init, cache: "no-store", signal })).getMe();
-      if (disposed || signal?.aborted || user() !== shown) return false;
-      if (!shown || fresh.id !== shown.id || fresh.provider !== shown.provider) {
-        reloadIdentity();
-        return false;
-      }
-      if (fresh.sessionID === shown.sessionID && ready()) {
-        setUser(fresh);
-        return true;
-      }
-      if (fresh.sessionID !== shown.sessionID && ready()) publishAuth({ authChanging: true });
-      settleIdentity(fresh, true);
-      return true;
+      fresh = await createApiClient((url, init) => fetch(url, { ...init, cache: "no-store" })).getMe();
     } catch (error) {
-      if (disposed || signal?.aborted || user() !== shown) return false;
-      if (error instanceof APIError && (error.status === 401 || error.status === 404)) {
-        reloadIdentity();
-        return false;
-      }
-      throw error;
+      if (disposed || user() !== shown) return;
+      if (!isConfirmedLoggedOut(error)) throw error;
+      fresh = null;
     }
+    if (disposed || user() !== shown) return;
+    if (fresh && shown && fresh.sessionID === shown.sessionID && ready()) {
+      setUser(fresh);
+      return;
+    }
+    if (fresh && documentAccount !== null && accountKey(fresh) !== documentAccount) {
+      reloadIdentity();
+      return;
+    }
+    // logout() already announced the change while it holds readiness.
+    if (ready()) publishAuth({ authChanging: true });
+    settleIdentity(fresh, fresh !== null);
   };
 
   return (
@@ -191,6 +206,7 @@ export const AuthProvider: ParentComponent = (props) => {
         logout,
         confirmLoggedOut,
         reloadIdentity,
+        bindAccountState,
         refreshIdentity,
       }}
     >
