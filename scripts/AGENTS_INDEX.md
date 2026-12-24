@@ -12,7 +12,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `install-git-hooks.sh`: Configures this checkout to run the repository's versioned Git hooks and aliases.
 - `lint_binaries.py`: Lint git-tracked files for unexpected binary data and executable files.
 - `lint_frontend_styles.mjs`: Lints frontend CSS tokens, modules, raw colors, and presentation embedded in TSX.
-- `package_release.sh`: Package caic, its embedded frontend and service templates for standalone installations.
+- `package_release.sh`: Package caic, its embedded frontend and service templates for standalone installations, with their checksums.
 - `precompress_dist.py`: Precompress built assets so a static handler can serve them verbatim.
 - `quiet-test-reporter.mjs`: Reports Node test failures and diagnostics, with compact progress only on CI.
 - `rebase-regen.sh`: Rebases while automatically regenerating conflicting or stale frontend dist, CSS module types, and SDK files.

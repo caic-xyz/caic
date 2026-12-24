@@ -2,7 +2,7 @@
 # Use of this source code is governed under the Apache License, Version 2.0
 # that can be found in the LICENSE file.
 
-# Stage caic archives from the release commit and publish them after push CI.
+# Release caic and its archives through the shared maruel/release workflow after push CI.
 name: Release
 run-name: Release ${{ inputs.version }} at ${{ inputs.commit }}
 
@@ -32,80 +32,13 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  VERSION: ${{ inputs.version }}
-  COMMIT: ${{ inputs.commit }}
-  RELEASE_BRANCH: ${{ inputs.branch || github.event.repository.default_branch }}
-  ALLOW_CANCELLED: ${{ inputs.allow-cancelled }}
-
 jobs:
-  build:
-    if: github.repository == 'caic-xyz/caic' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-24.04
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      release_sha: ${{ steps.prepare.outputs.release_sha }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: false
-      - name: Require successful push CI and prepare the release commit
-        id: prepare
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          release_sha=$(go tool release prepare "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT" --require-ci ci.yml --allow-cancelled="$ALLOW_CANCELLED")
-          echo "release_sha=$release_sha" >> "$GITHUB_OUTPUT"
-      - name: Build the four release archives
-        env:
-          RELEASE_SHA: ${{ steps.prepare.outputs.release_sha }}
-        run: |
-          if [[ ! -x /usr/lib/llvm-18/bin/llvm-lipo ]]; then
-            sudo apt-get update
-            sudo apt-get install --yes --no-install-recommends llvm-18
-          fi
-          PATH="/usr/lib/llvm-18/bin:$PATH" scripts/package_release.sh "$VERSION" "$RELEASE_SHA" "$RUNNER_TEMP/archives"
-      - uses: actions/upload-artifact@v7
-        with:
-          retention-days: 1
-          name: archives
-          path: ${{ runner.temp }}/archives
-          compression-level: 0
-
-  publish:
-    needs: build
-    runs-on: ubuntu-24.04
+  release:
     permissions:
       actions: read
       contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: archives
-          path: ${{ runner.temp }}/assets
-      - name: Checksum the expected downloads
-        run: |
-          cd -- "$RUNNER_TEMP/assets"
-          sha256sum -- caic_"${VERSION#v}"_{darwin_all,linux_amd64,linux_arm64}.tar.gz \
-            caic_"${VERSION#v}"_windows_amd64.zip > checksums.txt
-      - name: Verify push CI, stage downloads and publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_SHA: ${{ needs.build.outputs.release_sha }}
-        run: >-
-          go tool release publish-assets "$VERSION" --branch "$RELEASE_BRANCH" --commit "$COMMIT"
-          --release-commit "$RELEASE_SHA" --require-ci ci.yml --allow-cancelled="$ALLOW_CANCELLED" --assets "$RUNNER_TEMP/assets"
+    uses: maruel/release/.github/workflows/release.yml@v0.1.9
+    with:
+      repository: caic-xyz/caic
+      require-ci: ci.yml
+      package: scripts/package_release.sh
