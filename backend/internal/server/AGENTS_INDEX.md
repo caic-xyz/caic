@@ -3,18 +3,7 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `api/AGENTS_INDEX.md`: API Data Transfer Objects
-- `apiconv/conversions.go`: API conversion functions between backend domain values and v1 DTOs.
-- `apiconv/conversions_test.go`: Tests conversions between backend domain values and API v1 DTOs.
-- `apiconv/doc.go`: API DTO conversion: domain values at the server boundary
-- `apiconv/events.go`: Agent event conversions to API SSE DTOs, closing interrupted tool calls and excluding private delivery controls, skill machinery, and diffStat snapshots.
-- `apiconv/events_test.go`: Tests for agent event to API event conversion.
-- `apiconv/images.go`: Builds immutable prompt image descriptors with shared thumbnail dimension limits.
-- `apiconv/local_usage.go`: Local task cost aggregation preserves completeness separately from known subtotals.
-- `apiconv/local_usage_test.go`: Tests local rolling usage windows, known zero costs, and incomplete cost subtotals.
-- `apiconv/task.go`: Task conversions from backend task entries to API DTOs.
-- `apiconv/tool_display.go`: Labels collapsed tool calls from their canonical name and input, and converts their input views.
-- `apiconv/tool_display_test.go`: Tests tool-call labels per canonical tool, parser-owned details, and the tool-name contract with api/v2.
-- `apiconv/usage_dashboard.go`: Usage dashboard conversion from rollup aggregates to API DTOs.
+- `apiconv/AGENTS_INDEX.md`: API v1 DTO conversions: tasks, SSE events, tool-call labels, prompt images, usage and costs
 - `attachment_handlers.go`: Serves immutable prompt images and on-demand previews with a 30-day cache lifetime.
 - `attachment_handlers_test.go`: Tests and benchmarks prompt image serving, bounded resizing, caching, and EXIF rules.
 - `audit.go`: Audit event recording for OAuth authorization, device login, and MCP tool operations.
@@ -32,22 +21,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `device_login_host.go`: Adapts device pairing to caic login policy, session delivery and revocation, and durable audits.
 - `device_login_test.go`: Tests device pairing, normal credential permissions and lifetime, logout, host policy, and audit persistence.
 - `gomode.go`: Go Mode service compatibility settings served by caic.
-- `history/clock.go`: Records when a task's background work ran and when it waited, from the fold the live task uses, and lays both out by turn.
-- `history/clock_test.go`: Tests that idle spans carry the states the live task publishes, and that rows add up to its work time.
-- `history/compact.go`: Compacts superseded and consecutive completed text, thinking, and tool output deltas during history projection.
-- `history/compact_test.go`: Tests delta compaction across Pi, Claude Code, Antigravity, and Codex, including text, thinking, and tool-output deltas, mid-stream handoff, interrupted turns, fallback turn duration, buffered byte bounds, and uncompacted-reference equivalence.
-- `history/cost_test.go`: Tests pricing-input fidelity through the projected history's compact cost journal.
-- `history/data/data.go`: history journal schema: pricing facts, usage counters, cache writes, record IDs
-- `history/journal.go`: Stores compact pricing and per-call usage observations with exact cache-write lifetimes without retaining transcript payloads.
-- `history/sections.go`: Indexes context boundaries, compact invocation facts, the running turn, and payload-free activity state during raw projection.
-- `history/sections_test.go`: Tests the section index: message boundaries, turn numbering and durations, activity ownership, and compact metadata.
-- `history/slice.go`: Frames projected events and resolves namespace-aware activity ownership for immutable resources.
-- `history/source.go`: history Source: incremental projection, disk spool, sparse record index, range slicing, snapshots
-- `history/source_test.go`: Tests raw-record projection ranges, shared recovery, cancellation, cold/warm history costs, context manifests and exact slices, and turn timelines.
-- `history/spool_unix.go`: Opens anonymous projection spools that the operating system releases after process exit.
-- `history/spool_windows.go`: Opens delete-on-close projection spools so process exit cannot orphan their contents.
-- `history/turns.go`: Builds one root turn's timeline, completed or still running, from projected tool and question events, indexed lifecycles, and journaled per-call usage, with inferred model gaps, per-tool time, and caps.
-- `history/turns_test.go`: Turn timeline fixtures, and the running-turn and per-call usage cases of TestSource's TurnTimeline subtest.
+- `history/AGENTS_INDEX.md`: Task history projection: turn timelines, sections, delta compaction, cost journal, disk spools
 - `http_wrappers.go`: Generic HTTP handler wrappers: negotiate media types, decode and validate JSON bodies, encode responses or errors, and pace API SSE liveness heartbeats.
 - `http_wrappers_test.go`: Tests and benchmarks HTTP handler wrappers and bounded SSE response writes, and owns the SSE frame reader stream tests share.
 - `image_refresh.go`: Background refresh of specialized images and installed coding agents by runtime.
@@ -72,11 +46,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mcp_skills.go`: MCP Skills extension configuration and embedded caic task-management skill.
 - `mcp_tools.go`: MCP tool catalogs, schemas, execution, structured task details, pending prompts, and message delivery modes.
 - `mcp_tools_test.go`: Tests and benchmarks MCP tool catalogs, authorization, task commands, schemas, and bounded task details.
-- `mcpschema/detail.go`: Structured task-detail and system results for MCP tools, with background work, log location, and field truncation metadata.
-- `mcpschema/resource.go`: MCP resource payloads for a task, provider usage, and server health.
-- `mcpschema/response.go`: Defines caic public model context independently of transport routing.
-- `mcpschema/schema.go`: MCP payload types: tool args and outputs, accounts, repos, harnesses, service items, task cursors
-- `mcpschema/schema_test.go`: Tests MCP task-reference decoding and exact JSON field and omission contracts.
+- `mcpschema/AGENTS_INDEX.md`: MCP payload types: tool arguments and results, task details, resources, cursors
 - `metrics_handler_test.go`: Tests for the server operation-latency endpoint.
 - `middleware.go`: HTTP transport middleware: response compression and finalization logging, request decompression, and pprof registration.
 - `middleware_test.go`: Tests for HTTP transport middleware: response compression and request decompression.

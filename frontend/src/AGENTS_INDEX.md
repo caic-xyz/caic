@@ -1,0 +1,146 @@
+# App shell, auth, API clients, task history streams, CAD and STEP viewers, voice, diffs, usage
+
+Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
+
+- `App.module.css`: Styles for the app shell, route-loading status, and diagnostic error fallback.
+- `App.test.tsx`: Tests app-shell state, workspace navigation, account/connection isolation, image drafts, and render-error recovery.
+- `App.tsx`: Application shell: persistent chrome, scoped loading, and render/import failures with their recovery actions.
+- `AppState.tsx`: Account-owned task membership, task/usage connection lifetimes, voice readiness, settings, actions, caches, and drafts.
+- `AuthContext.test.tsx`: Tests native auth access across caic bootstrap, logout, and uncertain sessions.
+- `AuthContext.tsx`: Owns cookie identity, page-bound frontend preparation, and in-place or reloading account transitions.
+- `BrowserVoiceShell.test.tsx`: Tests UI task numbering and lifecycle around server-owned browser voice context.
+- `BrowserVoiceShell.tsx`: Adapts shared browser voice to caic authorization and UI task numbering.
+- `ConversationViewportContext.ts`: Shares the shell-owned mobile conversation scroll viewport with routed task history.
+- `MarkdownConversationContext.ts`: Shares conversation:// link resolution with rendered Markdown without pulling Markdown into the eager app shell.
+- `TaskNumberMap.test.ts`: Tests caic task numbering for voice-mode task references.
+- `TaskNumberMap.ts`: Bidirectional caic task ID ↔ active-first 1-based voice number mapping.
+- `TaskTimelineContext.tsx`: Owns active conversation history and transcript links across its persistent workspace subviews.
+- `VoiceTaskFocus.tsx`: Registers voice task focus and navigates to the active conversation's selected task.
+- `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
+- `agentRuns.ts`: Splits native subagents into their runs and reads the background work that the server places in each turn's row.
+- `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
+- `api.test.ts`: Tests session-bound CSRF requests and atomic multipart prompt submissions.
+- `api.ts`: Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
+- `backgroundActivity.test.ts`: Tests background-work counts, summary tooltip labels, and detail items derived from history.
+- `backgroundActivity.ts`: Formats background-work summaries and derives the running items shown in task details.
+- `bambu3mf.ts`: Parses Bambu filament assignments, painted faces, and printing plates while preserving standard materials.
+- `bambuPaint.test.ts`: Tests Bambu painted-face inheritance, subdivision geometry, extended selectors, and malformed streams.
+- `bambuPaint.ts`: Streams Bambu face-paint provenance and renders indexed, material-grouped painted triangles.
+- `cad.test.ts`: Tests CAD parsing, Bambu filament assignments, printing-plate layouts, transforms, and model metrics.
+- `cad.ts`: CAD viewer: loads STEP in a worker and renders solid, translucent, or wireframe models with plates and XYZ axes.
+- `cadTranslucency.test.ts`: Tests translucent material restoration, shared materials, and geometry ownership.
+- `cadTranslucency.ts`: Applies camera-depth opacity to existing CAD materials without copying mesh buffers.
+- `chartPlot.ts`: Plot defaults shared by every chart: one class, one font, one margin rule, and
+- `codeLoad.test.ts`: Tests optional-code failure tagging while preserving loaded values and original rejection details.
+- `codeLoad.ts`: Distinguishes retryable native module-fetch failures from imports that require a fresh document.
+- `components/AGENTS_INDEX.md`: Shared SolidJS components and their styles
+- `contextEnd.test.ts`: Tests how a context end is classified and worded: compaction with and without sizes, a clear, a new session, and the current context.
+- `contextEnd.ts`: Names how a context section ended, in the same words for its transcript icon and its Performance view.
+- `createTaskAnalytics.test.ts`: Tests metadata-only analytics, exact-position price joins, and cancelled pricing owners.
+- `createTaskAnalytics.ts`: Reads server-owned numeric statistics, the running turn, and context sections, and lazily refreshes prices by exact history position.
+- `deferFocus.test.ts`: Tests deferred focus transitions when focus is unchanged, dropped to body, or moved elsewhere, and their pending state.
+- `deferFocus.ts`: Schedules one-frame focus transitions that yield when focus moves elsewhere, and reports pending ones.
+- `diffCache.bench.ts`: Benchmarks shared task-diff cache request coalescing and account cleanup.
+- `diffCache.test.ts`: Tests shared task-diff cache deduplication, stale refresh, selective invalidation, and bounded eviction.
+- `diffCache.ts`: Shared task-diff cache with estimated reusable-payload budgets: deduplicates index and patch loads, supports stale refresh, and evicts deleted tasks.
+- `duration.test.ts`: Tests duration parsing and formatting for user-configurable settings.
+- `duration.ts`: Parses and formats settings durations, which the API holds as seconds with millisecond precision.
+- `errorReport.test.ts`: Tests frontend diagnostic reports, original rejection details, and cyclic causes.
+- `errorReport.ts`: Frontend error diagnostics: formats copyable browser context and original causes for failure reports.
+- `formatting.test.ts`: Tests for shared formatting utilities.
+- `formatting.ts`: Shared formatting utilities for caic web UI values.
+- `frontMatter.test.ts`: Tests front matter detection for YAML, TOML, and JSON, and the cases that stay body text.
+- `frontMatter.ts`: Splits leading YAML, TOML, or JSON front matter from a markdown document.
+- `global.css`: Global resets and preference-driven semantic colors for the caic workspace.
+- `grouping.bench.ts`: Benchmarks bounded text/tool streaming, history turn grouping, and compact concurrent transcript display.
+- `grouping.test.ts`: Tests source-scoped transcript grouping, turn summaries, and display items.
+- `grouping.ts`: Groups source-scoped messages and turns for loaded transcript bodies.
+- `harnessLabels.ts`: Harness display names for product labels shown in the UI.
+- `historyDisclosure.ts`: Loads mounted disclosures from cached finite prefixes and advances open actors through checkpoint suffixes.
+- `historyPosition.ts`: Compares canonical output positions and builds position lookup keys.
+- `historyRouting.test.ts`: Tests root ownership from explicit server relationships, ambiguity observations, and global quota exceptions.
+- `historyRouting.ts`: Resolves root display ownership from server-published delegation relationships and ambiguity facts.
+- `historyScroll.test.ts`: Tests live-tail following, disclosure anchors, hidden-pane restoration, and stale viewport callbacks.
+- `historyScroll.ts`: Owns conversation reading intent and pending layout corrections through live output, disclosure, and viewport changes.
+- `historyStream.bench.ts`: Benchmarks line-framed cached history decoding, conversation grouping, and root projection.
+- `historyStream.test.ts`: Tests bounded line-framed history decoding, split UTF-8, early delivery, validation, and reader cancellation.
+- `historyStream.ts`: Streams bounded batches from line-framed JSON history without retaining complete chunk bodies.
+- `images.test.ts`: Tests Blob draft admission, URL ownership, and cancellation.
+- `images.ts`: Owns Blob draft previews, picker validation, queued attachment restoration, and browser captures.
+- `index.tsx`: Application entry point — mounts the router and top-level providers.
+- `liveDuration.ts`: Reactive elapsed durations tick only while an observed operation is running.
+- `localServer.ts`: Loopback origin detection: navigator.onLine describes network interfaces,
+- `logos.ts`: Maps quota providers and coding-agent harnesses to Vite-bundled, content-hashed logo URLs.
+- `mermaid.test.ts`: Tests Pele diagram compatibility, security limits, cached accessibility, streaming replacement, and source toggling.
+- `mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded SVG caching, safe insertion, and source toggling.
+- `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
+- `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
+- `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
+- `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
+- `quota.test.ts`: Tests for task quota countdown helpers.
+- `quota.ts`: Shared quota helpers for task-card countdowns and recovery notifications.
+- `quotaTargets.test.ts`: Tests quota-aware harness ordering and conservative availability labels.
+- `quotaTargets.ts`: Orders harness choices for quota recovery without claiming unknown capacity.
+- `resourceLevel.test.ts`: Tests host and task level thresholds and host-pressure attribution to the contributing tasks.
+- `resourceLevel.ts`: Classifies host and task CPU/memory levels, and attributes host pressure to the tasks that drive it most.
+- `revealElement.test.ts`: Tests waiting for lazily rendered elements, cancellation on user scrolling, and revealing one with a mark, optional focus, and optional opening.
+- `revealElement.ts`: Waits for lazily rendered or hidden transcript elements, cancels on user scrolling, and reveals one: opens, scrolls, marks, and optionally focuses.
+- `rootConversation.bench.ts`: Benchmarks root conversation activation, turn updates, and anchor indexing after large histories.
+- `rootConversation.test.ts`: Tests single-context root grouping, append identity, ownership changes, and context disposal.
+- `rootConversation.ts`: Groups one server-selected root context into completed turns and incrementally updated live output.
+- `routes.tsx`: Application routes keep task creation and conversations eager, load optional pages on navigation, and send unknown paths to a not-found page.
+- `runtimePath.test.ts`: Tests runtime file path resolution, markdown and CAD detection, and file and viewer URLs.
+- `runtimePath.ts`: Resolves task files, conversation links, and prompt images and builds viewer and resource URLs.
+- `stepBytes.test.ts`: Tests paged STEP byte ownership and UTF-8 record decoding across page boundaries.
+- `stepBytes.ts`: Retains decoded STEP in bounded pages for random entity lookup without whole-file copies.
+- `stepCompression.bench.ts`: Benchmarks STEP archive decompression with a 16 MiB model containing 20% random bytes.
+- `stepCompression.test.ts`: Tests compressed STEP selection, container detection, corruption, and expansion limits.
+- `stepCompression.ts`: Streams bounded ZIP and gzip STEP payloads, validating containers before successful completion.
+- `stepFacets.bench.ts`: Benchmarks faceted STEP preview import without loading the CAD kernel.
+- `stepFacets.test.ts`: Tests complete planar faceted STEP imports, polygon coverage, placements, colors, units, winding, and conservative fallback.
+- `stepFacets.ts`: Incrementally indexes paged STEP bytes and resolves complete planar faceted assemblies; unsupported models use OCCT.
+- `stepImport.test.ts`: Tests STEP worker geometry packing, compressed inputs, zero-copy assembly, and cancelled mesh setup.
+- `stepImport.ts`: Imports planar faceted STEP directly, falls back to OCCT for other models, and packs transferable geometry.
+- `stepMesh.ts`: Packs typed STEP geometry with flat or supplied normals and validated bounds for worker transfer.
+- `stepPipeline.test.ts`: Tests early STEP indexing, file size at EOF, bounded pulls, cancellation, and validation before geometry import.
+- `stepPipeline.ts`: Pipelines bounded STEP downloads through archive validation and incremental indexing before geometry extraction.
+- `stepProtocol.ts`: Defines STEP worker requests, transferable geometry, loading progress, and identity-free timing diagnostics.
+- `stepTimings.test.ts`: Tests STEP timing precision at epoch boundaries without masking meaningful accounting errors.
+- `stepTimings.ts`: Accounts for STEP opening through the first rendered model frame without retaining file or task identities.
+- `stepWorker.ts`: Owns STEP downloads, decompression, throttled parsing progress, and transfer of mesh buffers from an expendable worker.
+- `stepWorkerClient.test.ts`: Tests STEP worker progress, transferred results, cancellation, failures, and cleanup with controlled messages.
+- `stepWorkerClient.ts`: Runs one cancellable STEP worker per load and releases its WASM heap after completion or cancellation.
+- `sw.bench.ts`: Benchmarks the service worker's request handling for hashed assets and icons.
+- `sw.test.ts`: Tests service-worker caching of immutable assets and restart fallback for icons.
+- `syncActivity.test.ts`: Tests folding push records into one anchored entry per attempt, live appends, and reload rebuilds.
+- `syncActivity.ts`: Folds the records of each push attempt into one entry anchored in the transcript, outside elidable turns.
+- `tailscaleKey.test.ts`: Tests token loading, non-admin hiding, verified saves, tag saves, superseded responses, and expiry wording.
+- `tailscaleKey.ts`: Loads, saves, and removes the server's Tailscale API access token, and saves its node tags, on behalf of an administrator.
+- `taskEventTimeline.ts`: Shares current-context history, server summaries, disclosure reads, and turn timelines across selected-task subviews.
+- `taskFile.test.ts`: Tests bounded text and compressed STEP reads, sniffed previews, and transfer cancellation.
+- `taskFile.ts`: Streams bounded STEP downloads with progress and reads task-file previews and other CAD formats.
+- `taskHistory.test.ts`: Tests owned history bootstrap, boundary waits, exact live handoff, retries, disclosure cancellation, and the server-bounded resource ring.
+- `taskHistory.ts`: Publishes coherent history snapshots through owned bootstrap attempts, live handoff, and resource-bound disclosures.
+- `taskListEventValidator.test.ts`: Guards wire-format task-list SDK validation for snapshot completeness, restoration status, and structured warnings.
+- `taskPatch.test.ts`: Tests that task-list patches decode wire times before they merge into a task.
+- `taskPatch.ts`: Applies a task-list patch, whose members are raw wire JSON, to a decoded Task.
+- `taskPath.test.ts`: Tests for task URL path helpers.
+- `taskPath.ts`: URL path helpers for task routes: slug building, subview paths, and the task ID in a :taskId param.
+- `taskStates.ts`: Task state groups shared by the task list, cards, detail, and notifications.
+- `taskStats.test.ts`: Tests bounded resource samples and network rates across counter resets.
+- `taskStats.ts`: Derives resource-counter rates for task and system charts.
+- `taskView.test.ts`: Tests subview presentation from the URL query and which Escape events can dismiss a task view.
+- `taskView.ts`: Owns the matched task route and its presentation: task, URL prefix, subview, full screen, return state, and Escape handling.
+- `timing.test.ts`: Tests for task turn durations and user-response wait derivation.
+- `timing.ts`: Tracks preceding visual events and bounded block spans within a loaded context.
+- `tooltipText.test.ts`: Tests tooltip text bounds for long lines, many lines, and multi-line labels.
+- `tooltipText.ts`: Bounds tooltip text so agent-supplied labels such as multi-line commands cannot grow a tooltip without limit.
+- `transcriptLinks.ts`: Links turn-view spans to transcript items in both directions: span activation reveals an item; item hover marks spans.
+- `turnTime.ts`: Turn time is the agent's time: a turn's wall time without the time it only waited for the user's answers to its questions.
+- `turnTimelineLoad.test.ts`: Tests that a turn timeline refreshes on task-stream changes only while it can still change, one request at a time and spaced, keeping unchanged spans, catches a completion its reads missed, backs off failed refreshes, and reports a refresh in flight.
+- `turnTimelineLoad.ts`: Loads one turn's timeline and refreshes it after task-stream changes while the shown timeline can still change.
+- `unmappedRepos.test.ts`: Tests unmapped-repository naming, work summaries, and the purge prompt that names work at risk.
+- `unmappedRepos.ts`: Names the container repositories outside the task's mappings and the work a purge would lose in them.
+- `usageDashboard.test.ts`: Tests usage dashboard range selection and additive rollup aggregation.
+- `usageDashboard.ts`: Usage dashboard aggregation preserves additive cost provenance across ranges and drill-downs.
+- `voiceTaskState.ts`: Caic task numbering and conversational focus for browser and native voice sessions.
