@@ -556,7 +556,7 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	var voiceGateway http.Handler
 	if r.voiceBridge != nil {
 		voiceLog := r.log.With("cmp", "voicegateway")
-		admitted := voicegateway.NewAdmissionServer(voiceLog, r.voiceBridge, caicVoiceAuth{}, voicegateway.DefaultAdmissionConfig(), voicegateway.UnboundLifetime{})
+		admitted := voicegateway.NewAdmissionServer(voiceLog, r.voiceBridge, voicegateway.DefaultAdmissionConfig(), voicegateway.UnboundLifetime{})
 		voiceGateway = voicegateway.NewEmbeddedHandler(voiceLog, admitted, caicVoiceAuth{})
 		for rt := range voicegateway.EmbeddedRoutes() {
 			if rt.TicketAuth {

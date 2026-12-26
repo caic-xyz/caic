@@ -46,7 +46,6 @@ import (
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
-	voiceapi "github.com/gomodedev/gomode/voicegateway/api"
 	voicev3 "github.com/gomodedev/gomode/voicegateway/api/v3"
 	"github.com/gomodedev/gomode/voicegateway/voicertc"
 
@@ -2355,11 +2354,9 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		for _, v := range voiceapi.ProtocolVersions() {
-			path := "/api/voicegateway/" + v.String() + "/voice/choices"
-			if got := status(t, h, cookie, path); got != http.StatusOK {
-				t.Fatalf("%s = %d, want 200", path, got)
-			}
+		path := "/api/voicegateway/v3/voice/choices"
+		if got := status(t, h, cookie, path); got != http.StatusOK {
+			t.Fatalf("%s = %d, want 200", path, got)
 		}
 		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusNotFound {
 			t.Fatalf("token endpoint = %d, want 404", got)
