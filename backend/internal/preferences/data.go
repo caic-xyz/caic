@@ -14,42 +14,48 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 )
 
-func decodeUsersFile(raw []byte) (*usersFile, error) {
+// decodeUsersFile reads the preferences file and reports whether any user's
+// preferences held an older version.
+func decodeUsersFile(raw []byte) (*usersFile, bool, error) {
 	var f struct {
 		Users map[string]jsontext.Value `json:"users"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var users map[string]Preferences
 	if f.Users != nil {
 		users = make(map[string]Preferences, len(f.Users))
 	}
+	anyOld := false
 	for id, rawUser := range f.Users {
-		p, err := decodePreferences(rawUser)
+		p, old, err := decodePreferences(rawUser)
 		if err != nil {
-			return nil, fmt.Errorf("user %q: %w", id, err)
+			return nil, false, fmt.Errorf("user %q: %w", id, err)
 		}
+		anyOld = anyOld || old
 		users[id] = preferencesFromData(p)
 	}
-	return &usersFile{Users: users}, nil
+	return &usersFile{Users: users}, anyOld, nil
 }
 
-// decodePreferences reads one user's preferences and migrates version 1.
+// decodePreferences reads one user's preferences, migrates version 1, and
+// reports whether raw held it.
 //
 // Version 1 (v1.Duration) stored purgeDelay as integer nanoseconds; version 2
 // stores seconds. Every other member is unchanged.
 //
 // TODO: delete v1 once the first release tag that writes v2 is more than 90 days old.
-func decodePreferences(raw jsontext.Value) (*v2.Preferences, error) {
+func decodePreferences(raw jsontext.Value) (*v2.Preferences, bool, error) {
 	var head struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
-		return nil, err
+		return nil, false, err
 	}
+	old := head.Version == 1
 	var opts []json.Options
-	if head.Version == 1 {
+	if old {
 		opts = append(opts, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, d *apidto.Duration) error {
 			var ns int64
 			if err := json.UnmarshalDecode(dec, &ns); err != nil {
@@ -61,12 +67,12 @@ func decodePreferences(raw jsontext.Value) (*v2.Preferences, error) {
 	}
 	p := &v2.Preferences{}
 	if err := json.Unmarshal(raw, p, opts...); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	if p.Version == 1 {
+	if old {
 		p.Version = currentVersion
 	}
-	return p, nil
+	return p, old, nil
 }
 
 func preferencesFromData(p *v2.Preferences) Preferences {

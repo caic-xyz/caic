@@ -1,4 +1,4 @@
-// Resolves account authority, persists roles, fences, and session generations, and holds the auth-free local operator.
+// Resolves account authority, persists roles, fences, and sessions, migrates old files; holds the local operator.
 
 package auth
 
@@ -11,7 +11,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -63,14 +65,22 @@ type Store struct {
 
 // Open loads identities and resolves superAdmin from an optional provider:account-id
 // selector. A disabled configured account requires operator recovery, not implicit re-enablement.
-func Open(path, superAdmin string) (*Store, error) {
+//
+// Open rewrites a users or sessions file of an older version in the current
+// one, so released data does not keep the old version on disk until the next
+// change. A failed rewrite keeps the old file, which stays readable; Open logs
+// the failure to log and still returns the store.
+func Open(ctx context.Context, log *slog.Logger, path, superAdmin string) (*Store, error) {
+	if log == nil {
+		return nil, errors.New("logger is required")
+	}
 	if path == "" {
 		return nil, errors.New("users path is required")
 	}
 	if err := ValidateSuperAdmin(superAdmin); err != nil {
 		return nil, err
 	}
-	f, err := loadUsersFile(path)
+	f, oldUsers, err := loadUsersFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -83,11 +93,22 @@ func Open(path, superAdmin string) (*Store, error) {
 			return nil, errors.New("configured super_admin is disabled; configure another identity and restart to recover through account administration")
 		}
 	}
-	sessions, err := loadSessions(path + ".sessions")
+	sessions, oldSessions, err := loadSessions(path + ".sessions")
 	if err != nil {
 		return nil, err
 	}
-	return &Store{path: path, file: *f, sessions: sessions, bindings: make(map[string]map[*accountBinding]struct{}), superAdmin: superAdmin}, nil
+	s := &Store{path: path, file: *f, sessions: sessions, bindings: make(map[string]map[*accountBinding]struct{}), superAdmin: superAdmin}
+	if oldUsers {
+		if err := s.saveUsersLocked(&s.file); err != nil {
+			log.WarnContext(ctx, "cannot rewrite users file in the current version; keeping the old one", "path", path, "err", err)
+		}
+	}
+	if oldSessions {
+		if err := s.saveSessionsLocked(s.sessions); err != nil {
+			log.WarnContext(ctx, "cannot rewrite sessions file in the current version; keeping the old one", "path", path+".sessions", "err", err)
+		}
+	}
+	return s, nil
 }
 
 // NewLocalStore returns the account store of an auth-free server. It holds one
@@ -494,20 +515,43 @@ func (s *Store) effectiveUser(record *User) User {
 	return u
 }
 
-// saveUsersLocked persists f; the local store has no file to write.
+// saveUsersLocked atomically replaces the users file with f; the local store
+// has no file to write.
 func (s *Store) saveUsersLocked(f *usersFile) error {
 	if s.Local() {
 		return errLocalStore
 	}
-	return saveUsersFile(f, s.path)
-}
-
-// saveSessionsLocked persists sessions; the local store has no file to write.
-func (s *Store) saveSessionsLocked(sessions []Session) error {
-	if s.Local() {
-		return errLocalStore
+	users := make([]v2.User, len(f.Users))
+	if f.Users == nil {
+		users = nil
 	}
-	return saveSessions(s.path+".sessions", sessions)
+	for i := range f.Users {
+		r := &f.Users[i]
+		var role v2.Role
+		if r.Role == RoleAdmin {
+			role = v2.RoleAdmin
+		}
+		users[i] = v2.User{
+			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
+			Username: r.Username, AvatarURL: r.AvatarURL,
+			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apidto.FromTime(r.TokenExpiry),
+			CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
+		}
+	}
+	data, err := json.Marshal(v2.UsersFile{Version: v2.Version, Users: users}, jsontext.WithIndent("  "))
+	if err != nil {
+		return fmt.Errorf("marshal users: %w", err)
+	}
+	data = append(data, '\n')
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("write users: %w", err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("rename users: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) sessionUserLocked(userID, sid string) (User, bool) {
@@ -572,24 +616,59 @@ func (s *Store) validateSession(c *claims, token string) (Session, bool) {
 	return Session{}, false
 }
 
-func loadUsersFile(path string) (*usersFile, error) {
+// saveSessionsLocked atomically replaces the sessions file with sessions; the
+// local store has no file to write.
+func (s *Store) saveSessionsLocked(sessions []Session) error {
+	if s.Local() {
+		return errLocalStore
+	}
+	f, err := os.CreateTemp(filepath.Dir(s.path), ".sessions-*")
+	if err != nil {
+		return fmt.Errorf("create sessions: %w", err)
+	}
+	name := f.Name()
+	defer func() { _ = os.Remove(name) }()
+	records := make([]v2.Session, len(sessions))
+	for i := range sessions {
+		r := &sessions[i]
+		records[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apidto.FromTime(r.CreatedAt), ExpiresAt: apidto.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
+	}
+	data, err := json.Marshal(v2.SessionsFile{Version: v2.Version, Sessions: records})
+	if err == nil {
+		_, err = f.Write(append(data, '\n'))
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	err = errors.Join(err, f.Close())
+	if err != nil {
+		return fmt.Errorf("write sessions: %w", err)
+	}
+	if err := os.Rename(name, s.path+".sessions"); err != nil {
+		return fmt.Errorf("replace sessions: %w", err)
+	}
+	return nil
+}
+
+// loadUsersFile reads path and reports whether it holds an older version.
+func loadUsersFile(path string) (f *usersFile, old bool, err error) {
 	data, err := os.ReadFile(path) //nolint:gosec // path is caller-provided, validated at startup
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return &usersFile{}, nil
+			return &usersFile{}, false, nil
 		}
-		return nil, fmt.Errorf("read users: %w", err)
+		return nil, false, fmt.Errorf("read users: %w", err)
 	}
-	f, err := decodeUsersFile(data)
+	d, old, err := decodeUsersFile(data)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	users := make([]User, len(f.Users))
-	if f.Users == nil {
+	users := make([]User, len(d.Users))
+	if d.Users == nil {
 		users = nil
 	}
-	for i := range f.Users {
-		r := &f.Users[i]
+	for i := range d.Users {
+		r := &d.Users[i]
 		var role Role
 		switch r.Role {
 		case "", v2.RoleMember:
@@ -597,7 +676,7 @@ func loadUsersFile(path string) (*usersFile, error) {
 		case v2.RoleAdmin:
 			role = RoleAdmin
 		default:
-			return nil, fmt.Errorf("invalid role for user %q", r.ID)
+			return nil, false, fmt.Errorf("invalid role for user %q", r.ID)
 		}
 		users[i] = User{
 			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: Provider(r.Provider), ProviderID: r.ProviderID,
@@ -606,30 +685,30 @@ func loadUsersFile(path string) (*usersFile, error) {
 			CreatedAt: r.CreatedAt.AsTime(), LastSeenAt: r.LastSeenAt.AsTime(),
 		}
 	}
-	return &usersFile{Users: users}, nil
+	return &usersFile{Users: users}, old, nil
 }
 
-// decodeUsersFile reads users.json and migrates version 1, which stored times
-// as RFC 3339 strings.
-func decodeUsersFile(data []byte) (*v2.UsersFile, error) {
+// decodeUsersFile reads users.json, migrates version 1, which stored times as
+// RFC 3339 strings, and reports whether data held an older version.
+func decodeUsersFile(data []byte) (*v2.UsersFile, bool, error) {
 	var head struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(data, &head); err != nil {
-		return nil, fmt.Errorf("parse users: %w", err)
+		return nil, false, fmt.Errorf("parse users: %w", err)
 	}
 	switch head.Version {
 	case v2.Version:
 		var f v2.UsersFile
 		if err := json.Unmarshal(data, &f); err != nil {
-			return nil, fmt.Errorf("parse users: %w", err)
+			return nil, false, fmt.Errorf("parse users: %w", err)
 		}
-		return &f, nil
+		return &f, false, nil
 	case v1.Version:
 		// TODO: delete v1 once the first release tag that writes v2 is more than 90 days old.
 		var f v1.UsersFile
 		if err := json.Unmarshal(data, &f); err != nil {
-			return nil, fmt.Errorf("parse users: %w", err)
+			return nil, false, fmt.Errorf("parse users: %w", err)
 		}
 		out := &v2.UsersFile{Version: v2.Version}
 		if f.Users != nil {
@@ -644,42 +723,8 @@ func decodeUsersFile(data []byte) (*v2.UsersFile, error) {
 				CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
 			}
 		}
-		return out, nil
+		return out, true, nil
 	default:
-		return nil, fmt.Errorf("unsupported users version %d", head.Version)
+		return nil, false, fmt.Errorf("unsupported users version %d", head.Version)
 	}
-}
-
-func saveUsersFile(f *usersFile, path string) error {
-	users := make([]v2.User, len(f.Users))
-	if f.Users == nil {
-		users = nil
-	}
-	for i := range f.Users {
-		r := &f.Users[i]
-		var role v2.Role
-		if r.Role == RoleAdmin {
-			role = v2.RoleAdmin
-		}
-		users[i] = v2.User{
-			ID: r.ID, Role: role, Disabled: r.Disabled, AccountEpoch: r.AccountEpoch, Provider: v2.Provider(r.Provider), ProviderID: r.ProviderID,
-			Username: r.Username, AvatarURL: r.AvatarURL,
-			AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, TokenExpiry: apidto.FromTime(r.TokenExpiry),
-			CreatedAt: apidto.FromTime(r.CreatedAt), LastSeenAt: apidto.FromTime(r.LastSeenAt),
-		}
-	}
-	data, err := json.Marshal(v2.UsersFile{Version: v2.Version, Users: users}, jsontext.WithIndent("  "))
-	if err != nil {
-		return fmt.Errorf("marshal users: %w", err)
-	}
-	data = append(data, '\n')
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write users: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename users: %w", err)
-	}
-	return nil
 }

@@ -3096,7 +3096,7 @@ else:
 
 		t.Run("failed runtime stop retains execution for retry", func(t *testing.T) {
 			t.Parallel()
-			store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+			store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -3479,7 +3479,7 @@ else:
 				r := newTestAgentRuntimeWithRuntime(t, testContainer(), map[harness.Name]agent.Backend{"test": backend}, t.TempDir())
 				tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "test"}, "test", "", "")
 				if mode == "account" {
-					store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+					store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 					if err != nil {
 						t.Fatal(err)
 					}

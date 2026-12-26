@@ -83,7 +83,7 @@ func decodeError(t *testing.T, w *httptest.ResponseRecorder) api.ErrorDetails {
 
 func newTestPrefs(t testing.TB) *preferences.Store {
 	path := filepath.Join(t.TempDir(), "preferences.json")
-	store, err := preferences.Open(path)
+	store, err := preferences.Open(t.Context(), logtest.New(t), path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -151,7 +151,7 @@ func newTestRuntime(t testing.TB, backend testRuntimeBackend) *runtime.Router {
 
 // openTestAuthStore opens an empty persisted account store.
 func openTestAuthStore(t testing.TB) *auth.Store {
-	s, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	s, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatalf("auth.Open: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestNew(t *testing.T) {
 	t.Run("automatic external URL keeps session MCP without remote OAuth", func(t *testing.T) {
 		t.Parallel()
 		d := validDependencies(t)
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatalf("auth.Open: %v", err)
 		}
@@ -551,7 +551,7 @@ func TestRouter(t *testing.T) {
 					t.Parallel()
 					var s *testRouter
 					if tt.account {
-						store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+						store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 						if err != nil {
 							t.Fatalf("auth.Open: %v", err)
 						}
@@ -614,7 +614,7 @@ func TestHostIsLoopback(t *testing.T) {
 // RequireUser rejected with 401, silently breaking login.
 func TestLoginCallbackPublic(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatalf("open auth store: %v", err)
 	}
@@ -2300,7 +2300,7 @@ func TestEffectiveVoiceGatewayMode(t *testing.T) {
 func TestVoiceRoutesByMode(t *testing.T) {
 	t.Parallel()
 	newRouter := func(t *testing.T) (*testRouter, *auth.User) {
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2385,7 +2385,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 func TestExternalVoiceToken(t *testing.T) {
 	t.Parallel()
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
-	store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2763,7 +2763,7 @@ func TestBuildHandler(t *testing.T) {
 	t.Run("MCP rejects caic session JWT in authorization header", func(t *testing.T) {
 		t.Parallel()
 		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(usersPath, "")
+		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
 		if err != nil {
 			t.Fatalf("open auth store: %v", err)
 		}
@@ -2925,7 +2925,7 @@ func TestBuildHandler(t *testing.T) {
 
 	t.Run("OAuth limits unauthenticated callers to a burst of 20", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2950,7 +2950,7 @@ func TestBuildHandler(t *testing.T) {
 		secret := make([]byte, 32)
 		s.sessionSecret = secret
 		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(usersPath, "")
+		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
 		if err != nil {
 			t.Fatalf("open auth store: %v", err)
 		}
@@ -2994,7 +2994,7 @@ func TestBuildHandler(t *testing.T) {
 		secret := make([]byte, 32)
 		s.sessionSecret = secret
 		usersPath := filepath.Join(t.TempDir(), "users.json")
-		store, err := auth.Open(usersPath, "")
+		store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
 		if err != nil {
 			t.Fatalf("open auth store: %v", err)
 		}
@@ -3262,7 +3262,7 @@ func TestOAuthCallbackStateValidation(t *testing.T) {
 
 	secret := make([]byte, 32)
 	usersPath := filepath.Join(t.TempDir(), "users.json")
-	store, err := auth.Open(usersPath, "")
+	store, err := auth.Open(t.Context(), logtest.New(t), usersPath, "")
 	if err != nil {
 		t.Fatalf("open auth store: %v", err)
 	}
@@ -3454,7 +3454,7 @@ func TestPrefsPerUser(t *testing.T) {
 	t.Run("all users stored in single file", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "preferences.json")
-		store, err := preferences.Open(path)
+		store, err := preferences.Open(t.Context(), logtest.New(t), path)
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
@@ -3469,7 +3469,7 @@ func TestPrefsPerUser(t *testing.T) {
 			t.Fatalf("update bob: %v", err)
 		}
 		// Reload from disk to verify both users persisted in the same file.
-		store2, err := preferences.Open(path)
+		store2, err := preferences.Open(t.Context(), logtest.New(t), path)
 		if err != nil {
 			t.Fatalf("Open reload: %v", err)
 		}

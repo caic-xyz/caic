@@ -181,12 +181,12 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 	if err != nil {
 		return "", "", nil, err
 	}
-	store, err := auth.Open(filepath.Join(stateDir, "users.json"), "")
+	stateLog := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	store, err := auth.Open(ctx, stateLog, filepath.Join(stateDir, "users.json"), "")
 	if err != nil {
 		return "", "", nil, err
 	}
 	checkoutRegistry := repo.NewRegistry()
-	stateLog := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	taskMgr, err := taskmgr.New(taskmgr.Config{ //nolint:contextcheck // Config.ServerCtx passes this caller context to the Manager-owned MCP executor.
 		OwnerPolicy:         store,
 		ServerCtx:           ctx,
@@ -204,7 +204,7 @@ func startAuthServer(ctx context.Context, stateDir string) (baseURL, sessionCook
 	if err != nil {
 		return "", "", nil, fmt.Errorf("usage rollup: %w", err)
 	}
-	prefs, err := preferences.Open(filepath.Join(stateDir, "preferences.json"))
+	prefs, err := preferences.Open(ctx, stateLog, filepath.Join(stateDir, "preferences.json"))
 	if err != nil {
 		return "", "", nil, err
 	}

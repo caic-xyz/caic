@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/gomodedev/gomode/mcp"
 	"github.com/gomodedev/gomode/oauth"
 	"github.com/gomodedev/gomode/oauth/oauthserver"
@@ -30,7 +31,7 @@ import (
 func TestAccountService(t *testing.T) {
 	t.Run("account roles for browser sessions and remote OAuth clients", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "github:root")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "github:root")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +318,7 @@ func TestAccountService(t *testing.T) {
 	t.Parallel()
 	t.Run("suspension failure and retry", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}

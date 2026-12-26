@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
 )
@@ -20,7 +21,7 @@ func TestAuthHandlers(t *testing.T) {
 	t.Parallel()
 	t.Run("handleGetMe/current role", func(t *testing.T) {
 		t.Parallel()
-		s, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		s, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}

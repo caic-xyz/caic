@@ -420,7 +420,7 @@ func ownedCIEntry(t *testing.T) (*taskmgr.Manager, *taskmgr.Entry, *auth.Store, 
 }
 
 func ownedCIEntryWithPolicy(t *testing.T, policy func(*auth.Store) task.OwnerPolicy) (*taskmgr.Manager, *taskmgr.Entry, *auth.Store, auth.User) {
-	store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -34,7 +34,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `internal/preferences/data/v2/data.go`: preferences schema v2: users file, repo prefs, mounts, harness settings, Git tag globs, purge delay seconds
 - `internal/preferences/data/v2/schema.go`: Storage schema specification for preferences.json.
 - `internal/preferences/data_test.go`: Tests historical preferences schemas, omission defaults, and exact write contracts.
-- `internal/preferences/preferences.go`: preferences store: per-user settings, JSON file, atomic writes, defaults, purge delay validation
+- `internal/preferences/preferences.go`: preferences store: per-user settings, JSON file, atomic writes, migration on open, defaults, purge delay validation
 - `internal/preferences/preferences_test.go`: Tests for user preferences validation and persistence.
 - `internal/repo/AGENTS_INDEX.md`: Git checkouts, submodules, and repository safety
 - `internal/runtime/AGENTS_INDEX.md`: Container runtime abstraction and its md implementation

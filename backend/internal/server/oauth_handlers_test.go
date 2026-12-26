@@ -46,7 +46,7 @@ const mcpAuthDefaultScope = mcpScopeRead + " " + mcpScopeTasksRead + " " + mcpSc
 
 func TestOAuthUserAuthority(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +476,7 @@ func TestOAuthServer(t *testing.T) {
 }
 
 func newMCPOAuthLifecycleRouter(t *testing.T, auditLogPath ...string) (*testRouter, http.Handler, auth.User, oauth.RegisterResponse) {
-	store, err := auth.Open(t.TempDir()+"/users.json", "")
+	store, err := auth.Open(t.Context(), logtest.New(t), t.TempDir()+"/users.json", "")
 	if err != nil {
 		t.Fatalf("open auth store: %v", err)
 	}
@@ -824,7 +824,7 @@ func TestMCPSystemStatsAuthorization(t *testing.T) {
 
 func TestCaicSessionManager(t *testing.T) {
 	t.Parallel()
-	store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+	store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 	if err != nil {
 		t.Fatal(err)
 	}

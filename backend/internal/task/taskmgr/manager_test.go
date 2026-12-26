@@ -1192,7 +1192,7 @@ func (b *syncedSummaryBackend) CompactRepositoryStatus(context.Context, runtime.
 func TestManager(t *testing.T) {
 	t.Run("cancelled no-repo admission never publishes", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1227,7 +1227,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("OwnerSuspension", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1329,7 +1329,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("DisabledOwnerRestoration", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1367,7 +1367,7 @@ func TestManager(t *testing.T) {
 
 	t.Run("CancelledOwnerAdmission", func(t *testing.T) {
 		t.Parallel()
-		store, err := auth.Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}

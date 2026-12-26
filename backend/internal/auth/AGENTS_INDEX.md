@@ -14,5 +14,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `session.go`: Instance roles distinguish configured super administration; JWT validation binds credentials to persistent sessions.
 - `sessions.go`: Persistent host sessions bind credentials to users and expiry with individual revocation.
 - `sessions_test.go`: Tests persistent tracked-session binding, individual revocation, expiry, and issuance failures.
-- `store.go`: Resolves account authority, persists roles, fences, and session generations, and holds the auth-free local operator.
+- `store.go`: Resolves account authority, persists roles, fences, and sessions, migrates old files; holds the local operator.
 - `store_test.go`: Tests account and session persistence, the local store, revocation, suspension, admin safety, and save failures.

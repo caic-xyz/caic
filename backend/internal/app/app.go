@@ -216,7 +216,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 	var googleOAuth *oauthclient.ProviderConfig
 	oauthConfigured := cfg.GitHub.OAuthClientID != "" || cfg.GitLab.OAuthClientID != "" || cfg.Google.OAuthClientID != ""
 	if oauthConfigured {
-		store, err := auth.Open(filepath.Join(cfg.Dirs.ConfigDir, "users.json"), cfg.Auth.SuperAdmin)
+		store, err := auth.Open(ctx, log.With("cmp", "auth"), filepath.Join(cfg.Dirs.ConfigDir, "users.json"), cfg.Auth.SuperAdmin)
 		if err != nil {
 			return nil, fmt.Errorf("open users store: %w", err)
 		}
@@ -259,7 +259,7 @@ func New(ctx context.Context, log *slog.Logger, rootDir string, cfg *server.Conf
 		}
 	}
 
-	prefsStore, err := preferences.Open(filepath.Join(cfg.Dirs.ConfigDir, "preferences.json"))
+	prefsStore, err := preferences.Open(ctx, log.With("cmp", "preferences"), filepath.Join(cfg.Dirs.ConfigDir, "preferences.json"))
 	if err != nil {
 		return nil, fmt.Errorf("open preferences: %w", err)
 	}

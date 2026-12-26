@@ -148,7 +148,7 @@ func serveFake(ctx context.Context, log *slog.Logger, addr string, cfg *server.C
 	cfg.Dirs.ConfigDir = fakeConfigDir
 	// Seed real preference storage so browser reloads and edits use the same
 	// settings path as production, including default and explicit mount targets.
-	prefs, err := preferences.Open(filepath.Join(fakeConfigDir, "preferences.json"))
+	prefs, err := preferences.Open(ctx, log, filepath.Join(fakeConfigDir, "preferences.json"))
 	if err != nil {
 		return fmt.Errorf("open fake preferences: %w", err)
 	}

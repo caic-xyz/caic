@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
@@ -36,52 +35,53 @@ type Session struct {
 	TokenHash    [32]byte
 }
 
-func loadSessions(path string) (out []Session, retErr error) {
+// loadSessions reads path and reports whether it holds an older version.
+func loadSessions(path string) (out []Session, old bool, retErr error) {
 	f, err := os.Open(path) //nolint:gosec // Startup-owned path beside the users file.
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("open sessions: %w", err)
+		return nil, false, fmt.Errorf("open sessions: %w", err)
 	}
 	defer func() { retErr = errors.Join(retErr, f.Close()) }()
 	raw, err := io.ReadAll(f)
 	if err != nil {
-		return nil, fmt.Errorf("read sessions: %w", err)
+		return nil, false, fmt.Errorf("read sessions: %w", err)
 	}
-	data, err := decodeSessionsFile(raw)
+	data, old, err := decodeSessionsFile(raw)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	out = make([]Session, len(data.Sessions))
 	for i := range data.Sessions {
 		r := &data.Sessions[i]
 		out[i] = Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: r.CreatedAt.AsTime(), ExpiresAt: r.ExpiresAt.AsTime(), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
 	}
-	return out, nil
+	return out, old, nil
 }
 
-// decodeSessionsFile reads the sessions file and migrates version 1, which
-// stored times as RFC 3339 strings.
-func decodeSessionsFile(raw []byte) (*v2.SessionsFile, error) {
+// decodeSessionsFile reads the sessions file, migrates version 1, which stored
+// times as RFC 3339 strings, and reports whether raw held an older version.
+func decodeSessionsFile(raw []byte) (*v2.SessionsFile, bool, error) {
 	var head struct {
 		Version int `json:"version"`
 	}
 	if err := json.Unmarshal(raw, &head); err != nil {
-		return nil, fmt.Errorf("read sessions: %w", err)
+		return nil, false, fmt.Errorf("read sessions: %w", err)
 	}
 	switch head.Version {
 	case v2.Version:
 		var data v2.SessionsFile
 		if err := json.Unmarshal(raw, &data); err != nil {
-			return nil, fmt.Errorf("read sessions: %w", err)
+			return nil, false, fmt.Errorf("read sessions: %w", err)
 		}
-		return &data, nil
+		return &data, false, nil
 	case v1.Version:
 		// TODO: delete v1 once the first release tag that writes v2 is more than 90 days old.
 		var data v1.SessionsFile
 		if err := json.Unmarshal(raw, &data); err != nil {
-			return nil, fmt.Errorf("read sessions: %w", err)
+			return nil, false, fmt.Errorf("read sessions: %w", err)
 		}
 		out := &v2.SessionsFile{Version: v2.Version}
 		if data.Sessions != nil {
@@ -94,37 +94,8 @@ func decodeSessionsFile(raw []byte) (*v2.SessionsFile, error) {
 				out.Sessions[i].TokenHash[j] = byte(b)
 			}
 		}
-		return out, nil
+		return out, true, nil
 	default:
-		return nil, fmt.Errorf("unsupported sessions version %d", head.Version)
+		return nil, false, fmt.Errorf("unsupported sessions version %d", head.Version)
 	}
-}
-
-func saveSessions(path string, sessions []Session) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".sessions-*")
-	if err != nil {
-		return fmt.Errorf("create sessions: %w", err)
-	}
-	name := f.Name()
-	defer func() { _ = os.Remove(name) }()
-	records := make([]v2.Session, len(sessions))
-	for i := range sessions {
-		r := &sessions[i]
-		records[i] = v2.Session{ID: r.ID, UserID: r.UserID, AccountEpoch: r.AccountEpoch, CreatedAt: apidto.FromTime(r.CreatedAt), ExpiresAt: apidto.FromTime(r.ExpiresAt), Source: r.Source, IP: r.IP, UserAgent: r.UserAgent, TokenHash: r.TokenHash}
-	}
-	data, err := json.Marshal(v2.SessionsFile{Version: v2.Version, Sessions: records})
-	if err == nil {
-		_, err = f.Write(append(data, '\n'))
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	err = errors.Join(err, f.Close())
-	if err != nil {
-		return fmt.Errorf("write sessions: %w", err)
-	}
-	if err := os.Rename(name, path); err != nil {
-		return fmt.Errorf("replace sessions: %w", err)
-	}
-	return nil
 }

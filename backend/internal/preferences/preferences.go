@@ -1,4 +1,4 @@
-// preferences store: per-user settings, JSON file, atomic writes, defaults, purge delay validation
+// preferences store: per-user settings, JSON file, atomic writes, migration on open, defaults, purge delay validation
 
 // Package preferences manages persistent user preferences with in-memory
 // caching and atomic file persistence. All users' preferences are stored in a
@@ -7,10 +7,12 @@
 package preferences
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"slices"
@@ -305,7 +307,15 @@ type Store struct {
 
 // Open opens (or creates) a multi-user preferences file at path.
 // If the file does not exist, an empty store is returned.
-func Open(path string) (*Store, error) {
+//
+// Open rewrites a file that holds an older version in the current one, so
+// released data does not keep the old version on disk until the next change. A
+// failed rewrite keeps the old file, which stays readable; Open logs the
+// failure to log and still returns the store.
+func Open(ctx context.Context, log *slog.Logger, path string) (*Store, error) {
+	if log == nil {
+		return nil, errors.New("logger is required")
+	}
 	data, err := os.ReadFile(path) //nolint:gosec // path is caller-provided
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -313,7 +323,7 @@ func Open(path string) (*Store, error) {
 		}
 		return nil, fmt.Errorf("read preferences: %w", err)
 	}
-	mf, err := decodeUsersFile(data)
+	mf, old, err := decodeUsersFile(data)
 	if err != nil {
 		return nil, fmt.Errorf("parse preferences: %w", err)
 	}
@@ -323,7 +333,13 @@ func Open(path string) (*Store, error) {
 	if mf.Users == nil {
 		mf.Users = map[string]Preferences{}
 	}
-	return &Store{path: path, cached: mf.Users}, nil
+	s := &Store{path: path, cached: mf.Users}
+	if old {
+		if err := s.saveLocked(); err != nil {
+			log.WarnContext(ctx, "cannot rewrite preferences file in the current version; keeping the old one", "path", path, "err", err)
+		}
+	}
+	return s, nil
 }
 
 // Get returns a copy of preferences for userID. Returns defaults when userID has no stored prefs.
@@ -350,20 +366,7 @@ func (s *Store) Update(userID string, fn func(*Preferences)) error {
 		return fmt.Errorf("validate preferences: %w", err)
 	}
 	s.cached[userID] = p
-	data, err := json.Marshal(usersFileToData(s.cached), json.Deterministic(true), jsontext.WithIndent("  "))
-	if err != nil {
-		return fmt.Errorf("marshal preferences: %w", err)
-	}
-	data = append(data, '\n')
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("write preferences: %w", err)
-	}
-	if err := os.Rename(tmp, s.path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("rename preferences: %w", err)
-	}
-	return nil
+	return s.saveLocked()
 }
 
 // BaseImages returns all distinct non-empty base images configured across all
@@ -388,6 +391,24 @@ func (s *Store) BaseImages() []ContainerImage {
 		images[i] = ContainerImage{BaseImage: baseImage, Platform: platform}
 	}
 	return images
+}
+
+// saveLocked atomically replaces the file with every user's preferences.
+func (s *Store) saveLocked() error {
+	data, err := json.Marshal(usersFileToData(s.cached), json.Deterministic(true), jsontext.WithIndent("  "))
+	if err != nil {
+		return fmt.Errorf("marshal preferences: %w", err)
+	}
+	data = append(data, '\n')
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return fmt.Errorf("write preferences: %w", err)
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("rename preferences: %w", err)
+	}
+	return nil
 }
 
 // currentVersion is the preferences file format version.

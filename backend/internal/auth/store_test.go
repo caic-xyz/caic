@@ -8,6 +8,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,13 +20,14 @@ import (
 	"time"
 
 	v1 "github.com/caic-xyz/caic/backend/internal/auth/data/v1"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestStore(t *testing.T) {
 	t.Run("configuration owns super administrator", func(t *testing.T) {
 		t.Parallel()
 		path := filepath.Join(t.TempDir(), "users.json")
-		store, err := Open(path, "github:root")
+		store, err := Open(t.Context(), logtest.New(t), path, "github:root")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,7 +86,7 @@ func TestStore(t *testing.T) {
 			t.Fatal("configuration authority persisted as an application role")
 		}
 		// Changing configuration changes effective roles on existing sessions after restart.
-		moved, err := Open(path, "github:other")
+		moved, err := Open(t.Context(), logtest.New(t), path, "github:other")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,10 +101,10 @@ func TestStore(t *testing.T) {
 		if err := store.SetDisabled(other.ID, true); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(path, "github:other"); err == nil {
+		if _, err := Open(t.Context(), logtest.New(t), path, "github:other"); err == nil {
 			t.Fatal("disabled identity silently became super administrator")
 		}
-		recovered, err := Open(path, "github:recovery")
+		recovered, err := Open(t.Context(), logtest.New(t), path, "github:recovery")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +119,7 @@ func TestStore(t *testing.T) {
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			for _, provider := range []Provider{ProviderGitHub, ProviderGitLab, ProviderGoogle} {
-				store, err := Open(filepath.Join(t.TempDir(), "users.json"), string(provider)+":123")
+				store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), string(provider)+":123")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -130,7 +132,7 @@ func TestStore(t *testing.T) {
 		t.Run("error", func(t *testing.T) {
 			t.Parallel()
 			for _, selector := range []string{"GitHub:1", "github", "github:", "github: 1", "github:a:b", "google:1\n", "unknown:1"} {
-				if _, err := Open(filepath.Join(t.TempDir(), "users.json"), selector); err == nil {
+				if _, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), selector); err == nil {
 					t.Errorf("accepted %q", selector)
 				}
 			}
@@ -138,7 +140,7 @@ func TestStore(t *testing.T) {
 			if err := os.WriteFile(path, []byte(`{"version":2,"users":[{"id":"injected","role":"super_admin"}]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Open(path, ""); err == nil {
+			if _, err := Open(t.Context(), logtest.New(t), path, ""); err == nil {
 				t.Fatal("persisted super_admin injected authority")
 			}
 		})
@@ -146,7 +148,7 @@ func TestStore(t *testing.T) {
 
 	t.Run("pairing validates approver at publication", func(t *testing.T) {
 		t.Parallel()
-		store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +179,7 @@ func TestStore(t *testing.T) {
 
 	t.Run("detached owner retains original generation", func(t *testing.T) {
 		t.Parallel()
-		store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +210,7 @@ func TestStore(t *testing.T) {
 
 	t.Run("refresh cannot restore suspended session", func(t *testing.T) {
 		t.Parallel()
-		store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -248,7 +250,7 @@ func TestStore(t *testing.T) {
 		t.Parallel()
 		t.Run("sessions lifetimes and restart", func(t *testing.T) {
 			t.Parallel()
-			s, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+			s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -288,7 +290,7 @@ func TestStore(t *testing.T) {
 			if _, err := s.UpsertUser(&u); !errors.Is(err, ErrAccountDisabled) {
 				t.Fatalf("provider login: %v", err)
 			}
-			again, err := Open(s.path, "")
+			again, err := Open(t.Context(), logtest.New(t), s.path, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -326,7 +328,7 @@ func TestStore(t *testing.T) {
 		})
 		t.Run("authenticated HTTP stream closes", func(t *testing.T) {
 			t.Parallel()
-			store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+			store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -367,7 +369,7 @@ func TestStore(t *testing.T) {
 
 		t.Run("persistence failure does not publish", func(t *testing.T) {
 			t.Parallel()
-			s, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+			s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -393,7 +395,7 @@ func TestStore(t *testing.T) {
 			if !ok || current.AccountEpoch != 0 {
 				t.Fatalf("failed save changed authority: %+v", current)
 			}
-			again, err := Open(s.path, "")
+			again, err := Open(t.Context(), logtest.New(t), s.path, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -403,7 +405,7 @@ func TestStore(t *testing.T) {
 		})
 		t.Run("last enabled administrator", func(t *testing.T) {
 			t.Parallel()
-			s, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+			s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -445,7 +447,7 @@ func TestStore(t *testing.T) {
 			if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			s, err := Open(p, "")
+			s, err := Open(t.Context(), logtest.New(t), p, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -458,9 +460,6 @@ func TestStore(t *testing.T) {
 			}
 			if u.Role != RoleMember {
 				t.Fatalf("historical role = %q", u.Role)
-			}
-			if err := saveUsersFile(&s.file, p); err != nil {
-				t.Fatal(err)
 			}
 			raw, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
 			if err != nil {
@@ -477,7 +476,7 @@ func TestStore(t *testing.T) {
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("users shape = %#v, want %#v", got, want)
 			}
-			again, err := Open(p, "")
+			again, err := Open(t.Context(), logtest.New(t), p, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -493,7 +492,7 @@ func TestStore(t *testing.T) {
 				t.Fatalf("permissions = %v", info.Mode().Perm())
 			}
 		})
-		t.Run("released rewrite", func(t *testing.T) {
+		t.Run("released file migrates on open", func(t *testing.T) {
 			t.Parallel()
 			at := time.Date(2026, 11, 20, 10, 0, 0, 123456789, time.UTC)
 			released := v1.UsersFile{Version: v1.Version, Users: []v1.User{
@@ -510,15 +509,12 @@ func TestStore(t *testing.T) {
 			if err := os.WriteFile(p, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			s, err := Open(p, "")
+			s, err := Open(t.Context(), logtest.New(t), p, "")
 			if err != nil {
 				t.Fatal(err)
 			}
 			if u, ok := s.FindByID("usr_b"); !ok || !u.Disabled {
 				t.Fatalf("usr_b = %+v", u)
-			}
-			if err := saveUsersFile(&s.file, p); err != nil {
-				t.Fatal(err)
 			}
 			rewritten, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
 			if err != nil {
@@ -559,6 +555,44 @@ func TestStore(t *testing.T) {
 				t.Fatalf("rewrite changed users.json:\n%s\nwant:\n%s", rewritten, migrated)
 			}
 		})
+		t.Run("released file stays readable when its rewrite fails", func(t *testing.T) {
+			t.Parallel()
+			at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+			released := v1.UsersFile{Version: v1.Version, Users: []v1.User{
+				{ID: "usr_a", Role: v1.RoleAdmin, Provider: "github", ProviderID: "1", Username: "a", AccessToken: "t", CreatedAt: at, LastSeenAt: at},
+			}}
+			data, err := json.Marshal(released, jsontext.WithIndent("  "))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data = append(data, '\n')
+			p := filepath.Join(t.TempDir(), "users.json")
+			if err := os.WriteFile(p, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// A directory at the temporary path fails the atomic save.
+			if err := os.Mkdir(p+".tmp", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			s, err := Open(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), p, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if u, ok := s.FindByID("usr_a"); !ok || u.Role != RoleAdmin || !u.CreatedAt.Equal(at) {
+				t.Fatalf("usr_a = %+v, %t", u, ok)
+			}
+			kept, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(kept, data) {
+				t.Fatalf("failed rewrite changed users.json:\n%s", kept)
+			}
+			if !strings.Contains(logs.String(), `level=WARN msg="cannot rewrite users file in the current version; keeping the old one"`) {
+				t.Fatalf("failed rewrite was not reported: %s", logs.String())
+			}
+		})
 		t.Run("unsupported version", func(t *testing.T) {
 			t.Parallel()
 			for _, fixture := range []string{`{"users":[]}`, `{"version":3,"users":[]}`} {
@@ -566,7 +600,7 @@ func TestStore(t *testing.T) {
 				if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := Open(p, ""); err == nil || !strings.Contains(err.Error(), "unsupported users version") {
+				if _, err := Open(t.Context(), logtest.New(t), p, ""); err == nil || !strings.Contains(err.Error(), "unsupported users version") {
 					t.Fatalf("Open(%s) error = %v, want unsupported users version", fixture, err)
 				}
 			}
@@ -578,11 +612,11 @@ func TestStore(t *testing.T) {
 				if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				s, err := Open(p, "")
+				s, err := Open(t.Context(), logtest.New(t), p, "")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := saveUsersFile(&s.file, p); err != nil {
+				if err := s.saveUsersLocked(&s.file); err != nil {
 					t.Fatal(err)
 				}
 				raw, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
@@ -605,7 +639,7 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("SetRole", func(t *testing.T) {
 		t.Parallel()
-		s, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -647,7 +681,7 @@ func TestStore(t *testing.T) {
 		if success != 1 {
 			t.Fatalf("successful demotions = %d", success)
 		}
-		again, err := Open(s.path, "")
+		again, err := Open(t.Context(), logtest.New(t), s.path, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -674,7 +708,7 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("failed publication", func(t *testing.T) {
 		t.Parallel()
-		s, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		s, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -716,7 +750,7 @@ func TestStore(t *testing.T) {
 		if err := os.WriteFile(p, []byte(`{"version":2,"users":[{"id":"a","role":"owner"}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(p, ""); err == nil {
+		if _, err := Open(t.Context(), logtest.New(t), p, ""); err == nil {
 			t.Fatal("opened invalid authority")
 		}
 	})
@@ -726,10 +760,10 @@ func TestStore(t *testing.T) {
 		if err := os.WriteFile(p, []byte(`{"version":1,"users":[{"id":"local","provider":"github","providerID":"1"}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Open(p, ""); err == nil || !strings.Contains(err.Error(), "reserved") {
+		if _, err := Open(t.Context(), logtest.New(t), p, ""); err == nil || !strings.Contains(err.Error(), "reserved") {
 			t.Fatalf("Open() error = %v, want reserved ID", err)
 		}
-		if _, err := Open("", ""); err == nil {
+		if _, err := Open(t.Context(), logtest.New(t), "", ""); err == nil {
 			t.Fatal("opened a persisted store without a path")
 		}
 	})
@@ -788,7 +822,7 @@ func TestStore(t *testing.T) {
 	})
 	t.Run("WithAccountAuthority", func(t *testing.T) {
 		t.Parallel()
-		store, err := Open(filepath.Join(t.TempDir(), "users.json"), "")
+		store, err := Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}

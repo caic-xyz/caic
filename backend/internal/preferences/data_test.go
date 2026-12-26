@@ -3,7 +3,9 @@
 package preferences
 
 import (
+	"bytes"
 	"encoding/json/v2"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestPreferencesPersistence(t *testing.T) {
@@ -22,14 +26,14 @@ func TestPreferencesPersistence(t *testing.T) {
 		if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(p)
+		s, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Update("custom", func(*Preferences) {}); err != nil {
 			t.Fatal(err)
 		}
-		again, err := Open(p)
+		again, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +69,7 @@ func TestPreferencesPersistence(t *testing.T) {
 					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":2`+tc.settings+`}}}`), 0o600); err != nil {
 						t.Fatal(err)
 					}
-					s, err := Open(p)
+					s, err := Open(t.Context(), logtest.New(t), p)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -88,17 +92,15 @@ func TestPreferencesPersistence(t *testing.T) {
 					if err := os.WriteFile(p, []byte(`{"users":{"fixture":{"version":2`+tc.settings+`}}}`), 0o600); err != nil {
 						t.Fatal(err)
 					}
-					if _, err := Open(p); err == nil {
+					if _, err := Open(t.Context(), logtest.New(t), p); err == nil {
 						t.Fatal("expected invalid purge delay")
 					}
 				})
 			}
 		})
 	})
-	t.Run("released_migration", func(t *testing.T) {
-		t.Parallel()
-		// Version 1 as v0.16.0 wrote it: purgeDelay in nanoseconds.
-		const released = `{
+	// Version 1 as v0.16.0 wrote it: purgeDelay in nanoseconds.
+	const released = `{
   "users": {
     "a": {
       "version": 1,
@@ -176,20 +178,19 @@ func TestPreferencesPersistence(t *testing.T) {
   }
 }
 `
+	t.Run("released_migration", func(t *testing.T) {
+		t.Parallel()
 		p := filepath.Join(t.TempDir(), "preferences.json")
 		if err := os.WriteFile(p, []byte(released), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(p)
+		s, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		b := s.Get("b")
 		if b.Version != currentVersion || b.Settings.PurgeDelay != 91*time.Second || b.Settings.RuntimeSettings["docker"].MaxCPUs != 4 || *b.Settings.Harnesses.Pi.ReserveTokens != 0 {
 			t.Fatalf("migrated preferences = %+v", b)
-		}
-		if err := s.Update("a", func(*Preferences) {}); err != nil {
-			t.Fatal(err)
 		}
 		rewritten, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
 		if err != nil {
@@ -206,12 +207,41 @@ func TestPreferencesPersistence(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("migrated preferences.json:\n%s\nwant:\n%s", rewritten, v2)
 		}
-		again, err := Open(p)
+		again, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if after := again.Get("b"); !reflect.DeepEqual(after, b) {
 			t.Fatalf("preferences changed on reload: %+v", after)
+		}
+	})
+	t.Run("released_rewrite_failure", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(t.TempDir(), "preferences.json")
+		if err := os.WriteFile(p, []byte(released), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// A directory at the temporary path fails the atomic save.
+		if err := os.Mkdir(p+".tmp", 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var logs bytes.Buffer
+		s, err := Open(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b := s.Get("b"); b.Version != currentVersion || b.Settings.PurgeDelay != 91*time.Second {
+			t.Fatalf("migrated preferences = %+v", b)
+		}
+		kept, err := os.ReadFile(p) //nolint:gosec // Test-owned file in t.TempDir.
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(kept) != released {
+			t.Fatalf("failed rewrite changed preferences.json:\n%s", kept)
+		}
+		if !strings.Contains(logs.String(), `level=WARN msg="cannot rewrite preferences file in the current version; keeping the old one"`) {
+			t.Fatalf("failed rewrite was not reported: %s", logs.String())
 		}
 	})
 	t.Run("historical_round_trip", func(t *testing.T) {
@@ -221,7 +251,7 @@ func TestPreferencesPersistence(t *testing.T) {
 		if err := os.WriteFile(p, []byte(fixture), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(p)
+		s, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -246,7 +276,7 @@ func TestPreferencesPersistence(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("preferences shape = %#v, want %#v", got, want)
 		}
-		again, err := Open(p)
+		again, err := Open(t.Context(), logtest.New(t), p)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -263,9 +293,12 @@ func TestPreferencesPersistence(t *testing.T) {
 	})
 	t.Run("empty_collections", func(t *testing.T) {
 		t.Parallel()
-		f, err := decodeUsersFile([]byte(`{"users":{"fixture":{"version":2,"repositories":[],"models":{},"efforts":{"codex":null},"settings":{"cacheMappings":[],"customMounts":[],"runtimeSettings":{},"wellKnownCaches":{}}}}}`))
+		f, old, err := decodeUsersFile([]byte(`{"users":{"fixture":{"version":2,"repositories":[],"models":{},"efforts":{"codex":null},"settings":{"cacheMappings":[],"customMounts":[],"runtimeSettings":{},"wellKnownCaches":{}}}}}`))
 		if err != nil {
 			t.Fatal(err)
+		}
+		if old {
+			t.Fatal("version 2 reported as older")
 		}
 		p := f.Users["fixture"]
 		if p.Repositories == nil || p.Models == nil || p.Settings.CacheMappings == nil || p.Settings.CustomMounts == nil || p.Settings.RuntimeSettings == nil || p.Settings.WellKnownCaches == nil || p.Efforts["codex"] != nil {

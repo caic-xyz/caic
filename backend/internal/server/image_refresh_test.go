@@ -36,7 +36,7 @@ func (f *imageWarmerFake) Warmup(ctx context.Context, _, _ io.Writer, opts *md.W
 
 func TestImageRefresh(t *testing.T) {
 	t.Parallel()
-	prefs, err := preferences.Open(filepath.Join(t.TempDir(), "preferences.json"))
+	prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestImageRefresh(t *testing.T) {
 		// Minimized from a host whose runtime could not reach the registry: the
 		// warmup's base image pull never returned.
 		synctest.Test(t, func(t *testing.T) {
-			prefs, err := preferences.Open(filepath.Join(t.TempDir(), "preferences.json"))
+			prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -176,7 +176,7 @@ func TestImageRefresh(t *testing.T) {
 
 func TestImageRefreshShutdown(t *testing.T) {
 	t.Parallel()
-	prefs, err := preferences.Open(filepath.Join(t.TempDir(), "preferences.json"))
+	prefs, err := preferences.Open(t.Context(), logtest.New(t), filepath.Join(t.TempDir(), "preferences.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

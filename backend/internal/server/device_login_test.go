@@ -43,7 +43,7 @@ func TestDeviceLogin(t *testing.T) {
 	}
 	setup := func(t *testing.T) (*testRouter, http.Handler, auth.User, string, string) {
 		dir := t.TempDir()
-		store, err := auth.Open(filepath.Join(dir, "users.json"), "")
+		store, err := auth.Open(t.Context(), logtest.New(t), filepath.Join(dir, "users.json"), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -169,7 +169,7 @@ func TestDeviceLogin(t *testing.T) {
 					} else {
 						poll()
 					}
-					restarted, err := auth.Open(filepath.Join(filepath.Dir(path), "users.json"), "")
+					restarted, err := auth.Open(ctx, logtest.New(t), filepath.Join(filepath.Dir(path), "users.json"), "")
 					if err != nil {
 						t.Fatal(err)
 					}

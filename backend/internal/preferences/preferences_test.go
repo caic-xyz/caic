@@ -9,6 +9,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 func TestPreferences(t *testing.T) {
@@ -489,7 +491,7 @@ func TestUsers(t *testing.T) {
 	t.Run("round_trip", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -520,7 +522,7 @@ func TestUsers(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Reopen to verify persistence.
-		s2, err := Open(fp)
+		s2, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -595,7 +597,7 @@ func TestUsers(t *testing.T) {
 	t.Run("missing_file_returns_defaults", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "nonexistent", "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -611,7 +613,7 @@ func TestUsers(t *testing.T) {
 	t.Run("update_persists", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -621,7 +623,7 @@ func TestUsers(t *testing.T) {
 		if _, err := os.Stat(fp); err != nil {
 			t.Fatal(err)
 		}
-		s2, err := Open(fp)
+		s2, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -633,7 +635,7 @@ func TestUsers(t *testing.T) {
 	t.Run("users_are_isolated", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -648,7 +650,7 @@ func TestUsers(t *testing.T) {
 	t.Run("update_rejects_invalid_prefs", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -667,7 +669,7 @@ func TestUsers(t *testing.T) {
 	t.Run("get_returns_deep_copy", func(t *testing.T) {
 		t.Parallel()
 		fp := filepath.Join(t.TempDir(), "preferences.json")
-		s, err := Open(fp)
+		s, err := Open(t.Context(), logtest.New(t), fp)
 		if err != nil {
 			t.Fatal(err)
 		}
