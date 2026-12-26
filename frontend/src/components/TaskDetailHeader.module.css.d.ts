@@ -10,8 +10,8 @@ declare const classes: {
   readonly "ciCheckRow": string;
   readonly "ciCheckRunning": string;
   readonly "ciCheckStatus": string;
-  readonly "ciDetails": string;
   readonly "ciDropdown": string;
+  readonly "ciMenu": string;
   readonly "ciStatus": string;
   readonly "ciStatus_failure": string;
   readonly "ciStatus_incomplete": string;
@@ -24,10 +24,9 @@ declare const classes: {
   readonly "fullscreen": string;
   readonly "glyphLink": string;
   readonly "header": string;
-  readonly "header-loading": string;
   readonly "headerBranch": string;
   readonly "headerContent": string;
-  readonly "headerLoading": string;
+  readonly "headerContext": string;
   readonly "headerMeta": string;
   readonly "headerPR": string;
   readonly "headerRepo": string;

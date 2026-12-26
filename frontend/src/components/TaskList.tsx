@@ -10,11 +10,13 @@ import ArrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.sv
 import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 
 import { focusTransitionPending } from "../deferFocus";
+import type { TaskActionError } from "../failures";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
 
 import TaskCard from "./TaskCard";
 import ActionButton from "./ActionButton";
 import CIDot from "./CIDot";
+import InlineError from "./InlineError";
 import styles from "./TaskList.module.css";
 
 export interface TaskListProps {
@@ -31,17 +33,22 @@ export interface TaskListProps {
   now: Accessor<number>;
   onSelect: (id: string) => void;
   onStop: (id: string) => void;
-  onPurge: (id: string, confirmed: boolean) => void;
+  onPurge: (id: string) => void;
   onRevive: (id: string) => void;
   onFork: (id: string) => void;
   onQuotaRecovery: (id: string) => void;
-  onError: (message: string) => void;
+  actionError: (id: string) => TaskActionError | null;
+  onActionError: (id: string, message: string | null) => void;
+  onDismissError: (id: string) => void;
+  onSyncError: (id: string, error: TaskActionError | null) => void;
   supportsCompact: (harness: string) => boolean;
   harnessLogoUrl: (harness: string) => string | undefined;
-  actionId: Accessor<string | null>;
+  actionPending: (id: string) => boolean;
   autoFixCI: Accessor<boolean>;
   autoFixPR: Accessor<boolean>;
   onFixCI?: (repoPath: string) => void;
+  /** Why the repository's latest CI repair did not start; empty without a failure. */
+  fixCIError: (repoPath: string) => string;
   voiceConnected: Accessor<boolean>;
   getTaskNumber: (id: string) => number | undefined;
 }
@@ -359,14 +366,17 @@ export default function TaskList(props: TaskListProps) {
         now={props.now}
         onClick={() => props.onSelect(t().id)}
         onStop={() => props.onStop(t().id)}
-        onPurge={(confirmed) => props.onPurge(t().id, confirmed)}
+        onPurge={() => props.onPurge(t().id)}
         onRevive={() => props.onRevive(t().id)}
         purgeModifierActive={purgeModifierActive()}
         onFork={() => props.onFork(t().id)}
         onQuotaRecovery={() => props.onQuotaRecovery(t().id)}
-        onError={props.onError}
+        actionError={props.actionError(t().id)}
+        onActionError={(message) => props.onActionError(t().id, message)}
+        onDismissError={() => props.onDismissError(t().id)}
+        onSyncError={(error) => props.onSyncError(t().id, error)}
         supportsCompact={props.supportsCompact(t().harness)}
-        actionLoading={props.actionId() === t().id}
+        actionLoading={props.actionPending(t().id)}
         voiceNumber={props.voiceConnected() ? props.getTaskNumber(t().id) : undefined}
       />
     );
@@ -454,6 +464,7 @@ export default function TaskList(props: TaskListProps) {
                     )}
                   </Show>
                 </div>
+                <Show when={props.fixCIError(repo)}>{(message) => <InlineError message={message()} />}</Show>
                 <For each={group().active.map((task) => task.id)}>{renderTask}</For>
 
                 <Show when={group().stopped.length > 0}>

@@ -5,6 +5,8 @@ import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import ActionButton from "./ActionButton";
+import RetryAlert from "./RetryAlert";
+import { loadFailed } from "../failures";
 import { loadPdf } from "../pdf";
 import { useTaskView } from "../taskView";
 import { taskRawURL } from "../runtimePath";
@@ -24,6 +26,8 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
   const [width, setWidth] = createSignal(0);
   const [busy, setBusy] = createSignal(true);
   const [error, setError] = createSignal<string | null>(null);
+  // Each retry loads the document again.
+  const [attempt, setAttempt] = createSignal(0);
   const pageNumber = createMemo(() => {
     const value = Number(query.pdfPage);
     return Number.isInteger(value) && value >= 1 && value <= (pdf()?.numPages ?? 0) ? value : 1;
@@ -41,6 +45,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
   });
 
   createEffect(() => {
+    attempt();
     const abort = new AbortController();
     const loading = loadPdf(taskRawURL(props.taskId, props.path), abort.signal);
     let disposed = false;
@@ -52,7 +57,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
         if (!disposed) setPdf(doc);
       },
       (err: unknown) => {
-        if (!disposed) setError(err instanceof Error ? err.message : "Failed to load PDF");
+        if (!disposed) setError(loadFailed("the PDF", err));
       },
     );
     onCleanup(() => {
@@ -116,7 +121,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
       }
     })().catch((err: unknown) => {
       if (!disposed) {
-        setError(err instanceof Error ? err.message : "Failed to render PDF page");
+        setError(loadFailed("the PDF page", err));
         setBusy(false);
       }
     });
@@ -173,9 +178,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
       </Show>
       <Show when={error()}>
         {(message) => (
-          <div class={styles.error} role="alert">
-            {message()}
-          </div>
+          <RetryAlert message={message()} label="Retry PDF" onRetry={() => setAttempt((count) => count + 1)} />
         )}
       </Show>
       <Show when={busy() && !error()}>

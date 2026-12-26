@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "breadcrumb": string;
   readonly "container": string;
+  readonly "dockedHistoryStatus": string;
   readonly "headerBranch": string;
   readonly "headerMeta": string;
   readonly "headerRepo": string;

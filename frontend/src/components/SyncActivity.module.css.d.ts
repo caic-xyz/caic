@@ -3,7 +3,6 @@ declare const classes: {
   readonly "branch": string;
   readonly "cancel": string;
   readonly "entry": string;
-  readonly "error": string;
   readonly "header": string;
   readonly "icon": string;
   readonly "log": string;

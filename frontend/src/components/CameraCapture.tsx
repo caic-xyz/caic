@@ -6,6 +6,7 @@ import SwitchCameraIcon from "@material-symbols/svg-400/outlined/cameraswitch.sv
 
 import { canvasToBlob } from "../images";
 
+import InlineError from "./InlineError";
 import ModalDialog from "./ModalDialog";
 import styles from "./CameraCapture.module.css";
 
@@ -110,9 +111,7 @@ export default function CameraCapture(props: Props) {
   return (
     <ModalDialog class={styles.dialog} onClose={props.onClose}>
       <Show when={error()}>
-        <p role="alert" class={styles.error}>
-          {error()}
-        </p>
+        <InlineError message={error()} class={styles.error} />
       </Show>
       <>
         <video

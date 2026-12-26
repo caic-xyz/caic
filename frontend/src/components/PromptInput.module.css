@@ -200,10 +200,10 @@
   flex-shrink: 0;
 }
 
-.imageError {
+.imageStatus {
   margin: 0.25rem 0;
   font-size: 0.85rem;
-  color: var(--color-danger);
+  color: var(--color-text-secondary);
 }
 
 /* The 1.25rem glyph matches the 20px icons these controls pass, in the units the

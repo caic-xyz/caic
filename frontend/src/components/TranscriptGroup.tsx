@@ -14,6 +14,7 @@ import type {
   TaskPlan,
 } from "@sdk/types.gen";
 
+import type { AnswerControls } from "../answerDraft";
 import { formatMoney, formatTokens } from "../formatting";
 import { rateLimitPercentage, type EmbeddedThinking, type MessageGroup } from "../grouping";
 import { inputImageViewURL } from "../runtimePath";
@@ -24,6 +25,7 @@ import SkillStrip from "./SkillStrip";
 import ThinkingCard from "./ThinkingCard";
 import TimingIcon from "./TimingIcon";
 import { toolGroupWork, ToolMessageGroup, toolResultText } from "./ToolCallCard";
+import FailureBox from "./FailureBox";
 import WidgetCard from "./WidgetCard";
 import styles from "./TranscriptGroup.module.css";
 import transcriptStyles from "./transcriptPrimitives.module.css";
@@ -35,7 +37,7 @@ export function GroupContent(props: {
   taskId: string;
   isWaiting: () => boolean;
   lastAskGroup: () => MessageGroup | null;
-  onAskAnswer: (text: string) => void;
+  answer: AnswerControls;
   currentPlan: TaskPlan | null;
   onClearAndExecutePlan?: () => void;
   pendingAction?: () => string | null;
@@ -56,7 +58,7 @@ export function GroupContent(props: {
             ask={ask}
             interactive={props.isWaiting() && group() === props.lastAskGroup()}
             answerText={group().answerText}
-            onSubmit={props.onAskAnswer}
+            answer={props.answer}
           />
         )}
       </Match>
@@ -213,21 +215,22 @@ export function SessionBoundaryItem(props: { event: EventMessage; grouped: boole
 }
 
 function agentError(sys: EventSystem): JSX.Element {
-  return <div class={styles.agentError}>{sys.detail || "Agent error"}</div>;
+  return <FailureBox message={sys.detail || "Agent error"} />;
 }
 
 // systemPresentations renders every system subtype the server sends; a new API
 // subtype fails type checking until it has a presentation here.
 const systemPresentations: Record<EventSystemSubtype, (sys: EventSystem) => JSX.Element> = {
-  api_error: () => <div class={styles.agentError}>API error</div>,
+  api_error: () => <FailureBox message="API error" />,
   compact_boundary: (sys) => {
     const summary = compactTokenSummary(sys.contextTokensBefore, sys.contextTokensAfter);
     return <div class={styles.contextCleared}>Conversation compacted{summary ? ` · ${summary}` : ""}</div>;
   },
   compact_error: (sys) => (
-    <div class={styles.agentError} data-testid="compact-error">
-      Context compaction failed{sys.detail ? `: ${sys.detail}` : ""}
-    </div>
+    <FailureBox
+      message={`Context compaction failed${sys.detail ? `: ${sys.detail}` : ""}`}
+      data-testid="compact-error"
+    />
   ),
   compact_start: (sys) => (
     <div class={styles.systemMsg} data-testid="compact-start">
@@ -344,7 +347,7 @@ function MessageItem(props: { taskId: string; ev: EventMessage; turnTiming?: His
         {(result) => <ResultCard result={result} turnTiming={props.turnTiming} />}
       </Match>
       <Match when={props.ev.error} keyed>
-        {(err) => <div class={styles.agentError}>Agent exited: {err.err}</div>}
+        {(err) => <FailureBox message={`Agent exited: ${err.err}`} />}
       </Match>
     </Switch>
   );

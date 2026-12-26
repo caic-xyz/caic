@@ -81,7 +81,10 @@ export default function TaskDetailPage() {
               onEditQueuedInput={(queued) => s.editQueuedInput(taskId, queued)}
               onSendInput={(steer) => s.sendTaskInput(taskId, steer)}
               onCancelInputConversion={() => s.cancelInputConversion(taskId)}
-              onError={s.showWarning}
+              actionError={s.taskActionError(taskId)}
+              onActionError={(message) => s.setTaskActionError(taskId, message)}
+              onSyncError={(error) => s.setTaskSyncError(taskId, error)}
+              answer={s.answerControls(taskId)}
             />
           </DetailPane>
         );

@@ -11,7 +11,6 @@ declare const classes: {
   readonly "cacheSize": string;
   readonly "compactionBudget": string;
   readonly "compactionSettings": string;
-  readonly "modelRefreshFeedback": string;
   readonly "oauthGrantCard": string;
   readonly "oauthGrantDetails": string;
   readonly "oauthGrantHeader": string;
@@ -25,7 +24,6 @@ declare const classes: {
   readonly "saveStatus": string;
   readonly "sectionNav": string;
   readonly "settingsDescription": string;
-  readonly "settingsDescriptionError": string;
   readonly "settingsError": string;
   readonly "settingsHeader": string;
   readonly "settingsInput": string;

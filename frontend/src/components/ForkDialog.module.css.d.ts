@@ -6,7 +6,6 @@ declare const classes: {
   readonly "forkInput": string;
   readonly "forkRow": string;
   readonly "forkTitle": string;
-  readonly "handoffError": string;
   readonly "handoffHint": string;
   readonly "handoffRow": string;
   readonly "recoveryIntro": string;

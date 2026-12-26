@@ -24,6 +24,8 @@ import ImagePreview from "./ImagePreview";
 import FileViewerHeader from "./FileViewerHeader";
 
 import styles from "./FileContentViewer.module.css";
+import { loadFailed } from "../failures";
+import RetryAlert from "./RetryAlert";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import { dirname, isMarkdownPath, joinRuntimePath, taskRawURL, taskViewURL } from "../runtimePath";
 import { splitFrontMatter } from "../frontMatter";
@@ -156,9 +158,14 @@ function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "vi
         onError={() => setFailed(true)}
       />
       <Show when={failed()}>
-        <div class={styles.error} role="alert">
-          Unable to play this {props.kind} file. Open the raw file to download it.
-        </div>
+        <RetryAlert
+          message={`Could not play this ${props.kind} file. Open the raw file to download it.`}
+          label={`Retry ${props.kind}`}
+          onRetry={() => {
+            setFailed(false);
+            media.load();
+          }}
+        />
       </Show>
     </div>
   );
@@ -171,7 +178,7 @@ export default function FileContentViewer(props: Props) {
   const [imageError, setImageError] = createSignal(false);
   const [wrap, setWrap] = createSignal(false);
   onCleanup(() => abort?.abort());
-  const [file] = createResource(
+  const [file, { refetch }] = createResource(
     () => ({ taskId: props.taskId, path: props.path }),
     (source) => {
       abort?.abort();
@@ -214,17 +221,21 @@ export default function FileContentViewer(props: Props) {
       >
         <Switch>
           <Match when={file.state === "errored"}>
-            <div class={styles.error} role="alert">
-              {file.error instanceof Error ? file.error.message : "Failed to load file"}
-            </div>
+            <RetryAlert
+              message={loadFailed("the file", file.error)}
+              label="Retry file"
+              onRetry={() => void refetch()}
+            />
           </Match>
           <Match when={file.state === "ready" && file()?.kind === "image"}>
             <Show
               when={!imageError()}
               fallback={
-                <div class={styles.error} role="alert">
-                  Failed to load image
-                </div>
+                <RetryAlert
+                  message="Could not load the image"
+                  label="Retry image"
+                  onRetry={() => setImageError(false)}
+                />
               }
             >
               <ImagePreview

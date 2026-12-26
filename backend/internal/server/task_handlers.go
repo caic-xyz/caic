@@ -58,6 +58,7 @@ type taskHandlers struct {
 
 	warnings    *WarningStore
 	systemStats *systemStats
+	usage       *usageHandlers
 }
 
 func (h *taskHandlers) pollCI(ctx context.Context) {
@@ -84,6 +85,9 @@ func (h *taskHandlers) handleConversationTaskEvents(w http.ResponseWriter, r *ht
 	h.handleTaskListEvents(w, r.WithContext(ctx))
 }
 
+// handleTaskListEvents streams the task list, host state, and usage snapshots.
+// They share one stream because a browser allows six HTTP/1.1 connections per
+// server for all its windows; when streams hold them all, requests wait forever.
 func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Request) {
 	if !negotiateContent(w, r, nil, apidto.MediaTypeSSE) {
 		return
@@ -116,6 +120,15 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 	// Seed CI status immediately on connect (once); subsequent updates come from
 	// webhooks (App) or the ciTicker (polling).
 	var healthChanged <-chan struct{}
+	var usageUpdates chan *v2.UsageResp
+	// The scope matches the get_usage MCP tool.
+	if mcpHasScope(ctx, mcpScopeRead) {
+		usageCtx, cancel := context.WithCancel(ctx)
+		var workers sync.WaitGroup
+		defer func() { cancel(); workers.Wait() }()
+		usageUpdates = make(chan *v2.UsageResp)
+		workers.Go(func() { h.usage.watch(usageCtx, usageUpdates) })
+	}
 	heartbeatTicker := time.NewTicker(streamHeartbeatInterval)
 	defer heartbeatTicker.Stop()
 	emitHealth := func() error {
@@ -352,6 +365,11 @@ func (h *taskHandlers) handleTaskListEvents(w http.ResponseWriter, r *http.Reque
 			case <-heartbeatTicker.C:
 				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "heartbeat", Heartbeat: streamHeartbeat()}); err != nil {
 					h.log.WarnContext(ctx, "emit task-list heartbeat", "err", err)
+					return
+				}
+			case resp := <-usageUpdates:
+				if err := emitTaskListEvent(stream, &v2.TaskListEvent{Kind: "usage", Usage: resp}); err != nil {
+					h.log.WarnContext(ctx, "emit usage", "err", err)
 					return
 				}
 			case id := <-focusCh:

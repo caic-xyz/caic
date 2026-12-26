@@ -7,7 +7,7 @@ import { createSignal, Show, useContext } from "solid-js";
 import { expect, vi } from "@tests/expect";
 import { wireJSON } from "@tests/wire";
 import { FakeEventSource } from "@tests/eventSource";
-import { validateTaskListEvent, validateUsageResp } from "@sdk/validate.gen";
+import { validateTaskListEvent } from "@sdk/validate.gen";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 
@@ -16,10 +16,12 @@ import type {
   Repo,
   PreferencesResp,
   HarnessInfo,
+  StatusResp,
   Task,
   Warning,
   TaskListEvent,
   StreamHeartbeat,
+  UsageResp,
 } from "@sdk/types.gen";
 
 // Structured HTTP errors preserve the transport status used by route recovery.
@@ -69,12 +71,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-// Stub EventSource to prevent real SSE connections. The task and usage stream
-// mocks record each source they open; events reach only the sources still open,
-// because the application closes its stream on cleanup and on every reconnect.
+// Stub EventSource to prevent real SSE connections. The task stream mock records
+// each source it opens; events reach only the sources still open, because the
+// application closes its stream on cleanup and on every reconnect.
 vi.stubGlobal("EventSource", FakeEventSource);
 const taskSources: FakeEventSource[] = [];
-const usageSources: FakeEventSource[] = [];
 
 function liveSources(sources: FakeEventSource[]): FakeEventSource[] {
   return sources.filter((source) => source.readyState !== FakeEventSource.CLOSED);
@@ -110,12 +111,12 @@ function dispatchWarning(warning: Warning) {
   dispatchSSE({ kind: "warning", warning });
 }
 
-function dispatchUsageSSE(data: unknown) {
-  deliver(requireLiveSubscription(usageSources, "dispatchUsageSSE"), data);
+function dispatchUsage(usage: UsageResp) {
+  dispatchSSE({ kind: "usage", usage });
 }
 
 function dispatchOpen() {
-  for (const source of requireLiveSubscription([...taskSources, ...usageSources], "dispatchOpen")) {
+  for (const source of requireLiveSubscription(taskSources, "dispatchOpen")) {
     source.dispatchEvent(new Event("open"));
   }
 }
@@ -130,7 +131,9 @@ import App from "./App";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { executeFrontendVoiceTool } from "@gomodedev/gomode/web/FrontendVoiceTools";
 import { api } from "./api";
+import { newAnswerDraft } from "./answerDraft";
 import { taskDiffCache } from "./diffCache";
+import { saveDrafts } from "./draftStorage";
 import { AuthProvider, useAuth } from "./AuthContext";
 import VoiceTaskFocus from "./VoiceTaskFocus";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
@@ -157,7 +160,6 @@ const apiSpyNames = [
   "triggerUpdate",
   "listOAuthGrants",
   "revokeOAuthGrant",
-  "getUsage",
   "getUsageDashboard",
   "listRepoBranches",
   "cloneRepo",
@@ -171,7 +173,6 @@ const apiSpyNames = [
   "reviveTask",
   "globalTaskEvents",
   "conversationTaskEvents",
-  "globalUsageEvents",
   "historyEvents",
   "sendInput",
   "restartTask",
@@ -296,7 +297,6 @@ beforeEach(() => {
     defaults: [{ transport: "webrtc", id: "test" }],
   }));
   taskSources.length = 0;
-  usageSources.length = 0;
   initialTaskSnapshot = [];
   window.__CAIC_BOOTSTRAP__ = { authProviders: [] };
   window.history.replaceState(null, "", "/");
@@ -314,12 +314,6 @@ beforeEach(() => {
   };
   vi.mocked(api.globalTaskEvents).mockImplementation(taskEvents);
   vi.mocked(api.conversationTaskEvents).mockImplementation((_conversationID, handlers) => taskEvents(handlers));
-  vi.mocked(api.globalUsageEvents).mockImplementation(((handlers: { onMessage: (event: unknown) => void }) => {
-    const es = new FakeEventSource("");
-    usageSources.push(es);
-    es.addEventListener("message", (e) => handlers.onMessage(validateUsageResp(JSON.parse(e.data))));
-    return es;
-  }) as unknown as typeof api.globalUsageEvents);
   vi.mocked(api.listCaches).mockResolvedValue(null as never);
   vi.mocked(api.getCacheSizes).mockResolvedValue(null as never);
   vi.mocked(api.getMetrics).mockResolvedValue({ series: [] } as never);
@@ -367,7 +361,6 @@ beforeEach(() => {
     autoUpdateEnabled: false,
   });
   vi.mocked(api.listOAuthGrants).mockResolvedValue({ grants: [] });
-  vi.mocked(api.getUsage).mockRejectedValue(new Error("no usage"));
   vi.mocked(api.getUsageDashboard).mockRejectedValue(new Error("no usage dashboard"));
   vi.mocked(api.listRepoBranches).mockResolvedValue({
     branches: [{ name: "main" }, { name: "dev", remote: "origin" }],
@@ -604,62 +597,75 @@ it("keeps browser voice controls unavailable until the initial complete task sna
 });
 
 describe("structured warnings", () => {
-  for (const dismissal of ["automatic", "manual"] as const) {
-    it(`updates one episode and stays quiet after ${dismissal} dismissal and replay`, async () => {
-      renderApp();
-      await screen.findByTestId("chip-label-repos/a");
-      await waitForTaskEventsSubscription();
-      vi.useFakeTimers();
+  it("lists one message per episode until dismissed and stays quiet on replay", async () => {
+    renderApp();
+    await screen.findByTestId("chip-label-repos/a");
+    await waitForTaskEventsSubscription();
 
-      const warning: Warning = {
-        id: "episode-1",
-        category: "ci_poll_failed",
-        message: "Échec de la récupération CI.",
-        details: [{ repo: "repos/a", error: "rate limit exceeded" }],
-      };
-      dispatchWarning(warning);
-      const disclosure = screen.getByText("Details").closest("details");
-      if (!disclosure) throw new Error("Warning details disclosure is missing");
-      fireEvent.click(screen.getByText("Details"));
-      expect(disclosure.open).toBe(true);
-      vi.advanceTimersByTime(7000);
-      const updated: Warning = {
-        ...warning,
-        message: "CI-Abfrage fehlgeschlagen.",
-        details: [...(warning.details ?? []), { repo: "repos/b", error: "connection refused" }],
-      };
-      dispatchWarning(updated);
-      expect(screen.getAllByText(updated.message)).toHaveLength(1);
-      expect(screen.queryByText(warning.message)).not.toBeInTheDocument();
-      expect(screen.getByText("repos/a")).toBeInTheDocument();
-      expect(screen.getByText("repos/b")).toBeInTheDocument();
-      expect(screen.getByText("Details").closest("details")).toBe(disclosure);
-      expect(disclosure.open).toBe(true);
+    const warning: Warning = {
+      id: "episode-1",
+      category: "ci_poll_failed",
+      message: "Échec de la récupération CI.",
+      details: [{ repo: "repos/a", error: "rate limit exceeded" }],
+    };
+    dispatchWarning(warning);
+    // The list waits for the user, so the hidden region announces the message.
+    expect(screen.getByTestId("message-announcements")).toHaveTextContent(warning.message);
+    expect(screen.queryByRole("region", { name: "Messages" })).not.toBeInTheDocument();
+    const openMessages = () => {
+      fireEvent.click(screen.getByRole("button", { name: /^\d+ messages?$/ }));
+      return within(screen.getByRole("region", { name: "Messages" }));
+    };
+    let messages = openMessages();
+    const disclosure = screen.getByText("Details").closest("details");
+    if (!disclosure) throw new Error("Warning details disclosure is missing");
+    fireEvent.click(screen.getByText("Details"));
+    expect(disclosure.open).toBe(true);
+    const updated: Warning = {
+      ...warning,
+      message: "CI-Abfrage fehlgeschlagen.",
+      details: [...(warning.details ?? []), { repo: "repos/b", error: "connection refused" }],
+    };
+    dispatchWarning(updated);
+    expect(messages.getAllByText(updated.message)).toHaveLength(1);
+    expect(screen.queryByText(warning.message)).not.toBeInTheDocument();
+    expect(screen.getByText("repos/a")).toBeInTheDocument();
+    expect(screen.getByText("repos/b")).toBeInTheDocument();
+    expect(screen.getByText("Details").closest("details")).toBe(disclosure);
+    expect(disclosure.open).toBe(true);
 
-      if (dismissal === "automatic") {
-        vi.advanceTimersByTime(1000);
-      } else {
-        fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
-      }
-      expect(screen.queryByText(updated.message)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
+    expect(screen.queryByText(updated.message)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^\d+ messages?$/ })).not.toBeInTheDocument();
+    // The indicator took the focus with it.
+    expect(screen.getByRole("button", { name: "Menu" })).toHaveFocus();
 
-      dispatchOpen();
-      dispatchWarning({ ...updated, details: [{ repo: "repos/a", error: "request timed out" }] });
-      expect(screen.queryByText(updated.message)).not.toBeInTheDocument();
+    dispatchOpen();
+    dispatchWarning({ ...updated, details: [{ repo: "repos/a", error: "request timed out" }] });
+    expect(screen.queryByText(updated.message)).not.toBeInTheDocument();
 
-      // The server assigns a new ID to a failure after recovery.
-      dispatchWarning({ ...warning, id: "episode-2" });
-      expect(screen.getByText(warning.message)).toBeInTheDocument();
-      dispatchWarning({ ...updated, id: "episode-3" });
-      expect(screen.queryByText(warning.message)).not.toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "Dismiss warning" })).toHaveLength(1);
+    // The server assigns a new ID to a failure after recovery.
+    dispatchWarning({ ...warning, id: "episode-2" });
+    messages = openMessages();
+    expect(messages.getByText(warning.message)).toBeInTheDocument();
+    dispatchWarning({ ...updated, id: "episode-3" });
+    expect(screen.queryByText(warning.message)).not.toBeInTheDocument();
+    expect(messages.getAllByRole("button", { name: "Dismiss message" })).toHaveLength(1);
 
-      const handlers = vi.mocked(api.globalTaskEvents).mock.calls.at(-1)?.[0];
-      if (!handlers?.onError) throw new Error("Task-list error handler is missing");
-      handlers.onError(new Error("malformed event"));
-      expect(screen.getByText("Task list event error: malformed event")).toBeInTheDocument();
-    });
-  }
+    const handlers = vi.mocked(api.globalTaskEvents).mock.calls.at(-1)?.[0];
+    if (!handlers?.onError) throw new Error("Task-list error handler is missing");
+    handlers.onError(new Error("malformed event"));
+    handlers.onError(new Error("malformed event"));
+    const listed = () => Array.from(screen.getByTestId("message-announcements").children, (item) => item.textContent);
+    expect(listed()).toEqual([updated.message, "Task list event error: malformed event"]);
+
+    // Dismissing one of several messages keeps the keyboard at the list.
+    const [first] = messages.getAllByRole("button", { name: "Dismiss message" });
+    if (!first) throw new Error("Messages have no dismiss button");
+    fireEvent.click(first);
+    expect(listed()).toEqual(["Task list event error: malformed event"]);
+    expect(screen.getByRole("button", { name: "1 message" })).toHaveFocus();
+  });
 });
 
 it("removes account data when the event stream discovers /api/caic/v2/auth/me returned 404", async () => {
@@ -739,7 +745,8 @@ describe("App connection word settled states", () => {
     await waitFor(() => expect(screen.getByText("2 existing tasks could not be restored.")).toBeInTheDocument());
     expect(word().getAttribute("data-status")).toBe("connected");
     expect(status()).toHaveTextContent("Connected");
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
+    fireEvent.click(screen.getByRole("button", { name: "1 message" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
     expect(screen.queryByText("2 existing tasks could not be restored.")).not.toBeInTheDocument();
   });
 
@@ -931,9 +938,8 @@ describe("App task-list SSE recovery", () => {
   it("shows browser notifications while hidden for a live patch and for a reconnect snapshot", async () => {
     const shown = hideWithBrowserAlerts();
     renderApp();
-    // The hidden page keeps the task stream for alerts and pauses usage.
+    // The hidden page keeps the task stream for alerts.
     await waitForTaskEventsSubscription();
-    expect(api.globalUsageEvents).not.toHaveBeenCalled();
     const running = [makeTask({ id: "live", state: "running" }), makeTask({ id: "gap", state: "running" })];
     dispatchSSE({ kind: "snapshot", snapshot: running, complete: true });
 
@@ -1925,36 +1931,35 @@ describe("App keyboard shortcuts", () => {
     expect(api.purgeTask).not.toHaveBeenCalled();
   });
 
-  it("purges after the card's double-click confirmation without asking again", async () => {
-    const task = makeTask({
-      state: "waiting",
-      unmappedRepos: [
-        {
-          containerPath: "/home/user/src/parser",
-          changed: 1,
-          untracked: 0,
-          unpushed: 0,
-          stashes: 0,
-          atRisk: true,
-        },
-      ],
-    });
-    vi.mocked(api.getTask).mockResolvedValue(task);
-    vi.mocked(api.purgeTask).mockResolvedValue({ status: "ok" });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  it("shows a failed stop on its own card and keeps other cards usable meanwhile", async () => {
+    const user = userEvent.setup();
+    const first = makeTask({ id: "task1", title: "Refactor parser", state: "waiting" });
+    const second = makeTask({ id: "task2", title: "Fix build", state: "waiting" });
+    const pending = Promise.withResolvers<StatusResp>();
+    vi.mocked(api.stopTask).mockReturnValueOnce(pending.promise).mockResolvedValue({ status: "stopping" });
     renderApp();
     await waitForTaskEventsSubscription();
-    dispatchSSE({ kind: "snapshot", snapshot: [task] });
-    const card = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>("[data-task-id='task1']");
-      if (!found) throw new Error("task card was not rendered");
-      return found;
-    });
+    dispatchSSE({ kind: "snapshot", snapshot: [first, second] });
+    const card = (id: string) => {
+      const element = document.querySelector<HTMLElement>(`[data-task-id='${id}']`);
+      if (!element) throw new Error("task card was not rendered");
+      return within(element);
+    };
+    const stop = (id: string) => card(id).getByTestId("stop-task");
+    await screen.findByText("Refactor parser");
 
-    fireEvent.dblClick(within(card).getByTestId("stop-task"));
+    await user.click(stop("task1"));
+    expect(stop("task1")).toBeDisabled();
+    await user.click(stop("task2"));
+    expect(vi.mocked(api.stopTask).mock.calls).toEqual([["task1"], ["task2"]]);
 
-    await waitFor(() => expect(api.purgeTask).toHaveBeenCalledWith(task.id));
-    expect(confirm).toHaveBeenCalledOnce();
+    pending.reject(new Error("runtime unreachable"));
+    expect(await card("task1").findByRole("alert")).toHaveTextContent("Stop failed: runtime unreachable");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(stop("task1")).toBeEnabled();
+    // The next attempt clears the failure.
+    await user.click(stop("task1"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("navigates the avatar menu with arrow keys", async () => {
@@ -2192,7 +2197,7 @@ describe("App repo chips: No repository", () => {
     vi.mocked(api.getTaskDiffIndex).mockRejectedValue(apiError(403));
     const { history } = renderApp("/task/@task1+do-something/diff");
 
-    await waitFor(() => expect(screen.getByText("HTTP 403")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Could not load the diff: HTTP 403")).toBeInTheDocument());
     expect(history.get()).toBe("/task/@task1+do-something/diff");
   });
 
@@ -2421,6 +2426,10 @@ describe("App repo chips: No repository", () => {
 
     const voiceView = await screen.findByTestId("mobile-voice-tasks");
     expect(normal).toHaveAttribute("aria-hidden", "true");
+    dispatchWarning({ id: "outage", category: "ci_poll_failed", message: "CI polling failed.", details: [] });
+    const announcements = screen.getByTestId("message-announcements");
+    expect(announcements).toHaveTextContent("CI polling failed.");
+    expect(announcements.closest("[aria-hidden='true']")).toBeNull();
     const link = within(voiceView).getByRole("link", { name: "Task 1, waiting: Review output" });
     expect(link).toHaveAttribute("href", "/task/@task1");
     expect(await executeFrontendVoiceTool("focus_task", { task_number: "#1" }, "test-conversation")).toEqual({
@@ -2712,7 +2721,7 @@ describe("App repo chips: No repository", () => {
 
     vi.mocked(api.getVersion).mockRejectedValueOnce(new Error("offline"));
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Check failed: offline");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Version check failed: offline");
   });
 
   it("opens Monitoring on Usage and only loads the selected section", async () => {
@@ -2930,7 +2939,7 @@ describe("App repo chips: No repository", () => {
     expect(status).toHaveTextContent("Saving settings…");
     second.reject(new Error("Settings storage unavailable"));
     await waitFor(() => expect(status).toHaveTextContent("Settings not saved"));
-    expect(screen.getByRole("alert")).toHaveTextContent("Settings storage unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Save failed: Settings storage unavailable");
     await user.click(screen.getByRole("checkbox", { name: "Auto-fix CI failures" }));
     expect(status).toHaveTextContent("Saving settings…");
     retry.resolve(original);
@@ -2990,6 +2999,43 @@ describe("App repo chips: No repository", () => {
       "Image and coding agents refreshed. New tasks will use the updated image.",
     );
     expect(within(screen.getByRole("group", { name: "docker" })).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("keeps a failed image refresh across status checks, and names a failed check for what it is", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getConfig).mockResolvedValue({
+      imageConstraints: {
+        allowedMediaTypes: ["image/png", "image/jpeg", "image/gif", "image/webp"],
+        maxImageBytes: 10485760,
+        maxPromptImageBytes: 20971520,
+      },
+      displayName: "test",
+      tailscaleAvailable: false,
+      usbAvailable: false,
+      displayAvailable: false,
+      sudoAvailable: false,
+      gitHubTokenAvailable: false,
+      mcpOAuthAvailable: false,
+      runtimes: [{ name: "docker" }],
+    });
+    vi.mocked(api.getImageRefresh).mockRejectedValueOnce(new Error("runtime unavailable"));
+    vi.mocked(api.startImageRefresh).mockRejectedValueOnce(new Error("disk full"));
+    const { history } = renderApp("/settings");
+    const docker = within(await screen.findByRole("group", { name: "docker" }));
+    expect(await docker.findByRole("alert")).toHaveTextContent(
+      "Could not load the image refresh status: runtime unavailable",
+    );
+    await user.click(docker.getByRole("button", { name: "Refresh image and coding agents for docker" }));
+    await docker.findByText("Image refresh failed: disk full");
+
+    // The page checks the status again when it opens, and on a timer after that.
+    vi.mocked(api.getImageRefresh).mockResolvedValue({ state: "idle" });
+    history.set({ value: "/" });
+    await waitFor(() => expect(screen.queryByRole("group", { name: "docker" })).not.toBeInTheDocument());
+    history.set({ value: "/settings" });
+    const reopened = within(await screen.findByRole("group", { name: "docker" }));
+    await waitFor(() => expect(reopened.getAllByRole("alert")).toHaveLength(1));
+    expect(reopened.getByRole("alert")).toHaveTextContent("Image refresh failed: disk full");
   });
 
   it("shows scheduled image warmup in settings", async () => {
@@ -3430,19 +3476,6 @@ describe("App repo chips: No repository", () => {
         },
         { name: "pi", models: [], supportsImages: false, supportsCompact: false },
       ] as unknown as HarnessInfo[]);
-      vi.mocked(api.getUsage).mockResolvedValue({
-        local: { windows: [] },
-        providers: [
-          {
-            provider: "codex",
-            label: "Codex",
-            authKind: "oauth",
-            usageUrl: "",
-            fetchStatus: "fresh",
-            rateLimits: [{ label: "primary", window: "primary", utilization: 0.25 }],
-          },
-        ],
-      });
       vi.mocked(api.getTaskHandoff).mockResolvedValue({
         prompt: "Quota-aware generated handoff",
       });
@@ -3455,6 +3488,19 @@ describe("App repo chips: No repository", () => {
       );
       renderApp("/task/@task1");
       await waitForTaskEventsSubscription();
+      dispatchUsage({
+        local: { windows: [] },
+        providers: [
+          {
+            provider: "codex",
+            label: "Codex",
+            authKind: "oauth",
+            usageUrl: "",
+            fetchStatus: "fresh",
+            rateLimits: [{ label: "primary", window: "primary", utilization: 0.25 }],
+          },
+        ],
+      });
       dispatchSSE({
         kind: "snapshot",
         snapshot: [
@@ -3559,7 +3605,7 @@ describe("App repo chips: No repository", () => {
     });
     expect(harnessSelect).toHaveValue("claude");
 
-    const codexUsage = (fetchStatus: "fresh" | "stale") => ({
+    const codexUsage = (fetchStatus: "fresh" | "stale"): UsageResp => ({
       local: { windows: [] },
       providers: [
         {
@@ -3572,23 +3618,23 @@ describe("App repo chips: No repository", () => {
         },
       ],
     });
-    dispatchUsageSSE(codexUsage("fresh"));
+    dispatchUsage(codexUsage("fresh"));
     await waitFor(() => expect(harnessSelect).toHaveValue("codex"));
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    dispatchUsageSSE(codexUsage("stale"));
+    dispatchUsage(codexUsage("stale"));
     await user.click(screen.getByTestId("quota-recovery-detail-action"));
     const reopenedSelect = screen.getByRole("combobox", {
       name: "Fork Harness",
     });
     expect(reopenedSelect).toHaveValue("claude");
     fireEvent.change(reopenedSelect, { target: { value: "pi" } });
-    dispatchUsageSSE(codexUsage("fresh"));
+    dispatchUsage(codexUsage("fresh"));
     await Promise.resolve();
     expect(reopenedSelect).toHaveValue("pi");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    dispatchUsageSSE(codexUsage("stale"));
+    dispatchUsage(codexUsage("stale"));
     await user.click(screen.getByTestId("quota-recovery-detail-action"));
     await user.click(screen.getByRole("button", { name: "Fork Model" }));
     const explicitModel = within(screen.getByRole("listbox", { name: "Fork Model" })).getByRole("option", {
@@ -3598,7 +3644,7 @@ describe("App repo chips: No repository", () => {
     await user.pointer({ target: explicitModel, keys: "[MouseLeft>]" });
     vi.advanceTimersByTime(1000);
     await user.pointer({ keys: "[/MouseLeft]" });
-    dispatchUsageSSE(codexUsage("fresh"));
+    dispatchUsage(codexUsage("fresh"));
     await Promise.resolve();
     expect(screen.getByRole("combobox", { name: "Fork Harness" })).toHaveValue("claude");
     vi.advanceTimersByTime(1000);
@@ -3606,12 +3652,12 @@ describe("App repo chips: No repository", () => {
     expect(screen.getByRole("button", { name: "Fork Model" })).toHaveTextContent("claude-explicit");
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    dispatchUsageSSE(codexUsage("stale"));
+    dispatchUsage(codexUsage("stale"));
     await user.click(screen.getByTestId("quota-recovery-detail-action"));
     fireEvent.change(screen.getByRole("combobox", { name: "Fork Effort" }), {
       target: { value: "high" },
     });
-    dispatchUsageSSE(codexUsage("fresh"));
+    dispatchUsage(codexUsage("fresh"));
     await Promise.resolve();
     expect(screen.getByRole("combobox", { name: "Fork Harness" })).toHaveValue("claude");
     expect(screen.getByRole("combobox", { name: "Fork Effort" })).toHaveValue("high");
@@ -4318,7 +4364,7 @@ it("reports a dispatched message failure after navigation and retains the origin
   view.history.set({ value: "/" });
   await waitFor(() => expect(screen.queryByTestId("task-detail-form")).not.toBeInTheDocument());
   sent.reject(new Error("Connection interrupted"));
-  await screen.findByText("Message send failed: Connection interrupted");
+  await screen.findByText("Send failed: Connection interrupted");
   expect(revoke).not.toHaveBeenCalled();
   view.history.set({ value: "/task/@task1+task" });
   const retry = await screen.findByTestId("task-detail-form");
@@ -4513,8 +4559,8 @@ for (const completion of ["success", "404"] as const) {
   });
 }
 
-it("rejects task image adoption at the owner boundary before SSE introduction and after deletion", async () => {
-  const { create, revoke } = enableImageDrafts();
+/** Mounts the app state alone and returns its store. */
+async function renderStore() {
   const observed: { store: AppStore | null } = { store: null };
   const view = render(() => (
     <AuthProvider>
@@ -4531,17 +4577,116 @@ it("rejects task image adoption at the owner boundary before SSE introduction an
           path="/"
           component={() => {
             observed.store = useAppState();
-            return <span>Draft owner ready</span>;
+            return <span>Store ready</span>;
           }}
         />
       </MemoryRouter>
     </AuthProvider>
   ));
+  await waitForTaskEventsSubscription();
+  await waitFor(() => expect(observed.store).not.toBeNull());
+  if (!observed.store) throw new Error("App state not mounted");
+  return { store: observed.store, view };
+}
+
+it("keeps what the user answered when the send fails, and drops it with the task", async () => {
+  const sent = deferred<Awaited<ReturnType<typeof api.sendInput>>>();
+  vi.mocked(api.sendInput).mockReturnValueOnce(sent.promise).mockResolvedValueOnce({ status: "ok" });
+  const { store, view } = await renderStore();
   try {
-    await waitForTaskEventsSubscription();
-    await waitFor(() => expect(observed.store?.imageConstraints()).not.toBeNull());
-    const store = observed.store;
-    if (!store) throw new Error("Draft owner not mounted");
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ state: "asking" })] });
+    const answer = store.answerControls("task1");
+    const draft = { ...newAnswerDraft("ask1"), selections: new Map([[0, new Set(["Redis"])]]) };
+    answer.send(draft, "Redis");
+    expect(answer.draft()?.submission).toEqual({ kind: "sending" });
+    sent.reject(new Error("agent is not running"));
+    await waitFor(() =>
+      expect(answer.draft()).toEqual({
+        ...draft,
+        submission: { kind: "draft", error: "Send failed: agent is not running" },
+      }),
+    );
+    // The card shows the failure while the task is closed; dismissing it keeps the choice.
+    expect(store.taskCardError("task1")?.message).toBe("Send failed: agent is not running");
+    store.dismissTaskCardError("task1");
+    expect(store.taskCardError("task1")).toBeNull();
+    expect(answer.draft()).toEqual(draft);
+    answer.send(draft, "Redis");
+    await waitFor(() => expect(answer.draft()?.submission).toEqual({ kind: "sent", answer: "Redis" }));
+    dispatchSSE({ kind: "delete", delete: "task1" });
+    expect(answer.draft()).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+it("shows a failed answer on the card after another action of the task failed", async () => {
+  vi.mocked(api.sendInput).mockRejectedValueOnce(new Error("agent is not running"));
+  const { store, view } = await renderStore();
+  try {
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ state: "asking" })] });
+    store.setTaskActionError("task1", "Sync failed: push rejected");
+    store.answerControls("task1").send(newAnswerDraft("ask1"), "Redis");
+    await waitFor(() => expect(store.taskCardError("task1")?.message).toBe("Send failed: agent is not running"));
+
+    // A later failure covers the answer's until it is dismissed.
+    store.setTaskActionError("task1", "Compact failed: agent is not running");
+    expect(store.taskCardError("task1")?.message).toBe("Compact failed: agent is not running");
+    store.dismissTaskCardError("task1");
+    expect(store.taskCardError("task1")?.message).toBe("Send failed: agent is not running");
+    store.dismissTaskCardError("task1");
+    expect(store.taskCardError("task1")).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+it("does not bring back the answer of a task deleted while it was sent", async () => {
+  const sent = deferred<Awaited<ReturnType<typeof api.sendInput>>>();
+  vi.mocked(api.sendInput).mockReturnValueOnce(sent.promise);
+  const { store, view } = await renderStore();
+  try {
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ state: "asking" })] });
+    const answer = store.answerControls("task1");
+    answer.send(newAnswerDraft("ask1"), "Redis");
+    dispatchSSE({ kind: "delete", delete: "task1" });
+    sent.reject(new Error("task not found"));
+    await expect(sent.promise).rejects.toThrow("task not found");
+    expect(answer.draft()).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+it("drops restored drafts and late failures of tasks missing from a complete snapshot", async () => {
+  initialTaskSnapshot = null;
+  saveDrafts("", {
+    prompt: "new task",
+    inputs: [
+      ["task1", "listed"],
+      ["gone", "unlisted"],
+    ],
+  });
+  const { store, view } = await renderStore();
+  try {
+    store.setTaskActionError("gone", "Stop failed: task not found");
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()], complete: false });
+    expect(store.inputDraft("gone")).toBe("unlisted");
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()] });
+    expect(store.inputDraft("gone")).toBe("");
+    expect(store.taskActionError("gone")).toBeNull();
+    expect(store.inputDraft("task1")).toBe("listed");
+    expect(store.prompt()).toBe("new task");
+  } finally {
+    view.unmount();
+  }
+});
+
+it("rejects task image adoption at the owner boundary before SSE introduction and after deletion", async () => {
+  const { create, revoke } = enableImageDrafts();
+  const { store, view } = await renderStore();
+  try {
+    await waitFor(() => expect(store.imageConstraints()).not.toBeNull());
     const file = new File(["private"], "private.png", { type: "image/png" });
     expect(() => store.addInputImages("task1", [file])).toThrow("Waiting for task updates");
     expect(create).not.toHaveBeenCalled();
@@ -4631,103 +4776,92 @@ it("retains warnings during silence and retries only when task-stream heartbeats
   vi.useFakeTimers();
   const view = renderApp();
   await vi.waitFor(() => expect(taskEventSubscriptions).toBeGreaterThan(0));
-  const usageHandlers = vi.mocked(api.globalUsageEvents).mock.calls.at(-1)?.[0];
   dispatchSSE({ kind: "heartbeat", heartbeat });
-  usageHandlers?.onHeartbeat?.(heartbeat);
   dispatchSSE({ kind: "health", health: highHealth });
   const link = screen.getByRole("link", { name: "CPU high, memory high — open System" });
   vi.advanceTimersByTime(30_000);
   expect(link).toBeInTheDocument();
   dispatchSSE({ kind: "heartbeat", heartbeat });
-  usageHandlers?.onHeartbeat?.(heartbeat);
   vi.advanceTimersByTime(30_000);
   expect(link).toBeInTheDocument();
-  dispatchUsageSSE({ providers: [], local: { windows: [] } });
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
   expect(taskStream.close).not.toHaveBeenCalled();
   vi.advanceTimersByTime(15_000);
   expect(taskStream.close).toHaveBeenCalled();
   expect(link).toBeInTheDocument();
-  dispatchOpen(); // Only the surviving usage stream opens.
   fireEvent.focus(link);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Updates unavailable");
   view.unmount();
 });
 
-it("replaces task and usage streams on a route change and rejects retired usage errors", async (t) => {
+it("replaces the task stream on a route change and rejects its retired errors", async (t) => {
   const network = Object.assign(new EventTarget(), { type: "wifi" });
   Object.defineProperty(navigator, "connection", { configurable: true, value: network });
   t.after(() => Reflect.deleteProperty(navigator, "connection"));
   const view = renderApp();
   try {
     await waitForTaskEventsSubscription();
-    const retiredUsage = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
+    const retired = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
     network.type = "cellular";
     network.dispatchEvent(new Event("change"));
     await waitFor(() => expect(taskEventSubscriptions).toBe(2));
-    expect(retiredUsage.close).toHaveBeenCalledOnce();
+    expect(retired.close).toHaveBeenCalledOnce();
     network.dispatchEvent(new Event("change"));
     expect(taskEventSubscriptions).toBe(2);
     vi.useFakeTimers();
-    retiredUsage.onerror?.(new Event("error"));
+    retired.onerror?.(new Event("error"));
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
+    expect(taskEventSubscriptions).toBe(2);
   } finally {
     view.unmount();
   }
 });
 
-it("replaces a silent usage stream after three announced periods without replacing a healthy task stream", async () => {
+it("replaces a silent task stream after three announced periods", async () => {
   vi.useFakeTimers();
   const view = renderApp();
   try {
     await vi.waitFor(() => expect(taskEventSubscriptions).toBeGreaterThan(0));
-    const usage = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
     const tasks = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
     // Before a stream announces its period, native EventSource errors own
     // failure detection.
     await vi.advanceTimersByTimeAsync(120_000);
-    expect(usage.close).not.toHaveBeenCalled();
     expect(tasks.close).not.toHaveBeenCalled();
-    dispatchSSE({ kind: "heartbeat", heartbeat });
-    vi.mocked(api.globalUsageEvents)
-      .mock.calls.at(-1)?.[0]
-      .onHeartbeat?.({ ...heartbeat, period: 20 });
+    dispatchSSE({ kind: "heartbeat", heartbeat: { ...heartbeat, period: 20 } });
     await vi.advanceTimersByTimeAsync(30_000);
-    dispatchSSE({ kind: "heartbeat", heartbeat });
-    await vi.advanceTimersByTimeAsync(29_999);
-    expect(usage.close).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(usage.close).toHaveBeenCalledOnce();
+    // Any event proves that the stream still delivers.
+    dispatchUsage({ providers: [], local: { windows: [] } });
+    await vi.advanceTimersByTimeAsync(59_999);
     expect(tasks.close).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tasks.close).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
+    expect(taskEventSubscriptions).toBe(2);
   } finally {
     view.unmount();
   }
 });
 
-it("keeps usage heartbeat traffic alive and restarts its stream offline", async () => {
+it("keeps a heartbeating task stream and restarts it offline", async () => {
   vi.useFakeTimers();
   const view = renderApp();
   try {
     await vi.waitFor(() => expect(taskEventSubscriptions).toBeGreaterThan(0));
-    const usage = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
-    const handlers = vi.mocked(api.globalUsageEvents).mock.calls.at(-1)?.[0];
+    const tasks = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
+    const retired = vi.mocked(api.globalTaskEvents).mock.calls.at(-1)?.[0];
     for (let i = 0; i < 4; i++) {
       dispatchSSE({ kind: "heartbeat", heartbeat });
-      handlers?.onHeartbeat?.(heartbeat);
       await vi.advanceTimersByTimeAsync(15_000);
     }
-    expect(usage.close).not.toHaveBeenCalled();
+    expect(tasks.close).not.toHaveBeenCalled();
     networkOnline(false);
-    expect(usage.close).toHaveBeenCalledOnce();
-    // Offline no longer pauses the streams: the connection restarts, because
+    expect(tasks.close).toHaveBeenCalledOnce();
+    // Offline no longer pauses the stream: the connection restarts, because
     // the caic server may be local.
-    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
-    handlers?.onHeartbeat?.(heartbeat);
+    expect(taskEventSubscriptions).toBe(2);
+    retired?.onMessage({ kind: "heartbeat", heartbeat });
     await vi.advanceTimersByTimeAsync(90_000);
-    expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
+    expect(taskEventSubscriptions).toBe(2);
   } finally {
     view.unmount();
   }
@@ -4807,21 +4941,18 @@ it("ignores a superseded task watchdog callback after a heartbeat", async () => 
   view.unmount();
 });
 
-it("retries usage independently and coalesces repeated retired transport errors", async () => {
+it("coalesces repeated transport errors into one retry and keeps the list", async () => {
   const view = renderApp();
   await waitForTaskEventsSubscription();
   dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ title: "Keep this task" })], complete: true });
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
-  const usageStream = vi.mocked(api.globalUsageEvents).mock.results.at(-1)?.value as FakeEventSource;
   vi.useFakeTimers();
-  usageStream.onerror?.(new Event("error"));
-  usageStream.onerror?.(new Event("error"));
+  taskStream.onerror?.(new Event("error"));
+  taskStream.onerror?.(new Event("error"));
   await Promise.resolve();
   await Promise.resolve();
   vi.advanceTimersByTime(1000);
-  expect(api.globalUsageEvents).toHaveBeenCalledTimes(2);
-  expect(taskEventSubscriptions).toBe(1);
-  expect(taskStream.close).not.toHaveBeenCalled();
+  expect(taskEventSubscriptions).toBe(2);
   expect(screen.getByText("Keep this task")).toBeInTheDocument();
   view.unmount();
 });
@@ -4833,7 +4964,6 @@ it("retains health across task reconnects and ignores retired streams", async ()
   const retired = liveSources(taskSources);
   const taskStream = vi.mocked(api.globalTaskEvents).mock.results.at(-1)?.value as FakeEventSource;
   taskStream.onerror?.(new Event("error"));
-  dispatchOpen();
   const link = screen.getByRole("link", { name: "CPU unavailable, memory unavailable — open System" });
   fireEvent.focus(link);
   expect(screen.getByRole("tooltip")).toHaveTextContent("Updates unavailable");

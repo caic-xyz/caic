@@ -6,7 +6,6 @@ import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import DeleteIcon from "@material-symbols/svg-400/outlined/delete.svg?solid";
 import InfoIcon from "@material-symbols/svg-400/outlined/info.svg?solid";
-import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
 import ProcessesIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
 import type { CIStatus, DiffFileStat, ForgeCheck, GitRepositoryState, UnmappedRepository } from "@sdk/types.gen";
 
@@ -17,7 +16,11 @@ import { taskPerformancePath } from "../taskPath";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { useTaskRoute } from "../taskView";
 import ActionButton from "./ActionButton";
+import Dropdown from "./Dropdown";
+import HistoryStatus from "./HistoryStatus";
+import InlineError from "./InlineError";
 import RepoStateIcons, { diffStatState, repoStateLabel, UnmappedReposMarker } from "./RepoStateIcons";
+import { actionFailed } from "../failures";
 import StatsIcon from "./StatsIcon";
 import { createTaskTitleEditor } from "./TaskTitleEditor";
 import TaskViewControls from "./TaskViewControls";
@@ -108,9 +111,8 @@ interface TaskDetailHeaderProps {
   now: number;
   fullscreen: boolean;
   toggleFullscreen?: () => void;
-  onPurge: (id: string, confirmed: boolean) => void;
+  onPurge: (id: string) => void;
   onClose: () => void;
-  onError: (message: string) => void;
   onActionError: (message: string | null) => void;
 }
 
@@ -120,6 +122,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const timeline = useTaskTimeline();
   const [passwordCopyError, setPasswordCopyError] = createSignal(false);
   const [fixingPR, setFixingPR] = createSignal(false);
+  const [ciOpen, setCIOpen] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
   const repoStates = () => props.repoStates ?? [];
   const [elideHeaderGitStats, setElideHeaderGitStats] = createSignal(false);
@@ -128,7 +131,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
     taskId: () => props.taskId,
     title: () => props.title ?? "",
     titleManual: () => props.titleManual === true,
-    onError: (message) => props.onError(message),
+    onError: (message) => props.onActionError(message),
   });
   let headerContentRef: HTMLDivElement | undefined;
   let headerTitleRef: HTMLButtonElement | undefined;
@@ -239,8 +242,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
     try {
       await api.botFixPR({ taskId: props.taskId });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
-      props.onActionError(`fix PR failed: ${msg}`);
+      props.onActionError(actionFailed("Fix PR", e));
     } finally {
       setFixingPR(false);
     }
@@ -291,24 +293,26 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             />
           </Show>
         </Show>
-        <span
-          class={styles.headerMeta}
-          data-testid="task-header-meta"
-          ref={(element) => {
-            headerMetaRef = element;
-          }}
-        >
-          <Show when={props.remoteURL} fallback={<span class={styles.headerRepo}>{props.repo}</span>}>
-            <a class={styles.headerRepo} href={props.remoteURL} target="_blank" rel="noopener">
-              {props.repo}
-            </a>
-          </Show>
-          <span class={styles.headerBranch}>{props.branch}</span>
-          <Show when={prURL()}>
-            <a class={styles.headerPR} href={prURL()} target="_blank" rel="noopener">
-              {prLabel()}
-            </a>
-          </Show>
+        <span class={styles.headerContext}>
+          <span
+            class={styles.headerMeta}
+            data-testid="task-header-meta"
+            ref={(element) => {
+              headerMetaRef = element;
+            }}
+          >
+            <Show when={props.remoteURL} fallback={<span class={styles.headerRepo}>{props.repo}</span>}>
+              <a class={styles.headerRepo} href={props.remoteURL} target="_blank" rel="noopener">
+                {props.repo}
+              </a>
+            </Show>
+            <span class={styles.headerBranch}>{props.branch}</span>
+            <Show when={prURL()}>
+              <a class={styles.headerPR} href={prURL()} target="_blank" rel="noopener">
+                {prLabel()}
+              </a>
+            </Show>
+          </span>
           <Show when={props.ciStatus} keyed>
             {(s) => {
               const hasChecks = () => (props.ciChecks?.length ?? 0) > 0;
@@ -338,56 +342,72 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                       </Show>
                     }
                   >
-                    <details class={styles.ciDetails}>
-                      <summary class={`${styles.ciStatus} ${CI_STATUS_CLASS[s]}`}>{ciLabel(s, props.ciChecks)}</summary>
-                      <div class={styles.ciDropdown}>
-                        <For each={props.ciChecks}>
-                          {(c) => {
-                            const statusCls =
-                              c.status === "completed"
-                                ? c.conclusion === "success" || c.conclusion === "neutral" || c.conclusion === "skipped"
-                                  ? styles.ciCheckPassed
-                                  : c.conclusion === "runner_unavailable"
-                                    ? styles.ciCheckQueued
-                                    : styles.ciCheckFailed
-                                : c.status === "in_progress"
-                                  ? styles.ciCheckRunning
-                                  : styles.ciCheckQueued;
-                            const jobURL = () => checkJobURL(c, props.forge);
-                            return (
-                              <Show
-                                when={jobURL()}
-                                keyed
-                                fallback={
-                                  <div class={`${styles.ciCheckRow} ${statusCls}`}>
-                                    <span class={styles.ciCheckName}>{c.name}</span>
-                                    <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
-                                    <Show when={c.startedAt || c.queuedAt}>
-                                      <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
-                                    </Show>
-                                  </div>
-                                }
-                              >
-                                {(url) => (
-                                  <a
-                                    class={`${styles.ciCheckRow} ${styles.ciCheckLink} ${statusCls}`}
-                                    href={url}
-                                    target="_blank"
-                                    rel="noopener"
-                                  >
-                                    <span class={styles.ciCheckName}>{c.name}</span>
-                                    <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
-                                    <Show when={c.startedAt || c.queuedAt}>
-                                      <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
-                                    </Show>
-                                  </a>
-                                )}
-                              </Show>
-                            );
-                          }}
-                        </For>
-                      </div>
-                    </details>
+                    <Dropdown
+                      open={ciOpen()}
+                      onOpenChange={setCIOpen}
+                      class={styles.ciMenu}
+                      content={
+                        <div class={styles.ciDropdown} id="ci-checks">
+                          <For each={props.ciChecks}>
+                            {(c) => {
+                              const statusCls =
+                                c.status === "completed"
+                                  ? c.conclusion === "success" ||
+                                    c.conclusion === "neutral" ||
+                                    c.conclusion === "skipped"
+                                    ? styles.ciCheckPassed
+                                    : c.conclusion === "runner_unavailable"
+                                      ? styles.ciCheckQueued
+                                      : styles.ciCheckFailed
+                                  : c.status === "in_progress"
+                                    ? styles.ciCheckRunning
+                                    : styles.ciCheckQueued;
+                              const jobURL = () => checkJobURL(c, props.forge);
+                              return (
+                                <Show
+                                  when={jobURL()}
+                                  keyed
+                                  fallback={
+                                    <div class={`${styles.ciCheckRow} ${statusCls}`}>
+                                      <span class={styles.ciCheckName}>{c.name}</span>
+                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
+                                      <Show when={c.startedAt || c.queuedAt}>
+                                        <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
+                                      </Show>
+                                    </div>
+                                  }
+                                >
+                                  {(url) => (
+                                    <a
+                                      class={`${styles.ciCheckRow} ${styles.ciCheckLink} ${statusCls}`}
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener"
+                                    >
+                                      <span class={styles.ciCheckName}>{c.name}</span>
+                                      <span class={styles.ciCheckStatus}>{checkStatusLabel(c)}</span>
+                                      <Show when={c.startedAt || c.queuedAt}>
+                                        <span class={styles.ciCheckDuration}>{checkDuration(c, props.now)}</span>
+                                      </Show>
+                                    </a>
+                                  )}
+                                </Show>
+                              );
+                            }}
+                          </For>
+                        </div>
+                      }
+                    >
+                      <button
+                        type="button"
+                        class={`${styles.ciStatus} ${CI_STATUS_CLASS[s]}`}
+                        aria-expanded={ciOpen()}
+                        aria-controls="ci-checks"
+                        onClick={() => setCIOpen((open) => !open)}
+                      >
+                        {ciLabel(s, props.ciChecks)}
+                      </button>
+                    </Dropdown>
                   </Show>
                   <Show
                     when={
@@ -497,7 +517,9 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
               <CopyIcon width={14} height={14} class={styles.copyIcon} />
               <CheckIcon width={14} height={14} class={styles.checkIcon} />
             </button>
-            <span role="status">{passwordCopyError() ? "Copy failed" : ""}</span>
+            <Show when={passwordCopyError()}>
+              <InlineError message="Copy failed" />
+            </Show>
           </span>
         </Show>
         <Show when={props.inPlanMode}>
@@ -520,14 +542,12 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             costComplete: props.costComplete ?? false,
           }}
         />
-        <Show when={timeline.loading()}>
-          <span class={styles.headerLoading} role="status" aria-label="Loading history">
-            <LoadingIcon aria-hidden="true" />
-          </span>
+        <Show when={timeline.loading() || timeline.error()}>
+          <HistoryStatus cause={timeline.error()} />
         </Show>
       </div>
       <Show when={props.taskState === "stopping"}>
-        <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId, false)}>
+        <ActionButton label="Purge task" onClick={() => props.onPurge(props.taskId)}>
           <DeleteIcon width={20} height={20} aria-hidden="true" />
         </ActionButton>
       </Show>

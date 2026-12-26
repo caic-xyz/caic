@@ -24,25 +24,6 @@
   text-decoration: underline;
 }
 
-.taskError {
-  padding: 0.5rem 0.75rem;
-  margin-bottom: 0.5rem;
-  color: var(--color-danger-text);
-  background: var(--color-danger-bg);
-  border: 1px solid var(--color-danger-border);
-  border-radius: var(--radius-md);
-}
-
-.taskErrorText {
-  max-height: 10rem;
-  margin: 0;
-  overflow: auto;
-  font-family: monospace;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 .taskPrompt {
   padding: 0.5rem 0.75rem;
   margin-bottom: 0.5rem;
@@ -111,9 +92,8 @@
 }
 
 .actionError {
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
-  color: var(--color-danger);
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .quotaRecovery {
@@ -214,10 +194,6 @@
     background: rgb(var(--color-bg-app-rgb));
   }
 
-  .historyStatus {
-    padding: 0 0.5rem;
-  }
-
   .messageArea {
     flex: none;
     min-height: 0;
@@ -257,6 +233,11 @@
   min-width: 0;
   font-size: 0.85rem;
   overflow-wrap: anywhere;
+}
+
+/* On its own line: beside the prompt, a failure squeezes the text into a sliver. */
+.queuedError {
+  flex-basis: 100%;
 }
 
 .queuedText {
@@ -299,11 +280,6 @@
   flex-shrink: 0;
   gap: 0.25rem;
   align-items: start;
-}
-
-.queuedError {
-  flex-basis: 100%;
-  color: var(--color-danger);
 }
 
 .promptControlIcon {

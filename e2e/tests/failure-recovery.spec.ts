@@ -1,0 +1,358 @@
+// Browser coverage for failed task actions, forks, and answers, dropped history, and drafts across update reloads.
+import type { Locator, Page, Route } from "@playwright/test";
+import { apiRoute, createTaskAPI, expect, holdTaskEvents, resizeViewport, test, waitForTaskState } from "../helpers";
+
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+async function expectApart(first: Locator, second: Locator) {
+  const a = await first.boundingBox();
+  const b = await second.boundingBox();
+  if (!a || !b) throw new Error("Both elements must be rendered");
+  expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+}
+
+for (const size of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  test(`a failed stop shows beside the open prompt, then on the card at ${size.width}px`, async ({
+    page,
+    api,
+    uniquePrompt,
+  }) => {
+    const id = await createTaskAPI(api, uniquePrompt("failed stop"));
+    await waitForTaskState(api, id, "waiting");
+    await resizeViewport(page, size);
+    await page.route(apiRoute(`/tasks/${id}/stop`), (route) =>
+      route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "runtime unreachable" } } }),
+    );
+    await page.goto(`/task/@${id}`);
+    const prompt = page.getByTestId("task-detail-prompt");
+    await prompt.fill("Unsent follow-up");
+    await page.getByRole("button", { name: "Task actions" }).click();
+    await page.getByRole("menuitem", { name: "Stop" }).click();
+
+    const alert = page.getByRole("alert");
+    await expect(alert).toHaveText("Stop failed: runtime unreachable");
+    await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
+    await expectApart(alert, prompt);
+    await expect(prompt).toBeInViewport({ ratio: 1 });
+    await expect(alert).toBeInViewport({ ratio: 1 });
+
+    await page.getByTestId("new-task-button").click();
+    const card = page.locator(`[data-task-id="${id}"]`);
+    await expect(card.getByRole("alert")).toHaveText("Stop failed: runtime unreachable");
+    await expect(alert).toHaveCount(1);
+    // Dismissing on the card leaves the card closed.
+    await card.getByRole("button", { name: "Dismiss error" }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+  });
+}
+
+test("a failed fork keeps the dialog and its prompt, and forks on retry", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("failed fork"));
+  await waitForTaskState(api, id, "waiting");
+  await page.route(
+    apiRoute(`/tasks/${id}/fork`),
+    (route) => route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "disk full" } } }),
+    { times: 1 },
+  );
+  await page.goto(`/task/@${id}`);
+  await page.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: "Fork" }).click();
+  const dialog = page.getByTestId("fork-dialog");
+  const prompt = dialog.getByTestId("fork-prompt-input");
+  await prompt.fill("Try the other approach");
+  await dialog.getByTestId("fork-submit").click();
+  await expect(dialog.getByRole("alert")).toHaveText("Fork failed: disk full");
+  await expect(prompt).toHaveText("Try the other approach");
+  await dialog.getByTestId("fork-submit").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).not.toHaveURL(new RegExp(`/task/@${id}`));
+});
+
+test("a failed VNC connection reads on one or two lines and shows its retry running", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("failed vnc"));
+  await waitForTaskState(api, id, "waiting");
+  // No route answers the first address, so the browser reports an unclean close.
+  // The second connection never opens; noVNC reads these members of a socket.
+  await page.addInitScript(() => {
+    let connections = 0;
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct: (Native, [url, protocols]: [string, string[]?]) => {
+        if (!url.endsWith("/vnc/ws")) return new Native(url, protocols);
+        connections += 1;
+        if (connections === 1) return new Native(url.replace("/vnc/ws", "/vnc/missing"), protocols);
+        return {
+          send: () => {},
+          close: () => {},
+          binaryType: "arraybuffer",
+          onerror: null,
+          onmessage: null,
+          onopen: null,
+          protocol: "",
+          readyState: Native.CONNECTING,
+        };
+      },
+    });
+  });
+  await resizeViewport(page, { width: 390, height: 844 });
+  await page.goto(`/task/@${id}/vnc`);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("VNC connection failed: check that the container has a display enabled");
+  const message = await alert.getByText("VNC connection failed").boundingBox();
+  const reconnect = alert.getByRole("button", { name: "Reconnect" });
+  const retry = await reconnect.boundingBox();
+  if (!message || !retry) throw new Error("The failure must be rendered");
+  expect(message.width).toBeGreaterThan(300);
+  expect(retry.x).toBeGreaterThanOrEqual(message.x + message.width);
+  await expect(reconnect).not.toHaveAttribute("aria-busy");
+  await reconnect.click();
+  await expect(reconnect).toHaveAttribute("aria-busy", "true");
+});
+
+test("a sync that fails after its task is left shows once, on the card or in the timeline", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("failed sync"));
+  await waitForTaskState(api, id, "waiting");
+  const release = Promise.withResolvers<void>();
+  await page.route(apiRoute(`/tasks/${id}/sync`), async (route) => {
+    await release.promise;
+    await route.fulfill({
+      status: 409,
+      json: { error: { code: "CONFLICT", message: "a sync of this task is already running" } },
+    });
+  });
+  await page.goto(`/task/@${id}`);
+  await page.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: "Push", exact: true }).click();
+  await page.getByTestId("new-task-button").click();
+  await expect(page.getByTestId("task-detail-form")).toHaveCount(0);
+  release.resolve();
+  const alert = page.getByRole("alert");
+  const card = page.locator(`[data-task-id="${id}"]`);
+  await expect(card.getByRole("alert")).toHaveText("Sync failed: a sync of this task is already running");
+  await expect(alert).toHaveCount(1);
+  await card.click();
+  await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
+  await expect(alert).toHaveCount(1);
+});
+
+test("a failed answer shows on the card once its task is left", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK left answer"));
+  await waitForTaskState(api, id, "asking", 20_000);
+  await page.route(apiRoute(`/tasks/${id}/input`), (route) =>
+    route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "agent is not running" } } }),
+  );
+  await page.goto(`/task/@${id}`);
+  await page.getByTestId("ask-option-Redis").click();
+  await page.getByTestId("ask-submit").click();
+  const alert = page.getByRole("alert");
+  await expect(page.getByTestId("task-message-area").getByRole("alert")).toBeVisible();
+  await expect(alert).toHaveCount(1);
+  await page.getByTestId("new-task-button").click();
+  const card = page.locator(`[data-task-id="${id}"]`);
+  await expect(card.getByRole("alert")).toHaveText("Send failed: agent is not running");
+  await expect(alert).toHaveCount(1);
+});
+
+test("a failed answer shows on the card after a failed push, and outlives the next action", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK answer after push"));
+  await waitForTaskState(api, id, "asking", 20_000);
+  const fail = (message: string) => (route: Route) =>
+    route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message } } });
+  await page.route(apiRoute(`/tasks/${id}/sync`), fail("push rejected"));
+  await page.route(apiRoute(`/tasks/${id}/input`), fail("agent is not running"));
+  await page.goto("/");
+  const card = page.locator(`[data-task-id="${id}"]`);
+  const push = async () => {
+    await card.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Push", exact: true }).click();
+  };
+  await push();
+  await expect(card.getByRole("alert")).toHaveText("Sync failed: push rejected");
+  await card.click();
+  await page.getByTestId("ask-option-Redis").click();
+  await page.getByTestId("ask-submit").click();
+  await expect(page.getByTestId("task-message-area").getByRole("alert")).toBeVisible();
+  await page.getByTestId("new-task-button").click();
+  await expect(card.getByRole("alert")).toHaveText("Send failed: agent is not running");
+  await push();
+  await expect(card.getByRole("alert")).toHaveText("Sync failed: push rejected");
+  await card.getByRole("button", { name: "Dismiss error" }).click();
+  await expect(card.getByRole("alert")).toHaveText("Send failed: agent is not running");
+});
+
+test("a failed answer keeps the choice and sends on retry", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK failed answer"));
+  await waitForTaskState(api, id, "asking", 20_000);
+  await page.route(
+    apiRoute(`/tasks/${id}/input`),
+    (route) =>
+      route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "agent is not running" } } }),
+    { times: 1 },
+  );
+  await page.goto(`/task/@${id}`);
+  await page.getByTestId("ask-option-Redis").click();
+  const submit = page.getByTestId("ask-submit");
+  await submit.click();
+  await expect(page.getByRole("alert")).toHaveText("Send failed: agent is not running");
+  await expect(submit).toBeFocused();
+  await submit.click();
+  await waitForTaskState(api, id, "waiting", 20_000);
+});
+
+test("the failure of a queued prompt leaves the prompt its full width on a phone", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  await resizeViewport(page, { width: 390, height: 844 });
+  const id = await createTaskAPI(api, uniquePrompt("queued prompt failure"));
+  const task = await waitForTaskState(api, id, "waiting");
+  const pendingInput = {
+    id: "queued",
+    prompt: { text: "Also update the changelog" },
+    delivered: true,
+    error: "Prompt sent; cancel to prevent replay.",
+  };
+  await holdTaskEvents(page, [{ kind: "snapshot", snapshot: [{ ...task, pendingInput }], complete: true }]);
+  await page.goto(`/task/@${id}`);
+  const queue = page.getByRole("region", { name: "Pending prompt" });
+  await expectApart(queue.getByText("Also update the changelog"), queue.getByRole("alert"));
+});
+
+test("a dropped history connection shows one spinner and moves nothing", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("dropped history"));
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  const prompt = page.getByTestId("task-detail-prompt");
+  await expect(page.getByTestId("task-message-area")).toContainText("Session started");
+  await expect(page.getByRole("status", { name: "Loading history" })).toHaveCount(0);
+  const before = await prompt.boundingBox();
+  const events = `**/tasks/${id}/history/events?**`;
+  await page.route(events, (route) => route.fulfill({ status: 502, body: "Bad gateway" }));
+  await page.reload();
+  const spinner = page.getByRole("status", { name: "Reconnecting" });
+  await expect(spinner).toBeVisible();
+  expect(await prompt.boundingBox()).toEqual(before);
+  await spinner.getByRole("button").hover();
+  await expect(page.getByRole("tooltip")).toContainText("Reconnecting: ");
+
+  // Performance shares the connection, so it shows the spinner only where the conversation is hidden.
+  for (const [width, query] of [
+    [1280, ""],
+    [1280, "?fullscreen=1"],
+    [390, ""],
+  ] as const) {
+    await resizeViewport(page, { width, height: 844 });
+    await page.goto(`/task/@${id}/perf${query}`);
+    await expect(spinner).toHaveCount(1);
+    await expect(spinner).toBeVisible();
+  }
+  await page.unroute(events);
+  await expect(spinner).toHaveCount(0, { timeout: 30_000 });
+});
+
+// The task stream reconnects after a restarted server, then compares the served bundle with its own.
+async function reconnectToNewBuild(page: Page) {
+  await page.route(
+    "**/index.html",
+    (route) => route.fulfill({ contentType: "text/html", body: '<script src="/assets/next-build.js"></script>' }),
+    { times: 1 },
+  );
+  const word = page.getByTestId("new-task-button");
+  await page.context().setOffline(true);
+  await expect(word).toHaveAttribute("data-status", "disconnected", { timeout: 15_000 });
+  await page.context().setOffline(false);
+}
+
+test("drafts survive the reload that loads a new build", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("draft reload"));
+  await waitForTaskState(api, id, "waiting");
+  await page.goto("/");
+  await page.getByTestId("prompt-input").fill("Unsent new task");
+  await page.locator(`[data-task-id="${id}"]`).click();
+  await page.getByTestId("task-detail-prompt").fill("Unsent follow-up");
+  const origin = await page.evaluate(() => performance.timeOrigin);
+
+  await reconnectToNewBuild(page);
+  await expect.poll(() => page.evaluate(() => performance.timeOrigin), { timeout: 15_000 }).not.toBe(origin);
+  await expect(page.getByTestId("task-detail-prompt")).toHaveText("Unsent follow-up");
+  await page.getByTestId("new-task-button").click();
+  await expect(page.getByTestId("prompt-input")).toHaveText("Unsent new task");
+});
+
+// The page keeps its time origin while no reload replaces it.
+async function expectReloadHeld(page: Page, notice: string, reveal: () => Promise<void>) {
+  const origin = await page.evaluate(() => performance.timeOrigin);
+  const build = page.waitForResponse("**/index.html");
+  await reconnectToNewBuild(page);
+  await build;
+  await reveal();
+  await expect(page.getByTestId("message-announcements")).toHaveText(notice);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
+}
+
+test("an open fork dialog holds the reload that would lose its prompt", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("fork reload"));
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  await page.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: "Fork" }).click();
+  const prompt = page.getByTestId("fork-prompt-input");
+  await prompt.fill("Try the other approach");
+  // The dialog hides the messages, so the notice waits for it to close.
+  await expectReloadHeld(page, "caic was updated. Reload this page.", async () => {
+    await expect(page.getByTestId("new-task-button")).toHaveAttribute("data-status", "connected");
+    await expect(prompt).toHaveText("Try the other approach");
+    await expect(page.getByTestId("message-announcements")).toHaveText("");
+    await page.keyboard.press("Escape");
+  });
+});
+
+test("an unsent answer holds the reload and survives leaving the task", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK unsent answer"));
+  await waitForTaskState(api, id, "asking", 20_000);
+  await page.goto(`/task/@${id}`);
+  await page.getByTestId("task-message-area").getByRole("button", { name: "Other", exact: true }).click();
+  const other = page.getByRole("textbox", { name: "Type your answer..." });
+  await other.fill("Neither");
+  await page.getByTestId("new-task-button").click();
+  await expectReloadHeld(
+    page,
+    "caic was updated. Reload this page when you are done with your unsent answer.",
+    async () => {},
+  );
+  await page.locator(`[data-task-id="${id}"]`).click();
+  await expect(other).toHaveText("Neither");
+});
+
+test("an attached image holds the reload that would lose it", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByRole("button", { name: /remove/i }).first()).toBeVisible();
+  await expectReloadHeld(
+    page,
+    "caic was updated. Reload this page when you are done with your attached images.",
+    async () => {},
+  );
+  await page.getByRole("button", { name: "1 message", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Messages" })).toContainText("caic was updated.");
+});

@@ -2,7 +2,6 @@
 declare const classes: {
   readonly "container": string;
   readonly "content": string;
-  readonly "error": string;
   readonly "rawLink": string;
   readonly "scrolling": string;
   readonly "title": string;

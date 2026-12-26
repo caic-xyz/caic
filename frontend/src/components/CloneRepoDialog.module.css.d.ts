@@ -3,7 +3,6 @@ declare const classes: {
   readonly "actions": string;
   readonly "cancelBtn": string;
   readonly "dialog": string;
-  readonly "error": string;
   readonly "input": string;
   readonly "label": string;
   readonly "optional": string;

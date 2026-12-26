@@ -111,8 +111,6 @@ export const {
   signalProcess,
   getTaskToolInput,
   globalTaskEvents,
-  globalUsageEvents,
-  getUsage,
   getUsageDashboard,
   webFetch,
 } = api;

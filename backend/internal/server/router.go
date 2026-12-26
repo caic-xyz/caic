@@ -214,6 +214,7 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 	oauthRateLimiter := ratelimit.New(60, time.Minute, 20)
 	systemStats := newSystemStats(ctx, workers, d.TaskMgr.ResourceActivity) //nolint:contextcheck // router context derives from the caller and ends at shutdown
 
+	usageAPI := &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker, resolver: net.DefaultResolver}
 	s := &Router{
 		log:     log,
 		ctx:     ctx,
@@ -282,8 +283,9 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			ciSvc:       d.CIService,
 			warnings:    d.Warnings,
 			taskSvc:     svc,
+			usage:       usageAPI,
 		},
-		usageHandlers:    &usageHandlers{log: log.With("handler", "usage"), taskMgr: d.TaskMgr, rollup: d.UsageRollup, fetchers: d.UsageFetchers, quotaTracker: d.TaskMgr.QuotaTracker, resolver: net.DefaultResolver},
+		usageHandlers:    usageAPI,
 		voiceGateway:     d.VoiceGateway,
 		voiceBridge:      d.VoiceBridge,
 		webFetchHandlers: webFetch,

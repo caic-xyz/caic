@@ -654,6 +654,7 @@ type ServiceActiveTask struct {
 // kind=="delete":   Delete holds the string ID of the removed task.
 // kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
 // kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
+// kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
 // kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
 // kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
 // kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
@@ -670,6 +671,7 @@ type TaskListEvent struct {
 	Status    *TaskListRestorationStatus `json:"status,omitzero"`
 	Health    *ServerHealth              `json:"health,omitzero"`
 	Heartbeat *StreamHeartbeat           `json:"heartbeat,omitzero"`
+	Usage     *UsageResp                 `json:"usage,omitzero"`
 }
 
 // ResourceLevel classifies host usage as a share of machine capacity.
@@ -1004,6 +1006,7 @@ func (r SyncReq) Validate() error {
 
 // SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 type SyncResp struct {
+	SyncID       string        `json:"syncID"` // Identifies the syncActivity events of this sync in the task history.
 	Status       string        `json:"status"` // "synced", "blocked", or "empty" when no destination ref moved
 	Branch       string        `json:"branch,omitempty"`
 	DiffStat     DiffStat      `json:"diffStat,omitzero"`
@@ -1105,7 +1108,7 @@ type LocalUsage struct {
 	Windows []LocalWindow `json:"windows"`
 }
 
-// UsageResp is the response for GET /api/caic/v2/usage.
+// UsageResp is the usage quota snapshot of a [TaskListEvent].
 type UsageResp struct {
 	Providers []ProviderQuota `json:"providers,omitempty"`
 	Local     LocalUsage      `json:"local"`

@@ -1,0 +1,18 @@
+/* Bounded red box for a recorded failure; long output scrolls inside it. */
+.box {
+  max-height: 10rem;
+  padding: 0.4rem 0.6rem;
+  margin-block: 0.25rem;
+  overflow: auto;
+  font-size: 0.8rem;
+  color: var(--color-danger-text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  border-radius: var(--radius-md);
+}
+
+.output {
+  font-family: monospace;
+}

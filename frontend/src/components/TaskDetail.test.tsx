@@ -10,13 +10,14 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import userEvent from "@testing-library/user-event";
 import { createSignal } from "solid-js";
 import type { EventMessage, HistoryEvent, TaskPlan } from "@sdk/types.gen";
-import type { HistoryEventsHandlers } from "@sdk/api.gen";
+import { APIError, type HistoryEventsHandlers } from "@sdk/api.gen";
 
 import TaskDetail from "./TaskDetail";
 import { TaskTimelineProvider, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { toolIdentity } from "../grouping";
 import { toolLinkKey, type TranscriptLinks } from "../transcriptLinks";
 import { api } from "../api";
+import { syncFailed, type TaskActionError } from "../failures";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 import { FakeEventSource } from "@tests/eventSource";
 
@@ -138,18 +139,28 @@ const baseProps = {
   inputEditing: false,
   onEditQueuedInput: async () => {},
   onCancelInputConversion: () => {},
-  onError: () => {},
+  actionError: null,
+  onActionError: () => {},
+  onSyncError: () => {},
+  answer: { draft: () => null, setDraft: () => {}, send: () => {} },
 };
 
 async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]> = {}) {
   fixturePrompt = props.initialPrompt ?? "";
   window.history.replaceState(null, "", "/task/@abc+test-task");
+  const [actionError, setActionError] = createSignal<TaskActionError | null>(null);
   const view = render(() => (
     <Router>
       {taskRoutes(() => (
         <HostModeProvider>
           <TaskTimelineProvider taskId={props.taskId ?? baseProps.taskId}>
-            <TaskDetail {...baseProps} {...props} />
+            <TaskDetail
+              {...baseProps}
+              actionError={actionError()}
+              onActionError={(message) => setActionError(message === null ? null : { message, syncID: null })}
+              onSyncError={setActionError}
+              {...props}
+            />
           </TaskTimelineProvider>
         </HostModeProvider>
       ))}
@@ -602,7 +613,7 @@ describe("TaskDetail", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Purge task" }));
 
-    expect(onPurge).toHaveBeenCalledWith("abc", false);
+    expect(onPurge).toHaveBeenCalledWith("abc");
   });
 
   it("keeps conversation anchor keys unique across sessions, turns, and groups", async () => {
@@ -2721,6 +2732,8 @@ describe("push timeline", () => {
     syncActivity: { syncID: "s1", phase: "start", target: "origin", branch: "feature-branch" },
   };
 
+  const syncError = (details: Record<string, unknown>) => new APIError(500, "INTERNAL_ERROR", details);
+
   function seedTurns(extra: EventMessage[]) {
     taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
       for (const event of [
@@ -2773,7 +2786,7 @@ describe("push timeline", () => {
     vi.spyOn(api, "cancelTaskSync").mockRejectedValue(new Error("no sync of this task is running"));
     await renderTaskDetail({ taskId: "push-cancel-failed" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Cancel push" }));
-    expect(await screen.findByText("cancel failed: no sync of this task is running")).toBeInTheDocument();
+    expect(await screen.findByText("Cancel sync failed: no sync of this task is running")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel push" })).toBeEnabled();
   });
 
@@ -2785,7 +2798,7 @@ describe("push timeline", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Task actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
-    expect(await screen.findByText("sync failed: a sync of this task is already running")).toBeInTheDocument();
+    expect(await screen.findByText("Sync failed: a sync of this task is already running")).toBeInTheDocument();
     expect(timers.mock.calls.filter(([, delay]) => delay === 5000)).toHaveLength(0);
   });
 
@@ -2805,14 +2818,24 @@ describe("push timeline", () => {
         ts: 2600,
         syncActivity: { syncID: "s1", phase: "end", status: "failed", error: "hook rejected", durationMS: 100 },
       });
-      throw new Error("sync to origin: hook rejected");
+      throw syncError({ syncID: "s1", cancelled: false });
     });
     await renderTaskDetail({ taskId: "push-recorded" });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Task actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
     expect(await screen.findByTestId("sync-error")).toHaveTextContent("hook rejected");
-    await waitFor(() => expect(screen.queryByText(/^sync failed:/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Push" })).not.toBeInTheDocument());
+    expect(screen.queryByText(/^Sync failed:/)).not.toBeInTheDocument();
+  });
+
+  it("shows a recorded failure whose timeline entry never ended", async () => {
+    seedTurns([syncStart]);
+    await renderTaskDetail({
+      taskId: "push-unfinished",
+      actionError: syncFailed(syncError({ syncID: "s1", cancelled: false })),
+    });
+    expect(screen.getByText("Sync failed: INTERNAL_ERROR")).toBeInTheDocument();
   });
 });
 
@@ -2951,12 +2974,12 @@ it("reports a failed history load while it reconnects on its own", async () => {
     </Router>
   ));
   try {
-    const status = await screen.findByTestId("history-reconnecting");
-    // The cause is reachable without hover: the status is a focusable disclosure.
-    fireEvent.focus(within(status).getByRole("button", { name: "Reconnecting…" }));
-    expect(screen.getByRole("tooltip")).toHaveTextContent("History request failed (500)");
+    const status = await screen.findByRole("status", { name: "Reconnecting" });
+    // The icon is a focusable disclosure, so the cause is reachable without hover.
+    fireEvent.click(within(status).getByRole("button", { name: "Reconnecting: HTTP 500" }));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Reconnecting: HTTP 500");
     fail = false;
-    await waitFor(() => expect(screen.queryByTestId("history-reconnecting")).not.toBeInTheDocument(), {
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Reconnecting" })).not.toBeInTheDocument(), {
       timeout: 5_000,
     });
     expect(screen.getByTestId("task-message-area")).toHaveTextContent("recovered");

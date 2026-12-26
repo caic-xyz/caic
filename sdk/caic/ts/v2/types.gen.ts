@@ -1580,6 +1580,8 @@ export interface SafetyIssue {
 
 /** SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync. */
 export interface SyncResp {
+  /** Identifies the syncActivity events of this sync in the task history. */
+  syncID: string;
   /** "synced", "blocked", or "empty" when no destination ref moved */
   status: string;
   branch?: string;
@@ -1855,37 +1857,6 @@ export interface StreamHeartbeat {
   period: number /* seconds */;
 }
 
-/**
- * TaskListEvent is a discriminated-union event for the task list SSE stream.
- * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
- * Focus on a snapshot holds the current task for a conversation-scoped stream.
- * Complete is present on snapshots only: false preserves prior membership and drafts;
- * true certifies omissions after successful runtime/history restoration and DTO conversion.
- * kind=="upsert":   Upsert holds a newly created task.
- * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
- * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
- * kind=="delete":   Delete holds the string ID of the removed task.
- * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
- * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
- * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
- * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
- * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
- */
-export interface TaskListEvent {
-  focus?: string;
-  complete?: boolean;
-  kind: string;
-  snapshot?: Task[];
-  upsert?: Task;
-  patch?: { [key: string]: unknown};
-  delete?: string;
-  repos?: Repo[];
-  warning?: Warning;
-  status?: TaskListRestorationStatus;
-  health?: ServerHealth;
-  heartbeat?: StreamHeartbeat;
-}
-
 /** QuotaRateLimit is a single rate-limit window snapshot from any provider. */
 export interface QuotaRateLimit {
   /** Display label; does not identify the bucket. */
@@ -1978,10 +1949,43 @@ export interface LocalUsage {
   windows: LocalWindow[];
 }
 
-/** UsageResp is the response for GET /api/caic/v2/usage. */
+/** UsageResp is the usage quota snapshot of a `TaskListEvent`. */
 export interface UsageResp {
   providers?: ProviderQuota[];
   local: LocalUsage;
+}
+
+/**
+ * TaskListEvent is a discriminated-union event for the task list SSE stream.
+ * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+ * Focus on a snapshot holds the current task for a conversation-scoped stream.
+ * Complete is present on snapshots only: false preserves prior membership and drafts;
+ * true certifies omissions after successful runtime/history restoration and DTO conversion.
+ * kind=="upsert":   Upsert holds a newly created task.
+ * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
+ * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
+ * kind=="delete":   Delete holds the string ID of the removed task.
+ * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
+ * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
+ * kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
+ * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
+ * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
+ * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
+ */
+export interface TaskListEvent {
+  focus?: string;
+  complete?: boolean;
+  kind: string;
+  snapshot?: Task[];
+  upsert?: Task;
+  patch?: { [key: string]: unknown};
+  delete?: string;
+  repos?: Repo[];
+  warning?: Warning;
+  status?: TaskListRestorationStatus;
+  health?: ServerHealth;
+  heartbeat?: StreamHeartbeat;
+  usage?: UsageResp;
 }
 
 /**

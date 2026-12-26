@@ -115,6 +115,7 @@ const (
 
 // SyncResult holds the outcome of a Sync operation.
 type SyncResult struct {
+	SyncID       string // sync activity records of this sync
 	Status       string // "synced", "blocked", or "empty" when no destination ref moved
 	Branch       string
 	DiffStat     v4.DiffStat

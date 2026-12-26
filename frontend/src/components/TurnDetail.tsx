@@ -233,7 +233,7 @@ export default function TurnDetail(props: {
         </Show>
         <Show when={load.state() === "error"}>
           <RetryAlert
-            message={`${timeline() ? "Timeline not updated" : "Timeline unavailable"}: ${load.message()}`}
+            message={`${timeline() ? "Timeline not updated" : "Could not load the timeline"}: ${load.message()}`}
             label="Retry timeline"
             pending={load.refreshing()}
             onRetry={load.retry}

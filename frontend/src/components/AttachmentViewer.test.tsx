@@ -37,10 +37,12 @@ describe("AttachmentViewer", () => {
     expect(raw.getAttribute("target")).toBe("_blank");
   });
 
-  it("replaces a failed image with an alert", () => {
+  it("replaces a failed image with an error that retries", () => {
     fixture();
     fireEvent.error(screen.getByRole("img", { name: "attachment" }));
     expect(screen.queryByRole("img", { name: "attachment" })).not.toBeInTheDocument();
-    expect(screen.getByRole("alert").textContent).toBe("Image unavailable");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not load the image");
+    fireEvent.click(screen.getByRole("button", { name: "Retry image" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

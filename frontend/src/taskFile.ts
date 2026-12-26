@@ -1,6 +1,7 @@
 // Streams bounded STEP downloads with progress and reads task-file previews and other CAD formats.
 
 import type { TaskDirEntry, TaskDirListing } from "@sdk/types.gen";
+import { responseError } from "./failures";
 import { isCompressedStepPath, taskRawURL } from "./runtimePath";
 
 const maxTextBytes = 1 << 20;
@@ -19,11 +20,7 @@ export type TaskFilePreview =
 
 async function fetchTaskFile(taskId: string, path: string, signal: AbortSignal): Promise<Response> {
   const res = await fetch(taskRawURL(taskId, path), { signal });
-  if (!res.ok) {
-    const body: unknown = await res.json().catch(() => null);
-    const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
-    throw new Error(typeof message === "string" ? message : `HTTP ${res.status}`);
-  }
+  if (!res.ok) throw await responseError(res);
   return res;
 }
 

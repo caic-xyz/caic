@@ -4,14 +4,10 @@ declare const classes: {
   readonly "chromeHidden": string;
   readonly "connection-ready-wave": string;
   readonly "connection-wave": string;
-  readonly "errorActions": string;
-  readonly "errorCopyFailure": string;
   readonly "errorDetails": string;
-  readonly "errorFallback": string;
-  readonly "errorMessage": string;
   readonly "errorReport": string;
-  readonly "errorTitle": string;
   readonly "fullscreen": string;
+  readonly "hasMessages": string;
   readonly "headerActions": string;
   readonly "navbar": string;
   readonly "normalContent": string;

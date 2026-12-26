@@ -48,6 +48,35 @@ supports sustained work, not chatbot conversation or dashboard decoration.
 - Make state, errors, and recovery explicit.
 - Preserve the user's place, draft, and focus.
 
+## Errors
+
+Choose the presentation by what failed. Do not style an error in another
+component.
+
+| What failed                         | Presentation                                          | Component          |
+| ----------------------------------- | ----------------------------------------------------- | ------------------ |
+| An action the user took             | Red line beside its control: “Stop failed: cause”     | `InlineError`      |
+| Content that did not load           | Red line with a retry button, in place of the content | `RetryAlert`       |
+| The task or its agent               | Red box in the task; short red text on its card       | `FailureBox`       |
+| Something with no control on screen | Navbar icon that opens the list of messages           | `MessageIndicator` |
+| The whole page                      | What happened, then what to do                        | `PageNotice`       |
+| A connection or a background save   | The color or motion of its icon, without words        | The indicator      |
+
+- Name what failed, then the cause. `failures.ts` owns the wording.
+- Show each failure once. A task action shows its failure beside the prompt
+  while the task is open, and on the task's card otherwise. A failure that the
+  task's history records shows there instead of beside the prompt.
+- Do not add a second refresh icon. Where the view has a refresh control, or
+  loads again on its own, show `InlineError` without a retry button.
+- Do not add words beside a status color or icon. Give it an accessible name,
+  and put the cause in its tooltip. A connection that retries on its own is a
+  spinning icon.
+- Do not open, cover, or move anything for a message the user did not ask for.
+- Keep the failure until the next attempt, or until the user dismisses it.
+  Keep the user's input.
+- Do not show an empty state, such as “Nothing recorded yet”, while the load
+  has failed.
+
 ## Apply incrementally
 
 Use this direction for new and touched components. It does not require a

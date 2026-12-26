@@ -506,25 +506,6 @@ export function validateStreamHeartbeat(raw: ValidatorInput): StreamHeartbeat {
   };
 }
 
-export function validateTaskListEvent(raw: ValidatorInput): TaskListEvent {
-  const obj = asObject(raw, "TaskListEvent");
-  if (!Object.prototype.hasOwnProperty.call(obj, "kind")) throw new TypeError("missing required field: TaskListEvent.kind");
-  return {
-    ...(Object.prototype.hasOwnProperty.call(obj, "focus") ? { focus: asString(obj["focus"], "TaskListEvent.focus") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "complete") ? { complete: asBoolean(obj["complete"], "TaskListEvent.complete") } : {}),
-    kind: asString(obj["kind"], "TaskListEvent.kind"),
-    ...(Object.prototype.hasOwnProperty.call(obj, "snapshot") ? { snapshot: validateArray(obj["snapshot"], "TaskListEvent.snapshot", (v) => validateTask(v)) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "upsert") ? { upsert: validateTask(obj["upsert"]) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "patch") ? { patch: validateRecord(obj["patch"], "TaskListEvent.patch", (v) => (v === null ? null : v)) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "delete") ? { delete: asString(obj["delete"], "TaskListEvent.delete") } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "repos") ? { repos: validateArray(obj["repos"], "TaskListEvent.repos", (v) => validateRepo(v)) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "warning") ? { warning: validateWarning(obj["warning"]) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "status") ? { status: validateTaskListRestorationStatus(obj["status"]) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "health") ? { health: validateServerHealth(obj["health"]) } : {}),
-    ...(Object.prototype.hasOwnProperty.call(obj, "heartbeat") ? { heartbeat: validateStreamHeartbeat(obj["heartbeat"]) } : {}),
-  };
-}
-
 export function validateQuotaRateLimit(raw: ValidatorInput): QuotaRateLimit {
   const obj = asObject(raw, "QuotaRateLimit");
   if (!Object.prototype.hasOwnProperty.call(obj, "label")) throw new TypeError("missing required field: QuotaRateLimit.label");
@@ -614,6 +595,26 @@ export function validateUsageResp(raw: ValidatorInput): UsageResp {
   return {
     ...(Object.prototype.hasOwnProperty.call(obj, "providers") ? { providers: validateArray(obj["providers"], "UsageResp.providers", (v) => validateProviderQuota(v)) } : {}),
     local: validateLocalUsage(obj["local"]),
+  };
+}
+
+export function validateTaskListEvent(raw: ValidatorInput): TaskListEvent {
+  const obj = asObject(raw, "TaskListEvent");
+  if (!Object.prototype.hasOwnProperty.call(obj, "kind")) throw new TypeError("missing required field: TaskListEvent.kind");
+  return {
+    ...(Object.prototype.hasOwnProperty.call(obj, "focus") ? { focus: asString(obj["focus"], "TaskListEvent.focus") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "complete") ? { complete: asBoolean(obj["complete"], "TaskListEvent.complete") } : {}),
+    kind: asString(obj["kind"], "TaskListEvent.kind"),
+    ...(Object.prototype.hasOwnProperty.call(obj, "snapshot") ? { snapshot: validateArray(obj["snapshot"], "TaskListEvent.snapshot", (v) => validateTask(v)) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "upsert") ? { upsert: validateTask(obj["upsert"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "patch") ? { patch: validateRecord(obj["patch"], "TaskListEvent.patch", (v) => (v === null ? null : v)) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "delete") ? { delete: asString(obj["delete"], "TaskListEvent.delete") } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "repos") ? { repos: validateArray(obj["repos"], "TaskListEvent.repos", (v) => validateRepo(v)) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "warning") ? { warning: validateWarning(obj["warning"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "status") ? { status: validateTaskListRestorationStatus(obj["status"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "health") ? { health: validateServerHealth(obj["health"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "heartbeat") ? { heartbeat: validateStreamHeartbeat(obj["heartbeat"]) } : {}),
+    ...(Object.prototype.hasOwnProperty.call(obj, "usage") ? { usage: validateUsageResp(obj["usage"]) } : {}),
   };
 }
 

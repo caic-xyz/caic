@@ -1,4 +1,4 @@
-// Account-owned task membership, task/usage connection lifetimes, voice readiness, settings, actions, caches, and drafts.
+// Account-owned task membership, the server event connection, voice readiness, settings, actions, caches, and drafts.
 // Provided once near the router root and consumed by the shell, layout, and route panes.
 
 import {
@@ -50,7 +50,8 @@ import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import type { FrontendPreparationScope } from "@gomodedev/gomode/web/FrontendVoiceTools";
 
 import type { RepoEntry } from "./components/RepoChipStrip";
-import { isConfirmedLoggedOut, useAuth } from "./AuthContext";
+import { accountKey, isConfirmedLoggedOut, useAuth } from "./AuthContext";
+import { clearDrafts, saveDrafts, takeDrafts } from "./draftStorage";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
@@ -59,6 +60,8 @@ import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
+import { isUnsentAnswer, type AnswerControls, type AnswerDraft, type AnswerSubmission } from "./answerDraft";
+import { actionFailed, loadFailed, type TaskActionError } from "./failures";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -104,11 +107,13 @@ type TaskRecovery = {
   updates: PendingTaskUpdate[];
 };
 
-type ToastWarning = {
+type AppMessage = {
   id: string;
   message: string;
   details: WarningDetail[];
   category: WarningCategory | null;
+  // notice marks a message that reports no failure.
+  notice: boolean;
 };
 
 function taskDiffChanged(previous: Task, next: Task): boolean {
@@ -124,6 +129,16 @@ function updateTaskDiffCache(previous: Task | undefined, next: Task): void {
     invalidateTaskDiff(next.id);
   }
 }
+
+/** ImageRefresh is one runtime's image refresh, as the settings page shows it. */
+export interface ImageRefresh {
+  status: ImageRefreshStatus;
+  // startError stays until the next start; status polls do not clear it.
+  startError: string;
+  // statusError stays until a status poll succeeds.
+  statusError: string;
+}
+const noImageRefresh: ImageRefresh = { status: { state: "idle" }, startError: "", statusError: "" };
 
 function createAppStore() {
   const navigate = useNavigate();
@@ -163,7 +178,13 @@ function createAppStore() {
   };
 
   const [resumeSessionID, setResumeSessionID] = createSignal("");
-  const [prompt, setPromptValue] = createSignal("");
+  // The app tree is keyed by account; a server without authentication has no user.
+  const account = untrack(() => {
+    const user = auth.user();
+    return user ? accountKey(user) : "";
+  });
+  const restoredDrafts = takeDrafts(account);
+  const [prompt, setPromptValue] = createSignal(restoredDrafts.prompt);
   let promptRevision = 0;
   const setPrompt = (value: string) => {
     promptRevision++;
@@ -188,6 +209,7 @@ function createAppStore() {
   const [settledLoading, setSettledLoading] = createSignal(false);
   const [settledError, setSettledError] = createSignal("");
   const [submitting, setSubmitting] = createSignal(false);
+  const [createError, setCreateError] = createSignal("");
   const [initializing, setInitializing] = createSignal(true);
   const [repos, setRepos] = createSignal<Repo[]>([]);
   const [selectedRepos, setSelectedRepos] = createSignal<RepoEntry[]>([]);
@@ -214,7 +236,9 @@ function createAppStore() {
   const [caicMCP, setCaicMCP] = createSignal(true);
   const [mcpOAuthAvailable, setMCPOAuthAvailable] = createSignal(false);
   const [recentCount, setRecentCount] = createSignal(0);
-  const [actionId, setActionId] = createSignal<string | null>(null);
+  // Tasks with a stop, purge or revive request in flight. The server records
+  // the new state before it answers, so no later update has to clear an entry.
+  const [pendingActions, setPendingActions] = createSignal<ReadonlySet<string>>(new Set());
 
   const [autoFixCI, setAutoFixCI] = createSignal(false);
   const [autoFixPR, setAutoFixPR] = createSignal(false);
@@ -236,17 +260,24 @@ function createAppStore() {
   const settingsSaveState = () => (settingsDraftDirty() ? "dirty" : settingsSavePhase());
   const [oauthGrants, setOAuthGrants] = createSignal<OAuthGrantResp[]>([]);
   const [oauthGrantError, setOAuthGrantError] = createSignal("");
+  const [oauthRevokeError, setOAuthRevokeError] = createSignal<{ grantID: string; message: string } | null>(null);
   const [revokingOAuthGrantID, setRevokingOAuthGrantID] = createSignal<string | null>(null);
   const [versionInfo, setVersionInfo] = createSignal<VersionResp | null>(null);
   const [versionCheckError, setVersionCheckError] = createSignal("");
   const [updateStatus, setUpdateStatus] = createSignal<string>("");
+  const [updateError, setUpdateError] = createSignal("");
   const [refreshingHarness, setRefreshingHarness] = createSignal<Harness | null>(null);
   const [modelRefreshStatus, setModelRefreshStatus] = createSignal<{
     state: "error" | "success";
     message: string;
   } | null>(null);
-  const [imageRefreshStatuses, setImageRefreshStatuses] = createSignal<Record<string, ImageRefreshStatus>>({});
-  const imageRefreshStatus = (runtimeName: string) => imageRefreshStatuses()[runtimeName] ?? { state: "idle" as const };
+  const [imageRefreshes, setImageRefreshes] = createSignal<Record<string, ImageRefresh>>({});
+  const imageRefresh = (runtimeName: string) => imageRefreshes()[runtimeName] ?? noImageRefresh;
+  const updateImageRefresh = (runtimeName: string, patch: Partial<ImageRefresh>) =>
+    setImageRefreshes((current) => ({
+      ...current,
+      [runtimeName]: { ...(current[runtimeName] ?? noImageRefresh), ...patch },
+    }));
   const imageRefreshPolls = new Map<string, ReturnType<typeof setTimeout>>();
   const imageRefreshRequests = new Map<string, number>();
   let imageRefreshDisposed = false;
@@ -322,12 +353,96 @@ function createAppStore() {
   };
 
   // Per-task input drafts survive task switching.
-  const [inputDrafts, setInputDrafts] = createSignal<Map<string, string>>(new Map());
+  const [inputDrafts, setInputDrafts] = createSignal<Map<string, string>>(new Map(restoredDrafts.inputs));
 
   // Per-task image drafts survive task switching.
   const [inputImageDrafts, setInputImageDrafts] = createSignal<Map<string, DraftImage[]>>(new Map());
 
-  function removeTaskDrafts(id: string) {
+  // Answer to the last question card the user filled in, by task. It survives
+  // task switching and card remounts until the server confirms the answer.
+  const [answerDrafts, setAnswerDrafts] = createSignal<ReadonlyMap<string, AnswerDraft>>(new Map());
+  const answerDraft = (id: string) => answerDrafts().get(id) ?? null;
+  function setAnswerDraft(id: string, draft: AnswerDraft | null) {
+    setAnswerDrafts((prev) => {
+      const next = new Map(prev);
+      if (draft) next.set(id, draft);
+      else next.delete(id);
+      return next;
+    });
+  }
+  async function sendAnswer(id: string, draft: AnswerDraft, text: string) {
+    // The confirmation, a newer question, or the task's removal can overtake the response.
+    const settle = (submission: AnswerSubmission) => {
+      const current = answerDraft(id);
+      if (current?.toolUseID === draft.toolUseID) setAnswerDraft(id, { ...current, submission });
+    };
+    setTaskActionError(id, null);
+    setAnswerDraft(id, { ...draft, submission: { kind: "sending" } });
+    try {
+      await api.sendInput(id, { prompt: { text } });
+      settle({ kind: "sent", answer: text });
+    } catch (err) {
+      settle({ kind: "draft", error: actionFailed("Send", err) });
+    }
+  }
+  const answerControls = (id: string): AnswerControls => ({
+    draft: () => answerDraft(id),
+    setDraft: (draft) => setAnswerDraft(id, draft),
+    send: (draft, text) => void sendAnswer(id, draft, text),
+  });
+
+  /** awaitsAnswer is false once a task went on without the answer. */
+  function awaitsAnswer(id: string): boolean {
+    const state = taskById(id)?.state;
+    return state !== undefined && (idleTaskStates.has(state) || state === "pending");
+  }
+
+  // A new build reloads the page unless that would lose what the user entered.
+  // storeDrafts keeps prompt text across the reload, but nothing else.
+  const dialogOpen = () => forkTaskId() !== null || cloneOpen();
+  function unstoredInput(): string[] {
+    const names: string[] = [];
+    if (pendingImages().length > 0 || inputImageDrafts().size > 0) names.push("attached images");
+    const unsent = [...answerDrafts()].some(([id, draft]) => isUnsentAnswer(draft) && awaitsAnswer(id));
+    if (unsent) names.push("unsent answer");
+    return names;
+  }
+  const [reloadHeld, setReloadHeld] = createSignal(false);
+  const loadNewBuild = () => {
+    if (dialogOpen() || unstoredInput().length > 0) setReloadHeld(true);
+    else window.location.reload();
+  };
+  createEffect(() => {
+    // An open dialog hides the messages, also from screen readers.
+    if (!reloadHeld() || dialogOpen()) return;
+    setReloadHeld(false);
+    const unstored = untrack(unstoredInput);
+    showNotice(
+      unstored.length > 0
+        ? `caic was updated. Reload this page when you are done with your ${unstored.join(" and ")}.`
+        : "caic was updated. Reload this page.",
+    );
+  });
+
+  // A reload fires pagehide; a mobile browser can discard a hidden page without
+  // it. This store ends before its page only when the account signs out.
+  const storeDrafts = () => saveDrafts(account, { prompt: prompt(), inputs: [...inputDrafts()] });
+  const storeHiddenDrafts = () => {
+    if (document.hidden) storeDrafts();
+  };
+  window.addEventListener("pagehide", storeDrafts);
+  document.addEventListener("visibilitychange", storeHiddenDrafts);
+  onCleanup(() => {
+    window.removeEventListener("pagehide", storeDrafts);
+    document.removeEventListener("visibilitychange", storeHiddenDrafts);
+    clearDrafts();
+  });
+
+  /** forgetTask drops everything kept for a task that left the list. */
+  function forgetTask(id: string) {
+    evictTaskDiff(id);
+    setTaskActionError(id, null);
+    setAnswerDraft(id, null);
     inputConversions.get(id)?.abort();
     inputConversions.delete(id);
     inputRevisions.delete(id);
@@ -351,45 +466,42 @@ function createAppStore() {
     });
   }
 
+  // Each warning stays until the user dismisses it.
   // Categorized server alerts retain identity across updates and reconnects.
   // Keep one last-seen ID per category, rather than an unbounded episode history.
-  const [warningState, setWarningState] = createStore<{ items: ToastWarning[] }>({ items: [] });
+  const [warningState, setWarningState] = createStore<{ items: AppMessage[] }>({ items: [] });
   const warnings = () => warningState.items;
   const latestWarningIDs = new Map<WarningCategory, string>();
-  const warningTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let nextWarningId = 0;
   function dismissWarning(id: string) {
-    clearTimeout(warningTimers.get(id));
-    warningTimers.delete(id);
     setWarningState("items", (items) => items.filter((w) => w.id !== id));
   }
-  function addWarning(warning: ToastWarning) {
-    setWarningState("items", (items) => [...items, warning]);
-    warningTimers.set(
-      warning.id,
-      setTimeout(() => dismissWarning(warning.id), 8000),
-    );
-  }
-  function showWarning(message: string) {
-    addWarning({ id: `local-${nextWarningId++}`, message, details: [], category: null });
+  const showWarning = (message: string) => showLocalWarning(message, false);
+  const showNotice = (message: string) => showLocalWarning(message, true);
+  function showLocalWarning(message: string, notice: boolean) {
+    // A repeated failure replaces its previous message: the list stays bounded
+    // while assistive technology still announces the repeat.
+    setWarningState("items", (items) => [
+      ...items.filter((w) => w.category !== null || w.message !== message),
+      { id: `local-${nextWarningId++}`, message, details: [], category: null, notice },
+    ]);
   }
   function showServerWarning(warning: ServerWarning) {
     if (latestWarningIDs.get(warning.category) === warning.id) {
       const idx = warnings().findIndex((w) => w.id === warning.id);
-      // Update an existing toast in place without remounting its disclosure or
-      // restarting its timer. Dismissed episodes stay quiet on SSE replay.
+      // Update an existing message in place without remounting its disclosure.
+      // Dismissed episodes stay quiet on SSE replay.
       if (idx >= 0) {
         setWarningState("items", idx, { message: warning.message, details: warning.details ?? [] });
       }
       return;
     }
     latestWarningIDs.set(warning.category, warning.id);
-    for (const item of warnings().filter((w) => w.category === warning.category)) dismissWarning(item.id);
-    addWarning({ ...warning, details: warning.details ?? [] });
+    setWarningState("items", (items) => [
+      ...items.filter((w) => w.category !== warning.category),
+      { ...warning, details: warning.details ?? [], notice: false },
+    ]);
   }
-  onCleanup(() => {
-    for (const timer of warningTimers.values()) clearTimeout(timer);
-  });
 
   const harnessSupportsImages = () => harnesses().find((h) => h.name === selectedHarness())?.supportsImages ?? false;
 
@@ -718,9 +830,19 @@ function createAppStore() {
     try {
       setVersionInfo(await api.getVersion());
     } catch (e: unknown) {
-      setVersionCheckError(e instanceof Error ? e.message : "Version check failed");
+      setVersionCheckError(actionFailed("Version check", e));
     } finally {
       setCheckingUpdate(false);
+    }
+  }
+
+  async function loadOAuthGrants() {
+    try {
+      const grants = await api.listOAuthGrants();
+      setOAuthGrants(grants.grants ?? []);
+      setOAuthGrantError("");
+    } catch (e: unknown) {
+      setOAuthGrantError(loadFailed("MCP clients", e));
     }
   }
 
@@ -729,19 +851,12 @@ function createAppStore() {
     if (location.pathname !== "/settings") return;
     const initialMcpOAuthAvailable = mcpOAuthAvailable();
     void checkForUpdate();
-    setOAuthGrantError("");
+    setOAuthRevokeError(null);
     void api
       .getCacheSizes()
       .then((sizes) => updateWellKnownCacheSizes(sizes.wellKnown ?? []))
       .catch(() => undefined);
-    if (initialMcpOAuthAvailable) {
-      void api
-        .listOAuthGrants()
-        .then((grants) => setOAuthGrants(grants.grants ?? []))
-        .catch((e: unknown) => {
-          setOAuthGrantError(e instanceof Error ? e.message : "Could not load MCP clients");
-        });
-    }
+    if (initialMcpOAuthAvailable) void loadOAuthGrants();
   });
 
   // Tick every second for live elapsed-time display.
@@ -761,7 +876,7 @@ function createAppStore() {
 
   function dismissSelectedTaskOnNotFound(id: string, err: unknown): boolean {
     if ((err as { status?: number }).status !== 404 || !taskSnapshotComplete()) return false;
-    if (!taskMembership.has(id)) removeTaskDrafts(id);
+    if (!taskMembership.has(id)) forgetTask(id);
     if (detailTask()?.id === id) setDetailTask(null);
     if (selectedId() !== id) return true;
     // A task that leaves while in view returns home; a URL naming an unknown
@@ -930,11 +1045,11 @@ function createAppStore() {
     // is hidden. Keep that stream connected while hidden when an alert can show.
     const alertsWhileHidden = () => notifications.canNotify({ enabled: hostMode.browserNotificationsEnabled() });
 
-    // Both streams own a transport followed by one cancellable probe/retry.
-    // Stream-specific snapshots and liveness stay with their callers. A stream
-    // pauses while hidden unless runsHidden holds, and while the browser is
-    // offline unless the server origin is a loopback address.
-    function createConnection(runsHidden: () => boolean, open: (attempt: EventConnectionAttempt) => EventSource) {
+    // The connection owns a transport followed by one cancellable probe/retry;
+    // snapshots and liveness stay with open. It pauses while hidden unless an
+    // alert can show, and while the browser is offline unless the server origin
+    // is a loopback address.
+    function createConnection(open: (attempt: EventConnectionAttempt) => EventSource) {
       type State =
         | { kind: "stream"; controller: AbortController; source: EventSource | null }
         | { kind: "retry"; controller: AbortController; timer: ReturnType<typeof setTimeout> | null };
@@ -950,7 +1065,7 @@ function createAppStore() {
       };
       const connect = () => {
         stop();
-        if (lifetime.signal.aborted || (document.hidden && !runsHidden()) || (!localServer && !navigator.onLine))
+        if (lifetime.signal.aborted || (document.hidden && !alertsWhileHidden()) || (!localServer && !navigator.onLine))
           return;
         const stream: Extract<State, { kind: "stream" }> = {
           kind: "stream",
@@ -997,7 +1112,7 @@ function createAppStore() {
     const initialScriptSrc = document.querySelector<HTMLScriptElement>("script[src^='/assets/']")?.src ?? "";
     let latestFocus: string | undefined;
 
-    const taskConnection = createConnection(alertsWhileHidden, (attempt) => {
+    const taskConnection = createConnection((attempt) => {
       const conversationID = untrack(voiceConversationID);
       taskAttempt = attempt;
       setTaskStreamReady(false);
@@ -1023,7 +1138,6 @@ function createAppStore() {
         },
         { once: true },
       );
-      // Usage traffic cannot keep a stalled task connection alive.
       const armWatchdog = () => {
         if (silenceLimit === null) return;
         if (watchdog !== null) clearTimeout(watchdog.timer);
@@ -1043,6 +1157,8 @@ function createAppStore() {
           if (event.kind === "health" && event.health) {
             const health = event.health;
             setServerHealth((previous) => (health.time || !previous ? health : { ...previous, error: health.error }));
+          } else if (event.kind === "usage" && event.usage) {
+            setUsage(event.usage);
           } else if (event.kind === "snapshot" && event.snapshot) {
             const snapshot = event.snapshot;
             const snapshotByID = new Map(snapshot.map((task) => [task.id, task]));
@@ -1062,11 +1178,17 @@ function createAppStore() {
                 if (focused !== null && !snapshotByID.has(focused)) setFocusedVoiceTask(null);
                 for (const id of taskMembership) {
                   if (!snapshotByID.has(id)) {
-                    removeTaskDrafts(id);
-                    evictTaskDiff(id);
+                    forgetTask(id);
                     if (detailTask()?.id === id) setDetailTask(null);
                     if (selectedId() === id) navigate("/", { replace: true });
                   }
+                }
+                // State can outlive its task's membership: a reload restores
+                // drafts, and a request can fail after its task is deleted.
+                const kept = [inputDrafts(), inputImageDrafts(), answerDrafts(), taskActionErrors()];
+                for (const id of new Set(kept.flatMap((byTask) => [...byTask.keys()]))) {
+                  // The open task may load without being listed.
+                  if (!snapshotByID.has(id) && id !== selectedId()) forgetTask(id);
                 }
                 taskMembership = new Set(snapshotByID.keys());
               } else {
@@ -1124,8 +1246,7 @@ function createAppStore() {
             if (event.delete === selectedId()) navigate("/", { replace: true });
             if (taskRecoveries.has(event.delete)) queueTaskUpdate(event.delete, { kind: "delete" });
             prevStates.delete(event.delete);
-            removeTaskDrafts(event.delete);
-            evictTaskDiff(event.delete);
+            forgetTask(event.delete);
             setTasks((prev) => prev.filter((t) => t.id !== event.delete));
             notifyQuotaRecoveries(tasks());
           } else if (event.kind === "repos" && event.repos) {
@@ -1163,78 +1284,17 @@ function createAppStore() {
           .then((html) => {
             if (!currentStream()) return;
             const m = html.match(/<script[^>]+src="([^"]*\/assets\/[^"]+)"/);
-            if (m?.[1] && initialScriptSrc && !initialScriptSrc.endsWith(m[1])) {
-              window.location.reload();
-            }
+            if (!m?.[1] || !initialScriptSrc || initialScriptSrc.endsWith(m[1])) return;
+            loadNewBuild();
           })
           .catch(() => {});
       });
       return source;
     });
 
-    // Usage raises no alerts; quota recovery alerts come from task snapshots.
-    const usageConnection = createConnection(
-      () => false,
-      (attempt) => {
-        const currentStream = attempt.current;
-        let watchdog: { timer: ReturnType<typeof setTimeout> } | null = null;
-        // The stream's first heartbeat announces it; until then, native
-        // EventSource errors own failure detection.
-        let silenceLimit: number | null = null;
-        attempt.signal.addEventListener(
-          "abort",
-          () => {
-            if (watchdog !== null) clearTimeout(watchdog.timer);
-            watchdog = null;
-          },
-          { once: true },
-        );
-        const alive = () => {
-          if (!currentStream() || silenceLimit === null) return;
-          if (watchdog !== null) clearTimeout(watchdog.timer);
-          const pending = {
-            timer: setTimeout(() => {
-              if (watchdog === pending && currentStream()) attempt.retry();
-            }, silenceLimit),
-          };
-          watchdog = pending;
-        };
-        const source = api.globalUsageEvents({
-          onHeartbeat: (heartbeat) => {
-            silenceLimit = streamSilenceLimitMs(heartbeat);
-            alive();
-          },
-          onMessage: (event) => {
-            if (currentStream()) {
-              alive();
-              setUsage(event);
-            }
-          },
-          onError: (err) => {
-            if (!currentStream()) return;
-            const msg = err instanceof Error ? err.message : String(err);
-            showWarning(`Usage event error: ${msg}`);
-          },
-        });
-        source.addEventListener("open", () => {
-          if (!currentStream()) return;
-          attempt.opened();
-        });
-        return source;
-      },
-    );
-
-    // The initial usage snapshot loads independently of the app shell: the
-    // server's provider reads can block, and the stream keeps usage fresh.
-    void api
-      .getUsage(lifetime.signal)
-      .then(setUsage)
-      .catch(() => {});
-
     function connectAll() {
       setOffline(!localServer && !navigator.onLine);
       taskConnection.start();
-      usageConnection.start();
       if ((!localServer && !navigator.onLine) || (document.hidden && !alertsWhileHidden())) setConnected(false);
     }
 
@@ -1255,71 +1315,89 @@ function createAppStore() {
     onCleanup(() => {
       lifetime.abort();
       taskConnection.stop();
-      usageConnection.stop();
       setServerHealth(null);
       document.removeEventListener("visibilitychange", connectAll);
       stopObserving();
     });
   });
 
-  // Clear stale actionId once the server state reflects the transition.
-  createEffect(() => {
-    const initialActionId = actionId();
-    if (!initialActionId) return;
-    const t = tasks().find((task) => task.id === initialActionId);
-    if (
-      t &&
-      (t.state === "purging" ||
-        t.state === "purged" ||
-        t.state === "failed" ||
-        t.state === "crashed" ||
-        t.state === "stopping" ||
-        t.state === "stopped" ||
-        t.state === "provisioning")
-    ) {
-      setActionId(null);
-    }
-  });
+  // The latest failed action of each task, shown beside the task's prompt, or
+  // on its card while another view is open. It stays until the task's next
+  // action or a dismissal, because the failed task may be out of view.
+  const [taskActionErrors, setTaskActionErrors] = createSignal<ReadonlyMap<string, TaskActionError>>(new Map());
+  const taskActionError = (id: string) => taskActionErrors().get(id) ?? null;
+  function putTaskActionError(id: string, error: TaskActionError | null) {
+    if (error === null && !taskActionErrors().has(id)) return;
+    setTaskActionErrors((prev) => {
+      const next = new Map(prev);
+      if (error) next.set(id, error);
+      else next.delete(id);
+      return next;
+    });
+  }
+  const setTaskActionError = (id: string, message: string | null) =>
+    putTaskActionError(id, message === null ? null : { message, syncID: null });
 
-  async function handleStop(id: string) {
-    if (actionId()) return;
-    const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
-    setActionId(id);
+  // The open task shows a failed answer beside its question. The card stands in
+  // for both that and the task's failed action while the task is closed.
+  const answerError = (id: string) => {
+    const submission = answerDraft(id)?.submission;
+    return submission?.kind === "draft" && awaitsAnswer(id) ? submission.error : null;
+  };
+  function taskCardError(id: string): TaskActionError | null {
+    const message = answerError(id);
+    return taskActionError(id) ?? (message === null ? null : { message, syncID: null });
+  }
+  /** dismissTaskCardError clears only the failure the card shows, so one behind it shows next. */
+  function dismissTaskCardError(id: string) {
+    const draft = answerDraft(id);
+    if (taskActionError(id)) setTaskActionError(id, null);
+    else if (draft && answerError(id) !== null)
+      setAnswerDraft(id, { ...draft, submission: { kind: "draft", error: null } });
+  }
+
+  async function runTaskAction(id: string, name: "Stop" | "Purge" | "Revive", request: () => Promise<unknown>) {
+    if (pendingActions().has(id)) return;
+    setTaskActionError(id, null);
+    setPendingActions((prev) => new Set(prev).add(id));
     try {
-      await api.stopTask(id);
-      if (target && selectedId() === id) navigateToAliveFocusTarget(target);
-    } catch {
-      setActionId(null);
+      await request();
+    } catch (err) {
+      setTaskActionError(id, actionFailed(name, err));
+    } finally {
+      setPendingActions((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
-  // handlePurge purges a task, confirming first unless the caller already did.
-  async function handlePurge(id: string, confirmed: boolean) {
-    if (actionId()) return;
+  function handleStop(id: string) {
+    const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
+    void runTaskAction(id, "Stop", async () => {
+      await api.stopTask(id);
+      if (target && selectedId() === id) navigateToAliveFocusTarget(target);
+    });
+  }
+
+  function handlePurge(id: string) {
+    if (pendingActions().has(id)) return;
     // The recovery window makes a delayed purge reversible, but work in
     // repositories caic does not synchronize still deserves a prompt.
     const task = taskById(id);
-    if (!confirmed && (purgeDelay() === 0 || task?.unmappedRepos?.some((repo) => repo.atRisk))) {
+    if (purgeDelay() === 0 || task?.unmappedRepos?.some((repo) => repo.atRisk)) {
       if (!task || !confirmPurge(task)) return;
     }
     const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
-    setActionId(id);
-    try {
+    void runTaskAction(id, "Purge", async () => {
       await api.purgeTask(id);
       if (target && selectedId() === id) navigateToAliveFocusTarget(target);
-    } catch {
-      setActionId(null);
-    }
+    });
   }
 
-  async function handleRevive(id: string) {
-    if (actionId()) return;
-    setActionId(id);
-    try {
-      await api.reviveTask(id);
-    } catch {
-      setActionId(null);
-    }
+  function handleRevive(id: string) {
+    void runTaskAction(id, "Revive", () => api.reviveTask(id));
   }
 
   // Fork dialog state.
@@ -1328,6 +1406,8 @@ function createAppStore() {
   const [forkPrompt, setForkPrompt] = createSignal("");
   const [forkHandoffLoading, setForkHandoffLoading] = createSignal(false);
   const [forkHandoffError, setForkHandoffError] = createSignal("");
+  const [forkSubmitting, setForkSubmitting] = createSignal(false);
+  const [forkError, setForkError] = createSignal("");
   const [forkHarness, setForkHarness] = createSignal("");
   const [forkModel, setForkModel] = createSignal("");
   const [forkEffort, setForkEffort] = createSignal("");
@@ -1409,6 +1489,8 @@ function createAppStore() {
     setForkPrompt("");
     setForkHandoffLoading(false);
     setForkHandoffError("");
+    setForkSubmitting(false);
+    setForkError("");
     applyForkHarness(harness);
     setForkExtraRepos([]);
     setForkTailscale(task?.runtime?.tailscale === "true" || task?.runtime?.tailscale?.startsWith("https://") || false);
@@ -1453,7 +1535,7 @@ function createAppStore() {
       }
     } catch (e) {
       if (forkTaskId() === id && forkDialogGeneration === generation) {
-        setForkHandoffError(e instanceof Error ? e.message : "Could not generate handoff");
+        setForkHandoffError(actionFailed("Handoff", e));
       }
     } finally {
       if (forkTaskId() === id && forkDialogGeneration === generation) setForkHandoffLoading(false);
@@ -1463,8 +1545,10 @@ function createAppStore() {
   async function submitFork() {
     const id = forkTaskId();
     const text = forkPrompt().trim();
-    if (!id || !text) return;
-    closeFork();
+    if (!id || !text || forkSubmitting()) return;
+    const generation = forkDialogGeneration;
+    setForkSubmitting(true);
+    setForkError("");
     try {
       const h = forkHarness();
       const m = forkModel();
@@ -1490,10 +1574,16 @@ function createAppStore() {
         gitHubToken: forkGitHubToken(),
       });
       accountController.signal.throwIfAborted();
+      if (forkDialogGeneration === generation) closeFork();
       navigate(taskPathForTask(resp));
     } catch (err) {
-      if (!accountController.signal.aborted)
-        showWarning(`Task fork failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      if (accountController.signal.aborted) return;
+      const message = actionFailed("Fork", err);
+      // The open dialog keeps the prompt for a retry.
+      if (forkDialogGeneration === generation) setForkError(message);
+      else showWarning(message);
+    } finally {
+      if (forkDialogGeneration === generation) setForkSubmitting(false);
     }
   }
 
@@ -1508,6 +1598,7 @@ function createAppStore() {
       enabled: hostMode.browserNotificationsEnabled(),
     });
     setSubmitting(true);
+    setCreateError("");
     // Pending captures are outside this snapshot; captures started afterwards belong to the next draft.
     setPendingImageGeneration((value) => value + 1);
     {
@@ -1570,8 +1661,10 @@ function createAppStore() {
       removePendingImages(imgs);
       navigate(taskPathForTask(data));
     } catch (err) {
-      if (!accountController.signal.aborted)
-        showWarning(`Task creation failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      if (accountController.signal.aborted) return;
+      const message = actionFailed("Task creation", err);
+      if (location.pathname === "/") setCreateError(message);
+      else showWarning(message);
     } finally {
       setSubmitting(false);
     }
@@ -1590,7 +1683,7 @@ function createAppStore() {
       setSelectedRepos([{ path: repo.path, branch: "" }]);
       setCloneOpen(false);
     } catch (e: unknown) {
-      setCloneError(e instanceof Error ? e.message : "Clone failed");
+      setCloneError(actionFailed("Clone", e));
     } finally {
       setCloning(false);
     }
@@ -1618,7 +1711,7 @@ function createAppStore() {
         }
       } catch (e: unknown) {
         if (saveID === latestSettingsSave) {
-          setSettingsError(e instanceof Error ? e.message : "Could not save settings");
+          setSettingsError(actionFailed("Save", e));
           setSettingsSavePhase("idle");
         }
       }
@@ -1628,13 +1721,12 @@ function createAppStore() {
 
   async function revokeOAuthClientGrant(grantID: string) {
     setRevokingOAuthGrantID(grantID);
-    setOAuthGrantError("");
+    setOAuthRevokeError(null);
     try {
       await api.revokeOAuthGrant(grantID, {});
-      const grants = await api.listOAuthGrants();
-      setOAuthGrants(grants.grants ?? []);
+      await loadOAuthGrants();
     } catch (e: unknown) {
-      setOAuthGrantError(e instanceof Error ? e.message : "Could not revoke MCP client");
+      setOAuthRevokeError({ grantID, message: actionFailed("Revoke", e) });
     } finally {
       setRevokingOAuthGrantID(null);
     }
@@ -1643,6 +1735,7 @@ function createAppStore() {
   async function triggerServerUpdate() {
     setUpdating(true);
     setUpdateStatus("");
+    setUpdateError("");
     try {
       const resp = await api.triggerUpdate();
       setUpdateStatus(
@@ -1651,7 +1744,7 @@ function createAppStore() {
           : "Already up to date.",
       );
     } catch (e: unknown) {
-      setUpdateStatus(e instanceof Error ? e.message : "Update failed");
+      setUpdateError(actionFailed("Update", e));
     } finally {
       setUpdating(false);
     }
@@ -1666,7 +1759,7 @@ function createAppStore() {
       if (selectedHarness() === harness) selectHarness(harness);
       setModelRefreshStatus({ state: "success", message: `${harnessLabel(harness)} models refreshed.` });
     } catch (e: unknown) {
-      setModelRefreshStatus({ state: "error", message: e instanceof Error ? e.message : "Could not refresh models" });
+      setModelRefreshStatus({ state: "error", message: actionFailed(`${harnessLabel(harness)} model reload`, e) });
     } finally {
       setRefreshingHarness(null);
     }
@@ -1681,7 +1774,7 @@ function createAppStore() {
     try {
       const status = await api.getImageRefresh(runtimeName);
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      setImageRefreshStatuses((current) => ({ ...current, [runtimeName]: status }));
+      updateImageRefresh(runtimeName, { status, statusError: "" });
       if (status.state === "running") {
         imageRefreshPolls.set(
           runtimeName,
@@ -1690,10 +1783,7 @@ function createAppStore() {
       }
     } catch (e: unknown) {
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      setImageRefreshStatuses((current) => ({
-        ...current,
-        [runtimeName]: { state: "failed", error: e instanceof Error ? e.message : "Could not check image refresh" },
-      }));
+      updateImageRefresh(runtimeName, { statusError: loadFailed("the image refresh status", e) });
     }
   }
 
@@ -1703,20 +1793,20 @@ function createAppStore() {
     imageRefreshPolls.delete(runtimeName);
     const request = (imageRefreshRequests.get(runtimeName) ?? 0) + 1;
     imageRefreshRequests.set(runtimeName, request);
-    setImageRefreshStatuses((current) => ({ ...current, [runtimeName]: { state: "running" } }));
+    updateImageRefresh(runtimeName, { status: { state: "running" }, startError: "" });
     try {
       await settingsSaveQueue;
-      if (settingsError()) throw new Error(`Could not save image settings: ${settingsError()}`);
+      if (settingsError()) throw new Error("the settings were not saved");
       const status = await api.startImageRefresh(runtimeName, {});
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      setImageRefreshStatuses((current) => ({ ...current, [runtimeName]: status }));
+      updateImageRefresh(runtimeName, { status });
       if (status.state === "running") void loadImageRefreshStatus(runtimeName);
     } catch (e: unknown) {
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      setImageRefreshStatuses((current) => ({
-        ...current,
-        [runtimeName]: { state: "failed", error: e instanceof Error ? e.message : "Could not start image refresh" },
-      }));
+      updateImageRefresh(runtimeName, {
+        status: { state: "idle" },
+        startError: actionFailed("Image refresh", e),
+      });
     }
   }
 
@@ -1725,15 +1815,18 @@ function createAppStore() {
     const found = taskById(id);
     navigate(found ? taskPathForTask(found) : `/task/@${id}`);
   };
+  // Failed CI repairs, by repository path, shown under the repository's header.
+  const [fixCIErrors, setFixCIErrors] = createSignal<Readonly<Record<string, string>>>({});
+  const fixCIError = (repoPath: string) => fixCIErrors()[repoPath] ?? "";
   const fixCI = (repoPath: string) => {
+    setFixCIErrors(({ [repoPath]: _, ...rest }) => rest);
     void api
       .botFixCI({ repo: repoPath })
       .then((data) => {
         if (!accountController.signal.aborted) navigate(taskPathForTask(data));
       })
       .catch((err: unknown) => {
-        if (!accountController.signal.aborted)
-          showWarning(`CI task creation failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+        setFixCIErrors((prev) => ({ ...prev, [repoPath]: actionFailed("Fix CI", err) }));
       });
   };
 
@@ -1816,7 +1909,7 @@ function createAppStore() {
 
   async function sendTaskInput(id: string, steer: boolean) {
     if (inputConversions.has(id)) {
-      if (!accountController.signal.aborted) showWarning("A message is already being sent to this task.");
+      setTaskActionError(id, "Send failed: a message is already being sent to this task");
       return;
     }
     const text = inputDraft(id).trim();
@@ -1824,6 +1917,7 @@ function createAppStore() {
     const revision = inputRevisions.get(id) ?? 0;
     const controller = new AbortController();
     inputConversions.set(id, controller);
+    setTaskActionError(id, null);
     setInputImageGenerations((prev) => new Map(prev).set(id, inputImageGeneration(id) + 1));
     try {
       const signal = AbortSignal.any([controller.signal, accountController.signal]);
@@ -1845,7 +1939,7 @@ function createAppStore() {
       // The account owns dispatched requests and their failures across route changes.
       // Deliberate cancellation or account disposal does not report a send failure.
       if (!accountController.signal.aborted && !controller.signal.aborted) {
-        showWarning(`Message send failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+        setTaskActionError(id, actionFailed("Send", err));
       }
     } finally {
       dispatchedInputs.delete(id);
@@ -1898,12 +1992,9 @@ function createAppStore() {
     pendingImageGeneration,
     availableRecent,
     availableRest,
-    getPrefModel,
-    setPrefModel,
-    getPrefEffort,
-    setPrefEffort,
     initializing,
     submitting,
+    createError,
     submitTask,
     // capability toggles
     tailscaleAvailable,
@@ -1927,7 +2018,13 @@ function createAppStore() {
     // sidebar + actions
     now,
     serverHealth,
-    actionId,
+    actionPending: (id: string) => pendingActions().has(id),
+    answerControls,
+    taskActionError,
+    setTaskActionError,
+    setTaskSyncError: putTaskActionError,
+    taskCardError,
+    dismissTaskCardError,
     handleStop,
     handlePurge,
     handleRevive,
@@ -1936,6 +2033,7 @@ function createAppStore() {
     navigateToTask,
     taskFocusRequest,
     fixCI,
+    fixCIError,
     // input drafts
     inputDraft,
     setInputDraft,
@@ -1949,7 +2047,6 @@ function createAppStore() {
     cancelInputConversion,
     // warnings
     warnings,
-    showWarning,
     dismissWarning,
     // clone dialog
     cloneOpen,
@@ -1966,6 +2063,8 @@ function createAppStore() {
     setForkPrompt,
     forkHandoffLoading,
     forkHandoffError,
+    forkSubmitting,
+    forkError,
     generateForkHandoff,
     forkHarnesses,
     forkHarnessLabel,
@@ -2020,6 +2119,8 @@ function createAppStore() {
     mcpOAuthAvailable,
     oauthGrants,
     oauthGrantError,
+    loadOAuthGrants,
+    oauthRevokeError,
     revokingOAuthGrantID,
     revokeOAuthClientGrant,
     versionInfo,
@@ -2027,9 +2128,10 @@ function createAppStore() {
     checkingUpdate,
     updating,
     updateStatus,
+    updateError,
     refreshingHarness,
     modelRefreshStatus,
-    imageRefreshStatus,
+    imageRefresh,
     loadImageRefreshStatus,
     startImageRefresh,
     saveSettings,

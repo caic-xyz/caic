@@ -83,7 +83,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `task_list_settled_test.go`: Tests task-list restoration, complete snapshots on connect and reconnect, tool focus, and registered membership during DTO failures.
 - `task_service.go`: Task commands, durable prompt queues, accepted input delivery, images, bounded conversation focus, artifacts, DTOs, and Git summaries.
 - `task_service_test.go`: Tests and benchmarks task ordering, bounded conversation focus, recoverable compaction errors, input lifetime, and metadata diagnostics.
-- `usage_handlers.go`: Serves usage snapshots and SSE updates, reconciling task quota blocks with
+- `usage_handlers.go`: Serves usage snapshots and live updates, reconciling task quota blocks with
 - `usage_handlers_test.go`: Tests usage snapshots, quota-driven task recovery, and reconnect behavior.
 - `voice_handlers.go`: External voice gateway token minting and Go Mode voice gateway metadata.
 - `voice_handlers_test.go`: Tests and benchmarks external voice gateway token minting.

@@ -16,8 +16,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ArchivedSession.test.tsx`: Tests ArchivedSession context Performance links, lazy body loading, archived skills, and archivedTurnRow lookups.
 - `ArchivedSession.tsx`: ArchivedSession lazily discloses a closed context section, its turns, prior skills, and anchored sync attempts.
 - `AskQuestionCard.module.css`: Interactive and answered agent question cards, option chips, and custom reply inputs.
-- `AskQuestionCard.test.tsx`: Tests AskQuestionCard option selection, custom answers, multi-question formatting, and read-only answered state.
-- `AskQuestionCard.tsx`: AskQuestionCard renders interactive or answered agent questions with option chips and custom text input.
+- `AskQuestionCard.test.tsx`: Tests question card selection, custom answers, multi-question formatting, send outcomes, and the answered state.
+- `AskQuestionCard.tsx`: Agent question card with option chips, custom text input, send failures, and the answered state.
 - `AttachmentViewer.module.css`: Layout and header styles for the prompt-image document pane.
 - `AttachmentViewer.test.tsx`: Tests the prompt-image pane image source, header link, and failure notice.
 - `AttachmentViewer.tsx`: Renders immutable prompt image resources inside the document pane.
@@ -59,6 +59,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `Dropdown.tsx`: Reusable dropdown menu with arrow navigation, dismissal, and trigger focus restoration.
 - `Duration.module.css`: One visual style for every elapsed time in the task transcript.
 - `Duration.tsx`: Duration renders an elapsed time in the transcript's shared duration style; callers own its placement.
+- `FailureBox.module.css`: Bounded red box for a recorded failure; long output scrolls inside it.
+- `FailureBox.tsx`: Shows a failure recorded in a task's history, such as an agent, tool, or push error.
 - `FileContentViewer.module.css`: Styles for task-runtime Markdown, wrappable source text, image, audio/video, PDF, and download previews.
 - `FileContentViewer.test.tsx`: Tests unified file previews, safe text and image rendering, relative Markdown links, and failures.
 - `FileContentViewer.tsx`: Renders task-runtime directories, Markdown, images, native audio/video, lazy PDFs, wrappable source text, and unsupported downloads.
@@ -70,10 +72,12 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `FormControls.module.css`: Shared form control component styles for selects and capability toggle chips.
 - `FormControls.test.tsx`: Tests shared form controls' keyboard behavior and harness selection across option reordering.
 - `FormControls.tsx`: Shared form control components for task harness selects and capability toggles.
-- `HistoryReconnecting.module.css`: Quiet one-line reconnect status whose refresh icon turns while reconnecting.
-- `HistoryReconnecting.tsx`: Reports a failed task history connection while it reconnects on its own; hover, focus, or tap reveals the cause.
+- `HistoryStatus.module.css`: History spinner: neutral while loading, amber while reconnecting.
+- `HistoryStatus.tsx`: Spinner for a task history that is loading, or reconnecting on its own after a failure.
 - `ImagePreview.module.css`: Pane-contained image fitting and scrollable actual-size zoom.
 - `ImagePreview.tsx`: Fits document images to their pane and toggles scrollable actual-size viewing.
+- `InlineError.module.css`: One-line failure: a long message wraps beside its controls.
+- `InlineError.tsx`: Reports a failure in one line, beside the control that caused it or in place of the content that did not load.
 - `InvocationDurations.module.css`: Styles for transcript duration links to turn and context Performance views.
 - `InvocationDurations.test.tsx`: Tests transcript duration links to turn and context Performance views.
 - `InvocationDurations.tsx`: Transcript durations: a turn's or archived context's time links to its Performance view.
@@ -87,6 +91,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `Markdown.module.css`: Styles for the shared Markdown renderer: prose, code blocks, raw toggle, and copy controls.
 - `Markdown.test.tsx`: Tests Markdown prose rendering, runtime links, CAD model links, code copying, inline Mermaid diagrams, and raw mode toggle.
 - `Markdown.tsx`: Markdown safely renders prompt, agent, and file text with optional soft breaks, viewer links, copyable code, Pele diagrams, and a placeable raw toggle.
+- `MessageIndicator.module.css`: Navbar message icon and the list it opens.
+- `MessageIndicator.tsx`: Navbar icon for failures and notices with no control on screen; it opens the list of them.
 - `MetricDistribution.module.css`: Styles for the measurement spread strip.
 - `MetricDistribution.test.tsx`: Tests for the measurement spread strip.
 - `MetricDistribution.tsx`: MetricDistribution plots the middle half of a measurement's spread on a fixed scale.
@@ -101,6 +107,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `NativeSubagents.module.css`: Native activity cards and state badges anchored inline in the task transcript.
 - `NativeSubagents.test.tsx`: Tests scope icons, reported model and effort, disclosure-only actor fetches, suffix updates, cancellation, and payload-free lifecycle summaries.
 - `NativeSubagents.tsx`: Native activity disclosures show scope and status icons and the reported model and effort, keep summaries mounted, and build child transcripts and results only while open.
+- `PageNotice.module.css`: Page or pane notice: title, detail, and actions in one readable column.
+- `PageNotice.tsx`: Fills a page or pane that cannot show its content: what happened, then what to do.
 - `PdfPreview.module.css`: Styles for responsive PDF page navigation, zoom, canvas, and selectable text.
 - `PdfPreview.tsx`: Previews PDFs one page at a time with selectable text, URL-backed navigation, zoom, and cancelled rendering.
 - `PerformanceDetail.module.css`: Styles for the Performance view's usage, analytics, and resource sections.
@@ -122,7 +130,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `RepoStateIcons.module.css`: Dense visual markers for a task repository's Git state.
 - `RepoStateIcons.test.tsx`: Tests compact Git state markers for task repository rows.
 - `RepoStateIcons.tsx`: RepoStateIcons renders compact Git markers, including optional submodule warnings, stale summaries, and unmapped repositories.
-- `RetryAlert.module.css`: Inline failure row: the message wraps, the retry action reflows beside or below it, and its icon turns while pending.
+- `RetryAlert.module.css`: A running retry turns its icon.
 - `RetryAlert.tsx`: Inline failure message with an icon-only retry action, for loads that recover only on request.
 - `SearchableSelect.module.css`: Reusable searchable select (combobox) component styles.
 - `SearchableSelect.test.tsx`: Tests for the SearchableSelect combobox: filtering, keyboard navigation,
@@ -184,8 +192,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TimingIcon.module.css`: Timing value with optional details attached to task-detail elements.
 - `TimingIcon.test.tsx`: Tests that equal timing values keep the rendered duration node across upstream recomputes.
 - `TimingIcon.tsx`: TimingIcon shows a compact event, turn, or user-response duration with details, ticking while owned work runs.
-- `Toasts.module.css`: Styles for the Toasts notification container.
-- `Toasts.tsx`: Toast notification stack with categorized warning details rendered in a viewport portal.
 - `ToolCallCard.module.css`: Single and grouped tool call disclosures, inputs, diffs, outputs, and plan actions.
 - `ToolCallCard.test.tsx`: Tests ToolMessageGroup diffs, live durations, background/native status, and interruption.
 - `ToolCallCard.tsx`: ToolCallCard and ToolMessageGroup render single and grouped tool calls, inputs, live durations, and plan actions.

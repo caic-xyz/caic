@@ -4,6 +4,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { APIError } from "@sdk/api.gen";
 import type { TailscaleKeyResp } from "@sdk/types.gen";
 import { api } from "./api";
+import { actionFailed, loadFailed } from "./failures";
 
 /** Tailscale admin console page that creates API access tokens. */
 export const TAILSCALE_KEYS_URL = "https://console.tailscale.com/admin/settings/keys";
@@ -64,7 +65,7 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
       if (gen !== generation) return;
       setStatus(null);
       // Only administrators manage the token; others see no section.
-      setLoadError(e instanceof APIError && e.status === 403 ? "" : errorMessage(e));
+      setLoadError(e instanceof APIError && e.status === 403 ? "" : loadFailed("the Tailscale token", e));
     }
   }
 
@@ -78,7 +79,7 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
       if (gen === generation) apply(resp);
       return true;
     } catch (e: unknown) {
-      if (gen === generation) setError(errorMessage(e));
+      if (gen === generation) setError(actionFailed(kind === "remove" ? "Removal" : "Save", e));
       return false;
     } finally {
       if (gen === generation) setPending(null);
@@ -100,10 +101,6 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
     },
     saveTags: (tags) => act("tags", () => api.setTailscaleTags({ tags })),
   };
-}
-
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 /** availableUntilMs maps a server deadline to milliseconds: null when unavailable, Infinity when it never ends. */

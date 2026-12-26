@@ -36,14 +36,16 @@ import CloudDoneIcon from "@material-symbols/svg-400/outlined/cloud_done.svg?sol
 import CloudOffIcon from "@material-symbols/svg-400/outlined/cloud_off.svg?solid";
 import CloudUploadIcon from "@material-symbols/svg-400/outlined/cloud_upload.svg?solid";
 import EditNoteIcon from "@material-symbols/svg-400/outlined/edit_note.svg?solid";
-import ErrorIcon from "@material-symbols/svg-400/outlined/error.svg?solid";
 import RefreshIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
-import type { AppStore } from "../AppState";
+import type { AppStore, ImageRefresh } from "../AppState";
 import Button from "./Button";
 import ActionButton from "./ActionButton";
+import InlineError from "./InlineError";
+import RetryAlert from "./RetryAlert";
 import SettingsMappings, { containerSortPath } from "./SettingsMappings";
 
 import { formatDuration, parseDuration } from "../duration";
+import { actionFailed } from "../failures";
 import { formatTime } from "../formatting";
 import {
   createTailscaleKey,
@@ -91,6 +93,8 @@ interface SettingsFormProps {
   mcpOAuthAvailable: Accessor<boolean>;
   oauthGrants: Accessor<OAuthGrantResp[]>;
   oauthGrantError: Accessor<string>;
+  loadOAuthGrants: () => Promise<void>;
+  oauthRevokeError: AppStore["oauthRevokeError"];
   revokingOAuthGrantID: Accessor<string | null>;
   revokeOAuthClientGrant: (grantID: string) => Promise<void>;
   versionInfo: Accessor<VersionResp | null>;
@@ -98,15 +102,36 @@ interface SettingsFormProps {
   checkingUpdate: Accessor<boolean>;
   updating: Accessor<boolean>;
   updateStatus: Accessor<string>;
+  updateError: Accessor<string>;
   refreshingHarness: Accessor<Harness | null>;
   modelRefreshStatus: AppStore["modelRefreshStatus"];
-  imageRefreshStatus: (runtimeName: string) => ImageRefreshStatus;
+  imageRefresh: AppStore["imageRefresh"];
   startImageRefresh: (runtimeName: string) => Promise<void>;
   saveSettings: (overrides?: SettingsOverrides) => Promise<void>;
   checkForUpdate: () => Promise<void>;
   triggerServerUpdate: () => Promise<void>;
   refreshAvailableModels: (harness: Harness) => Promise<void>;
   applyTailscaleKey: (status: TailscaleKeyResp) => void;
+}
+
+/** imageRefreshText describes a running or finished image refresh; empty when there is none to describe. */
+function imageRefreshText(status: ImageRefreshStatus): string {
+  switch (status.state) {
+    case "running":
+      return status.scheduled
+        ? "Scheduled image warmup is running on this runtime…"
+        : "Refreshing image and coding agents…";
+    case "succeeded":
+      return "Image and coding agents refreshed. New tasks will use the updated image.";
+    case "idle":
+    case "failed":
+      return "";
+  }
+}
+
+function imageRefreshError(refresh: ImageRefresh): string {
+  if (refresh.startError) return refresh.startError;
+  return refresh.status.state === "failed" ? actionFailed("Image refresh", refresh.status.error ?? "") : "";
 }
 
 export default function SettingsForm(props: SettingsFormProps) {
@@ -269,9 +294,7 @@ export default function SettingsForm(props: SettingsFormProps) {
           </a>
         </nav>
         <Show when={props.settingsError()}>
-          <p class={styles.settingsError} role="alert">
-            {props.settingsError()}
-          </p>
+          <InlineError class={styles.settingsError} message={props.settingsError()} />
         </Show>
         <Show when={section() === "general"}>
           <section
@@ -450,21 +473,23 @@ export default function SettingsForm(props: SettingsFormProps) {
                   <div class={styles.runtimeRefresh}>
                     <ActionButton
                       label={`Refresh image and coding agents for ${rt.name}`}
-                      loading={props.imageRefreshStatus(rt.name).state === "running"}
+                      loading={props.imageRefresh(rt.name).status.state === "running"}
                       onClick={() => void props.startImageRefresh(rt.name)}
                     >
                       <RefreshIcon class={styles.actionIcon} aria-hidden="true" />
                     </ActionButton>
-                    <Show when={props.imageRefreshStatus(rt.name).state !== "idle"}>
-                      <p class={styles.settingsDescription} role="status">
-                        {props.imageRefreshStatus(rt.name).state === "running"
-                          ? props.imageRefreshStatus(rt.name).scheduled
-                            ? "Scheduled image warmup is running on this runtime…"
-                            : "Refreshing image and coding agents…"
-                          : props.imageRefreshStatus(rt.name).state === "succeeded"
-                            ? "Image and coding agents refreshed. New tasks will use the updated image."
-                            : `Image refresh failed: ${props.imageRefreshStatus(rt.name).error ?? "Unknown error"}`}
-                      </p>
+                    <Show when={imageRefreshText(props.imageRefresh(rt.name).status)}>
+                      {(text) => (
+                        <p class={styles.settingsDescription} role="status">
+                          {text()}
+                        </p>
+                      )}
+                    </Show>
+                    <Show when={imageRefreshError(props.imageRefresh(rt.name))}>
+                      {(message) => <InlineError message={message()} />}
+                    </Show>
+                    <Show when={props.imageRefresh(rt.name).statusError}>
+                      <InlineError message={props.imageRefresh(rt.name).statusError} />
                     </Show>
                   </div>
                 </fieldset>
@@ -560,9 +585,11 @@ export default function SettingsForm(props: SettingsFormProps) {
             <Show
               when={tailscale.status()}
               fallback={
-                <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`}>
-                  {tailscale.loadError()}
-                </p>
+                <RetryAlert
+                  message={tailscale.loadError()}
+                  label="Retry Tailscale token"
+                  onRetry={() => void tailscale.load()}
+                />
               }
             >
               {(st) => (
@@ -583,7 +610,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </Switch>
                   </p>
                   <Show when={st().source !== "none" && st().error}>
-                    <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`}>{st().error}</p>
+                    <InlineError message={actionFailed("Token check", st().error)} />
                   </Show>
                   <form
                     class={styles.tailscaleForm}
@@ -641,9 +668,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </div>
                   </form>
                   <Show when={tailscale.actionError()}>
-                    <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`} role="alert">
-                      {tailscale.actionError()}
-                    </p>
+                    <InlineError message={tailscale.actionError()} />
                   </Show>
                   <form
                     class={styles.tailscaleForm}
@@ -698,9 +723,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </div>
                   </form>
                   <Show when={tailscale.tagsError()}>
-                    <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`} role="alert">
-                      {tailscale.tagsError()}
-                    </p>
+                    <InlineError message={tailscale.tagsError()} />
                   </Show>
                 </>
               )}
@@ -716,9 +739,11 @@ export default function SettingsForm(props: SettingsFormProps) {
             <Show
               when={!props.oauthGrantError()}
               fallback={
-                <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`}>
-                  {props.oauthGrantError()}
-                </p>
+                <RetryAlert
+                  message={props.oauthGrantError()}
+                  label="Retry MCP clients"
+                  onRetry={() => void props.loadOAuthGrants()}
+                />
               }
             >
               <Show
@@ -754,6 +779,9 @@ export default function SettingsForm(props: SettingsFormProps) {
                           >
                             {props.revokingOAuthGrantID() === grant.id ? "Revoking…" : "Revoke access"}
                           </Button>
+                        </Show>
+                        <Show when={props.oauthRevokeError()?.grantID === grant.id && props.oauthRevokeError()}>
+                          {(failure) => <InlineError message={failure().message} />}
                         </Show>
                       </div>
                     )}
@@ -849,17 +877,16 @@ export default function SettingsForm(props: SettingsFormProps) {
             </div>
             <Show when={props.modelRefreshStatus()}>
               {(status) => (
-                <p
-                  class={styles.modelRefreshFeedback}
-                  data-state={status().state}
-                  role={status().state === "error" ? "alert" : "status"}
-                  aria-label="Model reload status"
+                <Show
+                  when={status().state === "error"}
+                  fallback={
+                    <p class={styles.settingsDescription} role="status" aria-label="Model reload status">
+                      {status().message}
+                    </p>
+                  }
                 >
-                  <Show when={status().state === "error"}>
-                    <ErrorIcon aria-hidden="true" />
-                  </Show>
-                  {status().message}
-                </p>
+                  <InlineError message={status().message} />
+                </Show>
               )}
             </Show>
           </section>
@@ -880,17 +907,13 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </Show>
                   </p>
                   <Show when={v().checkError}>
-                    <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`}>
-                      Check failed: {v().checkError}
-                    </p>
+                    <InlineError message={actionFailed("Version check", v().checkError)} />
                   </Show>
                 </>
               )}
             </Show>
             <Show when={props.versionCheckError()}>
-              <p class={`${styles.settingsDescription} ${styles.settingsDescriptionError}`} role="alert">
-                Check failed: {props.versionCheckError()}
-              </p>
+              <InlineError message={props.versionCheckError()} />
             </Show>
             <div class={styles.buttonRow}>
               <Button
@@ -915,6 +938,9 @@ export default function SettingsForm(props: SettingsFormProps) {
                 </Button>
               </Show>
             </div>
+            <Show when={props.updateError()}>
+              <InlineError message={props.updateError()} />
+            </Show>
             <Show when={props.updateStatus()}>
               <p class={styles.settingsDescription} role="status">
                 {props.updateStatus()}

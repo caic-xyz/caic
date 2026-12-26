@@ -39,5 +39,5 @@ test("raw copy reports clipboard failures", async ({ page, api, uniquePrompt }) 
   await markdown.hover();
   await markdown.getByTitle("Show raw").click();
   await markdown.getByTitle("Copy to clipboard").click();
-  await expect(markdown.getByRole("status")).toHaveText("Copy failed");
+  await expect(markdown.getByRole("alert")).toHaveText("Copy failed");
 });

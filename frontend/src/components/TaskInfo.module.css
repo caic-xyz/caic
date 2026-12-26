@@ -36,15 +36,10 @@
 }
 
 .loading,
-.error,
 .empty {
   padding: 1rem 0;
   font-size: 0.85rem;
   color: var(--color-text-muted);
-}
-
-.error {
-  color: var(--color-danger);
 }
 
 .section {

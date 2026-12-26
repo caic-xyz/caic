@@ -18,8 +18,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/diff-retention.spec.ts`: Browser coverage and heap measurements for collapsed and cached diff payloads.
 - `tests/diff-review.spec.ts`: Browser review checks cover large patches, shifted locations, navigation, wrapping, and touch.
 - `tests/dsh.spec.ts`: Browser coverage for DeepSeek Harness selection, native capabilities, follow-up, and restored history.
-- `tests/error-handling.spec.ts`: Browser coverage for mobile warning details, not-found pages, and connection recovery.
-- `tests/event-connections.spec.ts`: Browser coverage for independent task/usage reconnects and retained drafts across real SSE transport replacement.
+- `tests/error-handling.spec.ts`: Browser coverage for server warnings, not-found pages, and connection recovery.
+- `tests/event-connections.spec.ts`: Browser coverage for sending a prompt while several windows share the browser's six HTTP/1.1 connections.
+- `tests/failure-recovery.spec.ts`: Browser coverage for failed task actions, forks, and answers, dropped history, and drafts across update reloads.
 - `tests/file-links.spec.ts`: Browser coverage for unified container-file viewing, raw streams, CAD, PDFs, safe text, images, and missing files.
 - `tests/file-workspace.spec.ts`: Browser coverage for persistent task/document panes, viewport full screen, history, and CAD identity.
 - `tests/fork-mobile.spec.ts`: E2E tests for mobile fork-task navigation and layout.

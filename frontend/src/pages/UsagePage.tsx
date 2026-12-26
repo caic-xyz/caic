@@ -11,8 +11,10 @@ import type { UsageDashboardCost, UsageDashboardResp } from "@sdk/types.gen";
 
 import { api } from "../api";
 import ActionButton from "../components/ActionButton";
+import InlineError from "../components/InlineError";
 import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
+import { loadFailed } from "../failures";
 import { formatCostShort, formatPercent, formatTokens } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatTotalDuration } from "../timing";
@@ -44,11 +46,11 @@ export default function UsagePage() {
 
   const refresh = async () => {
     setLoading(true);
-    setError("");
     try {
       setDashboard(await api.getUsageDashboard());
+      setError("");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Usage data could not be loaded. Try refreshing.");
+      setError(loadFailed("usage", e));
     } finally {
       setLoading(false);
     }
@@ -99,14 +101,16 @@ export default function UsagePage() {
         </div>
       </SectionControls>
       <Show when={error()}>
-        <p class={styles.error} role="alert">
-          {error()}
-        </p>
+        <InlineError message={error()} />
       </Show>
 
       <Show
         when={dashboard()}
-        fallback={<p class={styles.empty}>{loading() ? "Loading usage…" : "Usage data is unavailable."}</p>}
+        fallback={
+          <Show when={!error()}>
+            <p class={styles.empty}>Loading usage…</p>
+          </Show>
+        }
       >
         <Show when={days().length > 0} fallback={<p class={styles.empty}>No usage was recorded in this range.</p>}>
           <Show when={drilldown()}>

@@ -8,7 +8,6 @@ declare const classes: {
   readonly "dirEntryMeta": string;
   readonly "dirEntryName": string;
   readonly "dirListing": string;
-  readonly "error": string;
   readonly "flowContent": string;
   readonly "frontMatter": string;
   readonly "frontMatterSource": string;

@@ -12,6 +12,9 @@ import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.s
 import type { ProcessInfo } from "@sdk/types.gen";
 
 import { formatBytes, formatElapsed, formatTime } from "../formatting";
+import { actionFailed, loadFailed } from "../failures";
+import InlineError from "./InlineError";
+import RetryAlert from "./RetryAlert";
 import Table from "./Table";
 import styles from "./ProcessDetail.module.css";
 import { api } from "../api";
@@ -282,6 +285,7 @@ function ProcessRow(props: RowProps) {
 export default function ProcessDetail(props: Props) {
   const [processes, setProcesses] = createSignal<ProcessInfo[] | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [signalError, setSignalError] = createSignal("");
   const [loading, setLoading] = createSignal(true);
   const [signallingPid, setSignallingPid] = createSignal<number | null>(null);
   const [now, setNow] = createSignal(Date.now());
@@ -336,12 +340,12 @@ export default function ProcessDetail(props: Props) {
     const id = props.taskId;
     const onTaskRefreshError = props.onTaskRefreshError;
     setLoading(true);
-    setError(null);
     try {
       const resp = await api.getTaskProcesses(id);
       setProcesses(resp.processes);
+      setError(null);
     } catch (e: unknown) {
-      if (!onTaskRefreshError?.(id, e)) setError(e instanceof Error ? e.message : "Unknown error");
+      if (!onTaskRefreshError?.(id, e)) setError(loadFailed("processes", e));
     } finally {
       setLoading(false);
     }
@@ -360,11 +364,12 @@ export default function ProcessDetail(props: Props) {
     const id = props.taskId;
     const onTaskRefreshError = props.onTaskRefreshError;
     setSignallingPid(pid);
+    setSignalError("");
     try {
       await api.signalProcess(id, String(pid), { signal: sig });
       await refresh();
     } catch (e: unknown) {
-      if (!onTaskRefreshError?.(id, e)) setError(e instanceof Error ? e.message : "Failed to send signal");
+      if (!onTaskRefreshError?.(id, e)) setSignalError(actionFailed(`${sig} to process ${pid}`, e));
     } finally {
       setSignallingPid(null);
     }
@@ -390,12 +395,20 @@ export default function ProcessDetail(props: Props) {
         </div>
       </Show>
       <div class={styles.content}>
-        <Show when={loading()}>
+        <Show when={loading() && !error()}>
           <div class={styles.loading}>Loading processes...</div>
         </Show>
         <Show when={error()}>
-          <div class={styles.error}>{error()}</div>
+          {(message) => (
+            <RetryAlert
+              message={message()}
+              label="Retry processes"
+              pending={loading()}
+              onRetry={() => void refresh()}
+            />
+          )}
         </Show>
+        <Show when={signalError()}>{(message) => <InlineError message={message()} />}</Show>
         <Show when={!loading() && !error()}>
           <Show when={tree()} keyed fallback={<div class={styles.empty}>No running processes</div>}>
             {(roots) => (

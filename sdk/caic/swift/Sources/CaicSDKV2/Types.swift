@@ -3250,6 +3250,8 @@ public struct SafetyIssue: Codable {
 
 /// SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 public struct SyncResp: Codable {
+    /// Identifies the syncActivity events of this sync in the task history.
+    public let syncID: String
     /// "synced", "blocked", or "empty" when no destination ref moved
     public let status: String
     public let branch: String?
@@ -3258,7 +3260,8 @@ public struct SyncResp: Codable {
     /// non-zero if a PR/MR was created
     public let prNumber: Int?
 
-    public init(status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil) {
+    public init(syncID: String, status: String, branch: String? = nil, diffStat: DiffStat? = nil, safetyIssues: [SafetyIssue]? = nil, prNumber: Int? = nil) {
+        self.syncID = syncID
         self.status = status
         self.branch = branch
         self.diffStat = diffStat
@@ -3829,50 +3832,6 @@ public struct StreamHeartbeat: Codable {
     }
 }
 
-/// TaskListEvent is a discriminated-union event for the task list SSE stream.
-/// kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
-/// Focus on a snapshot holds the current task for a conversation-scoped stream.
-/// Complete is present on snapshots only: false preserves prior membership and drafts;
-/// true certifies omissions after successful runtime/history restoration and DTO conversion.
-/// kind=="upsert":   Upsert holds a newly created task.
-/// kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-/// kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
-/// kind=="delete":   Delete holds the string ID of the removed task.
-/// kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
-/// kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
-/// kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-/// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
-/// kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
-public struct TaskListEvent: Codable {
-    public let focus: String?
-    public let complete: Bool?
-    public let kind: String
-    public let snapshot: [Task]?
-    public let upsert: Task?
-    public let patch: [String: JSONValue]?
-    public let delete: String?
-    public let repos: [Repo]?
-    public let warning: Warning?
-    public let status: TaskListRestorationStatus?
-    public let health: ServerHealth?
-    public let heartbeat: StreamHeartbeat?
-
-    public init(focus: String? = nil, complete: Bool? = nil, kind: String, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil, heartbeat: StreamHeartbeat? = nil) {
-        self.focus = focus
-        self.complete = complete
-        self.kind = kind
-        self.snapshot = snapshot
-        self.upsert = upsert
-        self.patch = patch
-        self.delete = delete
-        self.repos = repos
-        self.warning = warning
-        self.status = status
-        self.health = health
-        self.heartbeat = heartbeat
-    }
-}
-
 /// QuotaRateLimit is a single rate-limit window snapshot from any provider.
 public struct QuotaRateLimit: Codable {
     /// Display label; does not identify the bucket.
@@ -4069,7 +4028,7 @@ public struct LocalUsage: Codable {
     }
 }
 
-/// UsageResp is the response for GET /api/caic/v2/usage.
+/// UsageResp is the usage quota snapshot of a `TaskListEvent`.
 public struct UsageResp: Codable {
     public let providers: [ProviderQuota]?
     public let local: LocalUsage
@@ -4077,6 +4036,53 @@ public struct UsageResp: Codable {
     public init(providers: [ProviderQuota]? = nil, local: LocalUsage) {
         self.providers = providers
         self.local = local
+    }
+}
+
+/// TaskListEvent is a discriminated-union event for the task list SSE stream.
+/// kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+/// Focus on a snapshot holds the current task for a conversation-scoped stream.
+/// Complete is present on snapshots only: false preserves prior membership and drafts;
+/// true certifies omissions after successful runtime/history restoration and DTO conversion.
+/// kind=="upsert":   Upsert holds a newly created task.
+/// kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
+/// kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
+/// kind=="delete":   Delete holds the string ID of the removed task.
+/// kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
+/// kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
+/// kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
+/// kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
+/// kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
+/// kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
+public struct TaskListEvent: Codable {
+    public let focus: String?
+    public let complete: Bool?
+    public let kind: String
+    public let snapshot: [Task]?
+    public let upsert: Task?
+    public let patch: [String: JSONValue]?
+    public let delete: String?
+    public let repos: [Repo]?
+    public let warning: Warning?
+    public let status: TaskListRestorationStatus?
+    public let health: ServerHealth?
+    public let heartbeat: StreamHeartbeat?
+    public let usage: UsageResp?
+
+    public init(focus: String? = nil, complete: Bool? = nil, kind: String, snapshot: [Task]? = nil, upsert: Task? = nil, patch: [String: JSONValue]? = nil, delete: String? = nil, repos: [Repo]? = nil, warning: Warning? = nil, status: TaskListRestorationStatus? = nil, health: ServerHealth? = nil, heartbeat: StreamHeartbeat? = nil, usage: UsageResp? = nil) {
+        self.focus = focus
+        self.complete = complete
+        self.kind = kind
+        self.snapshot = snapshot
+        self.upsert = upsert
+        self.patch = patch
+        self.delete = delete
+        self.repos = repos
+        self.warning = warning
+        self.status = status
+        self.health = health
+        self.heartbeat = heartbeat
+        self.usage = usage
     }
 }
 

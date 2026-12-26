@@ -5,6 +5,7 @@ import { Dynamic } from "solid-js/web";
 import FileViewerHeader from "./FileViewerHeader";
 import ActionButton from "./ActionButton";
 import RetryAlert from "./RetryAlert";
+import { loadFailed } from "../failures";
 import CadViewControls from "./CadViewControls";
 import WireframeIcon from "@material-symbols/svg-400/outlined/view_in_ar.svg?solid";
 import SolidIcon from "@material-symbols/svg-400/outlined/deployed_code.svg?solid";
@@ -223,7 +224,7 @@ export default function CadViewer(props: Props) {
     } catch (err: unknown) {
       if (signal.aborted) return;
       setLoading(false);
-      setError(err instanceof Error ? err.message : "Failed to load 3D model");
+      setError(loadFailed("the 3D model", err));
       if (restoreRetryFocus && document.activeElement === contentRef) retryRef?.focus();
     } finally {
       stopTimer();

@@ -119,7 +119,7 @@ for (const resource of ["script", "stylesheet", "evaluation"] as const) {
       release.resolve();
       const failure = page.getByTestId("error-fallback");
       await expect(failure).toBeVisible();
-      await expect(failure).toContainText("Page content could not be loaded.");
+      await expect(failure).toContainText("Page content could not be loaded");
       const retry = failure.getByRole("button", { name: "Try again", exact: true });
       if (resource === "script") await expect(retry).toBeVisible();
       else await expect(retry).toHaveCount(0);
@@ -161,7 +161,7 @@ test("a failed nested chart download retries within the current document", async
   });
   await page.goto(`/task/@${id}/perf`);
   const failure = page.getByTestId("error-fallback");
-  await expect(failure).toContainText("Page content could not be loaded.");
+  await expect(failure).toContainText("Page content could not be loaded");
   const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
   failing = false;
   await failure.getByRole("button", { name: "Try again", exact: true }).click();

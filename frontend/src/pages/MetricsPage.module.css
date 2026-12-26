@@ -21,11 +21,6 @@
   color: var(--color-text-secondary);
 }
 
-.metricsError {
-  margin: 0 0 0.65rem;
-  color: var(--color-error);
-}
-
 /* The shared table supplies the rules; the panel only spaces it from its meta line. */
 .tableScroll {
   margin: 0;

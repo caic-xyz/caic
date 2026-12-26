@@ -7,7 +7,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { TaskListEvent, UsageResp } from "../../sdk/caic/ts/v2/types.gen";
 import { createTaskAPI, expect, test, waitForTaskState, apiRoute } from "../helpers";
-import { toWire, wireJSON } from "../../frontend/tests/wire";
+import { wireJSON } from "../../frontend/tests/wire";
 
 test("page zoom keeps quotas, task cards, and the account menu within the viewport", async ({
   api,
@@ -70,6 +70,32 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
     ],
     complete: true,
   };
+  const usage: UsageResp = {
+    local: { windows: [] },
+    providers: [
+      {
+        provider: "antigravity",
+        label: "Antigravity",
+        authKind: "oauth",
+        usageUrl: "",
+        fetchStatus: "fresh",
+        rateLimits: [
+          { label: "5h", window: "five-hour", utilization: 1 },
+          { label: "7d", window: "weekly", utilization: 1 },
+          { label: "3p-5h", window: "third-party-five-hour", utilization: 1 },
+          { label: "3p-7d", window: "third-party-weekly", utilization: 1 },
+        ],
+      },
+      ...(["deepseek", "groq", "openrouter", "xiaomi"] as const).map((provider) => ({
+        provider,
+        label: provider,
+        authKind: "apikey" as const,
+        usageUrl: "",
+        fetchStatus: "fresh" as const,
+        balance: { currency: "USD", total: 10.95 },
+      })),
+    ],
+  };
   const events = createServer((_request, response) => {
     response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
     const heartbeat: TaskListEvent = {
@@ -78,6 +104,7 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
     };
     response.write(`data: ${wireJSON(heartbeat)}\n\n`);
     response.write(`data: ${wireJSON(snapshot)}\n\n`);
+    response.write(`data: ${wireJSON({ kind: "usage", usage } satisfies TaskListEvent)}\n\n`);
   });
   try {
     // Chrome loads test extensions through DevTools rather than startup flags.
@@ -96,39 +123,6 @@ test("page zoom keeps quotas, task cards, and the account menu within the viewpo
     page.on("pageerror", (error) => errors.push(error.message));
     await page.route(apiRoute("/tasks/events"), (route) =>
       route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
-    );
-    const usage: UsageResp = {
-      local: { windows: [] },
-      providers: [
-        {
-          provider: "antigravity",
-          label: "Antigravity",
-          authKind: "oauth",
-          usageUrl: "",
-          fetchStatus: "fresh",
-          rateLimits: [
-            { label: "5h", window: "five-hour", utilization: 1 },
-            { label: "7d", window: "weekly", utilization: 1 },
-            { label: "3p-5h", window: "third-party-five-hour", utilization: 1 },
-            { label: "3p-7d", window: "third-party-weekly", utilization: 1 },
-          ],
-        },
-        ...(["deepseek", "groq", "openrouter", "xiaomi"] as const).map((provider) => ({
-          provider,
-          label: provider,
-          authKind: "apikey" as const,
-          usageUrl: "",
-          fetchStatus: "fresh" as const,
-          balance: { currency: "USD", total: 10.95 },
-        })),
-      ],
-    };
-    await page.route(apiRoute("/usage"), (route) => route.fulfill({ json: toWire(usage) }));
-    await page.route(apiRoute("/usage/events"), (route) =>
-      route.fulfill({
-        contentType: "text/event-stream",
-        body: `data: ${wireJSON(usage)}\n\n`,
-      }),
     );
     await page.goto("/");
     await expect(page.locator(`[data-task-id="${id}"]`).getByText(task.title, { exact: true })).toBeVisible();

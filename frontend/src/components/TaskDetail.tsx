@@ -79,7 +79,10 @@ import ArchivedSession, { archivedTurnRow } from "./ArchivedSession";
 import BackgroundStrip from "./BackgroundStrip";
 import Button from "./Button";
 import Dropdown from "./Dropdown";
-import HistoryReconnecting from "./HistoryReconnecting";
+import InlineError from "./InlineError";
+import FailureBox from "./FailureBox";
+import type { AnswerControls } from "../answerDraft";
+import { actionFailed, syncFailed, type TaskActionError } from "../failures";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
@@ -147,14 +150,18 @@ interface Props {
   rateLimit?: TaskRateLimit;
   now: number;
   onStop: (id: string) => void;
-  onPurge: (id: string, confirmed: boolean) => void;
+  onPurge: (id: string) => void;
   onRevive: (id: string) => void;
   onFork?: (id: string) => void;
   onQuotaRecovery?: (id: string) => void;
   parentTaskID?: string;
   childTasks: { id: string; title: string }[];
   onClose: () => void;
-  onError: (message: string) => void;
+  // actionError is the task's latest failed action; onActionError replaces or clears it.
+  actionError: TaskActionError | null;
+  onActionError: (message: string | null) => void;
+  onSyncError: (error: TaskActionError | null) => void;
+  answer: AnswerControls;
   inputDraft: string;
   onInputDraft: (value: string) => void;
   inputImages: DraftImage[];
@@ -217,15 +224,16 @@ export default function TaskDetail(props: Props) {
   // Rebuilt from the record stream, so a reload during a push restores its entry.
   const syncTracker = new SyncActivityTracker();
   const syncEntries = createMemo(() => syncTracker.derive(messages()));
-  const [sending, setSending] = createSignal(false);
+  const [sendingInput, setSendingInput] = createSignal(false);
+  const sending = () => sendingInput() || props.answer.draft()?.submission.kind === "sending";
   const [pendingAction, setPendingAction] = createSignal<"sync" | "restart" | "compact" | null>(null);
-  const [actionError, setActionError] = createSignal<string | null>(null);
-  // A failed sync request stays until the next sync. An attempt the server
-  // recorded shows its failure in the timeline entry, which replaces this text.
-  const [syncFailure, setSyncFailure] = createSignal<{ knownSyncs: number; message: string } | null>(null);
-  const unrecordedSyncFailure = () => {
-    const failure = syncFailure();
-    return failure && syncEntries().length === failure.knownSyncs ? failure.message : null;
+  // The timeline entry of a sync that ended reports its failure in full. While
+  // history loads, that entry may still arrive.
+  const actionError = () => {
+    const error = props.actionError;
+    if (!error?.syncID) return error?.message;
+    const recorded = timeline.loading() || syncEntries().some((e) => e.id === error.syncID && e.status !== null);
+    return recorded ? undefined : error.message;
   };
   const [safetyIssues, setSafetyIssues] = createSignal<SafetyIssue[]>([]);
   const [actionsMenuOpen, setActionsMenuOpen] = createSignal(false);
@@ -576,12 +584,11 @@ export default function TaskDetail(props: Props) {
     if (!canSendInput() || sending() || (!props.inputDraft.trim() && props.inputImages.length === 0)) return;
     if (steer !== true && queueBlocked()) return;
     notifications.requestNotificationPermission({ enabled: hostMode.browserNotificationsEnabled() });
-    setSending(true);
-    setActionError(null);
+    setSendingInput(true);
     try {
       await props.onSendInput(steer === true || repliesImmediately());
     } finally {
-      if (inputActive) setSending(false);
+      if (inputActive) setSendingInput(false);
     }
   }
 
@@ -598,7 +605,7 @@ export default function TaskDetail(props: Props) {
   async function editQueuedInput() {
     const queued = props.pendingInput;
     if (!queued || !canEditQueuedInput()) return;
-    setActionError(null);
+    props.onActionError(null);
     try {
       await props.onEditQueuedInput(queued);
       if (inputActive && promptRef) {
@@ -618,38 +625,21 @@ export default function TaskDetail(props: Props) {
         });
       }
     } catch (err) {
-      if (inputActive) setActionError(`Edit failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      props.onActionError(actionFailed("Edit", err));
     }
   }
 
   const [clearingInput, setClearingInput] = createSignal(false);
   async function clearSentInput(id: string) {
     setClearingInput(true);
-    setActionError(null);
+    props.onActionError(null);
     try {
       await api.cancelQueuedInput(props.taskId, { id });
       if (inputActive) promptRef?.focus();
     } catch (err) {
-      if (inputActive) setActionError(`Clear failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      props.onActionError(actionFailed("Clear", err));
     } finally {
       if (inputActive) setClearingInput(false);
-    }
-  }
-
-  function showTransientActionError(message: string | null) {
-    setActionError(message);
-    if (message !== null) setTimeout(() => setActionError(null), 5000);
-  }
-
-  async function sendAskAnswer(text: string) {
-    setSending(true);
-    try {
-      await api.sendInput(props.taskId, { prompt: { text } });
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
-      showTransientActionError(`send failed: ${msg}`);
-    } finally {
-      setSending(false);
     }
   }
 
@@ -657,6 +647,17 @@ export default function TaskDetail(props: Props) {
     const group = lastAskGroup();
     return group !== null && group.answerText === undefined;
   };
+
+  const hasForm = () => isActive() || isRecoverable() || !!pendingAction();
+  // Failures sit above the prompt: growing there keeps the prompt in place, and
+  // the form stays on screen while a phone scrolls or shows its keyboard.
+  const actionErrorLine = () => (
+    <Show when={actionError()}>
+      {(message) => (
+        <InlineError message={message()} class={styles.actionError} onDismiss={() => props.onActionError(null)} />
+      )}
+    </Show>
+  );
 
   const repliesImmediately = () => props.taskState === "asking" || props.taskState === "has_plan" || hasUnansweredAsk();
 
@@ -699,10 +700,8 @@ export default function TaskDetail(props: Props) {
   async function doSync(force: boolean, target?: SyncTarget) {
     if (pendingAction()) return;
     setPendingAction("sync");
-    setActionError(null);
+    props.onActionError(null);
     setSafetyIssues([]);
-    setSyncFailure(null);
-    const knownSyncs = syncEntries().length;
     try {
       const resp = await api.syncTask(props.taskId, {
         force,
@@ -712,8 +711,7 @@ export default function TaskDetail(props: Props) {
         setSafetyIssues(resp.safetyIssues);
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
-      setSyncFailure({ knownSyncs, message: `sync failed: ${msg}` });
+      props.onSyncError(syncFailed(e));
     } finally {
       setPendingAction(null);
     }
@@ -724,20 +722,19 @@ export default function TaskDetail(props: Props) {
       await api.cancelTaskSync(props.taskId);
       return true;
     } catch (e) {
-      setActionError(`cancel failed: ${e instanceof Error ? e.message : "Unknown error"}`);
+      props.onActionError(actionFailed("Cancel sync", e));
       return false;
     }
   }
 
-  async function runAction(name: "sync" | "restart" | "compact", fn: () => Promise<unknown>) {
+  async function runAction(name: "restart" | "compact", fn: () => Promise<unknown>) {
     if (pendingAction()) return;
     setPendingAction(name);
-    setActionError(null);
+    props.onActionError(null);
     try {
       await fn();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Unknown error";
-      showTransientActionError(`${name} failed: ${msg}`);
+      props.onActionError(actionFailed(name === "restart" ? "Restart" : "Compact", e));
     } finally {
       setPendingAction(null);
     }
@@ -763,7 +760,7 @@ export default function TaskDetail(props: Props) {
                 taskId={props.taskId}
                 isWaiting={() => false}
                 lastAskGroup={() => null}
-                onAskAnswer={sendAskAnswer}
+                answer={props.answer}
                 currentPlan={null}
                 turnTiming={() => undefined}
                 now={() => props.now}
@@ -1099,7 +1096,7 @@ export default function TaskDetail(props: Props) {
               taskId={props.taskId}
               isWaiting={() => false}
               lastAskGroup={() => null}
-              onAskAnswer={sendAskAnswer}
+              answer={props.answer}
               currentPlan={null}
               onClearAndExecutePlan={clearAndExecutePlan}
               pendingAction={pendingAction}
@@ -1190,8 +1187,7 @@ export default function TaskDetail(props: Props) {
             toggleFullscreen={view.subview() === null ? toggleFullscreen : undefined}
             onPurge={props.onPurge}
             onClose={props.onClose}
-            onError={props.onError}
-            onActionError={showTransientActionError}
+            onActionError={props.onActionError}
           />
           <Show when={props.parentTaskID || props.childTasks.length > 0}>
             <nav class={styles.hierarchy} aria-label="Task hierarchy">
@@ -1242,11 +1238,7 @@ export default function TaskDetail(props: Props) {
             </section>
           </Show>
           <Show when={props.error} keyed>
-            {(error) => (
-              <section class={styles.taskError} aria-label="Task error">
-                <pre class={styles.taskErrorText}>{error}</pre>
-              </section>
-            )}
+            {(error) => <FailureBox message={error} label="Task error" output />}
           </Show>
           <div
             class={styles.messageArea}
@@ -1404,7 +1396,7 @@ export default function TaskDetail(props: Props) {
                                 taskId={props.taskId}
                                 isWaiting={isWaiting}
                                 lastAskGroup={lastAskGroup}
-                                onAskAnswer={sendAskAnswer}
+                                answer={props.answer}
                                 currentPlan={props.currentPlan}
                                 onClearAndExecutePlan={clearAndExecutePlan}
                                 pendingAction={pendingAction}
@@ -1428,14 +1420,6 @@ export default function TaskDetail(props: Props) {
               </Show>
             </div>
           </div>
-          <Show when={timeline.error()}>
-            {(cause) => (
-              <div class={styles.historyStatus}>
-                <HistoryReconnecting cause={cause()} />
-              </div>
-            )}
-          </Show>
-
           <ProgressPanel todos={metadata()?.todo?.todos ?? []} />
           <Show when={props.pendingInput}>
             {(q) => (
@@ -1461,9 +1445,7 @@ export default function TaskDetail(props: Props) {
                       </div>
                     </Show>
                     <Show when={q().error}>
-                      <span role="alert" class={styles.queuedError}>
-                        {q().error}
-                      </span>
+                      {(message) => <InlineError message={message()} class={styles.queuedError} />}
                     </Show>
                   </div>
                   <div class={styles.queuedActions}>
@@ -1500,7 +1482,8 @@ export default function TaskDetail(props: Props) {
             )}
           </Show>
 
-          <Show when={isActive() || isRecoverable() || !!pendingAction()}>
+          <Show when={!hasForm()}>{actionErrorLine()}</Show>
+          <Show when={hasForm()}>
             <form
               ref={(form) =>
                 bindPromptSubmitShortcut(form, () => {
@@ -1514,6 +1497,7 @@ export default function TaskDetail(props: Props) {
               class={styles.inputForm}
               data-testid="task-detail-form"
             >
+              {actionErrorLine()}
               <BackgroundStrip items={backgroundItems()} onReveal={revealBackground} />
               <PromptInput
                 ref={setPromptRef}
@@ -1604,7 +1588,7 @@ export default function TaskDetail(props: Props) {
                         }}
                         onPurge={() => {
                           setActionsMenuOpen(false);
-                          props.onPurge(props.taskId, false);
+                          props.onPurge(props.taskId);
                         }}
                         onCompact={() => {
                           setActionsMenuOpen(false);
@@ -1659,14 +1643,6 @@ export default function TaskDetail(props: Props) {
                 >
                   Force Push to {props.branch}
                 </Button>
-              </div>
-            </Show>
-            <Show when={actionError()}>
-              <div class={styles.actionError}>{actionError()}</div>
-            </Show>
-            <Show when={unrecordedSyncFailure()}>
-              <div class={styles.actionError} role="alert">
-                {unrecordedSyncFailure()}
               </div>
             </Show>
           </Show>

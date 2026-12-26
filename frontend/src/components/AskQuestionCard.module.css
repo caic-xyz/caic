@@ -101,7 +101,13 @@
   border-radius: var(--radius-md);
 }
 
-.askSubmit:hover {
+.askSubmit:disabled,
+.askSubmit[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.askSubmit:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--color-primary-hover);
 }
 

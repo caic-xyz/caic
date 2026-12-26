@@ -43,6 +43,13 @@
   color: var(--color-text-secondary);
 }
 
+/* Beside a conversation, whose header already shows the same connection. */
+@media (width > 768px) {
+  .dockedHistoryStatus {
+    display: none;
+  }
+}
+
 /* Loading and pricing are announced without taking space in the layout. */
 .visuallyHidden {
   position: absolute;

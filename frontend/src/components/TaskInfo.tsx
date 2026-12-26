@@ -1,11 +1,13 @@
 // Task metadata pane for launch config and runtime facts.
 
-import { For, Show, createEffect, createSignal, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
 import TaskViewHeader from "./TaskViewHeader";
 
 import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
 
+import { loadFailed } from "../failures";
+import RetryAlert from "./RetryAlert";
 import Table from "./Table";
 import styles from "./TaskInfo.module.css";
 import { api } from "../api";
@@ -211,19 +213,27 @@ function cacheRows(data: TaskInfoData): TaskInfoCacheMount[] | undefined {
 export default function TaskInfo(props: Props) {
   const [info, setInfo] = createSignal<TaskInfoData | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [loading, setLoading] = createSignal(false);
 
+  async function load(id: string) {
+    const onTaskRefreshError = props.onTaskRefreshError;
+    setLoading(true);
+    try {
+      const loaded = await api.getTaskInfo(id);
+      if (id !== props.taskId) return;
+      setInfo(loaded);
+      setError(null);
+    } catch (err: unknown) {
+      if (!onTaskRefreshError?.(id, err) && id === props.taskId) setError(loadFailed("task info", err));
+    } finally {
+      if (id === props.taskId) setLoading(false);
+    }
+  }
   createEffect(() => {
     const id = props.taskId;
-    const onTaskRefreshError = props.onTaskRefreshError;
     setInfo(null);
     setError(null);
-    void api
-      .getTaskInfo(id)
-      .then(setInfo)
-      .catch((err: unknown) => {
-        if (onTaskRefreshError?.(id, err)) return;
-        setError(err instanceof Error ? err.message : "Failed to load task info");
-      });
+    void untrack(() => load(id));
   });
 
   return (
@@ -236,8 +246,15 @@ export default function TaskInfo(props: Props) {
         </span>
       </TaskViewHeader>
       <div class={styles.content}>
-        <Show when={error()} keyed>
-          {(msg) => <div class={styles.error}>{msg}</div>}
+        <Show when={error()}>
+          {(message) => (
+            <RetryAlert
+              message={message()}
+              label="Retry task info"
+              pending={loading()}
+              onRetry={() => void load(props.taskId)}
+            />
+          )}
         </Show>
         <Show
           when={info()}

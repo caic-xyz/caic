@@ -10,6 +10,7 @@ import type {
   HistorySection,
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
+import { responseError } from "./failures";
 import { isChildEvent } from "./grouping";
 import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
@@ -29,6 +30,8 @@ interface HistoryAttempt {
   manifest: HistoryManifest | null;
   bootstrap: Bootstrap;
   pending: HistoryEvent[];
+  // The position to follow from: the bootstrap's, then the last checkpoint's.
+  cursor: string;
   lastLive: HistoryPosition | null;
   source: EventSource | null;
   publishTimer: ReturnType<typeof setTimeout> | null;
@@ -99,7 +102,11 @@ export function createTaskHistory(id: string): TaskHistory {
       void discover();
       throw new Error("Task history changed; refreshing history");
     }
-    if (!response.ok) throw new Error(`History request failed (${response.status})`);
+    if (!response.ok) {
+      const failure = await responseError(response);
+      signal.throwIfAborted();
+      throw failure;
+    }
     if (!response.body) throw new Error("Task history response has no body");
     const events: HistoryEvent[] = [];
     let batchStart = performance.now();
@@ -454,6 +461,104 @@ export function createTaskHistory(id: string): TaskHistory {
     owner.publishTimer = owner.retryTimer = null;
     owner.pending = [];
   }
+  // openStream follows the history after the last checkpoint. A hidden page
+  // holds no history stream: the browser allows six HTTP/1.1 connections per
+  // server for all its windows, and streams that hold them all block requests.
+  function openStream(owner: HistoryAttempt) {
+    if (document.hidden || owner.source !== null || owner.retryTimer !== null) return;
+    owner.source = api.historyEvents(id, owner.cursor, {
+      onHeartbeat: (heartbeat) => {
+        owner.silenceLimit = streamSilenceLimitMs(heartbeat);
+        alive(owner);
+      },
+      onMessage: (event) => {
+        if (!current(owner) || (owner.lastLive && compareHistoryPosition(event, owner.lastLive) <= 0)) return;
+        alive(owner);
+        owner.lastLive = { recordID: event.recordID, index: event.index };
+        owner.pending.push(event);
+        if (event.message.ask || event.message.error || event.message.userInput) publish(owner);
+        if (owner.publishTimer === null)
+          owner.publishTimer = setTimeout(() => {
+            owner.publishTimer = null;
+            publish(owner);
+          }, 100);
+      },
+      onManifest: (next) => {
+        if (current(owner)) {
+          alive(owner);
+          reconcile(owner, next);
+        }
+      },
+      onCheckpoint: (checkpoint) => {
+        if (!current(owner)) return;
+        alive(owner);
+        owner.cursor = checkpoint.cursor;
+        owner.observedThrough = Math.max(owner.observedThrough, checkpoint.through);
+        if (owner.bootstrap.kind === "live") {
+          setThrough(owner.observedThrough);
+          recovered();
+        }
+      },
+      onStatsSnapshot: (snapshot) => {
+        if (current(owner)) {
+          alive(owner);
+          owner.incomingStats = {
+            ...snapshot,
+            samples: mergeStats([], snapshot.samples ?? [], snapshot.retained),
+          };
+          if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
+        }
+      },
+      onStats: (sample) => {
+        // Every connection sends the snapshot, which carries the bound,
+        // before live samples.
+        const incoming = owner.incomingStats;
+        if (current(owner) && incoming) {
+          alive(owner);
+          owner.incomingStats = { ...incoming, samples: mergeStats(incoming.samples, [sample], incoming.retained) };
+          if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
+        }
+      },
+      onReset: () => {
+        if (current(owner)) void discover();
+      },
+      onError: (err) => {
+        if (current(owner)) {
+          fail(err);
+          scheduleRetry(owner);
+        }
+      },
+      onHistoryError: (err) => {
+        if (current(owner)) {
+          fail(err.message);
+          scheduleRetry(owner);
+        }
+      },
+    });
+    owner.source.onerror = (event) => {
+      if (!current(owner) || event instanceof MessageEvent) return;
+      setError("Task history stream disconnected");
+      // Native reconnect resumes through Last-Event-ID and keeps the
+      // deadline while it waits for headers. A non-200 reconnect response,
+      // such as a reverse proxy's 502 during a server restart, closes the
+      // source for good: rediscover with backoff instead.
+      if (owner.source?.readyState === owner.source?.CLOSED) {
+        clearWatchdog(owner);
+        rediscoverLater(owner);
+      }
+    };
+  }
+  function followVisibility() {
+    const owner = attempt;
+    if (!owner || !current(owner) || owner.manifest === null) return;
+    if (!document.hidden) {
+      openStream(owner);
+      return;
+    }
+    clearWatchdog(owner);
+    owner.source?.close();
+    owner.source = null;
+  }
   async function discover() {
     if (disposed) return;
     retire();
@@ -466,6 +571,7 @@ export function createTaskHistory(id: string): TaskHistory {
       manifest: null,
       bootstrap: { kind: "discovering" },
       pending: [],
+      cursor: "",
       lastLive: null,
       source: null,
       publishTimer: null,
@@ -487,86 +593,8 @@ export function createTaskHistory(id: string): TaskHistory {
       owner.manifest = value;
       owner.lastLive = { recordID: value.bootstrap.through, index: Number.MAX_SAFE_INTEGER };
       owner.observedThrough = value.bootstrap.through;
-      owner.source = api.historyEvents(id, value.bootstrap.cursor, {
-        onHeartbeat: (heartbeat) => {
-          owner.silenceLimit = streamSilenceLimitMs(heartbeat);
-          alive(owner);
-        },
-        onMessage: (event) => {
-          if (!current(owner) || (owner.lastLive && compareHistoryPosition(event, owner.lastLive) <= 0)) return;
-          alive(owner);
-          owner.lastLive = { recordID: event.recordID, index: event.index };
-          owner.pending.push(event);
-          if (event.message.ask || event.message.error || event.message.userInput) publish(owner);
-          if (owner.publishTimer === null)
-            owner.publishTimer = setTimeout(() => {
-              owner.publishTimer = null;
-              publish(owner);
-            }, 100);
-        },
-        onManifest: (next) => {
-          if (current(owner)) {
-            alive(owner);
-            reconcile(owner, next);
-          }
-        },
-        onCheckpoint: (checkpoint) => {
-          if (!current(owner)) return;
-          alive(owner);
-          owner.observedThrough = Math.max(owner.observedThrough, checkpoint.through);
-          if (owner.bootstrap.kind === "live") {
-            setThrough(owner.observedThrough);
-            recovered();
-          }
-        },
-        onStatsSnapshot: (snapshot) => {
-          if (current(owner)) {
-            alive(owner);
-            owner.incomingStats = {
-              ...snapshot,
-              samples: mergeStats([], snapshot.samples ?? [], snapshot.retained),
-            };
-            if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
-          }
-        },
-        onStats: (sample) => {
-          // Every connection sends the snapshot, which carries the bound,
-          // before live samples.
-          const incoming = owner.incomingStats;
-          if (current(owner) && incoming) {
-            alive(owner);
-            owner.incomingStats = { ...incoming, samples: mergeStats(incoming.samples, [sample], incoming.retained) };
-            if (owner.bootstrap.kind === "live") setResources(owner.incomingStats);
-          }
-        },
-        onReset: () => {
-          if (current(owner)) void discover();
-        },
-        onError: (err) => {
-          if (current(owner)) {
-            fail(err);
-            scheduleRetry(owner);
-          }
-        },
-        onHistoryError: (err) => {
-          if (current(owner)) {
-            fail(err.message);
-            scheduleRetry(owner);
-          }
-        },
-      });
-      owner.source.onerror = (event) => {
-        if (!current(owner) || event instanceof MessageEvent) return;
-        setError("Task history stream disconnected");
-        // Native reconnect resumes through Last-Event-ID and keeps the
-        // deadline while it waits for headers. A non-200 reconnect response,
-        // such as a reverse proxy's 502 during a server restart, closes the
-        // source for good: rediscover with backoff instead.
-        if (owner.source?.readyState === owner.source?.CLOSED) {
-          clearWatchdog(owner);
-          rediscoverLater(owner);
-        }
-      };
+      owner.cursor = value.bootstrap.cursor;
+      openStream(owner);
       // A synchronous stream manifest can already have admitted a newer body.
       if (owner.bootstrap.kind === "discovering") void loadCurrent(owner, owner.manifest);
     } catch (err) {
@@ -592,9 +620,11 @@ export function createTaskHistory(id: string): TaskHistory {
       setLoading(false);
     }
   });
+  document.addEventListener("visibilitychange", followVisibility);
   onCleanup(() => {
     disposed = true;
     publishedReads.abort();
+    document.removeEventListener("visibilitychange", followVisibility);
     stopObserving();
     retire();
     attempt = null;

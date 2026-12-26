@@ -1,101 +1,80 @@
-// AskQuestionCard renders interactive or answered agent questions with option chips and custom text input.
+// Agent question card with option chips, custom text input, send failures, and the answered state.
 
-import { createEffect, createSignal, For, Show, type Accessor } from "solid-js";
+import { createEffect, For, Show, type Accessor } from "solid-js";
 import type { AskQuestion, EventAsk } from "@sdk/types.gen";
 
+import { newAnswerDraft, otherOption, type AnswerControls } from "../answerDraft";
 import AutoResizeTextarea from "./AutoResizeTextarea";
+import InlineError from "./InlineError";
 import styles from "./AskQuestionCard.module.css";
-
-// Answers submitted locally but not yet confirmed via SSE userInput event.
-// Keyed by toolUseID so the state survives component remounts caused by
-// keyed Match re-creation when group object identities change.
-const pendingAskAnswers = new Map<string, string>();
 
 export default function AskQuestionCard(props: {
   ask: EventAsk;
   interactive: boolean;
   answerText?: string;
-  onSubmit: (text: string) => void;
+  answer: AnswerControls;
 }) {
   const questions = () => props.ask.questions;
-  const [selections, setSelections] = createSignal<Map<number, Set<string>>>(new Map());
-  const [otherTexts, setOtherTexts] = createSignal<Map<number, string>>(new Map());
-  // eslint-disable-next-line solid/reactivity -- toolUseID is immutable per ask instance
-  const toolUseID = props.ask.toolUseID;
-  const [submitted, setSubmitted] = createSignal(pendingAskAnswers.has(toolUseID));
-  const answered = () => props.answerText !== undefined || submitted();
+  // The task's draft can belong to another question.
+  const ownDraft = () => {
+    const current = props.answer.draft();
+    return current?.toolUseID === props.ask.toolUseID ? current : null;
+  };
+  const draft = () => ownDraft() ?? newAnswerDraft(props.ask.toolUseID);
+  const selections = () => draft().selections;
+  const otherTexts = () => draft().otherTexts;
+  const submission = () => draft().submission;
+  const sentAnswer = () => {
+    const current = submission();
+    return props.answerText ?? (current.kind === "sent" ? current.answer : null);
+  };
+  const sendError = () => {
+    const current = submission();
+    return current.kind === "draft" ? current.error : null;
+  };
 
-  // Clean up pending entry once the server confirms the answer via SSE.
+  // The server confirms the answer via SSE and owns it from then on.
   createEffect(() => {
-    if (props.answerText !== undefined) pendingAskAnswers.delete(toolUseID);
+    if (props.answerText !== undefined && ownDraft()) props.answer.setDraft(null);
   });
 
   function toggleOption(qIdx: number, label: string, multiSelect: boolean) {
-    setSelections((prev) => {
-      const next = new Map(prev);
-      const set = new Set(next.get(qIdx) ?? []);
-      if (label === "__other__") {
-        if (set.has(label)) {
-          set.delete(label);
-        } else {
-          if (!multiSelect) set.clear();
-          set.add(label);
-        }
-      } else if (set.has(label)) {
-        set.delete(label);
-      } else {
-        if (!multiSelect) set.clear();
-        set.add(label);
-      }
-      next.set(qIdx, set);
-      return next;
-    });
+    const labels = new Set(selections().get(qIdx) ?? []);
+    if (!labels.delete(label)) {
+      if (!multiSelect) labels.clear();
+      labels.add(label);
+    }
+    props.answer.setDraft({ ...draft(), selections: new Map(selections()).set(qIdx, labels) });
   }
 
   function setOtherText(qIdx: number, text: string) {
-    setOtherTexts((prev) => {
-      const next = new Map(prev);
-      next.set(qIdx, text);
-      return next;
-    });
+    props.answer.setDraft({ ...draft(), otherTexts: new Map(otherTexts()).set(qIdx, text) });
   }
 
+  function questionAnswer(qIdx: number): string {
+    return [...(selections().get(qIdx) ?? [])]
+      .map((label) => (label === otherOption ? (otherTexts().get(qIdx) ?? "") : label))
+      .filter((label) => label.length > 0)
+      .join(", ");
+  }
+
+  const hasAnswer = () => questions().some((_, i) => questionAnswer(i).trim() !== "");
+
   function formatAnswer(): string {
-    const qs = questions() ?? [];
-    const parts: string[] = [];
-    for (let i = 0; i < qs.length; i++) {
-      const q = qs[i];
-      const sel = selections().get(i) ?? new Set();
-      const labels: string[] = [];
-      for (const s of sel) {
-        if (s === "__other__") {
-          labels.push(otherTexts().get(i) ?? "");
-        } else {
-          labels.push(s);
-        }
-      }
-      const answer = labels.filter((l) => l.length > 0).join(", ");
-      if (qs.length === 1) {
-        parts.push(answer);
-      } else {
-        parts.push(`${q?.header ?? `Q${i + 1}`}: ${answer}`);
-      }
-    }
-    return parts.join("\n");
+    const qs = questions();
+    if (qs.length === 1) return questionAnswer(0);
+    return qs.map((q, i) => `${q.header ?? `Q${i + 1}`}: ${questionAnswer(i)}`).join("\n");
   }
 
   function handleSubmit() {
-    const answer = formatAnswer();
-    if (!answer.trim()) return;
-    pendingAskAnswers.set(toolUseID, answer);
-    setSubmitted(true);
-    props.onSubmit(answer);
+    if (submission().kind !== "sending") props.answer.send(draft(), formatAnswer());
   }
 
-  const canInteract = (): boolean => props.interactive && !answered();
+  const awaitsAnswer = (): boolean => props.interactive && sentAnswer() === null;
+  const canInteract = (): boolean => awaitsAnswer() && submission().kind !== "sending";
 
   return (
-    <div class={canInteract() ? `${styles.askGroup} ${styles.askGroupActive}` : styles.askGroup}>
+    <div class={awaitsAnswer() ? `${styles.askGroup} ${styles.askGroupActive}` : styles.askGroup}>
       <For each={questions()}>
         {(q: AskQuestion, qIdx: Accessor<number>) => (
           <div class={styles.askQuestion}>
@@ -125,17 +104,17 @@ export default function AskQuestionCard(props: {
               {/* "Other" option */}
               <button
                 class={
-                  selections().get(qIdx())?.has("__other__")
+                  selections().get(qIdx())?.has(otherOption)
                     ? `${styles.askChip} ${styles.askChipSelected}`
                     : styles.askChip
                 }
                 disabled={!canInteract()}
-                onClick={() => toggleOption(qIdx(), "__other__", q.multiSelect ?? false)}
+                onClick={() => toggleOption(qIdx(), otherOption, q.multiSelect ?? false)}
               >
                 <span class={styles.askChipLabel}>Other</span>
               </button>
             </div>
-            <Show when={selections().get(qIdx())?.has("__other__")}>
+            <Show when={selections().get(qIdx())?.has(otherOption)}>
               <AutoResizeTextarea
                 class={styles.askOtherInput}
                 placeholder="Type your answer..."
@@ -147,14 +126,22 @@ export default function AskQuestionCard(props: {
           </div>
         )}
       </For>
-      <Show when={canInteract()}>
-        <button class={styles.askSubmit} onClick={() => handleSubmit()} data-testid="ask-submit">
-          Submit
+      <Show when={awaitsAnswer()}>
+        {/* The button stays focusable while sending, so a failure returns the user to it. */}
+        <button
+          class={styles.askSubmit}
+          disabled={!hasAnswer()}
+          aria-disabled={submission().kind === "sending"}
+          onClick={handleSubmit}
+          data-testid="ask-submit"
+        >
+          {submission().kind === "sending" ? "Sending…" : "Submit"}
         </button>
+        <Show when={sendError()}>{(message) => <InlineError message={message()} />}</Show>
       </Show>
-      <Show when={answered()}>
+      <Show when={sentAnswer() !== null}>
         <div class={styles.askSubmitted} data-testid="ask-submitted-answer">
-          {props.answerText ?? pendingAskAnswers.get(toolUseID) ?? formatAnswer()}
+          {sentAnswer()}
         </div>
       </Show>
     </div>

@@ -5,6 +5,7 @@ import {
   createMemo,
   createSignal,
   ErrorBoundary,
+  For,
   onCleanup,
   onMount,
   Show,
@@ -29,7 +30,10 @@ import AccountMenu from "./components/AccountMenu";
 import Button from "./components/Button";
 import ForkDialog from "./components/ForkDialog";
 import KeyboardShortcuts from "./components/KeyboardShortcuts";
-import Toasts from "./components/Toasts";
+import MessageIndicator from "./components/MessageIndicator";
+import FailureBox from "./components/FailureBox";
+import InlineError from "./components/InlineError";
+import PageNotice from "./components/PageNotice";
 import UsageBadges from "./components/UsageBadges";
 import CloneRepoDialog from "./components/CloneRepoDialog";
 import MobileVoiceTasks from "./components/MobileVoiceTasks";
@@ -59,34 +63,39 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
   }
 
   return (
-    <div class={styles.errorFallback} role="alert" data-testid="error-fallback">
-      <p class={styles.errorTitle}>
-        {codeLoadFailure() ? "Page content could not be loaded." : "Something went wrong."}
-      </p>
-      <Show when={!codeLoadFailure()}>
-        <pre class={styles.errorMessage}>{message()}</pre>
-      </Show>
-      <div class={styles.errorActions}>
-        <Show when={!reloadRequired()}>
-          <Button type="button" variant="gray" onClick={props.reset}>
-            Try again
+    <PageNotice
+      title={codeLoadFailure() ? "Page content could not be loaded" : "Something went wrong"}
+      role="alert"
+      data-testid="error-fallback"
+      actions={
+        <>
+          <Show when={!reloadRequired()}>
+            <Button type="button" variant="gray" onClick={props.reset}>
+              Try again
+            </Button>
+          </Show>
+          <Button type="button" variant="gray" onClick={() => window.location.reload()}>
+            Reload page
           </Button>
-        </Show>
-        <Button type="button" variant="gray" onClick={() => window.location.reload()}>
-          Reload page
-        </Button>
-        <Button type="button" variant="gray" onClick={() => void copyDiagnosticDetails()}>
-          {copied() ? "Copied details" : "Copy diagnostic details"}
-        </Button>
-      </div>
-      <Show when={copyError()}>
-        <p class={styles.errorCopyFailure}>{copyError()}</p>
-      </Show>
-      <details class={styles.errorDetails}>
-        <summary>Technical details</summary>
-        <pre class={styles.errorReport}>{report()}</pre>
-      </details>
-    </div>
+          <Button type="button" variant="gray" onClick={() => void copyDiagnosticDetails()}>
+            {copied() ? "Copied details" : "Copy diagnostic details"}
+          </Button>
+        </>
+      }
+      footer={
+        <>
+          <Show when={copyError()}>
+            <InlineError message={copyError()} />
+          </Show>
+          <details class={styles.errorDetails}>
+            <summary>Technical details</summary>
+            <pre class={styles.errorReport}>{report()}</pre>
+          </details>
+        </>
+      }
+    >
+      {codeLoadFailure() ? undefined : <FailureBox message={message()} output />}
+    </PageNotice>
   );
 }
 
@@ -119,17 +128,27 @@ function connectionStatusLabel(status: ConnectionStatus, settledError: string, o
 function SessionCheckPage() {
   const auth = useAuth();
   return (
-    <div class="login-page">
-      <div class="login-card" role="status">
-        <h1 class="login-title">caic</h1>
-        <Show when={auth.checkFailed()} fallback={<p class="login-subtitle">Checking your session…</p>}>
-          <p class="login-subtitle">Could not check your session.</p>
-          <button type="button" class="login-button" onClick={() => window.location.reload()}>
+    <Show
+      when={auth.checkFailed()}
+      fallback={
+        <div class="login-page">
+          <div class="login-card" role="status">
+            <h1 class="login-title">caic</h1>
+            <p class="login-subtitle">Checking your session…</p>
+          </div>
+        </div>
+      }
+    >
+      <PageNotice
+        title="Could not check your session"
+        role="alert"
+        actions={
+          <Button type="button" variant="gray" onClick={() => window.location.reload()}>
             Reload page
-          </button>
-        </Show>
-      </div>
-    </div>
+          </Button>
+        }
+      />
+    </Show>
   );
 }
 
@@ -140,6 +159,7 @@ function Shell(props: { children?: JSX.Element }) {
   const routing = useIsRouting();
   const auth = s.auth;
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  let accountToggle: HTMLButtonElement | undefined;
   const status = () => connectionStatus(s.connected(), s.settledError(), s.settledLoading());
   const statusLabel = () => connectionStatusLabel(status(), s.settledError(), s.offline());
   const mobileQuery = window.matchMedia("(max-width: 768px)");
@@ -180,7 +200,9 @@ function Shell(props: { children?: JSX.Element }) {
               aria-hidden={mobileVoice()}
               data-testid="normal-content"
             >
-              <header class={`${styles.navbar} ${fullscreen() ? styles.chromeHidden : ""}`}>
+              <header
+                class={`${styles.navbar} ${s.warnings().length > 0 ? styles.hasMessages : ""} ${fullscreen() ? styles.chromeHidden : ""}`}
+              >
                 <h1 class={styles.title}>
                   <button
                     class={styles.titleButton}
@@ -200,8 +222,16 @@ function Shell(props: { children?: JSX.Element }) {
                 <span class={styles.subtitle}>Coding Agents in Containers</span>
                 <UsageBadges usage={s.usage} now={s.now} />
                 <div class={styles.headerActions}>
+                  <Show when={s.warnings().length > 0}>
+                    <MessageIndicator onEmptied={() => accountToggle?.focus()} />
+                  </Show>
                   <ServerHealthIndicator health={s.serverHealth()} connected={s.connected()} />
-                  <AccountMenu onKeyboardShortcuts={() => setShortcutsOpen(true)} />
+                  <AccountMenu
+                    ref={(el) => {
+                      accountToggle = el;
+                    }}
+                    onKeyboardShortcuts={() => setShortcutsOpen(true)}
+                  />
                 </div>
                 <Show when={routing()}>
                   <progress class={styles.routeLoading} aria-label="Loading page" title="Loading page" />
@@ -239,6 +269,13 @@ function Shell(props: { children?: JSX.Element }) {
             />
           </Show>
 
+          {/* The message list stays closed until asked for, so each new message
+              is announced here: full screen hides the navbar, and a voice
+              session on a phone hides the whole page. */}
+          <div class={styles.visuallyHidden} aria-live="polite" data-testid="message-announcements">
+            <For each={s.warnings()}>{(w) => <p>{w.message}</p>}</For>
+          </div>
+
           <ForkDialog />
           <KeyboardShortcuts open={shortcutsOpen()} onOpenChange={setShortcutsOpen} voiceAvailable={voiceAvailable()} />
           <VoiceTaskFocus mobile={mobile} />
@@ -249,7 +286,6 @@ function Shell(props: { children?: JSX.Element }) {
           >
             <BrowserVoiceShell />
           </div>
-          <Toasts />
         </div>
       </Show>
     </Show>

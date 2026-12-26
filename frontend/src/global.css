@@ -130,11 +130,9 @@
   --color-bg-conversation: #fafafa;
   --color-cad-annotation: #263442;
 
-  /* Toast and tooltip aliases currently share one inverse popup palette. */
-  --color-toast-bg: #333;
-  --color-on-toast: #fff;
-  --color-tooltip-bg: var(--color-toast-bg);
-  --color-on-tooltip: var(--color-on-toast);
+  /* Tooltips use an inverse palette. */
+  --color-tooltip-bg: #333;
+  --color-on-tooltip: #fff;
 
   /* Borders */
   --color-border: #bac8d8;
@@ -146,7 +144,7 @@
   --color-overlay: rgb(0 0 0 / 50%);
   --color-overlay-strong: rgb(0 0 0 / 60%);
 
-  /* Popup, menu/toast, and modal shadow colors, ordered by elevation. */
+  /* Popup, menu, and modal shadow colors, ordered by elevation. */
   --color-shadow-sm: rgb(0 0 0 / 12%);
   --color-shadow-md: rgb(0 0 0 / 18%);
   --color-shadow-lg: rgb(0 0 0 / 24%);

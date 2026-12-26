@@ -27,6 +27,7 @@ import AgentTimeline from "./AgentTimeline";
 import ContextEndIcon from "./ContextEndIcon";
 import { ContextDurationLink } from "./InvocationDurations";
 import RetryAlert from "./RetryAlert";
+import { loadFailed } from "../failures";
 import SkillStrip from "./SkillStrip";
 import SyncActivity from "./SyncActivity";
 import TurnRow from "./TurnRow";
@@ -145,7 +146,13 @@ function ArchivedSessionBody(props: {
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => <RetryAlert message={error()} label="Retry session history" onRetry={body.retry} />}
+        {(error) => (
+          <RetryAlert
+            message={loadFailed("session history", error())}
+            label="Retry session history"
+            onRetry={body.retry}
+          />
+        )}
       </Show>
       <For each={turns()}>
         {(turn, index) => {

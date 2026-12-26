@@ -1,4 +1,4 @@
-// Browser coverage for mobile warning details, not-found pages, and connection recovery.
+// Browser coverage for server warnings, not-found pages, and connection recovery.
 import { test, expect, resizeViewport, apiRoute } from "../helpers";
 import type { UserResp, Warning } from "../../sdk/caic/ts/v2/types.gen";
 import { validateTaskListEvent } from "../../sdk/caic/ts/v2/validate.gen";
@@ -38,26 +38,34 @@ test("categorized CI alerts stay quiet on replay and expose details on mobile", 
     });
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Dismiss warning" })).toHaveCount(1);
-  await expect(page.getByText(warning.message)).toBeVisible();
-  await page.getByText("Details", { exact: true }).click();
+  const indicator = page.getByRole("button", { name: "1 message", exact: true });
+  const messages = page.getByRole("region", { name: "Messages" });
+  const prompt = page.getByTestId("prompt-input");
+  await expect(indicator).toBeVisible();
+  // A message waits in the navbar: it opens nothing and moves nothing.
+  await expect(messages).toHaveCount(0);
+  const before = await prompt.boundingBox();
+  await indicator.click();
+  await expect(messages.getByText(warning.message)).toBeVisible();
+  expect(await prompt.boundingBox()).toEqual(before);
+  await messages.getByText("Details", { exact: true }).click();
   await expect(page.getByText("repos/a", { exact: true })).toBeVisible();
   await expect(page.getByText("connection refused", { exact: false })).toBeVisible();
-  const bounds = await page.getByText(warning.message).boundingBox();
-  if (!bounds) throw new Error("Warning message is not rendered");
+  const bounds = await messages.boundingBox();
+  if (!bounds) throw new Error("Message list is not rendered");
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
 
-  await page.getByRole("button", { name: "Dismiss warning" }).click();
+  await messages.getByRole("button", { name: "Dismiss message" }).click();
   const priorRequests = requests;
   await expect.poll(() => requests).toBeGreaterThan(priorRequests);
-  await expect(page.getByRole("button", { name: "Dismiss warning" })).toHaveCount(0);
+  await expect(indicator).toHaveCount(0);
   episode = { ...warning, id: "outage-2" };
-  await expect(page.getByRole("button", { name: "Dismiss warning" })).toHaveCount(1);
+  await expect(indicator).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("unknown tasks and paths show not found with a way back to tasks", async ({ page }) => {
+test("unknown tasks and paths show not found, with a way back to tasks on a phone", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("repo-chips").locator("[data-testid^='chip-label-']").first()).toBeVisible();
   const notFound = page.getByTestId("not-found");
@@ -68,7 +76,11 @@ test("unknown tasks and paths show not found with a way back to tasks", async ({
   await expect(notFound.getByRole("heading", { name: "Task not found" })).toBeVisible({ timeout: 10_000 });
   await expect(notFound).toContainText("No task has ID nonexistent-id.");
   await expect(page).toHaveURL(/\/task\/@nonexistent-id\+bogus$/);
-  await notFound.getByRole("link", { name: "Show tasks" }).click();
+  // The task list is beside the notice on a desktop, and hidden on a phone.
+  const showTasks = notFound.getByRole("link", { name: "Show tasks" });
+  await expect(showTasks).toBeHidden();
+  await resizeViewport(page, { width: 390, height: 844 });
+  await showTasks.click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByTestId("prompt-input")).toBeVisible();
 
@@ -97,7 +109,7 @@ test("network failure shows reconnect banner", async ({ page }) => {
   const word = page.getByTestId("new-task-button");
   await expect(word).toHaveAttribute("data-status", "disconnected", { timeout: 15_000 });
   // A loopback server keeps reconnecting while the browser reports no network.
-  await expect(page.locator("#connection-status")).toHaveText("Reconnecting…");
+  await expect(word).toHaveAttribute("title", "New task — Reconnecting…");
   const disconnectedColor = await word.evaluate((el) => getComputedStyle(el).color);
   await expect(word).toHaveCSS("animation-name", /connection-wave/);
   await expect(word).toHaveCSS("transform", "none");

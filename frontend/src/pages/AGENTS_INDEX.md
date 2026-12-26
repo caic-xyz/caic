@@ -13,7 +13,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `MetricsPage.tsx`: MetricsPage shows server operation measurements in Monitoring.
 - `MonitoringPage.module.css`: Styles for the shared Monitoring frame and section navigation.
 - `MonitoringPage.tsx`: MonitoringPage groups lazy usage, system, and metrics views behind URL-addressable navigation.
-- `NotFoundPage.module.css`: Not-found notice for unknown pages and tasks: title, the unresolved path or ID, and the way back to tasks.
+- `NotFoundPage.module.css`: A phone hides the task list behind the notice, so only a phone needs the link to it.
 - `NotFoundPage.tsx`: NotFoundPage is the catch-all route for paths no page owns; TaskNotFound marks a task URL the server does not know.
 - `PerformancePage.module.css`: Styles for the Performance frame: header, breadcrumb, error notice, hidden transient status, loading notice, and unknown-turn notice.
 - `PerformancePage.tsx`: PerformancePage is /task/:taskId/perf: task analytics shared by the overview, its /turns/:n turn views, and its /contexts/:section context views.

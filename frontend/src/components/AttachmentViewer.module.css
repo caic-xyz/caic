@@ -32,12 +32,6 @@
   color: var(--color-link);
 }
 
-.error {
-  padding: 1rem 0;
-  font-size: 0.85rem;
-  color: var(--color-danger);
-}
-
 @media (width <= 768px) {
   .scrolling {
     flex: none;

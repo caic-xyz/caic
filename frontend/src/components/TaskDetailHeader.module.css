@@ -60,6 +60,15 @@
   font-weight: 500;
 }
 
+/* The CI controls stay outside the clipped text: a long branch name cannot hide
+   them, and their menu can extend below the row. */
+.headerContext {
+  display: flex;
+  gap: 0.4em;
+  align-items: baseline;
+  min-width: 0;
+}
+
 .headerMeta {
   min-width: 0;
   overflow: hidden;
@@ -215,7 +224,6 @@ a.headerPR:hover {
 .ciStatus {
   flex-shrink: 0;
   padding: 0.1rem 0.45rem;
-  margin-left: 0.4em;
   font-size: 0.75rem;
   font-weight: 600;
   white-space: nowrap;
@@ -242,20 +250,16 @@ a.headerPR:hover {
   background: var(--color-danger-bg);
 }
 
-.ciDetails {
+.ciMenu {
   position: relative;
-  display: inline-block;
   flex-shrink: 0;
 }
 
-.ciDetails > summary {
+button.ciStatus {
+  font-family: inherit;
+  line-height: inherit;
   cursor: pointer;
-  user-select: none;
-  list-style: none;
-}
-
-.ciDetails > summary::-webkit-details-marker {
-  display: none;
+  border: none;
 }
 
 .ciDropdown {
@@ -263,9 +267,14 @@ a.headerPR:hover {
   top: 100%;
   left: 0;
   z-index: 20;
+  box-sizing: border-box;
+  width: max-content;
   min-width: 16rem;
+  max-width: 28rem;
+  max-height: 60vh;
   padding: 0.35rem 0;
   margin-top: 0.25rem;
+  overflow-y: auto;
   font-size: 0.75rem;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border);
@@ -278,7 +287,6 @@ a.headerPR:hover {
   gap: 0.5em;
   align-items: center;
   padding: 0.25rem 0.6rem;
-  white-space: nowrap;
 }
 
 a.ciCheckLink {
@@ -301,18 +309,20 @@ a.ciStatus:hover {
 
 .ciCheckName {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .ciCheckStatus {
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .ciCheckDuration {
   flex-shrink: 0;
   color: var(--color-text-muted);
+  white-space: nowrap;
 }
 
 .ciCheckPassed {
@@ -377,38 +387,23 @@ a.ciStatus:hover {
 
 @media (width <= 768px) {
   .header {
+    position: relative;
     padding: 0 0.5rem;
+  }
+
+  /* The trigger can sit near the right edge, so the menu spans the header. */
+  .ciMenu {
+    position: static;
+  }
+
+  .ciDropdown {
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    max-width: none;
   }
 
   .header .headerTitle {
     display: block;
-  }
-}
-
-.headerLoading {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  color: var(--color-text-secondary);
-}
-
-.headerLoading svg {
-  width: 1em;
-  height: 1em;
-  animation: header-loading 1s linear infinite;
-}
-
-@keyframes header-loading {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .headerLoading svg {
-    animation: none;
   }
 }

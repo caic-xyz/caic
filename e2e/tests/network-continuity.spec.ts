@@ -64,14 +64,11 @@ test("silent streams recover without replacing the conversation being read", asy
   await once(proxy, "listening");
   const address = proxy.address();
   if (!address || typeof address === "string") throw new Error("Missing proxy port");
-  await page.route(
-    new RegExp(`^.*${API_PREFIX}/(?:tasks/events|usage/events|tasks/[^/]+/history/events\\?)`),
-    (route) => {
-      const url = new URL(route.request().url());
-      url.port = String(address.port);
-      return route.continue({ url: url.toString() });
-    },
-  );
+  await page.route(new RegExp(`^.*${API_PREFIX}/(?:tasks/events|tasks/[^/]+/history/events\\?)`), (route) => {
+    const url = new URL(route.request().url());
+    url.port = String(address.port);
+    return route.continue({ url: url.toString() });
+  });
   const gate = Promise.withResolvers<void>();
   let recovering = false;
   let gated = false;
@@ -131,12 +128,12 @@ test("silent streams recover without replacing the conversation being read", asy
     const position = await original.evaluate((element) => element.getBoundingClientRect().top);
     expect(await area.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     const text = await area.textContent();
-    await expect.poll(() => clients.size).toBe(3);
+    await expect.poll(() => clients.size).toBe(2);
     await page.clock.runFor(100);
     paused = true;
     recovering = true;
-    // Task heartbeats keep its independent owner healthy while history and
-    // provider usage remain silent for their full watchdog interval.
+    // Task heartbeats keep its independent owner healthy while history remains
+    // silent for its full watchdog interval.
     await page.clock.fastForward(30_000);
     for (const [response, path] of clients) {
       if (path.endsWith("/tasks/events"))
@@ -153,7 +150,6 @@ test("silent streams recover without replacing the conversation being read", asy
     expect(
       Math.abs((await original.evaluate((element) => element.getBoundingClientRect().top)) - position),
     ).toBeLessThan(1);
-    await expect.poll(() => requests.filter((path) => path.endsWith("/usage/events")).length).toBe(2);
     gate.resolve();
     await expect.poll(() => failures).toBe(1);
     // The failure ends loading only after it schedules the automatic retry.
@@ -188,7 +184,6 @@ test("silent streams recover without replacing the conversation being read", asy
     for (const [response, path] of clients) {
       if (path.endsWith("/tasks/events"))
         response.write(`data: ${wireJSON({ kind: "heartbeat", heartbeat } satisfies TaskListEvent)}\n\n`);
-      if (path.endsWith("/usage/events")) response.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
     }
     await page.clock.runFor(100);
     await page.clock.fastForward(15_000);

@@ -76,7 +76,7 @@ for (const width of [390, 1280]) {
       });
       await test.step(`${kind} reports decode failure`, async () => {
         await page.getByRole("link", { name: `Broken ${kind}`, exact: true }).click();
-        await expect(page.getByRole("alert")).toContainText(`Unable to play this ${kind} file`);
+        await expect(page.getByRole("alert")).toContainText(`Could not play this ${kind} file`);
         await expect(page.getByRole("link", { name: "raw file" })).toHaveAttribute(
           "href",
           `${API_PREFIX}/tasks/${id}/raw?path=${encodeURIComponent(broken)}`,

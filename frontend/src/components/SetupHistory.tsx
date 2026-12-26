@@ -8,6 +8,7 @@ import { createHistoryDisclosure } from "../historyDisclosure";
 import { historyPositionKey } from "../historyPosition";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import RetryAlert from "./RetryAlert";
+import { loadFailed } from "../failures";
 import TimingIcon from "./TimingIcon";
 import styles from "./SetupHistory.module.css";
 import transcriptStyles from "./transcriptPrimitives.module.css";
@@ -73,7 +74,9 @@ function SetupHistoryBody() {
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => <RetryAlert message={error()} label="Retry setup logs" onRetry={body.retry} />}
+        {(error) => (
+          <RetryAlert message={loadFailed("setup logs", error())} label="Retry setup logs" onRetry={body.retry} />
+        )}
       </Show>
       <pre class={styles.taskSetupLogs} data-testid="task-setup-logs">
         {body

@@ -49,6 +49,9 @@ import Duration from "./Duration";
 import Markdown from "./Markdown";
 import { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubagents";
 import StatusIcon from "./StatusIcon";
+import FailureBox from "./FailureBox";
+import InlineError from "./InlineError";
+import { loadFailed } from "../failures";
 import ThinkingCard from "./ThinkingCard";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import styles from "./ToolCallCard.module.css";
@@ -393,7 +396,7 @@ function ToolCallCard(props: {
       );
       if (request === inputRequest) setLoadedInput(resp.input as Record<string, unknown>);
     } catch (err) {
-      if (request === inputRequest) setInputError(err instanceof Error ? err.message : String(err));
+      if (request === inputRequest) setInputError(loadFailed("the tool input", err));
     } finally {
       if (request === inputRequest) setLoading(false);
     }
@@ -497,12 +500,10 @@ function ToolCallCard(props: {
           </button>
         </Show>
         <Show when={error()}>
-          <pre class={styles.toolErrorPre}>{error()}</pre>
+          <FailureBox message={error()} output />
         </Show>
         <Show when={inputError()}>
-          <pre class={styles.toolErrorPre} role="alert">
-            {inputError()}
-          </pre>
+          <InlineError message={inputError()} />
         </Show>
         <Show when={props.call.output}>
           <pre class={styles.toolOutputDelta}>{props.call.output}</pre>

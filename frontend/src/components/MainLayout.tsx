@@ -15,6 +15,7 @@ import { voiceConnected, getVoiceTaskNumber } from "../voiceTaskState";
 import RepoChipStrip from "./RepoChipStrip";
 import PromptInput from "./PromptInput";
 import ActionButton from "./ActionButton";
+import InlineError from "./InlineError";
 import TaskList from "./TaskList";
 import { useAppState } from "../AppState";
 import { harnessLogoURL } from "../logos";
@@ -209,6 +210,9 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             </ActionButton>
           }
         />
+        <Show when={s.createError()}>
+          {(message) => <InlineError message={message()} class={styles.createError} />}
+        </Show>
       </form>
 
       <Layout>
@@ -237,15 +241,19 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             onRevive={s.handleRevive}
             onFork={s.handleFork}
             onQuotaRecovery={s.handleQuotaRecovery}
-            onError={s.showWarning}
+            actionError={s.taskCardError}
+            onActionError={s.setTaskActionError}
+            onDismissError={s.dismissTaskCardError}
+            onSyncError={s.setTaskSyncError}
             supportsCompact={(harness) =>
               s.harnesses().find((candidate) => candidate.name === harness)?.supportsCompact ?? false
             }
             harnessLogoUrl={harnessLogoURL}
-            actionId={s.actionId}
+            actionPending={s.actionPending}
             autoFixCI={s.autoFixCI}
             autoFixPR={s.autoFixPR}
             onFixCI={s.fixCI}
+            fixCIError={s.fixCIError}
             voiceConnected={voiceConnected}
             getTaskNumber={getVoiceTaskNumber}
           />

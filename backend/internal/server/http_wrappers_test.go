@@ -413,6 +413,21 @@ func TestToDTO(t *testing.T) {
 		}
 	})
 
+	t.Run("sync_names_its_record", func(t *testing.T) {
+		t.Parallel()
+		got := toDTO(&taskmgr.SyncError{SyncID: "sync1", Cancelled: true, Err: &taskmgr.Error{Kind: taskmgr.KindConflict, Msg: "sync cancelled"}})
+		apiErr, ok := errors.AsType[*api.Error](got)
+		if !ok {
+			t.Fatalf("toDTO returned %T, want *api.Error", got)
+		}
+		if apiErr.Status != http.StatusConflict || apiErr.Message != "sync cancelled" {
+			t.Errorf("Status, Message = %d, %q; want those of the wrapped taskmgr error", apiErr.Status, apiErr.Message)
+		}
+		if apiErr.Details["syncID"] != "sync1" || apiErr.Details["cancelled"] != true {
+			t.Errorf("Details = %v, want the sync's ID and cancellation", apiErr.Details)
+		}
+	})
+
 	t.Run("other_unchanged", func(t *testing.T) {
 		t.Parallel()
 		orig := errors.New("boom")

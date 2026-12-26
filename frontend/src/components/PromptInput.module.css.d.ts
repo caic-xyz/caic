@@ -8,9 +8,9 @@ declare const classes: {
   readonly "container": string;
   readonly "dragOver": string;
   readonly "hiddenFileInput": string;
-  readonly "imageError": string;
   readonly "imagePreviewRow": string;
   readonly "imageRemove": string;
+  readonly "imageStatus": string;
   readonly "imageThumb": string;
   readonly "input": string;
   readonly "menuItem": string;

@@ -18,7 +18,6 @@ declare const classes: {
   readonly "toolDetailStart": string;
   readonly "toolDuration": string;
   readonly "toolError": string;
-  readonly "toolErrorPre": string;
   readonly "toolGroup": string;
   readonly "toolGroupInner": string;
   readonly "toolInputBlock": string;

@@ -108,6 +108,44 @@ describe("section history owner", () => {
       owner.dispose();
     }
   });
+  it("holds no stream while hidden and resumes from the last checkpoint", async (t) => {
+    let hidden = false;
+    t.mock.getter(document, "hidden", () => hidden);
+    const show = (visible: boolean) => {
+      hidden = !visible;
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    const events = [text(1, "retained", 0)];
+    const owner = fixture(events, historyManifest(events, ""));
+    try {
+      await loaded(owner);
+      const first = defined(owner.connections[0]);
+      first.handlers.onMessage(text(2, "live", 0));
+      first.handlers.onCheckpoint?.({ cursor: "checkpoint-2", through: 2 });
+      show(false);
+      assert.equal(first.close.mock.calls.length, 1);
+      show(false);
+      assert.equal(owner.connections.length, 1);
+
+      show(true);
+      assert.equal(owner.connections.length, 2);
+      assert.equal(defined(streamMock.mock.calls[1])[1], "checkpoint-2");
+      // The snapshot stays: resuming neither rereads the manifest nor reports loading.
+      assert.equal(owner.requests.filter((url) => url.endsWith("/manifest")).length, 1);
+      assert.equal(owner.loading(), false);
+      show(true);
+      assert.equal(owner.connections.length, 2);
+
+      show(false);
+      sendReset(owner);
+      await loaded(owner);
+      assert.equal(owner.connections.length, 2);
+      show(true);
+      assert.equal(owner.connections.length, 3);
+    } finally {
+      owner.dispose();
+    }
+  });
   it("keeps as many resource samples as the server's ring retains", async () => {
     const events = [text(1, "first", 0)];
     const owner = fixture(events, historyManifest(events, ""));
@@ -1107,7 +1145,7 @@ it("aborts sibling pages and surfaces the failing page error instead of AbortErr
     for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
     assert.equal(owner.loading(), false);
     assert.equal((firstSignal as AbortSignal | null)?.aborted, true);
-    assert.equal(owner.error(), "History request failed (500)");
+    assert.equal(owner.error(), "HTTP 500");
   } finally {
     owner.dispose();
   }
@@ -1233,7 +1271,7 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
       defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
       for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
       assert.equal(owner.loading(), false);
-      assert.equal(owner.error(), "History request failed (500)");
+      assert.equal(owner.error(), "HTTP 500");
       for (let i = failIndex + 1; i < 4; i++) assert.equal(signals[i]?.aborted, true);
       assert.deepEqual(
         values(owner),

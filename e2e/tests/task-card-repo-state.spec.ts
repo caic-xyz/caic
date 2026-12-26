@@ -46,7 +46,11 @@ test("runner unavailable leaves CI gray and hides repair actions", async ({ page
   await expect(card.getByTestId("ci-status")).toHaveAttribute("data-status", "incomplete");
   await card.click();
   await page.getByText("CI: incomplete", { exact: true }).click();
-  await expect(page.getByText("runner unavailable", { exact: true })).toBeVisible();
+  // A trial click also fails when an ancestor clips the menu, unlike toBeVisible.
+  for (const width of [1280, 390]) {
+    await resizeViewport(page, { width, height: 844 });
+    await page.getByText("runner unavailable", { exact: true }).click({ trial: true });
+  }
   await expect(page.getByRole("button", { name: "Fix PR", exact: true })).toHaveCount(0);
 });
 

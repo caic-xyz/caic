@@ -11,12 +11,12 @@ import TaskViewHeader from "../components/TaskViewHeader";
 import ContextDetail from "../components/ContextDetail";
 import TurnDetail, { type ViewedTurn } from "../components/TurnDetail";
 import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
-import HistoryReconnecting from "../components/HistoryReconnecting";
+import HistoryStatus from "../components/HistoryStatus";
 import RetryAlert from "../components/RetryAlert";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTaskAnalytics } from "../createTaskAnalytics";
 import { taskContextPath, taskPerformancePath, taskTurnPath } from "../taskPath";
-import { useTaskRoute } from "../taskView";
+import { useTaskRoute, useTaskView } from "../taskView";
 import styles from "./PerformancePage.module.css";
 
 interface PerformanceState {
@@ -48,6 +48,7 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
   const params = useParams();
   const location = useLocation();
   const route = useTaskRoute();
+  const view = useTaskView();
   const task = () => state.taskById(props.taskId);
   const analytics = createTaskAnalytics(useTaskTimeline());
   const value: PerformanceState = {
@@ -84,7 +85,19 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
   return (
     <PerformanceContext.Provider value={value}>
       <div class={styles.container}>
-        <TaskViewHeader taskPath={value.conversationHref()} label="Performance controls">
+        <TaskViewHeader
+          taskPath={value.conversationHref()}
+          label="Performance controls"
+          actions={
+            <Show when={analytics.historyError()}>
+              {(cause) => (
+                <span class={view.mode() === "docked" ? styles.dockedHistoryStatus : undefined}>
+                  <HistoryStatus cause={cause()} />
+                </span>
+              )}
+            </Show>
+          }
+        >
           <Show
             when={!overview()}
             fallback={
@@ -110,20 +123,17 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
         <p class={styles.visuallyHidden} role="status" data-testid="performance-transient-status">
           {transient()}
         </p>
-        <Show when={analytics.historyError() !== null || analytics.pricingError() !== null}>
-          <div class={styles.status}>
-            <Show when={analytics.historyError()}>{(cause) => <HistoryReconnecting cause={cause()} />}</Show>
-            <Show when={analytics.pricingError()}>
-              {(message) => (
-                <RetryAlert
-                  message={`Cost estimates incomplete: ${message()}`}
-                  label="Retry cost estimates"
-                  pending={analytics.pricing()}
-                  onRetry={analytics.retryPricing}
-                />
-              )}
-            </Show>
-          </div>
+        <Show when={analytics.pricingError()}>
+          {(message) => (
+            <div class={styles.status}>
+              <RetryAlert
+                message={`Cost estimates incomplete: ${message()}`}
+                label="Retry cost estimates"
+                pending={analytics.pricing()}
+                onRetry={analytics.retryPricing}
+              />
+            </div>
+          )}
         </Show>
         {/* Until the history loads, the views have nothing to show, so the
             notice is the only content and clearing it moves nothing below. */}

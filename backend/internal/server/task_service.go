@@ -1348,6 +1348,7 @@ func (s *taskService) syncTask(ctx context.Context, entry *taskmgr.Entry, req *v
 		return nil, toDTO(err)
 	}
 	resp := &v2.SyncResp{
+		SyncID:       res.SyncID,
 		Status:       res.Status,
 		Branch:       res.Branch,
 		DiffStat:     apiconv.DiffStat(res.DiffStat),

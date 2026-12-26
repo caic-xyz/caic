@@ -1,0 +1,37 @@
+/* History spinner: neutral while loading, amber while reconnecting. */
+.status {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--color-text-secondary);
+}
+
+.status[data-state="reconnecting"] {
+  color: var(--color-warning);
+}
+
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.icon svg {
+  width: 1em;
+  height: 1em;
+  fill: currentcolor;
+  animation: history-spin 1s linear infinite;
+}
+
+@keyframes history-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon svg {
+    animation: none;
+  }
+}

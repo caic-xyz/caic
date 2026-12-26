@@ -6,7 +6,6 @@ declare const classes: {
   readonly "container": string;
   readonly "hierarchy": string;
   readonly "hierarchyLink": string;
-  readonly "historyStatus": string;
   readonly "inputForm": string;
   readonly "messageArea": string;
   readonly "messageContent": string;
@@ -31,8 +30,6 @@ declare const classes: {
   readonly "reveal-fade": string;
   readonly "revealed": string;
   readonly "safetyWarning": string;
-  readonly "taskError": string;
-  readonly "taskErrorText": string;
   readonly "taskPrompt": string;
   readonly "taskPromptTitle": string;
   readonly "textInput": string;

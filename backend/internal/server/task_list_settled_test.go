@@ -28,12 +28,12 @@ import (
 )
 
 // readNextTaskListEvent reads task-list changes, skipping independent machine
-// health updates and liveness heartbeats so task-replay assertions remain
-// independent of collection and timing.
+// health updates, usage snapshots, and liveness heartbeats so task-replay
+// assertions remain independent of collection and timing.
 func readNextTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 	for {
 		e := readTaskListEvent(t, r)
-		if e.Kind != "health" && e.Kind != "heartbeat" {
+		if e.Kind != "health" && e.Kind != "usage" && e.Kind != "heartbeat" {
 			return e
 		}
 	}

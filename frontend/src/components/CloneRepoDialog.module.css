@@ -49,12 +49,6 @@
   opacity: 0.5;
 }
 
-.error {
-  margin: 0;
-  font-size: 0.85rem;
-  color: var(--color-danger);
-}
-
 .actions {
   display: flex;
   gap: 0.5rem;

@@ -1,0 +1,76 @@
+/* Navbar message icon and the list it opens. */
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--color-danger);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+}
+
+.toggle[data-kind="notice"] {
+  color: var(--color-warning);
+}
+
+.toggle:hover {
+  background: var(--color-bg-hover);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: 2px;
+}
+
+.toggle svg {
+  fill: currentcolor;
+}
+
+/* The header actions anchor the list, so it stays inside a phone's window. */
+.list {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 100;
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 1rem));
+  max-height: 50vh;
+  padding: 0.35rem 0.75rem;
+  overflow-y: auto;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 12px var(--color-shadow-sm);
+}
+
+.message {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0;
+}
+
+.message + .message {
+  border-top: 1px solid var(--color-border-light);
+}
+
+.message[data-kind="failure"] {
+  color: var(--color-error);
+}
+
+.message[data-kind="notice"] {
+  color: var(--color-warning-text);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

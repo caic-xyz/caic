@@ -31,9 +31,15 @@
   line-height: 1.2;
 }
 
+/* A setting far down the page can fail to save, so the cause follows the scroll.
+   The offset covers the page's top padding, where content would show above it. */
 .settingsError {
-  margin: 0 0 1rem;
-  color: var(--color-error);
+  position: sticky;
+  top: -0.5rem;
+  z-index: 1;
+  padding-block: 0.5rem;
+  margin: 0 0 0.5rem;
+  background: rgb(var(--color-bg-app-rgb));
 }
 
 .settingsLabel {
@@ -50,10 +56,6 @@
   margin: 0.25rem 0 0;
   font-size: 0.85rem;
   color: var(--color-text-secondary);
-}
-
-.settingsDescriptionError {
-  color: var(--color-error);
 }
 
 .settingsSection {
@@ -142,26 +144,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-}
-
-.modelRefreshFeedback {
-  display: flex;
-  gap: 0.4rem;
-  align-items: start;
-  margin: 0.5rem 0 0;
-  font-size: 0.85rem;
-  color: var(--color-text-secondary);
-}
-
-.modelRefreshFeedback[data-state="error"] {
-  color: var(--color-error);
-}
-
-.modelRefreshFeedback svg {
-  flex-shrink: 0;
-  width: 1.125rem;
-  height: 1.125rem;
-  fill: currentcolor;
 }
 
 .oauthGrantList {

@@ -68,7 +68,7 @@ function renderGroups(events: EventMessage[]) {
           taskId={TASK_ID}
           isWaiting={() => false}
           lastAskGroup={() => null}
-          onAskAnswer={() => {}}
+          answer={{ draft: () => null, setDraft: () => {}, send: () => {} }}
           currentPlan={null}
           turnTiming={() => undefined}
           now={() => DEFAULT_NOW}

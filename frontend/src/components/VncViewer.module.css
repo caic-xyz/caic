@@ -30,6 +30,7 @@
 .content {
   display: flex;
   flex: 1;
+  flex-direction: column;
   overflow: auto;
   scrollbar-color: var(--color-text-muted) transparent;
   scrollbar-width: thin;
@@ -62,10 +63,4 @@
 /* noVNC uses a canvas element inside the target div. */
 .canvas canvas {
   display: block;
-}
-
-.error {
-  padding: 1rem 0;
-  font-size: 0.85rem;
-  color: var(--color-danger);
 }

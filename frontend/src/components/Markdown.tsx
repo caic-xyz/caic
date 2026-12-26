@@ -16,6 +16,7 @@ import DOMPurify from "dompurify";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
+import InlineError from "./InlineError";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
 import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";
@@ -208,8 +209,8 @@ export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle
   const [copyError, setCopyError] = createSignal(false);
   return (
     <div class={styles.rawToolbar} data-raw-active={props.raw ? "" : undefined}>
-      <Show when={props.raw}>
-        <span role="status">{copyError() ? "Copy failed" : ""}</span>
+      <Show when={props.raw && copyError()}>
+        <InlineError message="Copy failed" />
       </Show>
       <button
         class={styles.rawToolbarBtn}

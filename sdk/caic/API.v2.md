@@ -74,7 +74,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v2/tasks/{id}/stop` | Requests graceful stop of a running task. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/purge` | Stops a task, then deletes its runtime instance after the configured recovery window unless revived. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/revive` | Reconnects to an orphaned task runtime instance. |  | `StatusResp` |
-| POST | `/api/caic/v2/tasks/{id}/sync` | Pushes task changes to the remote repository. | `SyncReq` | `SyncResp` |
+| POST | `/api/caic/v2/tasks/{id}/sync` | Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled. | `SyncReq` | `SyncResp` |
 | POST | `/api/caic/v2/tasks/{id}/sync/cancel` | Cancels the task's running sync. Responds 409 when no sync is running. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/fork` | Forks a task by snapshotting its runtime instance and creating a new task on a derived branch. | `ForkTaskReq` | `Task` |
 | GET | `/api/caic/v2/tasks/{id}/handoff` | Builds an editable handoff prompt for continuing a task in a fresh agent session. |  | `TaskHandoffResp` |
@@ -84,8 +84,8 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/tasks/{id}/diff/file` | Returns one committed or uncommitted file patch. |  | `FileDiffResp` |
 | GET | `/api/caic/v2/tasks/{id}/repo-status` | Returns compact Git state for every repository mapped to a task. |  | `TaskRepoStatusResp` |
 | GET | `/api/caic/v2/tasks/{id}/tool/{toolUseID}` | Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. |  | `TaskToolInputResp` |
-| GET | `/api/caic/v2/tasks/events` | Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. |  | `TaskListEvent` SSE |
-| GET | `/api/caic/v2/tasks/events/voice` | Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
+| GET | `/api/caic/v2/tasks/events` | Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream. |  | `TaskListEvent` SSE |
+| GET | `/api/caic/v2/tasks/events/voice` | Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. |  | `TaskListEvent` SSE |
 | GET | `/api/caic/v2/tasks/{id}/history/manifest` | Returns root context summaries, compact task metadata, and exact discovery without downloading archived transcripts. |  | `HistoryManifest` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/setup/{through}` | Returns only root provisioning logs and the initial session init through a finite prefix, excluding interleaved conversation payloads. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges. |  | `HistoryEvent[]` |
@@ -105,8 +105,6 @@ Type notation: `JSONValue` means any valid JSON value.
 
 | Method | Path | Description | Request | Response |
 |--------|------|-------------|---------|----------|
-| GET | `/api/caic/v2/usage/events` | Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. |  | `UsageResp` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`) |
-| GET | `/api/caic/v2/usage` | Returns current usage quota statistics. |  | `UsageResp` |
 | GET | `/api/caic/v2/usage/dashboard` | Returns daily cross-task usage rollups for the usage dashboard. |  | `UsageDashboardResp` |
 
 ## Web
@@ -1633,6 +1631,7 @@ SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
+| `syncID` | `string` | Identifies the syncActivity events of this sync in the task history. | yes |
 | `status` | `string` | "synced", "blocked", or "empty" when no destination ref moved | yes |
 | `branch` | `string` |  |  |
 | `diffStat` | `DiffStat` |  |  |
@@ -1918,38 +1917,6 @@ connection.
 | `time` | `time (seconds)` | UTC server observation time for this heartbeat. | yes |
 | `period` | `duration (seconds)` | Interval between this stream's heartbeats. | yes |
 
-### TaskListEvent
-
-TaskListEvent is a discriminated-union event for the task list SSE stream.
-kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
-Focus on a snapshot holds the current task for a conversation-scoped stream.
-Complete is present on snapshots only: false preserves prior membership and drafts;
-true certifies omissions after successful runtime/history restoration and DTO conversion.
-kind=="upsert":   Upsert holds a newly created task.
-kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
-kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
-kind=="delete":   Delete holds the string ID of the removed task.
-kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
-kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
-kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
-kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
-kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `focus` | `string` |  |  |
-| `complete` | `boolean` |  |  |
-| `kind` | `string` |  | yes |
-| `snapshot` | `Task[]` |  |  |
-| `upsert` | `Task` |  |  |
-| `patch` | `Record<string, JSONValue \| null>` |  |  |
-| `delete` | `string` |  |  |
-| `repos` | `Repo[]` |  |  |
-| `warning` | `Warning` |  |  |
-| `status` | `TaskListRestorationStatus` |  |  |
-| `health` | `ServerHealth` |  |  |
-| `heartbeat` | `StreamHeartbeat` |  |  |
-
 ### QuotaRateLimit
 
 QuotaRateLimit is a single rate-limit window snapshot from any provider.
@@ -2026,12 +1993,46 @@ LocalUsage is the aggregated cost across all tasks within recent time windows.
 
 ### UsageResp
 
-UsageResp is the response for GET /api/caic/v2/usage.
+UsageResp is the usage quota snapshot of a `TaskListEvent`.
 
 | Field | Type | Description | Required |
 |-------|------|-------------|----------|
 | `providers` | `ProviderQuota[]` |  |  |
 | `local` | `LocalUsage` |  | yes |
+
+### TaskListEvent
+
+TaskListEvent is a discriminated-union event for the task list SSE stream.
+kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+Focus on a snapshot holds the current task for a conversation-scoped stream.
+Complete is present on snapshots only: false preserves prior membership and drafts;
+true certifies omissions after successful runtime/history restoration and DTO conversion.
+kind=="upsert":   Upsert holds a newly created task.
+kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
+kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
+kind=="delete":   Delete holds the string ID of the removed task.
+kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
+kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
+kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
+kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
+kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
+kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `focus` | `string` |  |  |
+| `complete` | `boolean` |  |  |
+| `kind` | `string` |  | yes |
+| `snapshot` | `Task[]` |  |  |
+| `upsert` | `Task` |  |  |
+| `patch` | `Record<string, JSONValue \| null>` |  |  |
+| `delete` | `string` |  |  |
+| `repos` | `Repo[]` |  |  |
+| `warning` | `Warning` |  |  |
+| `status` | `TaskListRestorationStatus` |  |  |
+| `health` | `ServerHealth` |  |  |
+| `heartbeat` | `StreamHeartbeat` |  |  |
+| `usage` | `UsageResp` |  |  |
 
 ### UsageDashboardCacheWrite
 

@@ -27,6 +27,7 @@ import { taskDiffCache } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
 import RetryAlert from "./RetryAlert";
+import { failureCause, loadFailed } from "../failures";
 import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 
@@ -130,20 +131,8 @@ export default function DiffDetail(props: Props) {
       setStale(snapshot.loading && snapshot.data !== null);
       setUnavailable(snapshot.data === null && !snapshot.loading && snapshot.error === null);
       setIndexVersion(snapshot.version);
-      setError(
-        snapshot.error && snapshot.data === null
-          ? snapshot.error instanceof Error
-            ? snapshot.error.message
-            : "Unknown error"
-          : null,
-      );
-      setRefreshError(
-        snapshot.error && snapshot.data !== null
-          ? snapshot.error instanceof Error
-            ? snapshot.error.message
-            : "Unknown error"
-          : null,
-      );
+      setError(snapshot.error && snapshot.data === null ? loadFailed("the diff", snapshot.error) : null);
+      setRefreshError(snapshot.error && snapshot.data !== null ? failureCause(snapshot.error) : null);
     };
     const unsubscribe = taskDiffCache.subscribe(id, update);
     update();
@@ -212,8 +201,8 @@ export default function DiffDetail(props: Props) {
           )}
         </Show>
         <Show when={unavailable()}>
-          <div class={styles.diffError} role="status">
-            Diff unavailable
+          <div class={styles.diffError}>
+            <RetryAlert message="Diff unavailable" label="Retry diff" onRetry={() => void retryIndex()} />
           </div>
         </Show>
         <Show when={error()}>
@@ -527,7 +516,7 @@ function FileDiffRow(props: FileDiffRowProps) {
     } catch (err: unknown) {
       if (disposed || !props.expanded) return;
       if (!props.onLoadError(err)) {
-        setLoadError(err instanceof Error ? err.message : "Unknown error");
+        setLoadError(loadFailed("the file diff", err));
       }
     } finally {
       loadedVersion = version;

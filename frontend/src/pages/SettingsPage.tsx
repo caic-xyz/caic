@@ -50,6 +50,8 @@ export default function SettingsPage() {
         mcpOAuthAvailable={s.mcpOAuthAvailable}
         oauthGrants={s.oauthGrants}
         oauthGrantError={s.oauthGrantError}
+        loadOAuthGrants={s.loadOAuthGrants}
+        oauthRevokeError={s.oauthRevokeError}
         revokingOAuthGrantID={s.revokingOAuthGrantID}
         revokeOAuthClientGrant={s.revokeOAuthClientGrant}
         versionInfo={s.versionInfo}
@@ -57,9 +59,10 @@ export default function SettingsPage() {
         checkingUpdate={s.checkingUpdate}
         updating={s.updating}
         updateStatus={s.updateStatus}
+        updateError={s.updateError}
         refreshingHarness={s.refreshingHarness}
         modelRefreshStatus={s.modelRefreshStatus}
-        imageRefreshStatus={s.imageRefreshStatus}
+        imageRefresh={s.imageRefresh}
         startImageRefresh={s.startImageRefresh}
         saveSettings={s.saveSettings}
         checkForUpdate={s.checkForUpdate}

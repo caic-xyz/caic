@@ -4,7 +4,6 @@ declare const classes: {
   readonly "container": string;
   readonly "content": string;
   readonly "empty": string;
-  readonly "error": string;
   readonly "grid": string;
   readonly "headerBranch": string;
   readonly "headerMeta": string;

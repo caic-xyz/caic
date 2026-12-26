@@ -7,6 +7,7 @@ import { inRun, type AgentRun } from "../agentRuns";
 import { createActivityHistory } from "../historyDisclosure";
 import { NativeActivityTracker } from "../nativeSubagents";
 import RetryAlert from "./RetryAlert";
+import { loadFailed } from "../failures";
 import Duration from "./Duration";
 import StatusIcon, { type StatusIconState } from "./StatusIcon";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -178,7 +179,13 @@ function NativeAgentDetails(props: { run: AgentRun; renderTranscript?: Transcrip
         </span>
       </Show>
       <Show when={body.error()}>
-        {(error) => <RetryAlert message={error()} label="Retry subagent history" onRetry={body.retry} />}
+        {(error) => (
+          <RetryAlert
+            message={loadFailed("subagent history", error())}
+            label="Retry subagent history"
+            onRetry={body.retry}
+          />
+        )}
       </Show>
       <dl>
         <dt>Identity</dt>

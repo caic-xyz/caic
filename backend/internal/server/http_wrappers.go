@@ -154,6 +154,9 @@ func toDTO(err error) error {
 		}
 	case taskmgr.KindInternal:
 	}
+	if se, ok := errors.AsType[*taskmgr.SyncError](err); ok {
+		e.Details = map[string]any{"syncID": se.SyncID, "cancelled": se.Cancelled}
+	}
 	return e
 }
 

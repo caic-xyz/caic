@@ -4,7 +4,6 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json/v2"
 	"net"
@@ -152,12 +151,7 @@ func TestLocalUsage(t *testing.T) {
 						entry, _ := s.taskMgr.GetEntry(tk.ID)
 						entry.Finish(&task.Result{State: task.StatePurged, CostKnown: known, CostComplete: known})
 					}
-					w := httptest.NewRecorder()
-					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/usage", nil))
-					var got v2.UsageResp
-					if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-						t.Fatal(err)
-					}
+					got := s.usageHandlers.buildResp(t.Context())
 					if len(got.Local.Windows) != 3 {
 						t.Fatalf("windows = %+v", got.Local.Windows)
 					}
@@ -172,56 +166,16 @@ func TestLocalUsage(t *testing.T) {
 	}
 }
 
-type quotaUpdateWriter struct {
-	*httptest.ResponseRecorder
-
-	onFirstEvent func()
-	secondEvent  chan struct{}
-	events       int
-}
-
-func (w *quotaUpdateWriter) Write(raw []byte) (int, error) {
-	n, err := w.ResponseRecorder.Write(raw)
-	if !bytes.Contains(raw, []byte("event: message")) {
-		return n, err
-	}
-	w.events++
-	if w.events == 1 {
-		w.onFirstEvent()
-	}
-	if w.events == 2 {
-		close(w.secondEvent)
-	}
-	return n, err
-}
-
-type cancelAfterEventWriter struct {
-	*httptest.ResponseRecorder
-
-	cancel context.CancelFunc
-}
-
-func (w *cancelAfterEventWriter) Write(raw []byte) (int, error) {
-	n, err := w.ResponseRecorder.Write(raw)
-	if bytes.Contains(raw, []byte("event: message")) {
-		w.cancel()
-	}
-	return n, err
-}
-
-func (w *cancelAfterEventWriter) eventsWritten() int {
-	return bytes.Count(w.Body.Bytes(), []byte("event: message"))
-}
-
 type gatedUsageFetcher struct {
 	staticUsageFetcher
 
+	once    sync.Once
 	entered chan struct{}
 	release chan struct{}
 }
 
 func (f *gatedUsageFetcher) Get(ctx context.Context) *usage.ProviderQuota {
-	close(f.entered)
+	f.once.Do(func() { close(f.entered) })
 	<-f.release
 	return f.staticUsageFetcher.Get(ctx)
 }
@@ -322,93 +276,41 @@ func TestUsageHandlers(t *testing.T) {
 		})
 	})
 
-	t.Run("HandleEvents", func(t *testing.T) {
+	t.Run("watch", func(t *testing.T) {
 		t.Parallel()
 
-		t.Run("heartbeats on connect and during provider refresh", func(t *testing.T) {
+		// The first snapshot stays unread while the quota changes, as behind a slow client.
+		t.Run("a change during a send emits the next snapshot at once", func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				s := newTestRouter(t, nil)
-				fetcher := &gatedUsageFetcher{entered: make(chan struct{}), release: make(chan struct{})}
-				s.usageHandlers.fetchers = []usage.ProviderFetcher{fetcher}
+				s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
+					Provider:   agent.QuotaProviderClaudeCode,
+					Label:      "Claude Code",
+					AuthKind:   usage.AuthKindOAuth,
+					RateLimits: []usage.QuotaRateLimit{{Window: "5h", Utilization: 0.25}},
+				}}}
 				ctx, cancel := context.WithCancel(t.Context())
-				writer := &deadlineResponseWriter{ResponseRecorder: httptest.NewRecorder()}
+				updates := make(chan *v2.UsageResp)
 				var workers sync.WaitGroup
-				workers.Go(func() {
-					s.usageHandlers.handleEvents(writer, httptest.NewRequestWithContext(ctx, "GET", "/usage/events", nil))
+				workers.Go(func() { s.usageHandlers.watch(ctx, updates) })
+				synctest.Wait()
+				s.taskMgr.QuotaTracker.Apply(&usage.TaskQuotaUpdate{
+					Provider: agent.QuotaProviderClaudeCode, ProviderLabel: "Claude Code", Window: "5h",
+					Status: agent.RateLimitStatusRejected, ObservedAt: time.Now(),
 				})
-				<-fetcher.entered
-				time.Sleep(15 * time.Second)
-				synctest.Wait()
-				body := writer.Body.String()
-				deadlines := append([]time.Time(nil), writer.deadlines...)
+				s.taskMgr.NotifyTaskChange()
+				start := time.Now()
+				first, second := <-updates, <-updates
+				if got := []float64{first.Providers[0].RateLimits[0].Utilization, second.Providers[0].RateLimits[0].Utilization}; !reflect.DeepEqual(got, []float64{0.25, 1}) {
+					t.Errorf("utilizations = %v, want [0.25 1]", got)
+				}
+				if waited := time.Since(start); waited != 0 {
+					t.Errorf("the second snapshot took %v", waited)
+				}
 				cancel()
-				close(fetcher.release)
 				workers.Wait()
-				before := writer.Body.String()
-				time.Sleep(45 * time.Second)
-				synctest.Wait()
-				// The connect heartbeat precedes the blocked snapshot and announces
-				// the period the next one follows.
-				want := "event: heartbeat\ndata: {\"time\":946684800,\"period\":15}\n\n" +
-					"event: heartbeat\ndata: {\"time\":946684815,\"period\":15}\n\n"
-				if body != want {
-					t.Fatalf("frames = %q, want %q", body, want)
-				}
-				if len(deadlines) < 2 || deadlines[len(deadlines)-2].IsZero() || !deadlines[len(deadlines)-1].IsZero() {
-					t.Fatalf("heartbeat deadlines = %v", deadlines)
-				}
-				if writer.Body.String() != before {
-					t.Fatal("retired heartbeat worker wrote after shutdown")
-				}
 			})
-		})
-
-		t.Run("HarnessQuotaUpdateDuringWriteEmitsImmediately", func(t *testing.T) {
-			t.Parallel()
-
-			s := newTestRouter(t, nil)
-			s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
-				Provider: agent.QuotaProviderClaudeCode,
-				Label:    "Claude Code",
-				AuthKind: usage.AuthKindOAuth,
-				RateLimits: []usage.QuotaRateLimit{{
-					Window: "5h", Utilization: 0.25,
-				}},
-			}}}
-
-			ctx, cancel := context.WithCancel(t.Context())
-			t.Cleanup(cancel)
-			writer := &quotaUpdateWriter{
-				ResponseRecorder: httptest.NewRecorder(),
-				secondEvent:      make(chan struct{}),
-				onFirstEvent: func() {
-					s.taskMgr.QuotaTracker.Apply(&usage.TaskQuotaUpdate{
-						Provider: agent.QuotaProviderClaudeCode, ProviderLabel: "Claude Code", Window: "5h",
-						Status: agent.RateLimitStatusRejected, ObservedAt: time.Now().UTC(),
-					})
-					s.taskMgr.NotifyTaskChange()
-				},
-			}
-			done := make(chan struct{})
-			var workers sync.WaitGroup
-			t.Cleanup(func() { cancel(); workers.Wait() })
-			workers.Go(func() {
-				s.usageHandlers.handleEvents(writer, httptest.NewRequestWithContext(ctx, "GET", "/usage/events", nil))
-				close(done)
-			})
-
-			select {
-			case <-writer.secondEvent:
-				cancel()
-			case <-time.After(time.Second):
-				cancel()
-				t.Fatalf("usage stream did not emit the harness quota update: %q", writer.Body.String())
-			}
-			<-done
-			if !bytes.Contains(writer.Body.Bytes(), []byte(`"utilization":1`)) {
-				t.Fatalf("usage stream = %q, want rejected quota update", writer.Body.String())
-			}
 		})
 
 		// A change made while the client is disconnected reaches it on reconnect:
@@ -430,13 +332,8 @@ func TestUsageHandlers(t *testing.T) {
 				})
 				s.taskMgr.NotifyTaskChange()
 			}
-			// connect checks the heartbeat-first contract and returns the
-			// connection's first snapshot.
 			connect := func() (net.Conn, *bufio.Reader, map[string]float64) {
-				conn, r := dialSSE(t, s, "/api/caic/v2/usage/events")
-				if f := readSSEFrame(t, r); f.event != "heartbeat" || f.id != "" {
-					t.Fatalf("first frame = %+v, want heartbeat without id", f)
-				}
+				conn, r := dialSSE(t, s, "/api/caic/v2/tasks/events")
 				return conn, r, nextUsageWindows(t, r)
 			}
 
@@ -573,24 +470,24 @@ func TestUsageHandlers(t *testing.T) {
 	})
 }
 
-// nextUsageWindows reads usage frames up to the next snapshot and returns its
-// Claude Code utilization by window.
+// nextUsageWindows reads task-list frames up to the next usage snapshot and
+// returns its Claude Code utilization by window.
 func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
 	for {
 		f := readSSEFrame(t, r)
 		if f.id != "" {
-			t.Fatalf("usage frame carries id %q", f.id)
+			t.Fatalf("task-list frame carries id %q", f.id)
 		}
-		if f.event != "message" {
-			continue
-		}
-		var resp v2.UsageResp
-		if err := json.Unmarshal([]byte(f.data), &resp); err != nil {
+		var event v2.TaskListEvent
+		if err := json.Unmarshal([]byte(f.data), &event); err != nil {
 			t.Fatal(err)
 		}
+		if event.Kind != "usage" {
+			continue
+		}
 		windows := map[string]float64{}
-		for i := range resp.Providers {
-			if p := &resp.Providers[i]; p.Provider == v2.QuotaProviderClaudeCode {
+		for i := range event.Usage.Providers {
+			if p := &event.Usage.Providers[i]; p.Provider == v2.QuotaProviderClaudeCode {
 				for _, l := range p.RateLimits {
 					windows[l.Window] = l.Utilization
 				}
@@ -600,8 +497,110 @@ func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
 	}
 }
 
+func TestTaskListEventsUsage(t *testing.T) {
+	t.Parallel()
+	quota := usage.ProviderQuota{
+		Provider:   agent.QuotaProviderClaudeCode,
+		Label:      "Claude Code",
+		AuthKind:   usage.AuthKindOAuth,
+		RateLimits: []usage.QuotaRateLimit{{Window: "5h", Utilization: 0.25}},
+	}
+	// serve runs the stream on ctx in the synctest bubble and records its
+	// events. The returned function waits for the handler to end.
+	serve := func(t *testing.T, ctx context.Context, s *testRouter, events *[]v2.TaskListEvent) func() {
+		w := &flushRecordingWriter{ResponseRecorder: httptest.NewRecorder()}
+		w.onWrite = func(raw []byte) {
+			for line := range strings.SplitSeq(string(raw), "\n") {
+				data, ok := strings.CutPrefix(line, "data: ")
+				if !ok {
+					continue
+				}
+				var event v2.TaskListEvent
+				if err := json.Unmarshal([]byte(data), &event); err != nil {
+					t.Errorf("parse %q: %v", data, err)
+				}
+				*events = append(*events, event)
+			}
+		}
+		var workers sync.WaitGroup
+		workers.Go(func() {
+			testTaskHandlers(s).handleTaskListEvents(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/tasks/events", nil))
+		})
+		return workers.Wait
+	}
+
+	t.Run("a blocked provider delays only usage", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			s := newTestRouter(t, nil)
+			fetcher := &gatedUsageFetcher{quota: quota, entered: make(chan struct{}), release: make(chan struct{})}
+			s.usageHandlers.fetchers = []usage.ProviderFetcher{fetcher}
+			ctx, cancel := context.WithCancel(testHTTPContext(t))
+			var events []v2.TaskListEvent
+			wait := serve(t, ctx, s, &events)
+			<-fetcher.entered
+			time.Sleep(streamHeartbeatInterval)
+			synctest.Wait()
+			kinds := map[string]int{}
+			for i := range events {
+				kinds[events[i].Kind]++
+			}
+			if kinds["snapshot"] == 0 || kinds["heartbeat"] != 2 || kinds["usage"] != 0 {
+				t.Errorf("events during the provider read = %v", kinds)
+			}
+			close(fetcher.release)
+			synctest.Wait()
+			if last := events[len(events)-1]; last.Kind != "usage" || len(last.Usage.Providers) != 1 || last.Usage.Providers[0].RateLimits[0].Utilization != 0.25 {
+				t.Errorf("event after the provider read = %+v", last)
+			}
+			cancel()
+			wait()
+		})
+	})
+
+	t.Run("audience", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name      string
+			principal *mcpPrincipal
+			want      int
+		}{
+			{"signed_in_user", nil, 1},
+			{"read_scope", &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeRead}}, 1},
+			{"tasks_scope", &mcpPrincipal{Remote: true, Scopes: []string{mcpScopeTasksRead}}, 0},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				synctest.Test(t, func(t *testing.T) {
+					s := newTestRouter(t, nil)
+					s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: quota}}
+					ctx := testHTTPContext(t)
+					if tc.principal != nil {
+						ctx = newMCPPrincipalContext(ctx, tc.principal)
+					}
+					ctx, cancel := context.WithCancel(ctx)
+					var events []v2.TaskListEvent
+					wait := serve(t, ctx, s, &events)
+					time.Sleep(time.Second)
+					cancel()
+					wait()
+					got := 0
+					for i := range events {
+						if events[i].Kind == "usage" {
+							got++
+						}
+					}
+					if got != tc.want {
+						t.Fatalf("usage events = %d, want %d", got, tc.want)
+					}
+				})
+			})
+		}
+	})
+}
+
 func BenchmarkUsageHandlers(b *testing.B) {
-	b.Run("HandleEvents", func(b *testing.B) {
+	b.Run("Watch", func(b *testing.B) {
 		s := newTestRouter(b, nil)
 		s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
 			Provider: agent.QuotaProviderClaudeCode,
@@ -616,11 +615,12 @@ func BenchmarkUsageHandlers(b *testing.B) {
 		b.ResetTimer()
 		for b.Loop() {
 			ctx, cancel := context.WithCancel(b.Context())
-			writer := &cancelAfterEventWriter{ResponseRecorder: httptest.NewRecorder(), cancel: cancel}
-			s.usageHandlers.handleEvents(writer, httptest.NewRequestWithContext(ctx, "GET", "/usage/events", nil))
-			if writer.eventsWritten() != 1 {
-				b.Fatalf("usage events = %d, want 1", writer.eventsWritten())
-			}
+			updates := make(chan *v2.UsageResp)
+			var workers sync.WaitGroup
+			workers.Go(func() { s.usageHandlers.watch(ctx, updates) })
+			<-updates
+			cancel()
+			workers.Wait()
 		}
 	})
 	b.Run("HandleGetDashboard", func(b *testing.B) {

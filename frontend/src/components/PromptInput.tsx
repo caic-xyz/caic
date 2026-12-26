@@ -13,6 +13,7 @@ import AutoResizeTextarea from "./AutoResizeTextarea";
 import ActionButton from "./ActionButton";
 import CameraCapture from "./CameraCapture";
 import Dropdown from "./Dropdown";
+import InlineError from "./InlineError";
 import styles from "./PromptInput.module.css";
 
 interface Props {
@@ -247,12 +248,10 @@ export default function PromptInput(props: Props) {
         <div class={styles.actionRow}>{props.children}</div>
       </Show>
       <Show when={imageError()}>
-        <p role="alert" class={styles.imageError}>
-          {imageError()}
-        </p>
+        <InlineError message={imageError()} />
       </Show>
       <Show when={props.supportsImages && !props.imageConstraints}>
-        <p role="status" class={styles.imageError}>
+        <p role="status" class={styles.imageStatus}>
           Image attachments are unavailable until server limits load.
         </p>
       </Show>

@@ -9,6 +9,7 @@ import { useAppState } from "../AppState";
 import RepoChipStrip from "./RepoChipStrip";
 import AutoResizeTextarea from "./AutoResizeTextarea";
 import Button from "./Button";
+import InlineError from "./InlineError";
 import { HarnessControls, ToggleChip } from "./FormControls";
 import ModalDialog from "./ModalDialog";
 import TokenIcon from "./github.svg?solid";
@@ -32,7 +33,7 @@ export default function ForkDialog() {
           onInput={s.setForkPrompt}
           onSubmit={s.submitFork}
           placeholder="Prompt for forked task"
-          disabled={s.forkHandoffLoading()}
+          disabled={s.forkHandoffLoading() || s.forkSubmitting()}
           class={styles.forkInput}
           tabIndex={0}
           data-testid="fork-prompt-input"
@@ -53,11 +54,7 @@ export default function ForkDialog() {
               : "Creates an editable summary for the new agent."}
           </span>
         </div>
-        <Show when={s.forkHandoffError()}>
-          <p class={styles.handoffError} role="alert">
-            {s.forkHandoffError()}
-          </p>
-        </Show>
+        <Show when={s.forkHandoffError()}>{(message) => <InlineError message={message()} />}</Show>
         <Show
           when={s.forkAvailableRecent().length > 0 || s.forkAvailableRest().length > 0 || s.forkExtraRepos().length > 0}
         >
@@ -118,11 +115,18 @@ export default function ForkDialog() {
             </ToggleChip>
           </Show>
         </div>
+        <Show when={s.forkError()}>{(message) => <InlineError message={message()} />}</Show>
         <div class={styles.forkActions}>
           <button type="button" class={styles.forkCancel} onClick={s.closeFork}>
             Cancel
           </button>
-          <Button type="button" onClick={s.submitFork} disabled={!s.forkPrompt().trim()} data-testid="fork-submit">
+          <Button
+            type="button"
+            onClick={s.submitFork}
+            disabled={!s.forkPrompt().trim()}
+            loading={s.forkSubmitting()}
+            data-testid="fork-submit"
+          >
             {s.forkQuotaRecovery() ? "Continue in new agent" : "Fork"}
           </Button>
         </div>

@@ -124,6 +124,11 @@
   font: inherit;
 }
 
+.createError {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .hidden {
   /* Keep the collapsed controls out of the tab order and the a11y tree. */
   visibility: hidden;

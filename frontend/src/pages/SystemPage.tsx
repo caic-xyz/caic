@@ -6,7 +6,9 @@ import type { SystemStatsResp } from "@sdk/types.gen";
 
 import { useAppState } from "../AppState";
 import { api } from "../api";
+import InlineError from "../components/InlineError";
 import type { ResourceSample } from "../components/StatsCharts";
+import { actionFailed, loadFailed } from "../failures";
 import styles from "./SystemPage.module.css";
 
 const ResourceCharts = lazy(() =>
@@ -17,7 +19,6 @@ export default function SystemPage() {
   const state = useAppState();
   const [data, setData] = createSignal<SystemStatsResp | null>(null);
   const [loadError, setLoadError] = createSignal("");
-  const error = () => loadError() || data()?.error || "";
   const sampleTime = createMemo(() => state.serverHealth()?.time?.getTime());
   const samplingError = createMemo(() => {
     const health = state.serverHealth();
@@ -55,8 +56,7 @@ export default function SystemPage() {
           setLoadError("");
         }
       } catch (e: unknown) {
-        if (!lifetime.signal.aborted)
-          setLoadError(e instanceof Error ? e.message : "Could not load system utilization");
+        if (!lifetime.signal.aborted) setLoadError(loadFailed("system utilization", e));
       }
       // One fetch can cover several health events that arrived while it ran.
     } while (!lifetime.signal.aborted && changed && state.connected() && needsRefresh());
@@ -92,14 +92,24 @@ export default function SystemPage() {
       diskTotal: s.diskTotal,
     }));
   }, []);
+  const retained = () => (stats().length > 0 ? ". Shown samples may be out of date." : "");
   return (
     <section class={styles.page} aria-label="System">
-      <Show when={error()}>
-        <p role="alert" class={styles.error}>
-          {error()} Retained samples may be out of date.
-        </p>
+      <Show when={loadError()}>
+        {/* The next health event loads the samples again. */}
+        <InlineError message={`${loadError()}${retained()}`} />
       </Show>
-      <Show when={stats().length > 0} fallback={<p>Waiting for system samples…</p>}>
+      <Show when={!loadError() && data()?.error}>
+        {(cause) => <InlineError message={`${actionFailed("Sampling", cause())}${retained()}`} />}
+      </Show>
+      <Show
+        when={stats().length > 0}
+        fallback={
+          <Show when={!loadError()}>
+            <p>Waiting for system samples…</p>
+          </Show>
+        }
+      >
         <Suspense fallback={<p>Loading charts…</p>}>
           <ResourceCharts stats={stats()} scope="machine" />
         </Suspense>

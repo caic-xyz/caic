@@ -74,6 +74,7 @@
 }
 
 .headerActions {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -208,47 +209,6 @@
   }
 }
 
-.errorFallback {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  align-items: flex-start;
-  max-width: 600px;
-  padding: 1.5rem;
-  margin: auto;
-}
-
-.errorTitle {
-  margin: 0;
-  font-weight: 600;
-  color: var(--color-danger-text);
-}
-
-.errorMessage {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0.75rem;
-  margin: 0;
-  overflow-x: auto;
-  font-size: 0.85rem;
-  color: var(--color-text-secondary);
-  white-space: pre-wrap;
-  background: var(--color-danger-bg);
-  border: 1px solid var(--color-danger-border);
-  border-radius: var(--radius-md);
-}
-
-.errorActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.errorCopyFailure {
-  margin: 0;
-  color: var(--color-danger-text);
-}
-
 .errorDetails {
   width: 100%;
 }
@@ -305,6 +265,10 @@
     width: 3.75rem;
     height: 2rem;
     content: "";
+  }
+
+  .hasMessages::before {
+    width: 5.75rem;
   }
 
   .headerActions {

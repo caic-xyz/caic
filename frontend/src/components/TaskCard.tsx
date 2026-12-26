@@ -59,8 +59,10 @@ import { formatQuotaCountdown } from "../quota";
 import { idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
+import { actionFailed, syncBlocked, syncFailed, type TaskActionError } from "../failures";
+import InlineError from "./InlineError";
 import { taskPerformancePath } from "../taskPath";
-import { purgeConfirmation, unmappedRepoName } from "../unmappedRepos";
+import { unmappedRepoName } from "../unmappedRepos";
 
 export interface TaskCardProps {
   id: string;
@@ -117,15 +119,19 @@ export interface TaskCardProps {
   now: Accessor<number>;
   onClick: () => void;
   onStop?: () => void;
-  // onPurge purges the task; confirmed reports that the card already asked.
-  onPurge?: (confirmed: boolean) => void;
+  onPurge?: () => void;
   onRevive?: () => void;
   purgeModifierActive: boolean;
   actionLoading?: boolean;
   supportsCompact?: boolean;
   onFork?: () => void;
   onQuotaRecovery?: () => void;
-  onError: (message: string) => void;
+  // actionError is the task's latest failed action or answer. onActionError replaces or clears the
+  // failed action when another one starts; onDismissError clears the failure on display.
+  actionError: TaskActionError | null;
+  onActionError: (message: string | null) => void;
+  onDismissError: () => void;
+  onSyncError: (error: TaskActionError | null) => void;
   /** Task number for voice mode display. Shown only when voice is connected. */
   voiceNumber?: number;
 }
@@ -145,10 +151,6 @@ function confirmStopTask(title: string, branch: string): boolean {
   return window.confirm(`Stop runtime instance?\n\n${title}\nbranch: ${branch}`);
 }
 
-function confirmDirectPurge(title: string, branch: string, unmapped: readonly UnmappedRepository[]): boolean {
-  return window.confirm(purgeConfirmation(title, branch, unmapped));
-}
-
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
   const isRecoverable = () => props.state === "stopped" || props.state === "crashed";
@@ -160,7 +162,7 @@ export default function TaskCard(props: TaskCardProps) {
     taskId: () => props.id,
     title: () => props.title,
     titleManual: () => props.titleManual === true,
-    onError: (message) => props.onError(message),
+    onError: (message) => props.onActionError(message),
   });
   const displayHarness = () => props.harness && harnessLabel(props.harness);
   const [contextMenuPosition, setContextMenuPosition] = createSignal<{ x: number; y: number } | undefined>();
@@ -235,16 +237,15 @@ export default function TaskCard(props: TaskCardProps) {
     });
   });
 
-  async function runMenuAction(name: "sync" | "compact", action: () => Promise<void>) {
+  async function runMenuAction(action: () => Promise<void>, onError: (error: unknown) => void) {
     setContextMenuPosition(undefined);
     if (menuActionPending()) return;
     setMenuActionPending(true);
+    props.onActionError(null);
     try {
       await action();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      // A push is recorded in the task log, which outlives this warning.
-      props.onError(`${name} failed: ${message}${name === "sync" ? ". Open the task to see its push log." : ""}`);
+      onError(error);
     } finally {
       setMenuActionPending(false);
     }
@@ -252,22 +253,28 @@ export default function TaskCard(props: TaskCardProps) {
 
   function doSync(target?: SyncTarget) {
     const taskId = props.id;
-    void runMenuAction("sync", async () => {
-      const response = await api.syncTask(taskId, {
-        force: false,
-        ...(target ? { target } : {}),
-      });
-      if (response.status !== "blocked") return;
-      const issues = response.safetyIssues?.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
-      throw new Error(issues ? `blocked: ${issues}` : "blocked by safety checks");
-    });
+    const onError = props.onSyncError;
+    void runMenuAction(
+      async () => {
+        const response = await api.syncTask(taskId, {
+          force: false,
+          ...(target ? { target } : {}),
+        });
+        if (response.status === "blocked") onError(syncBlocked(response));
+      },
+      (error) => onError(syncFailed(error)),
+    );
   }
 
   function doCompact() {
     const taskId = props.id;
-    void runMenuAction("compact", async () => {
-      await api.compactContext(taskId, {});
-    });
+    const onError = props.onActionError;
+    void runMenuAction(
+      async () => {
+        await api.compactContext(taskId, {});
+      },
+      (error) => onError(actionFailed("Compact", error)),
+    );
   }
 
   // The title element is recreated after each edit, so observe each instance.
@@ -407,7 +414,7 @@ export default function TaskCard(props: TaskCardProps) {
                   disabled={props.actionLoading}
                   onClick={(e) => {
                     e.stopPropagation();
-                    props.onPurge?.(false);
+                    props.onPurge?.();
                   }}
                   title="Purge"
                   data-testid="purge-task"
@@ -416,7 +423,7 @@ export default function TaskCard(props: TaskCardProps) {
                 </button>
               </span>
             </Show>
-            {/* Active states: stop button. Shift-click or double-click/tap skips stop and goes straight to purge. */}
+            {/* Active states: stop button. Shift-click purges instead. */}
             <Show
               when={
                 props.state !== "stopped" &&
@@ -433,24 +440,15 @@ export default function TaskCard(props: TaskCardProps) {
                     e.stopPropagation();
                     if (e.detail > 1) return;
                     if (e.shiftKey && props.onPurge) {
-                      props.onPurge(false);
+                      props.onPurge();
                     } else if (props.state === "running") {
                       if (confirmStopTask(props.title, props.repos?.[0]?.branch ?? "")) props.onStop?.();
                     } else {
                       props.onStop?.();
                     }
                   }}
-                  onDblClick={(e) => {
-                    e.stopPropagation();
-                    if (
-                      props.onPurge &&
-                      confirmDirectPurge(props.title, props.repos?.[0]?.branch ?? "", props.unmappedRepos ?? [])
-                    ) {
-                      props.onPurge(true);
-                    }
-                  }}
                   aria-label={props.purgeModifierActive ? "Purge" : "Stop"}
-                  title={props.purgeModifierActive ? "Purge" : "Stop · Shift or double-click: purge"}
+                  title={props.purgeModifierActive ? "Purge" : "Stop · Shift: purge"}
                   data-testid="stop-task"
                 >
                   <Show
@@ -720,6 +718,14 @@ export default function TaskCard(props: TaskCardProps) {
         </Show>
 
         <Show when={props.error || props.turnError}>{(error) => <div class={styles.errorSummary}>{error()}</div>}</Show>
+        {/* The open task shows this failure beside its prompt. */}
+        <Show when={!props.selected && props.actionError}>
+          {(error) => (
+            <div onClick={(event) => event.stopPropagation()}>
+              <InlineError message={error().message} onDismiss={() => props.onDismissError()} />
+            </div>
+          )}
+        </Show>
       </div>
       <Portal>
         <Show when={contextMenuPosition()} keyed>
@@ -756,7 +762,7 @@ export default function TaskCard(props: TaskCardProps) {
               }}
               onPurge={() => {
                 setContextMenuPosition(undefined);
-                props.onPurge?.(false);
+                props.onPurge?.();
               }}
               onCompact={doCompact}
               onFork={() => {

@@ -1874,7 +1874,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream.",
+        "description": "Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream.",
         "responses": {
           "200": {
             "description": "Server-sent event stream.",
@@ -1956,7 +1956,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.",
+        "description": "Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata.",
         "parameters": [
           {
             "name": "conversationID",
@@ -3993,7 +3993,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Pushes task changes to the remote repository.",
+        "description": "Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled.",
         "parameters": [
           {
             "name": "id",
@@ -4303,55 +4303,6 @@
         }
       }
     },
-    "/api/caic/v2/usage": {
-      "get": {
-        "operationId": "getUsage",
-        "tags": [
-          "Usage"
-        ],
-        "description": "Returns current usage quota statistics.",
-        "responses": {
-          "200": {
-            "description": "Success.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "406": {
-            "description": "No offered success media type is acceptable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
     "/api/caic/v2/usage/dashboard": {
       "get": {
         "operationId": "getUsageDashboard",
@@ -4366,104 +4317,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UsageDashboardResp"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/error404"
-          },
-          "406": {
-            "description": "No offered success media type is acceptable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "$ref": "#/components/responses/error409"
-          },
-          "500": {
-            "$ref": "#/components/responses/error500"
-          }
-        }
-      }
-    },
-    "/api/caic/v2/usage/events": {
-      "get": {
-        "operationId": "globalUsageEvents",
-        "tags": [
-          "Usage"
-        ],
-        "description": "Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period.",
-        "responses": {
-          "200": {
-            "description": "Server-sent event stream.",
-            "content": {
-              "text/event-stream": {
-                "itemSchema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "type": "string"
-                    },
-                    "event": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "string"
-                    },
-                    "retry": {
-                      "type": "integer",
-                      "minimum": 0
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ],
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "data": {
-                          "contentMediaType": "application/json",
-                          "contentSchema": {
-                            "$ref": "#/components/schemas/UsageResp"
-                          }
-                        },
-                        "event": {
-                          "const": "message"
-                        }
-                      }
-                    },
-                    {
-                      "properties": {
-                        "data": {
-                          "contentMediaType": "application/json",
-                          "contentSchema": {
-                            "$ref": "#/components/schemas/StreamHeartbeat"
-                          }
-                        },
-                        "event": {
-                          "const": "heartbeat"
-                        }
-                      },
-                      "required": [
-                        "event"
-                      ]
-                    }
-                  ]
                 }
               }
             }
@@ -9266,9 +9119,14 @@
           "status": {
             "type": "string",
             "description": "\"synced\", \"blocked\", or \"empty\" when no destination ref moved"
+          },
+          "syncID": {
+            "type": "string",
+            "description": "Identifies the syncActivity events of this sync in the task history."
           }
         },
         "required": [
+          "syncID",
           "status"
         ]
       },
@@ -10125,7 +9983,7 @@
       },
       "TaskListEvent": {
         "type": "object",
-        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nkind==\"snapshot\": Snapshot carries task data on connect and when restoration becomes complete.\nFocus on a snapshot holds the current task for a conversation-scoped stream.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.\nkind==\"upsert\":   Upsert holds a newly created task.\nkind==\"patch\":    Patch holds only the changed fields (always includes \"id\") for an existing task.\nkind==\"focus\":    Focus holds the stable task ID selected in the stream's conversation.\nkind==\"delete\":   Delete holds the string ID of the removed task.\nkind==\"repos\":    Repos holds the updated repo list (emitted when default-branch CI status changes).\nkind==\"warning\": Warning holds a categorized alert with identity and diagnostic details.\nkind==\"health\": Health holds last-observed machine CPU/memory health for server administrators.\nkind==\"heartbeat\": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.\nkind==\"status\":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).",
+        "description": "TaskListEvent is a discriminated-union event for the task list SSE stream.\nkind==\"snapshot\": Snapshot carries task data on connect and when restoration becomes complete.\nFocus on a snapshot holds the current task for a conversation-scoped stream.\nComplete is present on snapshots only: false preserves prior membership and drafts;\ntrue certifies omissions after successful runtime/history restoration and DTO conversion.\nkind==\"upsert\":   Upsert holds a newly created task.\nkind==\"patch\":    Patch holds only the changed fields (always includes \"id\") for an existing task.\nkind==\"focus\":    Focus holds the stable task ID selected in the stream's conversation.\nkind==\"delete\":   Delete holds the string ID of the removed task.\nkind==\"repos\":    Repos holds the updated repo list (emitted when default-branch CI status changes).\nkind==\"warning\": Warning holds a categorized alert with identity and diagnostic details.\nkind==\"usage\":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.\nkind==\"health\": Health holds last-observed machine CPU/memory health for server administrators.\nkind==\"heartbeat\": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.\nkind==\"status\":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).",
         "properties": {
           "complete": {
             "type": "boolean"
@@ -10168,6 +10026,9 @@
           },
           "upsert": {
             "$ref": "#/components/schemas/Task"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsageResp"
           },
           "warning": {
             "$ref": "#/components/schemas/Warning"
@@ -10917,7 +10778,7 @@
       },
       "UsageResp": {
         "type": "object",
-        "description": "UsageResp is the response for GET /api/caic/v2/usage.",
+        "description": "UsageResp is the usage quota snapshot of a `TaskListEvent`.",
         "properties": {
           "local": {
             "$ref": "#/components/schemas/LocalUsage"

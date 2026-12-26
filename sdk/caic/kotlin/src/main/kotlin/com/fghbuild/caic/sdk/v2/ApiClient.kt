@@ -190,7 +190,7 @@ class ApiClient(
     suspend fun reviveTask(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/revive")
     /** Returns the log tail of a failed CI check run. */
     suspend fun getTaskCILog(id: String, jobID: String): CILogResp = request("GET", "/api/caic/v2/ci/log/$id?jobID=${java.net.URLEncoder.encode(jobID, "UTF-8")}")
-    /** Pushes task changes to the remote repository. */
+    /** Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled. */
     suspend fun syncTask(id: String, req: SyncReq): SyncResp = request("POST", "/api/caic/v2/tasks/$id/sync", json.encodeToString(req))
     /** Cancels the task's running sync. Responds 409 when no sync is running. */
     suspend fun cancelTaskSync(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/sync/cancel")
@@ -214,8 +214,6 @@ class ApiClient(
     suspend fun signalProcess(id: String, pid: String, req: SignalProcessReq): StatusResp = request("POST", "/api/caic/v2/processes/$id/$pid/signal", json.encodeToString(req))
     /** Returns full tool input; source query parameters disambiguate provider-local IDs across owners and turns. */
     suspend fun getTaskToolInput(id: String, toolUseID: String, agentID: String, delegationToolUseID: String, threadID: String, turnID: String): TaskToolInputResp = request("GET", "/api/caic/v2/tasks/$id/tool/$toolUseID?agentID=${java.net.URLEncoder.encode(agentID, "UTF-8")}&delegationToolUseID=${java.net.URLEncoder.encode(delegationToolUseID, "UTF-8")}&threadID=${java.net.URLEncoder.encode(threadID, "UTF-8")}&turnID=${java.net.URLEncoder.encode(turnID, "UTF-8")}")
-    /** Returns current usage quota statistics. */
-    suspend fun getUsage(): UsageResp = request("GET", "/api/caic/v2/usage")
     /** Returns daily cross-task usage rollups for the usage dashboard. */
     suspend fun getUsageDashboard(): UsageDashboardResp = request("GET", "/api/caic/v2/usage/dashboard")
     /** Fetches a URL and returns its text content. */
@@ -234,18 +232,10 @@ class ApiClient(
     suspend fun getHistoryTurn(id: String, n: String, generation: String): HistoryTurnTimeline = request("GET", "/api/caic/v2/tasks/$id/history/turns/$n?generation=${java.net.URLEncoder.encode(generation, "UTF-8")}")
 
     // SSE endpoints
-    /** Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. */
+    /** Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream. */
     fun globalTaskEvents(): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v2/tasks/events")
-    /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
+    /** Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
     fun conversationTaskEvents(conversationID: String): Flow<TaskListEvent> = sseFlow<TaskListEvent>("/api/caic/v2/tasks/events/voice?conversationID=${java.net.URLEncoder.encode(conversationID, "UTF-8")}")
-    /** Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. */
-    fun globalUsageEvents(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = namedSSEFlow("/api/caic/v2/usage/events", lastEventID, onEventID) { type, data ->
-        when (type) {
-            "message" -> json.decodeFromString<UsageResp>(data)
-            "heartbeat" -> { val payload = json.decodeFromString<StreamHeartbeat>(data); onHeartbeat?.invoke(payload); null }
-            else -> null
-        }
-    }
     /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */
     fun historyEvents(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = namedSSEFlow("/api/caic/v2/tasks/$id/history/events?cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}", lastEventID, onEventID) { type, data ->
         when (type) {
@@ -414,16 +404,10 @@ class ApiClient(
     }
 
     // Reconnecting SSE wrappers with exponential backoff.
-    /** Streams task list updates for visible tasks via SSE. Voice focus is available on the conversation task stream. */
+    /** Streams task list updates for visible tasks and changed usage quota snapshots via SSE. A provider refresh can delay the first usage event, never the others. Voice focus is available on the conversation task stream. */
     fun globalTaskEventsReconnecting(): Flow<TaskListEvent> = reconnectingFlow { globalTaskEvents() }
-    /** Streams task list updates and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
+    /** Streams task list updates, changed usage quota snapshots, and task focus for the authenticated account and conversation. Supply the same nonempty conversationID as the tool calls' openai/session metadata. */
     fun conversationTaskEventsReconnecting(conversationID: String): Flow<TaskListEvent> = reconnectingFlow { conversationTaskEvents(conversationID) }
-    /** Streams changed usage quota snapshots via SSE. A heartbeat announces the stream's liveness period first on connect and repeats once per period. */
-    fun globalUsageEventsReconnecting(onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<UsageResp> = flow {
-        // This cold flow starts a fresh cursor for each collection.
-        val resumeID = java.util.concurrent.atomic.AtomicReference<String?>(lastEventID)
-        reconnectingFlow { globalUsageEvents(onHeartbeat = onHeartbeat, lastEventID = resumeID.get(), onEventID = { resumeID.set(it); onEventID?.invoke(it) }) }.collect { emit(it) }
-    }
     /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */
     fun historyEventsReconnecting(id: String, cursor: String, onHeartbeat: ((StreamHeartbeat) -> Unit)? = null, onManifest: ((HistoryManifest) -> Unit)? = null, onCheckpoint: ((HistoryCheckpoint) -> Unit)? = null, onStatsSnapshot: ((HistoryStats) -> Unit)? = null, onStats: ((EventStats) -> Unit)? = null, onReset: ((HistoryReset) -> Unit)? = null, onHistoryError: ((TaskHistoryStreamError) -> Unit)? = null, lastEventID: String? = null, onEventID: ((String) -> Unit)? = null): Flow<HistoryEvent> = flow {
         // This cold flow starts a fresh cursor for each collection.

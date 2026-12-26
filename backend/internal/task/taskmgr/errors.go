@@ -73,6 +73,20 @@ func (e *NoSessionError) Is(target error) bool {
 	return target == ErrNoSession
 }
 
+// SyncError is a [Lifecycle.Sync] failure that the task log already records, so
+// a caller that shows the log can tell which entry reports it.
+type SyncError struct {
+	SyncID    string // sync activity records of the failed sync
+	Cancelled bool   // [Lifecycle.CancelSync] stopped the push
+	Err       *Error
+}
+
+// Error returns the message of the underlying error.
+func (e *SyncError) Error() string { return e.Err.Error() }
+
+// Unwrap exposes the underlying error.
+func (e *SyncError) Unwrap() error { return e.Err }
+
 // ErrorKind classifies a taskmgr.Error so the HTTP layer can map it to a status
 // code without inspecting the message string.
 type ErrorKind int

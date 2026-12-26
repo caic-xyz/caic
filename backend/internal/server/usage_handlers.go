@@ -1,4 +1,4 @@
-// Serves usage snapshots and SSE updates, reconciling task quota blocks with
+// Serves usage snapshots and live updates, reconciling task quota blocks with
 // provider reads and bounding reads when the host is offline.
 
 package server
@@ -15,13 +15,11 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
-	"github.com/caic-xyz/caic/backend/internal/server/api"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
 	"github.com/caic-xyz/caic/backend/internal/usage"
 	"github.com/caic-xyz/caic/backend/internal/usagedb"
-	"github.com/gomodedev/gomode/sse"
 	"github.com/maruel/ksid"
 )
 
@@ -60,108 +58,36 @@ func (h *usageHandlers) online(ctx context.Context) bool {
 	return err == nil
 }
 
-// handleEvents streams usage snapshots as SSE. It reacts to task changes
-// immediately and ticks every CacheTTL for provider cache refreshes. Each
-// message is a single UsageResp JSON object.
-func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
-	if !negotiateContent(w, r, nil, apidto.MediaTypeSSE) {
-		return
-	}
-	stream := sse.New(w)
-	if err := stream.Flush(); err != nil {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "streaming not supported"})
-		return
-	}
-
-	ctx, cancel := context.WithCancel(r.Context())
-	var workers sync.WaitGroup
-	defer func() { cancel(); workers.Wait() }()
-	var streamMu sync.Mutex
-	write := func(event string, data []byte) error {
-		streamMu.Lock()
-		defer streamMu.Unlock()
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := stream.Writef("event: %s\ndata: %s\n\n", event, data); err != nil {
-			return err
-		}
-		return stream.Flush()
-	}
-	heartbeat := func() bool {
-		data, err := json.Marshal(streamHeartbeat())
-		if err == nil {
-			err = write("heartbeat", data)
-		}
+// watch sends the usage snapshot to out on start and after each change until
+// ctx is done. It reacts to task changes immediately and to provider cache
+// refreshes every [usage.CacheTTL]. A provider read can block for its full
+// timeout, so watch needs its own goroutine beside a stream writer.
+func (h *usageHandlers) watch(ctx context.Context, out chan<- *v2.UsageResp) {
+	ticker := time.NewTicker(usage.CacheTTL)
+	defer ticker.Stop()
+	var prev []byte
+	for {
+		// Subscribe before building and sending the snapshot so a quota update
+		// during either operation closes this channel and triggers another pass.
+		ch := h.taskMgr.Changed()
+		resp := h.buildResp(ctx)
+		data, err := json.Marshal(resp)
 		if err != nil {
-			h.log.WarnContext(ctx, "write usage heartbeat", "err", err)
-		}
-		return err == nil
-	}
-	// Announce the liveness period before the first snapshot, whose provider
-	// refreshes can block.
-	if !heartbeat() {
-		return
-	}
-	// Transport liveness must remain observable independently of provider
-	// refreshes. Serialize complete frames with the snapshot writer.
-	workers.Go(func() {
-		ticker := time.NewTicker(streamHeartbeatInterval)
-		defer ticker.Stop()
-		for {
+			h.log.WarnContext(ctx, "encode usage snapshot", "err", err)
+		} else if !bytes.Equal(data, prev) {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
-				if !heartbeat() {
-					cancel()
-					return
-				}
-			}
-		}
-	})
-	ticker := time.NewTicker(usage.CacheTTL)
-	defer ticker.Stop()
-
-	var prev []byte
-
-	for {
-		// Subscribe before building and writing the snapshot so a quota update
-		// during either operation closes this channel and triggers another pass.
-		ch := h.taskMgr.Changed()
-		resp := h.buildResp(r.Context())
-
-		data, err := json.Marshal(resp)
-		if err == nil && !bytes.Equal(data, prev) {
-			if err := write("message", data); err != nil {
-				h.log.WarnContext(r.Context(), "write usage SSE event", "err", err)
-				return
+			case out <- &resp:
 			}
 			prev = data
 		}
-
 		select {
 		case <-ctx.Done():
 			return
 		case <-ch:
 		case <-ticker.C:
 		}
-	}
-}
-
-// handleGetUsage returns a one-shot usage snapshot as JSON.
-func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
-	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
-		return
-	}
-	data, err := json.Marshal(h.buildResp(r.Context()))
-	if err != nil {
-		h.log.WarnContext(r.Context(), "encode usage response", "err", err)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	if _, err := w.Write(data); err != nil {
-		h.log.WarnContext(r.Context(), "write usage response", "err", err)
 	}
 }
 
@@ -250,14 +176,11 @@ func localUsage(mgr *taskmgr.Manager, now time.Time) v2.LocalUsage {
 	return apiconv.LocalUsage(inputs, now)
 }
 
-// routes returns the handler for usage quota snapshots and the usage SSE
-// stream. Patterns are relative to the /api/caic/v2 version prefix, stripped at
-// mount time.
+// routes returns the handler for the usage dashboard. Patterns are relative
+// to the /api/caic/v2 version prefix, stripped at mount time.
 func (h *usageHandlers) routes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("GET /usage", h.handleGetUsage)
 	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
-	m.HandleFunc("GET /usage/events", h.handleEvents)
 	return m
 }
 

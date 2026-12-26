@@ -6,7 +6,6 @@ declare const classes: {
   readonly "content": string;
   readonly "disclosure": string;
   readonly "empty": string;
-  readonly "error": string;
   readonly "expanded": string;
   readonly "headerBranch": string;
   readonly "headerMeta": string;

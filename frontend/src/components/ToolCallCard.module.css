@@ -232,17 +232,6 @@
   color: var(--color-error);
 }
 
-.toolErrorPre {
-  max-height: 150px;
-  padding: 0.25rem 0.5rem;
-  overflow: auto;
-  font-size: 0.75rem;
-  color: var(--color-error);
-  white-space: pre-wrap;
-  background: var(--color-danger-surface);
-  border-radius: var(--radius-sm);
-}
-
 .toolOutputDelta {
   max-height: 200px;
   padding: 0.25rem 0.5rem;

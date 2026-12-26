@@ -248,7 +248,7 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("patch unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff: patch unavailable");
     const retryButton = screen.getByRole("button", {
       name: "Retry diff for committed.go",
     });
@@ -281,7 +281,7 @@ describe("DiffDetail", () => {
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
-    expect(await screen.findByRole("alert")).toHaveTextContent("patch unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff: patch unavailable");
 
     // An index revalidation bumps the version, so the expanded row reloads the
     // failed patch in the background before the user reaches the retry control.
@@ -382,7 +382,7 @@ describe("DiffDetail", () => {
     expect(await screen.findByText("Commit subject")).toBeInTheDocument();
 
     taskDiffCache.evictTask("task-1");
-    expect(await screen.findByRole("status")).toHaveTextContent("Diff unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Diff unavailable");
     expect(screen.queryByText("Commit subject")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "committed.go" })).not.toBeInTheDocument();
   });

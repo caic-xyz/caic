@@ -21,7 +21,6 @@ for (const width of [320, 390, 1280]) {
     await resizeViewport(page, { width, height: 844 });
     await pauseClockNow(page);
     const clients = new Set<ServerResponse>();
-    const usageClients = new Set<ServerResponse>();
     let health: ServerHealth = {
       time: new Date("2026-01-01T00:00:00Z"),
       cpuPerc: 750,
@@ -36,14 +35,8 @@ for (const width of [320, 390, 1280]) {
     const send = (response: ServerResponse, event: TaskListEvent) => response.write(`data: ${wireJSON(event)}\n\n`);
     // A real open SSE response allows deterministic live updates and actual
     // EventSource disconnect handling, without changing application state/DOM.
-    const server = createServer((request, response) => {
+    const server = createServer((_request, response) => {
       response.writeHead(200, { "Content-Type": "text/event-stream", "Access-Control-Allow-Origin": "*" });
-      if (request.url === "/usage") {
-        usageClients.add(response);
-        response.on("close", () => usageClients.delete(response));
-        response.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
-        return;
-      }
       clients.add(response);
       response.on("close", () => clients.delete(response));
       send(response, { kind: "heartbeat", heartbeat });
@@ -59,9 +52,6 @@ for (const width of [320, 390, 1280]) {
     try {
       await page.route(apiRoute("/tasks/events"), (route) =>
         route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/events` } }),
-      );
-      await page.route(apiRoute("/usage/events"), (route) =>
-        route.fulfill({ status: 307, headers: { location: `http://127.0.0.1:${address.port}/usage` } }),
       );
       await page.goto("/");
       const link = page.getByRole("link", { name: /CPU .*memory .* — open System/ });
@@ -147,14 +137,12 @@ for (const width of [320, 390, 1280]) {
       await page.clock.fastForward(30_000);
       await expect(link).toBeVisible();
       for (const client of clients) send(client, { kind: "heartbeat", heartbeat });
-      for (const client of usageClients) client.write(`event: heartbeat\ndata: ${wireJSON(heartbeat)}\n\n`);
       await expect(page.getByTestId("new-task-button")).toHaveAttribute("data-status", "connected");
       await page.clock.fastForward(30_000);
       await expect(link).toBeVisible();
       expect(requests.filter((url) => url.includes("/server/system-stats"))).toHaveLength(0);
-      // One shared task stream, plus the existing usage stream. Health adds none.
+      // Health shares the task stream.
       expect(requests.filter((url) => url.endsWith("/tasks/events"))).toHaveLength(1);
-      expect(requests.filter((url) => url.endsWith("/usage/events"))).toHaveLength(1);
       await page.clock.fastForward(15_000);
       await expect(page.getByTestId("new-task-button")).toHaveAttribute("data-status", "disconnected");
       await expect(link).toBeVisible();

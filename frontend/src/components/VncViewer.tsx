@@ -1,7 +1,9 @@
 // noVNC-based container display within the URL-backed task workspace.
 
-import { createSignal, onMount, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import RFB from "@novnc/novnc";
+import { actionFailed } from "../failures";
+import RetryAlert from "./RetryAlert";
 import TaskViewHeader from "./TaskViewHeader";
 
 import styles from "./VncViewer.module.css";
@@ -15,9 +17,13 @@ interface Props {
 
 export default function VncViewer(props: Props) {
   const [error, setError] = createSignal<string | null>(null);
+  const [connecting, setConnecting] = createSignal(false);
   let canvasRef: HTMLDivElement | undefined;
 
-  onMount(() => {
+  // Each retry opens a new connection.
+  const [attempt, setAttempt] = createSignal(0);
+  createEffect(() => {
+    attempt();
     const canvas = canvasRef;
     if (!canvas) return;
 
@@ -25,25 +31,27 @@ export default function VncViewer(props: Props) {
     const url = `${protocol}//${window.location.host}/api/caic/v2/tasks/${props.taskId}/vnc/ws`;
 
     let rfb: InstanceType<typeof RFB>;
+    setConnecting(true);
     try {
       rfb = new RFB(canvas, url, { shared: false });
       rfb.resizeSession = true;
       rfb.scaleViewport = true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to connect");
+      setError(actionFailed("VNC connection", e));
+      setConnecting(false);
       return;
     }
 
     function onDisconnect(e: Event) {
       // noVNC 1.7.0 disconnect detail only has { clean: boolean }.
       const de = e as CustomEvent<{ clean: boolean }>;
-      if (!de.detail.clean) {
-        setError("VNC connection failed — check that the container has a display enabled");
-      }
+      setConnecting(false);
+      if (!de.detail.clean) setError("VNC connection failed: check that the container has a display enabled");
     }
 
     function onConnect(_e: Event) {
       setError(null);
+      setConnecting(false);
     }
 
     rfb.addEventListener("disconnect", onDisconnect);
@@ -70,7 +78,14 @@ export default function VncViewer(props: Props) {
       </TaskViewHeader>
       <div class={styles.content}>
         <Show when={error()}>
-          <div class={styles.error}>{error()}</div>
+          {(message) => (
+            <RetryAlert
+              message={message()}
+              label="Reconnect"
+              pending={connecting()}
+              onRetry={() => setAttempt((count) => count + 1)}
+            />
+          )}
         </Show>
         <div ref={canvasRef} class={styles.canvas} />
       </div>

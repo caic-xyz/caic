@@ -231,7 +231,7 @@ test("session management revokes another device while retaining local loading an
       }),
     );
     await approval.goto("/sessions");
-    await expect(approval.getByRole("alert")).toHaveText("Could not load sessions.");
+    await expect(approval.getByRole("alert")).toHaveText("Could not load sessions: injected failure");
     await approval.unroute(apiRoute("/auth/sessions"));
     const initial = Promise.withResolvers<void>();
     const refreshed = Promise.withResolvers<void>();
@@ -250,7 +250,7 @@ test("session management revokes another device while retaining local loading an
       await route.fulfill({ response });
     });
     try {
-      await approval.getByRole("button", { name: "Reload sessions" }).click();
+      await approval.getByRole("button", { name: "Retry sessions" }).click();
       const heading = approval.getByRole("heading", { name: "Sessions", exact: true });
       const loading = approval.getByRole("status").filter({ hasText: "Loading sessions…" });
       await expect(heading).toBeVisible();

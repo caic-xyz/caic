@@ -2740,6 +2740,8 @@ data class SafetyIssue(
 /** SyncResp is the response for POST /api/caic/v2/tasks/{id}/sync. */
 @Serializable
 data class SyncResp(
+    /** Identifies the syncActivity events of this sync in the task history. */
+    @SerialName("syncID") val syncID: String,
     /** "synced", "blocked", or "empty" when no destination ref moved */
     val status: String,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val branch: String? = null,
@@ -3018,38 +3020,6 @@ data class StreamHeartbeat(
     val period: Duration,
 )
 
-/**
- * TaskListEvent is a discriminated-union event for the task list SSE stream.
- * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
- * Focus on a snapshot holds the current task for a conversation-scoped stream.
- * Complete is present on snapshots only: false preserves prior membership and drafts;
- * true certifies omissions after successful runtime/history restoration and DTO conversion.
- * kind=="upsert":   Upsert holds a newly created task.
- * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
- * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
- * kind=="delete":   Delete holds the string ID of the removed task.
- * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
- * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
- * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
- * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
- * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
- */
-@Serializable
-data class TaskListEvent(
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val focus: String? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val complete: Boolean? = null,
-    val kind: String,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val snapshot: List<Task>? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upsert: Task? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val patch: Map<String, JsonElement>? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val delete: String? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val repos: List<Repo>? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val warning: Warning? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val status: TaskListRestorationStatus? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val health: ServerHealth? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val heartbeat: StreamHeartbeat? = null,
-)
-
 /** QuotaRateLimit is a single rate-limit window snapshot from any provider. */
 @Serializable
 data class QuotaRateLimit(
@@ -3146,9 +3116,43 @@ data class LocalWindow(
 @Serializable
 data class LocalUsage(val windows: List<LocalWindow>)
 
-/** UsageResp is the response for GET /api/caic/v2/usage. */
+/** UsageResp is the usage quota snapshot of a `TaskListEvent`. */
 @Serializable
 data class UsageResp(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val providers: List<ProviderQuota>? = null, val local: LocalUsage)
+
+/**
+ * TaskListEvent is a discriminated-union event for the task list SSE stream.
+ * kind=="snapshot": Snapshot carries task data on connect and when restoration becomes complete.
+ * Focus on a snapshot holds the current task for a conversation-scoped stream.
+ * Complete is present on snapshots only: false preserves prior membership and drafts;
+ * true certifies omissions after successful runtime/history restoration and DTO conversion.
+ * kind=="upsert":   Upsert holds a newly created task.
+ * kind=="patch":    Patch holds only the changed fields (always includes "id") for an existing task.
+ * kind=="focus":    Focus holds the stable task ID selected in the stream's conversation.
+ * kind=="delete":   Delete holds the string ID of the removed task.
+ * kind=="repos":    Repos holds the updated repo list (emitted when default-branch CI status changes).
+ * kind=="warning": Warning holds a categorized alert with identity and diagnostic details.
+ * kind=="usage":   Usage holds the usage quota snapshot, emitted on connect and whenever it changes.
+ * kind=="health": Health holds last-observed machine CPU/memory health for server administrators.
+ * kind=="heartbeat": Heartbeat announces the stream's liveness period first on connect and repeats once per period, even if sampling stalls.
+ * kind=="status":   Status holds runtime/history restoration state, emitted on connect and again whenever restoration transitions (in-progress -> completed | failed).
+ */
+@Serializable
+data class TaskListEvent(
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val focus: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val complete: Boolean? = null,
+    val kind: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val snapshot: List<Task>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val upsert: Task? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val patch: Map<String, JsonElement>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val delete: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val repos: List<Repo>? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val warning: Warning? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val status: TaskListRestorationStatus? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val health: ServerHealth? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val heartbeat: StreamHeartbeat? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val usage: UsageResp? = null,
+)
 
 /**
  * UsageDashboardCacheWrite counts cache writes for one applied lifetime.

@@ -5,7 +5,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `App.module.css`: Styles for the app shell, route-loading status, and diagnostic error fallback.
 - `App.test.tsx`: Tests app-shell state, workspace navigation, account/connection isolation, image drafts, and render-error recovery.
 - `App.tsx`: Application shell: persistent chrome, scoped loading, and render/import failures with their recovery actions.
-- `AppState.tsx`: Account-owned task membership, task/usage connection lifetimes, voice readiness, settings, actions, caches, and drafts.
+- `AppState.tsx`: Account-owned task membership, the server event connection, voice readiness, settings, actions, caches, and drafts.
 - `AuthContext.test.tsx`: Tests native auth access across caic bootstrap, logout, and uncertain sessions.
 - `AuthContext.tsx`: Owns cookie identity, page-bound frontend preparation, and in-place account transitions, reloading only a document that holds another account's state.
 - `BrowserVoiceShell.test.tsx`: Tests UI task numbering and lifecycle around server-owned browser voice context.
@@ -19,6 +19,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
 - `agentRuns.ts`: Splits native subagents into their runs and reads the background work that the server places in each turn's row.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
+- `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
 - `api.test.ts`: Tests session-bound CSRF requests and atomic multipart prompt submissions.
 - `api.ts`: Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
 - `backgroundActivity.test.ts`: Tests background-work counts, summary tooltip labels, and detail items derived from history.
@@ -43,10 +44,14 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `diffCache.bench.ts`: Benchmarks shared task-diff cache request coalescing and account cleanup.
 - `diffCache.test.ts`: Tests shared task-diff cache deduplication, stale refresh, selective invalidation, and bounded eviction.
 - `diffCache.ts`: Shared task-diff cache with estimated reusable-payload budgets: deduplicates index and patch loads, supports stale refresh, and evicts deleted tasks.
+- `draftStorage.test.ts`: Tests that stored drafts return once, and only to the account that wrote them.
+- `draftStorage.ts`: Session storage for unsent prompt text, so a page reload keeps it.
 - `duration.test.ts`: Tests duration parsing and formatting for user-configurable settings.
 - `duration.ts`: Parses and formats settings durations, which the API holds as seconds with millisecond precision.
 - `errorReport.test.ts`: Tests frontend diagnostic reports, original rejection details, and cyclic causes.
 - `errorReport.ts`: Frontend error diagnostics: formats copyable browser context and original causes for failure reports.
+- `failures.test.ts`: Tests the wording of failures whose rejection carries no message or no Error, and what a response or a failed sync reports.
+- `failures.ts`: Words every failure message the same way: what failed, then the cause.
 - `formatting.test.ts`: Tests for shared formatting utilities.
 - `formatting.ts`: Shared formatting utilities for caic web UI values.
 - `frontMatter.test.ts`: Tests front matter detection for YAML, TOML, and JSON, and the cases that stay body text.

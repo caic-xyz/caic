@@ -644,6 +644,31 @@ func TestLifecycle(t *testing.T) {
 					t.Errorf("end = %+v", end)
 				}
 			})
+			t.Run("blocked_sync_names_its_record_and_each_issue", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend {
+					preparationGit(t, dir, "checkout", "caic-0")
+					if err := os.WriteFile(filepath.Join(dir, "large.bin"), make([]byte, 600<<10), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					preparationGit(t, dir, "add", "large.bin")
+					preparationGit(t, dir, "commit", "-m", "Add a large binary")
+					fetched[0].CommitHash = preparationGit(t, dir, "rev-parse", "HEAD")
+					preparationGit(t, dir, "checkout", "main")
+					return &runtimetest.FakeBackend{FetchedBranches: fetched}
+				})
+				res, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := loggedSyncRecords(t, e)
+				if len(got) != 2 || res.Status != "blocked" || res.SyncID != got[0].SyncID {
+					t.Fatalf("result = %+v, records = %+v; want a blocked result naming its records", res, got)
+				}
+				if end := got[1]; end.Status != v4.SyncStatusFailed || !strings.Contains(end.Error, "\nlarge.bin: binary file is ") {
+					t.Errorf("end = %+v, want a failure naming the file", end)
+				}
+			})
 			t.Run("second_sync_gets_its_own_id", func(t *testing.T) {
 				t.Parallel()
 				e := newSyncTestEntry(t, hooked(func(io.Writer) error { return nil }))
@@ -668,10 +693,14 @@ func TestLifecycle(t *testing.T) {
 					}
 					return errors.New("hook exited 1")
 				}))
-				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err == nil {
+				_, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false)
+				if err == nil {
 					t.Fatal("Sync succeeded despite the rejected hook")
 				}
 				got := loggedSyncRecords(t, e)
+				if se, ok := errors.AsType[*SyncError](err); !ok || se.Cancelled || len(got) == 0 || se.SyncID != got[0].SyncID {
+					t.Fatalf("Sync error = %#v, want one naming the sync of records %+v", err, got)
+				}
 				if len(got) != 3 || got[0].Phase != v4.SyncPhaseStart || got[1].Output != "lint failed\n" {
 					t.Fatalf("records = %+v", got)
 				}
@@ -698,8 +727,12 @@ func TestLifecycle(t *testing.T) {
 				t.Parallel()
 				e := newSyncTestEntry(t, hooked(func(io.Writer) error { return nil }))
 				taskruntest.SetState(e.Task(), task.StatePurging)
-				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false); err == nil {
+				_, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false)
+				if err == nil {
 					t.Fatal("Sync of a purging task succeeded")
+				}
+				if se, ok := errors.AsType[*SyncError](err); ok {
+					t.Fatalf("Sync error names sync %q, which has no record", se.SyncID)
 				}
 				taskruntest.SetState(e.Task(), task.StateWaiting)
 				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true); err == nil {
@@ -759,6 +792,9 @@ func TestLifecycle(t *testing.T) {
 				err := waitDone(t, done)
 				if got, ok := errors.AsType[*Error](err); !ok || got.Kind != KindConflict || !strings.Contains(got.Msg, "cancelled") {
 					t.Fatalf("Sync error = %v, want a cancelled conflict", err)
+				}
+				if se, ok := errors.AsType[*SyncError](err); !ok || !se.Cancelled {
+					t.Fatalf("Sync error = %#v, want one marked cancelled", err)
 				}
 				got := loggedSyncRecords(t, e)
 				if len(got) != 2 || got[1].Phase != v4.SyncPhaseEnd || got[1].Status != v4.SyncStatusCancelled || got[1].Error != "" {

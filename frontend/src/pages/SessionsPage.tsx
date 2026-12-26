@@ -5,6 +5,9 @@ import { APIError, createApiClient } from "@sdk/api.gen";
 import { useAuth } from "../AuthContext";
 import { Layout } from "../components/Layout";
 import Button from "../components/Button";
+import InlineError from "../components/InlineError";
+import RetryAlert from "../components/RetryAlert";
+import { actionFailed, loadFailed } from "../failures";
 import styles from "./SessionsPage.module.css";
 
 export default function SessionsPage() {
@@ -63,9 +66,9 @@ export default function SessionsPage() {
         try {
           await auth.refreshIdentity();
         } catch (refreshError) {
-          setError(refreshError instanceof Error ? refreshError.message : "Could not sign out the session.");
+          setError(actionFailed("Sign-out", refreshError));
         }
-      } else setError(e instanceof Error ? e.message : "Could not sign out the session.");
+      } else setError(actionFailed("Sign-out", e));
     } finally {
       if (!disposed && revokeOperation === operation) setRevoking("");
     }
@@ -79,12 +82,13 @@ export default function SessionsPage() {
           <p role="status">Loading sessions…</p>
         </Show>
         <Show when={sessions.error as unknown}>
-          <p role="alert">Could not load sessions.</p>
-          <Button onClick={() => void refetch()}>Reload sessions</Button>
+          <RetryAlert
+            message={loadFailed("sessions", sessions.error)}
+            label="Retry sessions"
+            onRetry={() => void refetch()}
+          />
         </Show>
-        <Show when={error()}>
-          <p role="alert">{error()}</p>
-        </Show>
+        <Show when={error()}>{(message) => <InlineError message={message()} />}</Show>
         <Show when={!sessions.error}>
           <ul class={styles.list}>
             <For each={sessionData()?.response.sessions}>

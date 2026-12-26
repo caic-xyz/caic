@@ -5,7 +5,6 @@ declare const classes: {
   readonly "countList": string;
   readonly "drilldown": string;
   readonly "empty": string;
-  readonly "error": string;
   readonly "headerIcon": string;
   readonly "incomplete": string;
   readonly "lowerGrid": string;

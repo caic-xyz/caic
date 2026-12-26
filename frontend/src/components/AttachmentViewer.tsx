@@ -3,6 +3,7 @@
 import { Show, createSignal } from "solid-js";
 
 import ImagePreview from "./ImagePreview";
+import RetryAlert from "./RetryAlert";
 import TaskViewHeader from "./TaskViewHeader";
 import styles from "./AttachmentViewer.module.css";
 
@@ -30,9 +31,7 @@ export default function AttachmentViewer(props: {
         <Show
           when={!failed()}
           fallback={
-            <div class={styles.error} role="alert">
-              Image unavailable
-            </div>
+            <RetryAlert message="Could not load the image" label="Retry image" onRetry={() => setFailed(false)} />
           }
         >
           <ImagePreview src={props.previewURL} fullSrc={props.url} alt="attachment" onError={() => setFailed(true)} />

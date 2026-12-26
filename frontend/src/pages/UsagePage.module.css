@@ -23,7 +23,6 @@
   border-radius: var(--radius-md);
 }
 
-.error,
 .empty {
   margin: 0.75rem 0;
 }
@@ -61,11 +60,6 @@
 .rowButton:focus-visible {
   outline: 2px solid var(--color-focus-border);
   outline-offset: 2px;
-}
-
-.error {
-  font-size: 0.85rem;
-  color: var(--color-error);
 }
 
 /* Both tiles and charts fill their row instead of leaving the last one alone. */

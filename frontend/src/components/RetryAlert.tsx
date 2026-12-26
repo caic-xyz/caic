@@ -1,6 +1,7 @@
 // Inline failure message with an icon-only retry action, for loads that recover only on request.
 import RefreshIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
 import ActionButton from "./ActionButton";
+import InlineError from "./InlineError";
 import styles from "./RetryAlert.module.css";
 
 export default function RetryAlert(props: {
@@ -16,8 +17,7 @@ export default function RetryAlert(props: {
   "data-testid"?: string;
 }) {
   return (
-    <p class={styles.alert} role="alert" data-testid={props["data-testid"]}>
-      <span class={styles.message}>{props.message}</span>
+    <InlineError message={props.message} data-testid={props["data-testid"]}>
       <ActionButton
         ref={props.ref}
         label={props.label}
@@ -29,6 +29,6 @@ export default function RetryAlert(props: {
       >
         <RefreshIcon class={styles.icon} width={20} height={20} />
       </ActionButton>
-    </p>
+    </InlineError>
   );
 }

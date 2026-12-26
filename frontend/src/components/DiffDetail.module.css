@@ -326,12 +326,7 @@
   color: var(--color-text-muted);
 }
 
-.diffError {
-  padding: 0.5rem;
-  font-size: 0.75rem;
-  color: var(--color-error);
-}
-
+.diffError,
 .fileDiffError {
   padding: 0 0.5rem;
 }

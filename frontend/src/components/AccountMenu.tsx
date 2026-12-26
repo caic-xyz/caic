@@ -10,7 +10,10 @@ import { useAppState } from "../AppState";
 import Dropdown from "./Dropdown";
 import styles from "./AccountMenu.module.css";
 
-export default function AccountMenu(props: { onKeyboardShortcuts: () => void }) {
+export default function AccountMenu(props: {
+  onKeyboardShortcuts: () => void;
+  ref: (toggle: HTMLButtonElement) => void;
+}) {
   const auth = useAppState().auth;
   const [menuOpen, setMenuOpen] = createSignal(false);
   const hasAuth = () => auth.providers().length > 0;
@@ -67,6 +70,7 @@ export default function AccountMenu(props: { onKeyboardShortcuts: () => void }) 
       }
     >
       <button
+        ref={props.ref}
         class={styles.avatarButton}
         onClick={() => setMenuOpen((v) => !v)}
         aria-haspopup="menu"

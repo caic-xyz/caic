@@ -12,6 +12,7 @@ import type { SyncEntry } from "../syncActivity";
 import { formatTimingDuration } from "../timing";
 import ActionButton from "./ActionButton";
 import Duration from "./Duration";
+import FailureBox from "./FailureBox";
 import styles from "./SyncActivity.module.css";
 
 const statusLabels = { pushed: "Pushed", failed: "Failed", cancelled: "Cancelled" } as const;
@@ -131,11 +132,7 @@ export default function SyncActivity(props: Props) {
       </Show>
       {/* Older task logs recorded a redundant error string for ordinary cancellations. */}
       <Show when={(props.entry.status !== "cancelled" || props.entry.error !== "sync cancelled") && props.entry.error}>
-        {(error) => (
-          <p class={styles.error} data-testid="sync-error">
-            {error()}
-          </p>
-        )}
+        {(error) => <FailureBox message={error()} output data-testid="sync-error" />}
       </Show>
     </div>
   );

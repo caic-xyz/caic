@@ -8,8 +8,10 @@ import type { MetricSeries, MetricsResp } from "@sdk/types.gen";
 import { api } from "../api";
 import ActionButton from "../components/ActionButton";
 import MetricDistribution from "../components/MetricDistribution";
+import InlineError from "../components/InlineError";
 import Table from "../components/Table";
 import SectionControls from "../components/SectionControls";
+import { loadFailed } from "../failures";
 import { formatBytes, formatDuration } from "../formatting";
 import styles from "./MetricsPage.module.css";
 
@@ -60,11 +62,11 @@ export default function MetricsPage() {
 
   const refresh = async () => {
     setLoading(true);
-    setError("");
     try {
       setMetrics(await api.getMetrics());
+      setError("");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not load metrics");
+      setError(loadFailed("metrics", e));
     } finally {
       setLoading(false);
     }
@@ -101,11 +103,16 @@ export default function MetricsPage() {
           <p class={styles.metricsMeta}>{meta()}</p>
         </Show>
         <Show when={error()}>
-          <p class={styles.metricsError} role="alert">
-            {error()}
-          </p>
+          <InlineError message={error()} />
         </Show>
-        <Show when={series().length > 0} fallback={<p class={styles.metricsEmpty}>Nothing recorded yet.</p>}>
+        <Show
+          when={series().length > 0}
+          fallback={
+            <Show when={!error()}>
+              <p class={styles.metricsEmpty}>Nothing recorded yet.</p>
+            </Show>
+          }
+        >
           <Table class={styles.tableScroll} label="Operation measurements">
             <thead>
               <tr>

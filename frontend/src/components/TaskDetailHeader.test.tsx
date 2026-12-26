@@ -46,7 +46,6 @@ const baseProps: TaskDetailHeaderProps = {
   fullscreen: false,
   onPurge: () => {},
   onClose: () => {},
-  onError: () => {},
   onActionError: () => {},
 };
 

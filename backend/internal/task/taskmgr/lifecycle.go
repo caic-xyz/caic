@@ -11,6 +11,7 @@ import (
 	goruntime "runtime"
 	"runtime/trace"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -559,7 +560,8 @@ func (r *Lifecycle) ForkDelegatedFor(ctx context.Context, parentTaskID ksid.ID, 
 // explicit cancellation records the cancelled outcome and returns a conflict error.
 //
 // Once the push destinations are resolved, the sync is recorded in the task log
-// as a start record, bounded hook output records and an end record.
+// as a start record, bounded hook output records and an end record. A push that
+// fails after that returns a [*SyncError] naming those records.
 func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*SyncResult, error) {
 	if !r.syncMu.TryLock() {
 		return nil, conflict("a sync of this task is already running")
@@ -632,23 +634,29 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 			outcomeErr = nil
 		}
 	case err == nil && status == "blocked":
-		outcome, outcomeErr = v4.SyncStatusFailed, fmt.Errorf("blocked by %d safety issue(s)", len(result.SafetyIssues))
+		issues := make([]string, len(result.SafetyIssues))
+		for i := range result.SafetyIssues {
+			issues[i] = result.SafetyIssues[i].File + ": " + result.SafetyIssues[i].Detail
+		}
+		outcome, outcomeErr = v4.SyncStatusFailed, errors.New("blocked by safety checks:\n"+strings.Join(issues, "\n"))
 	case err != nil && !refreshFailed:
 		// A refresh failure follows pushes that all succeeded; its note keeps it visible.
 		outcome = v4.SyncStatusFailed
 	}
 	recorder.finish(outcome, outcomeErr)
-	if cancelled {
-		if updated {
-			return nil, conflictErr(err, "sync cancelled")
-		}
-		return nil, conflict("sync cancelled")
-	}
 	if err != nil {
-		if target == SyncTargetDefault {
-			return nil, internalErr(err, "the push to the default branch failed")
+		syncErr := &SyncError{SyncID: recorder.id, Cancelled: cancelled}
+		switch {
+		case cancelled && updated:
+			syncErr.Err = conflictErr(err, "sync cancelled")
+		case cancelled:
+			syncErr.Err = conflict("sync cancelled")
+		case target == SyncTargetDefault:
+			syncErr.Err = internalErr(err, "the push to the default branch failed")
+		default:
+			syncErr.Err = internalErr(err, "the push to the task branch failed")
 		}
-		return nil, internalErr(err, "the push to the task branch failed")
+		return nil, syncErr
 	}
 	if status != "blocked" {
 		snapshot, err := checkout.DiffStat(ctx, r.manager.log, r.manager.Runtimes, gitTarget)
@@ -660,7 +668,7 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 			return nil, internalErr(err, "push completed but refreshing task repository summary failed")
 		}
 	}
-	return &SyncResult{Status: status, Branch: destinations[0].Branch, DiffStat: result.DiffStat, SafetyIssues: result.SafetyIssues}, nil
+	return &SyncResult{SyncID: recorder.id, Status: status, Branch: destinations[0].Branch, DiffStat: result.DiffStat, SafetyIssues: result.SafetyIssues}, nil
 }
 
 // CancelSync cancels the push of the task's running Sync. It returns a conflict

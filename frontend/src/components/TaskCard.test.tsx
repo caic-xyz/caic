@@ -2,7 +2,7 @@
 
 import { afterEach, describe, it } from "node:test";
 import { ok } from "node:assert/strict";
-import { fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { MemoryRouter, Route } from "@solidjs/router";
 import userEvent from "@testing-library/user-event";
 import { createSignal, type JSX } from "solid-js";
@@ -13,6 +13,7 @@ import type { TaskCardProps } from "./TaskCard";
 
 import TaskCard from "./TaskCard";
 import { api } from "../api";
+import type { TaskActionError } from "../failures";
 
 const now = () => Date.parse("2026-07-08T12:00:00Z");
 
@@ -44,7 +45,10 @@ function props(overrides: Partial<TaskCardProps> = {}): TaskCardProps {
     tabIndex: 0,
     now,
     onClick: () => undefined,
-    onError: () => undefined,
+    actionError: null,
+    onActionError: () => undefined,
+    onDismissError: () => undefined,
+    onSyncError: () => undefined,
     purgeModifierActive: false,
     ...overrides,
   };
@@ -162,12 +166,12 @@ describe("TaskCard", () => {
 
     it("restores the title and reports a failed save", async () => {
       vi.spyOn(api, "setTaskTitle").mockRejectedValue(new Error("task access denied"));
-      const onError = vi.fn();
-      renderCard(() => <TaskCard {...props({ selected: true, onError })} />);
+      const onActionError = vi.fn();
+      renderCard(() => <TaskCard {...props({ selected: true, onActionError })} />);
       const user = userEvent.setup();
       await user.click(screen.getByText("Task"));
       await user.type(screen.getByRole("textbox", { name: "Task title" }), " renamed{Enter}");
-      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith("rename failed: task access denied"));
+      await vi.waitFor(() => expect(onActionError).toHaveBeenCalledWith("Rename failed: task access denied"));
       expect(screen.getByText("Task")).toBeInTheDocument();
     });
   });
@@ -965,41 +969,16 @@ describe("TaskCard", () => {
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
   });
 
-  it("does not repeat stop and confirms before purging from a double-click", () => {
+  it("stops once and never purges on a double-click", async () => {
+    const user = userEvent.setup();
     const onStop = vi.fn();
     const onPurge = vi.fn();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { getByTestId } = renderCard(() => <TaskCard {...props({ state: "waiting", onStop, onPurge })} />);
-    const stopButton = getByTestId("stop-task");
 
-    fireEvent.click(stopButton, { detail: 1 });
-    fireEvent.click(stopButton, { detail: 2 });
+    await user.dblClick(getByTestId("stop-task"));
+
     expect(onStop).toHaveBeenCalledOnce();
-
-    fireEvent.dblClick(stopButton);
-
-    expect(confirm).toHaveBeenCalledWith("Purge runtime instance?\n\nTask\nbranch: task-branch");
     expect(onPurge).not.toHaveBeenCalled();
-  });
-
-  it("names unmapped work at risk when confirming a double-click purge", () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-    const unmappedRepos = [
-      {
-        containerPath: "/home/user/src/parser",
-        changed: 0,
-        untracked: 0,
-        ahead: 0,
-        unpushed: 2,
-        stashes: 0,
-        atRisk: true,
-      },
-    ];
-    const { getByTestId } = renderCard(() => (
-      <TaskCard {...props({ state: "waiting", onStop: vi.fn(), onPurge: vi.fn(), unmappedRepos })} />
-    ));
-    fireEvent.dblClick(getByTestId("stop-task"));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("/home/user/src/parser: 2 unpushed commits"));
   });
 
   it("shows the stop icon normally and the purge icon for the Shift modifier", () => {
@@ -1028,18 +1007,51 @@ describe("TaskCard", () => {
     expect(screen.queryByTestId("stop-task-icon")).not.toBeInTheDocument();
   });
 
-  it("points a failed menu sync at the task's push log", async () => {
-    vi.spyOn(api, "syncTask").mockRejectedValue(new Error("sync to origin: hook rejected"));
-    const onError = vi.fn();
-    const { container } = renderCard(() => <TaskCard {...props({ onError })} />);
+  it("names the timeline entry of a push that the safety checks refused", async () => {
+    vi.spyOn(api, "syncTask").mockResolvedValue({
+      syncID: "s1",
+      status: "blocked",
+      safetyIssues: [
+        { file: "key.env", kind: "secret", detail: "possible API key detected" },
+        { file: "large.bin", kind: "large_binary", detail: "binary file is 600.0 KB" },
+      ],
+    });
+    const onSyncError = vi.fn();
+    const { container } = renderCard(() => <TaskCard {...props({ onSyncError })} />);
     const card = container.querySelector("[data-task-id='1']");
     if (!card) throw new Error("task card not rendered");
     fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
     await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
-    await vi.waitFor(() =>
-      expect(onError).toHaveBeenCalledWith(
-        "sync failed: sync to origin: hook rejected. Open the task to see its push log.",
-      ),
+    await waitFor(() =>
+      expect(onSyncError).toHaveBeenCalledWith({
+        message:
+          "Sync failed: blocked by safety checks: key.env: possible API key detected; large.bin: binary file is 600.0 KB",
+        syncID: "s1",
+      }),
     );
+  });
+
+  it("shows a failed menu sync on the card until dismissed, unless the open task shows it", async () => {
+    vi.spyOn(api, "syncTask").mockRejectedValue(new Error("the push to the task branch failed"));
+    const [actionError, setActionError] = createSignal<TaskActionError | null>(null);
+    const [selected, setSelected] = createSignal(false);
+    const { container } = renderCard(() => (
+      <TaskCard
+        {...props({ selected: selected() })}
+        actionError={actionError()}
+        onDismissError={() => setActionError(null)}
+        onSyncError={setActionError}
+      />
+    ));
+    const card = container.querySelector("[data-task-id='1']");
+    if (!card) throw new Error("task card not rendered");
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+    await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sync failed: the push to the task branch failed");
+    setSelected(true);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    setSelected(false);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

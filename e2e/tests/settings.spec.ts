@@ -1,7 +1,7 @@
 // Browser coverage for native compaction budgets, saved thresholds, settings layout, destination ordering, and mapping edits.
 
 import { ok } from "node:assert/strict";
-import { expect, test, resizeViewport } from "../helpers";
+import { apiRoute, expect, test, resizeViewport } from "../helpers";
 import type { ErrorResponse, VersionResp } from "../../sdk/caic/ts/v2/types.gen";
 
 // Settings journeys exercise the server's saved preferences through browser reloads.
@@ -66,9 +66,8 @@ test("server model reload shows progress, success, and recoverable failure", asy
     times: 1,
   });
   await pi.click();
-  const error = models.getByRole("alert", { name: "Model reload status" });
-  await expect(error).toHaveText(failure.error.message);
-  await expect(error.locator("svg[aria-hidden=true]")).toBeVisible();
+  const error = models.getByRole("alert");
+  await expect(error).toHaveText("pi model reload failed: Model provider unavailable.");
   expect(await error.evaluate((element) => getComputedStyle(element).color)).not.toBe(successColor);
   await expect(codex).toBeEnabled();
   await expect(pi).toBeEnabled();
@@ -551,5 +550,24 @@ test("native compaction budgets preserve zero, validate, persist, and reset inde
     });
   } finally {
     await api.updatePreferences({ settings: original.settings });
+  }
+});
+
+test("a failed save stays in view while the settings scroll", async ({ page }) => {
+  await page.route(apiRoute("/server/preferences"), (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "disk full" } } })
+      : route.fallback(),
+  );
+  for (const size of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    await resizeViewport(page, size);
+    await page.goto("/settings");
+    await page.getByRole("checkbox", { name: "Review and fix new PRs" }).click();
+    const alert = page.getByRole("alert").filter({ hasText: "Save failed: disk full" });
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await alert.getByText("Save failed").click({ trial: true });
   }
 });
