@@ -309,8 +309,8 @@ func New(ctx context.Context, log *slog.Logger, d Dependencies) (_ *Router, retE
 			AuthCodeTTL:             10 * time.Minute,
 			RefreshTokenTTL:         30 * 24 * time.Hour,
 			RefreshTokenStorePath:   d.OAuthRefreshTokenStorePath,
-			ResourceURLPath:         "/api/caic/v1/mcp",
-			ResourceMetadataURLPath: "/.well-known/oauth-protected-resource/api/caic/v1/mcp",
+			ResourceURLPath:         "/api/caic/v2/mcp",
+			ResourceMetadataURLPath: "/.well-known/oauth-protected-resource/api/caic/v2/mcp",
 			ClientIDPrefix:          "caic_",
 			SupportedScopes:         []string{mcpScopeRead, mcpScopeTasksRead, mcpScopeTasksCreate, mcpScopeTasksWrite, mcpScopeTasksAdmin, mcpScopeReposWrite, mcpScopeServerAdmin},
 			DefaultScopes:           []string{mcpScopeRead, mcpScopeTasksRead},
@@ -443,15 +443,9 @@ func (r *Router) buildAPIHandler(voiceGateway http.Handler) http.Handler {
 	apiMux := http.NewServeMux()
 	m := func(suffix string, h http.Handler) {
 		mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2"+suffix, h)
-		// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-		mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1"+suffix, h)
 	}
-	mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2/tasks", r.taskHandlers.routes())
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1/tasks", r.taskHandlers.v1Routes())
-	mountPrefix(apiMux, "/api/caic/v2", "/api/caic/v2/usage", r.usageHandlers.routes())
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	mountPrefix(apiMux, "/api/caic/v1", "/api/caic/v1/usage", r.usageHandlers.v1Routes())
+	m("/tasks", r.taskHandlers.routes())
+	m("/usage", r.usageHandlers.routes())
 	m("/server", r.serverHandlers.routes())
 	m("/processes", r.runtimeProcesses.routes())
 	m("/ci", r.ciHandlers.routes())
@@ -461,10 +455,7 @@ func (r *Router) buildAPIHandler(voiceGateway http.Handler) http.Handler {
 		if r.oauthServer != nil {
 			issuer = r.oauthServer
 		}
-		voiceToken := voiceTokenHandler(&r.voiceGateway, issuer)
-		apiMux.HandleFunc("GET /api/caic/v2/voice/token", voiceToken)
-		// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-		apiMux.HandleFunc("GET /api/caic/v1/voice/token", voiceToken)
+		apiMux.HandleFunc("GET /api/caic/v2/voice/token", voiceTokenHandler(&r.voiceGateway, issuer))
 	}
 	if r.oauthServer != nil {
 		m("/oauth/grants", oauthGrantRoutes(r.oauthServer))
@@ -501,11 +492,11 @@ func (r *Router) buildHandler() (http.Handler, error) {
 	// operator or an authenticated account, except these root-mux
 	// registrations, which take precedence over the /api/ subtree:
 	//   - The /api/caic/v2/auth/ subtree; its handlers check the session.
-	//   - /api/caic/v1/mcp accepts an MCP bearer token when remote OAuth is
+	//   - /api/caic/v2/mcp accepts an MCP bearer token when remote OAuth is
 	//     configured, or a browser session or the local operator otherwise.
 	//   - The Go Mode device login exact paths under /api/devicelogin/v1/.
 	//   - The ticket-authenticated embedded voice gateway routes.
-	// /api/caic/v1/server/{config,version} are mirrored at /server-info/ for
+	// /api/caic/v2/server/{config,version} are mirrored at /server-info/ for
 	// pre-login access; the /api/ variants are session-gated.
 	mux := http.NewServeMux()
 
@@ -534,12 +525,12 @@ func (r *Router) buildHandler() (http.Handler, error) {
 		} else {
 			mcpHandler = auth.RequireUser(mcpHandler)
 		}
-		mountPrefix(mux, "", "/api/caic/v1/mcp", mcpHandler)
+		mountPrefix(mux, "", "/api/caic/v2/mcp", mcpHandler)
 	}
 
 	// --- Public: server discovery (read before login) ---
 	//
-	// The /api/caic/v1/server/{config,version} variants are gated by the
+	// The /api/caic/v2/server/{config,version} variants are gated by the
 	// protected API subtree below and require a session. /server-info/ provides
 	// the same data without authentication for pre-login bootstrap.
 	mountPrefix(mux, "", "/server-info", r.serverHandlers.discoveryRoutes())

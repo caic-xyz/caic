@@ -161,14 +161,14 @@ func (h *mcpHandlers) mcpRateKey(r *http.Request) string {
 }
 
 // endpointRoutes returns an http.Handler with the JSON-RPC endpoint at
-// /api/caic/v1/mcp. The Router applies remote bearer authentication when MCP
+// /api/caic/v2/mcp. The Router applies remote bearer authentication when MCP
 // OAuth is enabled, and otherwise requires the browser-session account or the
 // auth-free loopback local operator.
 func (h *mcpHandlers) endpointRoutes() http.Handler {
 	m := http.NewServeMux()
-	m.HandleFunc("POST /api/caic/v1/mcp", h.handleMCP)
-	m.HandleFunc("GET /api/caic/v1/mcp", h.handleMCP)
-	m.HandleFunc("DELETE /api/caic/v1/mcp", h.handleMCP)
+	m.HandleFunc("POST /api/caic/v2/mcp", h.handleMCP)
+	m.HandleFunc("GET /api/caic/v2/mcp", h.handleMCP)
+	m.HandleFunc("DELETE /api/caic/v2/mcp", h.handleMCP)
 	return m
 }
 

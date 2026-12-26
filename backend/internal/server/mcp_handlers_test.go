@@ -75,7 +75,7 @@ func TestMCPDetailOnlyInvalidation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["`+uri+`","gomode://notifications"]}`)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/api/caic/v1/mcp", strings.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+"/api/caic/v2/mcp", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestMCPReleasedNotifications(t *testing.T) {
 			t.Cleanup(server.Close)
 			client := server.Client()
 			request := func(method, token, session, body string) *http.Request {
-				req, err := http.NewRequestWithContext(t.Context(), method, server.URL+"/api/caic/v1/mcp", strings.NewReader(body))
+				req, err := http.NewRequestWithContext(t.Context(), method, server.URL+"/api/caic/v2/mcp", strings.NewReader(body))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -496,7 +496,7 @@ func TestMCPEndpointTaskAccessContract(t *testing.T) {
 	post := func(t *testing.T, s *testRouter, ctx context.Context, method, name, params string) string {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON(method, params)))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON(method, params)))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", method)
 		if name != "" {
@@ -605,7 +605,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Parallel()
 
 	postMCP := func(t *testing.T, h *mcpHandlers, method, name, body string) (*httptest.ResponseRecorder, mcp.JSONRPCResponse) {
-		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", method)
 		if name != "" {
@@ -661,7 +661,7 @@ func TestMCPHandlers(t *testing.T) {
 			t.Fatalf("buildHandler: %v", err)
 		}
 		for _, method := range []string{http.MethodPost, http.MethodGet} {
-			req := httptest.NewRequestWithContext(t.Context(), method, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+			req := httptest.NewRequestWithContext(t.Context(), method, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 			req.Header.Set("Mcp-Method", "tools/list")
 			w := httptest.NewRecorder()
@@ -679,7 +679,7 @@ func TestMCPHandlers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildHandler: %v", err)
 		}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/list")
 		w := httptest.NewRecorder()
@@ -948,7 +948,7 @@ func TestMCPHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourcesListChanged":true,"resourceSubscriptions":["caic://catalog"]}`)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "subscriptions/listen")
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1026,7 +1026,7 @@ func TestMCPHandlers(t *testing.T) {
 		s := newTestRouter(t, nil)
 		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["gomode://notifications"]}`)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "subscriptions/listen")
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1079,7 +1079,7 @@ func TestMCPHandlers(t *testing.T) {
 		ctx = newMCPPrincipalContext(ctx, &mcpPrincipal{Scopes: []string{mcpScopeRead}, Remote: true})
 		ctx = auth.NewContext(ctx, &user)
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "subscriptions/listen")
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1121,7 +1121,7 @@ func TestMCPHandlers(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(localOperatorContext(t.Context()))
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "subscriptions/listen")
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1228,7 +1228,7 @@ func TestMCPHandlers(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		ctx = auth.NewContext(ctx, &user)
 		body := mcpRequestJSON("subscriptions/listen", `"notifications":{"resourceSubscriptions":["caic://catalog"]}`)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "subscriptions/listen")
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -1526,7 +1526,7 @@ func TestMCPHandlers(t *testing.T) {
 	t.Run("headerMismatch", func(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
-		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		w := httptest.NewRecorder()
@@ -1560,7 +1560,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		body := mcpRequestJSON("tools/call", `"name":"task_get_detail","arguments":{"task":"`+ksid.NewID().String()+`"}`)
-		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		req.Header.Set("Mcp-Name", "task_get_detail")
@@ -1590,7 +1590,7 @@ func TestMCPHandlers(t *testing.T) {
 		t.Parallel()
 		s := newTestRouter(t, nil)
 		body := strings.ReplaceAll(mcpRequestJSON("tools/list", `{}`), mcp.ProtocolVersion, "2099-01-01")
-		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", "2099-01-01")
 		req.Header.Set("Mcp-Method", "tools/list")
 		w := httptest.NewRecorder()

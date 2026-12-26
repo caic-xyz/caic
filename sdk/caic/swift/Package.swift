@@ -6,11 +6,9 @@ let package = Package(
     name: "CaicSDK",
     platforms: [.macOS(.v13), .iOS(.v16)],
     products: [
-        .library(name: "CaicSDKV1", targets: ["CaicSDKV1"]),
         .library(name: "CaicSDKV2", targets: ["CaicSDKV2"]),
     ],
     targets: [
-        .target(name: "CaicSDKV1"),
         .target(name: "CaicSDKV2"),
     ]
 )

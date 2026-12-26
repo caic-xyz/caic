@@ -17,7 +17,7 @@ async function enableBrowserVoice(page: Page) {
       json: {
         apiVersion: 1,
         service: "caic",
-        webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
+        webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v2/mcp" }], voiceGateway: { url: "/" } },
       },
     }),
   );
@@ -52,7 +52,7 @@ test("browser voice setup reads focus from shared conversation context", async (
     route.fulfill({ json: { ticket: "test-ticket" } }),
   );
   let conversation = "";
-  await page.route("**/api/caic/v1/mcp", async (route) => {
+  await page.route("**/api/caic/v2/mcp", async (route) => {
     const request = route.request().postDataJSON();
     if (request.method !== "resources/read" || request.params.uri !== "caic://conversation/context") {
       await route.continue();

@@ -39,7 +39,7 @@ func newGoModeToolGroups(authRequired bool) []gomode.ToolGroup {
 		{
 			Name:            goModeTasksGroupName,
 			Description:     goModeTasksGroupDescription,
-			Endpoint:        "/api/caic/v1/mcp",
+			Endpoint:        "/api/caic/v2/mcp",
 			ProtocolVersion: mcp.ProtocolVersion,
 			AuthRequired:    authRequired,
 		},

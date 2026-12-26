@@ -111,7 +111,7 @@ for (const width of [390, 1000, 1440]) {
         json: {
           apiVersion: 1,
           service: "caic",
-          webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
+          webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v2/mcp" }], voiceGateway: { url: "/" } },
         },
       }),
     );

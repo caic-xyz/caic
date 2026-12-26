@@ -201,7 +201,7 @@ fetchRouter.apiGet("/server-info/config", () => ({ authProviders: [] }));
 fetchRouter.apiGet("/.well-known/gomode.json", () => ({
   apiVersion: 1,
   service: "caic",
-  webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
+  webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v2/mcp" }], voiceGateway: { url: "/" } },
 }));
 
 let appAuth: ReturnType<typeof useAuth> | null = null;
@@ -289,7 +289,7 @@ beforeEach(() => {
   fetchRouter.apiGet("/.well-known/gomode.json", () => ({
     apiVersion: 1,
     service: "caic",
-    webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: { url: "/" } },
+    webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v2/mcp" }], voiceGateway: { url: "/" } },
   }));
   fetchRouter.apiGet(/\/api\/voicegateway\/v3\/voice\/choices$/, () => ({
     choices: [{ id: "test", label: "Test voice", transports: ["webrtc"] }],
@@ -2545,7 +2545,7 @@ describe("App repo chips: No repository", () => {
     fetchRouter.apiGet("/.well-known/gomode.json", () => ({
       apiVersion: 1,
       service: "caic",
-      webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v1/mcp" }], voiceGateway: {} },
+      webShell: { toolGroups: [{ name: "tasks", endpoint: "/api/caic/v2/mcp" }], voiceGateway: {} },
     }));
 
     renderApp();

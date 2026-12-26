@@ -863,61 +863,56 @@ func TestMediaTypeNegotiation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, version := range []string{"v1", "v2"} {
-		t.Run(version, func(t *testing.T) {
+	base := "/api/caic/v2"
+	for _, tc := range []struct {
+		name, endpoint, accept string
+		status                 int
+		varyAccept             bool
+	}{
+		{"legacy unary", base + "/server/system-stats", "", http.StatusOK, true},
+		{"json fallback", base + "/server/system-stats", "application/protobuf, application/json;q=0.5", http.StatusOK, true},
+		{"excluded json", base + "/server/system-stats", "application/json;q=0, */*", http.StatusNotAcceptable, true},
+		{"excluded sse", base + "/tasks/events", "application/json", http.StatusNotAcceptable, true},
+		{"missing task", base + "/tasks/absent", "application/protobuf", http.StatusNotFound, false},
+		{"discovery", "/server-info/config", "application/protobuf", http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			base := "/api/caic/" + version
-			for _, tc := range []struct {
-				name, endpoint, accept string
-				status                 int
-				varyAccept             bool
-			}{
-				{"legacy unary", base + "/server/system-stats", "", http.StatusOK, true},
-				{"json fallback", base + "/server/system-stats", "application/protobuf, application/json;q=0.5", http.StatusOK, true},
-				{"excluded json", base + "/server/system-stats", "application/json;q=0, */*", http.StatusNotAcceptable, true},
-				{"excluded sse", base + "/tasks/events", "application/json", http.StatusNotAcceptable, true},
-				{"missing task", base + "/tasks/absent", "application/protobuf", http.StatusNotFound, false},
-				{"discovery", "/server-info/config", "application/protobuf", http.StatusOK, false},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					t.Parallel()
-					req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.endpoint, http.NoBody)
-					req.Header.Set("Accept-Encoding", "gzip")
-					req.Header.Set("X-Request-ID", "accept-test")
-					if tc.accept != "" {
-						req.Header.Set("Accept", tc.accept)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.endpoint, http.NoBody)
+			req.Header.Set("Accept-Encoding", "gzip")
+			req.Header.Set("X-Request-ID", "accept-test")
+			if tc.accept != "" {
+				req.Header.Set("Accept", tc.accept)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("X-Request-ID") != "accept-test" {
+				t.Fatalf("response = %d %v, want status %d with JSON and request ID", w.Code, w.Header(), tc.status)
+			}
+			var varyAccept, varyEncoding bool
+			for _, value := range w.Header().Values("Vary") {
+				for field := range strings.SplitSeq(value, ",") {
+					switch strings.TrimSpace(field) {
+					case "Accept":
+						varyAccept = true
+					case "Accept-Encoding":
+						varyEncoding = true
 					}
-					w := httptest.NewRecorder()
-					h.ServeHTTP(w, req)
-					if w.Code != tc.status || w.Header().Get("Content-Type") != "application/json" || w.Header().Get("X-Request-ID") != "accept-test" {
-						t.Fatalf("response = %d %v, want status %d with JSON and request ID", w.Code, w.Header(), tc.status)
-					}
-					var varyAccept, varyEncoding bool
-					for _, value := range w.Header().Values("Vary") {
-						for field := range strings.SplitSeq(value, ",") {
-							switch strings.TrimSpace(field) {
-							case "Accept":
-								varyAccept = true
-							case "Accept-Encoding":
-								varyEncoding = true
-							}
-						}
-					}
-					if varyAccept != tc.varyAccept || !varyEncoding || w.Header().Get("Content-Encoding") != "gzip" {
-						t.Fatalf("response = %v, want gzip with Vary Accept-Encoding and Vary Accept = %v", w.Header(), tc.varyAccept)
-					}
-					if tc.status >= 400 {
-						body, err := gzip.NewReader(w.Body)
-						if err != nil {
-							t.Fatal(err)
-						}
-						t.Cleanup(func() { _ = body.Close() })
-						var envelope api.ErrorResponse
-						if err := json.UnmarshalRead(body, &envelope); err != nil || envelope.Error.RequestID != "accept-test" {
-							t.Fatalf("error envelope = %+v, decode error = %v", envelope, err)
-						}
-					}
-				})
+				}
+			}
+			if varyAccept != tc.varyAccept || !varyEncoding || w.Header().Get("Content-Encoding") != "gzip" {
+				t.Fatalf("response = %v, want gzip with Vary Accept-Encoding and Vary Accept = %v", w.Header(), tc.varyAccept)
+			}
+			if tc.status >= 400 {
+				body, err := gzip.NewReader(w.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = body.Close() })
+				var envelope api.ErrorResponse
+				if err := json.UnmarshalRead(body, &envelope); err != nil || envelope.Error.RequestID != "accept-test" {
+					t.Fatalf("error envelope = %+v, decode error = %v", envelope, err)
+				}
 			}
 		})
 	}

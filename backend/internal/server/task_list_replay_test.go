@@ -79,7 +79,7 @@ func TestTaskListEventsReplayPurgeTransitions(t *testing.T) {
 		readNextTaskListEvent(t, r)
 	}
 
-	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/"+tk.ID.String()+"/purge", http.NoBody)
+	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/"+tk.ID.String()+"/purge", http.NoBody)
 	req.SetPathValue("id", tk.ID.String())
 	w := httptest.NewRecorder()
 	handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)

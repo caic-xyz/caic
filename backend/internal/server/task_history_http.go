@@ -21,7 +21,6 @@ import (
 	"github.com/maruel/apisdkgen/apidto"
 
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/server/history"
@@ -37,15 +36,9 @@ import (
 // and immutable cache URLs.
 const historyProjectionVersion = "9"
 
-// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-const v1HistoryRecordsPerChunk uint64 = 256
-
 // historyHandlers serves task history for every task state.
 type historyHandlers struct {
 	*taskHandlers
-
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	legacyV1 bool
 }
 
 // historySource uses normal task authorization and validates resource identity
@@ -140,12 +133,7 @@ func (h *historyHandlers) handleHistoryManifest(w http.ResponseWriter, r *http.R
 		return
 	}
 	b := h.historyDiscovery(r.Context(), e, projGen, snap)
-	payload, err := h.manifestPayload(&v2.HistoryManifest{Bootstrap: b, Sections: sections, Metadata: metadata})
-	if err != nil {
-		writeError(r.Context(), w, err)
-		return
-	}
-	writeHistoryJSON(w, r, payload)
+	writeHistoryJSON(w, r, &v2.HistoryManifest{Bootstrap: b, Sections: sections, Metadata: metadata})
 }
 
 func (h *historyHandlers) handleHistorySlice(w http.ResponseWriter, r *http.Request) {
@@ -295,35 +283,11 @@ func immutableHistory(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-func (h *historyHandlers) apiPrefix() string {
-	if h.legacyV1 {
-		return "/api/caic/v1"
-	}
-	return "/api/caic/v2"
-}
-
 func (h *historyHandlers) historyDiscovery(ctx context.Context, e *taskmgr.Entry, projGen string, snap history.Snapshot) v2.HistoryBootstrap {
 	t := e.Task()
 	scope := historyScope(ctx)
-	base := fmt.Sprintf("%s/tasks/%s/history/%s/%s/%s", h.apiPrefix(), t.ID, scope, historyProjectionVersion, projGen)
+	base := fmt.Sprintf("/api/caic/v2/tasks/%s/history/%s/%s/%s", t.ID, scope, historyProjectionVersion, projGen)
 	return v2.HistoryBootstrap{ProjectionVersion: historyProjectionVersion, Generation: projGen, Scope: scope, Through: snap.Through, Cursor: historyCursor{generation: projGen, record: snap.Through, end: true}.String(), ResourceBase: base}
-}
-
-func (h *historyHandlers) manifestPayload(manifest *v2.HistoryManifest) (any, error) {
-	if !h.legacyV1 {
-		return manifest, nil
-	}
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	raw, err := json.Marshal(manifest, jsontext.AllowInvalidUTF8(true))
-	if err != nil {
-		return nil, err
-	}
-	var legacy v1.HistoryManifest
-	if err := json.Unmarshal(raw, &legacy); err != nil {
-		return nil, err
-	}
-	legacy.Bootstrap.RecordsPerChunk = v1HistoryRecordsPerChunk
-	return legacy, nil
 }
 
 func historyEstimate(c history.TurnEstimate) v2.HistoryTurnEstimate {
@@ -452,7 +416,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 		return
 	}
 	reset := func(ctx context.Context) {
-		if err := historyFrame(stream, "reset", "", v2.HistoryReset{ManifestURL: fmt.Sprintf("%s/tasks/%s/history/manifest", h.apiPrefix(), e.Task().ID)}); err != nil {
+		if err := historyFrame(stream, "reset", "", v2.HistoryReset{ManifestURL: fmt.Sprintf("/api/caic/v2/tasks/%s/history/manifest", e.Task().ID)}); err != nil {
 			h.log.DebugContext(ctx, "write history reset", "err", err)
 		}
 	}
@@ -558,7 +522,7 @@ func (h *historyHandlers) handleHistoryEvents(w http.ResponseWriter, r *http.Req
 }
 
 func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.Stream, e *taskmgr.Entry, s *history.Source, projGen string, snapshot history.Snapshot, cursor *historyCursor) error {
-	var manifest any
+	var manifest *v2.HistoryManifest
 	if !cursor.hasMetadata || snapshot.MetadataRevision != cursor.metadataRevision {
 		current, sections, metadata, err := s.Sections(ctx, e.Task().InitialPrompt.Text)
 		if err != nil {
@@ -566,10 +530,7 @@ func (h *historyHandlers) writeHistorySuffix(ctx context.Context, stream *sse.St
 		}
 		snapshot = current
 		bootstrap := h.historyDiscovery(ctx, e, projGen, snapshot)
-		manifest, err = h.manifestPayload(&v2.HistoryManifest{Bootstrap: bootstrap, Sections: sections, Metadata: metadata})
-		if err != nil {
-			return err
-		}
+		manifest = &v2.HistoryManifest{Bootstrap: bootstrap, Sections: sections, Metadata: metadata}
 	}
 	first := cursor.record
 	if cursor.end {

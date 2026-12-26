@@ -1,9 +1,9 @@
-# API v1 DTO conversions: tasks, SSE events, tool-call labels, prompt images, usage and costs
+# API v2 DTO conversions: tasks, SSE events, tool-call labels, prompt images, usage and costs
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
-- `conversions.go`: API conversion functions between backend domain values and v1 DTOs.
-- `conversions_test.go`: Tests conversions between backend domain values and API v1 DTOs.
+- `conversions.go`: API conversion functions between backend domain values and v2 DTOs.
+- `conversions_test.go`: Tests conversions between backend domain values and API v2 DTOs.
 - `doc.go`: API DTO conversion: domain values at the server boundary
 - `events.go`: Agent event conversions to API SSE DTOs, closing interrupted tool calls and excluding private delivery controls, skill machinery, and diffStat snapshots.
 - `events_test.go`: Tests for agent event to API event conversion.

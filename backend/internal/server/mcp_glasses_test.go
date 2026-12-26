@@ -742,7 +742,7 @@ func TestTasksGlassesInput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", bytes.NewReader(body))
+		r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", bytes.NewReader(body))
 		r.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		r.Header.Set("Mcp-Method", string(method))
 		if name != "" {

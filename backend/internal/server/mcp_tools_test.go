@@ -221,7 +221,7 @@ func taskDetailWire(t *testing.T, s *testRouter, a mcpschema.TaskGetDetailArgs) 
 		t.Fatal(err)
 	}
 	txt := mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":%s`, buf))
-	r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(txt))
+	r := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(txt))
 	r.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 	r.Header.Set("Mcp-Method", "tools/call")
 	r.Header.Set("Mcp-Name", "task_get_detail")
@@ -2540,7 +2540,7 @@ func TestMCPTools(t *testing.T) {
 			}
 			for _, tc := range []struct{ thread, want string }{{"root", `{"owner":"root"}`}, {"child", `{"owner":"child"}`}} {
 				q := url.Values{"threadID": {tc.thread}, "turnID": {"turn"}}
-				req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String()+"/tool/local?"+q.Encode(), http.NoBody)
+				req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/tasks/"+tk.ID.String()+"/tool/local?"+q.Encode(), http.NoBody)
 				req.SetPathValue("id", tk.ID.String())
 				req.SetPathValue("toolUseID", "local")
 				w := httptest.NewRecorder()

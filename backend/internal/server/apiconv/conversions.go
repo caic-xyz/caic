@@ -1,4 +1,4 @@
-// API conversion functions between backend domain values and v1 DTOs.
+// API conversion functions between backend domain values and v2 DTOs.
 
 package apiconv
 

@@ -571,15 +571,6 @@ func taskEntryFromRequest(r *http.Request, taskMgr *taskmgr.Manager) (*taskmgr.E
 // plus the global task-list SSE stream. Patterns are relative to the
 // /api/caic/v2 version prefix, stripped at mount time.
 func (h *taskHandlers) routes() http.Handler {
-	return h.buildRoutes(false)
-}
-
-// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-func (h *taskHandlers) v1Routes() http.Handler {
-	return h.buildRoutes(true)
-}
-
-func (h *taskHandlers) buildRoutes(legacyV1 bool) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /tasks", handle(h.taskSvc.listTasks))
 	m.HandleFunc("POST /tasks", handlePrompt(h.taskSvc.createTask))
@@ -587,7 +578,7 @@ func (h *taskHandlers) buildRoutes(legacyV1 bool) http.Handler {
 	m.HandleFunc("GET /tasks/events/voice", h.handleConversationTaskEvents)
 	m.HandleFunc("GET /tasks/{id}", handleWithTask(h, h.taskSvc.getTask))
 	m.HandleFunc("GET /tasks/{id}/info", handleWithTask(h, h.taskSvc.getTaskInfo))
-	hh := &historyHandlers{taskHandlers: h, legacyV1: legacyV1}
+	hh := &historyHandlers{taskHandlers: h}
 	m.HandleFunc("GET /tasks/{id}/history/manifest", hh.handleHistoryManifest)
 	m.HandleFunc("GET /tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}", hh.handleHistorySlice)
 	m.HandleFunc("GET /tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}", hh.handleHistoryActivity)

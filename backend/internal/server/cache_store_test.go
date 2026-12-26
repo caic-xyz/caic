@@ -131,7 +131,7 @@ func TestRefreshCacheSizes(t *testing.T) {
 		}
 
 		w := httptest.NewRecorder()
-		handle(h.getCacheSizes)(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/caic/v1/server/cache-sizes", http.NoBody))
+		handle(h.getCacheSizes)(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/caic/v2/server/cache-sizes", http.NoBody))
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 		}

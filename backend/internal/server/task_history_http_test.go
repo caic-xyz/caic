@@ -30,7 +30,6 @@ import (
 	"github.com/caic-xyz/caic/backend/internal/auth"
 	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/caic-xyz/caic/backend/internal/runtime"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/taskslog"
 	logv4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
@@ -546,8 +545,7 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 	})
 
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	t.Run("v1 manifest adapter preserves recordsPerChunk", func(t *testing.T) {
+	t.Run("manifest advertises the v2 resource base", func(t *testing.T) {
 		t.Parallel()
 		s, tk, _ := historyHTTPFixture(t)
 		handler, err := s.buildHandler()
@@ -556,151 +554,6 @@ func TestTaskHistoryHTTP(t *testing.T) {
 		}
 		srv := httptest.NewServer(handler)
 		t.Cleanup(srv.Close)
-
-		// v1 HTTP manifest decodes into v1.HistoryManifest with required RecordsPerChunk.
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/caic/v1/tasks/"+tk.ID.String()+"/history/manifest", http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resp, err := srv.Client().Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		v1Body, readErr := io.ReadAll(resp.Body)
-		if closeErr := resp.Body.Close(); closeErr != nil {
-			t.Fatal(closeErr)
-		}
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("v1 manifest status %d: %s", resp.StatusCode, v1Body)
-		}
-		var v1Manifest v1.HistoryManifest
-		if err := json.Unmarshal(v1Body, &v1Manifest); err != nil {
-			t.Fatalf("decode v1 manifest: %v", err)
-		}
-		if v1Manifest.Bootstrap.RecordsPerChunk != 256 {
-			t.Fatalf("v1 recordsPerChunk = %d, want 256", v1Manifest.Bootstrap.RecordsPerChunk)
-		}
-		if !strings.HasPrefix(v1Manifest.Bootstrap.ResourceBase, "/api/caic/v1/") {
-			t.Fatalf("v1 resourceBase = %q, want /api/caic/v1/ prefix", v1Manifest.Bootstrap.ResourceBase)
-		}
-		if len(v1Manifest.Sections) == 0 || v1Manifest.Sections[0].Body == nil {
-			t.Fatalf("v1 manifest missing section body: %+v", v1Manifest.Sections)
-		}
-		body := v1Manifest.Sections[0].Body
-		sliceReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("%s%s/slice/%d/%d/%d/%d", srv.URL, v1Manifest.Bootstrap.ResourceBase, body.First.RecordID, body.First.Index, body.Last.RecordID, body.Last.Index), http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sliceResp, err := srv.Client().Do(sliceReq)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sliceBody, sliceReadErr := io.ReadAll(sliceResp.Body)
-		if closeErr := sliceResp.Body.Close(); closeErr != nil {
-			t.Fatal(closeErr)
-		}
-		if sliceReadErr != nil {
-			t.Fatal(sliceReadErr)
-		}
-		if sliceResp.StatusCode != http.StatusOK {
-			t.Fatalf("v1 slice status %d: %s", sliceResp.StatusCode, sliceBody)
-		}
-		var v1Events []v1.HistoryEvent
-		if err := json.Unmarshal(sliceBody, &v1Events); err != nil {
-			t.Fatalf("decode v1 slice: %v", err)
-		}
-		if len(v1Events) == 0 {
-			t.Fatal("v1 slice returned no events")
-		}
-
-		// v1 SSE manifest frame also decodes into v1.HistoryManifest with RecordsPerChunk.
-		sseCtx, sseCancel := context.WithCancel(t.Context())
-		t.Cleanup(sseCancel)
-		sseReq, err := http.NewRequestWithContext(sseCtx, http.MethodGet, srv.URL+"/api/caic/v1/tasks/"+tk.ID.String()+"/history/events?cursor="+v1Manifest.Bootstrap.Cursor, http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		sseResp, err := (&http.Client{Timeout: 5 * time.Second}).Do(sseReq)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := sseResp.Body.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		if sseResp.StatusCode != http.StatusOK {
-			t.Fatalf("v1 SSE status %d", sseResp.StatusCode)
-		}
-		reader := bufio.NewReader(sseResp.Body)
-		var sseManifest v1.HistoryManifest
-		for {
-			f := readHistoryFrameIncludingMetadata(t, reader)
-			if f.event == "manifest" {
-				if err := json.Unmarshal([]byte(f.data), &sseManifest); err != nil {
-					t.Fatalf("decode v1 SSE manifest: %v", err)
-				}
-				break
-			}
-		}
-		sseCancel()
-		if sseManifest.Bootstrap.RecordsPerChunk != 256 {
-			t.Fatalf("v1 SSE recordsPerChunk = %d, want 256", sseManifest.Bootstrap.RecordsPerChunk)
-		}
-		if !strings.HasPrefix(sseManifest.Bootstrap.ResourceBase, "/api/caic/v1/") {
-			t.Fatalf("v1 SSE resourceBase = %q, want /api/caic/v1/ prefix", sseManifest.Bootstrap.ResourceBase)
-		}
-
-		// v1 SSE reset directs clients back to the v1 manifest route.
-		resetReq, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/caic/v1/tasks/"+tk.ID.String()+"/history/events?cursor=stale", http.NoBody)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resetResp, err := (&http.Client{Timeout: 5 * time.Second}).Do(resetReq)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := resetResp.Body.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		if resetResp.StatusCode != http.StatusOK {
-			t.Fatalf("v1 SSE reset status %d", resetResp.StatusCode)
-		}
-		resetFrame := readSSEFrame(t, bufio.NewReader(resetResp.Body))
-		if resetFrame.event != "reset" {
-			t.Fatalf("v1 SSE reset event = %q, want reset", resetFrame.event)
-		}
-		var resetPayload v1.HistoryReset
-		if err := json.Unmarshal([]byte(resetFrame.data), &resetPayload); err != nil {
-			t.Fatalf("decode v1 SSE reset: %v", err)
-		}
-		if want := "/api/caic/v1/tasks/" + tk.ID.String() + "/history/manifest"; resetPayload.ManifestURL != want {
-			t.Fatalf("v1 SSE reset manifestURL = %q, want %q", resetPayload.ManifestURL, want)
-		}
-
-		// v1 adapter tolerates invalid UTF-8 in manifest metadata just like writeHistoryJSON.
-		v1Handler := &historyHandlers{legacyV1: true}
-		payload, err := v1Handler.manifestPayload(&v2.HistoryManifest{
-			Sections: []v2.HistorySection{{ID: "s1", ReportedModel: "bad\xa6model"}},
-		})
-		if err != nil {
-			t.Fatalf("v1 manifestPayload invalid UTF-8: %v", err)
-		}
-		converted, ok := payload.(v1.HistoryManifest)
-		if !ok {
-			t.Fatalf("v1 manifestPayload type = %T, want v1.HistoryManifest", payload)
-		}
-		if converted.Bootstrap.RecordsPerChunk != 256 {
-			t.Fatalf("v1 manifestPayload recordsPerChunk = %d, want 256", converted.Bootstrap.RecordsPerChunk)
-		}
-		if len(converted.Sections) != 1 || converted.Sections[0].ReportedModel != "bad\ufffdmodel" {
-			t.Fatalf("v1 manifestPayload sections = %+v, want sanitized model", converted.Sections)
-		}
 
 		// v2 HTTP manifest advertises /api/caic/v2/ resourceBase.
 		v2Req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/caic/v2/tasks/"+tk.ID.String()+"/history/manifest", http.NoBody)

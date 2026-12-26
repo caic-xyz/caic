@@ -49,7 +49,7 @@ func TestAccountService(t *testing.T) {
 		rootCtx := auth.NewContext(t.Context(), &root)
 		post := func(t *testing.T, ctx context.Context, name, args string) bool {
 			body := mcpRequestJSON("tools/call", fmt.Sprintf(`"name":%q,"arguments":%s`, name, args))
-			request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+			request := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 			request.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 			request.Header.Set("Mcp-Method", "tools/call")
 			request.Header.Set("Mcp-Name", name)
@@ -166,7 +166,7 @@ func TestAccountService(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", fmt.Sprintf(`"name":%q,"arguments":%s`, call.name, call.args))))
+				request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", fmt.Sprintf(`"name":%q,"arguments":%s`, call.name, call.args))))
 				request.Header.Set("Origin", "https://caic.example.com")
 				request.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 				request.Header.Set("Mcp-Method", "tools/call")
@@ -260,7 +260,7 @@ func TestAccountService(t *testing.T) {
 				t.Cleanup(server.Close)
 				var session string
 				request := func(method, body string) *http.Request {
-					req, err := http.NewRequestWithContext(t.Context(), method, server.URL+"/api/caic/v1/mcp", strings.NewReader(body))
+					req, err := http.NewRequestWithContext(t.Context(), method, server.URL+"/api/caic/v2/mcp", strings.NewReader(body))
 					if err != nil {
 						t.Fatal(err)
 					}

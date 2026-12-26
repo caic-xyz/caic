@@ -21,7 +21,7 @@ import (
 
 // InputTruncateThreshold is the maximum byte length of a tool input JSON before it
 // is omitted from the SSE stream. Clients fetch the full input on demand via
-// GET /api/caic/v1/tasks/{id}/tool/{toolUseID}.
+// GET /api/caic/v2/tasks/{id}/tool/{toolUseID}.
 const InputTruncateThreshold = 4096
 
 // maxPendingToolTimings bounds open-tool state while converting unbounded task

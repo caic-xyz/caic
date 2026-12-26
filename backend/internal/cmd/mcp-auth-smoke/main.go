@@ -95,7 +95,7 @@ func run(ctx context.Context, args []string) error {
 	if err := writeBrowserHelper(browserPath); err != nil {
 		return err
 	}
-	endpoint := baseURL + "/api/caic/v1/mcp"
+	endpoint := baseURL + "/api/caic/v2/mcp"
 	env := append(os.Environ(),
 		"BROWSER="+browserPath,
 		"BROWSER_LOG="+browserLog,

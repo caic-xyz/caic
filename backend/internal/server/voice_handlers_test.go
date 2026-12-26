@@ -46,7 +46,7 @@ func externalVoiceGateway(tokenMode voicegateway.TokenMode) *VoiceGatewayConfig 
 
 func fetchVoiceToken(t *testing.T, gateway *VoiceGatewayConfig, issuer voicegateway.NarrowTokenIssuer) (*httptest.ResponseRecorder, voicev3.ServiceAuthorization) {
 	w := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(localOperatorContext(testHTTPContext(t)), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+	req := httptest.NewRequestWithContext(localOperatorContext(testHTTPContext(t)), http.MethodGet, "/api/caic/v2/voice/token", http.NoBody)
 	voiceTokenHandler(gateway, issuer)(w, req)
 	var service voicev3.ServiceAuthorization
 	if w.Code == http.StatusOK {
@@ -120,7 +120,7 @@ func TestVoiceTokenHandler(t *testing.T) {
 		t.Run("no user", func(t *testing.T) {
 			t.Parallel()
 			w := httptest.NewRecorder()
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/voice/token", http.NoBody)
 			voiceTokenHandler(externalVoiceGateway(voicegateway.TokenModeScoped), nil)(w, req)
 			if w.Code != http.StatusUnauthorized {
 				t.Fatalf("status = %d, want 401", w.Code)
@@ -164,7 +164,7 @@ func BenchmarkExternalVoiceToken(b *testing.B) {
 		InstanceID: "caic-main",
 		SigningKey: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)),
 	}, nil)
-	r := httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/api/caic/v1/voice/token", http.NoBody)
+	r := httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/api/caic/v2/voice/token", http.NoBody)
 	b.ReportAllocs()
 	for b.Loop() {
 		w := httptest.NewRecorder()

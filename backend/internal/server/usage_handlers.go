@@ -16,7 +16,6 @@ import (
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
 	"github.com/caic-xyz/caic/backend/internal/server/api"
-	v1 "github.com/caic-xyz/caic/backend/internal/server/api/v1"
 	v2 "github.com/caic-xyz/caic/backend/internal/server/api/v2"
 	"github.com/caic-xyz/caic/backend/internal/server/apiconv"
 	"github.com/caic-xyz/caic/backend/internal/task/taskmgr"
@@ -65,10 +64,6 @@ func (h *usageHandlers) online(ctx context.Context) bool {
 // immediately and ticks every CacheTTL for provider cache refreshes. Each
 // message is a single UsageResp JSON object.
 func (h *usageHandlers) handleEvents(w http.ResponseWriter, r *http.Request) {
-	h.streamEvents(w, r, false)
-}
-
-func (h *usageHandlers) streamEvents(w http.ResponseWriter, r *http.Request, v1Compat bool) {
 	if !negotiateContent(w, r, nil, apidto.MediaTypeSSE) {
 		return
 	}
@@ -136,7 +131,7 @@ func (h *usageHandlers) streamEvents(w http.ResponseWriter, r *http.Request, v1C
 		ch := h.taskMgr.Changed()
 		resp := h.buildResp(r.Context())
 
-		data, err := marshalUsage(resp, v1Compat)
+		data, err := json.Marshal(resp)
 		if err == nil && !bytes.Equal(data, prev) {
 			if err := write("message", data); err != nil {
 				h.log.WarnContext(r.Context(), "write usage SSE event", "err", err)
@@ -156,14 +151,10 @@ func (h *usageHandlers) streamEvents(w http.ResponseWriter, r *http.Request, v1C
 
 // handleGetUsage returns a one-shot usage snapshot as JSON.
 func (h *usageHandlers) handleGetUsage(w http.ResponseWriter, r *http.Request) {
-	h.writeUsage(w, r, false)
-}
-
-func (h *usageHandlers) writeUsage(w http.ResponseWriter, r *http.Request, v1Compat bool) {
 	if !negotiateContent(w, r, nil, apidto.MediaTypeJSON) {
 		return
 	}
-	data, err := marshalUsage(h.buildResp(r.Context()), v1Compat)
+	data, err := json.Marshal(h.buildResp(r.Context()))
 	if err != nil {
 		h.log.WarnContext(r.Context(), "encode usage response", "err", err)
 		return
@@ -172,19 +163,6 @@ func (h *usageHandlers) writeUsage(w http.ResponseWriter, r *http.Request, v1Com
 	if _, err := w.Write(data); err != nil {
 		h.log.WarnContext(r.Context(), "write usage response", "err", err)
 	}
-}
-
-func marshalUsage(resp v2.UsageResp, v1Compat bool) ([]byte, error) {
-	raw, err := json.Marshal(resp)
-	if err != nil || !v1Compat {
-		return raw, err
-	}
-	// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-	var legacy v1.UsageResp
-	if err := json.Unmarshal(raw, &legacy); err != nil {
-		return nil, err
-	}
-	return json.Marshal(legacy)
 }
 
 // handleGetDashboard returns daily usage from the in-memory rollup snapshot.
@@ -280,19 +258,6 @@ func (h *usageHandlers) routes() http.Handler {
 	m.HandleFunc("GET /usage", h.handleGetUsage)
 	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
 	m.HandleFunc("GET /usage/events", h.handleEvents)
-	return m
-}
-
-// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-func (h *usageHandlers) v1Routes() http.Handler {
-	m := http.NewServeMux()
-	m.HandleFunc("GET /usage", func(w http.ResponseWriter, r *http.Request) {
-		h.writeUsage(w, r, true)
-	})
-	m.HandleFunc("GET /usage/dashboard", h.handleGetDashboard)
-	m.HandleFunc("GET /usage/events", func(w http.ResponseWriter, r *http.Request) {
-		h.streamEvents(w, r, true)
-	})
 	return m
 }
 

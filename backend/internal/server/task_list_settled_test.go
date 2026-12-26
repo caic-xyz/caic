@@ -57,7 +57,7 @@ func readTaskListEvent(t *testing.T, r *bufio.Reader) v2.TaskListEvent {
 // connectTaskListStream opens a raw TCP SSE connection to the task-list
 // endpoint and returns a reader positioned after the HTTP response head.
 func connectTaskListStream(t *testing.T, s *testRouter, conversationID string) *bufio.Reader {
-	path := "/api/caic/v1/tasks/events"
+	path := "/api/caic/v2/tasks/events"
 	if conversationID != "" {
 		path += "/voice?" + url.Values{"conversationID": {conversationID}}.Encode()
 	}
@@ -205,7 +205,7 @@ func TestTaskListEventsReconnect(t *testing.T) {
 	// connect checks the heartbeat-first contract and returns the
 	// connection's first snapshot.
 	connect := func() (net.Conn, *bufio.Reader, v2.TaskListEvent) {
-		conn, r := dialSSE(t, s, "/api/caic/v1/tasks/events")
+		conn, r := dialSSE(t, s, "/api/caic/v2/tasks/events")
 		if hb := readTaskListEvent(t, r); hb.Kind != "heartbeat" || hb.Heartbeat == nil {
 			t.Fatalf("first event = %+v, want heartbeat", hb)
 		}
@@ -360,7 +360,7 @@ func TestTaskListToolFocus(t *testing.T) {
 	}{{a, "tab-a", second}, {b, "tab-b", first}, {a, "tab-a", first}} {
 		body := mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, tab.id))
 		body = strings.Replace(body, `"_meta":{`, fmt.Sprintf(`"_meta":{"openai/session":%q,`, tab.conversation), 1)
-		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(body))
+		req := httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(body))
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
 		req.Header.Set("Mcp-Method", "tools/call")
 		req.Header.Set("Mcp-Name", "task_get_detail")
@@ -411,7 +411,7 @@ func TestConversationTaskEventsRequiresID(t *testing.T) {
 			t.Parallel()
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			t.Cleanup(cancel)
-			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/caic/v1/tasks/events/voice"+tc.query, http.NoBody)
+			req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/caic/v2/tasks/events/voice"+tc.query, http.NoBody)
 			req.RemoteAddr = "127.0.0.1:12345"
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)

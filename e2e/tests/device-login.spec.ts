@@ -124,7 +124,7 @@ test("device sign-in requires explicit browser approval and updates native ident
     await test.step("the browser accepts and uses the device session cookie", async () => {
       const session = (await display.cookies()).find((c) => c.name === "caic_session");
       expect(session).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/" });
-      const mcp = await display.request.post("/api/caic/v1/mcp", {
+      const mcp = await display.request.post("/api/caic/v2/mcp", {
         data: {
           jsonrpc: "2.0",
           id: 1,

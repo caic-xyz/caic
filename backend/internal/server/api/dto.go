@@ -2,7 +2,7 @@
 
 // Package api provides shared API infrastructure (error codes, validation interface)
 // used across all API versions. Version-specific types live in sub-packages
-// (e.g. api/v1).
+// (e.g. api/v2).
 package api
 
 //go:generate go run github.com/caic-xyz/caic/backend/internal/cmd/gen-contracts

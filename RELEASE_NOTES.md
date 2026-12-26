@@ -28,13 +28,15 @@
 - Device sign-in moved from `/auth/device/start`, `poll`, `lookup`, and `approve` to Go Mode's `/api/devicelogin/v1/` routes. A browser still showing a device sign-in or approval page from before the upgrade fails until it reloads. A proxy that allowlists caic paths allows the new ones.
 - API v2: `EventResult` has no `subtype`, unlike v1, where it holds a different value for each harness, such as `success`, `result`, or `error`. Read `isError` to tell whether the turn failed.
 - API v2: `EventToolOutputDelta` has no `contentType` or `formatted` fields (read `delta`; v1 `toolOutputDelta` events also omit those optional fields), `EventMessage` has no `diffStat` kind or payload (use `Task.diffStat` and `HistoryTurn.changeStat`), and `HistoryBootstrap` has no `recordsPerChunk` field (page sections with `HistorySection.slices`).
+- caic serves no `/api/caic/v1/` route. Every v1 route, the v1 SDKs (`API.v1.*`, TypeScript `ts/v1`, Kotlin `com.fghbuild.caic.sdk.v1`, and Swift `CaicSDKV1`) are removed; move API clients to the same path under `/api/caic/v2/` and to the v2 SDK. A browser tab open from before the upgrade fails until it reloads.
+- The MCP endpoint moved from `/api/caic/v1/mcp` to `/api/caic/v2/mcp`, and its OAuth protected-resource metadata from `/.well-known/oauth-protected-resource/api/caic/v1/mcp` to `/.well-known/oauth-protected-resource/api/caic/v2/mcp`. Go Mode finds the new endpoint in `/.well-known/gomode.json`. Change the MCP server URL in other MCP clients, such as Claude Code or Codex. On the first start, caic revokes every MCP OAuth grant issued for the v1 endpoint: each MCP client signs in again.
 - Building caic now requires Go 1.27.5 or later. Upgrade the Go toolchain if automatic downloads are disabled.
 - If you maintain a custom `voice-choices.toml`, copy the new `[[realtime]]` entries from Go Mode to offer
   `gpt-live`, `gemini-live-1`, `gemini-live-duplex`, and `qwen-audio-live` (and `media = "provider"` for direct provider media).
 - Custom clients of the embedded voice gateway should allow JSON on v3 voice info, choices,
   and ticket requests (`POST /voice/session/ticket`). Send ticket bodies as JSON. Unsupported body types return HTTP 415 and
   an `Accept` header that excludes JSON returns HTTP 406. Omitted headers still default to JSON.
-- The CAIC v1 and v2 typed API routes now return HTTP 415 for unsupported `Content-Type` on a declared request body and HTTP 406 when `Accept` excludes the successful response format. Send JSON bodies as `application/json` or omit `Content-Type` to use the JSON default. Task create, input, restart, and fork also accept `multipart/form-data` for attachments. Allow `application/json` for unary successes and `text/event-stream` for streams, or omit `Accept` to use the route's default. The error envelope remains JSON.
+- The API v2 typed routes now return HTTP 415 for unsupported `Content-Type` on a declared request body and HTTP 406 when `Accept` excludes the successful response format. Send JSON bodies as `application/json` or omit `Content-Type` to use the JSON default. Task create, input, restart, and fork also accept `multipart/form-data` for attachments. Allow `application/json` for unary successes and `text/event-stream` for streams, or omit `Accept` to use the route's default. The error envelope remains JSON.
 - Browser voice speaks voice gateway v3. The embedded gateway serves only `/api/voicegateway/v3/voice/`: every `/api/voicegateway/v2/` route is gone, and Go Mode Android APKs from v0.7.1 and earlier fail to start voice until updated. Upgrade a separate voice gateway to a Go Mode release that serves v3 before, or with, caic: a gateway from Go Mode v0.7.1 or earlier serves only v2, and voice fails to connect to it.
 
 ## Fixes
@@ -89,3 +91,4 @@
 ## Documentation updates
 
 - In `docs.caic.xyz/caic/voice.md`, explain the task counts beside the glasses clock: a dot with the number of tasks that wait for you and a ring with the number that work, a hidden count when it is zero, and the single item Halo shows.
+- On each `docs.caic.xyz/caic/` page that names an `/api/caic/v1/` path, such as the MCP endpoint `/api/caic/v1/mcp`, name the `/api/caic/v2/` path.

@@ -121,7 +121,7 @@ func TestRuntimeRestoreMissingLog(t *testing.T) {
 	})
 	var warningID string
 	for range 2 {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ln.Addr().String()+"/api/caic/v1/tasks/events", http.NoBody)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ln.Addr().String()+"/api/caic/v2/tasks/events", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -287,7 +287,7 @@ func TestStartupReadiness(t *testing.T) {
 	if loading, _ := a.taskMgr.RestorationStatus(); !loading {
 		t.Fatal("history completed before runtime restoration")
 	}
-	taskURL := "http://" + ln.Addr().String() + "/api/caic/v1/tasks/" + ksid.NewID().String()
+	taskURL := "http://" + ln.Addr().String() + "/api/caic/v2/tasks/" + ksid.NewID().String()
 	lookupCtx, cancelLookup := context.WithTimeout(ctx, 100*time.Millisecond)
 	lookup, err := http.NewRequestWithContext(lookupCtx, http.MethodGet, taskURL, http.NoBody)
 	if err != nil {

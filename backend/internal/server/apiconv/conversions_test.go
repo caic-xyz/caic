@@ -1,4 +1,4 @@
-// Tests conversions between backend domain values and API v1 DTOs.
+// Tests conversions between backend domain values and API v2 DTOs.
 
 package apiconv
 

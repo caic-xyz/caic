@@ -94,7 +94,7 @@ func TestLocalUsage(t *testing.T) {
 							entry.Finish(result)
 						}
 						w := httptest.NewRecorder()
-						s.buildAPIHandler(nil).ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/tasks/"+tk.ID.String(), nil))
+						s.buildAPIHandler(nil).ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/tasks/"+tk.ID.String(), nil))
 						var dto v2.Task
 						if err := json.Unmarshal(w.Body.Bytes(), &dto); err != nil {
 							t.Fatal(err)
@@ -153,7 +153,7 @@ func TestLocalUsage(t *testing.T) {
 						entry.Finish(&task.Result{State: task.StatePurged, CostKnown: known, CostComplete: known})
 					}
 					w := httptest.NewRecorder()
-					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", nil))
+					s.usageHandlers.handleGetUsage(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/usage", nil))
 					var got v2.UsageResp
 					if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 						t.Fatal(err)
@@ -433,7 +433,7 @@ func TestUsageHandlers(t *testing.T) {
 			// connect checks the heartbeat-first contract and returns the
 			// connection's first snapshot.
 			connect := func() (net.Conn, *bufio.Reader, map[string]float64) {
-				conn, r := dialSSE(t, s, "/api/caic/v1/usage/events")
+				conn, r := dialSSE(t, s, "/api/caic/v2/usage/events")
 				if f := readSSEFrame(t, r); f.event != "heartbeat" || f.id != "" {
 					t.Fatalf("first frame = %+v, want heartbeat without id", f)
 				}
@@ -513,7 +513,7 @@ func TestUsageHandlers(t *testing.T) {
 
 		h := s.buildAPIHandler(nil)
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage/dashboard", nil))
+		h.ServeHTTP(w, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/usage/dashboard", nil))
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusOK, w.Body.String())
 		}
@@ -597,36 +597,6 @@ func nextUsageWindows(t *testing.T, r *bufio.Reader) map[string]float64 {
 			}
 		}
 		return windows
-	}
-}
-
-// TODO(2026-12-23): delete v1 once this date has passed and two release tags contain v2.
-func TestUsageV1Adapter(t *testing.T) {
-	t.Parallel()
-	s := newTestRouter(t, nil)
-	s.usageHandlers.fetchers = []usage.ProviderFetcher{&staticUsageFetcher{quota: usage.ProviderQuota{
-		Provider: agent.QuotaProviderAnthropic,
-		Label:    "Anthropic",
-		AuthKind: usage.AuthKindAPIKey,
-	}}}
-	h := s.buildAPIHandler(nil)
-
-	w1 := httptest.NewRecorder()
-	h.ServeHTTP(w1, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v1/usage", http.NoBody))
-	if w1.Code != http.StatusOK {
-		t.Fatalf("v1 status = %d, want 200", w1.Code)
-	}
-	if !bytes.Contains(w1.Body.Bytes(), []byte(`"logoUrl":""`)) {
-		t.Fatalf("v1 response missing required logoUrl field: %s", w1.Body.String())
-	}
-
-	w2 := httptest.NewRecorder()
-	h.ServeHTTP(w2, httptest.NewRequestWithContext(localOperatorContext(t.Context()), http.MethodGet, "/api/caic/v2/usage", http.NoBody))
-	if w2.Code != http.StatusOK {
-		t.Fatalf("v2 status = %d, want 200", w2.Code)
-	}
-	if bytes.Contains(w2.Body.Bytes(), []byte(`"logoUrl"`)) {
-		t.Fatalf("v2 response unexpectedly includes logoUrl: %s", w2.Body.String())
 	}
 }
 

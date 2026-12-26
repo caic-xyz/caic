@@ -202,7 +202,7 @@ func TestOAuthServer(t *testing.T) {
 			if grant.ClientID != registered.ClientID || grant.ClientName != "Claude" {
 				t.Fatalf("grant client = %+v, want registered client", grant)
 			}
-			if grant.Resource != "https://caic.example.com/api/caic/v1/mcp" {
+			if grant.Resource != "https://caic.example.com/api/caic/v2/mcp" {
 				t.Fatalf("grant resource = %q", grant.Resource)
 			}
 			if strings.Join(grant.Scopes, " ") != mcpScopeRead+" "+mcpScopeTasksRead {
@@ -276,7 +276,7 @@ func TestOAuthServer(t *testing.T) {
 				"redirect_uri":          {"https://claude.ai/api/mcp/auth_callback"},
 				"code_challenge":        {challenge},
 				"code_challenge_method": {"S256"},
-				"resource":              {"https://caic.example.com/api/caic/v1/mcp"},
+				"resource":              {"https://caic.example.com/api/caic/v2/mcp"},
 				"scope":                 {mcpAuthDefaultScope + " " + mcpScopeServerAdmin},
 			}
 			jwt, _, err := s2.authStore.IssueToken(&user2, []byte("0123456789abcdef0123456789abcdef"), sessionTTL, auth.SessionInfo{})
@@ -328,7 +328,7 @@ func TestOAuthServer(t *testing.T) {
 			}
 
 			// Verify resource.
-			if !strings.Contains(flat, "caic.example.com/api/caic/v1/mcp") {
+			if !strings.Contains(flat, "caic.example.com/api/caic/v2/mcp") {
 				t.Errorf("body missing resource URL: %s", body)
 			}
 
@@ -412,7 +412,7 @@ func TestOAuthServer(t *testing.T) {
 				"redirect_uri":          {"https://evil.example/callback"},
 				"code_challenge":        {challenge},
 				"code_challenge_method": {"S256"},
-				"resource":              {"https://caic.example.com/api/caic/v1/mcp"},
+				"resource":              {"https://caic.example.com/api/caic/v2/mcp"},
 				"scope":                 {"caic:mcp.read"},
 			}
 			jwt, _, err := s2.authStore.IssueToken(&user2, []byte("0123456789abcdef0123456789abcdef"), sessionTTL, auth.SessionInfo{})
@@ -439,7 +439,7 @@ func TestOAuthServer(t *testing.T) {
 			t.Parallel()
 			s2, _ := newAuthEnabledRouter(t)
 			s2.authHandlers.hostPolicy = s2.hostPolicy
-			s2.authHandlers.githubOAuth = oauthclient.NewGitHubConfig("github-client", "github-secret", func(_ *http.Request) string { return "https://localhost/api/caic/v1/auth/github/callback" })
+			s2.authHandlers.githubOAuth = oauthclient.NewGitHubConfig("github-client", "github-secret", func(_ *http.Request) string { return "https://localhost/api/caic/v2/auth/github/callback" })
 			h2, err := s2.buildHandler()
 			if err != nil {
 				t.Fatalf("buildHandler: %v", err)
@@ -450,7 +450,7 @@ func TestOAuthServer(t *testing.T) {
 				"redirect_uri":          {"https://example.com/callback"},
 				"code_challenge":        {challenge},
 				"code_challenge_method": {"S256"},
-				"resource":              {"https://caic.example.com/api/caic/v1/mcp"},
+				"resource":              {"https://caic.example.com/api/caic/v2/mcp"},
 				"scope":                 {"caic:mcp.read"},
 			}
 			authorizePath := "/oauth/authorize" + "?" + form.Encode()
@@ -595,7 +595,7 @@ func authorizeMCPClientCode(t *testing.T, store *auth.Store, h http.Handler, use
 	verifier := "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	digest := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(digest[:])
-	resource := "https://caic.example.com/api/caic/v1/mcp"
+	resource := "https://caic.example.com/api/caic/v2/mcp"
 	form := url.Values{
 		"response_type":         {"code"},
 		"client_id":             {registered.ClientID},
@@ -661,7 +661,7 @@ func authorizeMCPClientCode(t *testing.T, store *auth.Store, h http.Handler, use
 }
 
 func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth.User) v2.OAuthGrantsResp {
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/oauth/grants", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/oauth/grants", http.NoBody)
 	req.Host = "caic.example.com"
 	addTestSessionCookie(t, store, req, user)
 	w := httptest.NewRecorder()
@@ -677,7 +677,7 @@ func listOAuthGrants(t *testing.T, store *auth.Store, h http.Handler, user *auth
 }
 
 func revokeOAuthGrant(t *testing.T, store *auth.Store, h http.Handler, user *auth.User, grantID string, wantStatus int, wantCode api.ErrorCode) {
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/oauth/grants/"+grantID+"/revoke", http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/oauth/grants/"+grantID+"/revoke", http.NoBody)
 	req.Host = "caic.example.com"
 	addTestSessionCookie(t, store, req, user)
 	w := httptest.NewRecorder()
@@ -742,7 +742,7 @@ func TestMCPToolFocusAuthenticated(t *testing.T) {
 			ch, cancel := svc.subscribeTaskFocus(auth.NewContext(t.Context(), &user))
 			t.Cleanup(cancel)
 
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, id.String()))))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", fmt.Sprintf(`"name":"task_get_detail","arguments":{"task":%q}`, id.String()))))
 			req.Host = "caic.example.com"
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -787,7 +787,7 @@ func TestMCPSystemStatsAuthorization(t *testing.T) {
 			// Rotation must preserve the chosen scopes rather than adding newly
 			// advertised permissions to existing basic-read grants.
 			for _, access := range []string{token.AccessToken, refreshMCPToken(t, h, registered.ClientID, token.RefreshToken, http.StatusOK).AccessToken} {
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"get_system_stats","arguments":{}`)))
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"get_system_stats","arguments":{}`)))
 				req.Host = "caic.example.com"
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)

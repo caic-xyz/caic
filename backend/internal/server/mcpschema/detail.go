@@ -42,7 +42,7 @@ type TaskDetail struct {
 	// because caic infers the end of a turn agy starts without a prompt from its
 	// record pattern; see internal/agent/antigravity/EVIDENCE.md. Diagnosing it took
 	// reading the raw log. taskrun.Snapshot already holds StateUpdatedAt, which API
-	// v1 serves as stateUpdatedAt; the last log record time needs a source, likely
+	// v2 serves as stateUpdatedAt; the last log record time needs a source, likely
 	// agent.Records in internal/agent/records.go.
 }
 

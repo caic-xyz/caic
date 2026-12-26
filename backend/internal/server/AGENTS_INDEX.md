@@ -3,7 +3,7 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `api/AGENTS_INDEX.md`: API Data Transfer Objects
-- `apiconv/AGENTS_INDEX.md`: API v1 DTO conversions: tasks, SSE events, tool-call labels, prompt images, usage and costs
+- `apiconv/AGENTS_INDEX.md`: API v2 DTO conversions: tasks, SSE events, tool-call labels, prompt images, usage and costs
 - `attachment_handlers.go`: Serves immutable prompt images and on-demand previews with a 30-day cache lifetime.
 - `attachment_handlers_test.go`: Tests and benchmarks prompt image serving, bounded resizing, caching, and EXIF rules.
 - `audit.go`: Audit event recording for OAuth authorization, device login, and MCP tool operations.

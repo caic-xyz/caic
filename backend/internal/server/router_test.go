@@ -463,7 +463,7 @@ func TestNew(t *testing.T) {
 			t.Errorf("OAuth login status = %d, want %d", loginW.Code, http.StatusFound)
 		}
 
-		mcpReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/caic/v1/mcp", strings.NewReader(`{}`))
+		mcpReq := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://caic.example.com/api/caic/v2/mcp", strings.NewReader(`{}`))
 		mcpW := httptest.NewRecorder()
 		h.ServeHTTP(mcpW, mcpReq)
 		if mcpW.Code != http.StatusUnauthorized {
@@ -493,7 +493,7 @@ func TestRouter(t *testing.T) {
 					if err != nil {
 						t.Fatalf("buildHandler: %v", err)
 					}
-					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/tasks/missing/clear-context", strings.NewReader("{}"))
+					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/tasks/missing/clear-context", strings.NewReader("{}"))
 					req.Header.Set("X-Request-ID", tc.sent)
 					w := httptest.NewRecorder()
 					h.ServeHTTP(w, req)
@@ -632,7 +632,7 @@ func TestLoginCallbackPublic(t *testing.T) {
 	// a session, not because auth is disabled.
 	t.Run("api subtree gated", func(t *testing.T) {
 		t.Parallel()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/tasks", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/tasks", nil)
 		req.Host = "caic.example.com"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -945,7 +945,7 @@ func TestHandleTaskInput(t *testing.T) {
 			insertTestTask(s, tk.ID, tk)
 
 			body := strings.NewReader(tt.bodyJSON)
-			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/t1/input", body)
+			req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/input", body)
 			req.SetPathValue("id", tk.ID.String())
 			w := httptest.NewRecorder()
 			handleTaskPrompt(testTaskHandlers(s), testTaskHandlers(s).taskSvc.sendInput)(w, req)
@@ -968,7 +968,7 @@ func testRestart(t *testing.T, state task.State, bodyJSON string, wantStatus int
 	insertTestTask(s, tk.ID, tk)
 
 	body := strings.NewReader(bodyJSON)
-	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/t1/restart", body)
+	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/restart", body)
 	req.SetPathValue("id", tk.ID.String())
 	w := httptest.NewRecorder()
 	handleTaskPrompt(testTaskHandlers(s), testTaskHandlers(s).taskSvc.restartTask)(w, req)
@@ -1003,7 +1003,7 @@ func TestHandlePurge(t *testing.T) {
 		// StatePending is the zero value, but set explicitly for clarity.
 		insertTestTask(s, tk.ID, tk)
 
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/t1/purge", http.NoBody)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 		req.SetPathValue("id", tk.ID.String())
 		w := httptest.NewRecorder()
 		handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
@@ -1026,7 +1026,7 @@ func TestHandlePurge(t *testing.T) {
 		insertTestTask(s, tk.ID, tk)
 		recordRouterTaskLog(t, s, tk)
 
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/t1/purge", http.NoBody)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 		req.SetPathValue("id", tk.ID.String())
 		w := httptest.NewRecorder()
 		handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.purgeTask)(w, req)
@@ -1058,7 +1058,7 @@ func TestHandlePurge(t *testing.T) {
 		// where BaseContext is cancelled before the handler completes.
 		ctx, cancel := context.WithCancel(testHTTPContext(t))
 		cancel()
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks/t1/purge", http.NoBody)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks/t1/purge", http.NoBody)
 		req = req.WithContext(ctx)
 		req.SetPathValue("id", tk.ID.String())
 		w := httptest.NewRecorder()
@@ -1198,7 +1198,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"delegate the review"},"repos":[{"name":"myrepo"}],"harness":"claude","caicMCP":true}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1228,7 +1228,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","tailscale":true}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1249,7 +1249,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test task"}}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1268,7 +1268,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"nonexistent"}],"harness":"claude"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1288,7 +1288,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"nonexistent"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1311,7 +1311,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"codex","model":"nonexistent"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1334,7 +1334,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","runtimeName":"nonexistent"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1365,7 +1365,7 @@ func TestHandleCreateTask(t *testing.T) {
 		}
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1412,7 +1412,7 @@ func TestHandleCreateTask(t *testing.T) {
 		}
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude"}`)
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handlePrompt(testTaskHandlers(s).taskSvc.createTask)(w, req)
 
@@ -1481,7 +1481,7 @@ func TestHandleCreateTask(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		createReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","gitHubToken":true}`))
+		createReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", strings.NewReader(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","gitHubToken":true}`))
 		createW := httptest.NewRecorder()
 		handlePrompt(testTaskHandlers(s).taskSvc.createTask)(createW, createReq)
 		if createW.Code != http.StatusOK {
@@ -1492,7 +1492,7 @@ func TestHandleCreateTask(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		infoReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v1/tasks/"+taskResp.ID.String()+"/info", http.NoBody)
+		infoReq := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v2/tasks/"+taskResp.ID.String()+"/info", http.NoBody)
 		infoReq.SetPathValue("id", taskResp.ID.String())
 		infoW := httptest.NewRecorder()
 		handleWithTask(testTaskHandlers(s), testTaskHandlers(s).taskSvc.getTaskInfo)(infoW, infoReq)
@@ -1528,7 +1528,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude","model":"m1","effort":"high"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1565,7 +1565,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude","model":"m1"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1589,7 +1589,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"no repo task"},"harness":"claude"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1604,7 +1604,7 @@ func TestHandleCreateTask(t *testing.T) {
 		handler := handlePrompt(testTaskHandlers(s).taskSvc.createTask)
 
 		body := strings.NewReader(`{"initialPrompt":{"text":"test"},"repo":"r","harness":"claude","bogus":true}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", body)
 		w := httptest.NewRecorder()
 		handler(w, req)
 
@@ -1636,7 +1636,7 @@ func TestSignalProcess(t *testing.T) {
 		}
 
 		body := strings.NewReader(`{"signal":"SIGTERM","extra":true}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/processes/t1/123/signal", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/processes/t1/123/signal", body)
 		req.SetPathValue("id", tk.ID.String())
 		req.SetPathValue("pid", "123")
 		w := httptest.NewRecorder()
@@ -1666,7 +1666,7 @@ func TestSignalProcess(t *testing.T) {
 
 		version, _ := s.taskMgr.ChangeSnapshot()
 		body := strings.NewReader(`{"signal":"SIGKILL"}`)
-		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/processes/t1/123/signal", body)
+		req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/processes/t1/123/signal", body)
 		req.SetPathValue("id", tk.ID.String())
 		req.SetPathValue("pid", "123")
 		w := httptest.NewRecorder()
@@ -1701,7 +1701,7 @@ func TestHandleListRepos(t *testing.T) {
 	s.checkouts = repositories
 	s.serverHandlers.checkouts = repositories
 
-	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v1/server/repos", http.NoBody)
+	req := httptest.NewRequestWithContext(testHTTPContext(t), http.MethodGet, "/api/caic/v2/server/repos", http.NoBody)
 	w := httptest.NewRecorder()
 	handle(s.serverHandlers.listRepos)(w, req)
 
@@ -2337,7 +2337,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusOK {
+		if got := status(t, h, cookie, "/api/caic/v2/voice/token"); got != http.StatusOK {
 			t.Fatalf("token endpoint = %d, want 200", got)
 		}
 		if got := status(t, h, cookie, "/api/voicegateway/v3/voice/choices"); got != http.StatusNotFound {
@@ -2358,7 +2358,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 		if got := status(t, h, cookie, path); got != http.StatusOK {
 			t.Fatalf("%s = %d, want 200", path, got)
 		}
-		if got := status(t, h, cookie, "/api/caic/v1/voice/token"); got != http.StatusNotFound {
+		if got := status(t, h, cookie, "/api/caic/v2/voice/token"); got != http.StatusNotFound {
 			t.Fatalf("token endpoint = %d, want 404", got)
 		}
 	})
@@ -2371,7 +2371,7 @@ func TestVoiceRoutesByMode(t *testing.T) {
 			t.Fatal(err)
 		}
 		cookie := sessionCookie(t, s, user)
-		for _, path := range []string{"/api/voicegateway/v3/voice/choices", "/api/caic/v1/voice/token"} {
+		for _, path := range []string{"/api/voicegateway/v3/voice/choices", "/api/caic/v2/voice/token"} {
 			if got := status(t, h, cookie, path); got != http.StatusNotFound {
 				t.Fatalf("%s = %d, want 404", path, got)
 			}
@@ -2407,7 +2407,7 @@ func TestExternalVoiceToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := "https://caic.example.com/api/caic/v1/voice/token"
+	path := "https://caic.example.com/api/caic/v2/voice/token"
 	manifestReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/.well-known/gomode.json", http.NoBody)
 	manifestW := httptest.NewRecorder()
 	h.ServeHTTP(manifestW, manifestReq)
@@ -2486,7 +2486,7 @@ func TestGoModeSettings(t *testing.T) {
 	if len(got.WebShell.ToolGroups) != 1 {
 		t.Fatalf("ToolGroups = %+v, want 1", got.WebShell.ToolGroups)
 	}
-	if grp := got.WebShell.ToolGroups[0]; grp.Name != "tasks" || grp.Endpoint != "/api/caic/v1/mcp" || grp.ProtocolVersion != mcp.ProtocolVersion || !grp.AuthRequired {
+	if grp := got.WebShell.ToolGroups[0]; grp.Name != "tasks" || grp.Endpoint != "/api/caic/v2/mcp" || grp.ProtocolVersion != mcp.ProtocolVersion || !grp.AuthRequired {
 		t.Fatalf("ToolGroup = %+v", got.WebShell.ToolGroups[0])
 	}
 	if got.WebShell.VoiceGateway.Required {
@@ -2538,7 +2538,7 @@ func TestBuildHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildHandler() error = %v", err)
 		}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":10,"runtimeName":"ghost"}}`))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":10,"runtimeName":"ghost"}}`))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
 		if w.Code != http.StatusBadRequest {
@@ -2555,31 +2555,29 @@ func TestBuildHandler(t *testing.T) {
 
 	t.Run("preferences rejects purge delay out of range", func(t *testing.T) {
 		t.Parallel()
-		for _, version := range []string{"v1", "v2"} {
-			for _, delay := range []string{"0", "9.999", "86400.001"} {
-				t.Run(version+"/"+delay, func(t *testing.T) {
-					t.Parallel()
-					s := newTestRouter(t, nil)
-					h, err := s.buildHandler()
-					if err != nil {
-						t.Fatal(err)
-					}
-					req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/"+version+"/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":`+delay+`}}`))
-					req.Header.Set("Content-Type", "application/json")
-					w := httptest.NewRecorder()
-					h.ServeHTTP(w, req)
-					if w.Code != http.StatusBadRequest {
-						t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusBadRequest, w.Body.String())
-					}
-					got := decodeError(t, w)
-					if got.Code != api.CodeBadRequest || got.Message != "purgeDelay must be between 10s and 24h0m0s" {
-						t.Errorf("error = %+v", got)
-					}
-					if got := s.prefs.Get("default").Settings.PurgeDelay; got != 15*time.Second {
-						t.Errorf("persisted purge delay = %s, want the default", got)
-					}
-				})
-			}
+		for _, delay := range []string{"0", "9.999", "86400.001"} {
+			t.Run(delay, func(t *testing.T) {
+				t.Parallel()
+				s := newTestRouter(t, nil)
+				h, err := s.buildHandler()
+				if err != nil {
+					t.Fatal(err)
+				}
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/server/preferences", strings.NewReader(`{"settings":{"purgeDelay":`+delay+`}}`))
+				req.Header.Set("Content-Type", "application/json")
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				if w.Code != http.StatusBadRequest {
+					t.Fatalf("status = %d, want %d: %s", w.Code, http.StatusBadRequest, w.Body.String())
+				}
+				got := decodeError(t, w)
+				if got.Code != api.CodeBadRequest || got.Message != "purgeDelay must be between 10s and 24h0m0s" {
+					t.Errorf("error = %+v", got)
+				}
+				if got := s.prefs.Get("default").Settings.PurgeDelay; got != 15*time.Second {
+					t.Errorf("persisted purge delay = %s, want the default", got)
+				}
+			})
 		}
 	})
 
@@ -2604,7 +2602,7 @@ func TestBuildHandler(t *testing.T) {
 				if err != nil {
 					t.Fatalf("buildHandler() error = %v", err)
 				}
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/server/config", http.NoBody)
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/server/config", http.NoBody)
 				req.RemoteAddr = "198.51.100.1:1234"
 				req.Header.Set(tc.header, "127.0.0.1")
 				w := httptest.NewRecorder()
@@ -2634,7 +2632,7 @@ func TestBuildHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("buildHandler() error = %v", err)
 		}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v1/server/config", http.NoBody)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caic/v2/server/config", http.NoBody)
 		req.RemoteAddr = "192.0.2.10:1234"
 		req.Header.Set("X-Forwarded-For", "127.0.0.1")
 		w := httptest.NewRecorder()
@@ -2656,7 +2654,7 @@ func TestBuildHandler(t *testing.T) {
 		s, h, user, registered := newMCPOAuthLifecycleRouter(t)
 		tokenResp := authorizeMCPClient(t, s.authStore, h, &user, &registered)
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"tasks_list","arguments":{}`)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"tasks_list","arguments":{}`)))
 		req.Host = "caic.example.com"
 		req.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -2689,7 +2687,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 				req.Host = "caic.example.com"
 				req.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 				if native {
@@ -2728,7 +2726,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				t.Parallel()
 
-				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("resources/list", `{}`)))
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("resources/list", `{}`)))
 				req.Host = "caic.example.com"
 				req.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 				if native {
@@ -2778,7 +2776,7 @@ func TestBuildHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("issue session token: %v", err)
 		}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"tasks_list","arguments":{}`)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"tasks_list","arguments":{}`)))
 		req.Host = "caic.example.com"
 		req.Header.Set("Authorization", "Bearer "+sessionJWT)
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -2796,7 +2794,7 @@ func TestBuildHandler(t *testing.T) {
 		s, h, user, registered := newMCPOAuthLifecycleRouter(t)
 		tokenResp := authorizeMCPClient(t, s.authStore, h, &user, &registered)
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader("not-json"))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader("not-json"))
 		req.Host = "caic.example.com"
 		req.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 		req.Header.Set("Origin", "https://evil.example.com")
@@ -2825,7 +2823,7 @@ func TestBuildHandler(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://caic.example.com/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "http://caic.example.com/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.RemoteAddr = tc.peer
 			req.Header.Set("Authorization", "Bearer "+token.AccessToken)
 			req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -2860,7 +2858,7 @@ func TestBuildHandler(t *testing.T) {
 		s, h, user, registered := newMCPOAuthLifecycleRouter(t)
 		tokenResp := authorizeMCPClient(t, s.authStore, h, &user, &registered)
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"task_create","arguments":{"prompt":"OPENAI_API_KEY=sk-secret","repos":["repo"]}`)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/call", `"name":"task_create","arguments":{"prompt":"OPENAI_API_KEY=sk-secret","repos":["repo"]}`)))
 		req.Host = "caic.example.com"
 		req.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 		req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -2899,7 +2897,7 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("buildHandler() error = %v", err)
 		}
 		for i, want := range []int{http.StatusOK, http.StatusTooManyRequests} {
-			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v1/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/caic/v2/mcp", strings.NewReader(mcpRequestJSON("tools/list", `{}`)))
 			req.Host = "caic.example.com"
 			req.RemoteAddr = fmt.Sprintf("192.0.2.55:%d", 1234+i)
 			req.Header.Set("Mcp-Protocol-Version", mcp.ProtocolVersion)
@@ -3269,7 +3267,7 @@ func TestOAuthCallbackStateValidation(t *testing.T) {
 	s.sessionSecret = secret
 	s.authStore = store
 	s.hostPolicy = host
-	githubCfg := oauthclient.NewGitHubConfig("cid", "csec", func(_ *http.Request) string { return "http://localhost/api/caic/v1/auth/github/callback" })
+	githubCfg := oauthclient.NewGitHubConfig("cid", "csec", func(_ *http.Request) string { return "http://localhost/api/caic/v2/auth/github/callback" })
 	githubCfg.TokenURL = tokenServer.URL
 	githubCfg.UserInfoURL = userServer.URL
 	githubCfg.Scopes = []string{"repo"}
@@ -3532,7 +3530,7 @@ func TestCreateTaskRuntimeCPUSettings(t *testing.T) {
 			}
 			body := fmt.Sprintf(`{"initialPrompt":{"text":"test"},"repos":[{"name":"myrepo"}],"harness":"claude","runtimeName":%q}`, tc.requested)
 			w := httptest.NewRecorder()
-			handlePrompt(testTaskHandlers(s).taskSvc.createTask)(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v1/tasks", strings.NewReader(body)))
+			handlePrompt(testTaskHandlers(s).taskSvc.createTask)(w, httptest.NewRequestWithContext(testHTTPContext(t), http.MethodPost, "/api/caic/v2/tasks", strings.NewReader(body)))
 			if w.Code != http.StatusOK {
 				t.Fatalf("create: %d %s", w.Code, w.Body.String())
 			}

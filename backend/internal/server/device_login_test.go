@@ -257,8 +257,8 @@ func TestDeviceLogin(t *testing.T) {
 					method, path, body string
 					status             int
 				}{
-					{http.MethodPost, "/api/caic/v1/tasks", "{}", http.StatusBadRequest},
-					{http.MethodGet, "/api/caic/v1/voice/token", "", http.StatusOK},
+					{http.MethodPost, "/api/caic/v2/tasks", "{}", http.StatusBadRequest},
+					{http.MethodGet, "/api/caic/v2/voice/token", "", http.StatusOK},
 					{http.MethodGet, "/oauth/authorize", "", http.StatusBadRequest},
 				} {
 					req := httptest.NewRequestWithContext(t.Context(), tc.method, "https://caic.example.com"+tc.path, strings.NewReader(tc.body))
@@ -294,7 +294,7 @@ func TestDeviceLogin(t *testing.T) {
 			if err := json.Unmarshal(registered.Body.Bytes(), &client); err != nil {
 				t.Fatal(err)
 			}
-			query := url.Values{"response_type": {"code"}, "client_id": {client.ClientID}, "redirect_uri": {"https://client.example/callback"}, "code_challenge": {strings.Repeat("A", 43)}, "code_challenge_method": {"S256"}, "resource": {"https://caic.example.com/api/caic/v1/mcp"}, "scope": {mcpAuthDefaultScope}}
+			query := url.Values{"response_type": {"code"}, "client_id": {client.ClientID}, "redirect_uri": {"https://client.example/callback"}, "code_challenge": {strings.Repeat("A", 43)}, "code_challenge_method": {"S256"}, "resource": {"https://caic.example.com/api/caic/v2/mcp"}, "scope": {mcpAuthDefaultScope}}
 			consentRequest := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "https://caic.example.com/oauth/authorize?"+query.Encode(), http.NoBody)
 			consentRequest.AddCookie(cookie)
 			consentPage := httptest.NewRecorder()
