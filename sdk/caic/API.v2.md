@@ -258,8 +258,6 @@ EventKind identifies the type of SSE event.
 | `error` |  |
 | `thinking` |  |
 | `thinkingDelta` |  |
-| `subagentStart` |  |
-| `subagentEnd` |  |
 | `nativeSubagent` |  |
 | `backgroundCommand` |  |
 | `backgroundRetired` |  |
@@ -2489,31 +2487,6 @@ EventThinkingDelta is a streaming thinking fragment.
 |-------|------|-------------|----------|
 | `text` | `string` |  | yes |
 
-### EventSubagentStart
-
-EventSubagentStart is emitted when a subagent task begins. It is the legacy
-harness-agnostic shape: no current parser produces it, and clients should
-render `EventNativeSubagent` instead. It stays in the v1 event union and the
-generated SDKs so existing clients that switch on these kinds keep compiling.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `taskID` | `string` |  | yes |
-| `description` | `string` |  | yes |
-
-### EventSubagentEnd
-
-EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
-It is the legacy harness-agnostic shape: no current parser produces it, and
-clients should render `EventNativeSubagent` instead. It stays in the v1 event
-union and the generated SDKs so existing clients that switch on these kinds
-keep compiling.
-
-| Field | Type | Description | Required |
-|-------|------|-------------|----------|
-| `taskID` | `string` |  | yes |
-| `status` | `string` | "completed", "failed", "stopped" | yes |
-
 ### EventNativeSubagent
 
 EventNativeSubagent is one lifecycle update for a harness native subagent.
@@ -2704,8 +2677,6 @@ EventMessage is one backend-neutral message in cached history and its live strea
 | `error` | `EventError` |  |  |
 | `thinking` | `EventThinking` |  |  |
 | `thinkingDelta` | `EventThinkingDelta` |  |  |
-| `subagentStart` | `EventSubagentStart` |  |  |
-| `subagentEnd` | `EventSubagentEnd` |  |  |
 | `nativeSubagent` | `EventNativeSubagent` |  |  |
 | `backgroundCommand` | `EventBackgroundCommand` |  |  |
 | `backgroundRetired` | `EventBackgroundRetired` |  |  |

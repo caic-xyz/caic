@@ -1272,8 +1272,6 @@ class RawGroupStream {
         }
         return PUSH_NOOP;
       }
-      case "subagentStart":
-      case "subagentEnd":
       case "nativeSubagent":
       case "backgroundCommand":
       case "backgroundRetired":

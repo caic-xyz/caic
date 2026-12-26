@@ -488,14 +488,6 @@ sealed interface EventKind {
         override val value = "thinkingDelta"
     }
     @Serializable
-    data object SubagentStart : EventKind {
-        override val value = "subagentStart"
-    }
-    @Serializable
-    data object SubagentEnd : EventKind {
-        override val value = "subagentEnd"
-    }
-    @Serializable
     data object NativeSubagent : EventKind {
         override val value = "nativeSubagent"
     }
@@ -563,8 +555,6 @@ object EventKindSerializer : KSerializer<EventKind> {
             "error" -> EventKind.Error
             "thinking" -> EventKind.Thinking
             "thinkingDelta" -> EventKind.ThinkingDelta
-            "subagentStart" -> EventKind.SubagentStart
-            "subagentEnd" -> EventKind.SubagentEnd
             "nativeSubagent" -> EventKind.NativeSubagent
             "backgroundCommand" -> EventKind.BackgroundCommand
             "backgroundRetired" -> EventKind.BackgroundRetired
@@ -3568,32 +3558,6 @@ data class EventThinking(val text: String)
 data class EventThinkingDelta(val text: String)
 
 /**
- * EventSubagentStart is emitted when a subagent task begins. It is the legacy
- * harness-agnostic shape: no current parser produces it, and clients should
- * render `EventNativeSubagent` instead. It stays in the v1 event union and the
- * generated SDKs so existing clients that switch on these kinds keep compiling.
- */
-@Serializable
-data class EventSubagentStart(
-    @SerialName("taskID") val taskID: String,
-    val description: String,
-)
-
-/**
- * EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
- * It is the legacy harness-agnostic shape: no current parser produces it, and
- * clients should render `EventNativeSubagent` instead. It stays in the v1 event
- * union and the generated SDKs so existing clients that switch on these kinds
- * keep compiling.
- */
-@Serializable
-data class EventSubagentEnd(
-    @SerialName("taskID") val taskID: String,
-    /** "completed", "failed", "stopped" */
-    val status: String,
-)
-
-/**
  * EventNativeSubagent is one lifecycle update for a harness native subagent.
  * ID and GroupID are opaque harness identities. Optional fields remain absent
  * when the harness did not expose them.
@@ -3808,8 +3772,6 @@ data class EventMessage(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val error: EventError? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val thinking: EventThinking? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val thinkingDelta: EventThinkingDelta? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val subagentStart: EventSubagentStart? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val subagentEnd: EventSubagentEnd? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val nativeSubagent: EventNativeSubagent? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val backgroundCommand: EventBackgroundCommand? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val backgroundRetired: EventBackgroundRetired? = null,

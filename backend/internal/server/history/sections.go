@@ -1162,7 +1162,7 @@ func (s *summaryCounter) group(m *v2.EventMessage) {
 		}
 	default:
 		switch m.Kind {
-		case v2.EventKindTodo, v2.EventKindSkillLoad, v2.EventKindLog, v2.EventKindSyncActivity, v2.EventKindCommitSnapshot, v2.EventKindNativeSubagent, v2.EventKindBackgroundCommand, v2.EventKindBackgroundRetired, v2.EventKindSubagentStart, v2.EventKindSubagentEnd:
+		case v2.EventKindTodo, v2.EventKindSkillLoad, v2.EventKindLog, v2.EventKindSyncActivity, v2.EventKindCommitSnapshot, v2.EventKindNativeSubagent, v2.EventKindBackgroundCommand, v2.EventKindBackgroundRetired:
 			return
 		case v2.EventKindUsage:
 			s.usageSinceTool = true

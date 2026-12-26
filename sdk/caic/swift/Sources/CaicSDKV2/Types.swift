@@ -255,8 +255,6 @@ public struct EventKind: Codable, Equatable, Hashable {
     public static let Error = EventKind("error")
     public static let Thinking = EventKind("thinking")
     public static let ThinkingDelta = EventKind("thinkingDelta")
-    public static let SubagentStart = EventKind("subagentStart")
-    public static let SubagentEnd = EventKind("subagentEnd")
     public static let NativeSubagent = EventKind("nativeSubagent")
     public static let BackgroundCommand = EventKind("backgroundCommand")
     public static let BackgroundRetired = EventKind("backgroundRetired")
@@ -4757,36 +4755,6 @@ public struct EventThinkingDelta: Codable {
     }
 }
 
-/// EventSubagentStart is emitted when a subagent task begins. It is the legacy
-/// harness-agnostic shape: no current parser produces it, and clients should
-/// render `EventNativeSubagent` instead. It stays in the v1 event union and the
-/// generated SDKs so existing clients that switch on these kinds keep compiling.
-public struct EventSubagentStart: Codable {
-    public let taskID: String
-    public let description: String
-
-    public init(taskID: String, description: String) {
-        self.taskID = taskID
-        self.description = description
-    }
-}
-
-/// EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
-/// It is the legacy harness-agnostic shape: no current parser produces it, and
-/// clients should render `EventNativeSubagent` instead. It stays in the v1 event
-/// union and the generated SDKs so existing clients that switch on these kinds
-/// keep compiling.
-public struct EventSubagentEnd: Codable {
-    public let taskID: String
-    /// "completed", "failed", "stopped"
-    public let status: String
-
-    public init(taskID: String, status: String) {
-        self.taskID = taskID
-        self.status = status
-    }
-}
-
 /// EventNativeSubagent is one lifecycle update for a harness native subagent.
 /// ID and GroupID are opaque harness identities. Optional fields remain absent
 /// when the harness did not expose them.
@@ -5095,8 +5063,6 @@ public struct EventMessage: Codable {
     public let error: EventError?
     public let thinking: EventThinking?
     public let thinkingDelta: EventThinkingDelta?
-    public let subagentStart: EventSubagentStart?
-    public let subagentEnd: EventSubagentEnd?
     public let nativeSubagent: EventNativeSubagent?
     public let backgroundCommand: EventBackgroundCommand?
     public let backgroundRetired: EventBackgroundRetired?
@@ -5109,7 +5075,7 @@ public struct EventMessage: Codable {
     public let commitSnapshot: EventCommitSnapshot?
     public let skillLoad: EventSkillLoad?
 
-    public init(source: EventMessageSource? = nil, kind: EventKind, ts: Int, `init`: EventInit? = nil, text: EventText? = nil, textDelta: EventTextDelta? = nil, toolUse: EventToolUse? = nil, toolResult: EventToolResult? = nil, ask: EventAsk? = nil, usage: EventUsage? = nil, result: EventResult? = nil, system: EventSystem? = nil, userInput: Prompt? = nil, todo: EventTodo? = nil, error: EventError? = nil, thinking: EventThinking? = nil, thinkingDelta: EventThinkingDelta? = nil, subagentStart: EventSubagentStart? = nil, subagentEnd: EventSubagentEnd? = nil, nativeSubagent: EventNativeSubagent? = nil, backgroundCommand: EventBackgroundCommand? = nil, backgroundRetired: EventBackgroundRetired? = nil, log: EventLog? = nil, syncActivity: EventSyncActivity? = nil, toolOutputDelta: EventToolOutputDelta? = nil, widget: EventWidget? = nil, widgetDelta: EventWidgetDelta? = nil, rateLimit: EventRateLimit? = nil, commitSnapshot: EventCommitSnapshot? = nil, skillLoad: EventSkillLoad? = nil) {
+    public init(source: EventMessageSource? = nil, kind: EventKind, ts: Int, `init`: EventInit? = nil, text: EventText? = nil, textDelta: EventTextDelta? = nil, toolUse: EventToolUse? = nil, toolResult: EventToolResult? = nil, ask: EventAsk? = nil, usage: EventUsage? = nil, result: EventResult? = nil, system: EventSystem? = nil, userInput: Prompt? = nil, todo: EventTodo? = nil, error: EventError? = nil, thinking: EventThinking? = nil, thinkingDelta: EventThinkingDelta? = nil, nativeSubagent: EventNativeSubagent? = nil, backgroundCommand: EventBackgroundCommand? = nil, backgroundRetired: EventBackgroundRetired? = nil, log: EventLog? = nil, syncActivity: EventSyncActivity? = nil, toolOutputDelta: EventToolOutputDelta? = nil, widget: EventWidget? = nil, widgetDelta: EventWidgetDelta? = nil, rateLimit: EventRateLimit? = nil, commitSnapshot: EventCommitSnapshot? = nil, skillLoad: EventSkillLoad? = nil) {
         self.source = source
         self.kind = kind
         self.ts = ts
@@ -5127,8 +5093,6 @@ public struct EventMessage: Codable {
         self.error = error
         self.thinking = thinking
         self.thinkingDelta = thinkingDelta
-        self.subagentStart = subagentStart
-        self.subagentEnd = subagentEnd
         self.nativeSubagent = nativeSubagent
         self.backgroundCommand = backgroundCommand
         self.backgroundRetired = backgroundRetired

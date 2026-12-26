@@ -133,8 +133,6 @@ export type EventKind =
   | "error"
   | "thinking"
   | "thinkingDelta"
-  | "subagentStart"
-  | "subagentEnd"
   | "nativeSubagent"
   | "backgroundCommand"
   | "backgroundRetired"
@@ -163,8 +161,6 @@ export const EventKindTodo = "todo";
 export const EventKindError = "error";
 export const EventKindThinking = "thinking";
 export const EventKindThinkingDelta = "thinkingDelta";
-export const EventKindSubagentStart = "subagentStart";
-export const EventKindSubagentEnd = "subagentEnd";
 export const EventKindNativeSubagent = "nativeSubagent";
 export const EventKindBackgroundCommand = "backgroundCommand";
 export const EventKindBackgroundRetired = "backgroundRetired";
@@ -2399,30 +2395,6 @@ export interface EventThinkingDelta {
 }
 
 /**
- * EventSubagentStart is emitted when a subagent task begins. It is the legacy
- * harness-agnostic shape: no current parser produces it, and clients should
- * render `EventNativeSubagent` instead. It stays in the v1 event union and the
- * generated SDKs so existing clients that switch on these kinds keep compiling.
- */
-export interface EventSubagentStart {
-  taskID: string;
-  description: string;
-}
-
-/**
- * EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
- * It is the legacy harness-agnostic shape: no current parser produces it, and
- * clients should render `EventNativeSubagent` instead. It stays in the v1 event
- * union and the generated SDKs so existing clients that switch on these kinds
- * keep compiling.
- */
-export interface EventSubagentEnd {
-  taskID: string;
-  /** "completed", "failed", "stopped" */
-  status: string;
-}
-
-/**
  * EventNativeSubagent is one lifecycle update for a harness native subagent.
  * ID and GroupID are opaque harness identities. Optional fields remain absent
  * when the harness did not expose them.
@@ -2625,8 +2597,6 @@ export interface EventMessage {
   error?: EventError;
   thinking?: EventThinking;
   thinkingDelta?: EventThinkingDelta;
-  subagentStart?: EventSubagentStart;
-  subagentEnd?: EventSubagentEnd;
   nativeSubagent?: EventNativeSubagent;
   backgroundCommand?: EventBackgroundCommand;
   backgroundRetired?: EventBackgroundRetired;

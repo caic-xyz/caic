@@ -106,8 +106,6 @@ function isVisualTimelineEvent(event: EventMessage): boolean {
     case "backgroundCommand":
     case "backgroundRetired":
     case "skillLoad":
-    case "subagentEnd":
-    case "subagentStart":
     case "syncActivity":
     case "system":
     case "todo":

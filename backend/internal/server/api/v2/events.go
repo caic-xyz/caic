@@ -35,8 +35,6 @@ const (
 	EventKindError             EventKind = "error"
 	EventKindThinking          EventKind = "thinking"
 	EventKindThinkingDelta     EventKind = "thinkingDelta"
-	EventKindSubagentStart     EventKind = "subagentStart"
-	EventKindSubagentEnd       EventKind = "subagentEnd"
 	EventKindNativeSubagent    EventKind = "nativeSubagent"
 	EventKindBackgroundCommand EventKind = "backgroundCommand"
 	EventKindBackgroundRetired EventKind = "backgroundRetired"
@@ -48,9 +46,6 @@ const (
 	EventKindRateLimit         EventKind = "rateLimit"
 	EventKindCommitSnapshot    EventKind = "commitSnapshot"
 	EventKindSkillLoad         EventKind = "skillLoad"
-
-	// TODO: remove subagentStart and subagentEnd with their payload types and
-	// EventMessage fields once SDK consumers no longer switch on the kinds.
 )
 
 // StreamHeartbeat proves transport liveness independently of mutable
@@ -86,8 +81,6 @@ type EventMessage struct {
 	Error             *EventError             `json:"error,omitzero"`
 	Thinking          *EventThinking          `json:"thinking,omitzero"`
 	ThinkingDelta     *EventThinkingDelta     `json:"thinkingDelta,omitzero"`
-	SubagentStart     *EventSubagentStart     `json:"subagentStart,omitzero"`
-	SubagentEnd       *EventSubagentEnd       `json:"subagentEnd,omitzero"`
 	NativeSubagent    *EventNativeSubagent    `json:"nativeSubagent,omitzero"`
 	BackgroundCommand *EventBackgroundCommand `json:"backgroundCommand,omitzero"`
 	BackgroundRetired *EventBackgroundRetired `json:"backgroundRetired,omitzero"`
@@ -397,25 +390,6 @@ type EventThinking struct {
 // EventThinkingDelta is a streaming thinking fragment.
 type EventThinkingDelta struct {
 	Text string `json:"text"`
-}
-
-// EventSubagentStart is emitted when a subagent task begins. It is the legacy
-// harness-agnostic shape: no current parser produces it, and clients should
-// render [EventNativeSubagent] instead. It stays in the v1 event union and the
-// generated SDKs so existing clients that switch on these kinds keep compiling.
-type EventSubagentStart struct {
-	TaskID      string `json:"taskID"`
-	Description string `json:"description"`
-}
-
-// EventSubagentEnd is emitted when a subagent task completes, fails, or stops.
-// It is the legacy harness-agnostic shape: no current parser produces it, and
-// clients should render [EventNativeSubagent] instead. It stays in the v1 event
-// union and the generated SDKs so existing clients that switch on these kinds
-// keep compiling.
-type EventSubagentEnd struct {
-	TaskID string `json:"taskID"`
-	Status string `json:"status"` // "completed", "failed", "stopped"
 }
 
 // EventNativeSubagentStatus is the observed native lifecycle reported by a harness.

@@ -5583,8 +5583,6 @@
           "error",
           "thinking",
           "thinkingDelta",
-          "subagentStart",
-          "subagentEnd",
           "nativeSubagent",
           "backgroundCommand",
           "backgroundRetired",
@@ -5653,12 +5651,6 @@
           },
           "source": {
             "$ref": "#/components/schemas/EventMessageSource"
-          },
-          "subagentEnd": {
-            "$ref": "#/components/schemas/EventSubagentEnd"
-          },
-          "subagentStart": {
-            "$ref": "#/components/schemas/EventSubagentStart"
           },
           "syncActivity": {
             "$ref": "#/components/schemas/EventSyncActivity"
@@ -6065,23 +6057,6 @@
           "diskUsed"
         ]
       },
-      "EventSubagentEnd": {
-        "type": "object",
-        "description": "EventSubagentEnd is emitted when a subagent task completes, fails, or stops.\nIt is the legacy harness-agnostic shape: no current parser produces it, and\nclients should render `EventNativeSubagent` instead. It stays in the v1 event\nunion and the generated SDKs so existing clients that switch on these kinds\nkeep compiling.",
-        "properties": {
-          "status": {
-            "type": "string",
-            "description": "\"completed\", \"failed\", \"stopped\""
-          },
-          "taskID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "taskID",
-          "status"
-        ]
-      },
       "EventSubagentSpawn": {
         "type": "object",
         "description": "EventSubagentSpawn is one backend-normalized subagent invocation.",
@@ -6102,22 +6077,6 @@
         "required": [
           "agent",
           "task"
-        ]
-      },
-      "EventSubagentStart": {
-        "type": "object",
-        "description": "EventSubagentStart is emitted when a subagent task begins. It is the legacy\nharness-agnostic shape: no current parser produces it, and clients should\nrender `EventNativeSubagent` instead. It stays in the v1 event union and the\ngenerated SDKs so existing clients that switch on these kinds keep compiling.",
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "taskID": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "taskID",
-          "description"
         ]
       },
       "EventSyncActivity": {

@@ -4,7 +4,7 @@
 // Each validator checks structural correctness at runtime and throws
 // TypeError on mismatch. Unknown kinds pass through for forward compat.
 
-import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentEnd, EventSubagentSpawn, EventSubagentStart, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryActivityRun, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryIdleSpan, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryTimeSpan, HistoryToolTiming, HistoryTurn, HistoryTurnRow, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
+import type { AskOption, AskQuestion, BranchAction, BranchInfo, CIStatus, CPUThrottlePeriod, CheckConclusion, CheckStatus, DiffFileStat, EventAsk, EventBackgroundCommand, EventBackgroundRetired, EventChangeStat, EventCommitSnapshot, EventCost, EventCostSource, EventError, EventFileChange, EventInit, EventKind, EventLog, EventMessage, EventMessageSource, EventNativeSubagent, EventNativeSubagentScope, EventNativeSubagentStatus, EventRateLimit, EventRateLimitStatus, EventRepositoryCommit, EventResult, EventSkillLoad, EventStats, EventSubagentSpawn, EventSyncActivity, EventSyncActivityPhase, EventSyncActivityStatus, EventSystem, EventSystemSubtype, EventText, EventTextDelta, EventThinking, EventThinkingDelta, EventTodo, EventToolInputKind, EventToolInputView, EventToolOutputDelta, EventToolResult, EventToolUse, EventUsage, EventWidget, EventWidgetDelta, Forge, ForgeCheck, ForgePRState, GitOperation, GitRepositoryState, Harness, HistoryActivity, HistoryActivityRun, HistoryBackgroundCommand, HistoryBootstrap, HistoryCheckpoint, HistoryEvent, HistoryIdleSpan, HistoryManifest, HistoryMetadata, HistoryPosition, HistoryReset, HistoryRoute, HistoryRunningTurn, HistorySection, HistorySlice, HistoryStats, HistoryTimeSpan, HistoryToolTiming, HistoryTurn, HistoryTurnRow, InputImage, LocalUsage, LocalWindow, PendingInput, Prompt, ProviderAuthKind, ProviderFetchStatus, ProviderQuota, QuotaBalance, QuotaProvider, QuotaRateLimit, Repo, ResourceLevel, RuntimeInstance, ServerHealth, StreamHeartbeat, SubmoduleDiffStat, Task, TaskBackground, TaskBackgroundItem, TaskBackgroundItemKind, TaskHistoryStreamError, TaskListEvent, TaskListRestorationStatus, TaskPlan, TaskRateLimit, TaskRepo, TaskStartupFailure, TaskState, TodoItem, UnassessedQuotaWindow, UnmappedRepository, UsageResp, Warning, WarningCategory, WarningDetail } from "./types.gen";
 
 // ---- helpers ----
 
@@ -865,26 +865,6 @@ export function validateEventThinkingDelta(raw: ValidatorInput): EventThinkingDe
   };
 }
 
-export function validateEventSubagentStart(raw: ValidatorInput): EventSubagentStart {
-  const obj = asObject(raw, "EventSubagentStart");
-  if (!Object.prototype.hasOwnProperty.call(obj, "taskID")) throw new TypeError("missing required field: EventSubagentStart.taskID");
-  if (!Object.prototype.hasOwnProperty.call(obj, "description")) throw new TypeError("missing required field: EventSubagentStart.description");
-  return {
-    taskID: asString(obj["taskID"], "EventSubagentStart.taskID"),
-    description: asString(obj["description"], "EventSubagentStart.description"),
-  };
-}
-
-export function validateEventSubagentEnd(raw: ValidatorInput): EventSubagentEnd {
-  const obj = asObject(raw, "EventSubagentEnd");
-  if (!Object.prototype.hasOwnProperty.call(obj, "taskID")) throw new TypeError("missing required field: EventSubagentEnd.taskID");
-  if (!Object.prototype.hasOwnProperty.call(obj, "status")) throw new TypeError("missing required field: EventSubagentEnd.status");
-  return {
-    taskID: asString(obj["taskID"], "EventSubagentEnd.taskID"),
-    status: asString(obj["status"], "EventSubagentEnd.status"),
-  };
-}
-
 export function validateEventNativeSubagent(raw: ValidatorInput): EventNativeSubagent {
   const obj = asObject(raw, "EventNativeSubagent");
   if (!Object.prototype.hasOwnProperty.call(obj, "id")) throw new TypeError("missing required field: EventNativeSubagent.id");
@@ -1115,14 +1095,6 @@ export function validateEventMessage(raw: ValidatorInput): EventMessage {
     case "thinkingDelta":
       if (!Object.prototype.hasOwnProperty.call(obj, "thinkingDelta")) throw new TypeError("missing required field: EventMessage.thinkingDelta");
       Object.defineProperty(result, "thinkingDelta", { value: validateEventThinkingDelta(obj["thinkingDelta"]), enumerable: true, writable: true, configurable: true });
-      break;
-    case "subagentStart":
-      if (!Object.prototype.hasOwnProperty.call(obj, "subagentStart")) throw new TypeError("missing required field: EventMessage.subagentStart");
-      Object.defineProperty(result, "subagentStart", { value: validateEventSubagentStart(obj["subagentStart"]), enumerable: true, writable: true, configurable: true });
-      break;
-    case "subagentEnd":
-      if (!Object.prototype.hasOwnProperty.call(obj, "subagentEnd")) throw new TypeError("missing required field: EventMessage.subagentEnd");
-      Object.defineProperty(result, "subagentEnd", { value: validateEventSubagentEnd(obj["subagentEnd"]), enumerable: true, writable: true, configurable: true });
       break;
     case "nativeSubagent":
       if (!Object.prototype.hasOwnProperty.call(obj, "nativeSubagent")) throw new TypeError("missing required field: EventMessage.nativeSubagent");
