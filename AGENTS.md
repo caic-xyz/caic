@@ -50,35 +50,36 @@ the policy on `ScriptV2` in `backend/internal/agent/relay/embed.go`.
   `go doc github.com/maruel/apisdkgen/apispec.AcceptedBreaks` describes its
   fields.
 
-Persisted data stays readable. Persisted data is the files, logs, caches,
-spools, cookies, and browser storage that a released caic wrote. A file path
-or `version` field holds its version; a format without one is version 1. A
-breaking change ships as version N+1 beside version N:
+Persisted data stays readable across releases. Persisted data is the files,
+logs, caches, spools, cookies, and browser storage that a released caic wrote. A
+file path or `version` field holds its version; a format without one is version
+1.
 
 - Breaking: remove or rename a field or enum value; change a type, unit, or
-  meaning; make an optional field required; reject data that version N
-  accepts. Adding an optional field or changing a default is not breaking.
-- Copy the vN package to vN+1 and change the copy: `data/v4` beside `data/v3`.
-- Each storage `vN` package declares its persisted root types as `Storage` in
+  meaning; make an optional field required; reject data that version N accepts.
+  Adding an optional field or changing a default is not breaking and keeps vN.
+- A breaking change copies the `data/vN` package to `data/vN+1` and changes the
+  copy, such as `data/v4` beside `data/v3`. Use the vN types directly; do not
+  declare aliases or forwarding wrappers for them.
+- Each `data/vN` package declares its persisted root types as `Storage` in
   `schema.go`. `make fix` regenerates `schema.json` beside it; it and
   `make verify` reject a change that stops the reader from accepting data
   written by the previous release tag. JSON readers and writers use
   `encoding/json/v2`.
-- Use the vN types directly. Do not declare type, constant, or variable
-  aliases or forwarding wrappers for them; saving churn does not justify an
-  alias.
-- Move writers to vN+1. Read vN, or migrate it to vN+1, through an adapter
-  over the current implementation.
-- Delete vN, with its adapter and tests, only once no vN data can remain: a
-  migration rewrote it, or its retention expired. Mark that vN declaration and
-  adapter with
-  `TODO(YYYY-MM-DD): delete vN once this date has passed and two release tags contain vN+1.`
-  The date is the commit date plus 7 days, or the end of the retention if
-  later. Count tags with
-  `git fetch --tags origin && git tag --contains <commit that added vN+1>`.
-- Keep the reader of vN data that nothing rewrites or expires, without a date
-  marker: task logs are never rewritten, so every format stored inside them
-  keeps its reader, such as `taskslog/data/v3` and `acp/data/v1`.
+- Writers move to vN+1 in the same change. Readers convert vN to the current
+  types through an adapter. A file that its owner saves whole migrates on open:
+  read vN, then save vN+1.
+- A cache that its reader rebuilds on a version mismatch replaces its package
+  instead of adding vN+1.
+- Delete vN, with its adapter and tests, once the first release tag that
+  writes vN+1 is more than 90 days old. Find that tag with
+  `git fetch --tags origin && git tag --contains <commit that moved writers to vN+1> --sort=creatordate | head -1`
+  and its date with `git log -1 --format=%cs <tag>`. Mark each vN declaration
+  and adapter with this undated marker:
+  `TODO: delete vN once the first release tag that writes vN+1 is more than 90 days old.`
+- Data that nothing rewrites keeps its vN reader with no marker. Task logs are
+  never rewritten, so every format stored inside them qualifies, such as
+  `taskslog/data/v3` and `acp/data/v1`.
 
 ### Documentation Changes
 

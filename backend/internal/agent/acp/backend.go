@@ -432,8 +432,6 @@ func (w *wireFormat) EncodePrompt(p agent.Prompt) ([]byte, error) {
 
 // linkedImage restores a prompt image recorded by older caic releases as a
 // resource_link with _meta.caic.imageData.
-// TODO(2026-12-11): delete linkedImage and acp/data/v1 once this date has passed
-// and two release tags stop writing resource_link image blocks.
 func linkedImage(content *acp.PromptContent) (v4.ImageData, bool) {
 	if len(content.Meta) == 0 {
 		return v4.ImageData{}, false

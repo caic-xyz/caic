@@ -315,7 +315,7 @@ func (l *Log) recordOptions(h v3.FileHeader) ([]json.Options, error) {
 	case currentVersion:
 		return nil, nil
 	case 2:
-		// TODO(2026-12-07): delete v2 once this date has passed and two release tags contain v3.
+		// TODO: delete v2 once the first release tag that writes v3 is more than 90 days old.
 		// Version 2 wrote the record time as an RFC 3339 string.
 		return []json.Options{json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, t *apidto.Time) error {
 			var v time.Time
@@ -332,6 +332,9 @@ func (l *Log) recordOptions(h v3.FileHeader) ([]json.Options, error) {
 
 // migrateV2 validates the header of the plain day file at path and rewrites a
 // version 2 file as the current version, so appended records match its header.
+//
+// TODO: delete this function and writeMigrated with v2 once the first release
+// tag that writes v3 is more than 90 days old.
 func (l *Log) migrateV2(path string) error {
 	temp := path + tempSuffix
 	migrated, err := l.writeMigrated(path, temp)

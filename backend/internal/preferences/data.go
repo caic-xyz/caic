@@ -40,7 +40,7 @@ func decodeUsersFile(raw []byte) (*usersFile, error) {
 // Version 1 (v1.Duration) stored purgeDelay as integer nanoseconds; version 2
 // stores seconds. Every other member is unchanged.
 //
-// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
+// TODO: delete v1 once the first release tag that writes v2 is more than 90 days old.
 func decodePreferences(raw jsontext.Value) (*v2.Preferences, error) {
 	var head struct {
 		Version int `json:"version"`

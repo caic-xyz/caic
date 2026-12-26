@@ -626,7 +626,7 @@ func decodeUsersFile(data []byte) (*v2.UsersFile, error) {
 		}
 		return &f, nil
 	case v1.Version:
-		// TODO(2026-12-07): delete v1 once this date has passed and two release tags contain v2.
+		// TODO: delete v1 once the first release tag that writes v2 is more than 90 days old.
 		var f v1.UsersFile
 		if err := json.Unmarshal(data, &f); err != nil {
 			return nil, fmt.Errorf("parse users: %w", err)
