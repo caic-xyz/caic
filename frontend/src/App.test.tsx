@@ -5,6 +5,7 @@ import { historyManifest } from "@tests/history";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { createSignal, Show, useContext } from "solid-js";
 import { expect, vi } from "@tests/expect";
+import { makeTask } from "@tests/task";
 import { wireJSON } from "@tests/wire";
 import { FakeEventSource } from "@tests/eventSource";
 import { validateTaskListEvent } from "@sdk/validate.gen";
@@ -27,34 +28,6 @@ import type {
 // Structured HTTP errors preserve the transport status used by route recovery.
 function apiError(status: number): Error & { status: number } {
   return Object.assign(new Error(`HTTP ${status}`), { status });
-}
-
-function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    pendingInput: null,
-    id: "task1",
-    initialPrompt: "do something",
-    title: "do something",
-    state: "branching",
-    stateUpdatedAt: new Date("2026-01-01T00:00:00Z"),
-    costUSD: 0,
-    costKnown: false,
-    costComplete: false,
-    duration: 0,
-    numTurns: 0,
-    cumulativeInputTokens: 0,
-    cumulativeOutputTokens: 0,
-    cumulativeCacheCreationInputTokens: 0,
-    cumulativeCacheReadInputTokens: 0,
-    activeInputTokens: 0,
-    activeCacheReadTokens: 0,
-    stoppedDiskUsedBytes: -1,
-    contextWindowLimit: 0,
-    autoCompactTokenLimit: 0,
-    harness: "claude",
-    runtime: { id: "rt1" },
-    ...overrides,
-  };
 }
 
 function deferred<T>() {
@@ -366,7 +339,7 @@ beforeEach(() => {
     branches: [{ name: "main" }, { name: "dev", remote: "origin" }],
   });
   vi.mocked(api.cloneRepo).mockResolvedValue(newRepo);
-  vi.mocked(api.createTask).mockResolvedValue(makeTask());
+  vi.mocked(api.createTask).mockResolvedValue(makeTask({}));
   vi.mocked(api.getTaskHandoff).mockResolvedValue({
     prompt: "Generated handoff prompt",
   });
@@ -434,14 +407,14 @@ it("waits after tool registration for an authoritative initial snapshot, includi
   await waitForTaskEventsSubscription();
   await waitFor(() => expect(readiness.length).toBeGreaterThan(0));
   expect(readiness.some((message) => message.ready)).toBe(false);
-  dispatchSSE({ kind: "snapshot", snapshot: [makeTask()], complete: false });
-  dispatchSSE({ kind: "upsert", upsert: makeTask() });
+  dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})], complete: false });
+  dispatchSSE({ kind: "upsert", upsert: makeTask({}) });
   expect(readiness.some((message) => message.ready)).toBe(false);
   dispatchSSE({ kind: "snapshot", snapshot: [], complete: true });
   await waitFor(() => expect(readiness.at(-1)?.ready).toBe(true));
   expect(readiness.at(-1)?.tools).toEqual([expect.objectContaining({ name: "focus_task" })]);
   const preparedCount = readiness.length;
-  dispatchSSE({ kind: "upsert", upsert: makeTask() });
+  dispatchSSE({ kind: "upsert", upsert: makeTask({}) });
   networkOnline(false);
   networkOnline(true);
   await waitFor(() => expect(taskEventSubscriptions).toBe(3));
@@ -1298,7 +1271,7 @@ describe("Performance turn view", () => {
 
   it("opens a turn from the overview strip and returns through the breadcrumb", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
+    vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     // Routes match in registration order; this manifest precedes the empty default.
     fetchRouter.routes.unshift({ method: "GET", match: /\/history\/manifest$/, respond: () => turnsManifest(2) });
     const { history } = renderApp("/task/@task1+do-something/perf");
@@ -1315,7 +1288,7 @@ describe("Performance turn view", () => {
   });
 
   it("announces loading and pricing in a mounted live region, never as a block above the view", async () => {
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
+    vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     let release: (value: unknown) => void = () => {};
     fetchRouter.routes.unshift(
       { method: "GET", match: /\/history\/manifest$/, respond: () => turnsManifest(2) },
@@ -1335,7 +1308,7 @@ describe("Performance turn view", () => {
   });
 
   it("reports an unknown turn inside the pane", async () => {
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
+    vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     fetchRouter.routes.unshift({ method: "GET", match: /\/history\/manifest$/, respond: () => turnsManifest(2) });
     renderApp("/task/@task1+do-something/perf/turns/9");
 
@@ -1491,7 +1464,7 @@ describe("App keyboard shortcuts", () => {
     renderApp("/task/@task1+do-something");
     expect(screen.queryByTestId("task-detail-prompt")).not.toBeInTheDocument();
 
-    taskLoad.resolve(makeTask());
+    taskLoad.resolve(makeTask({}));
 
     await waitFor(() => expect(screen.getByTestId("task-detail-prompt")).toHaveFocus());
   });
@@ -1564,7 +1537,7 @@ describe("App keyboard shortcuts", () => {
 
   it("navigates tasks with PageDown while editing the prompt", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     const { history } = renderApp();
     await waitForTaskEventsSubscription();
     dispatchSSE({ kind: "snapshot", snapshot: [task] });
@@ -1579,11 +1552,11 @@ describe("App keyboard shortcuts", () => {
 
   it("navigates with PageDown after clicking task-detail content", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     vi.mocked(api.getTask).mockResolvedValue(task);
     renderApp("/task/@task1+do-something");
     await waitForTaskEventsSubscription();
-    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()] });
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})] });
     await waitFor(() => expect(screen.getByTestId("task-detail-prompt")).toHaveFocus());
 
     await user.click(screen.getByTestId("task-detail-form"));
@@ -1647,7 +1620,7 @@ describe("App keyboard shortcuts", () => {
 
   it("moves between a task card and its detail prompt with Tab and Shift+Tab", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     const { history } = renderApp();
     await waitForTaskEventsSubscription();
     dispatchSSE({ kind: "snapshot", snapshot: [task] });
@@ -1731,7 +1704,7 @@ describe("App keyboard shortcuts", () => {
 
   it("focuses the selected task's prompt with slash", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     vi.mocked(api.getTask).mockResolvedValue(task);
     const { history } = renderApp("/task/@task1+do-something");
     const prompt = await screen.findByTestId("task-detail-prompt");
@@ -1760,7 +1733,7 @@ describe("App keyboard shortcuts", () => {
 
   it("keeps slash in the subview and focuses the prompt from the conversation pane", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.getTask).mockResolvedValue(makeTask());
+    vi.mocked(api.getTask).mockResolvedValue(makeTask({}));
     const { history } = renderApp("/task/@task1+do-something/perf");
     const close = await screen.findByRole("button", { name: "Close view" });
     close.focus();
@@ -1791,7 +1764,7 @@ describe("App keyboard shortcuts", () => {
 
   it("returns Escape from a detail prompt to the new-task prompt", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     vi.mocked(api.getTask).mockResolvedValue(task);
     const { history } = renderApp("/task/@task1+do-something");
     const prompt = await screen.findByTestId("task-detail-prompt");
@@ -1805,11 +1778,11 @@ describe("App keyboard shortcuts", () => {
 
   it("returns Escape from a task card to the new-task prompt", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     vi.mocked(api.getTask).mockResolvedValue(task);
     const { history } = renderApp("/task/@task1+do-something");
     await waitForTaskEventsSubscription();
-    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()] });
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})] });
     const card = await waitFor(() => {
       const found = document.querySelector<HTMLElement>("[data-task-id='task1']");
       if (!found) throw new Error("Task card was not rendered");
@@ -1825,7 +1798,7 @@ describe("App keyboard shortcuts", () => {
 
   it("does not navigate tasks while editing the prompt", async () => {
     const user = userEvent.setup();
-    const task = makeTask();
+    const task = makeTask({});
     renderApp();
     await waitForTaskEventsSubscription();
     dispatchSSE({ kind: "snapshot", snapshot: [task] });
@@ -1867,7 +1840,7 @@ describe("App keyboard shortcuts", () => {
     dispatchSSE({ kind: "delete", delete: "task1" });
     await waitFor(() => expect(screen.getByTestId("prompt-input")).toBeInTheDocument());
 
-    dispatchSSE({ kind: "upsert", upsert: makeTask() });
+    dispatchSSE({ kind: "upsert", upsert: makeTask({}) });
     const card = await waitFor(() => {
       const next = document.querySelector<HTMLElement>("[data-task-id='task1']");
       if (!next) throw new Error("recreated task card was not rendered");
@@ -3854,7 +3827,7 @@ describe("App repo chips: No repository", () => {
 
   it("resumes an opaque session and retains it for retry, then clears it after creation", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.createTask).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(makeTask());
+    vi.mocked(api.createTask).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(makeTask({}));
     renderApp();
 
     expect(screen.queryByRole("checkbox", { name: "Enable CAIC MCP delegation for this task" })).toBeNull();
@@ -4204,7 +4177,7 @@ describe("account-owned image drafts", () => {
     assert.ok(createCall !== undefined);
     expect(createCall[0].initialPrompt).toEqual({ text: "first prompt" });
     expect(createCall[1]?.images).toEqual([file]);
-    request.resolve(makeTask());
+    request.resolve(makeTask({}));
     await waitFor(() => expect(revoke).toHaveBeenCalledOnce());
     expect(prompt).toHaveTextContent("new prompt");
     expect(within(form).getAllByRole("img", { name: "attached" })).toHaveLength(1);
@@ -4216,7 +4189,7 @@ describe("account-owned image drafts", () => {
 
   it("retains images and text after a failed send, retries the same wire bytes, and releases on success", async () => {
     const { revoke } = enableImageDrafts();
-    vi.mocked(api.createTask).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(makeTask());
+    vi.mocked(api.createTask).mockRejectedValueOnce(new Error("Offline")).mockResolvedValueOnce(makeTask({}));
     const view = renderApp();
     const prompt = await screen.findByTestId("prompt-input");
     const form = prompt.closest("form");
@@ -4258,7 +4231,7 @@ describe("account-owned image drafts", () => {
     view.unmount();
     expect(signal?.aborted).toBe(true);
     expect(revoke).toHaveBeenCalledOnce();
-    request.resolve(makeTask());
+    request.resolve(makeTask({}));
     await request.promise;
     expect(api.createTask).toHaveBeenCalledOnce();
   });
@@ -4360,7 +4333,7 @@ it("keeps a screenshot started during submission when the preceding submission s
     fireEvent.click(within(form).getByTestId("attach-images"));
     fireEvent.click(screen.getByTestId("screenshot-menu-item"));
     await waitFor(() => expect(encode).toHaveBeenCalledOnce());
-    request.resolve(makeTask());
+    request.resolve(makeTask({}));
     await waitFor(() => expect(revoke).toHaveBeenCalledOnce());
     finishCapture(new Blob(["next capture"], { type: "image/jpeg" }));
     await waitFor(() => expect(within(form).getAllByRole("img", { name: "attached" })).toHaveLength(1));
@@ -4723,9 +4696,9 @@ it("drops restored drafts and late failures of tasks missing from a complete sna
   const { store, view } = await renderStore();
   try {
     store.setTaskActionError("gone", "Stop failed: task not found");
-    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()], complete: false });
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})], complete: false });
     expect(store.inputDraft("gone")).toBe("unlisted");
-    dispatchSSE({ kind: "snapshot", snapshot: [makeTask()] });
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})] });
     expect(store.inputDraft("gone")).toBe("");
     expect(store.taskActionError("gone")).toBeNull();
     expect(store.inputDraft("task1")).toBe("listed");

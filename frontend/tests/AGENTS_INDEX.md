@@ -16,6 +16,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `setup-dom.ts`: Installs shared Solid/router runtimes, jsdom globals, TSX transforms, and asset stubs for frontend tests.
 - `step-fixture.ts`: Generates faceted STEP assemblies, dense tetrahedra, rigid frames, and polygon prisms for import checks.
 - `step-worker.ts`: Controls STEP worker messages and records requests and termination without running an importer.
+- `task.ts`: Builds task API values for frontend fixtures.
 - `taskRoute.tsx`: Mounts a component on the task route shape that routes.tsx declares and provides the matched task as TaskWorkspace does.
 - `usage.ts`: Constructs explicit reported-cost provenance for dashboard fixtures.
 - `wire.ts`: Encodes test fixtures as the server's JSON wire does, with times as Unix seconds.

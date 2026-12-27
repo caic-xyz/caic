@@ -5,6 +5,7 @@ import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { MemoryRouter, Route } from "@solidjs/router";
 import { expect, vi } from "@tests/expect";
+import { makeTask } from "@tests/task";
 
 import type { EventStats, Task } from "@sdk/types.gen";
 
@@ -14,32 +15,7 @@ import TaskList, { type TaskListProps } from "./TaskList";
 import styles from "./TaskList.module.css";
 import levelStyles from "./TaskResourceIndicator.module.css";
 
-function task(id: string): Task {
-  return {
-    id,
-    pendingInput: null,
-    initialPrompt: "Do work",
-    title: "Do work",
-    state: "running",
-    stateUpdatedAt: new Date("2026-09-03T00:00:00Z"),
-    costUSD: 0,
-    costKnown: false,
-    costComplete: false,
-    duration: 0,
-    numTurns: 0,
-    cumulativeInputTokens: 0,
-    cumulativeOutputTokens: 0,
-    cumulativeCacheCreationInputTokens: 0,
-    cumulativeCacheReadInputTokens: 0,
-    activeInputTokens: 0,
-    activeCacheReadTokens: 0,
-    stoppedDiskUsedBytes: -1,
-    contextWindowLimit: 0,
-    autoCompactTokenLimit: 0,
-    harness: "claude",
-    runtime: { id: "runtime" },
-  };
-}
+const task = (id: string) => makeTask({ id, state: "running" });
 
 function taskListProps(tasks: Task[]): Omit<TaskListProps, "selectedId"> {
   return {

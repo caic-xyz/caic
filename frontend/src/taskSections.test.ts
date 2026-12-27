@@ -3,36 +3,12 @@
 import { describe, it } from "node:test";
 import type { Task, TaskState } from "@sdk/types.gen";
 import { expect } from "@tests/expect";
+import { makeTask } from "@tests/task";
 
 import { groupTasksByRepo, nextAliveTask, taskIdsAfter } from "./taskSections";
 
-function task(id: string, state: TaskState, repo: string): Task {
-  return {
-    id,
-    pendingInput: null,
-    initialPrompt: "Do work",
-    title: "Do work",
-    state,
-    stateUpdatedAt: new Date("2026-09-03T00:00:00Z"),
-    costUSD: 0,
-    costKnown: false,
-    costComplete: false,
-    duration: 0,
-    numTurns: 0,
-    cumulativeInputTokens: 0,
-    cumulativeOutputTokens: 0,
-    cumulativeCacheCreationInputTokens: 0,
-    cumulativeCacheReadInputTokens: 0,
-    activeInputTokens: 0,
-    activeCacheReadTokens: 0,
-    stoppedDiskUsedBytes: -1,
-    contextWindowLimit: 0,
-    autoCompactTokenLimit: 0,
-    harness: "claude",
-    runtime: { id: "runtime" },
-    repos: repo ? [{ name: repo, branch: "work" }] : undefined,
-  };
-}
+const task = (id: string, state: TaskState, repo: string) =>
+  makeTask({ id, state, repos: repo ? [{ name: repo, branch: "work" }] : undefined });
 
 describe("groupTasksByRepo", () => {
   it("puts tasks without a repository last even when only they are active", () => {
