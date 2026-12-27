@@ -102,6 +102,12 @@ export function taskRouteAccessors(route: Accessor<TaskRoute>): TaskRouteAccesso
 /** TaskWorkspace provides the matched task to the conversation and subviews it renders. */
 export const TaskRouteContext = createContext<TaskRouteAccessors>();
 
+/**
+ * Whether the sidebar is open beside the task. Its card names the task's title, repository, and branch, and it always
+ * lists the open task, so the task header names them only without it. A phone never shows the two side by side.
+ */
+export const SidebarOpenContext = createContext<Accessor<boolean>>(() => false);
+
 export function useTaskRoute(): TaskRouteAccessors {
   const route = useContext(TaskRouteContext);
   if (!route) throw new Error("useTaskRoute requires a task workspace");

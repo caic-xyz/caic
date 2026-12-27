@@ -1,7 +1,7 @@
 // Default layout: task creation with collapsible features and sidebar/detail panes with voice task numbers.
 
-import { type JSX, For, Show, createSignal, createEffect, onCleanup } from "solid-js";
-import { useTaskView } from "../taskView";
+import { type JSX, For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
+import { SidebarOpenContext, useTaskView } from "../taskView";
 import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import SendIcon from "@material-symbols/svg-400/outlined/send.svg?solid";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -44,6 +44,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
     if (s.selectedId() === null) setSidebarOverride(null);
   });
   const sidebarOpen = () => s.selectedId() === null || (sidebarOverride() ?? (mode() === "closed" || !compact()));
+  const sidebarBesideTask = createMemo(() => sidebarOpen() && !fullscreen());
 
   return (
     <>
@@ -258,7 +259,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             getTaskNumber={getVoiceTaskNumber}
           />
         </div>
-        {props.children}
+        <SidebarOpenContext.Provider value={sidebarBesideTask}>{props.children}</SidebarOpenContext.Provider>
       </Layout>
     </>
   );

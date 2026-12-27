@@ -1,4 +1,4 @@
-// Browser coverage for renaming a task from its card or task header and returning to automatic titling.
+// Browser coverage for renaming a task, automatic titling, and when the task header names the task.
 
 import { createTaskAPI, expect, resizeViewport, test, waitForTaskState } from "../helpers";
 
@@ -26,6 +26,44 @@ test("renaming the selected card keeps the chosen title until it is cleared", as
   await expect.poll(async () => (await api.getTask(id)).titleManual ?? false).toBe(false);
   // The cleared title goes away at once; the prompt stands in for the next one.
   await expect(card.getByText(prompt, { exact: true })).toBeVisible();
+});
+
+test("the task header names the task only while the sidebar does not", async ({ page, api, uniquePrompt }) => {
+  const prompt = uniquePrompt("name me once");
+  const id = await createTaskAPI(api, prompt);
+  await waitForTaskState(api, id, "waiting");
+  const branch = (await api.getTask(id)).repos?.[0]?.branch;
+  if (!branch) throw new Error("The task has no branch");
+  await page.goto(`/task/@${id}`);
+  const header = page.getByTestId("task-detail-header");
+  const title = header.getByRole("button", { name: `Rename task: ${prompt}` });
+  const branchName = header.getByText(branch, { exact: true });
+  const expectNamed = async (named: boolean) => {
+    await expect(title).toBeVisible({ visible: named });
+    await expect(branchName).toBeVisible({ visible: named });
+  };
+
+  await expect(page.getByTitle("Collapse sidebar")).toBeVisible();
+  await expectNamed(false);
+  await expect(page.locator(`[data-task-id="${id}"]`).getByText(branch, { exact: true })).toBeVisible();
+
+  await page.getByTitle("Collapse sidebar").click();
+  await expectNamed(true);
+  await page.getByTitle("Expand sidebar").click();
+  await expectNamed(false);
+
+  await page.goto(`/task/@${id}?fullscreen=1`);
+  await expectNamed(true);
+
+  // A docked view closes the sidebar at this width.
+  await resizeViewport(page, { width: 1000, height: 800 });
+  await page.goto(`/task/@${id}/info`);
+  await expect(page.getByTitle("Expand sidebar")).toBeVisible();
+  await expectNamed(true);
+
+  await resizeViewport(page, { width: 390, height: 844 });
+  await page.goto(`/task/@${id}`);
+  await expectNamed(true);
 });
 
 test.describe("phone", () => {

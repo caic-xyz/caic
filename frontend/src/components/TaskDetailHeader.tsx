@@ -1,6 +1,6 @@
-// TaskDetailHeader renders the task title editor, repository/CI status, quick links, usage indicator, and window controls.
+// Task header: title editor and repository unless the sidebar shows them, PR and CI status, links, usage, controls.
 
-import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show, useContext } from "solid-js";
 import { A } from "@solidjs/router";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
@@ -16,7 +16,7 @@ import { prefetchTaskDiff } from "../diffCache";
 import { formatBytes, formatElapsed } from "../formatting";
 import { taskAgentPath, taskAgentsPath, taskPerformancePath } from "../taskPath";
 import { useTaskTimeline } from "../TaskTimelineContext";
-import { useTaskRoute } from "../taskView";
+import { SidebarOpenContext, useTaskRoute } from "../taskView";
 import ActionButton from "./ActionButton";
 import Dropdown from "./Dropdown";
 import HistoryStatus from "./HistoryStatus";
@@ -123,6 +123,7 @@ interface TaskDetailHeaderProps {
 
 export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const route = useTaskRoute();
+  const sidebarOpen = useContext(SidebarOpenContext);
   const taskPath = () => route.path();
   const timeline = useTaskTimeline();
   // A list of one run would only repeat the click.
@@ -218,6 +219,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
 
   createEffect(() => {
     void props.fullscreen;
+    void sidebarOpen();
     scheduleHeaderLayout();
   });
 
@@ -261,7 +263,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   }
 
   return (
-    <div class={styles.header} classList={{ [styles.fullscreen]: props.fullscreen }} data-testid="task-detail-header">
+    <div class={styles.header} classList={{ [styles.sidebarOpen]: sidebarOpen() }} data-testid="task-detail-header">
       <div
         class={styles.headerContent}
         data-testid="task-detail-header-content"

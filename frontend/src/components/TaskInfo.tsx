@@ -197,7 +197,13 @@ function RepoTable(props: { repos?: TaskInfoRepo[] }) {
                 <td>{r.branch || "—"}</td>
                 <td class={styles.pathCell}>{r.gitRoot || "—"}</td>
                 <td class={styles.pathCell}>{r.containerPath || "—"}</td>
-                <td class={styles.pathCell}>{r.remoteURL || "—"}</td>
+                <td class={styles.pathCell}>
+                  <Show when={r.remoteURL} fallback="—">
+                    <a class={styles.taskLink} href={r.remoteURL} target="_blank" rel="noopener">
+                      {r.remoteURL}
+                    </a>
+                  </Show>
+                </td>
               </tr>
             )}
           </For>

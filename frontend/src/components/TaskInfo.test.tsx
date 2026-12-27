@@ -107,6 +107,28 @@ describe("TaskInfo", () => {
     expect(await findByText("yes")).toBeInTheDocument();
   });
 
+  it("links each repository to its forge", async () => {
+    getTaskInfoMock.mockResolvedValueOnce({
+      id: "task-1",
+      recorded: {
+        state: "running",
+        harness: "claude",
+        capabilities: {},
+        runtime: { id: "md-test" },
+        repos: [{ name: "repo", remoteURL: "https://github.com/org/repo" }],
+      },
+    });
+
+    const { findByRole } = renderWithRouter(() => (
+      <TaskInfo taskId="task-1" repo="repo" branch="branch" taskPath="/task/task-1" />
+    ));
+
+    expect(await findByRole("link", { name: "https://github.com/org/repo" })).toHaveAttribute(
+      "href",
+      "https://github.com/org/repo",
+    );
+  });
+
   it("shows the clickable fork origin", async () => {
     getTaskInfoMock.mockResolvedValueOnce({
       id: "3BVLTPC1U000",

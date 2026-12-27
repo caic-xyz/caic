@@ -178,7 +178,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TaskDetail.tsx`: TaskDetail orchestrates live conversation streaming, transcript anchoring, turn/session disclosures, and the prompt composer.
 - `TaskDetailHeader.module.css`: Task detail header layout, title row, repository/CI controls, and quick links.
 - `TaskDetailHeader.test.tsx`: Tests TaskDetailHeader disk usage, repo/diff/performance links, loading indicator, and header layout elision.
-- `TaskDetailHeader.tsx`: TaskDetailHeader renders the task title editor, repository/CI status, quick links, usage indicator, and window controls.
+- `TaskDetailHeader.tsx`: Task header: title editor and repository unless the sidebar shows them, PR and CI status, links, usage, controls.
 - `TaskInfo.module.css`: Styles for the workspace TaskInfo component with launch config and runtime metadata.
 - `TaskInfo.test.tsx`: Tests for TaskInfo runtime metadata rendering.
 - `TaskInfo.tsx`: Task metadata pane for launch config and runtime facts.

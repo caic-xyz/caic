@@ -22,7 +22,6 @@ declare const classes: {
   readonly "copyIcon": string;
   readonly "diffLink": string;
   readonly "fixCIBtn": string;
-  readonly "fullscreen": string;
   readonly "glyphLink": string;
   readonly "header": string;
   readonly "headerBranch": string;
@@ -37,6 +36,7 @@ declare const classes: {
   readonly "planIndicator": string;
   readonly "repoLinks": string;
   readonly "repoStateLinks": string;
+  readonly "sidebarOpen": string;
   readonly "stoppedDiskUsage": string;
   readonly "sudoCopyBtn": string;
   readonly "sudoPassword": string;
