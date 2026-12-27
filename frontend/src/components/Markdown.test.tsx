@@ -109,6 +109,26 @@ describe("Markdown", () => {
     expect(written).toContain("echo 123");
   });
 
+  for (const [reason, clipboard, cause] of [
+    ["is rejected", { writeText: () => Promise.reject(new Error("clipboard denied")) }, "clipboard denied"],
+    ["has no clipboard API, as over plain HTTP", undefined, "the browser offers no clipboard on this page"],
+  ] as const) {
+    it(`shows a failed code block copy on its own block when the write ${reason}`, async () => {
+      const user = userEvent.setup();
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: clipboard });
+      renderMarkdown("```sh\necho 1\n```\n\n```sh\necho 2\n```");
+      const [first, second] = screen.getAllByRole("button", { name: "Copy code block" });
+      if (!first || !second) throw new Error("code blocks not rendered");
+      await user.click(second);
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(`Could not copy the code: ${cause}`);
+      expect(second.closest("[data-code-block]")).toContainElement(alert);
+
+      await user.click(first);
+      await waitFor(() => expect(first.closest("[data-code-block]")).toContainElement(screen.getByRole("alert")));
+    });
+  }
+
   it("reports a rejected raw clipboard write", async () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, "clipboard", {

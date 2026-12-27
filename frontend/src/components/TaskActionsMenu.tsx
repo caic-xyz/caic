@@ -36,6 +36,7 @@ interface TaskActionsMenuProps {
   onStop: () => void;
   onRevive: () => void;
   onPurge: () => void;
+  onClearContext: () => void;
   onCompact: () => void;
   onFork: () => void;
 }
@@ -46,10 +47,11 @@ export default function TaskActionsMenu(props: TaskActionsMenuProps) {
       ref={(element) => props.menuRef?.(element)}
       class={`${styles.menu} ${props.position ? styles.menuPositioned : ""} ${props.class ?? ""}`}
       style={{
-        "--menu-left": props.position ? `${props.position.x}px` : "auto",
-        "--menu-top": props.position ? `${props.position.y}px` : "auto",
+        "--menu-left": props.position && `${props.position.x}px`,
+        "--menu-top": props.position && `${props.position.y}px`,
       }}
       role="menu"
+      tabIndex={-1}
     >
       <button
         type="button"
@@ -96,7 +98,13 @@ export default function TaskActionsMenu(props: TaskActionsMenuProps) {
           Purge
         </button>
       </Show>
-      <button type="button" role="menuitem" class={`${styles.item} ${styles.disabled}`} disabled>
+      <button
+        type="button"
+        role="menuitem"
+        class={`${styles.item} ${!props.waiting ? styles.disabled : ""}`}
+        disabled={!props.waiting}
+        onClick={() => props.onClearContext()}
+      >
         <BlockIcon width="1em" height="1em" />
         Clear context
       </button>

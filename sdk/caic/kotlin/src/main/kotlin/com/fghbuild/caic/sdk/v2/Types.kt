@@ -2725,7 +2725,11 @@ data class CILogResp(val stepName: String, val log: String)
 
 /** SyncReq is the request body for POST /api/caic/v2/tasks/{id}/sync. */
 @Serializable
-data class SyncReq(@kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val force: Boolean? = null, @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val target: SyncTarget? = null)
+data class SyncReq(
+    /** Push despite safety issues. A push to the default branch stays fast-forward only. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val force: Boolean? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val target: SyncTarget? = null,
+)
 
 /** SafetyIssue describes a potential problem detected before pushing to origin. */
 @Serializable

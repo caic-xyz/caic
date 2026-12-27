@@ -5,7 +5,7 @@
   flex-direction: column;
   gap: 1rem;
   width: calc(100vw - 2rem);
-  max-width: 640px;
+  max-width: 43rem;
   padding: 1.5rem;
   overflow: visible;
   background: var(--color-bg-elevated);

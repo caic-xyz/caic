@@ -555,6 +555,9 @@ func (r *Lifecycle) ForkDelegatedFor(ctx context.Context, parentTaskID ksid.ID, 
 // It rejects a call while another sync of the task is running: the caller can
 // retry, and the running sync already pushes the task's commits.
 //
+// force pushes despite safety issues. It never overwrites the default branch: a
+// push there that is not a fast-forward fails with or without force.
+//
 // The push runs on a context detached from ctx: a caller that disconnects does
 // not cancel it. Account suspension and CancelSync can cancel the push; an
 // explicit cancellation records the cancelled outcome and returns a conflict error.
@@ -583,9 +586,6 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 		// Syncable states; continue below.
 	}
-	if target == SyncTargetDefault && force {
-		return nil, badRequestf("force is not supported for default-branch sync")
-	}
 	checkout := r.agentRuntime.Checkout
 	if checkout == nil {
 		return nil, conflict("task has no checkout")
@@ -612,9 +612,11 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	}
 	// The records outlive a caller that gave up: the log must show how the push ended.
 	recorder := startSyncRecorder(context.WithoutCancel(ctx), r.manager.log, r.entry.RecordHost, target, branch)
-	opts := repo.PushOptions{HookOutput: recorder}
+	opts := repo.PushOptions{BypassSafety: force, HookOutput: recorder}
 	if target != SyncTargetDefault {
-		opts = repo.PushOptions{CommitPending: true, BypassSafety: force, Force: true, HookOutput: recorder}
+		// The task owns its branch and may have amended or rebased what it pushed before.
+		opts.CommitPending = true
+		opts.Force = true
 	}
 	result, err := checkout.Push(pushCtx, r.manager.log, r.manager.Runtimes, gitTarget, destinations, opts)
 	updated := len(result.UpdatedRefs) != 0

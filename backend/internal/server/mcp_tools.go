@@ -718,8 +718,7 @@ func (m *mcpTools) handleTaskPushBranchToRemote(ctx context.Context, call *mcp.T
 	return pushToolResult(num, req.Target, resp)
 }
 
-// pushToolResult reports a finished push. A blocked push pushed nothing; only
-// a push to the task branch can be retried with force.
+// pushToolResult reports a finished push. A blocked push pushed nothing.
 func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolResult[mcp.TextOutput] {
 	dest := "the task branch"
 	if target == v2.SyncTargetDefault {
@@ -727,11 +726,8 @@ func pushToolResult(num int, target v2.SyncTarget, resp *v2.SyncResp) mcp.ToolRe
 	}
 	var head, tail string
 	switch {
-	case resp.Status == "blocked" && target == v2.SyncTargetDefault:
-		head = fmt.Sprintf("Did not push task #%d to main: blocked by safety issues:", num)
-		tail = "A push to main cannot be forced. Remove the flagged content from the task's commits, or push to the task branch with force."
 	case resp.Status == "blocked":
-		head = fmt.Sprintf("Did not push task #%d to the task branch: blocked by safety issues:", num)
+		head = fmt.Sprintf("Did not push task #%d to %s: blocked by safety issues:", num, dest)
 		tail = "Retry with force to push anyway."
 	case len(resp.SafetyIssues) == 0:
 		return mcp.TextToolResult(fmt.Sprintf("Pushed task #%d to %s.", num, dest))

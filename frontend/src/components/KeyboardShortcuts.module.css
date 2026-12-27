@@ -1,15 +1,25 @@
 /* Styles for the keyboard-shortcuts reference dialog. */
 
 .dialog {
-  box-sizing: border-box;
   width: min(28rem, calc(100vw - 2rem));
-  padding: 1.25rem;
+  padding: 0 1.25rem 1.25rem;
   color: inherit;
   background: var(--color-bg-elevated);
 }
 
+/* Close stays in reach while the list scrolls. */
+.header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 0 0.4rem;
+  background: var(--color-bg-elevated);
+}
+
 .title {
-  margin: 0 0 0.4rem;
+  margin: 0;
   font-size: 1.25rem;
 }
 
@@ -67,20 +77,4 @@
   margin: 0;
   font-size: 0.9rem;
   color: var(--color-text-secondary);
-}
-
-.closeButton {
-  display: block;
-  padding: 0.45rem 0.8rem;
-  margin: 1.25rem 0 0 auto;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  background: var(--color-bg-hover);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.closeButton:hover {
-  background: var(--color-surface-variant);
 }

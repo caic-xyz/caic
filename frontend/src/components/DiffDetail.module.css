@@ -7,6 +7,17 @@
   min-height: 0;
 }
 
+/* The controls keep the page margin where the pane reaches the screen edges: in full screen and on a phone. */
+.controlsFullscreen {
+  padding-inline: 0.5rem;
+}
+
+@media (width <= 768px) {
+  .controls {
+    padding-inline: 0.5rem;
+  }
+}
+
 .headerMeta {
   flex: 1;
   min-width: 0;

@@ -3224,6 +3224,7 @@ public struct CILogResp: Codable {
 
 /// SyncReq is the request body for POST /api/caic/v2/tasks/{id}/sync.
 public struct SyncReq: Codable {
+    /// Push despite safety issues. A push to the default branch stays fast-forward only.
     public let force: Bool?
     public let target: SyncTarget?
 

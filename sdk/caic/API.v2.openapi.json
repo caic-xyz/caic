@@ -9212,7 +9212,8 @@
         "description": "SyncReq is the request body for POST /api/caic/v2/tasks/{id}/sync.",
         "properties": {
           "force": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Push despite safety issues. A push to the default branch stays fast-forward only."
           },
           "target": {
             "$ref": "#/components/schemas/SyncTarget"

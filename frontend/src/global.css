@@ -374,8 +374,14 @@
 
 body {
   margin: 0;
+  font-family: var(--font-interface);
   color: var(--color-text-primary);
   background: rgb(var(--color-bg-app-rgb));
+}
+
+/* Browsers give form controls their own font instead of the page's. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
 }
 
 /* Links without a component color use the link token, not browser defaults. */
@@ -423,7 +429,6 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  font-family: var(--font-interface);
 }
 
 .login-card {

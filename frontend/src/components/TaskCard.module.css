@@ -420,6 +420,8 @@ a.featureIconBadge:focus-visible {
   }
 }
 
+.purgeBtn:has(:focus-visible),
+.reviveBtn:has(:focus-visible),
 .card:hover .purgeBtn,
 .card:hover .reviveBtn {
   opacity: 1;
@@ -477,6 +479,6 @@ a.featureIconBadge:focus-visible {
 
   .purgeIcon,
   .reviveIcon {
-    padding: 0.4rem;
+    padding: 0.45rem;
   }
 }

@@ -20,7 +20,6 @@
   max-block-size: calc(100dvh - 8px);
   padding: 0.3rem 0.5rem;
   overflow: hidden;
-  font-family: var(--font-interface);
   font-size: 0.75rem;
   line-height: 1.3;
   color: var(--color-on-tooltip);

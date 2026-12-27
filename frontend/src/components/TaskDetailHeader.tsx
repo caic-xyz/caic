@@ -22,6 +22,7 @@ import Dropdown from "./Dropdown";
 import HistoryStatus from "./HistoryStatus";
 import Alert from "./Alert";
 import RepoStateIcons, { diffStatState, repoStateLabel, UnmappedReposMarker } from "./RepoStateIcons";
+import { copyText } from "../clipboard";
 import { errorMessage } from "../errors";
 import StatsIcon from "./StatsIcon";
 import { createTaskTitleEditor } from "./TaskTitleEditor";
@@ -522,14 +523,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                 const btn = e.currentTarget;
                 if (!props.sudoPassword) return;
                 setPasswordCopyError("");
-                if (!navigator.clipboard) {
-                  setPasswordCopyError(
-                    errorMessage("the browser offers no clipboard on this page", "copy the password"),
-                  );
-                  return;
-                }
-                navigator.clipboard
-                  .writeText(props.sudoPassword)
+                copyText(props.sudoPassword)
                   .then(() => {
                     const copiedClass = styles.copied;
                     btn.classList.add(copiedClass);

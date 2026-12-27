@@ -9,6 +9,11 @@
   box-shadow: 0 2px 8px var(--color-shadow-md);
 }
 
+/* The menu takes focus only to receive keys; its items show the focus ring. */
+.menu:focus {
+  outline: none;
+}
+
 .menuPositioned {
   --menu-left: auto;
   --menu-top: auto;
@@ -34,6 +39,11 @@
 
 .item:hover {
   background: var(--color-bg-input);
+}
+
+/* A scrolling menu clips the shared outer ring. */
+.item:focus-visible {
+  box-shadow: inset 0 0 0 3px var(--color-focus-border) !important;
 }
 
 .shortcut {

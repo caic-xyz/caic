@@ -5,7 +5,7 @@
   flex-direction: column;
   gap: 1rem;
   width: 90vw;
-  max-width: 480px;
+  max-width: 33rem;
   padding: 1.5rem;
   background: var(--color-bg-elevated);
 }

@@ -65,6 +65,18 @@ test("create task, verify streaming text and result, then purge", async ({ page,
   await waitForTaskState(api, task!.id, "purged");
 });
 
+test("clearing the context starts a fresh session and keeps the history", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("clear context"));
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  await expect(page.getByTestId("history-section")).toHaveCount(0);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: "Clear context" }).click();
+  await expect(page.getByTestId("history-section")).toHaveCount(1);
+  await waitForTaskState(api, id, "waiting");
+});
+
 test("new-task effort stays compact and features follow the selectors", async ({ page, api }) => {
   const harnesses = (await api.listHarnesses()) ?? [];
   await page.route("**/server/harnesses", (route) =>

@@ -1,15 +1,21 @@
 // Words every error the same way: the action that failed, then its cause, such as "Could not stop the task: runtime unreachable".
 
 import { APIError } from "@sdk/api.gen";
-import type { ErrorCode, SafetyIssue, SyncResp } from "@sdk/types.gen";
+import type { ErrorCode, SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
+
+/** PushRefusal is a push that the safety checks refused. */
+export interface PushRefusal {
+  target: SyncTarget;
+  issues: readonly SafetyIssue[];
+}
 
 /** TaskActionError is the latest failed action of a task. */
 export interface TaskActionError {
   message: string;
   /** syncID names the timeline entry that also reports this failure, if any. */
   syncID: string | null;
-  /** safetyIssues lists what made the safety checks refuse a push; the open task offers to force it. */
-  safetyIssues: readonly SafetyIssue[];
+  /** refusal is set when the action was a refused push; the open task lists its issues and offers to force it. */
+  refusal: PushRefusal | null;
 }
 
 /** NetworkError is a request or a response body that the connection lost, which fetch reports as a bare TypeError. */
@@ -172,16 +178,16 @@ export function syncFailed(error: unknown): TaskActionError | null {
   const details = error instanceof APIError ? error.details : undefined;
   if (details?.["cancelled"] === true) return null;
   const syncID = details?.["syncID"];
-  return { message: errorMessage(error, "sync"), syncID: typeof syncID === "string" ? syncID : null, safetyIssues: [] };
+  return { message: errorMessage(error, "sync"), syncID: typeof syncID === "string" ? syncID : null, refusal: null };
 }
 
-/** syncBlocked describes a sync that the safety checks refused. */
-export function syncBlocked(response: SyncResp): TaskActionError {
-  const safetyIssues = response.safetyIssues ?? [];
-  const reasons = safetyIssues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
+/** syncBlocked describes a sync to target that the safety checks refused. */
+export function syncBlocked(response: SyncResp, target: SyncTarget): TaskActionError {
+  const issues = response.safetyIssues ?? [];
+  const reasons = issues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
   return {
     message: errorMessage(`the safety checks flagged ${reasons}`, "sync"),
     syncID: response.syncID,
-    safetyIssues,
+    refusal: { target, issues },
   };
 }

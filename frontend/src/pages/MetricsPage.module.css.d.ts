@@ -3,7 +3,6 @@ declare const classes: {
   readonly "controls": string;
   readonly "metricsEmpty": string;
   readonly "metricsMeta": string;
-  readonly "metricsPanel": string;
   readonly "spreadCell": string;
   readonly "tableScroll": string;
 };

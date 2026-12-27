@@ -27,7 +27,7 @@ import type {
   SyncTarget,
   UnmappedRepository,
 } from "@sdk/types.gen";
-import { SyncTargetDefault } from "@sdk/types.gen";
+import { SyncTargetBranch, SyncTargetDefault } from "@sdk/types.gen";
 
 import BackgroundKindIcon from "./BackgroundKindIcon";
 import CIDot from "./CIDot";
@@ -60,6 +60,7 @@ import { idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import { moveMenuFocus } from "../menuFocus";
 import Alert from "./Alert";
 import { taskPerformancePath } from "../taskPath";
 import { unmappedRepoName } from "../unmappedRepos";
@@ -121,6 +122,7 @@ export interface TaskCardProps {
   onStop?: () => void;
   onPurge?: () => void;
   onRevive?: () => void;
+  onClearContext: () => void;
   purgeModifierActive: boolean;
   actionLoading?: boolean;
   supportsCompact?: boolean;
@@ -146,10 +148,6 @@ const actionMenuActiveStates = new Set([
   ...idleTaskStates,
   "purging",
 ]);
-
-function confirmStopTask(title: string, branch: string): boolean {
-  return window.confirm(`Stop runtime instance?\n\n${title}\nbranch: ${branch}`);
-}
 
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
@@ -212,33 +210,54 @@ export default function TaskCard(props: TaskCardProps) {
   const repoStateText = (repo: { name: string; branch: string }) =>
     hasMultipleRepos() ? [repo.name, repo.branch].filter(Boolean).join(" · ") : repo.branch || repo.name;
 
+  /** closeContextMenu returns focus to the card, which the menu took it from. */
+  function closeContextMenu() {
+    setContextMenuPosition(undefined);
+    cardRef?.focus({ preventScroll: true });
+  }
+
   createEffect(() => {
-    if (!contextMenuPosition()) return;
-    const close = () => setContextMenuPosition(undefined);
+    const position = contextMenuPosition();
+    if (!position || !contextMenuRef) return;
+    // The menu has a size only once it is on the page.
+    const bounds = contextMenuRef.getBoundingClientRect();
+    const x = Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8));
+    const y = Math.max(8, Math.min(position.y, window.innerHeight - bounds.height - 8));
+    if (x !== position.x || y !== position.y) {
+      setContextMenuPosition({ x, y });
+      return;
+    }
+    contextMenuRef.focus({ preventScroll: true });
+    // The pointer decides where the focus goes next.
     const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (!contextMenuRef?.contains(event.target as Node)) close();
+      if (!contextMenuRef?.contains(event.target as Node)) setContextMenuPosition(undefined);
     };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        // The browser then moves the focus on from the card.
+        closeContextMenu();
+        return;
+      }
+      if (event.key !== "Escape" && event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      close();
-      cardRef?.focus();
+      if (event.key === "Escape") closeContextMenu();
+      else if (contextMenuRef) moveMenuFocus(contextMenuRef, event.key);
     };
     document.addEventListener("pointerdown", closeOnOutsidePointer, true);
-    document.addEventListener("keydown", closeOnEscape, true);
-    window.addEventListener("blur", close);
-    window.addEventListener("resize", close);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", closeContextMenu);
+    window.addEventListener("resize", closeContextMenu);
     onCleanup(() => {
       document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
-      document.removeEventListener("keydown", closeOnEscape, true);
-      window.removeEventListener("blur", close);
-      window.removeEventListener("resize", close);
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", closeContextMenu);
+      window.removeEventListener("resize", closeContextMenu);
     });
   });
 
   async function runMenuAction(action: () => Promise<void>, onError: (error: unknown) => void) {
-    setContextMenuPosition(undefined);
+    closeContextMenu();
     if (menuActionPending()) return;
     setMenuActionPending(true);
     props.onActionError(null);
@@ -251,16 +270,13 @@ export default function TaskCard(props: TaskCardProps) {
     }
   }
 
-  function doSync(target?: SyncTarget) {
+  function doSync(target: SyncTarget) {
     const taskId = props.id;
     const onError = props.onSyncError;
     void runMenuAction(
       async () => {
-        const response = await api.syncTask(taskId, {
-          force: false,
-          ...(target ? { target } : {}),
-        });
-        if (response.status === "blocked") onError(syncBlocked(response));
+        const response = await api.syncTask(taskId, { target });
+        if (response.status === "blocked") onError(syncBlocked(response, target));
       },
       (error) => onError(syncFailed(error)),
     );
@@ -439,13 +455,8 @@ export default function TaskCard(props: TaskCardProps) {
                   onClick={(e) => {
                     e.stopPropagation();
                     if (e.detail > 1) return;
-                    if (e.shiftKey && props.onPurge) {
-                      props.onPurge();
-                    } else if (props.state === "running") {
-                      if (confirmStopTask(props.title, props.repos?.[0]?.branch ?? "")) props.onStop?.();
-                    } else {
-                      props.onStop?.();
-                    }
+                    if (e.shiftKey && props.onPurge) props.onPurge();
+                    else props.onStop?.();
                   }}
                   aria-label={props.purgeModifierActive ? "Purge" : "Stop"}
                   title={props.purgeModifierActive ? "Purge" : "Stop · Shift: purge"}
@@ -735,10 +746,6 @@ export default function TaskCard(props: TaskCardProps) {
               position={position}
               menuRef={(element) => {
                 contextMenuRef = element;
-                const bounds = element.getBoundingClientRect();
-                const x = Math.max(8, Math.min(position.x, window.innerWidth - bounds.width - 8));
-                const y = Math.max(8, Math.min(position.y, window.innerHeight - bounds.height - 8));
-                if (x !== position.x || y !== position.y) setContextMenuPosition({ x, y });
               }}
               forge={props.repos?.[0]?.forge}
               forgePR={props.forgePR}
@@ -750,23 +757,27 @@ export default function TaskCard(props: TaskCardProps) {
               purging={props.state === "purging"}
               supportsCompact={props.supportsCompact}
               canFork={!!props.onFork && !!props.repos?.[0]?.name}
-              onSync={() => doSync()}
+              onSync={() => doSync(SyncTargetBranch)}
               onSyncDefault={() => doSync(SyncTargetDefault)}
               onStop={() => {
-                setContextMenuPosition(undefined);
+                closeContextMenu();
                 props.onStop?.();
               }}
               onRevive={() => {
-                setContextMenuPosition(undefined);
+                closeContextMenu();
                 props.onRevive?.();
               }}
               onPurge={() => {
-                setContextMenuPosition(undefined);
+                closeContextMenu();
                 props.onPurge?.();
+              }}
+              onClearContext={() => {
+                closeContextMenu();
+                props.onClearContext();
               }}
               onCompact={doCompact}
               onFork={() => {
-                setContextMenuPosition(undefined);
+                closeContextMenu();
                 props.onFork?.();
               }}
             />

@@ -36,6 +36,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `cadTranslucency.test.ts`: Tests translucent material restoration, shared materials, and geometry ownership.
 - `cadTranslucency.ts`: Applies camera-depth opacity to existing CAD materials without copying mesh buffers.
 - `chartPlot.ts`: Plot defaults shared by every chart: one class, one font, one margin rule, and
+- `clipboard.ts`: Writes text to the clipboard and words the cause when the browser has none.
 - `codeLoad.test.ts`: Tests optional-code failure tagging while preserving loaded values and original rejection details.
 - `codeLoad.ts`: Distinguishes retryable native module-fetch failures from imports that require a fresh document.
 - `components/AGENTS_INDEX.md`: Shared SolidJS components and their styles
@@ -80,6 +81,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `liveDuration.ts`: Reactive elapsed durations tick only while an observed operation is running.
 - `localServer.ts`: Loopback origin detection: navigator.onLine describes network interfaces,
 - `logos.ts`: Maps quota providers and coding-agent harnesses to Vite-bundled, content-hashed logo URLs.
+- `menuFocus.ts`: Moves keyboard focus between the enabled items of an open menu.
 - `mermaid.test.ts`: Tests Pele diagram compatibility, security limits, cached accessibility, streaming replacement, and source toggling.
 - `mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded SVG caching, safe insertion, and source toggling.
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.

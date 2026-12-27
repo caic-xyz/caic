@@ -170,15 +170,17 @@ interface RowProps {
   signallingPid: () => number | null;
   now: () => number;
   todayOnly: boolean;
-  onSignal: (pid: number, sig: "SIGTERM" | "SIGKILL") => void;
+  onSignal: (node: ProcessNode, sig: "SIGTERM" | "SIGKILL") => void;
+}
+
+function processName(node: ProcessNode): string {
+  const executable = node.command.trim().match(/^\S*/)?.[0] ?? "";
+  return executable.slice(executable.lastIndexOf("/") + 1);
 }
 
 function ProcessRow(props: RowProps) {
   const hasChildren = () => props.node.children.length > 0;
-  const name = () => {
-    const executable = props.node.command.trim().match(/^\S*/)?.[0] ?? "";
-    return executable.slice(executable.lastIndexOf("/") + 1);
-  };
+  const name = () => processName(props.node);
 
   const continuationColumns = () => {
     const columns: number[] = [];
@@ -237,7 +239,7 @@ function ProcessRow(props: RowProps) {
         <div class={styles.actionsRow}>
           <button
             class={styles.signalBtn}
-            onClick={() => props.onSignal(props.node.pid, "SIGTERM")}
+            onClick={() => props.onSignal(props.node, "SIGTERM")}
             disabled={props.signallingPid() === props.node.pid}
             title="Send SIGTERM (graceful termination)"
           >
@@ -245,7 +247,7 @@ function ProcessRow(props: RowProps) {
           </button>
           <button
             class={`${styles.signalBtn} ${styles.signalKill}`}
-            onClick={() => props.onSignal(props.node.pid, "SIGKILL")}
+            onClick={() => props.onSignal(props.node, "SIGKILL")}
             disabled={props.signallingPid() === props.node.pid}
             title="Send SIGKILL (force kill)"
           >
@@ -360,7 +362,9 @@ export default function ProcessDetail(props: Props) {
     onCleanup(() => clearInterval(interval));
   });
 
-  const handleSignal = async (pid: number, sig: "SIGTERM" | "SIGKILL") => {
+  const handleSignal = async (node: ProcessNode, sig: "SIGTERM" | "SIGKILL") => {
+    const pid = node.pid;
+    if (sig === "SIGKILL" && !window.confirm(`Kill process?\n\n${processName(node)} (PID ${pid})`)) return;
     const id = props.taskId;
     const onTaskRefreshError = props.onTaskRefreshError;
     setSignallingPid(pid);

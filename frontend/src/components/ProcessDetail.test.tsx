@@ -68,6 +68,26 @@ describe("ProcessDetail", () => {
       "CPU use averaged over the process lifetime",
     );
   });
+  it("asks before killing a process, but not before terminating it", async () => {
+    getTaskProcessesMock.mockResolvedValue({ processes: [p(7, 0, "/usr/bin/node server.js")] });
+    const signal = vi.spyOn(api, "signalProcess").mockResolvedValue({ status: "ok" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderWithRouter(() => <ProcessDetail taskId="task-1" repo="repo" branch="main" taskPath="/task/task-1" />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "KILL" }));
+    expect(confirm).toHaveBeenCalledWith("Kill process?\n\nnode (PID 7)");
+    expect(signal).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "KILL" }));
+    expect(signal).toHaveBeenLastCalledWith("task-1", "7", { signal: "SIGKILL" });
+
+    confirm.mockClear();
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "TERM" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "TERM" }));
+    expect(signal).toHaveBeenLastCalledWith("task-1", "7", { signal: "SIGTERM" });
+    expect(confirm).not.toHaveBeenCalled();
+  });
   it("shows executable basenames on the left and times for an all-today snapshot", async () => {
     const process = p(1, 0, "/usr/bin/bash -lc sleep");
     getTaskProcessesMock.mockResolvedValue({ processes: [process] });

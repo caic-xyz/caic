@@ -96,6 +96,11 @@
     background: rgb(var(--color-bg-app-rgb));
   }
 
+  /* An error outside the prompt form, whose padding keeps this margin. */
+  .outerAlert {
+    margin-inline: 0.5rem;
+  }
+
   .messageArea {
     flex: none;
     min-height: 0;

@@ -10,6 +10,7 @@ import {
   useContext,
   type Accessor,
 } from "solid-js";
+import { Portal } from "solid-js/web";
 import { useNavigate } from "@solidjs/router";
 import { Marked, Renderer, Tokenizer, type Tokens } from "marked";
 import DOMPurify from "dompurify";
@@ -17,6 +18,7 @@ import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid"
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
 import Alert from "./Alert";
+import { copyText } from "../clipboard";
 import { errorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
@@ -108,7 +110,8 @@ const markdownRenderer = {
       return `<div class="${styles.mermaidBlock}" data-mermaid-block><div class="${styles.mermaidToolbar}"><button type="button" class="${styles.mermaidToggleBtn}" data-mermaid-toggle aria-label="Show code" title="Show code" style="display: none;">code</button><button type="button" class="${styles.codeCopyBtn}" data-copy-code aria-label="Copy code block" title="Copy code block"><span class="${styles.copyIcon}" aria-hidden="true"></span><span class="${styles.checkIcon}" aria-hidden="true"></span></button></div><div class="${styles.mermaidDiagram}" data-mermaid-diagram role="img" aria-label="Mermaid diagram"><div class="${styles.mermaidPlaceholder}"></div></div><div class="${styles.mermaidSource}" data-mermaid-source style="display: none;"><div class="${blockClass}">${code}</div></div></div>\n`;
     }
 
-    return `<div class="${blockClass}"><button type="button" class="${styles.codeCopyBtn}" data-copy-code aria-label="Copy code block" title="Copy code block"><span class="${styles.copyIcon}" aria-hidden="true"></span><span class="${styles.checkIcon}" aria-hidden="true"></span></button>${code}</div>\n`;
+    // The outer block also holds the error of a failed copy, below the code.
+    return `<div data-code-block><div class="${blockClass}"><button type="button" class="${styles.codeCopyBtn}" data-copy-code aria-label="Copy code block" title="Copy code block"><span class="${styles.copyIcon}" aria-hidden="true"></span><span class="${styles.checkIcon}" aria-hidden="true"></span></button>${code}</div></div>\n`;
   },
 };
 
@@ -228,12 +231,7 @@ export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle
           class={`${styles.rawCopyBtn} ${copied() ? styles.copied : ""}`}
           onClick={() => {
             setCopyError("");
-            if (!navigator.clipboard) {
-              setCopyError(errorMessage("the browser offers no clipboard on this page", "copy the text"));
-              return;
-            }
-            navigator.clipboard
-              .writeText(props.text)
+            copyText(props.text)
               .then(() => {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
@@ -302,6 +300,8 @@ export default function Markdown(props: {
   const raw = () => props.raw ?? localRaw();
   let wrapperRef: HTMLDivElement | undefined;
   const [markdownEl, setMarkdownEl] = createSignal<HTMLDivElement>();
+  // The code block whose last copy failed, and why.
+  const [copyFailure, setCopyFailure] = createSignal<{ block: HTMLElement; message: string } | null>(null);
   let renderedEl: HTMLDivElement | null = null;
   let lastConfigKey = "";
   let renderedBlocks: { key: string; html: string; nodes: ChildNode[] }[] | null = null;
@@ -328,22 +328,20 @@ export default function Markdown(props: {
     const button = target.closest<HTMLButtonElement>("button[data-copy-code]");
     if (!button) return;
 
-    const block = button.closest(`.${styles.mermaidBlock}`) ?? button.parentElement;
+    const block = button.closest<HTMLElement>("[data-code-block], [data-mermaid-block]");
     const text = block?.querySelector("pre > code")?.textContent;
     const copiedClass = styles.copied;
-    if (text === undefined || text === null) return;
+    if (!block || text === undefined || text === null) return;
 
-    navigator.clipboard
-      .writeText(text)
+    setCopyFailure(null);
+    copyText(text)
       .then(() => {
         button.classList.add(copiedClass);
         setTimeout(() => {
           button.classList.remove(copiedClass);
         }, 1500);
       })
-      .catch((error: unknown) => {
-        console.error("Failed to copy code block", error);
-      });
+      .catch((err: unknown) => setCopyFailure({ block, message: errorMessage(err, "copy the code") }));
   }
 
   createEffect(() => {
@@ -453,6 +451,13 @@ export default function Markdown(props: {
       </Show>
       <Show when={raw()} fallback={<div class={styles.markdown} ref={setMarkdownEl} />}>
         <pre class={styles.rawText}>{props.text}</pre>
+      </Show>
+      <Show when={copyFailure()} keyed>
+        {(failure) => (
+          <Portal mount={failure.block}>
+            <Alert>{failure.message}</Alert>
+          </Portal>
+        )}
       </Show>
     </div>
   );

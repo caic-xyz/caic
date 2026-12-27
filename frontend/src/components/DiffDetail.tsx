@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from "@solidjs/router";
 import { createStore, reconcile } from "solid-js/store";
 import ActionButton from "./ActionButton";
 import TaskViewHeader from "./TaskViewHeader";
+import { useTaskView } from "../taskView";
 import WrapTextIcon from "@material-symbols/svg-400/outlined/wrap_text.svg?solid";
 import AheadIcon from "@material-symbols/svg-400/outlined/arrow_upward.svg?solid";
 import BehindIcon from "@material-symbols/svg-400/outlined/arrow_downward.svg?solid";
@@ -80,6 +81,7 @@ function indexedRepositories(repositories: DiffIndexRepository[]): ViewRepositor
 }
 
 export default function DiffDetail(props: Props) {
+  const view = useTaskView();
   let repositorySelect: HTMLSelectElement | undefined;
   const [repositories, setRepositories] = createStore<ViewRepository[]>([]);
   const [error, setError] = createSignal<string | null>(null);
@@ -171,16 +173,18 @@ export default function DiffDetail(props: Props) {
 
   return (
     <div class={styles.container}>
-      <TaskViewHeader taskPath={props.taskPath} label="Diff controls">
-        <span class={styles.headerMeta}>Diff</span>
-        <ActionButton
-          label="Word wrap"
-          aria-pressed={lineWrap()}
-          onClick={() => setQuery({ wrap: lineWrap() ? undefined : "1" }, { replace: false, scroll: false })}
-        >
-          <WrapTextIcon width={20} height={20} />
-        </ActionButton>
-      </TaskViewHeader>
+      <div class={`${styles.controls} ${view.mode() === "fullscreen" ? styles.controlsFullscreen : ""}`}>
+        <TaskViewHeader taskPath={props.taskPath} label="Diff controls">
+          <span class={styles.headerMeta}>Diff</span>
+          <ActionButton
+            label="Word wrap"
+            aria-pressed={lineWrap()}
+            onClick={() => setQuery({ wrap: lineWrap() ? undefined : "1" }, { replace: false, scroll: false })}
+          >
+            <WrapTextIcon width={20} height={20} />
+          </ActionButton>
+        </TaskViewHeader>
+      </div>
       <div class={styles.fileList}>
         <Show when={loading()}>
           <div class={styles.diffLoading} role="status" aria-live="polite">

@@ -90,6 +90,16 @@ function confirmPurge(task: Task): boolean {
   return window.confirm(purgeConfirmation(task.title, task.repos?.[0]?.branch ?? "", task.unmappedRepos ?? []));
 }
 
+function confirmStop(task: Task): boolean {
+  return window.confirm(`Stop runtime instance?\n\n${task.title}\nbranch: ${task.repos?.[0]?.branch ?? ""}`);
+}
+
+function confirmClearContext(task: Task): boolean {
+  return window.confirm(
+    `Clear context?\n\n${task.title}\nThe agent forgets this conversation. Files and the task history stay.`,
+  );
+}
+
 type PendingTaskUpdate = { kind: "patch"; patch: Record<string, unknown> } | { kind: "replace" } | { kind: "delete" };
 
 type EventConnectionAttempt = {
@@ -1325,7 +1335,7 @@ function createAppStore() {
     });
   }
   const setTaskActionError = (id: string, message: string | null) =>
-    putTaskActionError(id, message === null ? null : { message, syncID: null, safetyIssues: [] });
+    putTaskActionError(id, message === null ? null : { message, syncID: null, refusal: null });
 
   // The open task shows a failed answer beside its question. The card stands in
   // for both that and the task's failed action while the task is closed.
@@ -1335,7 +1345,7 @@ function createAppStore() {
   };
   function taskCardError(id: string): TaskActionError | null {
     const message = answerError(id);
-    return taskActionError(id) ?? (message === null ? null : { message, syncID: null, safetyIssues: [] });
+    return taskActionError(id) ?? (message === null ? null : { message, syncID: null, refusal: null });
   }
   /** dismissTaskCardError clears only the failure the card shows, so one behind it shows next. */
   function dismissTaskCardError(id: string) {
@@ -1347,7 +1357,7 @@ function createAppStore() {
 
   async function runTaskAction(
     id: string,
-    action: "stop the task" | "purge the task" | "revive the task",
+    action: "stop the task" | "purge the task" | "revive the task" | "clear the context",
     request: () => Promise<unknown>,
   ) {
     if (pendingActions().has(id)) return;
@@ -1367,6 +1377,10 @@ function createAppStore() {
   }
 
   function handleStop(id: string) {
+    if (pendingActions().has(id)) return;
+    // Stopping a running task interrupts its turn.
+    const task = taskById(id);
+    if (task?.state === "running" && !confirmStop(task)) return;
     const following = idsAfterOpenTask(id);
     void runTaskAction(id, "stop the task", async () => {
       await api.stopTask(id);
@@ -1391,6 +1405,13 @@ function createAppStore() {
 
   function handleRevive(id: string) {
     void runTaskAction(id, "revive the task", () => api.reviveTask(id));
+  }
+
+  function handleClearContext(id: string) {
+    if (pendingActions().has(id)) return;
+    const task = taskById(id);
+    if (!task || !confirmClearContext(task)) return;
+    void runTaskAction(id, "clear the context", () => api.clearContext(id));
   }
 
   // Fork dialog state.
@@ -2021,6 +2042,7 @@ function createAppStore() {
     handleStop,
     handlePurge,
     handleRevive,
+    handleClearContext,
     handleFork,
     handleQuotaRecovery,
     navigateToTask,

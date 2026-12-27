@@ -1,6 +1,6 @@
 // End-to-end keyboard-only navigation through repository selection, task creation, and task focus.
 
-import { test, expect, createTaskAPI, waitForTaskState } from "../helpers";
+import { test, expect, createTaskAPI, resizeViewport, waitForTaskState } from "../helpers";
 
 test("completes the primary task flow using only the keyboard", async ({ page, api, uniquePrompt }) => {
   await page.goto("/");
@@ -95,9 +95,14 @@ test("completes the primary task flow using only the keyboard", async ({ page, a
   await newTaskPrompt.press("Escape");
   await expect(newTaskPrompt).toBeFocused();
 
+  await resizeViewport(page, { width: 1280, height: 480 });
   await newTaskPrompt.press("F1");
   const shortcutsDialog = page.getByTestId("keyboard-shortcuts-dialog");
   await expect(shortcutsDialog).toBeVisible();
+  await expect(shortcutsDialog.getByRole("heading", { name: "Keyboard shortcuts" })).toBeInViewport({ ratio: 1 });
+  await expect(shortcutsDialog.getByRole("heading", { name: "Navigation" })).toBeInViewport({ ratio: 1 });
+  await shortcutsDialog.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(shortcutsDialog.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
   await shortcutsDialog.press("Escape");
   await expect(page.getByTestId("keyboard-shortcuts-dialog")).not.toBeVisible();
   await expect(newTaskPrompt).toBeFocused();
@@ -193,4 +198,35 @@ test("keeps the caret when focus returns by keyboard", async ({ page }) => {
   await prompt.focus();
   await page.keyboard.type("?");
   await expect(prompt).toHaveText("hello!?");
+});
+
+test("a card's context menu keeps the arrow keys, and a focused Stop button is visible", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("menu keys"));
+  await createTaskAPI(api, uniquePrompt("menu keys neighbour"));
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  const card = page.locator(`[data-task-id="${id}"]`);
+  await expect(card).toBeVisible();
+  const url = page.url();
+  await card.click({ button: "right" });
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(page.getByRole("menu")).toBeVisible();
+  expect(page.url()).toBe(url);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeFocused();
+  await card.click({ button: "right" });
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("menu")).toBeHidden();
+  expect(await card.evaluate((el) => el !== document.activeElement && el.contains(document.activeElement))).toBe(true);
+
+  const stop = card.getByTestId("stop-task");
+  await page.mouse.move(0, 0);
+  await stop.focus();
+  await expect(stop.locator("..")).toHaveCSS("opacity", "1");
 });

@@ -1565,6 +1565,7 @@ export interface CILogResp {
 
 /** SyncReq is the request body for POST /api/caic/v2/tasks/{id}/sync. */
 export interface SyncReq {
+  /** Push despite safety issues. A push to the default branch stays fast-forward only. */
   force?: boolean;
   target?: SyncTarget;
 }

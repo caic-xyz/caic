@@ -23,6 +23,7 @@ import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.sv
 import MoreIcon from "@material-symbols/svg-400/outlined/more_vert.svg?solid";
 import SendIcon from "@material-symbols/svg-400/outlined/send.svg?solid";
 import {
+  SyncTargetBranch,
   SyncTargetDefault,
   type CIStatus,
   type DiffFileStat,
@@ -159,6 +160,7 @@ interface Props {
   onStop: (id: string) => void;
   onPurge: (id: string) => void;
   onRevive: (id: string) => void;
+  onClearContext: (id: string) => void;
   onFork?: (id: string) => void;
   onQuotaRecovery?: (id: string) => void;
   parentTaskID?: string;
@@ -218,7 +220,7 @@ export default function TaskDetail(props: Props) {
     const recorded = timeline.loading() || syncEntries().some((e) => e.id === error.syncID && e.status !== null);
     return recorded ? undefined : error.message;
   };
-  const safetyIssues = () => props.actionError?.safetyIssues ?? [];
+  const refusal = () => props.actionError?.refusal ?? null;
   const [actionsMenuOpen, setActionsMenuOpen] = createSignal(false);
 
   // The prompt may appear after the task fetch; focus it whenever its ref attaches.
@@ -627,10 +629,10 @@ export default function TaskDetail(props: Props) {
   const hasForm = () => isActive() || isRecoverable() || !!pendingAction();
   // Failures sit above the prompt: growing there keeps the prompt in place, and
   // the form stays on screen while a phone scrolls or shows its keyboard.
-  const actionErrorLine = () => (
+  const actionErrorLine = (placement: string) => (
     <Show when={actionError()}>
       {(message) => (
-        <Alert class={styles.actionAlert} onDismiss={() => props.onActionError(null)}>
+        <Alert class={placement} onDismiss={() => props.onActionError(null)}>
           {message()}
         </Alert>
       )}
@@ -664,16 +666,13 @@ export default function TaskDetail(props: Props) {
     void runAction("compact", () => api.compactContext(props.taskId, {}));
   }
 
-  async function doSync(force: boolean, target?: SyncTarget) {
+  async function doSync(target: SyncTarget, force: boolean) {
     if (pendingAction()) return;
     setPendingAction("sync");
     props.onActionError(null);
     try {
-      const resp = await api.syncTask(props.taskId, {
-        force,
-        ...(target ? { target } : {}),
-      });
-      if (resp.status === "blocked") props.onSyncError(syncBlocked(resp));
+      const resp = await api.syncTask(props.taskId, { target, force });
+      if (resp.status === "blocked") props.onSyncError(syncBlocked(resp, target));
     } catch (e) {
       props.onSyncError(syncFailed(e));
     } finally {
@@ -1376,7 +1375,7 @@ export default function TaskDetail(props: Props) {
             )}
           </Show>
 
-          <Show when={!hasForm()}>{actionErrorLine()}</Show>
+          <Show when={!hasForm()}>{actionErrorLine(styles.outerAlert)}</Show>
           <Show when={hasForm()}>
             <form
               ref={(form) =>
@@ -1392,7 +1391,7 @@ export default function TaskDetail(props: Props) {
               data-testid="task-detail-form"
             >
               {/* The panel below the prompt shows a refused push. */}
-              <Show when={safetyIssues().length === 0}>{actionErrorLine()}</Show>
+              <Show when={!refusal()}>{actionErrorLine(styles.actionAlert)}</Show>
               <BackgroundStrip items={backgroundItems()} onReveal={revealBackground} />
               <PromptInput
                 ref={setPromptRef}
@@ -1467,11 +1466,11 @@ export default function TaskDetail(props: Props) {
                         canFork={!!props.onFork && !!props.repo}
                         onSync={() => {
                           setActionsMenuOpen(false);
-                          void doSync(false);
+                          void doSync(SyncTargetBranch, false);
                         }}
                         onSyncDefault={() => {
                           setActionsMenuOpen(false);
-                          void doSync(false, SyncTargetDefault);
+                          void doSync(SyncTargetDefault, false);
                         }}
                         onStop={() => {
                           setActionsMenuOpen(false);
@@ -1484,6 +1483,10 @@ export default function TaskDetail(props: Props) {
                         onPurge={() => {
                           setActionsMenuOpen(false);
                           props.onPurge(props.taskId);
+                        }}
+                        onClearContext={() => {
+                          setActionsMenuOpen(false);
+                          props.onClearContext(props.taskId);
                         }}
                         onCompact={() => {
                           setActionsMenuOpen(false);
@@ -1514,37 +1517,40 @@ export default function TaskDetail(props: Props) {
                 }
               />
             </form>
-            <Show when={safetyIssues().length > 0}>
-              <Alert
-                onDismiss={() => props.onActionError(null)}
-                actions={
-                  <Button
-                    type="button"
-                    variant="red"
-                    loading={pendingAction() === "sync"}
-                    disabled={!!pendingAction()}
-                    onClick={() => void doSync(true)}
-                  >
-                    Force Push to {props.branch}
-                  </Button>
-                }
-              >
-                <p>
-                  {errorMessage(
-                    `the safety checks flagged ${safetyIssues().length === 1 ? "1 file" : `${safetyIssues().length} files`}`,
-                    "sync",
-                  )}
-                </p>
-                <ul class={styles.safetyIssues}>
-                  <For each={safetyIssues()}>
-                    {(issue) => (
-                      <li>
-                        <strong>{issue.file}</strong>: {issue.detail} ({issue.kind})
-                      </li>
+            <Show when={refusal()}>
+              {(refused) => (
+                <Alert
+                  class={styles.outerAlert}
+                  onDismiss={() => props.onActionError(null)}
+                  actions={
+                    <Button
+                      type="button"
+                      variant="red"
+                      loading={pendingAction() === "sync"}
+                      disabled={!!pendingAction()}
+                      onClick={() => void doSync(refused().target, true)}
+                    >
+                      Force Push to {refused().target === SyncTargetDefault ? props.baseBranch : props.branch}
+                    </Button>
+                  }
+                >
+                  <p>
+                    {errorMessage(
+                      `the safety checks flagged ${refused().issues.length === 1 ? "1 file" : `${refused().issues.length} files`}`,
+                      "sync",
                     )}
-                  </For>
-                </ul>
-              </Alert>
+                  </p>
+                  <ul class={styles.safetyIssues}>
+                    <For each={refused().issues}>
+                      {(issue) => (
+                        <li>
+                          <strong>{issue.file}</strong>: {issue.detail} ({issue.kind})
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Alert>
+              )}
             </Show>
           </Show>
         </div>

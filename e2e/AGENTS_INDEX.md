@@ -37,6 +37,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/native-subagents.spec.ts`: Tests native activity and background work rendering, keyboard disclosure, mobile containment, background counts, and restored SSE history.
 - `tests/network-continuity.spec.ts`: Browser coverage for silent open SSE stalls and conversation continuity through failed recovery.
 - `tests/page-zoom.spec.ts`: Browser coverage for native page zoom, quotas, task cards, pending prompts, and account-menu access.
+- `tests/phone-layout.spec.ts`: Pages and dialogs stay inside a phone screen and its margin, and every control uses the interface font.
 - `tests/plan-and-ask.spec.ts`: E2E tests for ExitPlanMode "Clear and execute plan" button and AskUserQuestion card.
 - `tests/processes.spec.ts`: Browser coverage for true-depth continuous process trees, bottom-aligned headers, and keyboard disclosures.
 - `tests/prompt-input.spec.ts`: Screenshots of the prompt input with short and long text to verify button layout.

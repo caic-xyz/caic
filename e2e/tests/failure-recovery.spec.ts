@@ -109,11 +109,13 @@ test("a failed VNC connection reads on one or two lines and shows its retry runn
   const alert = page.getByRole("alert");
   await expect(alert).toContainText("Could not connect to the display: the task has no virtual display");
   await expect(alert).toContainText("Fork the task with the virtual display enabled to see its screen.");
-  const message = await alert.getByText("Could not connect to the display").boundingBox();
+  const line = alert.getByText("Could not connect to the display");
+  const message = await line.boundingBox();
   const reconnect = alert.getByRole("button", { name: "Reconnect" });
   const retry = await reconnect.boundingBox();
   if (!message || !retry) throw new Error("The failure must be rendered");
-  expect(message.width).toBeGreaterThan(300);
+  const lineHeight = await line.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+  expect(Math.round(message.height / lineHeight)).toBeLessThanOrEqual(2);
   expect(retry.x).toBeGreaterThanOrEqual(message.x + message.width);
   await expect(reconnect).not.toHaveAttribute("aria-busy");
   await reconnect.click();

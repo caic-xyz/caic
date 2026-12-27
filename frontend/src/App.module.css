@@ -10,7 +10,6 @@
   padding: 0.5rem 1rem 0;
   margin: 0 auto;
   overflow: hidden;
-  font-family: var(--font-interface);
 }
 
 .subviewOpen {
@@ -216,13 +215,8 @@
   }
 
   .viewport {
-    padding: 0.5rem 0.5rem 0;
+    padding: 0.5rem max(0.5rem, env(safe-area-inset-right)) 0 max(0.5rem, env(safe-area-inset-left));
     overflow-y: auto;
-  }
-
-  .subviewOpen .viewport {
-    padding-right: max(0px, env(safe-area-inset-right));
-    padding-left: max(0px, env(safe-area-inset-left));
   }
 
   .scrollingPage {

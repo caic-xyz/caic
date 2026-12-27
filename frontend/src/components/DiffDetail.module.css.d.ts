@@ -18,6 +18,8 @@ declare const classes: {
   readonly "comparisonBase": string;
   readonly "comparisonModes": string;
   readonly "container": string;
+  readonly "controls": string;
+  readonly "controlsFullscreen": string;
   readonly "deleted": string;
   readonly "diffAlert": string;
   readonly "diffLoading": string;

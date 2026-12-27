@@ -261,7 +261,6 @@ a.headerPR:hover {
 }
 
 button.ciStatus {
-  font-family: inherit;
   line-height: inherit;
   cursor: pointer;
   border: none;
@@ -408,7 +407,14 @@ a.ciStatus:hover {
     max-width: none;
   }
 
+  /* The title takes the space its line leaves free. */
   .header .headerTitle {
     display: block;
+    flex-grow: 1;
+  }
+
+  .header.fullscreen .headerTitle {
+    flex-basis: 8rem;
+    max-inline-size: none;
   }
 }

@@ -2,6 +2,8 @@
 
 import { createEffect, onCleanup, onMount, Show, type JSX } from "solid-js";
 
+import { moveMenuFocus } from "../menuFocus";
+
 interface DropdownProps {
   /** Whether the dropdown is open. */
   open: boolean;
@@ -26,11 +28,9 @@ interface DropdownProps {
 export default function Dropdown(props: DropdownProps) {
   let containerRef: HTMLDivElement | undefined;
 
-  const menuItems = (menu: Element) =>
-    Array.from(menu.querySelectorAll<HTMLElement>("[role='menuitem']:not([disabled]):not([aria-disabled='true'])"));
-
   function handleKeyDown(event: KeyboardEvent) {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    const key = event.key;
+    if (key !== "ArrowDown" && key !== "ArrowUp") return;
     event.preventDefault();
     event.stopPropagation();
 
@@ -39,18 +39,12 @@ export default function Dropdown(props: DropdownProps) {
       props.onOpenChange(true);
       requestAnimationFrame(() => {
         const openMenu = containerRef?.querySelector("[role='menu']");
-        if (!openMenu) return;
-        const openItems = menuItems(openMenu);
-        openItems[event.key === "ArrowUp" ? openItems.length - 1 : 0]?.focus();
+        if (openMenu) moveMenuFocus(openMenu, key);
       });
       return;
     }
 
-    const items = menuItems(menu);
-    const current = items.indexOf(document.activeElement as HTMLElement);
-    const delta = event.key === "ArrowDown" ? 1 : -1;
-    const next = current < 0 ? (delta > 0 ? 0 : items.length - 1) : (current + delta + items.length) % items.length;
-    items[next]?.focus();
+    moveMenuFocus(menu, key);
   }
 
   onMount(() => {
@@ -64,18 +58,23 @@ export default function Dropdown(props: DropdownProps) {
     const onClickOutside = (event: MouseEvent) => {
       if (containerRef && !containerRef.contains(event.target as Node)) props.onOpenChange(false);
     };
-    const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") {
+        // Tab leaves a menu, and the browser then moves the focus on from the
+        // opener. Any other content keeps Tab for its own controls.
+        if (!containerRef?.querySelector("[role='menu']")) return;
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      } else return;
       props.onOpenChange(false);
       opener?.focus();
     };
     document.addEventListener("click", onClickOutside, true);
-    document.addEventListener("keydown", onEscape, true);
+    document.addEventListener("keydown", onKeyDown, true);
     onCleanup(() => {
       document.removeEventListener("click", onClickOutside, true);
-      document.removeEventListener("keydown", onEscape, true);
+      document.removeEventListener("keydown", onKeyDown, true);
     });
   });
 

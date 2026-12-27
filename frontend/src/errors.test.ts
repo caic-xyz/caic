@@ -164,9 +164,9 @@ describe("failed sync", () => {
     expect(syncFailed(rejected({ syncID: "s1", cancelled: false }))).toEqual({
       message,
       syncID: "s1",
-      safetyIssues: [],
+      refusal: null,
     });
-    expect(syncFailed(rejected({}))).toEqual({ message, syncID: null, safetyIssues: [] });
+    expect(syncFailed(rejected({}))).toEqual({ message, syncID: null, refusal: null });
   });
 
   it("reports nothing when the user cancelled it", () => {
@@ -175,7 +175,7 @@ describe("failed sync", () => {
 
   it("names each file that the safety checks flagged", () => {
     const issue = { file: ".env", kind: "secret", detail: "holds a token" };
-    expect(syncBlocked({ status: "blocked", syncID: "s2", safetyIssues: [issue] }).message).toBe(
+    expect(syncBlocked({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch").message).toBe(
       "Could not sync: the safety checks flagged .env: holds a token",
     );
   });

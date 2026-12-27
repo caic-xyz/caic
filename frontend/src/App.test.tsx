@@ -1920,6 +1920,56 @@ describe("App keyboard shortcuts", () => {
     expect(api.purgeTask).not.toHaveBeenCalled();
   });
 
+  it("asks before stopping a running task from its card, its card menu, and the open task's menu", async () => {
+    const user = userEvent.setup();
+    const task = makeTask({ state: "running" });
+    vi.mocked(api.getTask).mockResolvedValue(task);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderApp("/task/@task1+do-something");
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [task] });
+    const stop = await screen.findByTestId("stop-task");
+    const card = stop.closest<HTMLElement>("[data-task-id]");
+    if (!card) throw new Error("task card was not rendered");
+
+    await user.click(stop);
+    await user.pointer({ keys: "[MouseRight]", target: card });
+    await user.click(screen.getByRole("menuitem", { name: "Stop" }));
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Stop" }));
+
+    expect(confirm).toHaveBeenCalledTimes(3);
+    expect(api.stopTask).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await user.click(stop);
+    expect(api.stopTask).toHaveBeenCalledWith("task1");
+  });
+
+  it("clears an open task's context only after confirmation, and shows a failure beside the prompt", async () => {
+    const user = userEvent.setup();
+    const task = makeTask({ state: "waiting" });
+    vi.mocked(api.getTask).mockResolvedValue(task);
+    vi.mocked(api.clearContext).mockRejectedValueOnce(new Error("task is not waiting or asking"));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderApp("/task/@task1+do-something");
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [task] });
+    const clear = async () => {
+      await user.click(await screen.findByRole("button", { name: "Task actions" }));
+      await user.click(screen.getByRole("menuitem", { name: "Clear context" }));
+    };
+
+    await clear();
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(api.clearContext).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await clear();
+    expect(api.clearContext).toHaveBeenCalledWith("task1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not clear the context: task is not waiting or asking",
+    );
+  });
+
   it("shows a failed stop on its own card and keeps other cards usable meanwhile", async () => {
     const user = userEvent.setup();
     const first = makeTask({ id: "task1", title: "Refactor parser", state: "waiting" });
@@ -5183,9 +5233,13 @@ it("retries an ordinary component-render failure without replacing the document"
   try {
     await screen.findByText("Could not show this page: Temporary render failure");
     expect(screen.getByRole("button", { name: "Reload page" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Copy diagnostic details" })).toBeVisible();
+    const user = userEvent.setup();
+    // Plain HTTP has no clipboard API.
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    await user.click(screen.getByRole("button", { name: "Copy diagnostic details" }));
+    await screen.findByText("Could not copy the details: the browser offers no clipboard on this page");
     fail = false;
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Recovered routed content")).toBeVisible();
     expect(screen.queryByTestId("error-fallback")).toBeNull();
   } finally {

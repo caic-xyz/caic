@@ -990,7 +990,7 @@ const (
 
 // SyncReq is the request body for POST /api/caic/v2/tasks/{id}/sync.
 type SyncReq struct {
-	Force  bool       `json:"force,omitzero"`
+	Force  bool       `json:"force,omitzero"` // Push despite safety issues. A push to the default branch stays fast-forward only.
 	Target SyncTarget `json:"target,omitempty"`
 }
 

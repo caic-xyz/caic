@@ -5,7 +5,8 @@ import { toWire } from "../../frontend/tests/wire";
 for (const width of [390, 1280]) {
   test(`task details fill the workspace at ${width}px`, async ({ page, api, uniquePrompt }) => {
     await resizeViewport(page, { width, height: 844 });
-    const id = await createTaskAPI(api, uniquePrompt("Check task details full screen"));
+    // Longer than one phone line, so the title is cut and its tooltip shows the rest.
+    const id = await createTaskAPI(api, uniquePrompt("Check that task details fill the screen and stay readable"));
     const task = await waitForTaskState(api, id, "waiting");
     const taskURL = `/task/@${id}`;
     const fullScreenURL = `${taskURL}?fullscreen=1`;

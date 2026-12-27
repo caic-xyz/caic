@@ -21,6 +21,7 @@ import BrowserVoiceShell from "./BrowserVoiceShell";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
+import { copyText } from "./clipboard";
 import { errorMessage, NetworkError } from "./errors";
 import { CodeLoadError } from "./codeLoad";
 import { AppStateProvider, useAppState } from "./AppState";
@@ -59,7 +60,7 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
 
   async function copyDiagnosticDetails() {
     try {
-      await navigator.clipboard.writeText(report());
+      await copyText(report());
       setCopied(true);
       setCopyError("");
     } catch (error) {

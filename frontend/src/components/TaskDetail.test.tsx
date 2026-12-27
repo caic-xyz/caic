@@ -129,6 +129,7 @@ const baseProps = {
   onStop: () => {},
   onPurge: () => {},
   onRevive: () => {},
+  onClearContext: () => {},
   childTasks: [],
   currentPlan: null,
   inputDraft: "",
@@ -190,7 +191,7 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
               {...baseProps}
               actionError={actionError()}
               onActionError={(message) =>
-                setActionError(message === null ? null : { message, syncID: null, safetyIssues: [] })
+                setActionError(message === null ? null : { message, syncID: null, refusal: null })
               }
               onSyncError={setActionError}
               {...props}
@@ -2108,7 +2109,7 @@ describe("streamed conversation", () => {
     expect(getByText("Stop")).toHaveFocus();
 
     await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(getByText("Compact context")).toHaveFocus();
+    expect(getByText("Clear context")).toHaveFocus();
   });
 
   it("queues Enter, steers Ctrl+Enter, and preserves newlines and IME composition", async () => {
@@ -2835,7 +2836,7 @@ describe("push timeline", () => {
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
     expect(await screen.findByTestId("sync-error")).toHaveTextContent("hook rejected");
     await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Push" })).not.toBeInTheDocument());
-    expect(screen.queryByText(/^Sync failed:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Could not sync:/)).not.toBeInTheDocument();
   });
 
   it("shows a refused push once, with its reasons and a way to force it", async () => {
@@ -2853,9 +2854,27 @@ describe("push timeline", () => {
     await user.click(screen.getByRole("button", { name: "Task actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("key.env: possible API key detected");
-    expect(screen.queryByText(/^Sync failed:/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: /^Force Push/ }));
-    await waitFor(() => expect(sync).toHaveBeenLastCalledWith("push-refused", { force: true }));
+    await waitFor(() => expect(sync).toHaveBeenLastCalledWith("push-refused", { target: "branch", force: true }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("forces a refused push to the base branch there, not to the task's branch", async () => {
+    seedTurns([]);
+    const safetyIssues = [{ file: "key.env", kind: "secret", detail: "possible API key detected" }];
+    const sync = vi
+      .spyOn(api, "syncTask")
+      .mockResolvedValueOnce({ syncID: "s1", status: "blocked", safetyIssues })
+      .mockResolvedValueOnce({ syncID: "s2", status: "synced" });
+    await renderTaskDetail({ taskId: "push-main-refused" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Push to main" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("key.env: possible API key detected");
+    expect(sync).toHaveBeenLastCalledWith("push-main-refused", { target: "default", force: false });
+    await user.click(screen.getByRole("button", { name: "Force Push to main" }));
+    await waitFor(() => expect(sync).toHaveBeenLastCalledWith("push-main-refused", { target: "default", force: true }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

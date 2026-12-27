@@ -135,6 +135,20 @@ describe("UsageCharts", () => {
     expect(readoutText(charts)).toContain("12 turns · 3 compactions");
   });
 
+  for (const offset of [-1, 0]) {
+    it(`draws turns and compactions as points when the only day is ${offset === 0 ? "in progress" : "complete"}`, async () => {
+      const only = { ...day(utcDay(offset), 15_000, 0.5), turns: 12, compactions: 3 };
+      const points = usageDailySeries([only], "all", null).filter((point) => point.day === only.day);
+      const { findByTestId } = renderCharts(points);
+      const charts = await findByTestId("usage-charts");
+      const turnsChart = charts.querySelector('svg[aria-label="Turns and compactions per day"]');
+      const heights = Array.from(turnsChart?.querySelectorAll('[aria-label="dot"] circle') ?? [], (dot) =>
+        Number(dot.getAttribute("cy")),
+      );
+      expect(new Set(heights).size).toBe(2);
+    });
+  }
+
   it("labels the first day of the range", async () => {
     const days: UsageDashboardDay[] = [];
     for (let offset = -13; offset <= 0; offset++) days.push(day(utcDay(offset), 15_000, 0.5));

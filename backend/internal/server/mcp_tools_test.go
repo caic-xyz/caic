@@ -2959,10 +2959,9 @@ func TestPushToolResult(t *testing.T) {
 		{name: "main", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to main."},
 		{name: "branch", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "synced"}, want: "Pushed task #3 to the task branch."},
 		{
-			// Regression: a blocked push to main was reported as pushed, and the
-			// instructions suggested a force retry that main rejects.
+			// Regression: a blocked push to main was reported as pushed.
 			name: "main blocked", target: v2.SyncTargetDefault, resp: v2.SyncResp{Status: "blocked", SafetyIssues: issues},
-			want: "Did not push task #3 to main: blocked by safety issues:\n- **secret** key.env: API secret key\nA push to main cannot be forced. Remove the flagged content from the task's commits, or push to the task branch with force.",
+			want: "Did not push task #3 to main: blocked by safety issues:\n- **secret** key.env: API secret key\nRetry with force to push anyway.",
 		},
 		{
 			name: "branch blocked", target: v2.SyncTargetBranch, resp: v2.SyncResp{Status: "blocked", SafetyIssues: issues},

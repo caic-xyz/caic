@@ -238,6 +238,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             onStop={s.handleStop}
             onPurge={s.handlePurge}
             onRevive={s.handleRevive}
+            onClearContext={s.handleClearContext}
             onFork={s.handleFork}
             onQuotaRecovery={s.handleQuotaRecovery}
             actionError={s.taskCardError}

@@ -612,6 +612,18 @@ func TestLifecycle(t *testing.T) {
 				return &hookBackend{FakeBackend: &runtimetest.FakeBackend{FetchedBranches: fetched}, hook: hook}
 			}
 		}
+		// flagged commits a file that the safety checks refuse. It leaves the task
+		// branch checked out, because Git refuses a push to a checked-out main.
+		flagged := func(t *testing.T, dir string, fetched []runtime.FetchedBranch) testRuntimeBackend {
+			preparationGit(t, dir, "checkout", "caic-0")
+			if err := os.WriteFile(filepath.Join(dir, "large.bin"), make([]byte, 600<<10), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			preparationGit(t, dir, "add", "large.bin")
+			preparationGit(t, dir, "commit", "-m", "Add a large binary")
+			fetched[0].CommitHash = preparationGit(t, dir, "rev-parse", "HEAD")
+			return &runtimetest.FakeBackend{FetchedBranches: fetched}
+		}
 		t.Run("valid", func(t *testing.T) {
 			t.Parallel()
 			t.Run("pushed_sync_records_start_output_end", func(t *testing.T) {
@@ -647,15 +659,7 @@ func TestLifecycle(t *testing.T) {
 			t.Run("blocked_sync_names_its_record_and_each_issue", func(t *testing.T) {
 				t.Parallel()
 				e := newSyncTestEntry(t, func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend {
-					preparationGit(t, dir, "checkout", "caic-0")
-					if err := os.WriteFile(filepath.Join(dir, "large.bin"), make([]byte, 600<<10), 0o600); err != nil {
-						t.Fatal(err)
-					}
-					preparationGit(t, dir, "add", "large.bin")
-					preparationGit(t, dir, "commit", "-m", "Add a large binary")
-					fetched[0].CommitHash = preparationGit(t, dir, "rev-parse", "HEAD")
-					preparationGit(t, dir, "checkout", "main")
-					return &runtimetest.FakeBackend{FetchedBranches: fetched}
+					return flagged(t, dir, fetched)
 				})
 				res, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false)
 				if err != nil {
@@ -667,6 +671,29 @@ func TestLifecycle(t *testing.T) {
 				}
 				if end := got[1]; end.Status != v4.SyncStatusFailed || !strings.Contains(end.Error, "\nlarge.bin: binary file is ") {
 					t.Errorf("end = %+v, want a failure naming the file", end)
+				}
+			})
+			t.Run("force_pushes_flagged_commits_to_default", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend {
+					return flagged(t, dir, fetched)
+				})
+				dir := e.Task().Repos[0].GitRoot
+				before := preparationGit(t, dir, "rev-parse", "refs/heads/main")
+				res, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := preparationGit(t, dir, "rev-parse", "refs/heads/main"); res.Status != "blocked" || got != before {
+					t.Fatalf("result = %+v, main = %s; want a blocked push that leaves main at %s", res, got, before)
+				}
+				res, err = e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := preparationGit(t, dir, "rev-parse", "refs/heads/caic-0")
+				if got := preparationGit(t, dir, "rev-parse", "refs/heads/main"); res.Status != "synced" || res.Branch != "main" || got != want {
+					t.Fatalf("result = %+v, main = %s; want main pushed to %s", res, got, want)
 				}
 			})
 			t.Run("second_sync_gets_its_own_id", func(t *testing.T) {
@@ -708,6 +735,22 @@ func TestLifecycle(t *testing.T) {
 					t.Errorf("end = %+v", end)
 				}
 			})
+			t.Run("force_never_overwrites_default", func(t *testing.T) {
+				t.Parallel()
+				e := newSyncTestEntry(t, func(dir string, fetched []runtime.FetchedBranch) testRuntimeBackend {
+					preparationGit(t, dir, "commit", "--allow-empty", "-m", "Someone else's commit")
+					return flagged(t, dir, fetched)
+				})
+				dir := e.Task().Repos[0].GitRoot
+				want := preparationGit(t, dir, "rev-parse", "refs/heads/main")
+				_, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true)
+				if te, ok := errors.AsType[*Error](err); !ok || te.Kind != KindInternal {
+					t.Fatalf("err = %v, want KindInternal", err)
+				}
+				if got := preparationGit(t, dir, "rev-parse", "refs/heads/main"); got != want {
+					t.Fatalf("main = %s, want it unchanged at %s", got, want)
+				}
+			})
 			t.Run("canceled_caller_still_records_the_end", func(t *testing.T) {
 				t.Parallel()
 				ctx, cancel := context.WithCancel(t.Context())
@@ -733,10 +776,6 @@ func TestLifecycle(t *testing.T) {
 				}
 				if se, ok := errors.AsType[*SyncError](err); ok {
 					t.Fatalf("Sync error names sync %q, which has no record", se.SyncID)
-				}
-				taskruntest.SetState(e.Task(), task.StateWaiting)
-				if _, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true); err == nil {
-					t.Fatal("forced default sync succeeded")
 				}
 				if got := loggedSyncRecords(t, e); len(got) != 0 {
 					t.Fatalf("records = %+v, want none", got)

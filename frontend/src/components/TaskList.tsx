@@ -38,6 +38,7 @@ export interface TaskListProps {
   onStop: (id: string) => void;
   onPurge: (id: string) => void;
   onRevive: (id: string) => void;
+  onClearContext: (id: string) => void;
   onFork: (id: string) => void;
   onQuotaRecovery: (id: string) => void;
   actionError: (id: string) => TaskActionError | null;
@@ -325,6 +326,7 @@ export default function TaskList(props: TaskListProps) {
         onStop={() => props.onStop(t().id)}
         onPurge={() => props.onPurge(t().id)}
         onRevive={() => props.onRevive(t().id)}
+        onClearContext={() => props.onClearContext(t().id)}
         purgeModifierActive={purgeModifierActive()}
         onFork={() => props.onFork(t().id)}
         onQuotaRecovery={() => props.onQuotaRecovery(t().id)}

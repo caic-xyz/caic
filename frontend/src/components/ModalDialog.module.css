@@ -1,6 +1,7 @@
 /* Shared visual foundation for native modal dialogs. */
 
 .dialog {
+  box-sizing: border-box;
   border: none;
   border-radius: var(--radius-xl);
   box-shadow: 0 12px 40px var(--color-shadow-lg);

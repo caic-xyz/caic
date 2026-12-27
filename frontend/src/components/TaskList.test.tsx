@@ -34,6 +34,7 @@ function taskListProps(tasks: Task[]): Omit<TaskListProps, "selectedId"> {
     onStop: () => undefined,
     onPurge: () => undefined,
     onRevive: () => undefined,
+    onClearContext: () => undefined,
     onFork: () => undefined,
     onQuotaRecovery: () => undefined,
     actionError: () => null,

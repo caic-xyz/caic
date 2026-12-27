@@ -59,6 +59,45 @@ describe("Dropdown", () => {
     await vi.waitFor(() => expect(screen.getByRole("menuitem", { name: "Last action" })).toHaveFocus());
   });
 
+  for (const role of ["menu", "group"] as const) {
+    it(
+      role === "menu" ? "closes a menu on Tab and moves on from its trigger" : "keeps Tab for other content",
+      async () => {
+        const user = userEvent.setup();
+        function DropdownHost() {
+          const [open, setOpen] = createSignal(false);
+          return (
+            <Dropdown
+              open={open()}
+              onOpenChange={setOpen}
+              content={
+                <div role={role} data-testid="content">
+                  <button type="button">First</button>
+                  <button type="button">Second</button>
+                </div>
+              }
+            >
+              <button type="button" onClick={() => setOpen(true)}>
+                Open
+              </button>
+            </Dropdown>
+          );
+        }
+        render(() => (
+          <>
+            <DropdownHost />
+            <button type="button">After</button>
+          </>
+        ));
+        await user.click(screen.getByRole("button", { name: "Open" }));
+        screen.getByRole("button", { name: "First" }).focus();
+        await user.tab();
+        expect(screen.getByRole("button", { name: role === "menu" ? "After" : "Second" })).toHaveFocus();
+        expect(screen.queryAllByTestId("content")).toHaveLength(role === "menu" ? 0 : 1);
+      },
+    );
+  }
+
   it("closes on Escape and restores focus to its trigger", async () => {
     const user = userEvent.setup();
 

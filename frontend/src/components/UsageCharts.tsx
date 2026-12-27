@@ -40,13 +40,15 @@ function trendMarks(data: readonly UsageDailyPoint[], options: TrendOptions): Pl
   );
   const marks: Plot.Markish[] = [];
   const only = options.series.length === 1 ? options.series[0] : undefined;
+  // One day has no line to draw, so each series then needs its point.
+  const dotted = only || data.length === 1 ? options.series : [];
   if (only && options.area) {
     marks.push(Plot.areaY(complete, { x, y: only.value, fill: only.color, fillOpacity: 0.2 }));
   }
   // z groups the series explicitly; Plot otherwise infers it from the values.
   marks.push(Plot.lineY(rows, { x: "ts", y: "value", z: "series", stroke: "series", strokeWidth: 2 }));
-  if (only) {
-    marks.push(Plot.dot(complete, { x, y: only.value, fill: only.color, r: 2.5 }));
+  for (const series of dotted) {
+    marks.push(Plot.dot(complete, { x, y: series.value, fill: series.color, r: 2.5 }));
   }
   for (const series of options.series) {
     if (partial && last) {
@@ -61,13 +63,15 @@ function trendMarks(data: readonly UsageDailyPoint[], options: TrendOptions): Pl
         }),
       );
     }
-    if (partial && only) {
+  }
+  if (partial) {
+    for (const series of dotted) {
       marks.push(
         Plot.dot([partial], {
           x,
-          y: only.value,
+          y: series.value,
           fill: "var(--color-bg-surface)",
-          stroke: only.color,
+          stroke: series.color,
           strokeWidth: 1.5,
           r: 2.5,
         }),

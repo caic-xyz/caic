@@ -9,6 +9,7 @@ declare const classes: {
   readonly "inputForm": string;
   readonly "messageArea": string;
   readonly "messageContent": string;
+  readonly "outerAlert": string;
   readonly "pendingInput": string;
   readonly "placeholder": string;
   readonly "promptControlIcon": string;

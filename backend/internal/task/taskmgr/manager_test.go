@@ -3056,10 +3056,6 @@ func TestManager(t *testing.T) {
 			_, err := e.Lifecycle.Sync(t.Context(), SyncTargetOrigin, false)
 			return err
 		}
-		syncForceDefault := func(m *Manager, e *Entry) error {
-			_, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true)
-			return err
-		}
 		fork := func(m *Manager, e *Entry) error {
 			_, err := e.Lifecycle.Fork(t.Context(), &ForkParams{})
 			return err
@@ -3068,7 +3064,6 @@ func TestManager(t *testing.T) {
 			{"stop_wrong_state", task.StateStopped, KindConflict, stop},
 			{"revive_not_stopped", task.StateRunning, KindConflict, revive},
 			{"sync_terminal_state", task.StateStopped, KindConflict, syncOrigin},
-			{"sync_force_default", task.StateWaiting, KindBadRequest, syncForceDefault},
 			{"fork_wrong_state", task.StateStopping, KindConflict, fork},
 		}
 		for _, c := range cases {
@@ -4799,19 +4794,6 @@ func TestManager(t *testing.T) {
 			te, ok := errors.AsType[*Error](err)
 			if !ok || te.Kind != KindConflict {
 				t.Fatalf("err = %v, want KindConflict", err)
-			}
-		})
-		t.Run("error_force_not_supported", func(t *testing.T) {
-			t.Parallel()
-			m := newTestManager(t, Config{ServerCtx: t.Context()})
-			tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "x"}, "", "")
-			taskruntest.SetState(tk, task.StateRunning)
-			e := m.NewEntry(tk, nil)
-			m.Insert(tk.ID, e)
-			_, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true)
-			te, ok := errors.AsType[*Error](err)
-			if !ok || te.Kind != KindBadRequest {
-				t.Fatalf("err = %v, want KindBadRequest", err)
 			}
 		})
 	})

@@ -8,6 +8,9 @@ import { useAppState } from "../AppState";
 import { deferFocus } from "../deferFocus";
 import { isTaskCard, taskCard, taskCards } from "../taskCards";
 import { taskPathForTask } from "../taskPath";
+import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
+
+import ActionButton from "./ActionButton";
 import ModalDialog from "./ModalDialog";
 import styles from "./KeyboardShortcuts.module.css";
 
@@ -141,6 +144,8 @@ export default function KeyboardShortcuts(props: Props) {
       if (document.querySelector("dialog[open]")) return;
 
       const target = event.target instanceof HTMLElement ? event.target : null;
+      // An open menu owns the keys pressed in it.
+      if (target?.closest("[role='menu']")) return;
       const taskPrompt = target?.closest("[data-testid='task-detail-prompt'], [data-testid='prompt-input']");
       const focusedCard = target && isTaskCard(target) ? target : null;
       // Subview keys stay within the active pane instead of navigating the task list.
@@ -233,16 +238,18 @@ export default function KeyboardShortcuts(props: Props) {
         restoreFocus={restoreShortcutFocus}
         data-testid="keyboard-shortcuts-dialog"
       >
-        <h2 class={styles.title}>Keyboard shortcuts</h2>
+        <header class={styles.header}>
+          <h2 class={styles.title}>Keyboard shortcuts</h2>
+          <ActionButton label="Close" onClick={() => props.onOpenChange(false)}>
+            <CloseIcon width={20} height={20} />
+          </ActionButton>
+        </header>
         <p class={styles.intro}>
           Move between task cards and prompts without leaving the keyboard. Local menus and dialogs handle Escape first.
         </p>
         <ShortcutSection title="Navigation" shortcuts={navigationShortcuts()} />
         <ShortcutSection title="While typing" shortcuts={promptShortcuts} />
         <ShortcutSection title="Task actions" shortcuts={taskActionShortcuts} />
-        <button type="button" class={styles.closeButton} onClick={() => props.onOpenChange(false)}>
-          Close
-        </button>
       </ModalDialog>
     </Show>
   );

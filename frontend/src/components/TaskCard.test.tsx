@@ -45,6 +45,7 @@ function props(overrides: Partial<TaskCardProps> = {}): TaskCardProps {
     tabIndex: 0,
     now,
     onClick: () => undefined,
+    onClearContext: () => undefined,
     actionError: null,
     onActionError: () => undefined,
     onDismissError: () => undefined,
@@ -947,6 +948,49 @@ describe("TaskCard", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("moves through the context menu with the arrow keys and returns focus to the card", async () => {
+    const user = userEvent.setup();
+    const { container } = renderCard(() => <TaskCard {...props({ onStop: vi.fn(), onPurge: vi.fn() })} />);
+    const card = container.querySelector<HTMLElement>("[data-task-id='1']");
+    if (!card) throw new Error("task card not rendered");
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitem", { name: "Push" })).toHaveFocus();
+    // The disabled items at the end are skipped.
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByRole("menuitem", { name: "Purge" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+  });
+
+  for (const type of ["blur", "resize"]) {
+    it(`returns focus to the card when a window ${type} closes its context menu`, () => {
+      const { container } = renderCard(() => <TaskCard {...props()} />);
+      const card = container.querySelector<HTMLElement>("[data-task-id='1']");
+      if (!card) throw new Error("task card not rendered");
+      fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+      expect(screen.getByRole("menu")).toHaveFocus();
+      fireEvent(window, new Event(type));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(card).toHaveFocus();
+    });
+  }
+
+  it("clears the context of a waiting task from its menu", async () => {
+    const user = userEvent.setup();
+    const onClearContext = vi.fn();
+    const { container } = renderCard(() => <TaskCard {...props({ state: "waiting", onClearContext })} />);
+    const card = container.querySelector<HTMLElement>("[data-task-id='1']");
+    if (!card) throw new Error("task card not rendered");
+    fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
+    await user.click(screen.getByRole("menuitem", { name: "Clear context" }));
+    expect(onClearContext).toHaveBeenCalledOnce();
+    expect(card).toHaveFocus();
+  });
+
   it("offers purge while a task is stopping", () => {
     const onPurge = vi.fn();
     const { container } = renderCard(() => <TaskCard {...props({ state: "stopping", selected: true, onPurge })} />);
@@ -1029,10 +1073,13 @@ describe("TaskCard", () => {
         message:
           "Could not sync: the safety checks flagged key.env: possible API key detected; large.bin: binary file is 600.0 KB",
         syncID: "s1",
-        safetyIssues: [
-          { file: "key.env", kind: "secret", detail: "possible API key detected" },
-          { file: "large.bin", kind: "large_binary", detail: "binary file is 600.0 KB" },
-        ],
+        refusal: {
+          target: "branch",
+          issues: [
+            { file: "key.env", kind: "secret", detail: "possible API key detected" },
+            { file: "large.bin", kind: "large_binary", detail: "binary file is 600.0 KB" },
+          ],
+        },
       }),
     );
   });

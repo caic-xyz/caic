@@ -234,7 +234,7 @@ type TaskAnswerQuestionArgs struct {
 // TaskPushBranchArgs selects a task branch synchronization destination.
 type TaskPushBranchArgs struct {
 	TaskNumber TaskReference `json:"task_number"      jsonschema:"oneof_type=integer;string"                      jsonschema_description:"Task number (for example 1 or \"#1\") or stable task ID"`
-	Force      bool          `json:"force,omitzero"  jsonschema_description:"Push despite safety issues; task branch only, rejected for main"`
+	Force      bool          `json:"force,omitzero"  jsonschema_description:"Push despite safety issues"`
 	Target     string        `json:"target,omitempty" jsonschema:"enum=branch,enum=default,enum=main,enum=master" jsonschema_description:"Where to push: branch (default) or main"`
 }
 

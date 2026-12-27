@@ -6,7 +6,7 @@
   gap: 0.75rem;
   align-items: center;
   width: 90vw;
-  max-width: 640px;
+  max-width: 42rem;
   padding: 1rem;
   color: var(--color-on-inverse);
   background: var(--color-bg-media-panel);
