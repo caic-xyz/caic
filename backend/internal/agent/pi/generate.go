@@ -4,9 +4,9 @@
 // missing. Delete a recording to re-record it, then rewrite its Markdown export
 // with go test -run TestExportDiscussionGolden -args -update-exports.
 //
-// skill-compact needs "compaction": {"keepRecentTokens": 100} in
+// In a container, skill-compact needs "compaction": {"keepRecentTokens": 100} in
 // ~/.pi/agent/settings.json: Pi refuses to compact a session shorter than that
-// setting, whose default is 20000.
+// setting, whose default is 20000. --local sets it.
 //
 // Requires: podman and a Pi login.
 

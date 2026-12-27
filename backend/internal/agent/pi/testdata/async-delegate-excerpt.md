@@ -46,7 +46,7 @@ Override the default and call blocking subagent_wait() before ending the turn on
 
 **Prompt**: Tell one short original joke about README.md. Return only the joke text — no preamble, no extra commentary.
 
-**Result**: Output file: /workspace/.pi/agent/sessions/--tmp-caic-record-1193934830--/subagent-artifacts/test-run_delegate_output.md
+**Result**: Output file: /workspace/.pi/agent/sessions/--workspace--/subagent-artifacts/test-run_delegate_output.md
 
 ### 🔧 Tool: `subagent_wait`
 

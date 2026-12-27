@@ -19,7 +19,7 @@ Read main.go, edit the greeting on line 3 from "Hello" to "Hi", then run cat mai
 **File**: `main.go`
 
 ```text
-<path>/tmp/caic-record-210749082/main.go</path>
+<path>/workspace/main.go</path>
 <type>file</type>
 <content>
 1: package main
@@ -83,7 +83,7 @@ Also there is a decimal: run cat main.go — but I should use read tool per inst
 ```
 
 ```text
-The file /tmp/caic-record-210749082/main.go has been updated successfully.
+The file /workspace/main.go has been updated successfully.
 ```
 
 <details><summary>💭 Thinking</summary>

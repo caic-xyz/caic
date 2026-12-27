@@ -301,7 +301,9 @@ func TestMetadataParser(t *testing.T) {
 			// Minimized from a task log where agy auto-compacted mid-turn.
 			{"auto", []record{{true, prompt}, {false, used("525589")}, {false, used("24906")}, {false, used("42810")}}, [][2]int64{{525589, 24906}}, 42810},
 			{"repeated", []record{{true, prompt}, {false, used("525589")}, {false, used("24906")}, {false, used("529054")}, {false, used("23134")}}, [][2]int64{{525589, 24906}, {529054, 23134}}, 23134},
-			{"shallow drop", []record{{true, prompt}, {false, used("525589")}, {false, used("131398")}}, nil, 131398},
+			// The sizes around OpenCode's recorded /compact, without the command.
+			{"small context", []record{{true, prompt}, {false, used("14091")}, {false, used("7998")}}, [][2]int64{{14091, 7998}}, 7998},
+			{"shallow drop", []record{{true, prompt}, {false, used("300000")}, {false, used("200000")}}, nil, 200000},
 			{"first report", []record{{true, prompt}, {false, used("0")}}, nil, 0},
 			// The explicit boundary already discarded the context it measured.
 			{"after explicit", []record{{true, compact}, {false, used("525589")}, {false, completed}, {true, prompt}, {false, used("9134")}}, [][2]int64{{0, 0}}, 9134},

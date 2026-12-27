@@ -28,7 +28,7 @@ No skill applies. Just call read.
 
 **File**: `nonexistent_file.txt`
 
-⚠️ Tool error: Error: cannot read "/tmp/caic-record-3732882446/nonexistent_file.txt": not found
+⚠️ Tool error: Error: cannot read "/workspace/nonexistent_file.txt": not found
 
 <details><summary>💭 Thinking</summary>
 
@@ -53,7 +53,7 @@ relay/output.jsonl
 
 ## Assistant
 
-`nonexistent_file.txt` does not exist in `/tmp/caic-record-3732882446`.
+`nonexistent_file.txt` does not exist in `/workspace`.
 
 The workspace contains: `README.md`, `main.go`, `relay/relay.py`, `relay/pid`, `relay/relay.log`, `relay/output.jsonl`.
 

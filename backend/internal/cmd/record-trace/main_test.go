@@ -23,26 +23,84 @@ import (
 	claudedto "github.com/maruel/genai/providers/claudecode"
 )
 
-// TestRelayAttachArgsMatchProduction pins the flag set every recording mode passes to
-// the relay. The client logs the prompt it writes to the agent's stdin, so a recording
-// without --no-log-stdin would classify those bytes as agent output instead.
 func TestSanitizeHost(t *testing.T) {
 	t.Parallel()
-	identity := newHostReplacer("/tmp/caic-record-123", "/tmp/home.x7", "jdoe@example.org", "Jane Doe", "root", "md-7f3a")
-	in := `{"file":"/tmp/caic-record-123/main.go","cwd":"/home/jdoe/.cache/go-build","codexHome":"/tmp/home.x7/.codex","author":"Jane Doe <jdoe@example.org>","text":"Design jdoe's frames on md-7f3a","session_id":"abc"}`
-	want := `{"file":"/workspace/main.go","cwd":"/workspace/.cache/go-build","codexHome":"/workspace/.codex","author":"Test User <user@example.com>","text":"Design user's frames on host","session_id":"test-session"}`
-	got, err := sanitize(in, identity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Errorf("sanitize =\n%s\nwant\n%s", got, want)
-	}
+	identity := buildHostIdentity("/tmp/caic-record-123", []string{"/tmp/home.x7", "/home/user"}, "jdoe@example.org", "Jané Doe", "root", "md-7f3a")
+	t.Run("record", func(t *testing.T) {
+		t.Parallel()
+		in := `{"file":"/tmp/caic-record-123/main.go","title":"tmp/caic-record-123/main.go","sessions":"/tmp/home.x7/.pi/--tmp-caic-record-123--","cwd":"/home/jdoe/.cache/go-build","codexHome":"/tmp/home.x7/.codex","author":"Jané Doe <jdoe@example.org>","text":"Design jdoe's frames on md-7f3a","session_id":"abc"}`
+		want := `{"file":"/workspace/main.go","title":"workspace/main.go","sessions":"/workspace/.pi/--workspace--","cwd":"/workspace/.cache/go-build","codexHome":"/workspace/.codex","author":"Test User <user@example.com>","text":"Design user's frames on host","session_id":"test-session"}`
+		got, err := sanitize(in, identity)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("sanitize =\n%s\nwant\n%s", got, want)
+		}
+	})
+	t.Run("streamed", func(t *testing.T) {
+		t.Parallel()
+		claude := func(ts int, block int, text string) string {
+			return fmt.Sprintf(`{"ts":%d,"msg":{"event":{"index":%d,"delta":{"type":"thinking_delta","thinking":%q,"estimated_tokens":%d}},"uuid":"u%d"}}`+"\n", ts, block, text, ts, ts)
+		}
+		acp := func(message, text string) string {
+			return fmt.Sprintf(`{"msg":{"params":{"update":{"messageId":%q,"content":{"type":"text","text":%q}}}}}`+"\n", message, text)
+		}
+		for _, tc := range []struct {
+			name string
+			in   []string
+			want []string
+		}{
+			{"volatile fields", []string{claude(1, 0, "mail jd"), claude(2, 0, "oe@exam"), claude(3, 0, "ple.org \"now\"")}, []string{"mail user@example.com", "", " \"now\""}},
+			{"two in one chunk", []string{acp("a", "/tmp/caic-rec"), acp("a", "ord-123/x md-7"), acp("a", "f3a")}, []string{"/workspace", "/x host", ""}},
+			{"interleaved", []string{acp("a", "on md-"), acp("b", "at /tmp/caic"), acp("a", "7f3a."), acp("b", "-record-123.")}, []string{"on host", "at /workspace", ".", "."}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				got, err := sanitize(strings.Join(tc.in, ""), identity)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var chunks []string
+				if err := eachString(got, func(s jsonString) {
+					if s.streamed() {
+						chunks = append(chunks, s.value)
+					}
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(chunks, tc.want) {
+					t.Errorf("chunks = %q, want %q", chunks, tc.want)
+				}
+			})
+		}
+	})
+	t.Run("refused", func(t *testing.T) {
+		t.Parallel()
+		for name, in := range map[string]string{
+			// An unknown member that changes hides the stream from the rewrite.
+			"unrecognized stream": `{"seq":1,"delta":"on md-"}` + "\n" + `{"seq":2,"delta":"7f3a"}`,
+			"escaped":             `{"author":"Jan\u00e9 Doe"}`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				_, err := sanitize(in, identity)
+				if err == nil {
+					t.Fatal("sanitize published the host's identity")
+				}
+				for _, v := range identity {
+					if strings.Contains(err.Error(), v.old) {
+						t.Errorf("error %q holds the %s", err, v.kind)
+					}
+				}
+			})
+		}
+	})
 }
 
 func TestSanitizeAccountTier(t *testing.T) {
 	t.Parallel()
-	identity := strings.NewReplacer()
+	var identity hostIdentity
 	const placeholder = `{"name":"Example Tier","id":"example-tier"}`
 	t.Run("valid", func(t *testing.T) {
 		t.Parallel()
@@ -109,7 +167,7 @@ func TestWriteGoldenFileAccountTier(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := filepath.Join(dir, "testdata", "session-resume.jsonl")
-	if err := writeGoldenFile(t.Context(), journalPath, backends[string(harness.Antigravity)], scenarios["session-resume"], output, dir); err != nil {
+	if err := writeGoldenFile(t.Context(), journalPath, backends[string(harness.Antigravity)], scenarios["session-resume"], output, buildHostIdentity(dir, nil, "", "", "", "")); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{output, strings.TrimSuffix(output, ".jsonl") + ".md"} {
@@ -128,6 +186,9 @@ func TestWriteGoldenFileAccountTier(t *testing.T) {
 	}
 }
 
+// TestRelayAttachArgsMatchProduction pins the flag set every recording mode passes to
+// the relay. The client logs the prompt it writes to the agent's stdin, so a recording
+// without --no-log-stdin would classify those bytes as agent output instead.
 func TestRelayAttachArgsMatchProduction(t *testing.T) {
 	t.Parallel()
 	for _, dir := range []string{"/workspace", t.TempDir()} {

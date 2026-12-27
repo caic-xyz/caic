@@ -27,7 +27,7 @@ Override the default and call blocking subagent_wait() before ending the turn on
 
 ### 🤖 Native batch: workflow — completed
 
-**Result**: Output file: /workspace/.pi/agent/sessions/--tmp-caic-record-1370444983--/2026-09-17T16-19-52-471Z_01a0b02a-d616-7781-bcac-725d736a7ba5/test-child-run/run-0/session.jsonl
+**Result**: Output file: /workspace/.pi/agent/sessions/--workspace--/2026-09-17T16-19-52-471Z_01a0b02a-d616-7781-bcac-725d736a7ba5/test-child-run/run-0/session.jsonl
 
 ### 🔧 Tool: `subagent_wait`
 

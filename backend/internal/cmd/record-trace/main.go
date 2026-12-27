@@ -13,10 +13,13 @@
 // API-key based recording. --local is for hosts where nested rootless podman is
 // unavailable: it still drives the harness through the production relay with
 // the harness's real wire format, but it cannot prove md container lifecycle.
+// The harness gets a home that holds only its login, and no environment
+// variable that configures it other than --api-key-env.
 // Run from the owning harness package so its testdata remains independent.
 // For resume evidence, record session-turns with --local --work-dir pointing at
 // a retained checkout, then record session-resume with the same directory and
-// --resume-session taken from its session/new response. --effort selects the
+// --resume-session taken from its session/new response. The harness's home stays
+// beside the checkout, with the suffix .home. --effort selects the
 // requested native setting independently for each launch.
 package main
 
@@ -35,7 +38,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -248,10 +250,31 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	}
 	defer func() { _ = os.RemoveAll(relayDir) }()
 	ctr := ""
+	harnessHome := ""
+	var localEnv []string
 	if local {
 		if err := deployLocalRelay(relayDir); err != nil {
 			return err
 		}
+		userHome, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		retained := ""
+		if opts.Dir != "" {
+			retained = workDir
+		}
+		home, err := newLocalHome(b.Harness(), userHome, retained)
+		if err != nil {
+			return fmt.Errorf("create the harness's home: %w", err)
+		}
+		// Stop the harness before its home and relay directories go away.
+		defer func() {
+			stopErr := stopLocalRelay(context.WithoutCancel(ctx), relayDir)
+			retErr = errors.Join(retErr, stopErr, home.close())
+		}()
+		harnessHome = home.dir
+		localEnv = append(home.env(os.Environ(), apiKeyEnv), "CAIC_RELAY_DIR="+relayDir, "PYTHONDONTWRITEBYTECODE=1")
 	} else {
 		ctr, err = startContainer(ctx, workDir, b.Harness(), apiKeyEnv)
 		if err != nil {
@@ -318,7 +341,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 			retErr = errors.Join(retErr, records.Close())
 		}
 	}()
-	cmd, stdin, stdoutPipe, err := startRelayAgent(ctx, ctr, workDir, relayDir, b, opts.Model, binDirs, local)
+	cmd, stdin, stdoutPipe, err := startRelayAgent(ctx, ctr, workDir, relayDir, b, opts.Model, binDirs, localEnv)
 	if err != nil {
 		return err
 	}
@@ -348,7 +371,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	if err := records.Close(); err != nil {
 		return err
 	}
-	return writeGoldenFile(ctx, journalPath, b, sc, outputPath, workDir)
+	return writeGoldenFile(ctx, journalPath, b, sc, outputPath, newHostIdentity(ctx, workDir, harnessHome))
 }
 
 // localOutputPath returns the host path of the recording's output.jsonl.
@@ -517,8 +540,9 @@ func relayAttachArgs(dir string, agentArgs []string) []string {
 }
 
 // startRelayAgent launches the relay with the agent process inside the container,
-// or on this machine when local is set.
-func startRelayAgent(ctx context.Context, ctr, workDir, relayDir string, b agent.Backend, model, binDirs string, local bool) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+// or on this machine with the environment localEnv when it is set.
+func startRelayAgent(ctx context.Context, ctr, workDir, relayDir string, b agent.Backend, model, binDirs string, localEnv []string) (*exec.Cmd, io.WriteCloser, io.ReadCloser, error) {
+	local := localEnv != nil
 	slog.InfoContext(ctx, "Starting agent via relay", "harness", b.Harness(), "local", local)
 	agentArgs := b.AgentArgs(agent.HarnessArgs{Model: model})
 	var cmd *exec.Cmd
@@ -527,7 +551,7 @@ func startRelayAgent(ctx context.Context, ctr, workDir, relayDir string, b agent
 		// harness with its own PATH and writes output.jsonl under relayDir.
 		relayArgs := append([]string{filepath.Join(relayDir, "relay.py")}, relayAttachArgs(harnessWorkDir(local, workDir), agentArgs)...)
 		cmd = exec.CommandContext(ctx, "python3", relayArgs...) //nolint:gosec // args are not user-controlled
-		cmd.Env = append(os.Environ(), "CAIC_RELAY_DIR="+relayDir, "PYTHONDONTWRITEBYTECODE=1")
+		cmd.Env = localEnv
 		cmd.Stderr = os.Stderr
 	} else {
 		export := ""
@@ -625,16 +649,8 @@ func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout
 	readErr := <-readDone
 	workers.Wait()
 	if failure != nil {
-		// TODO: in --local mode this kills only the attach client. serve-attach
-		// forks a daemon that calls os.setsid (relay_v2.py), so the daemon and
-		// the harness keep running after a failed recording, and the deferred
-		// RemoveAll in the caller deletes relayDir under them. Observed: a
-		// leftover `relay.py serve-attach … agy acp` after a failed local agy
-		// recording. Container mode is unaffected because podman stop ends
-		// the container. Follow-up: on failure in local mode, read the
-		// daemon's PID from relayDir/pid and signal its process group before
-		// the caller removes relayDir. That the harness shares the daemon's
-		// process group is a hypothesis; verify before relying on it.
+		// This ends only the client. The caller stops the container or the local
+		// relay daemon.
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
@@ -850,7 +866,7 @@ func askUserQuestionUpdatedInput(raw map[string]jsontext.Value, answer string) (
 
 // writeGoldenFile publishes the complete closed recording journal as sanitized
 // JSONL evidence and renders its golden discussion.
-func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, sc scenario, outputPath, workDir string) error {
+func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, sc scenario, outputPath string, identity hostIdentity) error {
 	raw, err := os.ReadFile(filepath.Clean(journalPath))
 	if err != nil {
 		return fmt.Errorf("read recording: %w", err)
@@ -862,7 +878,7 @@ func writeGoldenFile(ctx context.Context, journalPath string, b agent.Backend, s
 		return errors.New("recording has no metadata header")
 	}
 
-	sanitized, err := buildGoldenContent(raw, b.Harness(), sc.prompt, hostReplacer(ctx, workDir))
+	sanitized, err := buildGoldenContent(raw, b.Harness(), sc.prompt, identity)
 	if err != nil {
 		return err
 	}
@@ -972,7 +988,7 @@ func checkOutcome(path, sanitized string, b agent.Backend) error {
 // buildGoldenContent prepends a caic_meta header and appends a result
 // footer. The recorder stops the harness after the turn, so the footer records
 // a stopped task, as caic does when a user stops one.
-func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string, identity *strings.Replacer) (string, error) {
+func buildGoldenContent(raw []byte, harnessName harness.Name, promptText string, identity hostIdentity) (string, error) {
 	meta := v4.MetaMessage{
 		Version:   agent.LogVersion,
 		Prompt:    promptText,
@@ -1005,18 +1021,22 @@ var (
 
 // sanitize replaces the account's subscription tier and the recording host's
 // identity, then volatile IDs and secrets, in newline-delimited JSON records.
-func sanitize(text string, identity *strings.Replacer) (string, error) {
+// It fails rather than return text that still identifies the host.
+func sanitize(text string, identity hostIdentity) (string, error) {
 	text, err := replaceAccountTier(text)
 	if err != nil {
 		return "", err
 	}
-	text = identity.Replace(text)
+	if text, err = identity.replaceStreamed(text); err != nil {
+		return "", err
+	}
+	text = identity.replace(text)
 	text = reSessionID.ReplaceAllString(text, `"session_id":"test-session"`)
 	text = reUUID.ReplaceAllString(text, `"uuid":"test-uuid"`)
 	text = strings.ReplaceAll(text, "/home/user/", "/workspace/")
 	text = reSecret.ReplaceAllString(text, `$1:"REDACTED"`)
 	text = reContainer.ReplaceAllString(text, `"container":"test-container"`)
-	return text, nil
+	return text, identity.check(text)
 }
 
 // accountTier replaces the subscription tier of the account that recorded.
@@ -1053,48 +1073,6 @@ func replaceAccountTier(text string) (string, error) {
 		out.WriteString(accountTier)
 		copied = end
 	}
-}
-
-// hostReplacer replaces what differs between recording hosts: the host work
-// directory, which a local recording exposes and a container mounts at
-// containerWorkDir, and the host's identity: the Git user email and name, and
-// the OS user and host names. Harnesses echo them in workspace roots, prompts
-// and skill catalogs.
-func hostReplacer(ctx context.Context, workDir string) *strings.Replacer {
-	var osUser, host string
-	if u, err := user.Current(); err == nil {
-		osUser = u.Username
-	}
-	if h, err := os.Hostname(); err == nil {
-		host = h
-	}
-	home, _ := os.UserHomeDir()
-	return newHostReplacer(workDir, home, gitConfig(ctx, "user.email"), gitConfig(ctx, "user.name"), osUser, host)
-}
-
-// newHostReplacer maps home to the container's home so host and container
-// recordings agree. It also replaces the email's local part, which is often
-// the account name in home paths. Empty, short and generic values are skipped:
-// they would replace unrelated text.
-func newHostReplacer(workDir, home, email, name, osUser, host string) *strings.Replacer {
-	var pairs []string
-	add := func(s, with string) {
-		if len(s) >= 3 && s != with && s != "/root" && s != "root" && s != "user" {
-			pairs = append(pairs, s, with)
-		}
-	}
-	// strings.Replacer prefers earlier pairs at the same position, so the
-	// work directory, home and email go before the names they contain.
-	add(workDir, containerWorkDir)
-	add(home, "/home/user")
-	add(email, "user@example.com")
-	add(name, "Test User")
-	if local, _, ok := strings.Cut(email, "@"); ok {
-		add(local, "user")
-	}
-	add(osUser, "user")
-	add(host, "host")
-	return strings.NewReplacer(pairs...)
 }
 
 // gitConfig returns a Git configuration value, or "" when it is unset.

@@ -16,7 +16,7 @@ Read main.go, edit the greeting on line 3 from "Hello" to "Hi", then run cat mai
 
 ### 🔧 Tool: `Read`
 
-**File**: `/tmp/caic-record-4028261587/main.go`
+**File**: `/workspace/main.go`
 
 <details><summary>💭 Thinking</summary>
 
@@ -26,7 +26,7 @@ The file `main.go` contains "Hello, World!" on line 6, not line 3. The prompt as
 
 ### 🔧 Tool: `Edit`
 
-**File**: `/tmp/caic-record-4028261587/main.go`
+**File**: `/workspace/main.go`
 
 ```diff
 - 	fmt.Println("Hello, World!")
@@ -56,7 +56,7 @@ func main() {
 
 ## Assistant
 
-The greeting in [main.go](file:///tmp/caic-record-4028261587/main.go#L6) has been updated from `"Hello"` to `"Hi"`.
+The greeting in [main.go](file:///workspace/main.go#L6) has been updated from `"Hello"` to `"Hi"`.
 
 ### Output of `cat main.go`
 

@@ -4,9 +4,9 @@
 // missing. Delete a recording to re-record it, then rewrite its Markdown export
 // with go test -run TestExportDiscussionGolden -args -update-exports.
 //
-// Without podman, record with --local and set CLAUDE_CONFIG_DIR to a directory
-// that holds only the login's .credentials.json: the recording lists the user's
-// installed skills, plugins, and MCP servers.
+// A container recording lists the user's installed skills, plugins, and MCP
+// servers. Record with --local, which needs no podman, to leave them out;
+// skills that the account itself provides still show.
 //
 // Requires: podman and a Claude Code login.
 

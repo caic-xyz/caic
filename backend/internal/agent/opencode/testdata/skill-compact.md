@@ -64,7 +64,7 @@ The user wants an anchored summary. Need to follow exact template.
 
 Conversation: user asked to load recording-marker skill, run exactly `seq 1 3000` once with shell command, reply exactly FIRST-TURN. Assistant did all three. So task appears complete. Return summary.
 
-Important details: skill content is 40 words list (distractor?), skill base dir /tmp/caic-record-2697424514/.agents/skills/recording-marker. Command run once. Output truncated saved to /tmp/rechome-opencode.XZX8/.local/share/openco...
+Important details: skill content is 40 words list (distractor?), skill base dir /workspace/.agents/skills/recording-marker. Command run once. Output truncated saved to /workspace/.local/share/opencode/tool-output/tool_2b809a4930018...
 
 </details>
 
@@ -96,8 +96,8 @@ Important details: skill content is 40 words list (distractor?), skill base dir 
 2. (none)
 
 ## Relevant Files
-- `/tmp/caic-record-2697424514/.agents/skills/recording-marker`: base directory of the loaded `recording-marker` skill.
-- `/tmp/rechome-opencode.XZX8/.local/share/opencode/tool-output/tool_2b809a4930018GZ69itNyiWN60`: full saved output of the `seq 1 3000` command.
+- `/workspace/.agents/skills/recording-marker`: base directory of the loaded `recording-marker` skill.
+- `/workspace/.local/share/opencode/tool-output/tool_2b809a4930018GZ69itNyiWN60`: full saved output of the `seq 1 3000` command.
 
 ---
 *Context compaction boundary*

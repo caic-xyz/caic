@@ -16,7 +16,7 @@ Read the file nonexistent_file.txt
 
 ### 🔧 Tool: `Read`
 
-**File**: `/tmp/caic-record-161919915/nonexistent_file.txt`
+**File**: `/workspace/nonexistent_file.txt`
 
 ⚠️ Tool error: tool call failed
 
@@ -48,5 +48,5 @@ The specified file does not exist.
 
 ## Assistant
 
-The file [nonexistent_file.txt](file:///tmp/caic-record-161919915/nonexistent_file.txt) does not exist in the workspace.
+The file [nonexistent_file.txt](file:///workspace/nonexistent_file.txt) does not exist in the workspace.
 

@@ -56,6 +56,7 @@
 - A Claude Code task keeps showing its loaded skills after a compaction. Claude Code keeps every skill that its `Skill` tool loaded, but the list emptied. A skill loaded again after a compaction links to its file.
 - The first turn after a compaction no longer ends its context. Claude Code tasks showed the next turns as a new session, which split one context into two and hid its loaded skills.
 - An OpenCode task shows the skills that OpenCode's `skill` tool loads, and a requested compaction no longer adds an empty context.
+- An Antigravity, DeepSeek Harness, or OpenCode task shows an automatic compaction that shrinks the context by more than a third. It used to show one only when less than a quarter of the context was left, and otherwise kept listing skills the agent had lost.
 - The sign-in page and the signed-out device approval page use the interface font instead of the browser's serif default.
 - A task keeps its changed files and line counts when git fails in its container while the agent works. They disappeared until the next successful check. This applies to agents started after the upgrade.
 - New files show in a task's changed files while the agent works when the repository contains a nested Git repository without commits. A new file that the agent cannot read no longer blocks the changed files of the whole repository; it is left out of the diff. Changes seen while a tool runs need an agent started after the upgrade.

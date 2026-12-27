@@ -358,17 +358,21 @@ func applyConfigValue(metadata *agent.SessionMetadata, id acp.ConfigOptionID, va
 }
 
 // inferredCompaction returns a compaction boundary when usage reports an
-// occupancy compactionDropFactor times smaller than the previous report's,
-// else nil.
+// occupancy below two thirds of the previous report's, else nil.
 //
 // An ACP harness may compact on its own, as agy does near half of its window,
 // and ACP has no notification for it: the only evidence is the next
 // usage_update's smaller used. Without this boundary, the transcript shows no
 // compaction and history indexes the context before and after it as one. A
-// compaction that shrinks the context by less than compactionDropFactor goes
-// undetected. While a [Config.CompactPrompt] is pending, its response reports
-// the boundary, so usage infers none. The boundary precedes that [agent.UsageMessage] and carries both
-// sizes.
+// compaction that keeps two thirds of the context or more goes undetected. While
+// a [Config.CompactPrompt] is pending, its response reports the boundary, so
+// usage infers none. The boundary precedes that [agent.UsageMessage] and
+// carries both sizes.
+//
+// In 99 agy, dsh, and OpenCode task logs, the 11 automatic compactions, all by
+// agy near half of its 1048576-token window, left 3-5% of the context. Recorded
+// /compact runs on contexts of 14000-23000 tokens, where the system prompt
+// weighs most, left 50-57%. The only other decrease in 5318 reports was 0.1%.
 func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.SystemMessage {
 	if usage.ContextUsed == nil {
 		return nil
@@ -382,7 +386,7 @@ func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.Sys
 		requested = requested || r.compact
 	}
 	w.mu.Unlock()
-	if requested || after >= before/compactionDropFactor {
+	if requested || 3*after >= 2*before {
 		return nil
 	}
 	return &agent.SystemMessage{Subtype: v4.SystemSubtypeCompactBoundary, ContextTokensBefore: int64(before), ContextTokensAfter: int64(after)}
@@ -520,13 +524,3 @@ func (w *metadataState) normalizeMetadata(m *agent.SessionMetadata) error {
 	m.ReportedModel, err = w.config.Models.Decode(m.ReportedModel)
 	return err
 }
-
-// compactionDropFactor is how many times smaller a usage report's occupancy
-// must be than the previous report's for inferredCompaction to infer a
-// compaction.
-//
-// Task logs of agy auto-compacting near half of its 1048576-token window show
-// used falling from about 525000 to 21000-25000, 4-5% of the previous report.
-// About 1100 other recorded agy, dsh, and OpenCode usage reports never
-// decrease.
-const compactionDropFactor = 4
