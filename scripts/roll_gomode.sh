@@ -10,7 +10,11 @@
 # and go.sum. package.json and pnpm-lock.yaml are frontend build inputs, so it
 # last rebuilds backend/frontend/dist with make frontend-build. A release that
 # removes an imported package fails the tidy or the build until the upgrade
-# steps the notes list are applied; rerun the failed step after applying them.
+# steps the notes list are applied.
+#
+# Every step is idempotent, and the previous pin is the one in the go.mod of
+# HEAD, so rerunning the script after a failure, or after applying upgrade
+# steps, prints the same notes and finishes the remaining steps.
 set -euo pipefail
 
 if [ $# -ne 1 ] || [ -z "$1" ]; then
@@ -25,16 +29,15 @@ script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly script_dir
 cd -- "$script_dir/.."
 
-old="$(go list -m -f '{{.Version}}' "$module")"
+committed_mod="$(git show HEAD:go.mod)"
+readonly committed_mod
+old="$(go mod edit -json <(printf '%s\n' "$committed_mod") |
+  jq -r --arg m "$module" '.Require[] | select(.Path == $m) | .Version')"
 readonly old
 info="$(go mod download -json "$module@$1")"
 readonly info
 new="$(jq -r .Version <<<"$info")"
 readonly new
-if [ "$old" = "$new" ]; then
-  echo "$module is already at $new" >&2
-  exit 1
-fi
 
 # A pseudo-version has a pre-release suffix; pnpm then needs the commit.
 if [[ "$new" == *-* ]]; then
@@ -82,27 +85,27 @@ fi
 echo
 echo "# Tidying go.mod"
 if ! go mod tidy; then
-  echo "go mod tidy failed; apply the upgrade steps above, then rerun it and make frontend-build." >&2
+  echo "go mod tidy failed; apply the upgrade steps above, then rerun this script." >&2
   exit 1
 fi
 
 echo
 echo "# Rebuilding backend/frontend/dist"
 if ! make frontend-build; then
-  echo "make frontend-build failed; apply the upgrade steps above, then rerun it." >&2
+  echo "make frontend-build failed; apply the upgrade steps above, then rerun this script." >&2
   exit 1
 fi
 
 echo
 echo "# Checking Go compilation"
 if ! go test -run='^$' ./...; then
-  echo "Go compilation failed; apply the upgrade steps above." >&2
+  echo "Go compilation failed; apply the upgrade steps above, then rerun this script." >&2
   exit 1
 fi
 
 echo
 echo "# Checking TypeScript types"
 if ! pnpm exec tsc --noEmit -p tsconfig.json || ! pnpm exec tsc --noEmit -p e2e/tsconfig.json; then
-  echo "TypeScript typecheck failed; apply the upgrade steps above." >&2
+  echo "TypeScript typecheck failed; apply the upgrade steps above, then rerun this script." >&2
   exit 1
 fi
