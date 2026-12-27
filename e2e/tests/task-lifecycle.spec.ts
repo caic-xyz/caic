@@ -256,18 +256,14 @@ test("mobile stopped task card exposes Revive without selection", async ({ page,
 
   await page.goto("/");
   const repo = (await api.getTask(id)).repos?.[0]?.name ?? "";
-  const stopped = page.getByRole("button", { name: /^Stopped \(/ });
-  // The innermost element holding both the repository name and a Stopped row is its group.
-  const group = page
+  const stopped = page
     .getByTestId("task-list")
-    .locator("div")
-    .filter({ has: page.getByText(repo, { exact: true }) })
-    .filter({ has: stopped })
-    .last();
+    .getByRole("group", { name: repo, exact: true })
+    .getByRole("button", { name: /^Stopped \(/ });
   const card = page.locator(`[data-task-id="${id}"]`);
   // A task that another test stops meanwhile expands the section by itself.
   await expect(async () => {
-    if (!(await card.isVisible())) await group.getByRole("button", { name: /^Stopped \(/ }).click();
+    if (!(await card.isVisible())) await stopped.click();
     await expect(card).toBeVisible({ timeout: 1_000 });
   }).toPass();
   const revive = card.getByRole("button", { name: "Revive", exact: true });

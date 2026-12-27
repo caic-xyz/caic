@@ -27,7 +27,6 @@ import type {
   Repo,
   PendingInput,
   Task,
-  TaskState,
   UsageResp,
   ImageConstraints,
   CacheMappingResp,
@@ -55,6 +54,7 @@ import { clearDrafts, saveDrafts, takeDrafts } from "./draftStorage";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
+import { nextAliveTask, taskIdsAfter } from "./taskSections";
 import { idleTaskStates } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPathForTask } from "./taskPath";
@@ -84,11 +84,6 @@ const emptyHarnessSettings: Required<HarnessSettings> = {
 function jitteredDelay(base: number): number {
   return base * (0.75 + Math.random() * 0.5);
 }
-
-const inputNeededTaskStates = new Set<TaskState>(["waiting", "asking", "has_plan"]);
-const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting"]);
-
-type AliveFocusTarget = { kind: "task"; task: Task } | { kind: "prompt" };
 
 function confirmPurge(task: Task): boolean {
   return window.confirm(purgeConfirmation(task.title, task.repos?.[0]?.branch ?? "", task.unmappedRepos ?? []));
@@ -650,27 +645,6 @@ function createAppStore() {
     if (detailTask()?.id !== id) setDetailTask(null);
   });
 
-  function tasksInSidebarOrder(): Task[] {
-    const byId = new Map(tasks().map((t) => [t.id, t]));
-    const ordered = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]"))
-      .map((el) => el.dataset.taskId ?? "")
-      .map((id) => byId.get(id))
-      .filter((t): t is Task => t !== undefined);
-    return ordered.length > 0 ? ordered : tasks();
-  }
-
-  function nextAliveFocusTarget(id: string): AliveFocusTarget {
-    const ordered = tasksInSidebarOrder();
-    const currentIdx = ordered.findIndex((t) => t.id === id);
-    const rotated = currentIdx === -1 ? ordered : ordered.slice(currentIdx + 1).concat(ordered.slice(0, currentIdx));
-    const candidates = rotated.filter((t) => t.id !== id);
-    const nextTask =
-      candidates.find((t) => inputNeededTaskStates.has(t.state)) ??
-      candidates.find((t) => t.state === "running") ??
-      candidates.find((t) => otherAliveTaskStates.has(t.state));
-    return nextTask ? { kind: "task", task: nextTask } : { kind: "prompt" };
-  }
-
   function focusTaskCard(id: string) {
     deferFocus(() =>
       Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find((el) => el.dataset.taskId === id),
@@ -681,10 +655,21 @@ function createAppStore() {
     deferFocus(() => document.querySelector<HTMLElement>("[data-testid='prompt-input']"));
   }
 
-  function navigateToAliveFocusTarget(target: AliveFocusTarget) {
-    if (target.kind === "task") {
-      navigate(taskPathForTask(target.task), { replace: true });
-      focusTaskCard(target.task.id);
+  /**
+   * Returns the IDs that follow the task in the sidebar, or null when it is not open. A stopping
+   * task moves in the sidebar, so an action takes the order before its request and picks by the
+   * task states after it.
+   */
+  function idsAfterOpenTask(id: string): string[] | null {
+    return selectedId() === id ? taskIdsAfter(tasks(), id) : null;
+  }
+
+  /** Opens the first alive task by the given ID order, or the new-task prompt without one. */
+  function openNextAliveTask(ids: readonly string[]) {
+    const task = nextAliveTask(ids, untrack(tasks));
+    if (task) {
+      navigate(taskPathForTask(task), { replace: true });
+      focusTaskCard(task.id);
       return;
     }
     navigate("/", { replace: true });
@@ -693,7 +678,8 @@ function createAppStore() {
 
   /** Moves from the open task to the next alive task, or to the new-task prompt without one. */
   function leaveTask(id: string) {
-    if (selectedId() === id) navigateToAliveFocusTarget(nextAliveFocusTarget(id));
+    const following = idsAfterOpenTask(id);
+    if (following) openNextAliveTask(following);
   }
 
   // Insert or replace an authoritative task-list SSE update by ID, keeping
@@ -1379,10 +1365,10 @@ function createAppStore() {
   }
 
   function handleStop(id: string) {
-    const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
+    const following = idsAfterOpenTask(id);
     void runTaskAction(id, "Stop", async () => {
       await api.stopTask(id);
-      if (target && selectedId() === id) navigateToAliveFocusTarget(target);
+      if (following && selectedId() === id) openNextAliveTask(following);
     });
   }
 
@@ -1394,10 +1380,10 @@ function createAppStore() {
     if (purgeDelay() === 0 || task?.unmappedRepos?.some((repo) => repo.atRisk)) {
       if (!task || !confirmPurge(task)) return;
     }
-    const target = selectedId() === id ? nextAliveFocusTarget(id) : null;
+    const following = idsAfterOpenTask(id);
     void runTaskAction(id, "Purge", async () => {
       await api.purgeTask(id);
-      if (target && selectedId() === id) navigateToAliveFocusTarget(target);
+      if (following && selectedId() === id) openNextAliveTask(following);
     });
   }
 

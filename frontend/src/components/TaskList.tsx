@@ -1,7 +1,7 @@
 // Sidebar task list with active repositories first and collapsible stopped and purged sections.
 
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import type { Accessor } from "solid-js";
+import type { Accessor, JSX } from "solid-js";
 import LeftPanelClose from "@material-symbols/svg-400/outlined/left_panel_close.svg?solid";
 import LeftPanelOpen from "@material-symbols/svg-400/outlined/left_panel_open.svg?solid";
 import ArrowRight from "@material-symbols/svg-400/outlined/arrow_right.svg?solid";
@@ -12,6 +12,7 @@ import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 import { focusTransitionPending } from "../deferFocus";
 import type { TaskActionError } from "../failures";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
+import { groupTasksByRepo } from "../taskSections";
 
 import TaskCard from "./TaskCard";
 import ActionButton from "./ActionButton";
@@ -55,30 +56,6 @@ export interface TaskListProps {
   getTaskNumber: (id: string) => number | undefined;
 }
 
-const naturalCompare = (a: string, b: string) =>
-  a.localeCompare(b, navigator.language, { numeric: true, sensitivity: "base" });
-
-// Sort by length first (longer = larger numeric value), then lexicographically.
-// Plain lexicographic comparison fails across different lengths: "B" > "1A" in
-// ASCII even though the numeric value of "B" (11) < "1A" (42).
-const idDesc = (a: Task, b: Task) => {
-  const lc = b.id.length - a.id.length;
-  if (lc !== 0) return lc;
-  return b.id > a.id ? 1 : b.id < a.id ? -1 : 0;
-};
-
-// State times have one-second resolution, so tasks stopped together tie; the
-// ID keeps their order stable across refreshes.
-const stateUpdatedDesc = (a: Task, b: Task) =>
-  b.stateUpdatedAt > a.stateUpdatedAt ? 1 : b.stateUpdatedAt < a.stateUpdatedAt ? -1 : idDesc(a, b);
-
-interface RepoGroup {
-  repo: string;
-  active: Task[];
-  stopped: Task[];
-  purged: Task[];
-}
-
 const NON_PASSING = new Set(["failure", "cancelled", "timed_out", "action_required", "stale"]);
 
 function ciDotURL(repo: Repo): string | undefined {
@@ -94,6 +71,29 @@ function ciDotURL(repo: Repo): string | undefined {
   }
   if (!repo.remoteURL) return undefined;
   return isGitLab ? repo.remoteURL + "/-/pipelines" : repo.remoteURL + "/actions";
+}
+
+function SectionDisclosure(props: {
+  class: string;
+  /** Accessible name when the visible text does not name the section. */
+  label?: string;
+  expanded: boolean;
+  onToggle: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <button
+      class={props.class}
+      aria-label={props.label}
+      aria-expanded={props.expanded}
+      onClick={() => props.onToggle()}
+    >
+      <Show when={props.expanded} fallback={<ArrowRight width={18} height={18} aria-hidden="true" />}>
+        <ArrowDropDown width={18} height={18} aria-hidden="true" />
+      </Show>
+      {props.children}
+    </button>
+  );
 }
 
 export default function TaskList(props: TaskListProps) {
@@ -122,59 +122,7 @@ export default function TaskList(props: TaskListProps) {
     setExpanded(next);
   };
 
-  const grouped = createMemo(() => {
-    const all = [...props.tasks()];
-
-    const groups: Record<string, RepoGroup> = {};
-
-    for (const t of all) {
-      const repoName = t.repos?.[0]?.name;
-      if (repoName) {
-        if (!groups[repoName]) {
-          groups[repoName] = { repo: repoName, active: [], stopped: [], purged: [] };
-        }
-        const g = groups[repoName];
-        if (t.state === "purged" || t.state === "failed" || t.state === "purging") {
-          g.purged.push(t);
-        } else if (t.state === "stopped" || t.state === "crashed" || t.state === "stopping") {
-          g.stopped.push(t);
-        } else {
-          g.active.push(t);
-        }
-      }
-    }
-
-    const other: RepoGroup = { repo: "", active: [], stopped: [], purged: [] };
-    for (const t of all) {
-      if (!t.repos?.[0]?.name) {
-        if (t.state === "purged" || t.state === "failed" || t.state === "purging") {
-          other.purged.push(t);
-        } else if (t.state === "stopped" || t.state === "crashed" || t.state === "stopping") {
-          other.stopped.push(t);
-        } else {
-          other.active.push(t);
-        }
-      }
-    }
-
-    const sortedGroups = Object.values(groups).sort(
-      (a, b) => Number(b.active.length > 0) - Number(a.active.length > 0) || naturalCompare(a.repo, b.repo),
-    );
-    for (const g of sortedGroups) {
-      g.active.sort(idDesc);
-      g.stopped.sort(stateUpdatedDesc);
-      g.purged.sort(stateUpdatedDesc);
-    }
-
-    if (other.active.length > 0 || other.stopped.length > 0 || other.purged.length > 0) {
-      other.active.sort(idDesc);
-      other.stopped.sort(stateUpdatedDesc);
-      other.purged.sort(stateUpdatedDesc);
-      sortedGroups.push(other);
-    }
-
-    return sortedGroups;
-  });
+  const grouped = createMemo(() => groupTasksByRepo(props.tasks()));
 
   const tasksById = createMemo(() => new Map(props.tasks().map((task) => [task.id, task])));
   const groupRepos = createMemo(() => grouped().map((group) => group.repo));
@@ -427,20 +375,17 @@ export default function TaskList(props: TaskListProps) {
             const stoppedExpanded = () => sectionExpanded(stoppedKey, group().stopped);
             const purgedExpanded = () => sectionExpanded(purgedKey, group().purged);
             return (
-              <div class={styles.repoGroup}>
+              <div class={styles.repoGroup} role="group" aria-label={repo || "Other"}>
                 <div class={styles.repoGroupHeader}>
                   <Show when={purgedOnly()} fallback={<span>{repo || "Other"}</span>}>
-                    <button
+                    <SectionDisclosure
                       class={styles.repoDisclosure}
-                      aria-label={`${repo || "Other"}: Purged (${group().purged.length})`}
-                      aria-expanded={purgedExpanded()}
-                      onClick={() => toggleSection(purgedKey, group().purged)}
+                      label={`${repo || "Other"}: Purged (${group().purged.length})`}
+                      expanded={purgedExpanded()}
+                      onToggle={() => toggleSection(purgedKey, group().purged)}
                     >
-                      <Show when={purgedExpanded()} fallback={<ArrowRight width={18} height={18} aria-hidden="true" />}>
-                        <ArrowDropDown width={18} height={18} aria-hidden="true" />
-                      </Show>
                       {repo || "Other"} ({group().purged.length})
-                    </button>
+                    </SectionDisclosure>
                   </Show>
                   <Show when={repoMeta()} keyed>
                     {(meta) => (
@@ -475,18 +420,13 @@ export default function TaskList(props: TaskListProps) {
                 <For each={group().active.map((task) => task.id)}>{renderTask}</For>
 
                 <Show when={group().stopped.length > 0}>
-                  <button
+                  <SectionDisclosure
                     class={styles.subGroupHeader}
-                    aria-expanded={stoppedExpanded()}
-                    onClick={() => toggleSection(stoppedKey, group().stopped)}
+                    expanded={stoppedExpanded()}
+                    onToggle={() => toggleSection(stoppedKey, group().stopped)}
                   >
-                    {stoppedExpanded() ? (
-                      <ArrowDropDown width={18} height={18} />
-                    ) : (
-                      <ArrowRight width={18} height={18} />
-                    )}
                     Stopped ({group().stopped.length})
-                  </button>
+                  </SectionDisclosure>
                   <Show when={stoppedExpanded()}>
                     <For each={group().stopped.map((task) => task.id)}>{renderTask}</For>
                   </Show>
@@ -494,18 +434,13 @@ export default function TaskList(props: TaskListProps) {
 
                 <Show when={group().purged.length > 0}>
                   <Show when={!purgedOnly()}>
-                    <button
+                    <SectionDisclosure
                       class={styles.subGroupHeader}
-                      aria-expanded={purgedExpanded()}
-                      onClick={() => toggleSection(purgedKey, group().purged)}
+                      expanded={purgedExpanded()}
+                      onToggle={() => toggleSection(purgedKey, group().purged)}
                     >
-                      {purgedExpanded() ? (
-                        <ArrowDropDown width={18} height={18} />
-                      ) : (
-                        <ArrowRight width={18} height={18} />
-                      )}
                       Purged ({group().purged.length})
-                    </button>
+                    </SectionDisclosure>
                   </Show>
                   <Show when={purgedExpanded()}>
                     <For each={group().purged.map((task) => task.id)}>{renderTask}</For>

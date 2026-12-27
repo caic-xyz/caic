@@ -2143,6 +2143,31 @@ describe("App repo chips: No repository", () => {
     await waitFor(() => expect(document.querySelector("[data-task-id='a2']")).toHaveFocus());
   });
 
+  it("skips a task that stopped while the open task's stop request was pending", async () => {
+    const repos = [{ name: "repos/a", branch: "main" }];
+    const open = makeTask({ id: "a3", title: "stop me", state: "waiting", repos });
+    const next = makeTask({ id: "a2", title: "next", state: "waiting", repos });
+    const last = makeTask({ id: "a1", title: "last", state: "waiting", repos });
+    vi.mocked(api.getTask).mockResolvedValue(open);
+    const response = Promise.withResolvers<{ status: string }>();
+    vi.mocked(api.stopTask).mockReturnValue(response.promise);
+    const { history } = renderApp("/task/@a3+stop-me");
+
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [open, next, last] });
+    const card = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-task-id='a3']");
+      if (!el) throw new Error("selected task card was not rendered");
+      return el;
+    });
+    await userEvent.setup().click(within(card).getByTestId("stop-task"));
+    expect(api.stopTask).toHaveBeenCalledWith("a3");
+    dispatchSSE({ kind: "snapshot", snapshot: [open, { ...next, state: "stopped" }, last] });
+    response.resolve({ status: "stopping" });
+
+    await waitFor(() => expect(history.get()).toContain("/task/@a1+"));
+  });
+
   it("moves from an open stopped task to the next alive task, or the prompt, when its section collapses", async () => {
     const user = userEvent.setup();
     const repos = [{ name: "repos/a", branch: "main" }];

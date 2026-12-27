@@ -131,6 +131,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `taskPatch.ts`: Applies a task-list patch, whose members are raw wire JSON, to a decoded Task.
 - `taskPath.test.ts`: Tests for task URL path helpers.
 - `taskPath.ts`: URL path helpers for task routes: slug building, subview paths, and the task ID in a :taskId param.
+- `taskSections.test.ts`: Tests repository grouping order and the choice of the next alive task.
+- `taskSections.ts`: Groups sidebar tasks by repository into active, stopped, and purged sections, and picks the next alive task.
 - `taskStates.ts`: Task state groups shared by the task list, cards, detail, and notifications.
 - `taskStats.test.ts`: Tests bounded resource samples and network rates across counter resets.
 - `taskStats.ts`: Derives resource-counter rates for task and system charts.

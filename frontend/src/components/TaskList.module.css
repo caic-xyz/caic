@@ -117,6 +117,7 @@
   align-items: center;
   width: 100%;
   padding: 4px 0;
+  font-family: inherit;
   font-size: 0.7rem;
   color: var(--color-text-muted);
   text-align: left;
