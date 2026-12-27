@@ -34,6 +34,19 @@ async function expectContained(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+test("the turn charts mark a compaction but not a clear", async ({ page, api, uniquePrompt }, testInfo) => {
+  const id = await threeContextTask(api, uniquePrompt("FAKE_CONTEXT_OCCUPANCY"));
+  await page.goto(`/task/@${id}/perf`);
+  const turns = page.getByTestId("performance-turns");
+  await expect(turns.getByTestId("compaction-line")).toHaveCount(1);
+  await expect(turns.getByTestId("compaction-note")).toHaveText("1 compaction");
+  const compacted = turns.getByRole("link", { name: /, compacted (before|during)$/ });
+  await expect(compacted).toHaveAccessibleName(/^Turn 2, /);
+  await page.screenshot({ path: testInfo.outputPath("compaction-line.png") });
+  await compacted.click();
+  await expect(page.getByTestId("turn-detail").getByTestId("compaction-line")).toHaveCount(1);
+});
+
 for (const width of [1280, 390]) {
   test(`a context's time opens its view, which explains how it ended at ${width}px`, async ({
     page,

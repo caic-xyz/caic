@@ -17,6 +17,7 @@ import HistoryStatus from "../components/HistoryStatus";
 import Alert from "../components/Alert";
 import RetryButton from "../components/RetryButton";
 import WorkTimeline from "../components/WorkTimeline";
+import { compactionsOf } from "../contextEnd";
 import { errorMessage } from "../errors";
 import { useAgentRunHref } from "../openAgent";
 import { liveTaskStates } from "../taskStates";
@@ -189,6 +190,8 @@ function SubagentWork(props: {
   const runHref = useAgentRunHref();
   const settled = () => !liveTaskStates.has(perf.task()?.state ?? "pending");
   const all = createMemo(() => runsInRowOrder(history.manifest()));
+  // A context's view names the compaction that ended it.
+  const compactions = createMemo(() => (props.bounds ? [] : compactionsOf(perf.analytics.sections())));
   const runs = createMemo(() => {
     const bounds = props.bounds;
     if (!bounds) return all();
@@ -215,6 +218,7 @@ function SubagentWork(props: {
           running={props.running}
           runs={runs()}
           bounds={props.bounds}
+          compactions={compactions()}
           usage={load.usage()}
           usageUpdating={load.pending()}
           settled={settled()}
@@ -261,6 +265,7 @@ export function PerformanceOverview() {
           runningMs={runningMs()}
           current={null}
           href={perf.turnHref}
+          compactions={compactionsOf(perf.analytics.sections())}
         />
       </PerformanceSection>
     </PerformanceContent>
@@ -306,6 +311,7 @@ export function TurnPerformance() {
           viewed={current()}
           turns={turns()}
           running={perf.analytics.running()}
+          compactions={compactionsOf(perf.analytics.sections())}
           href={perf.turnHref}
           contextHref={perf.contextHref}
           costUpdating={perf.analytics.pricing()}

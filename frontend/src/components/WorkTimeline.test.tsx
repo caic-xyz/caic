@@ -59,6 +59,7 @@ function show(props: Partial<ComponentProps<typeof WorkTimeline>>) {
             running={null}
             runs={[]}
             bounds={null}
+            compactions={[]}
             usage={new Map()}
             usageUpdating={false}
             settled={false}
@@ -86,6 +87,32 @@ const cells = () =>
   );
 
 describe("WorkTimeline", () => {
+  it("marks compactions by the clock and counts each run's once a run has one", () => {
+    const usage = (id: string, count?: number): HistoryAgentUsage => ({
+      activityID: id,
+      calls: 1,
+      compactions: count,
+      inputTokens: 100,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+    });
+    const runs = [run("a", "completed", 0, 10), run("b", "completed", 1, 10), run("c", "completed", 2, 10)];
+    const keyed = (values: HistoryAgentUsage[]) =>
+      new Map(runs.flatMap((r) => values.filter((v) => v.activityID === r.activity.id).map((v) => [r.key, v])));
+    const compactions = [{ at: at(5).getTime(), detail: "Compacted session · from 9 tokens" }];
+    show({ turns: [turn(1, 0, 10)], runs, compactions, usage: keyed([usage("a", 2), usage("b")]) });
+    const line = screen.getByTestId("compaction-line");
+    expect(Number(line.style.getPropertyValue("--at"))).toBe(0.5);
+    expect(line.getAttribute("title")).toBe("Compacted session · from 9 tokens");
+    expect(screen.getByRole("columnheader", { name: "Compactions" })).toBeTruthy();
+    expect(cells().map((row) => row.at(-1))).toEqual(["2", "0", "—"]);
+    cleanup();
+    show({ runs, usage: keyed([usage("a"), usage("b")]) });
+    expect(screen.queryByRole("columnheader", { name: "Compactions" })).toBeNull();
+  });
+
   it("places a run that spans turns and one that falls between them by the clock", () => {
     show({ runs: [run("between", "failed", 12, 18), run("long", "completed", 5, 25)] });
     // The runs keep the pause between the turns on the axis.

@@ -36,3 +36,17 @@ export function contextEndDetail(section: HistorySection): string {
     return `${label} · ${before.toLocaleString(navigator.language)} → ${after.toLocaleString(navigator.language)} tokens`;
   return before > 0 ? `${label} · from ${before.toLocaleString(navigator.language)} tokens` : label;
 }
+
+// Compaction is one compaction of the root context, at a time in epoch milliseconds.
+export interface Compaction {
+  at: number;
+  detail: string;
+}
+
+// compactionsOf lists the task's compactions in time order.
+export function compactionsOf(sections: readonly HistorySection[]): Compaction[] {
+  return sections.flatMap((section) => {
+    const at = section.endBoundary?.message.ts ?? 0;
+    return at > 0 && contextEndCause(section) === "compaction" ? [{ at, detail: contextEndDetail(section) }] : [];
+  });
+}

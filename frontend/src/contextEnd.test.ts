@@ -1,10 +1,10 @@
-// Tests how a context end is classified and worded: compaction with and without sizes, a clear, a new session, and the current context.
+// Tests how a context end is classified and worded: compaction with and without sizes, a clear, a new session, the current context, and the list of compactions.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { EventMessage, HistorySection } from "@sdk/types.gen";
-import { contextEndCause, contextEndDetail } from "./contextEnd";
+import { compactionsOf, contextEndCause, contextEndDetail } from "./contextEnd";
 
 function ended(message: EventMessage | null): HistorySection {
   return {
@@ -48,6 +48,19 @@ describe("contextEnd", () => {
     });
     assert.equal(contextEndCause(session), "session");
     assert.equal(contextEndDetail(session), "Previous session");
+  });
+
+  it("lists only compactions, by time", () => {
+    const sections = [
+      ended({ kind: "system", ts: 5, system: { subtype: "compact_boundary" } }),
+      ended({ kind: "system", ts: 7, system: { subtype: "context_cleared" } }),
+      ended({ kind: "system", ts: 9, system: { subtype: "compact_boundary", contextTokensBefore: 10 } }),
+      ended(null),
+    ];
+    assert.deepEqual(compactionsOf(sections), [
+      { at: 5, detail: "Compacted session" },
+      { at: 9, detail: "Compacted session · from 10 tokens" },
+    ]);
   });
 
   it("leaves the current context without an end", () => {

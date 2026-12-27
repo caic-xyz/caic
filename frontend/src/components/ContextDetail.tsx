@@ -242,6 +242,7 @@ export default function ContextDetail(props: {
             current={null}
             href={props.turnHref}
             lane={contextLane()}
+            compactions={[]}
           />
           <Show when={turns().length > 0}>
             <ul class={styles.legend} aria-hidden="true">

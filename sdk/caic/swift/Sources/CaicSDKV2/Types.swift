@@ -5880,7 +5880,12 @@ public struct HistoryTurnEstimate: Codable {
 
 /// HistoryAgentUsage totals the API calls of one subagent run, excluding those of
 /// subagents it started itself. RunID is absent when the harness names no runs. A
-/// run whose harness attributes no usage to it has no entry.
+/// run to which the harness attributes neither usage nor a compaction has no
+/// entry.
+///
+/// Compactions counts the compactions of the run's own context. It is absent when
+/// the harness reported none, which does not prove that none happened: Claude Code
+/// does not report a subagent's compactions.
 ///
 /// TokensPartial marks token counts that are lower bounds: the harness reported a
 /// call's usage only while the call ran, as Claude Code does for a subagent's
@@ -5896,11 +5901,12 @@ public struct HistoryAgentUsage: Codable {
     public let activityID: String
     public let runID: String?
     public let calls: Int
+    public let compactions: Int?
     public let tokensPartial: Bool?
     public let cost: EventCost?
     public let costPartial: Bool?
 
-    public init(inputTokens: Int, cacheCreationInputTokens: Int, cacheReadInputTokens: Int, outputTokens: Int, reasoningOutputTokens: Int, activityID: String, runID: String? = nil, calls: Int, tokensPartial: Bool? = nil, cost: EventCost? = nil, costPartial: Bool? = nil) {
+    public init(inputTokens: Int, cacheCreationInputTokens: Int, cacheReadInputTokens: Int, outputTokens: Int, reasoningOutputTokens: Int, activityID: String, runID: String? = nil, calls: Int, compactions: Int? = nil, tokensPartial: Bool? = nil, cost: EventCost? = nil, costPartial: Bool? = nil) {
         self.inputTokens = inputTokens
         self.cacheCreationInputTokens = cacheCreationInputTokens
         self.cacheReadInputTokens = cacheReadInputTokens
@@ -5909,6 +5915,7 @@ public struct HistoryAgentUsage: Codable {
         self.activityID = activityID
         self.runID = runID
         self.calls = calls
+        self.compactions = compactions
         self.tokensPartial = tokensPartial
         self.cost = cost
         self.costPartial = costPartial

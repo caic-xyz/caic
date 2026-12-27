@@ -2915,7 +2915,12 @@ export interface HistoryTurnEstimate {
 /**
  * HistoryAgentUsage totals the API calls of one subagent run, excluding those of
  * subagents it started itself. RunID is absent when the harness names no runs. A
- * run whose harness attributes no usage to it has no entry.
+ * run to which the harness attributes neither usage nor a compaction has no
+ * entry.
+ *
+ * Compactions counts the compactions of the run's own context. It is absent when
+ * the harness reported none, which does not prove that none happened: Claude Code
+ * does not report a subagent's compactions.
  *
  * TokensPartial marks token counts that are lower bounds: the harness reported a
  * call's usage only while the call ran, as Claude Code does for a subagent's
@@ -2932,6 +2937,7 @@ export interface HistoryAgentUsage {
   activityID: string;
   runID?: string;
   calls: number /* int */;
+  compactions?: number /* int */;
   tokensPartial?: boolean;
   cost?: EventCost;
   costPartial?: boolean;

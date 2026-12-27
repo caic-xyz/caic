@@ -60,6 +60,7 @@ function TurnRoute(props: { costUpdating: boolean; running: HistoryRunningTurn |
           viewed={value()}
           turns={turns}
           running={props.running}
+          compactions={[]}
           href={href}
           contextHref={contextHref}
           costUpdating={props.costUpdating}

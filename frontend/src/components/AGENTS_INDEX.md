@@ -55,6 +55,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ChartDataTable.tsx`: ChartDataTable renders a chart's text alternative, inline or behind a disclosure.
 - `CloneRepoDialog.module.css`: Styles for the CloneRepoDialog modal.
 - `CloneRepoDialog.tsx`: Modal dialog for cloning a git repository by URL.
+- `CompactionLine.module.css`: The dashed rule of a compaction and its legend.
+- `CompactionLine.tsx`: CompactionLine marks a context compaction as a vertical dashed rule across a turn chart, and CompactionNote is the chart's legend for the rules.
 - `ContextDetail.module.css`: Styles for one context's Performance view: context stepper, summary, end reason, the strip lane's per-turn context against the window and compaction level, its legend, and totals.
 - `ContextDetail.test.tsx`: Tests a context's end reason for compacted, cleared, and current sections, its turns on a round axis over its own longest turn, the context lane's domain, exact values, totals, and stepping.
 - `ContextDetail.tsx`: ContextDetail shows one context section from its server-derived summary: each turn's duration and end context on one turn axis, why it ended, and totals.
@@ -221,7 +223,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TurnRow.tsx`: TurnRow toggles a collapsed or expanded past turn and links its duration to Performance.
 - `TurnStrip.module.css`: Turn-duration strip: bars on a round-tick axis with gridlines and turn numbers, and an optional second lane in the same columns; the current turn adds a band, a darker fill, and a base marker, and the running turn a hatched fill.
 - `TurnStrip.test.tsx`: Tests the turn strip's round-tick axis, running bar, turn labels, second lane, current-turn marking, links, single Tab stop, empty, single, and dense cases, and linear rendering of dense strips.
-- `TurnStrip.tsx`: TurnStrip plots turn durations on a round-tick axis, the running turn's as it grows, with turn numbers and an optional second per-turn lane; each bar links to its turn view, and the strip is one Tab stop.
+- `TurnStrip.tsx`: TurnStrip plots turn durations on a round-tick axis, the running turn's as it grows, with turn numbers, an optional second per-turn lane, and a line at each compaction; each bar links to its turn view, and the strip is one Tab stop.
 - `TurnTimeline.module.css`: Turn timeline: labelled lanes over one time axis; hatching marks inferred model time, a dashed outline its provisional end, and an arrow spans that outlast the axis.
 - `TurnTimeline.test.tsx`: Tests timeline lanes and exact text, questions apart from tool time, short-turn gridlines, a running turn's provisional time and in-place growth, keyboard span activation, conversation reveal, and transcript highlighting.
 - `TurnTimeline.tsx`: TurnTimeline draws one turn's model, tool, question, subagent, and background spans as lanes on one axis, linked to the transcript; a running turn's lanes grow in place.
@@ -243,7 +245,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `WidgetCard.tsx`: Sandboxed iframe widget card for agent-generated HTML widgets.
 - `WorkTimeline.module.css`: Turns and subagent runs on one wall-clock axis with shortened pauses, and the table of runs.
 - `WorkTimeline.test.tsx`: Tests the turns-and-subagents timeline: runs across, between, and outside turns, shortened pauses, shared rows, context clipping, and usage figures.
-- `WorkTimeline.tsx`: WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, and lists each run's time, tokens, and cost.
+- `WorkTimeline.tsx`: WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, marks compactions, and lists each run's time, tokens, cost, and compactions.
 - `detailsOpenState.ts`: Module-level store for <details> open/closed state that survives remounts on task switching.
 - `diffLines.ts`: Unified diff parsing, moved-block annotation, and review line locations.
 - `forgeLink.test.ts`: Tests for forge commit browse URL construction.

@@ -6,6 +6,7 @@ import { Route, Router } from "@solidjs/router";
 import { expect } from "@tests/expect";
 
 import type { HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
+import type { Compaction } from "../contextEnd";
 import TurnStrip, { type TurnStripLane } from "./TurnStrip";
 
 function turn(number: number, durationMs: number): HistoryTurn {
@@ -32,6 +33,7 @@ function renderStrip(
   running: HistoryRunningTurn | null,
   runningMs: number | null,
   lane?: TurnStripLane,
+  compactions: readonly Compaction[] = [],
 ) {
   window.history.replaceState(null, "", current === null ? "/task/@abc/perf" : href(current));
   return render(() => (
@@ -39,7 +41,15 @@ function renderStrip(
       <Route
         path="*"
         component={() => (
-          <TurnStrip turns={turns} running={running} runningMs={runningMs} lane={lane} current={current} href={href} />
+          <TurnStrip
+            turns={turns}
+            running={running}
+            runningMs={runningMs}
+            lane={lane}
+            current={current}
+            href={href}
+            compactions={compactions}
+          />
         )}
       />
     </Router>
@@ -61,6 +71,35 @@ function share(link: HTMLElement): string {
 }
 
 describe("TurnStrip", () => {
+  it("marks compactions between, during, and after turns in their columns", () => {
+    const start = Date.parse("2026-01-01T00:00:00Z");
+    const span = (number: number, from: number, to: number): HistoryTurn => ({
+      ...turn(number, to - from),
+      startedAt: new Date(start + from),
+      at: new Date(start + to),
+    });
+    renderStrip(
+      [span(1, 0, 1_000), span(2, 2_000, 4_000), span(3, 5_000, 6_000)],
+      null,
+      null,
+      null,
+      undefined,
+      [1_500, 2_500, 3_000, 9_000].map((ms) => ({ at: start + ms, detail: "Compacted session" })),
+    );
+    const columns = [...screen.getByTestId("turn-strip").children].map((item) =>
+      [...item.querySelectorAll<HTMLElement>('[data-testid="compaction-line"]')].map((line) =>
+        Number(line.style.getPropertyValue("--at")),
+      ),
+    );
+    expect(columns).toEqual([[], [0, 0.25, 0.5], [1]]);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual([
+      "Turn 1, 1.000 s",
+      "Turn 2, 2.000 s, compacted before, compacted 2 times during",
+      "Turn 3, 1.000 s, compacted after",
+    ]);
+    expect(screen.getByTestId("compaction-note").textContent?.trim()).toBe("4 compactions");
+  });
+
   it("renders a dense strip in time linear in its turns", () => {
     const count = 1000;
     let reads = 0;

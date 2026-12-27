@@ -147,6 +147,11 @@
   margin-top: 0;
 }
 
+/* Compaction lines span the bar's height, over its column. */
+.column {
+  position: relative;
+}
+
 .bar {
   display: flex;
   align-items: flex-end;

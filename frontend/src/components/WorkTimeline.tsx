@@ -1,15 +1,19 @@
-// WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, and lists each run's time, tokens, and cost.
+// WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, marks compactions, and lists each run's time, tokens, cost, and compactions.
 
 import { createMemo, For, Show } from "solid-js";
+import CompressIcon from "@material-symbols/svg-400/outlined/compress.svg?solid";
 
 import type { HistoryAgentUsage, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
 import { runSpan, type AgentRun } from "../agentRuns";
+import type { Compaction } from "../contextEnd";
 import { countLabel, formatTokens, formatUSD } from "../formatting";
 import { nativeActivityStatus } from "../nativeSubagents";
 import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
 import { boundTooltipText } from "../tooltipText";
 import { axisTicks, workAxis, type WorkAxis, type WorkSpan } from "../workAxis";
+import CompactionLine, { CompactionNote } from "./CompactionLine";
 import { NativeActivityStatus } from "./NativeSubagents";
+import NamedIcon from "./NamedIcon";
 import Table from "./Table";
 import styles from "./WorkTimeline.module.css";
 
@@ -40,9 +44,14 @@ function runTime({ run, span }: RunRow, settled: boolean): string {
   return "—";
 }
 
+function totalTokens(usage: HistoryAgentUsage): number {
+  return usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens + usage.outputTokens;
+}
+
+// A run can have compactions and no usage.
 function tokenText(usage: HistoryAgentUsage | undefined): string {
-  if (!usage) return "—";
-  const total = usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens + usage.outputTokens;
+  const total = usage ? totalTokens(usage) : 0;
+  if (!usage || total === 0) return "—";
   return `${usage.tokensPartial ? "≥ " : ""}${formatTokens(total)}`;
 }
 
@@ -52,7 +61,7 @@ function costText(usage: HistoryAgentUsage | undefined): string {
 }
 
 function tokenTitle(usage: HistoryAgentUsage | undefined): string | undefined {
-  if (!usage) return undefined;
+  if (!usage || totalTokens(usage) === 0) return undefined;
   return [
     countLabel(usage.calls, "API call"),
     `${formatTokens(usage.inputTokens)} new input`,
@@ -82,6 +91,8 @@ export default function WorkTimeline(props: {
   runs: readonly AgentRun[];
   // bounds clips the runs to a context, or is null for the whole task.
   bounds: WorkSpan | null;
+  // The root compactions to mark, in time order.
+  compactions: readonly Compaction[];
   usage: ReadonlyMap<string, HistoryAgentUsage>;
   usageUpdating: boolean;
   // settled marks a task without a live session, whose running records are stale.
@@ -170,6 +181,9 @@ export default function WorkTimeline(props: {
       })),
     ];
   };
+  // A harness that reports no subagent compactions looks like one whose
+  // subagents had none, so counts show only once a run has one.
+  const showCompactions = () => rows().some(({ run }) => (props.usage.get(run.key)?.compactions ?? 0) > 0);
   const step = (on: WorkAxis) =>
     durationTickStep(
       on.work.reduce((sum, piece) => sum + piece.end - piece.start, 0),
@@ -249,11 +263,20 @@ export default function WorkTimeline(props: {
                           );
                         }}
                       </For>
+                      {/* Only the turns' context compacted, so the lines stay off the runs. */}
+                      <Show when={lane.kind === "turns"}>
+                        <For each={props.compactions}>
+                          {(compaction) => (
+                            <CompactionLine share={on().share(compaction.at)} title={compaction.detail} />
+                          )}
+                        </For>
+                      </Show>
                     </div>
                   </>
                 )}
               </For>
             </div>
+            <CompactionNote count={props.compactions.length} />
             <Show when={on().pauses.length > 0}>
               <p class={styles.note} data-testid="work-timeline-note">
                 <span class={styles.pauseSwatch} aria-hidden="true" /> {countLabel(on().pauses.length, "pause")}{" "}
@@ -272,6 +295,11 @@ export default function WorkTimeline(props: {
             <th scope="col">Time</th>
             <th scope="col">Tokens</th>
             <th scope="col">Cost</th>
+            <Show when={showCompactions()}>
+              <th scope="col">
+                <NamedIcon icon={CompressIcon} label="Compactions" class={styles.headerIcon} />
+              </th>
+            </Show>
           </tr>
         </thead>
         <tbody>
@@ -304,6 +332,11 @@ export default function WorkTimeline(props: {
                   <td class="updating-value" aria-busy={props.usageUpdating ? "true" : undefined}>
                     {costText(usage())}
                   </td>
+                  <Show when={showCompactions()}>
+                    <td class="updating-value" aria-busy={props.usageUpdating ? "true" : undefined}>
+                      {usage() ? (usage()?.compactions ?? 0) : "—"}
+                    </td>
+                  </Show>
                 </tr>
               );
             }}

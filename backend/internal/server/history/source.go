@@ -536,7 +536,7 @@ func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pr
 	return b.timeline(now, pricer), nil
 }
 
-// AgentUsage totals the API calls of each subagent run through the projected
+// AgentUsage totals the API calls and compactions of each subagent run through the projected
 // prefix, ordered by subagent ID, then by run. It reads the compact pricing
 // journal, not the transcript. [v2.HistoryAgentUsage] documents the totals.
 func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2.HistoryAgentUsage, error) {
@@ -572,7 +572,16 @@ func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2
 			return nil, err
 		}
 		src := v2.EventMessageSource(fact.Source)
-		if fact.Kind != data.KindUsage || !historyChild(&src) || calls.observe(&fact) {
+		if !historyChild(&src) {
+			continue
+		}
+		if fact.Kind == data.KindSystem && v2.EventSystemSubtype(fact.Subtype) == v2.EventSystemSubtypeCompactBoundary {
+			if t := b.total(&src, fact.At.AsTime()); t != nil {
+				t.Compactions++
+			}
+			continue
+		}
+		if fact.Kind != data.KindUsage || calls.observe(&fact) {
 			continue
 		}
 		// The tokens span an unknown number of requests, so they have no price.

@@ -361,7 +361,12 @@ type HistoryTurnTimeline struct {
 
 // HistoryAgentUsage totals the API calls of one subagent run, excluding those of
 // subagents it started itself. RunID is absent when the harness names no runs. A
-// run whose harness attributes no usage to it has no entry.
+// run to which the harness attributes neither usage nor a compaction has no
+// entry.
+//
+// Compactions counts the compactions of the run's own context. It is absent when
+// the harness reported none, which does not prove that none happened: Claude Code
+// does not report a subagent's compactions.
 //
 // TokensPartial marks token counts that are lower bounds: the harness reported a
 // call's usage only while the call ran, as Claude Code does for a subagent's
@@ -374,6 +379,7 @@ type HistoryAgentUsage struct {
 	ActivityID    string    `json:"activityID"`
 	RunID         string    `json:"runID,omitempty"`
 	Calls         int       `json:"calls"`
+	Compactions   int       `json:"compactions,omitzero"`
 	TokensPartial bool      `json:"tokensPartial,omitzero"`
 	Cost          EventCost `json:"cost,omitzero"`
 	CostPartial   bool      `json:"costPartial,omitzero"`

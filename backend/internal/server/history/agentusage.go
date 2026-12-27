@@ -1,4 +1,4 @@
-// Totals the token usage and cost of each subagent run from the pricing journal.
+// Totals the token usage, cost, and compactions of each subagent run from the pricing journal.
 
 package history
 

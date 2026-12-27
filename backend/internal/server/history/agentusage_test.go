@@ -1,4 +1,4 @@
-// Tests per-run subagent usage: attribution to resumed runs, partial counts, and unpriced tokens.
+// Tests per-run subagent usage: attribution to resumed runs, partial counts, unpriced tokens, and compactions.
 
 package history
 
@@ -27,6 +27,9 @@ func testAgentUsage(t *testing.T) {
 	delta := call("child", 500, 50)
 	delta.PerCall = false
 	delta.ModelDerived = true
+	compact := func(id string, subtype taskslogv4.SystemSubtype) *agent.SystemMessage {
+		return &agent.SystemMessage{Source: taskslogv4.MessageSource{AgentID: id}, Subtype: subtype}
+	}
 	source := timelineFixture(t,
 		at(1_000, prompt()),
 		at(1_500, call("", 9_999, 9)),
@@ -35,6 +38,9 @@ func testAgentUsage(t *testing.T) {
 		at(2_200, native("silent", "", agent.NativeSubagentStatusRunning)),
 		at(2_500, call("child", 100, 10)),
 		at(2_600, streamed),
+		at(2_700, compact("", taskslogv4.SystemSubtypeCompactBoundary)),
+		at(2_800, compact("child", taskslogv4.SystemSubtypeCompactBoundary)),
+		at(2_900, compact("silent", taskslogv4.SystemSubtypeCompactError)),
 		at(3_000, call("child", 200, 20)),
 		at(3_500, native("child", "001", agent.NativeSubagentStatusCompleted)),
 		at(4_000, result()),
@@ -42,6 +48,8 @@ func testAgentUsage(t *testing.T) {
 		at(5_000, native("child", "002", agent.NativeSubagentStatusRunning)),
 		at(5_500, call("child", 1_000, 100)),
 		at(5_600, delta),
+		at(5_700, compact("child", taskslogv4.SystemSubtypeCompactBoundary)),
+		at(5_800, compact("child", taskslogv4.SystemSubtypeCompactBoundary)),
 	)
 	got, err := source.AgentUsage(t.Context(), journalPricer{})
 	if err != nil {
@@ -52,8 +60,8 @@ func testAgentUsage(t *testing.T) {
 	}
 	// journalPricer charges $2/Mt for new input and $10/Mt for output.
 	want := []v2.HistoryAgentUsage{
-		{ActivityID: "child", RunID: "001", Calls: 2, HistoryTurnTokens: tokens(300, 30), Cost: v2.EventCost{USD: 0.0009, Source: "estimated"}},
-		{ActivityID: "child", RunID: "002", Calls: 1, HistoryTurnTokens: tokens(1_500, 150), Cost: v2.EventCost{USD: 0.003, Source: "estimated"}, CostPartial: true},
+		{ActivityID: "child", RunID: "001", Calls: 2, Compactions: 1, HistoryTurnTokens: tokens(300, 30), Cost: v2.EventCost{USD: 0.0009, Source: "estimated"}},
+		{ActivityID: "child", RunID: "002", Calls: 1, Compactions: 2, HistoryTurnTokens: tokens(1_500, 150), Cost: v2.EventCost{USD: 0.003, Source: "estimated"}, CostPartial: true},
 		{ActivityID: "streamed", Calls: 1, HistoryTurnTokens: tokens(1_000, 2), TokensPartial: true, Cost: v2.EventCost{USD: 0.00202, Source: "estimated"}, CostPartial: true},
 	}
 	if len(got) != len(want) {

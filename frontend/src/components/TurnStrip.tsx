@@ -1,4 +1,4 @@
-// TurnStrip plots turn durations on a round-tick axis, the running turn's as it grows, with turn numbers and an optional second per-turn lane; each bar links to its turn view, and the strip is one Tab stop.
+// TurnStrip plots turn durations on a round-tick axis, the running turn's as it grows, with turn numbers, an optional second per-turn lane, and a line at each compaction; each bar links to its turn view, and the strip is one Tab stop.
 
 import {
   createEffect,
@@ -14,9 +14,11 @@ import {
 } from "solid-js";
 
 import type { HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
+import type { Compaction } from "../contextEnd";
 import { createLiveDuration } from "../liveDuration";
 import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
 import { runningTurnTimeMs, turnTimeMs } from "../turnTime";
+import CompactionLine, { CompactionNote } from "./CompactionLine";
 import styles from "./TurnStrip.module.css";
 
 // Below the sparse bar's minimum width plus its gap, bars drop the gap and
@@ -64,6 +66,18 @@ function Axis(props: { top: number; step: number; format: (value: number) => str
   );
 }
 
+// compactionText words a turn's compactions, given as shares of the turn: 0 is
+// before the turn and 1 after it.
+function compactionText(shares: readonly number[]): string {
+  const part = (count: number, where: string) =>
+    count === 0 ? "" : `compacted ${count === 1 ? "" : `${count} times `}${where}`;
+  const before = shares.filter((share) => share <= 0).length;
+  const after = shares.filter((share) => share >= 1).length;
+  return [part(before, "before"), part(shares.length - before - after, "during"), part(after, "after")]
+    .filter(Boolean)
+    .join(", ");
+}
+
 interface StripView {
   dense: boolean;
   // Visible turn numbers when the strip overflows, else null.
@@ -98,6 +112,8 @@ export default function TurnStrip(props: {
   current: number | null;
   href: (turn: number) => string;
   lane?: TurnStripLane;
+  // The compactions to mark, in time order.
+  compactions: readonly Compaction[];
 }) {
   const elapsed = () =>
     props.running && props.runningMs !== null ? runningTurnTimeMs(props.running, props.runningMs) : null;
@@ -122,6 +138,31 @@ export default function TurnStrip(props: {
     const index = props.turns.findIndex((candidate) => candidate.number === turn);
     return index >= 0 ? index + 1 : props.running?.number === turn ? props.turns.length + 1 : 0;
   };
+  // Each compaction belongs to the first turn that ended after it, or to the
+  // last turn. Both lists are in time order, so one pass places them all.
+  const compactionShares = createMemo(() => {
+    const shares = new Map<number, number[]>();
+    if (props.compactions.length === 0) return shares;
+    const spans = props.turns.map((turn) => ({
+      number: turn.number,
+      start: turn.startedAt.getTime(),
+      end: turn.at.getTime(),
+    }));
+    const running = props.running;
+    if (running) {
+      const start = running.startedAt.getTime();
+      spans.push({ number: running.number, start, end: start + (props.runningMs ?? 0) });
+    }
+    let i = 0;
+    for (const { at } of props.compactions) {
+      while (i < spans.length - 1 && (spans[i]?.end ?? 0) < at) i++;
+      const span = spans[i];
+      if (!span) break;
+      const share = Math.min(1, Math.max(0, (at - span.start) / Math.max(1, span.end - span.start)));
+      shares.set(span.number, [...(shares.get(span.number) ?? []), share]);
+    }
+    return shares;
+  });
   let strip: HTMLOListElement | undefined;
   const [view, setView] = createSignal<StripView>({ dense: false, range: null, clipStart: false, clipEnd: false });
   // The overview has no current turn; arrow keys there move the Tab stop between bars.
@@ -220,33 +261,40 @@ export default function TurnStrip(props: {
     title: () => string,
     share: () => number,
     running: boolean,
-  ) => (
-    <li class={styles.item} data-turn={number} style={{ "--strip-parts": stripParts(), "--lane-parts": laneParts() }}>
-      <a
-        link
-        href={props.href(number)}
-        class={styles.bar}
-        classList={{ [styles.current]: number === props.current, [styles.running]: running }}
-        tabIndex={number === tabStop() ? 0 : -1}
-        aria-current={number === props.current ? "page" : undefined}
-        aria-label={label()}
-        title={title()}
-        onFocus={() => setFocused(number)}
-      >
-        <span class={styles.fill} style={{ "--turn-share": share() }} />
-      </a>
-      <Show when={props.lane}>
-        {(lane) => (
-          <div class={styles.laneCell} aria-hidden="true">
-            {turn ? lane().cell(turn) : null}
-          </div>
-        )}
-      </Show>
-      <span class={styles.label} aria-hidden="true">
-        {labelled(number) ? number : ""}
-      </span>
-    </li>
-  );
+  ) => {
+    const compactions = () => compactionShares().get(number) ?? [];
+    const compacted = () => compactionText(compactions());
+    return (
+      <li class={styles.item} data-turn={number} style={{ "--strip-parts": stripParts(), "--lane-parts": laneParts() }}>
+        <div class={styles.column}>
+          <a
+            link
+            href={props.href(number)}
+            class={styles.bar}
+            classList={{ [styles.current]: number === props.current, [styles.running]: running }}
+            tabIndex={number === tabStop() ? 0 : -1}
+            aria-current={number === props.current ? "page" : undefined}
+            aria-label={[label(), compacted()].filter(Boolean).join(", ")}
+            title={[title(), compacted()].filter(Boolean).join(" · ")}
+            onFocus={() => setFocused(number)}
+          >
+            <span class={styles.fill} style={{ "--turn-share": share() }} />
+          </a>
+          <For each={compactions()}>{(at) => <CompactionLine share={at} />}</For>
+        </div>
+        <Show when={props.lane}>
+          {(lane) => (
+            <div class={styles.laneCell} aria-hidden="true">
+              {turn ? lane().cell(turn) : null}
+            </div>
+          )}
+        </Show>
+        <span class={styles.label} aria-hidden="true">
+          {labelled(number) ? number : ""}
+        </span>
+      </li>
+    );
+  };
 
   return (
     <Show when={count() > 0} fallback={<p class={styles.empty}>No completed turns yet.</p>}>
@@ -313,6 +361,7 @@ export default function TurnStrip(props: {
           )}
         </Show>
       </div>
+      <CompactionNote count={props.compactions.length} />
     </Show>
   );
 }

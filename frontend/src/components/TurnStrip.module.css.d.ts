@@ -5,6 +5,7 @@ declare const classes: {
   readonly "chart": string;
   readonly "clipEnd": string;
   readonly "clipStart": string;
+  readonly "column": string;
   readonly "current": string;
   readonly "dense": string;
   readonly "empty": string;

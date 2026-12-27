@@ -40,7 +40,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `codeLoad.test.ts`: Tests optional-code failure tagging while preserving loaded values and original rejection details.
 - `codeLoad.ts`: Distinguishes retryable native module-fetch failures from imports that require a fresh document.
 - `components/AGENTS_INDEX.md`: Shared SolidJS components and their styles
-- `contextEnd.test.ts`: Tests how a context end is classified and worded: compaction with and without sizes, a clear, a new session, and the current context.
+- `contextEnd.test.ts`: Tests how a context end is classified and worded: compaction with and without sizes, a clear, a new session, the current context, and the list of compactions.
 - `contextEnd.ts`: Names how a context section ended, in the same words for its transcript icon and its Performance view.
 - `createTaskAnalytics.test.ts`: Tests metadata-only analytics, exact-position price joins, and cancelled pricing owners.
 - `createTaskAnalytics.ts`: Reads server-owned numeric statistics, the running turn, and context sections, and lazily refreshes prices by exact history position.

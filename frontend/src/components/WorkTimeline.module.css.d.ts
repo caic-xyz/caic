@@ -3,6 +3,7 @@ declare const classes: {
   readonly "axis": string;
   readonly "end": string;
   readonly "failed": string;
+  readonly "headerIcon": string;
   readonly "label": string;
   readonly "mark": string;
   readonly "name": string;

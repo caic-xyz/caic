@@ -7,6 +7,7 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 
 import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline } from "@sdk/types.gen";
 import { useArrowStepping } from "../arrowStepping";
+import type { Compaction } from "../contextEnd";
 import { formatChangeStat, formatMoney, formatTime, formatTokens, formatUSD } from "../formatting";
 import { errorMessage } from "../errors";
 import { durationTickStep, formatExactSeconds, formatTimingDuration, formatTotalDuration } from "../timing";
@@ -51,6 +52,8 @@ export default function TurnDetail(props: {
   viewed: ViewedTurn;
   turns: readonly HistoryTurn[];
   running: HistoryRunningTurn | null;
+  // The task's compactions, in time order.
+  compactions: readonly Compaction[];
   href: (turn: number) => string;
   contextHref: (section: string) => string;
   // costUpdating marks the cost figures while their estimates refresh.
@@ -197,6 +200,7 @@ export default function TurnDetail(props: {
           runningMs={runningMs()}
           current={number()}
           href={props.href}
+          compactions={props.compactions}
         />
       </PerformanceSection>
       <PerformanceSection label={`Turn ${number()}`} testId="turn-summary">
