@@ -30,6 +30,19 @@ function apiError(status: number): Error & { status: number } {
   return Object.assign(new Error(`HTTP ${status}`), { status });
 }
 
+function stubPhoneScreen() {
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+    matches: query === "(max-width: 768px)",
+    media: query,
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }));
+}
+
 function deferred<T>() {
   let resolve: (value: T | PromiseLike<T>) => void = (_value) => {
     throw new Error("Deferred promise is not initialized");
@@ -2429,18 +2442,9 @@ describe("App repo chips: No repository", () => {
     expect(await screen.findByText("#1")).toBeInTheDocument();
   });
 
-  it("leaves Tab to the browser on a mobile voice list link", async () => {
+  it("leaves Tab and Page Down to the browser on a mobile voice list link", async () => {
     window.goModeHost = { isVoiceConnected: () => true };
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      matches: query === "(max-width: 768px)",
-      media: query,
-      onchange: null,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    }));
+    stubPhoneScreen();
     const { history } = renderApp();
     await waitForTaskEventsSubscription();
     dispatchSSE({
@@ -2454,20 +2458,15 @@ describe("App repo chips: No repository", () => {
 
     expect(links[1]).toHaveFocus();
     expect(history.get()).toBe("/");
+
+    await userEvent.setup().keyboard("{PageDown}");
+
+    expect(history.get()).toBe("/");
   });
 
   it("opens task details from the mobile voice list", async () => {
     window.goModeHost = { isVoiceConnected: () => true };
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      matches: query === "(max-width: 768px)",
-      media: query,
-      onchange: null,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    }));
+    stubPhoneScreen();
     const { history } = renderApp();
     await waitForTaskEventsSubscription();
     dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ id: "task1", title: "Review output", state: "waiting" })] });
@@ -2566,16 +2565,7 @@ describe("App repo chips: No repository", () => {
   it("retains mobile tool focus until its upsert and clears authoritative removals", async () => {
     const { readiness, selectConversation } = preparationBridge(true);
     window.goModeHost = { isVoiceConnected: () => true };
-    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
-      matches: query === "(max-width: 768px)",
-      media: query,
-      onchange: null,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-      dispatchEvent: () => false,
-    }));
+    stubPhoneScreen();
     renderApp();
     await waitForTaskEventsSubscription();
     const first = makeTask({ id: "task1", title: "First task", state: "waiting" });

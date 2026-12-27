@@ -13,7 +13,7 @@ export interface RepoGroup {
 }
 
 const inputNeededTaskStates = new Set<TaskState>(["waiting", "asking", "has_plan"]);
-const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting"]);
+const otherAliveTaskStates = new Set<TaskState>(["pending", "branching", "provisioning", "starting", "out_of_quota"]);
 
 function taskSection(state: TaskState): TaskSection {
   switch (state) {
@@ -90,7 +90,7 @@ export function taskIdsAfter(tasks: readonly Task[], id: string): string[] {
   return index === -1 ? ids : [...ids.slice(index + 1), ...ids.slice(0, index)];
 }
 
-/** Returns the first task by the given ID order that needs input, else that runs, else that starts. */
+/** Returns the first task by the given ID order that needs input, else that runs, else that starts or is out of quota. */
 export function nextAliveTask(ids: readonly string[], tasks: readonly Task[]): Task | null {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const candidates = ids.flatMap((id) => byId.get(id) ?? []);

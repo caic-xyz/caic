@@ -107,6 +107,8 @@
 - Stopping or purging the open task no longer opens a task that stopped while the request was pending; it opens the next one still alive.
 - The **Stopped** and **Purged** rows and the **Fix CI** button of the task list use the interface font instead of the browser's default. Screen readers announce each repository of the list as a group.
 - On a phone during a voice session, Tab moves between the links of the voice task list with a hardware keyboard. It used to open the focused task.
+- **Stop** and **Purge** on the open task open a task that is out of quota when no other task needs input or runs. They used to open the new-task prompt.
+- On a phone during a voice session, Page Up and Page Down no longer open a task from the hidden task list.
 - Returning to a task is faster when you switch among more than eight: the server keeps the processed history of 32 tasks that are not open, up from 8, instead of processing it again.
 
 ## Documentation updates

@@ -277,7 +277,12 @@ function Shell(props: { children?: JSX.Element }) {
           </div>
 
           <ForkDialog />
-          <KeyboardShortcuts open={shortcutsOpen()} onOpenChange={setShortcutsOpen} voiceAvailable={voiceAvailable()} />
+          <KeyboardShortcuts
+            open={shortcutsOpen()}
+            onOpenChange={setShortcutsOpen}
+            voiceAvailable={voiceAvailable()}
+            taskListCovered={mobileVoice()}
+          />
           <VoiceTaskFocus mobile={mobile} />
           <div
             class={`${styles.voiceShell} ${fullscreen() ? styles.chromeHidden : ""}`}

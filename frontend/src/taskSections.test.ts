@@ -38,5 +38,7 @@ describe("next alive task", () => {
     expect(next("4", busy)).toBe("3");
     expect(next("3", busy)).toBe("2");
     expect(nextAliveTask(["4"], tasks)).toBeNull();
+    const blocked = [task("2", "stopped", "a"), task("1", "out_of_quota", "a")];
+    expect(next("2", blocked)).toBe("1");
   });
 });

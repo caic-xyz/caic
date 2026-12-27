@@ -15,6 +15,8 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   voiceAvailable: boolean;
+  /** The phone voice list covers the task list, so keys do not move through hidden cards. */
+  taskListCovered: boolean;
 }
 
 const navigationShortcutsAfterModelSettings = [
@@ -111,13 +113,13 @@ export default function KeyboardShortcuts(props: Props) {
     });
   }
 
-  // navigateTask reports whether a task list was there to move through.
+  // navigateTask reports whether a visible task list was there to move through.
   function navigateTask(
     delta: number,
     focusPrompt: boolean,
     currentTaskId: string | null | undefined = s.selectedId(),
   ): boolean {
-    const cards = taskCards();
+    const cards = props.taskListCovered ? [] : taskCards();
     if (cards.length === 0) return false;
     const current = cards.findIndex((el) => el.dataset.taskId === currentTaskId);
     const next = current === -1 ? (delta > 0 ? 0 : cards.length - 1) : (current + delta + cards.length) % cards.length;
@@ -252,9 +254,9 @@ function pageScroller(target: HTMLElement | null): HTMLElement | null {
   for (let el: HTMLElement | null = target; el; el = el.parentElement) {
     if (el.scrollHeight > el.clientHeight && /^(auto|scroll)$/.test(getComputedStyle(el).overflowY)) return el;
   }
-  const main = document.querySelector<HTMLElement>("main");
-  if (main && main.scrollHeight > main.clientHeight) return main;
-  return null;
+  // The phone voice list is a second <main> beside the hidden page.
+  const mains = Array.from(document.querySelectorAll<HTMLElement>("main"));
+  return mains.find((main) => main.scrollHeight > main.clientHeight) ?? null;
 }
 
 function ShortcutSection(props: { title: string; shortcuts: { keys: string; action: string }[] }) {
