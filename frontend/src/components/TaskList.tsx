@@ -1,4 +1,4 @@
-// Sidebar task list with active repositories first and inline disclosures for purged-only repos.
+// Sidebar task list with active repositories first and collapsible stopped and purged sections.
 
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import type { Accessor } from "solid-js";
@@ -32,6 +32,8 @@ export interface TaskListProps {
   setSidebarOpen: (open: boolean) => void;
   now: Accessor<number>;
   onSelect: (id: string) => void;
+  /** Opens another task, or the new-task prompt, because the open task's card is about to be hidden. */
+  onLeave: (id: string) => void;
   onStop: (id: string) => void;
   onPurge: (id: string) => void;
   onRevive: (id: string) => void;
@@ -105,10 +107,18 @@ export default function TaskList(props: TaskListProps) {
     setScrolledFromTop((listRef?.scrollTop ?? 0) > 0);
   };
 
-  const toggleExpanded = (id: string) => {
+  const holdsSelected = (section: Task[]) => section.some((t) => t.id === props.selectedId);
+  // The open task's section stays expanded, so that its card is always visible.
+  const sectionExpanded = (key: string, section: Task[]) => expanded().has(key) || holdsSelected(section);
+
+  const toggleSection = (key: string, section: Task[]) => {
     const next = new Set(expanded());
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
+    if (sectionExpanded(key, section)) {
+      if (props.selectedId !== null && holdsSelected(section)) props.onLeave(props.selectedId);
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
     setExpanded(next);
   };
 
@@ -178,21 +188,20 @@ export default function TaskList(props: TaskListProps) {
     return null;
   });
 
-  // Auto-expand the stopped section for a repo when a task newly enters it.
-  let prevStoppedIds = new Set<string>();
+  // Auto-expand the stopped section for a repo when a listed task moves into it.
+  // Tasks first listed as stopped, as on page load, leave it collapsed.
+  let prevStopped = new Map<string, boolean>();
   createEffect(() => {
-    const g = grouped();
-    const currentStoppedIds = new Set<string>();
+    const stopped = new Map<string, boolean>();
     const reposWithNewStopped: string[] = [];
-    for (const group of g) {
+    for (const group of grouped()) {
+      for (const t of [...group.active, ...group.purged]) stopped.set(t.id, false);
       for (const t of group.stopped) {
-        currentStoppedIds.add(t.id);
-        if (!prevStoppedIds.has(t.id)) {
-          reposWithNewStopped.push(group.repo);
-        }
+        stopped.set(t.id, true);
+        if (prevStopped.get(t.id) === false) reposWithNewStopped.push(group.repo);
       }
     }
-    prevStoppedIds = currentStoppedIds;
+    prevStopped = stopped;
     if (reposWithNewStopped.length > 0) {
       setExpanded((prev) => {
         const next = new Set(prev);
@@ -414,11 +423,9 @@ export default function TaskList(props: TaskListProps) {
             const repoMeta = () => props.repos().find((r) => r.path === repo);
             const stoppedKey = `stopped-${repo}`;
             const purgedKey = `purged-${repo}`;
-            const selectedInStopped = () =>
-              !!props.selectedId && group().stopped.some((t) => t.id === props.selectedId);
-            const selectedInPurged = () => !!props.selectedId && group().purged.some((t) => t.id === props.selectedId);
             const purgedOnly = () => group().active.length === 0 && group().stopped.length === 0;
-            const purgedExpanded = () => expanded().has(purgedKey) || selectedInPurged();
+            const stoppedExpanded = () => sectionExpanded(stoppedKey, group().stopped);
+            const purgedExpanded = () => sectionExpanded(purgedKey, group().purged);
             return (
               <div class={styles.repoGroup}>
                 <div class={styles.repoGroupHeader}>
@@ -427,7 +434,7 @@ export default function TaskList(props: TaskListProps) {
                       class={styles.repoDisclosure}
                       aria-label={`${repo || "Other"}: Purged (${group().purged.length})`}
                       aria-expanded={purgedExpanded()}
-                      onClick={() => toggleExpanded(purgedKey)}
+                      onClick={() => toggleSection(purgedKey, group().purged)}
                     >
                       <Show when={purgedExpanded()} fallback={<ArrowRight width={18} height={18} aria-hidden="true" />}>
                         <ArrowDropDown width={18} height={18} aria-hidden="true" />
@@ -470,17 +477,17 @@ export default function TaskList(props: TaskListProps) {
                 <Show when={group().stopped.length > 0}>
                   <button
                     class={styles.subGroupHeader}
-                    aria-expanded={expanded().has(stoppedKey) || selectedInStopped()}
-                    onClick={() => toggleExpanded(stoppedKey)}
+                    aria-expanded={stoppedExpanded()}
+                    onClick={() => toggleSection(stoppedKey, group().stopped)}
                   >
-                    {expanded().has(stoppedKey) || selectedInStopped() ? (
+                    {stoppedExpanded() ? (
                       <ArrowDropDown width={18} height={18} />
                     ) : (
                       <ArrowRight width={18} height={18} />
                     )}
                     Stopped ({group().stopped.length})
                   </button>
-                  <Show when={expanded().has(stoppedKey) || selectedInStopped()}>
+                  <Show when={stoppedExpanded()}>
                     <For each={group().stopped.map((task) => task.id)}>{renderTask}</For>
                   </Show>
                 </Show>
@@ -490,7 +497,7 @@ export default function TaskList(props: TaskListProps) {
                     <button
                       class={styles.subGroupHeader}
                       aria-expanded={purgedExpanded()}
-                      onClick={() => toggleExpanded(purgedKey)}
+                      onClick={() => toggleSection(purgedKey, group().purged)}
                     >
                       {purgedExpanded() ? (
                         <ArrowDropDown width={18} height={18} />

@@ -2143,6 +2143,34 @@ describe("App repo chips: No repository", () => {
     await waitFor(() => expect(document.querySelector("[data-task-id='a2']")).toHaveFocus());
   });
 
+  it("moves from an open stopped task to the next alive task, or the prompt, when its section collapses", async () => {
+    const user = userEvent.setup();
+    const repos = [{ name: "repos/a", branch: "main" }];
+    const stopped = makeTask({ id: "a3", title: "stopped", state: "stopped", repos });
+    const waiting = makeTask({ id: "a2", title: "next task", state: "waiting", repos });
+    vi.mocked(api.getTask).mockResolvedValue(stopped);
+    const { history } = renderApp("/task/@a3+stopped");
+
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [stopped, waiting] });
+    await user.click(await screen.findByRole("button", { name: "Stopped (1)", expanded: true }));
+
+    await waitFor(() => expect(history.get()).toContain("/task/@a2+"));
+    await waitFor(() => expect(document.querySelector("[data-task-id='a2']")).toHaveFocus());
+    expect(document.querySelector("[data-task-id='a3']")).toBeNull();
+
+    dispatchSSE({ kind: "snapshot", snapshot: [stopped] });
+    await user.click(await screen.findByRole("button", { name: "Stopped (1)", expanded: false }));
+    const card = document.querySelector<HTMLElement>("[data-task-id='a3']");
+    if (!card) throw new Error("stopped task card was not rendered");
+    await user.click(card);
+    await waitFor(() => expect(history.get()).toContain("/task/@a3+"));
+    await user.click(screen.getByRole("button", { name: "Stopped (1)", expanded: true }));
+
+    await waitFor(() => expect(history.get()).toBe("/"));
+    await waitFor(() => expect(screen.getByTestId("prompt-input")).toHaveFocus());
+  });
+
   it("returns to the new-task prompt after purging the last alive selected task", async () => {
     const user = userEvent.setup();
     vi.spyOn(window, "confirm").mockReturnValue(true);

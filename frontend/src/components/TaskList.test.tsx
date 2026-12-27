@@ -54,6 +54,7 @@ function taskListProps(tasks: Task[]): Omit<TaskListProps, "selectedId"> {
     setSidebarOpen: () => undefined,
     now: () => Date.now(),
     onSelect: () => undefined,
+    onLeave: () => undefined,
     onStop: () => undefined,
     onPurge: () => undefined,
     onRevive: () => undefined,
@@ -275,10 +276,59 @@ describe("TaskList", () => {
       { ...task("7"), state: "stopped", stateUpdatedAt: at("02"), repos },
     ];
     const { container, getByRole } = renderList(() => <TaskList {...taskListProps(tasks)} selectedId={null} />);
-    expect(getByRole("button", { name: "Stopped (4)" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(getByRole("button", { name: "Stopped (4)" }));
     const order = [...container.querySelectorAll("[data-task-id]")].map((card) => card.getAttribute("data-task-id"));
     expect(order).toEqual(["7", "9", "8", "A"]);
   });
+
+  it("keeps stopped tasks collapsed as they load and expands them when a listed task stops", () => {
+    const repos = [{ name: "work", branch: "work" }];
+    const running = { ...task("1"), repos };
+    const stopped: Task = { ...task("2"), state: "stopped", repos };
+    const restored: Task = { ...task("3"), state: "stopped", repos };
+    const [tasks, setTasks] = createSignal<Task[]>([]);
+    const { getByRole } = renderList(() => <TaskList {...taskListProps([])} tasks={tasks} selectedId={null} />);
+
+    setTasks([running, stopped]);
+    expect(getByRole("button", { name: "Stopped (1)" })).toHaveAttribute("aria-expanded", "false");
+    // The server lists more stopped tasks while it restores them.
+    setTasks([running, stopped, restored]);
+    expect(getByRole("button", { name: "Stopped (2)" })).toHaveAttribute("aria-expanded", "false");
+
+    setTasks([{ ...running, state: "stopping" }, stopped, restored]);
+    expect(getByRole("button", { name: "Stopped (3)" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  for (const [state, name] of [
+    ["stopped", "Stopped (1)"],
+    ["purged", "Purged (1)"],
+  ] as const) {
+    it(`leaves the open ${state} task when its section collapses`, () => {
+      const repos = [{ name: "work", branch: "work" }];
+      const tasks: Task[] = [
+        { ...task("1"), repos },
+        { ...task("2"), state, repos },
+      ];
+      const [selectedId, setSelectedId] = createSignal("2");
+      const onLeave = vi.fn(() => setSelectedId("1"));
+      const { container, getByRole } = renderList(() => (
+        <TaskList {...taskListProps(tasks)} selectedId={selectedId()} onLeave={onLeave} />
+      ));
+      const disclosure = getByRole("button", { name });
+      expect(disclosure).toHaveAttribute("aria-expanded", "true");
+
+      fireEvent.click(disclosure);
+      expect(onLeave).toHaveBeenCalledWith("2");
+      expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      expect(container.querySelector("[data-task-id='2']")).toBeNull();
+
+      // Without the open task, the section toggles in place.
+      fireEvent.click(disclosure);
+      fireEvent.click(disclosure);
+      expect(disclosure).toHaveAttribute("aria-expanded", "false");
+      expect(onLeave).toHaveBeenCalledTimes(1);
+    });
+  }
 
   it("distinguishes a reported zero from unknown cost across task updates", () => {
     const [tasks, setTasks] = createSignal([{ ...task("1"), costKnown: true, costComplete: true }, task("2")]);

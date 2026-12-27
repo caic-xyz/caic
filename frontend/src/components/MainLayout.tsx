@@ -236,6 +236,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             setSidebarOpen={setSidebarOverride}
             now={s.now}
             onSelect={s.navigateToTask}
+            onLeave={s.leaveTask}
             onStop={s.handleStop}
             onPurge={s.handlePurge}
             onRevive={s.handleRevive}

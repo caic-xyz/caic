@@ -691,6 +691,11 @@ function createAppStore() {
     focusPrompt();
   }
 
+  /** Moves from the open task to the next alive task, or to the new-task prompt without one. */
+  function leaveTask(id: string) {
+    if (selectedId() === id) navigateToAliveFocusTarget(nextAliveFocusTarget(id));
+  }
+
   // Insert or replace an authoritative task-list SSE update by ID, keeping
   // the id-sorted order.
   const upsertTask = (t: Task) => {
@@ -2031,6 +2036,7 @@ function createAppStore() {
     handleFork,
     handleQuotaRecovery,
     navigateToTask,
+    leaveTask,
     taskFocusRequest,
     fixCI,
     fixCIError,
