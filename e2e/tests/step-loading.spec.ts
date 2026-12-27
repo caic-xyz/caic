@@ -137,7 +137,7 @@ test("STEP worker startup errors are recoverable", async ({ page, context, api, 
   await page.goto(`/task/@${id}`);
   await page.getByRole("link", { name: "Cube", exact: true }).click();
   // The worker starts only after the cold CAD chunk evaluates.
-  await expect(page.getByRole("alert")).toContainText("Failed to start STEP import worker", {
+  await expect(page.getByRole("alert")).toContainText("the STEP import worker did not start", {
     timeout: STEP_IMPORT_TIMEOUT,
   });
   await page.getByRole("button", { name: "Retry model", exact: true }).click();

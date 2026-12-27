@@ -24,8 +24,9 @@ import ImagePreview from "./ImagePreview";
 import FileViewerHeader from "./FileViewerHeader";
 
 import styles from "./FileContentViewer.module.css";
-import { loadFailed } from "../failures";
-import RetryAlert from "./RetryAlert";
+import { errorMessage } from "../errors";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import { dirname, isMarkdownPath, joinRuntimePath, taskRawURL, taskViewURL } from "../runtimePath";
 import { splitFrontMatter } from "../frontMatter";
@@ -134,9 +135,19 @@ function DirListing(props: { taskId: string; listing: Extract<TaskFilePreview, {
   );
 }
 
+// mediaCause words why an audio or video element failed, from its MediaError code.
+function mediaCause(error: MediaError | null): string {
+  if (error?.code === MediaError.MEDIA_ERR_NETWORK) return "the download failed";
+  if (error?.code === MediaError.MEDIA_ERR_DECODE) return "the browser could not decode it";
+  if (error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+    return "the browser does not support its format; open the raw file to download it";
+  }
+  return "the browser stopped playback";
+}
+
 function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "video" }) {
   let media!: HTMLMediaElement;
-  const [failed, setFailed] = createSignal(false);
+  const [failed, setFailed] = createSignal("");
   onCleanup(() => {
     media.pause();
     media.removeAttribute("src");
@@ -155,17 +166,22 @@ function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "vi
         autoplay
         playsinline
         src={taskRawURL(props.taskId, props.path)}
-        onError={() => setFailed(true)}
+        onError={() => setFailed(errorMessage(mediaCause(media.error), `play this ${props.kind} file`))}
       />
       <Show when={failed()}>
-        <RetryAlert
-          message={`Could not play this ${props.kind} file. Open the raw file to download it.`}
-          label={`Retry ${props.kind}`}
-          onRetry={() => {
-            setFailed(false);
-            media.load();
-          }}
-        />
+        <Alert
+          actions={
+            <RetryButton
+              label={`Retry ${props.kind}`}
+              onRetry={() => {
+                setFailed("");
+                media.load();
+              }}
+            />
+          }
+        >
+          {failed()}
+        </Alert>
       </Show>
     </div>
   );
@@ -221,21 +237,17 @@ export default function FileContentViewer(props: Props) {
       >
         <Switch>
           <Match when={file.state === "errored"}>
-            <RetryAlert
-              message={loadFailed("the file", file.error)}
-              label="Retry file"
-              onRetry={() => void refetch()}
-            />
+            <Alert actions={<RetryButton label="Retry file" onRetry={() => void refetch()} />}>
+              {errorMessage(file.error, "load the file")}
+            </Alert>
           </Match>
           <Match when={file.state === "ready" && file()?.kind === "image"}>
             <Show
               when={!imageError()}
               fallback={
-                <RetryAlert
-                  message="Could not load the image"
-                  label="Retry image"
-                  onRetry={() => setImageError(false)}
-                />
+                <Alert actions={<RetryButton label="Retry image" onRetry={() => setImageError(false)} />}>
+                  {errorMessage("the browser could not fetch or decode it", "load the image")}
+                </Alert>
               }
             >
               <ImagePreview

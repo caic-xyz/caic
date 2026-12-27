@@ -91,8 +91,11 @@ describe("AskQuestionCard", () => {
     await user.click(screen.getByTestId("ask-submit"));
     expect(answer.send).not.toHaveBeenCalled();
 
-    answer.setDraft({ ...draft, submission: { kind: "draft", error: "Send failed: agent is not running" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("Send failed: agent is not running");
+    answer.setDraft({
+      ...draft,
+      submission: { kind: "draft", error: "Could not send the answer: agent is not running" },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not send the answer: agent is not running");
     await user.click(screen.getByTestId("ask-submit"));
     expect(answer.send).toHaveBeenCalledWith(answer.draft(), "Redis");
   });

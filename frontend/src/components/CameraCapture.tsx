@@ -6,7 +6,8 @@ import SwitchCameraIcon from "@material-symbols/svg-400/outlined/cameraswitch.sv
 
 import { canvasToBlob } from "../images";
 
-import InlineError from "./InlineError";
+import Alert from "./Alert";
+import { errorMessage } from "../errors";
 import ModalDialog from "./ModalDialog";
 import styles from "./CameraCapture.module.css";
 
@@ -46,13 +47,13 @@ export default function CameraCapture(props: Props) {
       videoRef.srcObject = s;
       await videoRef.play();
       if (active && request === generation) setError("");
-    } catch {
+    } catch (err) {
       if (active && request === generation) {
         stream()
           ?.getTracks()
           .forEach((t) => t.stop());
         setStream(null);
-        setError("Could not access camera. Check browser permissions.");
+        setError(errorMessage(err, "open the camera"));
       }
     }
   }
@@ -94,15 +95,14 @@ export default function CameraCapture(props: Props) {
       canvasRef.width = w;
       canvasRef.height = h;
       const ctx = canvasRef.getContext("2d");
-      if (!ctx || !w || !h) throw new Error("The camera is not ready. Try again.");
+      if (!ctx || !w || !h) throw new Error("the camera is not ready");
       ctx.drawImage(videoRef, 0, 0, w, h);
       const blob = await canvasToBlob(canvasRef);
       if (!active || request !== generation) return;
       props.onCapture(blob);
       props.onClose();
     } catch (err) {
-      if (active && request === generation)
-        setError(err instanceof Error ? err.message : "Could not capture the photo.");
+      if (active && request === generation) setError(errorMessage(err, "take the photo"));
     } finally {
       if (active) setCapturing(false);
     }
@@ -111,7 +111,7 @@ export default function CameraCapture(props: Props) {
   return (
     <ModalDialog class={styles.dialog} onClose={props.onClose}>
       <Show when={error()}>
-        <InlineError message={error()} class={styles.error} />
+        <Alert class={styles.alert}>{error()}</Alert>
       </Show>
       <>
         <video

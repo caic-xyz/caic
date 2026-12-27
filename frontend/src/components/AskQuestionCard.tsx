@@ -5,7 +5,7 @@ import type { AskQuestion, EventAsk } from "@sdk/types.gen";
 
 import { newAnswerDraft, otherOption, type AnswerControls } from "../answerDraft";
 import AutoResizeTextarea from "./AutoResizeTextarea";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import styles from "./AskQuestionCard.module.css";
 
 export default function AskQuestionCard(props: {
@@ -137,7 +137,7 @@ export default function AskQuestionCard(props: {
         >
           {submission().kind === "sending" ? "Sending…" : "Submit"}
         </button>
-        <Show when={sendError()}>{(message) => <InlineError message={message()} />}</Show>
+        <Show when={sendError()}>{(message) => <Alert>{message()}</Alert>}</Show>
       </Show>
       <Show when={sentAnswer() !== null}>
         <div class={styles.askSubmitted} data-testid="ask-submitted-answer">

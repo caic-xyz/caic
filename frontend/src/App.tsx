@@ -21,6 +21,7 @@ import BrowserVoiceShell from "./BrowserVoiceShell";
 import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
+import { errorMessage, NetworkError } from "./errors";
 import { CodeLoadError } from "./codeLoad";
 import { AppStateProvider, useAppState } from "./AppState";
 import { accountKey, useAuth } from "./AuthContext";
@@ -31,8 +32,7 @@ import Button from "./components/Button";
 import ForkDialog from "./components/ForkDialog";
 import KeyboardShortcuts from "./components/KeyboardShortcuts";
 import MessageIndicator from "./components/MessageIndicator";
-import FailureBox from "./components/FailureBox";
-import InlineError from "./components/InlineError";
+import Alert from "./components/Alert";
 import PageNotice from "./components/PageNotice";
 import UsageBadges from "./components/UsageBadges";
 import CloneRepoDialog from "./components/CloneRepoDialog";
@@ -47,7 +47,13 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
   const [copied, setCopied] = createSignal(false);
   const codeLoadFailure = () => props.error instanceof CodeLoadError;
   const reloadRequired = () => props.error instanceof CodeLoadError && !props.error.canRetry;
-  const message = () => (props.error instanceof Error ? props.error.message : String(props.error));
+  const message = () =>
+    props.error instanceof CodeLoadError
+      ? errorMessage(
+          props.error.canRetry ? new NetworkError(props.error.cause) : props.error.cause,
+          "load the page code",
+        )
+      : errorMessage(props.error, "show this page");
   const report = createMemo(() => currentErrorReport(props.error));
   createEffect(() => console.error("caic frontend ErrorBoundary caught a render error.\n" + report()));
 
@@ -57,15 +63,13 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
       setCopied(true);
       setCopyError("");
     } catch (error) {
-      console.error("Failed to copy caic frontend diagnostic details", error);
-      setCopyError("Could not copy details. Select and copy them below.");
+      setCopyError(errorMessage(error, "copy the details"));
     }
   }
 
   return (
     <PageNotice
       title={codeLoadFailure() ? "Page content could not be loaded" : "Something went wrong"}
-      role="alert"
       data-testid="error-fallback"
       actions={
         <>
@@ -83,18 +87,12 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
         </>
       }
       footer={
-        <>
-          <Show when={copyError()}>
-            <InlineError message={copyError()} />
-          </Show>
-          <details class={styles.errorDetails}>
-            <summary>Technical details</summary>
-            <pre class={styles.errorReport}>{report()}</pre>
-          </details>
-        </>
+        <Show when={copyError()}>
+          <Alert>{copyError()}</Alert>
+        </Show>
       }
     >
-      {codeLoadFailure() ? undefined : <FailureBox message={message()} output />}
+      <Alert details={report()}>{message()}</Alert>
     </PageNotice>
   );
 }
@@ -129,7 +127,7 @@ function SessionCheckPage() {
   const auth = useAuth();
   return (
     <Show
-      when={auth.checkFailed()}
+      when={auth.checkError()}
       fallback={
         <div class="login-page">
           <div class="login-card" role="status">
@@ -139,15 +137,18 @@ function SessionCheckPage() {
         </div>
       }
     >
-      <PageNotice
-        title="Could not check your session"
-        role="alert"
-        actions={
-          <Button type="button" variant="gray" onClick={() => window.location.reload()}>
-            Reload page
-          </Button>
-        }
-      />
+      {(failure) => (
+        <PageNotice
+          title="Could not check your session"
+          actions={
+            <Button type="button" variant="gray" onClick={() => window.location.reload()}>
+              Reload page
+            </Button>
+          }
+        >
+          <Alert>{errorMessage(failure().cause, "check your session")}</Alert>
+        </PageNotice>
+      )}
     </Show>
   );
 }

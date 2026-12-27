@@ -249,7 +249,7 @@ endsolid test_triangle
         ],
         new Color(0),
       ),
-    ).toThrow("Printing plate is too large");
+    ).toThrow("the printing plate is too large");
   });
 
   it("shows no inferred plates without a printable area and rejects malformed outlines", async () => {

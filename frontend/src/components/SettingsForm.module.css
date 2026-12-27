@@ -33,13 +33,11 @@
 
 /* A setting far down the page can fail to save, so the cause follows the scroll.
    The offset covers the page's top padding, where content would show above it. */
-.settingsError {
+.settingsAlert {
   position: sticky;
   top: -0.5rem;
   z-index: 1;
-  padding-block: 0.5rem;
   margin: 0 0 0.5rem;
-  background: rgb(var(--color-bg-app-rgb));
 }
 
 .settingsLabel {

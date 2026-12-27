@@ -13,7 +13,8 @@ import AutoResizeTextarea from "./AutoResizeTextarea";
 import ActionButton from "./ActionButton";
 import CameraCapture from "./CameraCapture";
 import Dropdown from "./Dropdown";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
+import { errorMessage } from "../errors";
 import styles from "./PromptInput.module.css";
 
 interface Props {
@@ -86,7 +87,7 @@ export default function PromptInput(props: Props) {
     try {
       adopt(blobs);
     } catch (err) {
-      setImageError(err instanceof Error ? err.message : "Could not attach images.");
+      setImageError(errorMessage(err, "attach the images"));
     }
   }
 
@@ -141,13 +142,12 @@ export default function PromptInput(props: Props) {
       const img = await captureScreen(signal);
       if (img && !signal.aborted && generation === props.imageGeneration) addImages([img]);
     } catch (err) {
-      if (active && !signal.aborted)
-        setImageError(err instanceof Error ? err.message : "Could not capture the screen.");
+      if (active && !signal.aborted) setImageError(errorMessage(err, "capture the screen"));
     }
   }
 
   function handleCameraCapture(img: Blob) {
-    if (cameraGeneration !== props.imageGeneration) throw new Error("This attachment draft is closed.");
+    if (cameraGeneration !== props.imageGeneration) throw new Error("the draft it belonged to is closed");
     adopt([img]);
   }
 
@@ -248,7 +248,7 @@ export default function PromptInput(props: Props) {
         <div class={styles.actionRow}>{props.children}</div>
       </Show>
       <Show when={imageError()}>
-        <InlineError message={imageError()} />
+        <Alert>{imageError()}</Alert>
       </Show>
       <Show when={props.supportsImages && !props.imageConstraints}>
         <p role="status" class={styles.imageStatus}>

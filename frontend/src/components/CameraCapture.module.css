@@ -27,12 +27,8 @@
   display: none;
 }
 
-/* The dialog keeps its dark camera surface in both themes. */
-.dialog .error {
-  justify-content: center;
-  padding: 2rem 1rem;
-  margin: 0;
-  color: var(--color-danger-on-dark);
+.alert {
+  margin: 1rem;
 }
 
 .actions {

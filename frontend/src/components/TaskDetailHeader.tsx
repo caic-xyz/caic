@@ -20,9 +20,9 @@ import { useTaskRoute } from "../taskView";
 import ActionButton from "./ActionButton";
 import Dropdown from "./Dropdown";
 import HistoryStatus from "./HistoryStatus";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import RepoStateIcons, { diffStatState, repoStateLabel, UnmappedReposMarker } from "./RepoStateIcons";
-import { actionFailed } from "../failures";
+import { errorMessage } from "../errors";
 import StatsIcon from "./StatsIcon";
 import { createTaskTitleEditor } from "./TaskTitleEditor";
 import TaskViewControls from "./TaskViewControls";
@@ -131,7 +131,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
       ? taskAgentPath(taskPath(), run.activity.id, run.activity.runID || null)
       : taskAgentsPath(taskPath());
   };
-  const [passwordCopyError, setPasswordCopyError] = createSignal(false);
+  const [passwordCopyError, setPasswordCopyError] = createSignal("");
   const [fixingPR, setFixingPR] = createSignal(false);
   const [ciOpen, setCIOpen] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
@@ -253,7 +253,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
     try {
       await api.botFixPR({ taskId: props.taskId });
     } catch (e) {
-      props.onActionError(actionFailed("Fix PR", e));
+      props.onActionError(errorMessage(e, "start a task to fix the PR"));
     } finally {
       setFixingPR(false);
     }
@@ -521,9 +521,11 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
               onClick={(e) => {
                 const btn = e.currentTarget;
                 if (!props.sudoPassword) return;
-                setPasswordCopyError(false);
+                setPasswordCopyError("");
                 if (!navigator.clipboard) {
-                  setPasswordCopyError(true);
+                  setPasswordCopyError(
+                    errorMessage("the browser offers no clipboard on this page", "copy the password"),
+                  );
                   return;
                 }
                 navigator.clipboard
@@ -533,14 +535,14 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
                     btn.classList.add(copiedClass);
                     setTimeout(() => btn.classList.remove(copiedClass), 1500);
                   })
-                  .catch(() => setPasswordCopyError(true));
+                  .catch((err: unknown) => setPasswordCopyError(errorMessage(err, "copy the password")));
               }}
             >
               <CopyIcon width={14} height={14} class={styles.copyIcon} />
               <CheckIcon width={14} height={14} class={styles.checkIcon} />
             </button>
             <Show when={passwordCopyError()}>
-              <InlineError message="Copy failed" />
+              <Alert>{passwordCopyError()}</Alert>
             </Show>
           </span>
         </Show>

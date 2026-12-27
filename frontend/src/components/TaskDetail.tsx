@@ -87,10 +87,10 @@ import ArchivedSession, { archivedTurnRow } from "./ArchivedSession";
 import BackgroundStrip from "./BackgroundStrip";
 import Button from "./Button";
 import Dropdown from "./Dropdown";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import FailureBox from "./FailureBox";
 import type { AnswerControls } from "../answerDraft";
-import { actionFailed, syncBlocked, syncFailed, type TaskActionError } from "../failures";
+import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
@@ -601,7 +601,7 @@ export default function TaskDetail(props: Props) {
         });
       }
     } catch (err) {
-      props.onActionError(actionFailed("Edit", err));
+      props.onActionError(errorMessage(err, "edit the queued message"));
     }
   }
 
@@ -613,7 +613,7 @@ export default function TaskDetail(props: Props) {
       await api.cancelQueuedInput(props.taskId, { id });
       if (inputActive) promptRef?.focus();
     } catch (err) {
-      props.onActionError(actionFailed("Clear", err));
+      props.onActionError(errorMessage(err, "remove the queued message"));
     } finally {
       if (inputActive) setClearingInput(false);
     }
@@ -630,7 +630,9 @@ export default function TaskDetail(props: Props) {
   const actionErrorLine = () => (
     <Show when={actionError()}>
       {(message) => (
-        <InlineError message={message()} class={styles.actionError} onDismiss={() => props.onActionError(null)} />
+        <Alert class={styles.actionAlert} onDismiss={() => props.onActionError(null)}>
+          {message()}
+        </Alert>
       )}
     </Show>
   );
@@ -684,7 +686,7 @@ export default function TaskDetail(props: Props) {
       await api.cancelTaskSync(props.taskId);
       return true;
     } catch (e) {
-      props.onActionError(actionFailed("Cancel sync", e));
+      props.onActionError(errorMessage(e, "cancel the sync"));
       return false;
     }
   }
@@ -696,7 +698,7 @@ export default function TaskDetail(props: Props) {
     try {
       await fn();
     } catch (e) {
-      props.onActionError(actionFailed(name === "restart" ? "Restart" : "Compact", e));
+      props.onActionError(errorMessage(e, name === "restart" ? "restart the agent" : "compact the context"));
     } finally {
       setPendingAction(null);
     }
@@ -1118,22 +1120,9 @@ export default function TaskDetail(props: Props) {
           </Show>
           <SkillStrip taskId={props.taskId} skills={currentSection()?.skills ?? []} label="Loaded skills" />
           <Show when={props.rateLimit?.blocked}>
-            <section
-              class={styles.quotaRecovery}
-              aria-labelledby="quota-recovery-title"
+            <Alert
               data-testid="quota-recovery-detail"
-            >
-              <div>
-                <h4 id="quota-recovery-title" class={styles.quotaRecoveryTitle}>
-                  Agent quota exhausted
-                </h4>
-                <p class={styles.quotaRecoveryText}>
-                  {props.rateLimit?.window || "Current"} quota resets in{" "}
-                  {formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}. You can keep this task unchanged and
-                  continue its workspace in a new agent.
-                </p>
-              </div>
-              <div class={styles.quotaRecoveryActions}>
+              actions={
                 <Show when={props.onQuotaRecovery && props.repo}>
                   <Button
                     type="button"
@@ -1143,8 +1132,13 @@ export default function TaskDetail(props: Props) {
                     Continue in new agent
                   </Button>
                 </Show>
-              </div>
-            </section>
+              }
+            >
+              {errorMessage(
+                `its ${props.rateLimit?.window || "current"} quota is exhausted; it resets in ${formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}`,
+                "continue the agent",
+              )}
+            </Alert>
           </Show>
           <Show when={props.error} keyed>
             {(error) => <FailureBox message={error} label="Task error" output />}
@@ -1346,9 +1340,7 @@ export default function TaskDetail(props: Props) {
                         </For>
                       </div>
                     </Show>
-                    <Show when={q().error}>
-                      {(message) => <InlineError message={message()} class={styles.queuedError} />}
-                    </Show>
+                    <Show when={q().error}>{(message) => <Alert class={styles.queuedAlert}>{message()}</Alert>}</Show>
                   </div>
                   <div class={styles.queuedActions}>
                     <ActionButton
@@ -1523,14 +1515,27 @@ export default function TaskDetail(props: Props) {
               />
             </form>
             <Show when={safetyIssues().length > 0}>
-              <div class={styles.safetyWarning} role="alert">
-                <div class={styles.safetyTitle}>
-                  <strong>Safety issues detected:</strong>
-                  <ActionButton label="Dismiss error" onClick={() => props.onActionError(null)}>
-                    <CloseIcon width={16} height={16} />
-                  </ActionButton>
-                </div>
-                <ul>
+              <Alert
+                onDismiss={() => props.onActionError(null)}
+                actions={
+                  <Button
+                    type="button"
+                    variant="red"
+                    loading={pendingAction() === "sync"}
+                    disabled={!!pendingAction()}
+                    onClick={() => void doSync(true)}
+                  >
+                    Force Push to {props.branch}
+                  </Button>
+                }
+              >
+                <p>
+                  {errorMessage(
+                    `the safety checks flagged ${safetyIssues().length === 1 ? "1 file" : `${safetyIssues().length} files`}`,
+                    "sync",
+                  )}
+                </p>
+                <ul class={styles.safetyIssues}>
                   <For each={safetyIssues()}>
                     {(issue) => (
                       <li>
@@ -1539,16 +1544,7 @@ export default function TaskDetail(props: Props) {
                     )}
                   </For>
                 </ul>
-                <Button
-                  type="button"
-                  variant="red"
-                  loading={pendingAction() === "sync"}
-                  disabled={!!pendingAction()}
-                  onClick={() => void doSync(true)}
-                >
-                  Force Push to {props.branch}
-                </Button>
-              </div>
+              </Alert>
             </Show>
           </Show>
         </div>

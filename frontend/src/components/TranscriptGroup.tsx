@@ -17,6 +17,7 @@ import type {
 import type { AnswerControls } from "../answerDraft";
 import { formatMoney, formatTokens } from "../formatting";
 import { rateLimitPercentage, type EmbeddedThinking, type MessageGroup } from "../grouping";
+import { errorMessage } from "../errors";
 import { inputImageViewURL } from "../runtimePath";
 import AskQuestionCard from "./AskQuestionCard";
 import { TurnDurationLink } from "./InvocationDurations";
@@ -227,10 +228,7 @@ const systemPresentations: Record<EventSystemSubtype, (sys: EventSystem) => JSX.
     return <div class={styles.contextCleared}>Conversation compacted{summary ? ` · ${summary}` : ""}</div>;
   },
   compact_error: (sys) => (
-    <FailureBox
-      message={`Context compaction failed${sys.detail ? `: ${sys.detail}` : ""}`}
-      data-testid="compact-error"
-    />
+    <FailureBox message={errorMessage(sys.detail ?? "", "compact the context")} data-testid="compact-error" />
   ),
   compact_start: (sys) => (
     <div class={styles.systemMsg} data-testid="compact-start">

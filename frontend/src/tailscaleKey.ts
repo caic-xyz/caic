@@ -4,7 +4,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { APIError } from "@sdk/api.gen";
 import type { TailscaleKeyResp } from "@sdk/types.gen";
 import { api } from "./api";
-import { actionFailed, loadFailed } from "./failures";
+import { errorMessage } from "./errors";
 
 /** Tailscale admin console page that creates API access tokens. */
 export const TAILSCALE_KEYS_URL = "https://console.tailscale.com/admin/settings/keys";
@@ -65,9 +65,11 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
       if (gen !== generation) return;
       setStatus(null);
       // Only administrators manage the token; others see no section.
-      setLoadError(e instanceof APIError && e.status === 403 ? "" : loadFailed("the Tailscale token", e));
+      setLoadError(e instanceof APIError && e.status === 403 ? "" : errorMessage(e, "load the Tailscale token"));
     }
   }
+
+  const tailscaleActions = { remove: "remove the token", save: "save the token", tags: "save the tags" } as const;
 
   async function act(kind: "save" | "remove" | "tags", call: () => Promise<TailscaleKeyResp>): Promise<boolean> {
     const gen = ++generation;
@@ -79,7 +81,7 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
       if (gen === generation) apply(resp);
       return true;
     } catch (e: unknown) {
-      if (gen === generation) setError(actionFailed(kind === "remove" ? "Removal" : "Save", e));
+      if (gen === generation) setError(errorMessage(e, tailscaleActions[kind]));
       return false;
     } finally {
       if (gen === generation) setPending(null);

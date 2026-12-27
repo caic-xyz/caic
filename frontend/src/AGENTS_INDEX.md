@@ -2,7 +2,7 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
-- `App.module.css`: Styles for the app shell, route-loading status, and diagnostic error fallback.
+- `App.module.css`: Styles for the app shell and route-loading status.
 - `App.test.tsx`: Tests app-shell state, workspace navigation, account/connection isolation, image drafts, and render-error recovery.
 - `App.tsx`: Application shell: persistent chrome, scoped loading, and render/import failures with their recovery actions.
 - `AppState.tsx`: Account-owned task membership, the server event connection, voice readiness, settings, actions, caches, and drafts.
@@ -52,8 +52,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `duration.ts`: Parses and formats settings durations, which the API holds as seconds with millisecond precision.
 - `errorReport.test.ts`: Tests frontend diagnostic reports, original rejection details, and cyclic causes.
 - `errorReport.ts`: Frontend error diagnostics: formats copyable browser context and original causes for failure reports.
-- `failures.test.ts`: Tests the wording of failures whose rejection carries no message or no Error, and what a response or a failed sync reports.
-- `failures.ts`: Words every failure message the same way: what failed, then the cause.
+- `errors.test.ts`: Tests errorMessage per error family: API codes, proxy answers, rate limits, lost connections, devices, and syncs.
+- `errors.ts`: Words every error the same way: the action that failed, then its cause, such as "Could not stop the task: runtime unreachable".
 - `formatting.test.ts`: Tests for shared formatting utilities.
 - `formatting.ts`: Shared formatting utilities for caic web UI values.
 - `frontMatter.test.ts`: Tests front matter detection for YAML, TOML, and JSON, and the cases that stay body text.

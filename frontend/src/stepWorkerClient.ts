@@ -46,11 +46,11 @@ export function loadStep(
     worker.onerror = (event) => {
       event.preventDefault();
       cleanup();
-      reject(new Error(event.message || "Failed to start STEP import worker"));
+      reject(new Error(event.message || "the STEP import worker did not start"));
     };
     worker.onmessageerror = () => {
       cleanup();
-      reject(new Error("Could not read STEP import worker response"));
+      reject(new Error("the STEP import worker sent an unreadable response"));
     };
     try {
       const request: StepRequest = { taskId, path };

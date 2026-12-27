@@ -17,6 +17,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `AgentTimeline.module.css`: Styles for the two lanes under a collapsed row, in the hues of the task states.
 - `AgentTimeline.test.tsx`: Tests that AgentTimeline draws rows to a shared scale and keeps short, growing, and waiting rows inside it.
 - `AgentTimeline.tsx`: AgentTimeline draws under a collapsed turn or context when its turns and background work ran, to scale with its peers.
+- `Alert.module.css`: One error style: a tinted danger box whose message wraps and whose actions reflow below it when narrow.
+- `Alert.test.tsx`: Tests that the alert announces its message, places its recovery actions, dismisses, and collapses technical details.
+- `Alert.tsx`: Reports an error in one style: an icon, the message, optional recovery actions, and optional technical details.
 - `ArchivedSession.module.css`: Archived context section disclosures, indent framing, and header metadata.
 - `ArchivedSession.test.tsx`: Tests ArchivedSession context Performance links, lazy body loading, archived skills, and archivedTurnRow lookups.
 - `ArchivedSession.tsx`: ArchivedSession lazily discloses a closed context section, its turns, prior skills, and anchored sync attempts.
@@ -81,8 +84,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `HistoryStatus.tsx`: Spinner for a task history that is loading, or reconnecting on its own after a failure.
 - `ImagePreview.module.css`: Pane-contained image fitting and scrollable actual-size zoom.
 - `ImagePreview.tsx`: Fits document images to their pane and toggles scrollable actual-size viewing.
-- `InlineError.module.css`: One-line failure: a long message wraps beside its controls.
-- `InlineError.tsx`: Reports a failure in one line, beside the control that caused it or in place of the content that did not load.
 - `InvocationDurations.module.css`: Styles for transcript duration links to turn and context Performance views.
 - `InvocationDurations.test.tsx`: Tests transcript duration links to turn and context Performance views.
 - `InvocationDurations.tsx`: Transcript durations: a turn's or archived context's time links to its Performance view.
@@ -135,8 +136,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `RepoStateIcons.module.css`: Dense visual markers for a task repository's Git state.
 - `RepoStateIcons.test.tsx`: Tests compact Git state markers for task repository rows.
 - `RepoStateIcons.tsx`: RepoStateIcons renders compact Git markers, including optional submodule warnings, stale summaries, and unmapped repositories.
-- `RetryAlert.module.css`: A running retry turns its icon.
-- `RetryAlert.tsx`: Inline failure message with an icon-only retry action, for loads that recover only on request.
+- `RetryButton.module.css`: A running retry turns its icon.
+- `RetryButton.tsx`: Icon-only retry action for content that did not load and recovers only on request.
 - `SearchableSelect.module.css`: Reusable searchable select (combobox) component styles.
 - `SearchableSelect.test.tsx`: Tests for the SearchableSelect combobox: filtering, keyboard navigation,
 - `SearchableSelect.tsx`: Reusable searchable select (combobox) with keyboard navigation and optional grouped options.

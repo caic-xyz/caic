@@ -350,6 +350,7 @@ it("reports a session check that neither confirms nor rules out a session", asyn
   vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ authProviders: ["github"] }));
   vi.spyOn(api, "getMe").mockRejectedValue(new APIError(500, "INTERNAL_ERROR"));
   renderAuth();
-  await waitFor(() => expect(currentAuth().checkFailed()).toBe(true));
+  await waitFor(() => expect(currentAuth().checkError()).not.toBeNull());
+  expect(currentAuth().checkError()?.cause).toBeInstanceOf(APIError);
   expect(currentAuth().ready()).toBe(false);
 });

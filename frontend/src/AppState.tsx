@@ -62,7 +62,7 @@ import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { isUnsentAnswer, type AnswerControls, type AnswerDraft, type AnswerSubmission } from "./answerDraft";
-import { actionFailed, loadFailed, type TaskActionError } from "./failures";
+import { errorMessage, fetchServer, responseError, type TaskActionError } from "./errors";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -378,7 +378,7 @@ function createAppStore() {
       await api.sendInput(id, { prompt: { text } });
       settle({ kind: "sent", answer: text });
     } catch (err) {
-      settle({ kind: "draft", error: actionFailed("Send", err) });
+      settle({ kind: "draft", error: errorMessage(err, "send the answer") });
     }
   }
   const answerControls = (id: string): AnswerControls => ({
@@ -820,7 +820,7 @@ function createAppStore() {
     try {
       setVersionInfo(await api.getVersion());
     } catch (e: unknown) {
-      setVersionCheckError(actionFailed("Version check", e));
+      setVersionCheckError(errorMessage(e, "check for updates"));
     } finally {
       setCheckingUpdate(false);
     }
@@ -832,7 +832,7 @@ function createAppStore() {
       setOAuthGrants(grants.grants ?? []);
       setOAuthGrantError("");
     } catch (e: unknown) {
-      setOAuthGrantError(loadFailed("MCP clients", e));
+      setOAuthGrantError(errorMessage(e, "load the MCP clients"));
     }
   }
 
@@ -1257,8 +1257,7 @@ function createAppStore() {
         },
         onError: (err) => {
           if (!currentStream()) return;
-          const msg = err instanceof Error ? err.message : String(err);
-          showWarning(`Task list event error: ${msg}`);
+          showWarning(errorMessage(err, "receive task updates"));
         },
       };
       const source =
@@ -1269,7 +1268,7 @@ function createAppStore() {
         void refreshServerConfig(currentStream);
         attempt.opened();
         // Check if frontend was rebuilt while disconnected.
-        fetch("/index.html", { signal: attempt.signal })
+        fetchServer("/index.html", { signal: attempt.signal })
           .then((r) => r.text())
           .then((html) => {
             if (!currentStream()) return;
@@ -1346,14 +1345,18 @@ function createAppStore() {
       setAnswerDraft(id, { ...draft, submission: { kind: "draft", error: null } });
   }
 
-  async function runTaskAction(id: string, name: "Stop" | "Purge" | "Revive", request: () => Promise<unknown>) {
+  async function runTaskAction(
+    id: string,
+    action: "stop the task" | "purge the task" | "revive the task",
+    request: () => Promise<unknown>,
+  ) {
     if (pendingActions().has(id)) return;
     setTaskActionError(id, null);
     setPendingActions((prev) => new Set(prev).add(id));
     try {
       await request();
     } catch (err) {
-      setTaskActionError(id, actionFailed(name, err));
+      setTaskActionError(id, errorMessage(err, action));
     } finally {
       setPendingActions((prev) => {
         const next = new Set(prev);
@@ -1365,7 +1368,7 @@ function createAppStore() {
 
   function handleStop(id: string) {
     const following = idsAfterOpenTask(id);
-    void runTaskAction(id, "Stop", async () => {
+    void runTaskAction(id, "stop the task", async () => {
       await api.stopTask(id);
       if (following && selectedId() === id) openNextAliveTask(following);
     });
@@ -1380,14 +1383,14 @@ function createAppStore() {
       if (!task || !confirmPurge(task)) return;
     }
     const following = idsAfterOpenTask(id);
-    void runTaskAction(id, "Purge", async () => {
+    void runTaskAction(id, "purge the task", async () => {
       await api.purgeTask(id);
       if (following && selectedId() === id) openNextAliveTask(following);
     });
   }
 
   function handleRevive(id: string) {
-    void runTaskAction(id, "Revive", () => api.reviveTask(id));
+    void runTaskAction(id, "revive the task", () => api.reviveTask(id));
   }
 
   // Fork dialog state.
@@ -1525,7 +1528,7 @@ function createAppStore() {
       }
     } catch (e) {
       if (forkTaskId() === id && forkDialogGeneration === generation) {
-        setForkHandoffError(actionFailed("Handoff", e));
+        setForkHandoffError(errorMessage(e, "prepare the handoff prompt"));
       }
     } finally {
       if (forkTaskId() === id && forkDialogGeneration === generation) setForkHandoffLoading(false);
@@ -1568,7 +1571,7 @@ function createAppStore() {
       navigate(taskPathForTask(resp));
     } catch (err) {
       if (accountController.signal.aborted) return;
-      const message = actionFailed("Fork", err);
+      const message = errorMessage(err, "fork the task");
       // The open dialog keeps the prompt for a retry.
       if (forkDialogGeneration === generation) setForkError(message);
       else showWarning(message);
@@ -1652,7 +1655,7 @@ function createAppStore() {
       navigate(taskPathForTask(data));
     } catch (err) {
       if (accountController.signal.aborted) return;
-      const message = actionFailed("Task creation", err);
+      const message = errorMessage(err, "create the task");
       if (location.pathname === "/") setCreateError(message);
       else showWarning(message);
     } finally {
@@ -1673,7 +1676,7 @@ function createAppStore() {
       setSelectedRepos([{ path: repo.path, branch: "" }]);
       setCloneOpen(false);
     } catch (e: unknown) {
-      setCloneError(actionFailed("Clone", e));
+      setCloneError(errorMessage(e, "clone the repository"));
     } finally {
       setCloning(false);
     }
@@ -1701,7 +1704,7 @@ function createAppStore() {
         }
       } catch (e: unknown) {
         if (saveID === latestSettingsSave) {
-          setSettingsError(actionFailed("Save", e));
+          setSettingsError(errorMessage(e, "save the settings"));
           setSettingsSavePhase("idle");
         }
       }
@@ -1716,7 +1719,7 @@ function createAppStore() {
       await api.revokeOAuthGrant(grantID, {});
       await loadOAuthGrants();
     } catch (e: unknown) {
-      setOAuthRevokeError({ grantID, message: actionFailed("Revoke", e) });
+      setOAuthRevokeError({ grantID, message: errorMessage(e, "disconnect the client") });
     } finally {
       setRevokingOAuthGrantID(null);
     }
@@ -1734,7 +1737,7 @@ function createAppStore() {
           : "Already up to date.",
       );
     } catch (e: unknown) {
-      setUpdateError(actionFailed("Update", e));
+      setUpdateError(errorMessage(e, "update caic"));
     } finally {
       setUpdating(false);
     }
@@ -1749,7 +1752,7 @@ function createAppStore() {
       if (selectedHarness() === harness) selectHarness(harness);
       setModelRefreshStatus({ state: "success", message: `${harnessLabel(harness)} models refreshed.` });
     } catch (e: unknown) {
-      setModelRefreshStatus({ state: "error", message: actionFailed(`${harnessLabel(harness)} model reload`, e) });
+      setModelRefreshStatus({ state: "error", message: errorMessage(e, `reload the ${harnessLabel(harness)} models`) });
     } finally {
       setRefreshingHarness(null);
     }
@@ -1773,7 +1776,7 @@ function createAppStore() {
       }
     } catch (e: unknown) {
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      updateImageRefresh(runtimeName, { statusError: loadFailed("the image refresh status", e) });
+      updateImageRefresh(runtimeName, { statusError: errorMessage(e, "load the image refresh status") });
     }
   }
 
@@ -1795,7 +1798,7 @@ function createAppStore() {
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
       updateImageRefresh(runtimeName, {
         status: { state: "idle" },
-        startError: actionFailed("Image refresh", e),
+        startError: errorMessage(e, "refresh the image"),
       });
     }
   }
@@ -1816,7 +1819,7 @@ function createAppStore() {
         if (!accountController.signal.aborted) navigate(taskPathForTask(data));
       })
       .catch((err: unknown) => {
-        setFixCIErrors((prev) => ({ ...prev, [repoPath]: actionFailed("Fix CI", err) }));
+        setFixCIErrors((prev) => ({ ...prev, [repoPath]: errorMessage(err, "start a task to fix CI") }));
       });
   };
 
@@ -1834,7 +1837,7 @@ function createAppStore() {
   const inputImages = (id: string) => inputImageDrafts().get(id) ?? [];
   const inputImageGeneration = (id: string) => inputImageGenerations().get(id) ?? 0;
   const addInputImages = (id: string, blobs: Blob[]) => {
-    if (!taskMembership.has(id)) throw new Error("Waiting for task updates before attaching images.");
+    if (!taskMembership.has(id)) throw new Error("the task list has not loaded the task yet");
     const images = imageOwner.adopt(inputImages(id), blobs);
     setInputImageDrafts((prev) => new Map(prev).set(id, images));
   };
@@ -1857,7 +1860,7 @@ function createAppStore() {
   // the draft even if the user navigates away during the request.
   async function editQueuedInput(id: string, queued: PendingInput) {
     if (inputConversions.has(id) || inputDraft(id).trim() || inputImages(id).length) {
-      throw new Error("Send or clear your draft before editing the pending prompt.");
+      throw new Error("the prompt holds a draft; send or clear it first");
     }
     const controller = new AbortController();
     inputConversions.set(id, controller);
@@ -1867,13 +1870,13 @@ function createAppStore() {
       const signal = AbortSignal.any([controller.signal, accountController.signal]);
       const blobs: Blob[] = [];
       for (const image of queued.prompt.images ?? []) {
-        const response = await fetch(image.url, { signal });
-        if (!response.ok) throw new Error("Could not load the pending attachment. Try again.");
+        const response = await fetchServer(image.url, { signal });
+        if (!response.ok) throw await responseError(response);
         blobs.push(await response.blob());
       }
       signal.throwIfAborted();
       if (inputDraft(id).trim() || inputImages(id).length) {
-        throw new Error("Send or clear your draft before editing the pending prompt.");
+        throw new Error("the prompt holds a draft; send or clear it first");
       }
       if (blobs.length) images = imageOwner.restore(blobs);
       dispatchedInputs.add(id);
@@ -1899,7 +1902,7 @@ function createAppStore() {
 
   async function sendTaskInput(id: string, steer: boolean) {
     if (inputConversions.has(id)) {
-      setTaskActionError(id, "Send failed: a message is already being sent to this task");
+      setTaskActionError(id, errorMessage("a message is already being sent to this task", "send the message"));
       return;
     }
     const text = inputDraft(id).trim();
@@ -1929,7 +1932,7 @@ function createAppStore() {
       // The account owns dispatched requests and their failures across route changes.
       // Deliberate cancellation or account disposal does not report a send failure.
       if (!accountController.signal.aborted && !controller.signal.aborted) {
-        setTaskActionError(id, actionFailed("Send", err));
+        setTaskActionError(id, errorMessage(err, "send the message"));
       }
     } finally {
       dispatchedInputs.delete(id);

@@ -73,78 +73,14 @@
   font: inherit;
 }
 
-.actionError {
+.actionAlert {
   flex-basis: 100%;
   margin: 0;
 }
 
-.quotaRecovery {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem;
-  color: var(--color-danger-text);
-  background: var(--color-danger-bg);
-  border: 1px solid var(--color-danger-border);
-  border-radius: var(--radius-md);
-}
-
-.quotaRecoveryTitle {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.quotaRecoveryText {
+.safetyIssues {
+  padding-inline-start: 1.25rem;
   margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
-
-.quotaRecoveryActions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-@media (width <= 600px) {
-  .quotaRecovery {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .quotaRecoveryActions {
-    justify-content: flex-end;
-  }
-}
-
-.safetyWarning {
-  padding: 0.5rem 0.75rem;
-  margin-top: 0.5rem;
-  font-size: 0.8rem;
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-border);
-  border-radius: var(--radius-lg);
-}
-
-.safetyTitle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.safetyWarning strong {
-  color: var(--color-warning-text);
-}
-
-.safetyWarning ul {
-  padding-left: 1.25rem;
-  margin: 0.25rem 0 0.5rem;
-}
-
-.safetyWarning li {
-  margin-bottom: 0.15rem;
 }
 
 @media (width <= 768px) {
@@ -202,7 +138,7 @@
 }
 
 /* On its own line: beside the prompt, a failure squeezes the text into a sliver. */
-.queuedError {
+.queuedAlert {
   flex-basis: 100%;
 }
 

@@ -81,7 +81,7 @@ describe("createTailscaleKey", () => {
     expect(key.pending()).toBeNull();
 
     expect(await key.save("tskey-api-kBad-s")).toBe(false);
-    expect(key.actionError()).toBe("Save failed: unusable tailscale API access token: rejected");
+    expect(key.actionError()).toBe("Could not save the token: unusable tailscale API access token: rejected");
     expect(key.status()).toEqual(saved);
     key.clearActionError();
     expect(key.actionError()).toBe("");
@@ -102,7 +102,7 @@ describe("createTailscaleKey", () => {
     expect(changes).toEqual([saved]);
 
     expect(await key.saveTags(["ci"])).toBe(false);
-    expect(key.tagsError()).toBe('Save failed: invalid Tailscale tag "ci"');
+    expect(key.tagsError()).toBe('Could not save the tags: invalid Tailscale tag "ci"');
     expect(key.actionError()).toBe("");
     expect(key.status()).toEqual(saved);
   });

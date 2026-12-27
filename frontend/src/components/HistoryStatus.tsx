@@ -5,7 +5,7 @@ import styles from "./HistoryStatus.module.css";
 
 // cause is why the connection failed, or null while the history loads.
 export default function HistoryStatus(props: { cause: string | null }) {
-  const reconnecting = () => (props.cause ? `Reconnecting: ${props.cause}` : undefined);
+  const reconnecting = () => (props.cause ? `Reconnecting. ${props.cause}` : undefined);
   return (
     <span
       class={styles.status}

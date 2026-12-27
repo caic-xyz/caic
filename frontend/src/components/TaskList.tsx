@@ -10,14 +10,14 @@ import ArrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.sv
 import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 
 import { focusTransitionPending } from "../deferFocus";
-import type { TaskActionError } from "../failures";
+import type { TaskActionError } from "../errors";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
 import { groupTasksByRepo } from "../taskSections";
 
 import TaskCard from "./TaskCard";
 import ActionButton from "./ActionButton";
 import CIDot from "./CIDot";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import styles from "./TaskList.module.css";
 
 export interface TaskListProps {
@@ -416,7 +416,7 @@ export default function TaskList(props: TaskListProps) {
                     )}
                   </Show>
                 </div>
-                <Show when={props.fixCIError(repo)}>{(message) => <InlineError message={message()} />}</Show>
+                <Show when={props.fixCIError(repo)}>{(message) => <Alert>{message()}</Alert>}</Show>
                 <For each={group().active.map((task) => task.id)}>{renderTask}</For>
 
                 <Show when={group().stopped.length > 0}>

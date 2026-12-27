@@ -9,7 +9,7 @@ import { useAppState } from "../AppState";
 import RepoChipStrip from "./RepoChipStrip";
 import AutoResizeTextarea from "./AutoResizeTextarea";
 import Button from "./Button";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import { HarnessControls, ToggleChip } from "./FormControls";
 import ModalDialog from "./ModalDialog";
 import TokenIcon from "./github.svg?solid";
@@ -54,7 +54,7 @@ export default function ForkDialog() {
               : "Creates an editable summary for the new agent."}
           </span>
         </div>
-        <Show when={s.forkHandoffError()}>{(message) => <InlineError message={message()} />}</Show>
+        <Show when={s.forkHandoffError()}>{(message) => <Alert>{message()}</Alert>}</Show>
         <Show
           when={s.forkAvailableRecent().length > 0 || s.forkAvailableRest().length > 0 || s.forkExtraRepos().length > 0}
         >
@@ -115,7 +115,7 @@ export default function ForkDialog() {
             </ToggleChip>
           </Show>
         </div>
-        <Show when={s.forkError()}>{(message) => <InlineError message={message()} />}</Show>
+        <Show when={s.forkError()}>{(message) => <Alert>{message()}</Alert>}</Show>
         <div class={styles.forkActions}>
           <button type="button" class={styles.forkCancel} onClick={s.closeFork}>
             Cancel

@@ -5,7 +5,7 @@ import type { JSX } from "solid-js";
 
 import styles from "./TaskTitleEditor.module.css";
 import { api } from "../api";
-import { actionFailed } from "../failures";
+import { errorMessage } from "../errors";
 
 export interface TaskTitleEditorOptions {
   taskId: () => string;
@@ -42,7 +42,7 @@ export function createTaskTitleEditor(o: TaskTitleEditorOptions): TaskTitleEdito
     setSaved(value || undefined);
     api.setTaskTitle(o.taskId(), { title: value }).catch((error: unknown) => {
       setSaved(undefined);
-      o.onError(actionFailed("Rename", error));
+      o.onError(errorMessage(error, "rename the task"));
     });
   }
 

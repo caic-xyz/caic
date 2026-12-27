@@ -8,7 +8,8 @@ export function createHistoryDisclosure(key: Accessor<string>, load: (signal: Ab
   const [attempt, setAttempt] = createSignal(0);
   const [events, setEvents] = createSignal<HistoryEvent[]>([]);
   const [loading, setLoading] = createSignal(true);
-  const [error, setError] = createSignal<string | null>(null);
+  // error holds what a failed load threw, for errorMessage.
+  const [error, setError] = createSignal<{ cause: unknown } | null>(null);
   createEffect(() => {
     identity();
     attempt();
@@ -26,7 +27,7 @@ export function createHistoryDisclosure(key: Accessor<string>, load: (signal: Ab
         },
         (err: unknown) => {
           if (!controller.signal.aborted) {
-            setError(err instanceof Error ? err.message : String(err));
+            setError({ cause: err });
             setLoading(false);
           }
         },
@@ -44,7 +45,8 @@ export function createActivityHistory(activity: Accessor<HistoryActivity>) {
   const history = useTaskTimeline();
   const [messages, setMessages] = createSignal<EventMessage[]>([], { equals: false });
   const [loading, setLoading] = createSignal(true);
-  const [error, setError] = createSignal<string | null>(null);
+  // error holds what a failed load threw, for errorMessage.
+  const [error, setError] = createSignal<{ cause: unknown } | null>(null);
   const [attempt, setAttempt] = createSignal(0);
   let revision = "";
   let through = 0;
@@ -81,7 +83,7 @@ export function createActivityHistory(activity: Accessor<HistoryActivity>) {
       setLoading(false);
     } catch (err) {
       if (!controller.signal.aborted && !disposed) {
-        setError(err instanceof Error ? err.message : String(err));
+        setError({ cause: err });
         setLoading(false);
       }
     } finally {

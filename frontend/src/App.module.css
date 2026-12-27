@@ -1,4 +1,4 @@
-/* Styles for the app shell, route-loading status, and diagnostic error fallback. */
+/* Styles for the app shell and route-loading status. */
 
 .app {
   position: fixed;
@@ -207,21 +207,6 @@
     -webkit-text-fill-color: currentcolor;
     animation: none;
   }
-}
-
-.errorDetails {
-  width: 100%;
-}
-
-.errorReport {
-  padding: 0.75rem;
-  margin: 0.5rem 0 0;
-  overflow-x: auto;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
-  background: var(--color-surface-variant);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
 }
 
 /* Mobile: <=768px */

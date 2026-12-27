@@ -250,7 +250,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
   const chooser = form.locator('input[type="file"]');
   await expect(form.getByTestId("attach-images")).toBeEnabled();
   await chooser.setInputFiles({ name: "large.png", mimeType: "image/png", buffer: Buffer.alloc(10485761) });
-  await expect(form.getByRole("alert")).toHaveText("Each image must be 10 MiB or smaller.");
+  await expect(form.getByRole("alert")).toHaveText("Could not attach the images: an image is larger than 10 MiB");
   expect(await page.evaluate(() => window.draftProbe.created)).toEqual([]);
   await chooser.setInputFiles(pngFile);
   const thumbnail = form.getByRole("img", { name: "attached" });
@@ -294,7 +294,7 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
     window.draftProbe.holdUploads = false;
     window.draftProbe.resume?.();
   });
-  await expect(page.getByText("Task creation failed: Please retry this image")).toBeVisible();
+  await expect(page.getByText("Could not create the task: Please retry this image")).toBeVisible();
   ok(requests[0]);
   expect(requests[0].initialPrompt).toEqual({
     text: "first image draft",

@@ -16,7 +16,8 @@ import DOMPurify from "dompurify";
 import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid";
 import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
-import InlineError from "./InlineError";
+import Alert from "./Alert";
+import { errorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
 import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";
@@ -206,17 +207,17 @@ function isLocalPath(dest: string): boolean {
 // keyboard focus, or when a hovered ancestor is marked data-raw-scope.
 export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle: () => void }) {
   const [copied, setCopied] = createSignal(false);
-  const [copyError, setCopyError] = createSignal(false);
+  const [copyError, setCopyError] = createSignal("");
   return (
     <div class={styles.rawToolbar} data-raw-active={props.raw ? "" : undefined}>
       <Show when={props.raw && copyError()}>
-        <InlineError message="Copy failed" />
+        <Alert>{copyError()}</Alert>
       </Show>
       <button
         class={styles.rawToolbarBtn}
         onClick={() => {
           props.onToggle();
-          setCopyError(false);
+          setCopyError("");
         }}
         title={props.raw ? "Show rendered" : "Show raw"}
       >
@@ -226,9 +227,9 @@ export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle
         <button
           class={`${styles.rawCopyBtn} ${copied() ? styles.copied : ""}`}
           onClick={() => {
-            setCopyError(false);
+            setCopyError("");
             if (!navigator.clipboard) {
-              setCopyError(true);
+              setCopyError(errorMessage("the browser offers no clipboard on this page", "copy the text"));
               return;
             }
             navigator.clipboard
@@ -237,7 +238,7 @@ export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               })
-              .catch(() => setCopyError(true));
+              .catch((err: unknown) => setCopyError(errorMessage(err, "copy the text")));
           }}
           title="Copy to clipboard"
         >

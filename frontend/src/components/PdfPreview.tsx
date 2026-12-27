@@ -5,8 +5,9 @@ import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import ActionButton from "./ActionButton";
-import RetryAlert from "./RetryAlert";
-import { loadFailed } from "../failures";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
+import { errorMessage } from "../errors";
 import { loadPdf } from "../pdf";
 import { useTaskView } from "../taskView";
 import { taskRawURL } from "../runtimePath";
@@ -57,7 +58,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
         if (!disposed) setPdf(doc);
       },
       (err: unknown) => {
-        if (!disposed) setError(loadFailed("the PDF", err));
+        if (!disposed) setError(errorMessage(err, "load the PDF"));
       },
     );
     onCleanup(() => {
@@ -121,7 +122,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
       }
     })().catch((err: unknown) => {
       if (!disposed) {
-        setError(loadFailed("the PDF page", err));
+        setError(errorMessage(err, "load the PDF page"));
         setBusy(false);
       }
     });
@@ -178,7 +179,9 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
       </Show>
       <Show when={error()}>
         {(message) => (
-          <RetryAlert message={message()} label="Retry PDF" onRetry={() => setAttempt((count) => count + 1)} />
+          <Alert actions={<RetryButton label="Retry PDF" onRetry={() => setAttempt((count) => count + 1)} />}>
+            {message()}
+          </Alert>
         )}
       </Show>
       <Show when={busy() && !error()}>

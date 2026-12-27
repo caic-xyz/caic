@@ -23,8 +23,8 @@ declare const classes: {
   readonly "saveMessage": string;
   readonly "saveStatus": string;
   readonly "sectionNav": string;
+  readonly "settingsAlert": string;
   readonly "settingsDescription": string;
-  readonly "settingsError": string;
   readonly "settingsHeader": string;
   readonly "settingsInput": string;
   readonly "settingsLabel": string;

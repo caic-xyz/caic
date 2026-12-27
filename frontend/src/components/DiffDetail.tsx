@@ -26,8 +26,9 @@ import { formatBytes } from "../formatting";
 import { taskDiffCache } from "../diffCache";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
-import RetryAlert from "./RetryAlert";
-import { failureCause, loadFailed } from "../failures";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
+import { errorMessage } from "../errors";
 import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 
@@ -131,8 +132,10 @@ export default function DiffDetail(props: Props) {
       setStale(snapshot.loading && snapshot.data !== null);
       setUnavailable(snapshot.data === null && !snapshot.loading && snapshot.error === null);
       setIndexVersion(snapshot.version);
-      setError(snapshot.error && snapshot.data === null ? loadFailed("the diff", snapshot.error) : null);
-      setRefreshError(snapshot.error && snapshot.data !== null ? failureCause(snapshot.error) : null);
+      setError(snapshot.error && snapshot.data === null ? errorMessage(snapshot.error, "load the diff") : null);
+      setRefreshError(
+        snapshot.error && snapshot.data !== null ? errorMessage(snapshot.error, "refresh the diff") : null,
+      );
     };
     const unsubscribe = taskDiffCache.subscribe(id, update);
     update();
@@ -191,25 +194,30 @@ export default function DiffDetail(props: Props) {
         </Show>
         <Show when={refreshError()}>
           {(message) => (
-            <div class={styles.diffError}>
-              <RetryAlert
-                message={`Diff may be out of date: ${message()}`}
-                label="Retry diff"
-                onRetry={() => void retryIndex()}
-              />
-            </div>
+            <Alert
+              class={styles.diffAlert}
+              actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
+            >
+              {message()}
+            </Alert>
           )}
         </Show>
         <Show when={unavailable()}>
-          <div class={styles.diffError}>
-            <RetryAlert message="Diff unavailable" label="Retry diff" onRetry={() => void retryIndex()} />
-          </div>
+          <Alert
+            class={styles.diffAlert}
+            actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
+          >
+            {errorMessage("the task was purged or left the task list", "show the diff")}
+          </Alert>
         </Show>
         <Show when={error()}>
           {(message) => (
-            <div class={styles.diffError}>
-              <RetryAlert message={message()} label="Retry diff" onRetry={() => void retryIndex()} />
-            </div>
+            <Alert
+              class={styles.diffAlert}
+              actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
+            >
+              {message()}
+            </Alert>
           )}
         </Show>
         <Show when={!loading() && !error()}>
@@ -516,7 +524,7 @@ function FileDiffRow(props: FileDiffRowProps) {
     } catch (err: unknown) {
       if (disposed || !props.expanded) return;
       if (!props.onLoadError(err)) {
-        setLoadError(loadFailed("the file diff", err));
+        setLoadError(errorMessage(err, "load the file diff"));
       }
     } finally {
       loadedVersion = version;
@@ -602,17 +610,21 @@ function FileDiffRow(props: FileDiffRowProps) {
           </Show>
           <Show when={loadError()}>
             {(message) => (
-              <div class={styles.fileDiffError}>
-                <RetryAlert
-                  message={message()}
-                  label={`Retry diff for ${pathLabel()}`}
-                  pending={loading()}
-                  onRetry={() => void load(props.indexVersion, true)}
-                  ref={(el) => {
-                    retryButton = el;
-                  }}
-                />
-              </div>
+              <Alert
+                class={styles.diffAlert}
+                actions={
+                  <RetryButton
+                    label={`Retry diff for ${pathLabel()}`}
+                    pending={loading()}
+                    onRetry={() => void load(props.indexVersion, true)}
+                    ref={(el) => {
+                      retryButton = el;
+                    }}
+                  />
+                }
+              >
+                {message()}
+              </Alert>
             )}
           </Show>
           <Show when={loading() && !loadError()}>

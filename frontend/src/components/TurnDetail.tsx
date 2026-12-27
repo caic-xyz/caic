@@ -8,13 +8,15 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline } from "@sdk/types.gen";
 import { useArrowStepping } from "../arrowStepping";
 import { formatChangeStat, formatMoney, formatTime, formatTokens, formatUSD } from "../formatting";
+import { errorMessage } from "../errors";
 import { durationTickStep, formatExactSeconds, formatTimingDuration, formatTotalDuration } from "../timing";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTurnTimelineLoad } from "../turnTimelineLoad";
 import { runningAskMs, runningTurnTimeMs, turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
 import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
-import RetryAlert from "./RetryAlert";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
 import Table from "./Table";
 import TurnCalls from "./TurnCalls";
 import TurnResources from "./TurnResources";
@@ -231,12 +233,9 @@ export default function TurnDetail(props: {
           </p>
         </Show>
         <Show when={load.state() === "error"}>
-          <RetryAlert
-            message={`${timeline() ? "Timeline not updated" : "Could not load the timeline"}: ${load.message()}`}
-            label="Retry timeline"
-            pending={load.refreshing()}
-            onRetry={load.retry}
-          />
+          <Alert actions={<RetryButton label="Retry timeline" pending={load.refreshing()} onRetry={load.retry} />}>
+            {errorMessage(load.cause(), timeline() ? "refresh the timeline" : "load the timeline")}
+          </Alert>
         </Show>
         <Show when={timeline()}>
           {(ready) => (

@@ -237,7 +237,7 @@ describe("createTurnTimelineLoad", () => {
       assert.equal(requests.length, 2);
       // The failed refresh shows the error and keeps the timeline.
       assert.equal(load.state(), "error");
-      assert.equal(load.message(), "server down");
+      assert.equal(load.cause(), failure);
       assert.ok(load.timeline());
 
       // Each retry waits twice as long as the previous one, up to the cap.

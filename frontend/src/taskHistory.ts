@@ -10,7 +10,7 @@ import type {
   HistorySection,
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
-import { responseError } from "./failures";
+import { errorMessage, fetchServer, responseError } from "./errors";
 import { isChildEvent } from "./grouping";
 import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
@@ -91,23 +91,23 @@ export function createTaskHistory(id: string): TaskHistory {
   let retryDelay = 500;
 
   const current = (owner: HistoryAttempt) => attempt === owner && !owner.controller.signal.aborted;
-  const client = (signal: AbortSignal) => createApiClient((url, init) => fetch(url, { ...init, signal }));
+  const client = (signal: AbortSignal) => createApiClient((url, init) => fetchServer(url, { ...init, signal }));
   function fail(value: unknown) {
-    setError(value instanceof Error ? value.message : String(value));
+    setError(errorMessage(value, "load the task history"));
   }
   async function resource(url: string, signal: AbortSignal): Promise<HistoryEvent[]> {
-    const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+    const response = await fetchServer(url, { signal, headers: { Accept: "application/json" } });
     signal.throwIfAborted();
     if (response.status === 409) {
       void discover();
-      throw new Error("Task history changed; refreshing history");
+      throw new Error("the history changed; reloading it");
     }
     if (!response.ok) {
       const failure = await responseError(response);
       signal.throwIfAborted();
       throw failure;
     }
-    if (!response.body) throw new Error("Task history response has no body");
+    if (!response.body) throw new Error("the server sent no history");
     const events: HistoryEvent[] = [];
     let batchStart = performance.now();
     for await (const outputs of readHistoryBatches(response.body, signal)) {
@@ -537,7 +537,7 @@ export function createTaskHistory(id: string): TaskHistory {
     });
     owner.source.onerror = (event) => {
       if (!current(owner) || event instanceof MessageEvent) return;
-      setError("Task history stream disconnected");
+      fail("the stream disconnected");
       // Native reconnect resumes through Last-Event-ID and keeps the
       // deadline while it waits for headers. A non-200 reconnect response,
       // such as a reverse proxy's 502 during a server restart, closes the

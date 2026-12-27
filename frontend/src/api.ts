@@ -1,12 +1,13 @@
 // Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
 
 import { createApiClient, type FetchFn } from "@sdk/api.gen";
+import { fetchServer } from "./errors";
 import type { CreateTaskReq, ForkTaskReq, InputReq, Prompt, RestartReq, StreamHeartbeat } from "@sdk/types.gen";
 
 export const csrfFetch: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
   headers.set("X-Caic-CSRF", "1");
-  return fetch(input, { ...init, headers });
+  return fetchServer(input, { ...init, headers });
 };
 
 export interface PromptOptions {

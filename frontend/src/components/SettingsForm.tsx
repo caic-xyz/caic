@@ -40,12 +40,12 @@ import RefreshIcon from "@material-symbols/svg-400/outlined/refresh.svg?solid";
 import type { AppStore, ImageRefresh } from "../AppState";
 import Button from "./Button";
 import ActionButton from "./ActionButton";
-import InlineError from "./InlineError";
-import RetryAlert from "./RetryAlert";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
 import SettingsMappings, { containerSortPath } from "./SettingsMappings";
 
 import { formatDuration, parseDuration } from "../duration";
-import { actionFailed } from "../failures";
+import { errorMessage } from "../errors";
 import { formatTime } from "../formatting";
 import {
   createTailscaleKey,
@@ -131,7 +131,7 @@ function imageRefreshText(status: ImageRefreshStatus): string {
 
 function imageRefreshError(refresh: ImageRefresh): string {
   if (refresh.startError) return refresh.startError;
-  return refresh.status.state === "failed" ? actionFailed("Image refresh", refresh.status.error ?? "") : "";
+  return refresh.status.state === "failed" ? errorMessage(refresh.status.error ?? "", "refresh the image") : "";
 }
 
 export default function SettingsForm(props: SettingsFormProps) {
@@ -294,7 +294,7 @@ export default function SettingsForm(props: SettingsFormProps) {
           </a>
         </nav>
         <Show when={props.settingsError()}>
-          <InlineError class={styles.settingsError} message={props.settingsError()} />
+          <Alert class={styles.settingsAlert}>{props.settingsError()}</Alert>
         </Show>
         <Show when={section() === "general"}>
           <section
@@ -486,10 +486,10 @@ export default function SettingsForm(props: SettingsFormProps) {
                       )}
                     </Show>
                     <Show when={imageRefreshError(props.imageRefresh(rt.name))}>
-                      {(message) => <InlineError message={message()} />}
+                      {(message) => <Alert>{message()}</Alert>}
                     </Show>
                     <Show when={props.imageRefresh(rt.name).statusError}>
-                      <InlineError message={props.imageRefresh(rt.name).statusError} />
+                      <Alert>{props.imageRefresh(rt.name).statusError}</Alert>
                     </Show>
                   </div>
                 </fieldset>
@@ -585,11 +585,9 @@ export default function SettingsForm(props: SettingsFormProps) {
             <Show
               when={tailscale.status()}
               fallback={
-                <RetryAlert
-                  message={tailscale.loadError()}
-                  label="Retry Tailscale token"
-                  onRetry={() => void tailscale.load()}
-                />
+                <Alert actions={<RetryButton label="Retry Tailscale token" onRetry={() => void tailscale.load()} />}>
+                  {tailscale.loadError()}
+                </Alert>
               }
             >
               {(st) => (
@@ -610,7 +608,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </Switch>
                   </p>
                   <Show when={st().source !== "none" && st().error}>
-                    <InlineError message={actionFailed("Token check", st().error)} />
+                    <Alert>{errorMessage(st().error, "check the token")}</Alert>
                   </Show>
                   <form
                     class={styles.tailscaleForm}
@@ -668,7 +666,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </div>
                   </form>
                   <Show when={tailscale.actionError()}>
-                    <InlineError message={tailscale.actionError()} />
+                    <Alert>{tailscale.actionError()}</Alert>
                   </Show>
                   <form
                     class={styles.tailscaleForm}
@@ -723,7 +721,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </div>
                   </form>
                   <Show when={tailscale.tagsError()}>
-                    <InlineError message={tailscale.tagsError()} />
+                    <Alert>{tailscale.tagsError()}</Alert>
                   </Show>
                 </>
               )}
@@ -739,11 +737,9 @@ export default function SettingsForm(props: SettingsFormProps) {
             <Show
               when={!props.oauthGrantError()}
               fallback={
-                <RetryAlert
-                  message={props.oauthGrantError()}
-                  label="Retry MCP clients"
-                  onRetry={() => void props.loadOAuthGrants()}
-                />
+                <Alert actions={<RetryButton label="Retry MCP clients" onRetry={() => void props.loadOAuthGrants()} />}>
+                  {props.oauthGrantError()}
+                </Alert>
               }
             >
               <Show
@@ -781,7 +777,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                           </Button>
                         </Show>
                         <Show when={props.oauthRevokeError()?.grantID === grant.id && props.oauthRevokeError()}>
-                          {(failure) => <InlineError message={failure().message} />}
+                          {(failure) => <Alert>{failure().message}</Alert>}
                         </Show>
                       </div>
                     )}
@@ -885,7 +881,7 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </p>
                   }
                 >
-                  <InlineError message={status().message} />
+                  <Alert>{status().message}</Alert>
                 </Show>
               )}
             </Show>
@@ -907,13 +903,13 @@ export default function SettingsForm(props: SettingsFormProps) {
                     </Show>
                   </p>
                   <Show when={v().checkError}>
-                    <InlineError message={actionFailed("Version check", v().checkError)} />
+                    <Alert>{errorMessage(v().checkError, "check for updates")}</Alert>
                   </Show>
                 </>
               )}
             </Show>
             <Show when={props.versionCheckError()}>
-              <InlineError message={props.versionCheckError()} />
+              <Alert>{props.versionCheckError()}</Alert>
             </Show>
             <div class={styles.buttonRow}>
               <Button
@@ -939,7 +935,7 @@ export default function SettingsForm(props: SettingsFormProps) {
               </Show>
             </div>
             <Show when={props.updateError()}>
-              <InlineError message={props.updateError()} />
+              <Alert>{props.updateError()}</Alert>
             </Show>
             <Show when={props.updateStatus()}>
               <p class={styles.settingsDescription} role="status">

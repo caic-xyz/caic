@@ -4,8 +4,9 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from
 import { Dynamic } from "solid-js/web";
 import FileViewerHeader from "./FileViewerHeader";
 import ActionButton from "./ActionButton";
-import RetryAlert from "./RetryAlert";
-import { loadFailed } from "../failures";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
+import { errorMessage } from "../errors";
 import CadViewControls from "./CadViewControls";
 import WireframeIcon from "@material-symbols/svg-400/outlined/view_in_ar.svg?solid";
 import SolidIcon from "@material-symbols/svg-400/outlined/deployed_code.svg?solid";
@@ -224,7 +225,7 @@ export default function CadViewer(props: Props) {
     } catch (err: unknown) {
       if (signal.aborted) return;
       setLoading(false);
-      setError(loadFailed("the 3D model", err));
+      setError(errorMessage(err, "load the 3D model"));
       if (restoreRetryFocus && document.activeElement === contentRef) retryRef?.focus();
     } finally {
       stopTimer();
@@ -283,14 +284,19 @@ export default function CadViewer(props: Props) {
         <Show when={error()}>
           {(message) => (
             <div class={styles.loading}>
-              <RetryAlert
-                message={message()}
-                label="Retry model"
-                onRetry={() => void loadModelData(props.taskId, props.path)}
-                ref={(el) => {
-                  retryRef = el;
-                }}
-              />
+              <Alert
+                actions={
+                  <RetryButton
+                    label="Retry model"
+                    onRetry={() => void loadModelData(props.taskId, props.path)}
+                    ref={(el) => {
+                      retryRef = el;
+                    }}
+                  />
+                }
+              >
+                {message()}
+              </Alert>
             </div>
           )}
         </Show>

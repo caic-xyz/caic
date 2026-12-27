@@ -8,10 +8,10 @@ import type { MetricSeries, MetricsResp } from "@sdk/types.gen";
 import { api } from "../api";
 import ActionButton from "../components/ActionButton";
 import MetricDistribution from "../components/MetricDistribution";
-import InlineError from "../components/InlineError";
+import Alert from "../components/Alert";
 import Table from "../components/Table";
 import SectionControls from "../components/SectionControls";
-import { loadFailed } from "../failures";
+import { errorMessage } from "../errors";
 import { formatBytes, formatDuration } from "../formatting";
 import styles from "./MetricsPage.module.css";
 
@@ -66,7 +66,7 @@ export default function MetricsPage() {
       setMetrics(await api.getMetrics());
       setError("");
     } catch (e: unknown) {
-      setError(loadFailed("metrics", e));
+      setError(errorMessage(e, "load metrics"));
     } finally {
       setLoading(false);
     }
@@ -103,7 +103,7 @@ export default function MetricsPage() {
           <p class={styles.metricsMeta}>{meta()}</p>
         </Show>
         <Show when={error()}>
-          <InlineError message={error()} />
+          <Alert>{error()}</Alert>
         </Show>
         <Show
           when={series().length > 0}

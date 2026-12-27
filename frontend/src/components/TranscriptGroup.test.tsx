@@ -264,7 +264,9 @@ describe("GroupContent", () => {
       },
     ]);
 
-    expect(screen.getByTestId("compact-error")).toHaveTextContent("Context compaction failed: summarizer unavailable");
+    expect(screen.getByTestId("compact-error")).toHaveTextContent(
+      "Could not compact the context: summarizer unavailable",
+    );
   });
 
   it("keeps result payload text for failed turns", () => {

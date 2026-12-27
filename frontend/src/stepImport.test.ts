@@ -85,7 +85,7 @@ describe("STEP import", () => {
 
   it("rejects malformed STEP and aborts mesh assembly without retaining a partial model", async () => {
     await expect(importStep(input(new TextEncoder().encode("not STEP"), "bad.step"))).rejects.toThrow(
-      "Failed to parse STEP",
+      "the STEP file has invalid geometry",
     );
     const data = await importStep(input(cube, "cube.step"));
     const controller = new AbortController();

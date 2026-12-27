@@ -6,9 +6,9 @@ import type { SystemStatsResp } from "@sdk/types.gen";
 
 import { useAppState } from "../AppState";
 import { api } from "../api";
-import InlineError from "../components/InlineError";
+import Alert from "../components/Alert";
 import type { ResourceSample } from "../components/StatsCharts";
-import { actionFailed, loadFailed } from "../failures";
+import { errorMessage } from "../errors";
 import styles from "./SystemPage.module.css";
 
 const ResourceCharts = lazy(() =>
@@ -56,7 +56,7 @@ export default function SystemPage() {
           setLoadError("");
         }
       } catch (e: unknown) {
-        if (!lifetime.signal.aborted) setLoadError(loadFailed("system utilization", e));
+        if (!lifetime.signal.aborted) setLoadError(errorMessage(e, "load system utilization"));
       }
       // One fetch can cover several health events that arrived while it ran.
     } while (!lifetime.signal.aborted && changed && state.connected() && needsRefresh());
@@ -97,10 +97,10 @@ export default function SystemPage() {
     <section class={styles.page} aria-label="System">
       <Show when={loadError()}>
         {/* The next health event loads the samples again. */}
-        <InlineError message={`${loadError()}${retained()}`} />
+        <Alert>{`${loadError()}${retained()}`}</Alert>
       </Show>
       <Show when={!loadError() && data()?.error}>
-        {(cause) => <InlineError message={`${actionFailed("Sampling", cause())}${retained()}`} />}
+        {(cause) => <Alert>{`${errorMessage(cause(), "sample system utilization")}${retained()}`}</Alert>}
       </Show>
       <Show
         when={stats().length > 0}

@@ -79,7 +79,7 @@ it("shows rejected attachment admission without closing the camera, allowing ret
   );
   const close = vi.fn();
   const capture = vi.fn().mockImplementationOnce(() => {
-    throw new Error("Attachments must total 20 MiB or less.");
+    throw new Error("the images total more than 20 MiB");
   });
   const view = render(() => <CameraCapture onCapture={capture} onClose={close} />);
   const video = view.container.querySelector("video");
@@ -88,7 +88,9 @@ it("shows rejected attachment admission without closing the camera, allowing ret
   await permission;
   expect(view.getByRole("button", { name: "Take photo" })).toBeEnabled();
   fireEvent.click(view.getByRole("button", { name: "Take photo" }));
-  await vi.waitFor(() => expect(view.getByRole("alert")).toHaveTextContent("Attachments must total 20 MiB or less."));
+  await vi.waitFor(() =>
+    expect(view.getByRole("alert")).toHaveTextContent("Could not take the photo: the images total more than 20 MiB"),
+  );
   expect(close).not.toHaveBeenCalled();
   fireEvent.click(view.getByRole("button", { name: "Take photo" }));
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());

@@ -5,9 +5,9 @@ import { APIError, createApiClient } from "@sdk/api.gen";
 import { useAuth } from "../AuthContext";
 import { Layout } from "../components/Layout";
 import Button from "../components/Button";
-import InlineError from "../components/InlineError";
-import RetryAlert from "../components/RetryAlert";
-import { actionFailed, loadFailed } from "../failures";
+import Alert from "../components/Alert";
+import RetryButton from "../components/RetryButton";
+import { errorMessage, fetchServer } from "../errors";
 import styles from "./SessionsPage.module.css";
 
 export default function SessionsPage() {
@@ -21,7 +21,7 @@ export default function SessionsPage() {
       const headers = new Headers(init?.headers);
       headers.set("X-Caic-CSRF", "1");
       headers.set("X-Caic-Session", sid);
-      return fetch(url, { ...init, headers });
+      return fetchServer(url, { ...init, headers });
     });
   const [sessions, { refetch }] = createResource(
     () => auth.user()?.sessionID,
@@ -66,9 +66,9 @@ export default function SessionsPage() {
         try {
           await auth.refreshIdentity();
         } catch (refreshError) {
-          setError(actionFailed("Sign-out", refreshError));
+          setError(errorMessage(refreshError, "sign out the session"));
         }
-      } else setError(actionFailed("Sign-out", e));
+      } else setError(errorMessage(e, "sign out the session"));
     } finally {
       if (!disposed && revokeOperation === operation) setRevoking("");
     }
@@ -82,13 +82,11 @@ export default function SessionsPage() {
           <p role="status">Loading sessions…</p>
         </Show>
         <Show when={sessions.error as unknown}>
-          <RetryAlert
-            message={loadFailed("sessions", sessions.error)}
-            label="Retry sessions"
-            onRetry={() => void refetch()}
-          />
+          <Alert actions={<RetryButton label="Retry sessions" onRetry={() => void refetch()} />}>
+            {errorMessage(sessions.error, "load sessions")}
+          </Alert>
         </Show>
-        <Show when={error()}>{(message) => <InlineError message={message()} />}</Show>
+        <Show when={error()}>{(message) => <Alert>{message()}</Alert>}</Show>
         <Show when={!sessions.error}>
           <ul class={styles.list}>
             <For each={sessionData()?.response.sessions}>

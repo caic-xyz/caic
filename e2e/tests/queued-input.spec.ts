@@ -128,7 +128,7 @@ for (const mobile of [false, true]) {
     );
     if (mobile) await queue.getByRole("button", { name: "Edit pending prompt" }).click();
     else await prompt.press("ArrowUp");
-    await expect(page.getByText("Edit failed: Try again")).toBeVisible();
+    await expect(page.getByText("Could not edit the queued message: Try again")).toBeVisible();
     await expect(queue).toContainText("send this after the answer");
     await expect(prompt).toHaveText("");
     await page.unroute(cancelPath);

@@ -12,7 +12,7 @@ import { inRun, type AgentRun } from "../agentRuns";
 import { groupAnchor } from "../anchorKeys";
 import type { AnswerControls } from "../answerDraft";
 import { useArrowStepping } from "../arrowStepping";
-import { loadFailed } from "../failures";
+import { errorMessage } from "../errors";
 import { aggregateMessageGroups, IncrementalMessageGrouper } from "../grouping";
 import { createActivityHistory } from "../historyDisclosure";
 import type { AgentListNavigationState } from "../openAgent";
@@ -21,10 +21,11 @@ import { NativeActivityTracker, nativeTerminal } from "../nativeSubagents";
 import { abortOnUserScroll, REVEAL_TIMEOUT_MS, revealElement, waitForElement } from "../revealElement";
 import { useTaskStartDir, useTaskTimeline } from "../TaskTimelineContext";
 import ActionButton from "./ActionButton";
+import Alert from "./Alert";
 import HistoryStatus from "./HistoryStatus";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import { NativeAgentSummary } from "./NativeSubagents";
-import RetryAlert from "./RetryAlert";
+import RetryButton from "./RetryButton";
 import TaskViewHeader from "./TaskViewHeader";
 import { TaskStartDirContext } from "./ToolCallCard";
 import { GroupContent, GroupTiming, hasGroupTiming } from "./TranscriptGroup";
@@ -265,11 +266,9 @@ function AgentTranscript(props: {
         </Show>
         <Show when={body.error()}>
           {(error) => (
-            <RetryAlert
-              message={loadFailed("subagent history", error())}
-              label="Retry subagent history"
-              onRetry={body.retry}
-            />
+            <Alert actions={<RetryButton label="Retry subagent history" onRetry={body.retry} />}>
+              {errorMessage(error().cause, "load the subagent history")}
+            </Alert>
           )}
         </Show>
         <Show when={showResult() && (folded()?.result || !(activity().status === "running" && !props.settled))}>

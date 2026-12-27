@@ -19,7 +19,7 @@ declare const classes: {
   readonly "comparisonModes": string;
   readonly "container": string;
   readonly "deleted": string;
-  readonly "diffError": string;
+  readonly "diffAlert": string;
   readonly "diffLoading": string;
   readonly "dirty": string;
   readonly "divergence": string;
@@ -28,7 +28,6 @@ declare const classes: {
   readonly "fileChangePath": string;
   readonly "fileCounts": string;
   readonly "fileDiff": string;
-  readonly "fileDiffError": string;
   readonly "fileList": string;
   readonly "filesHeading": string;
   readonly "headerMeta": string;

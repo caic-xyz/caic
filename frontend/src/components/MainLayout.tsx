@@ -15,7 +15,7 @@ import { voiceConnected, getVoiceTaskNumber } from "../voiceTaskState";
 import RepoChipStrip from "./RepoChipStrip";
 import PromptInput from "./PromptInput";
 import ActionButton from "./ActionButton";
-import InlineError from "./InlineError";
+import Alert from "./Alert";
 import TaskList from "./TaskList";
 import { useAppState } from "../AppState";
 import { harnessLogoURL } from "../logos";
@@ -210,9 +210,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             </ActionButton>
           }
         />
-        <Show when={s.createError()}>
-          {(message) => <InlineError message={message()} class={styles.createError} />}
-        </Show>
+        <Show when={s.createError()}>{(message) => <Alert class={styles.createAlert}>{message()}</Alert>}</Show>
       </form>
 
       <Layout>

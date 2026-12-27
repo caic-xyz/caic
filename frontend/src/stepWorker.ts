@@ -78,7 +78,7 @@ globalThis.onmessage = async (event: MessageEvent<StepRequest>) => {
     timings.sentAt = timingNow();
     send({ type: "result", meshes, timings }, [...transfers]);
   } catch (error) {
-    send({ type: "error", message: error instanceof Error ? error.message : "Failed to import STEP model" }, []);
+    send({ type: "error", message: error instanceof Error ? error.message : "the STEP import failed" }, []);
   } finally {
     clearTimeout(timer);
   }

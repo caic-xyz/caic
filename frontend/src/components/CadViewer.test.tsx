@@ -256,11 +256,11 @@ endsolid sample
 
   it("displays an error alert when the file fails to load", async () => {
     fetchMock.mockResolvedValue(
-      new Response(JSON.stringify({ error: { message: "File not found" } }), { status: 404 }),
+      new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "File not found" } }), { status: 404 }),
     );
     renderViewer("/missing.stl");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("File not found");
+    expect(alert).toHaveTextContent("Could not load the 3D model: File not found");
   });
 });

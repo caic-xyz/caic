@@ -7,8 +7,9 @@ import type { EventMessage } from "@sdk/types.gen";
 import { createHistoryDisclosure } from "../historyDisclosure";
 import { historyPositionKey } from "../historyPosition";
 import { useTaskTimeline } from "../TaskTimelineContext";
-import RetryAlert from "./RetryAlert";
-import { loadFailed } from "../failures";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
+import { errorMessage } from "../errors";
 import TimingIcon from "./TimingIcon";
 import styles from "./SetupHistory.module.css";
 import transcriptStyles from "./transcriptPrimitives.module.css";
@@ -75,7 +76,9 @@ function SetupHistoryBody() {
       </Show>
       <Show when={body.error()}>
         {(error) => (
-          <RetryAlert message={loadFailed("setup logs", error())} label="Retry setup logs" onRetry={body.retry} />
+          <Alert actions={<RetryButton label="Retry setup logs" onRetry={body.retry} />}>
+            {errorMessage(error().cause, "load the setup logs")}
+          </Alert>
         )}
       </Show>
       <pre class={styles.taskSetupLogs} data-testid="task-setup-logs">

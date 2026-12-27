@@ -326,9 +326,8 @@
   color: var(--color-text-muted);
 }
 
-.diffError,
-.fileDiffError {
-  padding: 0 0.5rem;
+.diffAlert {
+  margin-inline: 0.5rem;
 }
 
 .fileChangeButton[aria-expanded="true"] .fileChangePath {

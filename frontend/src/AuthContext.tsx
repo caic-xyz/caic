@@ -5,13 +5,14 @@ import { batch, createContext, createSignal, useContext, onCleanup, onMount, typ
 import type { AuthBootstrapResp, Config, UserResp } from "@sdk/types.gen";
 import { APIError, createApiClient } from "@sdk/api.gen";
 import { api } from "./api";
+import { fetchServer, responseError } from "./errors";
 import { createFrontendPreparationClient, type FrontendPreparation } from "@gomodedev/gomode/web/FrontendVoiceTools";
 
 interface AuthState {
   /** True once the initial auth check has completed. */
   ready: () => boolean;
-  /** True when the initial check could neither confirm a session nor its absence; only a reload retries it. */
-  checkFailed: () => boolean;
+  /** The failure of an initial check that could neither confirm a session nor its absence; only a reload retries it. */
+  checkError: () => { cause: unknown } | null;
   /** Available OAuth providers, e.g. ["github", "gitlab"]; non-empty means auth is enabled. */
   providers: () => string[];
   /** The currently logged-in user, or null. */
@@ -54,7 +55,7 @@ export function accountKey(u: UserResp): string {
 export const AuthProvider: ParentComponent = (props) => {
   const nativeFrontend = createFrontendPreparationClient();
   const [ready, setReady] = createSignal(false);
-  const [checkFailed, setCheckFailed] = createSignal(false);
+  const [checkError, setCheckError] = createSignal<{ cause: unknown } | null>(null);
   const [providers, setProviders] = createSignal<string[]>([]);
   const [user, setUser] = createSignal<UserResp | null>(null);
   const [frontendPreparation, setFrontendPreparation] = createSignal<FrontendPreparation | null>(null);
@@ -98,9 +99,10 @@ export const AuthProvider: ParentComponent = (props) => {
     // variant is session-gated and would 401 before login completes).
     let settled = false;
     let nativeAccess = false;
+    let failure: unknown;
     try {
-      const res = await fetch("/server-info/config");
-      if (!res.ok) throw new Error(`server-info: ${res.status}`);
+      const res = await fetchServer("/server-info/config");
+      if (!res.ok) throw await responseError(res);
       const cfg = (await res.json()) as Config;
       const authProviders = cfg.authProviders ?? [];
       setProviders(authProviders);
@@ -116,13 +118,14 @@ export const AuthProvider: ParentComponent = (props) => {
         } catch (error) {
           // /api/caic/v2/auth/me returns 404 when there is no user; 401 also confirms no session.
           settled = isConfirmedLoggedOut(error);
+          failure = error;
         }
       }
-    } catch {
-      // Server unreachable; auth state stays null.
+    } catch (error) {
+      failure = error;
     } finally {
       if (settled) settleIdentity(user(), nativeAccess);
-      else if (!disposed) setCheckFailed(true);
+      else if (!disposed) setCheckError({ cause: failure });
     }
   });
 
@@ -176,7 +179,7 @@ export const AuthProvider: ParentComponent = (props) => {
     const shown = user();
     let fresh: UserResp | null;
     try {
-      fresh = await createApiClient((url, init) => fetch(url, { ...init, cache: "no-store" })).getMe();
+      fresh = await createApiClient((url, init) => fetchServer(url, { ...init, cache: "no-store" })).getMe();
     } catch (error) {
       if (disposed || user() !== shown) return;
       if (!isConfirmedLoggedOut(error)) throw error;
@@ -200,7 +203,7 @@ export const AuthProvider: ParentComponent = (props) => {
     <AuthContext.Provider
       value={{
         ready,
-        checkFailed,
+        checkError,
         providers,
         user,
         frontendPreparation,

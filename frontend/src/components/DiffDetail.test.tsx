@@ -371,7 +371,7 @@ describe("DiffDetail", () => {
     expect(await screen.findByText("Commits ahead (1)")).toBeInTheDocument();
 
     taskDiffCache.invalidate("task-1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Diff may be out of date: refresh failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh the diff: refresh failed");
     expect(screen.queryByText("Updating diff...")).not.toBeInTheDocument();
     expect(screen.getByText("Commit subject")).toBeInTheDocument();
   });
@@ -382,7 +382,9 @@ describe("DiffDetail", () => {
     expect(await screen.findByText("Commit subject")).toBeInTheDocument();
 
     taskDiffCache.evictTask("task-1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Diff unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not show the diff: the task was purged or left the task list",
+    );
     expect(screen.queryByText("Commit subject")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "committed.go" })).not.toBeInTheDocument();
   });

@@ -8,12 +8,11 @@ export default function PageNotice(props: {
   actions: JSX.Element;
   // footer holds optional diagnostics below the actions.
   footer?: JSX.Element;
-  role?: "alert";
   "data-testid"?: string;
 }) {
   const detail = children(() => props.children);
   return (
-    <section class={styles.notice} role={props.role} aria-label={props.title} data-testid={props["data-testid"]}>
+    <section class={styles.notice} aria-label={props.title} data-testid={props["data-testid"]}>
       <h2 class={styles.title}>{props.title}</h2>
       <Show when={detail()}>
         <div class={styles.detail}>{detail()}</div>

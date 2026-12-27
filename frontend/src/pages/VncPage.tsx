@@ -26,6 +26,7 @@ export default function VncPage() {
                 taskId={taskId}
                 repo={t()?.repos?.[0]?.name ?? ""}
                 branch={t()?.repos?.[0]?.branch ?? ""}
+                display={t() ? (t()?.runtime.display ?? false) : undefined}
               />
             </Suspense>
           </DetailPane>

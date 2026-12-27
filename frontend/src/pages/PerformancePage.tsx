@@ -12,7 +12,8 @@ import ContextDetail from "../components/ContextDetail";
 import TurnDetail, { type ViewedTurn } from "../components/TurnDetail";
 import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
 import HistoryStatus from "../components/HistoryStatus";
-import RetryAlert from "../components/RetryAlert";
+import Alert from "../components/Alert";
+import RetryButton from "../components/RetryButton";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTaskAnalytics } from "../createTaskAnalytics";
 import { taskContextPath, taskPerformancePath, taskTurnPath } from "../taskPath";
@@ -124,12 +125,15 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
         <Show when={analytics.pricingError()}>
           {(message) => (
             <div class={styles.status}>
-              <RetryAlert
-                message={`Cost estimates incomplete: ${message()}`}
-                label="Retry cost estimates"
-                pending={analytics.pricing()}
-                onRetry={analytics.retryPricing}
-              />
+              <Alert
+                actions={
+                  <RetryButton
+                    label="Retry cost estimates"
+                    pending={analytics.pricing()}
+                    onRetry={analytics.retryPricing}
+                  />
+                }
+              >{`Cost estimates incomplete: ${message()}`}</Alert>
             </div>
           )}
         </Show>

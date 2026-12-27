@@ -2,8 +2,9 @@
 
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import RFB from "@novnc/novnc";
-import { actionFailed } from "../failures";
-import RetryAlert from "./RetryAlert";
+import { errorMessage } from "../errors";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
 import TaskViewHeader from "./TaskViewHeader";
 
 import styles from "./VncViewer.module.css";
@@ -13,6 +14,8 @@ interface Props {
   taskPath: string;
   repo: string;
   branch: string;
+  /** display tells whether the task has a virtual display; undefined until the task list holds the task. */
+  display: boolean | undefined;
 }
 
 export default function VncViewer(props: Props) {
@@ -37,7 +40,7 @@ export default function VncViewer(props: Props) {
       rfb.resizeSession = true;
       rfb.scaleViewport = true;
     } catch (e) {
-      setError(actionFailed("VNC connection", e));
+      setError(errorMessage(e, "connect to the display"));
       setConnecting(false);
       return;
     }
@@ -46,7 +49,10 @@ export default function VncViewer(props: Props) {
       // noVNC 1.7.0 disconnect detail only has { clean: boolean }.
       const de = e as CustomEvent<{ clean: boolean }>;
       setConnecting(false);
-      if (!de.detail.clean) setError("VNC connection failed: check that the container has a display enabled");
+      if (!de.detail.clean) {
+        const cause = props.display === false ? "the task has no virtual display" : "the display connection closed";
+        setError(errorMessage(cause, "connect to the display"));
+      }
     }
 
     function onConnect(_e: Event) {
@@ -79,12 +85,20 @@ export default function VncViewer(props: Props) {
       <div class={styles.content}>
         <Show when={error()}>
           {(message) => (
-            <RetryAlert
-              message={message()}
-              label="Reconnect"
-              pending={connecting()}
-              onRetry={() => setAttempt((count) => count + 1)}
-            />
+            <Alert
+              actions={
+                <RetryButton
+                  label="Reconnect"
+                  pending={connecting()}
+                  onRetry={() => setAttempt((count) => count + 1)}
+                />
+              }
+            >
+              <p>{message()}</p>
+              <Show when={props.display === false}>
+                <p>Fork the task with the virtual display enabled to see its screen.</p>
+              </Show>
+            </Alert>
           )}
         </Show>
         <div ref={canvasRef} class={styles.canvas} />

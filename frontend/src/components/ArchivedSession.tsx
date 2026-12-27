@@ -26,8 +26,9 @@ import AgentTimeLabel from "./AgentTimeLabel";
 import AgentTimeline from "./AgentTimeline";
 import ContextEndIcon from "./ContextEndIcon";
 import { ContextDurationLink } from "./InvocationDurations";
-import RetryAlert from "./RetryAlert";
-import { loadFailed } from "../failures";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
+import { errorMessage } from "../errors";
 import SkillStrip from "./SkillStrip";
 import SyncActivity from "./SyncActivity";
 import TurnRow from "./TurnRow";
@@ -147,11 +148,9 @@ function ArchivedSessionBody(props: {
       </Show>
       <Show when={body.error()}>
         {(error) => (
-          <RetryAlert
-            message={loadFailed("session history", error())}
-            label="Retry session history"
-            onRetry={body.retry}
-          />
+          <Alert actions={<RetryButton label="Retry session history" onRetry={body.retry} />}>
+            {errorMessage(error().cause, "load the session history")}
+          </Alert>
         )}
       </Show>
       <For each={turns()}>

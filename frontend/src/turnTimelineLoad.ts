@@ -23,7 +23,8 @@ export type TurnTimelineState = "loading" | "error" | "ready";
 
 interface Loaded {
   state: TurnTimelineState;
-  message: string;
+  // cause is what the latest failed load threw, for errorMessage; null otherwise.
+  cause: unknown;
   // timeline is the shown timeline: null while loading or after a failed
   // load, kept after a failed refresh.
   timeline: HistoryTurnTimeline | null;
@@ -63,7 +64,7 @@ export function createTurnTimelineLoad(
   // repriced turn or the running turn completing, from reloading the timeline.
   const number = createMemo(turnNumber);
   const running = createMemo(turnRunning);
-  const [loaded, setLoaded] = createStore<Loaded>({ state: "loading", message: "", timeline: null, refreshing: false });
+  const [loaded, setLoaded] = createStore<Loaded>({ state: "loading", cause: null, timeline: null, refreshing: false });
   const [attempt, setAttempt] = createSignal(0);
   // A manifest change within one generation must not reload the timeline.
   const generation = createMemo(() => history.manifest()?.bootstrap.generation ?? "");
@@ -100,7 +101,7 @@ export function createTurnTimelineLoad(
           failures = 0;
           batch(() => {
             setLoaded("timeline", reconcile(timeline));
-            setLoaded({ state: "ready", message: "" });
+            setLoaded({ state: "ready", cause: null });
           });
           if (stale(timeline)) dirty = true;
         },
@@ -110,7 +111,7 @@ export function createTurnTimelineLoad(
           if (controller.signal.aborted) return;
           failures++;
           nextStart = Date.now() + retryDelayMs(failures);
-          setLoaded({ state: "error", message: error instanceof Error ? error.message : String(error) });
+          setLoaded({ state: "error", cause: error });
           const shown = loaded.timeline;
           if (shown !== null && changing(shown)) dirty = true;
         },
@@ -143,18 +144,18 @@ export function createTurnTimelineLoad(
         controller.abort();
         stopRefresh();
       });
-      setLoaded({ state: "loading", message: "", timeline: null });
+      setLoaded({ state: "loading", cause: null, timeline: null });
       history.readTurn(requested, controller.signal).then(
         (timeline) => {
           if (controller.signal.aborted) return;
-          setLoaded({ state: "ready", message: "", timeline });
+          setLoaded({ state: "ready", cause: null, timeline });
           if (stale(timeline)) schedule();
         },
         (error: unknown) => {
           if (!controller.signal.aborted)
             setLoaded({
               state: "error",
-              message: error instanceof Error ? error.message : String(error),
+              cause: error,
               timeline: null,
             });
         },
@@ -178,7 +179,7 @@ export function createTurnTimelineLoad(
 
   return {
     state: () => loaded.state,
-    message: () => loaded.message,
+    cause: () => loaded.cause,
     timeline: () => loaded.timeline,
     refreshing: () => loaded.refreshing,
     // retry reloads after a failed load, and refreshes at once after a

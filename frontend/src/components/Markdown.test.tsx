@@ -118,7 +118,7 @@ describe("Markdown", () => {
     renderMarkdown("Source");
     await user.click(screen.getByTitle("Show raw"));
     await user.click(screen.getByTitle("Copy to clipboard"));
-    await waitFor(() => expect(screen.getByText("Copy failed")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Could not copy the text: clipboard denied")).toBeVisible());
   });
 
   it("reports when the clipboard API is unavailable", async () => {
@@ -127,7 +127,7 @@ describe("Markdown", () => {
     renderMarkdown("Source");
     await user.click(screen.getByTitle("Show raw"));
     await user.click(screen.getByTitle("Copy to clipboard"));
-    expect(screen.getByText("Copy failed")).toBeVisible();
+    expect(screen.getByText("Could not copy the text: the browser offers no clipboard on this page")).toBeVisible();
   });
 
   it("renders Mermaid diagrams inline and allows toggling to source code", async () => {

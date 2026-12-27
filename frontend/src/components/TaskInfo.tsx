@@ -6,8 +6,9 @@ import TaskViewHeader from "./TaskViewHeader";
 
 import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
 
-import { loadFailed } from "../failures";
-import RetryAlert from "./RetryAlert";
+import { errorMessage } from "../errors";
+import Alert from "./Alert";
+import RetryButton from "./RetryButton";
 import Table from "./Table";
 import styles from "./TaskInfo.module.css";
 import { api } from "../api";
@@ -224,7 +225,7 @@ export default function TaskInfo(props: Props) {
       setInfo(loaded);
       setError(null);
     } catch (err: unknown) {
-      if (!onTaskRefreshError?.(id, err) && id === props.taskId) setError(loadFailed("task info", err));
+      if (!onTaskRefreshError?.(id, err) && id === props.taskId) setError(errorMessage(err, "load task info"));
     } finally {
       if (id === props.taskId) setLoading(false);
     }
@@ -248,12 +249,13 @@ export default function TaskInfo(props: Props) {
       <div class={styles.content}>
         <Show when={error()}>
           {(message) => (
-            <RetryAlert
-              message={message()}
-              label="Retry task info"
-              pending={loading()}
-              onRetry={() => void load(props.taskId)}
-            />
+            <Alert
+              actions={
+                <RetryButton label="Retry task info" pending={loading()} onRetry={() => void load(props.taskId)} />
+              }
+            >
+              {message()}
+            </Alert>
           )}
         </Show>
         <Show

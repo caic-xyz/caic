@@ -11,10 +11,10 @@ import type { UsageDashboardCost, UsageDashboardResp } from "@sdk/types.gen";
 
 import { api } from "../api";
 import ActionButton from "../components/ActionButton";
-import InlineError from "../components/InlineError";
+import Alert from "../components/Alert";
 import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
-import { loadFailed } from "../failures";
+import { errorMessage } from "../errors";
 import { formatCostShort, formatPercent, formatTokens } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatTotalDuration } from "../timing";
@@ -50,7 +50,7 @@ export default function UsagePage() {
       setDashboard(await api.getUsageDashboard());
       setError("");
     } catch (e: unknown) {
-      setError(loadFailed("usage", e));
+      setError(errorMessage(e, "load usage"));
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ export default function UsagePage() {
         </div>
       </SectionControls>
       <Show when={error()}>
-        <InlineError message={error()} />
+        <Alert>{error()}</Alert>
       </Show>
 
       <Show

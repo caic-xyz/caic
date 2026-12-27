@@ -59,8 +59,8 @@ import { formatQuotaCountdown } from "../quota";
 import { idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
-import { actionFailed, syncBlocked, syncFailed, type TaskActionError } from "../failures";
-import InlineError from "./InlineError";
+import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import Alert from "./Alert";
 import { taskPerformancePath } from "../taskPath";
 import { unmappedRepoName } from "../unmappedRepos";
 
@@ -273,7 +273,7 @@ export default function TaskCard(props: TaskCardProps) {
       async () => {
         await api.compactContext(taskId, {});
       },
-      (error) => onError(actionFailed("Compact", error)),
+      (error) => onError(errorMessage(error, "compact the context")),
     );
   }
 
@@ -722,7 +722,7 @@ export default function TaskCard(props: TaskCardProps) {
         <Show when={!props.selected && props.actionError}>
           {(error) => (
             <div onClick={(event) => event.stopPropagation()}>
-              <InlineError message={error().message} onDismiss={() => props.onDismissError()} />
+              <Alert onDismiss={() => props.onDismissError()}>{error().message}</Alert>
             </div>
           )}
         </Show>

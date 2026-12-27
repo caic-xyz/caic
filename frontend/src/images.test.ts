@@ -25,7 +25,7 @@ describe("ImageDraftOwner", () => {
     expect(read).not.toHaveBeenCalled();
     expect(create).toHaveBeenCalledTimes(2);
     expect(() => drafts.adopt(current, [blob(1, "image/png")])).toThrow(/total/);
-    expect(() => drafts.adopt([], [image, blob(10485761, "image/png")])).toThrow(/Each image/);
+    expect(() => drafts.adopt([], [image, blob(10485761, "image/png")])).toThrow(/an image is larger/);
     expect(() => drafts.adopt([], [image, blob(1, "image/bmp")])).toThrow(/type/);
     expect(() => drafts.adopt([], [blob(0, "image/png")])).toThrow(/empty/);
     expect(create).toHaveBeenCalledTimes(2);
@@ -53,7 +53,7 @@ describe("ImageDraftOwner", () => {
   });
   it("requires server policy without reading files", () => {
     const drafts = new ImageDraftOwner(() => null);
-    expect(() => drafts.adopt([], [blob(1, "image/png")])).toThrow(/server limits/);
+    expect(() => drafts.adopt([], [blob(1, "image/png")])).toThrow(/image limits/);
   });
 });
 
