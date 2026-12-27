@@ -1,6 +1,8 @@
 // Waits for lazily rendered or hidden transcript elements, cancels on user scrolling, and reveals one: opens, scrolls, marks, and optionally focuses.
 
 const HIGHLIGHT_MS = 1_600;
+// REVEAL_TIMEOUT_MS bounds the wait for a lazily loaded target.
+export const REVEAL_TIMEOUT_MS = 10_000;
 // One element carries the mark at a time: a later reveal moves it.
 let marked: { el: HTMLElement; className: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -110,7 +112,7 @@ export function revealElement(el: HTMLElement, highlightClass: string, options: 
   if (options.focus) {
     let control = el.querySelector<HTMLElement>(":scope > summary, :scope > button");
     if (!control) {
-      if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
+      if (el.tabIndex < 0) el.tabIndex = -1;
       control = el;
     }
     control.focus({ preventScroll: true });

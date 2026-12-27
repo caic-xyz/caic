@@ -1,4 +1,4 @@
-/* Native activity cards and state badges anchored inline in the task transcript. */
+/* Subagent rows, the run summary they share with its view, and state badges. */
 
 .anchored {
   min-width: 0;
@@ -7,64 +7,39 @@
 }
 
 .card {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
   padding: 0.5rem;
   margin-top: 0.4rem;
+  color: inherit;
   overflow-wrap: anywhere;
+  text-decoration: none;
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-sm);
 }
 
-/* A drawn marker keeps the summary a flex row, so its duration ends at the
-   card's content edge like every other transcript row. */
-.card > summary {
-  display: flex;
-  align-items: baseline;
-  list-style: none;
+.card:hover {
+  background: var(--color-bg-hover);
 }
 
-.card > summary::-webkit-details-marker {
-  display: none;
-}
-
-.card > summary::before {
-  margin-right: 0.4em;
-  font-size: 0.7em;
-  content: "▶" / "";
-}
-
-.card[open] > summary::before {
-  content: "▼" / "";
-}
-
-.card summary {
-  cursor: pointer;
-}
-
-.card summary:focus-visible {
+.card:focus-visible {
   outline: 2px solid var(--color-primary);
 }
 
-.card h4 {
-  margin: 0.6rem 0 0.3rem;
+/* The run whose view is open. The inline bar keeps it distinct from hover and focus. */
+.card[aria-current="page"] {
+  border-color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
-.card pre {
-  margin: 0;
-  font: inherit;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.openIcon {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
 }
 
-.card dd {
-  margin-left: 1rem;
-}
-
-.card dt {
-  font-weight: 600;
-}
-
-/* Mirrors tool rows: the marker stays, and the duration ends the line. */
+/* The duration ends the line, like every other transcript row. */
 .summaryContent {
   display: flex;
   flex: 1;

@@ -8,10 +8,13 @@ import { Router } from "@solidjs/router";
 import { taskRoutes } from "@tests/taskRoute";
 import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import type { EventMessage, HistoryEvent, TaskPlan } from "@sdk/types.gen";
 import { APIError, type HistoryEventsHandlers } from "@sdk/api.gen";
 
+import { runsInRowOrder } from "../agentRuns";
+import { useOpenAgentRun } from "../openAgent";
+import AgentDetail from "./AgentDetail";
 import TaskDetail from "./TaskDetail";
 import { TaskTimelineProvider, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { toolIdentity } from "../grouping";
@@ -145,6 +148,34 @@ const baseProps = {
   answer: { draft: () => null, setDraft: () => {}, send: () => {} },
 };
 
+// OpenAgent shows the subagent view of the current route beside the conversation, as the workspace does.
+function OpenAgent(props: { taskId: string }) {
+  const timeline = useTaskTimeline();
+  const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
+  const run = useOpenAgentRun(runs);
+  return (
+    <Show when={run()}>
+      <AgentDetail
+        taskId={props.taskId}
+        taskPath="/task/@abc+test-task"
+        run={run()}
+        runs={runs()}
+        href={() => ""}
+        toolKey={null}
+        settled={false}
+        now={baseProps.now}
+        answer={baseProps.answer}
+      />
+    </Show>
+  );
+}
+
+// openAgent follows a subagent's row to its view.
+async function openAgent(row: HTMLElement): Promise<HTMLElement> {
+  fireEvent.click(row);
+  return screen.findByTestId("agent-detail");
+}
+
 async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]> = {}) {
   fixturePrompt = props.initialPrompt ?? "";
   window.history.replaceState(null, "", "/task/@abc+test-task");
@@ -163,6 +194,7 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
               onSyncError={setActionError}
               {...props}
             />
+            <OpenAgent taskId={props.taskId ?? baseProps.taskId} />
           </TaskTimelineProvider>
         </HostModeProvider>
       ))}
@@ -266,10 +298,6 @@ it("updates only the task-owned root plan while preserving canonical history and
     const epoch = timeline.epoch();
     const requests = fetchMock.mock.calls.length;
     const streams = stream.mock.calls.length;
-    const card = screen.getByTestId("native-subagent-card");
-    const summary = card.querySelector("summary");
-    assert.ok(summary);
-    await userEvent.setup().click(summary);
     expect(screen.getAllByTestId("plan-content")).toHaveLength(1);
     setPlan({ toolUseID: "owned", content: "Revised root plan" });
     await waitFor(() => expect(screen.getByTestId("plan-content")).toHaveTextContent("Revised root plan"));
@@ -279,7 +307,7 @@ it("updates only the task-owned root plan while preserving canonical history and
     expect(screen.queryByTestId("plan-content")).not.toBeInTheDocument();
     assert.equal(timeline.messages(), messages);
     assert.equal(timeline.epoch(), epoch);
-    assert.equal(fetchMock.mock.calls.length, requests + 1);
+    assert.equal(fetchMock.mock.calls.length, requests);
     assert.equal(stream.mock.calls.length, streams);
   } finally {
     view.unmount();
@@ -481,7 +509,7 @@ it("automatically restores completed activity timing while keeping live observat
   }
 });
 
-it("keeps a child-first card mounted and open as parent content and lifecycle metadata arrive", async () => {
+it("keeps a child-first row and its open view mounted as parent content and lifecycle metadata arrive", async () => {
   const source = {
     agentID: "codex:thread:child",
     threadID: "child",
@@ -497,10 +525,8 @@ it("keeps a child-first card mounted and open as parent content and lifecycle me
   });
   await renderTaskDetail();
   const card = screen.getByTestId("native-subagent-card");
-  const summary = card.querySelector("summary");
-  if (!summary) throw new Error("Missing native summary");
-  await userEvent.setup().click(summary);
-  const block = within(card).getByTestId("stream-message");
+  const agent = await openAgent(card);
+  const block = await within(agent).findByTestId("stream-message");
   send?.({
     kind: "textDelta",
     ts: 2000,
@@ -514,8 +540,8 @@ it("keeps a child-first card mounted and open as parent content and lifecycle me
   });
   await waitFor(() => expect(screen.getByText("Parent later")).toBeInTheDocument());
   expect(screen.getByTestId("native-subagent-card")).toBe(card);
-  expect(card).toHaveAttribute("open");
-  expect(within(card).getByTestId("stream-message")).toBe(block);
+  expect(card).toHaveAttribute("aria-current", "page");
+  expect(within(agent).getByTestId("stream-message")).toBe(block);
   expect(
     card.compareDocumentPosition(screen.getByText("Parent later")) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
@@ -541,11 +567,9 @@ it("keeps concurrent child Markdown and parent thinking stable through item and 
   });
   await renderTaskDetail();
   const card = screen.getByTestId("native-subagent-card");
-  const summary = card.querySelector("summary");
-  if (!summary) throw new Error("Missing native summary");
-  await userEvent.setup().click(summary);
-  const childBlock = within(card).getByTestId("stream-message");
-  const parentBlock = screen.getAllByTestId("stream-message").find((element) => !card.contains(element));
+  const agent = await openAgent(card);
+  const childBlock = await within(agent).findByTestId("stream-message");
+  const parentBlock = screen.getAllByTestId("stream-message").find((element) => !agent.contains(element));
   const thinking = parentBlock?.querySelector("details");
   expect(thinking).not.toHaveAttribute("open");
   send?.({ kind: "thinkingDelta", ts: 1300, source: parent, thinkingDelta: { text: "triangulation." } });
@@ -565,8 +589,8 @@ it("keeps concurrent child Markdown and parent thinking stable through item and 
   });
   await waitFor(() => expect(within(card).getByRole("img", { name: "Completed" })).toBeInTheDocument());
   expect(screen.getByTestId("native-subagent-card")).toBe(card);
-  expect(card).toHaveAttribute("open");
-  expect(within(card).getByTestId("stream-message")).toBe(childBlock);
+  expect(card).toHaveAttribute("aria-current", "page");
+  expect(within(agent).getByTestId("stream-message")).toBe(childBlock);
   await waitFor(() =>
     expect(within(childBlock).getByRole("listitem").querySelector("strong")?.textContent).toBe("bowtie"),
   );
@@ -809,11 +833,9 @@ describe("TaskDetail", () => {
       .getAllByTestId("native-subagent-card")
       .find((entry) => entry.getAttribute("data-native-id") === "native:child");
     if (!card) throw new Error("Missing child card");
-    const nativeSummary = card.querySelector("summary");
-    if (!nativeSummary) throw new Error("Missing native summary");
-    await user.click(nativeSummary);
-    await user.click(within(card).getByText("0/1 tools: Child tool"));
-    const call = within(card).getByTestId("tool-call");
+    const agent = await openAgent(card);
+    await user.click(await within(agent).findByText("0/1 tools: Child tool"));
+    const call = within(agent).getByTestId("tool-call");
     const summary = call.querySelector("summary");
     if (!summary) throw new Error("Missing tool summary");
     await user.click(summary);
@@ -859,16 +881,16 @@ describe("TaskDetail", () => {
       todo: { toolUseID: "todo", todos: [{ content: "Child todo", activeForm: "Child todo", status: "pending" }] },
     });
     send?.({ kind: "system", ts: 4800, source: child, system: { subtype: "compact_boundary" } });
-    await waitFor(() => expect(within(card).getByText("Provider child error detail")).toBeInTheDocument());
-    expect(within(card).getByText("Conversation compacted")).toBeInTheDocument();
-    expect(within(card).getAllByTestId("tool-call")[0]).toBe(call);
+    await waitFor(() => expect(within(agent).getByText("Provider child error detail")).toBeInTheDocument());
+    expect(within(agent).getByText("Conversation compacted")).toBeInTheDocument();
+    expect(within(agent).getAllByTestId("tool-call")[0]).toBe(call);
     expect(call).toHaveAttribute("open");
     expect(summary).toHaveFocus();
     expect(within(call).getByText("Child output")).toBeInTheDocument();
     expect(within(call).getByText("Child tool failed")).toBeInTheDocument();
     expect(screen.getByText("0/1 tools: Parent tool")).toBeInTheDocument();
-    expect(within(card).getByText("1/2 tools: Child tool, Child helper")).toBeInTheDocument();
-    expect(within(card).queryByText("Sibling output")).not.toBeInTheDocument();
+    expect(within(agent).getByText("1/2 tools: Child tool, Child helper")).toBeInTheDocument();
+    expect(within(agent).queryByText("Sibling output")).not.toBeInTheDocument();
     expect(
       within(screen.getByRole("navigation", { name: "Loaded skills" })).getByText("root-skill"),
     ).toBeInTheDocument();
@@ -1329,10 +1351,6 @@ describe("TaskDetail", () => {
     const anchored = getByTestId("native-subagents");
     expect(within(anchored).getByRole("img", { name: "Completed" })).toBeInTheDocument();
     expect(within(anchored).queryByText("Read me before you judge me.")).not.toBeInTheDocument();
-    const summary = anchored.querySelector("summary");
-    if (!summary) throw new Error("Missing native summary");
-    await userEvent.setup().click(summary);
-    expect(within(anchored).getByText("Read me before you judge me.")).toBeInTheDocument();
     // The spawning tool call carries the same correlated status.
     const call = getByText("Agent").closest("details");
     if (!call) throw new Error("tool card must have a details element");
@@ -1608,7 +1626,6 @@ describe("TaskDetail", () => {
     assert.ok(links);
     const revealer = links.revealer();
     assert.ok(revealer);
-    expect(revealer.visible()).toBe(true);
     expect(screen.queryAllByTestId("tool-call")).toEqual([]);
 
     const prompt = screen.getByRole("textbox");
@@ -2454,7 +2471,7 @@ it("cancels a gated archived body when collapsed and keeps the current DOM mount
   view.unmount();
 });
 
-it("keeps an open cross-context child focused when it completes, archiving it on close", async () => {
+it("archives a cross-context child when it completes and keeps its open view", async () => {
   let send: ((message: EventMessage) => void) | undefined;
   taskEventStreamMock.mockImplementationOnce((_id, _cursor, handlers) => {
     send = (message) => emit(handlers, message);
@@ -2479,29 +2496,20 @@ it("keeps an open cross-context child focused when it completes, archiving it on
   });
   await renderTaskDetail({ taskId: "spanning-child-focus" });
   const card = screen.getByTestId("native-subagent-card");
-  const summary = card.querySelector("summary");
-  assert.ok(summary);
-  const user = userEvent.setup();
-  await user.click(summary);
-  await screen.findByText("Old child output");
-  await user.click(screen.getByRole("button", { name: /^Compacted session/ }));
-  summary.focus();
+  const agent = await openAgent(card);
+  const output = await within(agent).findByText("Old child output");
+  await userEvent.setup().click(screen.getByRole("button", { name: /^Compacted session/ }));
   send?.({
     kind: "nativeSubagent",
     ts: 5000,
     nativeSubagent: { id: "spanning-child", status: "completed", result: "Review complete" },
   });
-  await waitFor(() => expect(within(card).getByRole("img", { name: "Completed" })).toBeInTheDocument());
-  expect(screen.getByTestId("native-subagent-card")).toBe(card);
-  expect(card).toHaveAttribute("open");
-  expect(summary).toHaveFocus();
-  await user.click(summary);
-  await waitFor(() => expect(screen.getAllByTestId("native-subagent-card")).toHaveLength(1));
-  expect(screen.getByTestId("native-subagent-card")).not.toBe(card);
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Compacted session/ })).toHaveFocus());
-  expect(
-    within(screen.getByTestId("native-subagent-card")).getByRole("img", { name: "Completed" }),
-  ).toBeInTheDocument();
+  await waitFor(() => expect(within(agent).getByRole("img", { name: "Completed" })).toBeInTheDocument());
+  expect(within(agent).getByText("Old child output")).toBe(output);
+  const archived = within(screen.getByTestId("history-section")).getByTestId("native-subagent-card");
+  expect(within(archived).getByRole("img", { name: "Completed" })).toBeInTheDocument();
+  expect(archived).toHaveAttribute("aria-current", "page");
+  expect(screen.getAllByTestId("native-subagent-card")).toHaveLength(1);
 });
 
 it("settles background work on its archived tool row across equal-time compaction", async () => {
@@ -2695,12 +2703,9 @@ for (const boundary of ["compaction", "changed init"]) {
     });
     await renderTaskDetail({ taskId: `carried-${boundary}` });
     const card = screen.getByTestId("native-subagent-card");
-    const summary = card.querySelector("summary");
-    assert.ok(summary);
     const user = userEvent.setup();
-    await user.click(summary);
-    await screen.findByText("Carried child transcript");
-    summary.focus();
+    const agent = await openAgent(card);
+    await within(agent).findByText("Carried child transcript");
     send?.(
       boundary === "compaction" ? { kind: "system", ts: 1000, system: { subtype: "compact_boundary" } } : init("two"),
     );
@@ -2708,10 +2713,8 @@ for (const boundary of ["compaction", "changed init"]) {
     send?.(resultEvent(1000));
     send?.({ kind: "nativeSubagent", ts: 1000, nativeSubagent: { id: "carried-child", status: "completed" } });
     send?.({ kind: "backgroundCommand", ts: 1000, backgroundCommand: { id: "carried-shell", status: "completed" } });
-    await waitFor(() => expect(within(card).getByRole("img", { name: "Completed" })).toBeInTheDocument());
+    await waitFor(() => expect(within(agent).getByRole("img", { name: "Completed" })).toBeInTheDocument());
     expect(within(toolRow("carried-tool")).getByTestId("background-command-chip")).toHaveTextContent("Completed");
-    expect(screen.getByTestId("native-subagent-card")).toBe(card);
-    expect(summary).toHaveFocus();
     const archive = screen.getByTestId("history-section");
     const archived = within(archive).getByRole("button", {
       name: boundary === "compaction" ? /^Compacted session/ : /^Previous session/,
@@ -2720,10 +2723,9 @@ for (const boundary of ["compaction", "changed init"]) {
     expect(screen.getAllByTestId("native-subagent-card")).toHaveLength(1);
     expect(screen.getAllByTestId("background-command-chip")).toHaveLength(1);
     expect(within(archive).queryByTestId("native-subagent-card")).not.toBeInTheDocument();
-    await user.click(summary);
     expect(screen.getByTestId("native-subagent-card")).toBe(card);
-    expect(card).not.toHaveAttribute("open");
-    expect(summary).toHaveFocus();
+    expect(card).toHaveAttribute("aria-current", "page");
+    expect(within(agent).getByText("Carried child transcript")).toBeInTheDocument();
   });
 }
 

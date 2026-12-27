@@ -1,6 +1,13 @@
 // Splits native subagents into their runs and reads the background work that the server places in each turn's row.
 
-import type { EventMessage, HistoryActivity, HistoryTimeSpan, HistoryTurn, TaskState } from "@sdk/types.gen";
+import type {
+  EventMessage,
+  HistoryActivity,
+  HistoryManifest,
+  HistoryTimeSpan,
+  HistoryTurn,
+  TaskState,
+} from "@sdk/types.gen";
 
 // AgentRun is one run of a native subagent, shown as one card. Immutable.
 export interface AgentRun {
@@ -45,6 +52,27 @@ export function agentRuns(activity: HistoryActivity): readonly AgentRun[] {
     : [{ key: runKey(activity.id, activity.runID), activity, from: null, until: null }];
   runsByActivity.set(activity, runs);
   return runs;
+}
+
+// runsInRowOrder lists every run of a task's subagents in the order of their
+// rows in the conversation: settled runs by context, then by anchor. Running
+// ones sit in the current context, whichever context they started in.
+export function runsInRowOrder(manifest: Pick<HistoryManifest, "metadata" | "sections"> | null): AgentRun[] {
+  const sections = manifest?.sections ?? [];
+  const position = new Map(sections.map((section, i) => [section.id, i]));
+  const context = ({ activity }: AgentRun) =>
+    activity.status === "running" ? sections.length - 1 : (position.get(activity.sectionID) ?? -1);
+  return (manifest?.metadata.activities ?? [])
+    .flatMap(agentRuns)
+    .sort((a, b) => context(a) - context(b) || a.activity.anchorAt.getTime() - b.activity.anchorAt.getTime());
+}
+
+// runAt is the agent's run that was current at a time in epoch milliseconds, or
+// its latest run when the time is unknown or precedes them all.
+export function runAt(activity: HistoryActivity, at: number | null): AgentRun | undefined {
+  const runs = agentRuns(activity);
+  const current = at === null ? undefined : runs.findLast((run) => (run.activity.startedAt?.getTime() ?? NaN) <= at);
+  return current ?? runs.at(-1);
 }
 
 // inRun reports whether an event of the agent's history belongs to the run. A

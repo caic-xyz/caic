@@ -13,19 +13,49 @@ for (const width of [390, 1280]) {
     // Cards render inline in the transcript, where each lifecycle settled.
     const cards = page.getByTestId("native-subagent-card");
     await expect(cards).toHaveCount(4);
-    const summary = cards.locator("summary").first();
-    await summary.focus();
-    await page.keyboard.press("Enter");
-    await expect(cards.first().getByText("Read me before you judge me.")).toBeVisible();
-    await summary.press("Enter");
-    await expect(cards.first().locator("pre")).toHaveCount(0);
-    await expect(summary).toBeFocused();
-    await summary.press("Enter");
-    await expect(cards.first().getByText("Read me before you judge me.")).toBeVisible();
-    for (const card of await cards.all()) {
-      await expect(card.getByRole("link")).toHaveCount(0);
-      expect(await card.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
-    }
+    await test.step("a row opens its run's view, and closing returns focus to the row", async () => {
+      const view = page.getByTestId("agent-detail");
+      const conversation = page.getByTestId("conversation-pane");
+      await cards.first().focus();
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/agents\//);
+      await expect(view.getByText("Read me before you judge me.")).toBeVisible();
+      await expect(cards.first()).toHaveAttribute("aria-current", "page");
+      // The conversation stays beside the view when there is room for both.
+      await expect(conversation).toBeVisible({ visible: width === 1280 });
+      await expect(view.getByText("1 of 4", { exact: true })).toBeVisible();
+      await expect(view.getByRole("button", { name: "Previous subagent" })).toBeDisabled();
+      // The name, model, and time share the top line with the pane controls; the stepper sits below.
+      const [name, time, fullscreen, next] = await Promise.all(
+        [
+          view.getByText("joker", { exact: true }).first(),
+          view.getByTestId("native-subagent-duration"),
+          view.getByRole("button", { name: "Full screen" }),
+          view.getByRole("button", { name: "Next subagent" }),
+        ].map((el) => el.boundingBox()),
+      );
+      ok(name && time && fullscreen && next);
+      expect(time.y).toBeLessThan(name.y + name.height);
+      expect(fullscreen.y).toBeLessThan(name.y + name.height);
+      expect(next.y).toBeGreaterThanOrEqual(name.y + name.height);
+      await page.screenshot({ path: testInfo.outputPath("subagent-view.png") });
+      await view.getByRole("button", { name: "Next subagent" }).click();
+      await expect(view.getByText("2 of 4", { exact: true })).toBeVisible();
+      await expect(view.getByText("Read me before you judge me.")).toHaveCount(0);
+      await expect(cards.nth(1)).toHaveAttribute("aria-current", "page");
+      await page.keyboard.press("ArrowLeft");
+      await expect(view.getByText("1 of 4", { exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.reload();
+      await expect(view.getByText("Read me before you judge me.")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page).not.toHaveURL(/\/agents\//);
+      await expect(view).toHaveCount(0);
+      await cards.first().click();
+      await expect(view).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(cards.first()).toBeFocused();
+    });
     await page.reload();
     await expect(cards).toHaveCount(4);
     await expect(cards.getByRole("img", { name: "Completed", exact: true })).toBeVisible();

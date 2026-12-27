@@ -1,15 +1,13 @@
-// Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view, and steps its child views.
+// Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view.
 
 import { loadCode } from "../codeLoad";
-import { createMemo, lazy, onCleanup, onMount, Show, Suspense, type JSX } from "solid-js";
-import { useNavigate } from "@solidjs/router";
+import { createMemo, lazy, Show, Suspense, type JSX } from "solid-js";
 
 import type { CPUThrottlePeriod, EventStats } from "@sdk/types.gen";
 
 import { formatPercent, formatTokens, formatUSD } from "../formatting";
 import type { ToolTimingSummary } from "../taskStats";
 import type { HistoryTurn } from "@sdk/types.gen";
-import { isEditing } from "./KeyboardShortcuts";
 import styles from "./PerformanceDetail.module.css";
 
 const StatsCharts = lazy(() => loadCode(import("./StatsCharts")));
@@ -71,34 +69,6 @@ function sumTurnUsage(turns: readonly HistoryTurn[]): UsageDetails {
       costComplete: completeCost,
     },
   );
-}
-
-// useArrowStepping moves a Performance child view, such as a turn or a context,
-// to its previous or next sibling with ←/→ outside editable fields and dialogs.
-// It returns the navigation the view's stepper buttons use.
-export function useArrowStepping(
-  previous: () => number | null,
-  next: () => number | null,
-  href: (target: number) => string,
-): (target: number | null) => void {
-  const navigate = useNavigate();
-  const go = (target: number | null) => {
-    if (target !== null) navigate(href(target));
-  };
-  onMount(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      if (isEditing(event.target) || document.querySelector("dialog[open]")) return;
-      const target = event.key === "ArrowLeft" ? previous() : next();
-      if (target === null) return;
-      event.preventDefault();
-      go(target);
-    };
-    document.addEventListener("keydown", onKey);
-    onCleanup(() => document.removeEventListener("keydown", onKey));
-  });
-  return go;
 }
 
 // PerformanceBody is the Performance view's scrolling column of sections.

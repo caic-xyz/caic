@@ -13,6 +13,7 @@ import TaskWorkspace from "./components/TaskWorkspace";
 import { taskIdFromParam } from "./taskPath";
 import type { TaskSubview, TaskSubviewInfo } from "./taskView";
 
+const AgentPage = lazy(() => loadCode(import("./pages/AgentPage")));
 const DiffPage = lazy(() => loadCode(import("./pages/DiffPage")));
 const FileViewerPage = lazy(() => loadCode(import("./pages/FileViewerPage")));
 const MonitoringPage = lazy(() => loadCode(import("./pages/MonitoringPage")));
@@ -48,6 +49,7 @@ export function appRoutes(): JSX.Element {
             matchFilters={{ taskId: (segment: string) => taskIdFromParam(segment) !== null }}
           >
             <Route path="/" component={() => null} />
+            <Route path="/agents/:agentId" info={subview("agents")} component={AgentPage} />
             <Route path="/view" info={subview("view")} component={FileViewerPage} />
             <Route path="/diff" info={subview("diff")} component={DiffPage} />
             <Route path="/processes" info={subview("processes")} component={ProcessesPage} />

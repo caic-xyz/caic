@@ -79,14 +79,14 @@ interface Revealed {
   focus: boolean;
 }
 
-function renderTimeline(visible: boolean, initial: HistoryTurnTimeline, runningMs: number | null) {
+function renderTimeline(initial: HistoryTurnTimeline, runningMs: number | null) {
   const [shown, setShown] = createSignal(initial);
   const revealed: Revealed[] = [];
   let links: TranscriptLinks | undefined;
   window.history.replaceState(null, "", "/task/@abc/perf/turns/2");
   const Probe = () => {
     links = useTranscriptLinks();
-    links.setRevealer({ visible: () => visible, reveal: (target, focus) => revealed.push({ target, focus }) });
+    links.setRevealer({ reveal: (target, focus) => revealed.push({ target, focus }) });
     return null;
   };
   render(() => (
@@ -96,7 +96,7 @@ function renderTimeline(visible: boolean, initial: HistoryTurnTimeline, runningM
         component={() => (
           <TaskTimelineProvider taskId="abc">
             <Probe />
-            <TurnTimeline timeline={shown()} runningMs={runningMs} conversationHref="/task/@abc">
+            <TurnTimeline timeline={shown()} runningMs={runningMs}>
               <p>Resources</p>
             </TurnTimeline>
           </TaskTimelineProvider>
@@ -113,7 +113,7 @@ function span(name: RegExp): HTMLElement {
 
 describe("TurnTimeline", () => {
   it("draws labelled lanes with exact values in a table", () => {
-    renderTimeline(true, timeline, null);
+    renderTimeline(timeline, null);
 
     const lanes = screen.getAllByTestId("turn-timeline-lane").map((lane) => lane.firstElementChild?.textContent);
     expect(lanes).toEqual([
@@ -147,13 +147,12 @@ describe("TurnTimeline", () => {
       }),
     );
     const spans = defined(timeline.spans).map((s) => (s.toolUseID === "edit" ? { ...s, detail: "/w/a/b.go +1" } : s));
-    renderTimeline(true, { ...timeline, spans }, null);
+    renderTimeline({ ...timeline, spans }, null);
     expect(await screen.findByRole("button", { name: /^Tools: Edit a\/b\.go \+1,/ })).toBeInTheDocument();
   });
 
   it("puts the wait for the user's answer in its own lane, out of the tools' time", () => {
     renderTimeline(
-      true,
       {
         ...timeline,
         modelMs: 20_000,
@@ -175,7 +174,6 @@ describe("TurnTimeline", () => {
 
   it("hatches a question's stretches where other work ran and counts only the rest", () => {
     renderTimeline(
-      true,
       {
         ...timeline,
         modelMs: 20_000,
@@ -219,7 +217,7 @@ describe("TurnTimeline", () => {
       calls: [],
       tools: [],
     };
-    const { setShown } = renderTimeline(true, running, null);
+    const { setShown } = renderTimeline(running, null);
     await waitFor(() => expect(screen.getAllByTestId("turn-timeline-span")).toHaveLength(3));
 
     expect(screen.getByText(/^now/)).toHaveTextContent("now 0:12");
@@ -250,7 +248,6 @@ describe("TurnTimeline", () => {
 
   it("labels the gridlines of a short turn apart", async () => {
     renderTimeline(
-      true,
       {
         ...timeline,
         durationMs: 2_000,
@@ -271,7 +268,6 @@ describe("TurnTimeline", () => {
 
   it("extends a running turn's axis to the view's clock between refreshes", async () => {
     renderTimeline(
-      true,
       {
         ...timeline,
         endedAt: undefined,
@@ -289,7 +285,7 @@ describe("TurnTimeline", () => {
 
   it("is one Tab stop whose arrow keys move between spans and whose Enter and Space reveal them", async () => {
     const user = userEvent.setup();
-    const { revealed } = renderTimeline(true, timeline, null);
+    const { revealed } = renderTimeline(timeline, null);
     await waitFor(() => expect(screen.getAllByTestId("turn-timeline-span")).toHaveLength(8));
 
     await user.tab();
@@ -328,23 +324,8 @@ describe("TurnTimeline", () => {
     expect(window.location.pathname).toBe("/task/@abc/perf/turns/2");
   });
 
-  it("shows a hidden conversation, then reveals the span there with focus", async () => {
-    const user = userEvent.setup();
-    const { revealed } = renderTimeline(false, timeline, null);
-    await waitFor(() => expect(screen.getAllByTestId("turn-timeline-span")).toHaveLength(8));
-
-    await user.click(span(/^Tools: Edit/));
-    expect(revealed).toEqual([
-      {
-        target: { toolKey: toolIdentity(undefined, "edit"), nativeID: null, ownerAgentID: null, at: start + 40_000 },
-        focus: true,
-      },
-    ]);
-    await waitFor(() => expect(window.location.pathname).toBe("/task/@abc"));
-  });
-
   it("marks every span of the hovered transcript item", async () => {
-    const { links } = renderTimeline(true, timeline, null);
+    const { links } = renderTimeline(timeline, null);
     await waitFor(() => expect(screen.getAllByTestId("turn-timeline-span")).toHaveLength(8));
     const linked = () =>
       screen

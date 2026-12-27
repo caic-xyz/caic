@@ -9,6 +9,11 @@ function toolKey(id: string, agentID = ""): string {
   return JSON.stringify(["", "", "", agentID, id]);
 }
 
+// agentToolRow is a tool call's row in the open subagent's view.
+function agentToolRow(page: Page, key: string): Locator {
+  return page.getByTestId("agent-detail").locator(`[data-testid="tool-call"][data-tool-key='${key}']`);
+}
+
 function toolRow(page: Page, key: string): Locator {
   return page.getByTestId("conversation-pane").locator(`[data-testid="tool-call"][data-tool-key='${key}']`);
 }
@@ -139,18 +144,19 @@ for (const width of [1280, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`turn-timeline-dense-${width}.png`) });
     await expectCallsAndTools(pane, testInfo.outputPath(`turn-calls-dense-${width}.png`));
 
-    // Span to transcript: a subagent's call opens its card and turn.
+    // Span to transcript: a subagent's call opens in the subagent's view.
     const childTest = toolKey("toolu_tl_child_test", "claude:task:tl7review");
     const span = timeline.getByRole("button", { name: /^Subagent tools: Bash go test/ });
     const conversation = page.getByTestId("conversation-pane");
     if (width > 768) {
       await expect(conversation).toBeVisible();
       expect(await revealedBy(page, () => span.press("Enter"))).toBe(childTest);
-      await expect(toolRow(page, childTest)).toBeInViewport();
-      // The named call opens, not only the card and group around it.
-      await expect(toolRow(page, childTest)).toHaveJSProperty("open", true);
-      // The timeline keeps focus beside the conversation.
-      await expect(span).toBeFocused();
+      await expect(agentToolRow(page, childTest)).toBeInViewport();
+      // The named call opens, not only the group around it.
+      await expect(agentToolRow(page, childTest)).toHaveJSProperty("open", true);
+      await expect(page).toHaveURL(/\/agents\//);
+      await page.goBack();
+      await expect(spans.first()).toBeVisible();
 
       // A call inside the collapsed turn expands it.
       const failed = timeline.getByRole("button", { name: /^Tools: Edit .*, failed$/ });
@@ -159,6 +165,7 @@ for (const width of [1280, 390]) {
       const edit = toolRow(page, editKey);
       await expect(edit).toBeInViewport();
       await expect(edit).toHaveJSProperty("open", true);
+      // The timeline keeps focus beside the conversation.
       await expect(failed).toBeFocused();
 
       // Transcript to span: hovering or focusing a call marks its spans.
@@ -177,7 +184,7 @@ for (const width of [1280, 390]) {
       await expect(background).toHaveClass(/_linked_/);
       await page.screenshot({ path: testInfo.outputPath(`turn-timeline-linked-${width}.png`) });
     } else {
-      // The turn view covers the conversation: activation shows it, then reveals there.
+      // The turn view covers the conversation. A subagent's call opens in the subagent's view.
       await expect(conversation).toBeHidden();
       // A 0.3s read draws about 2px wide; a tap above the drawn span still
       // lands in its hit area.
@@ -187,13 +194,23 @@ for (const width of [1280, 390]) {
       expect(box.width).toBeLessThan(4);
       const readKey = toolKey("toolu_tl_child_2", "claude:task:tl7review");
       expect(await revealedBy(page, () => read.click({ position: { x: box.width / 2, y: -4 } }))).toBe(readKey);
-      await expect(page).toHaveURL(new RegExp(`/task/@${id}[^/]*$`));
-      await expect(conversation).toBeVisible();
-      const row = toolRow(page, readKey);
+      await expect(page).toHaveURL(/\/agents\//);
+      await expect(conversation).toBeHidden();
+      const row = agentToolRow(page, readKey);
       await expect(row).toBeInViewport();
       await expect(row).toHaveJSProperty("open", true);
       await expect(row.locator("summary").first()).toBeFocused();
       await page.screenshot({ path: testInfo.outputPath(`turn-timeline-revealed-${width}.png`) });
+
+      // A root call shows the conversation, then reveals there.
+      await page.goBack();
+      const editKey = toolKey("toolu_tl_edit_1");
+      const failed = timeline.getByRole("button", { name: /^Tools: Edit .*, failed$/ });
+      expect(await revealedBy(page, () => failed.press("Enter"))).toBe(editKey);
+      await expect(page).toHaveURL(new RegExp(`/task/@${id}[^/]*$`));
+      await expect(conversation).toBeVisible();
+      await expect(toolRow(page, editKey)).toBeInViewport();
+      await expect(toolRow(page, editKey).locator("summary").first()).toBeFocused();
 
       // Back returns to the timeline, where focusing a transcript item cannot
       // happen: the conversation is hidden, so no span is marked.

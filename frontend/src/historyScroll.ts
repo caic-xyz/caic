@@ -216,21 +216,33 @@ export function createHistoryScroll(
     correction = null;
   });
 
+  // An explicit reveal becomes the new reading position before resize and live-output corrections run.
+  function reveal(target: HTMLElement) {
+    const el = area();
+    if (!el?.clientHeight || !el.contains(target)) return;
+    const viewTop = el.getBoundingClientRect().top + el.clientTop;
+    const box = target.getBoundingClientRect();
+    const start = box.top - viewTop;
+    const end = box.bottom - viewTop - el.clientHeight;
+    const delta = start < 0 || box.height >= el.clientHeight ? start : Math.max(0, end);
+    cancelFrame();
+    correction = null;
+    scrollInput = false;
+    if (delta !== 0) write(el, el.scrollTop + delta);
+    intent = { kind: "reading", anchor: anchor(el) };
+  }
+
   return {
-    // An explicit reveal becomes the new reading position before resize and live-output corrections run.
-    reveal(target: HTMLElement) {
-      const el = area();
-      if (!el?.clientHeight || !el.contains(target)) return;
-      const viewTop = el.getBoundingClientRect().top + el.clientTop;
-      const box = target.getBoundingClientRect();
-      const start = box.top - viewTop;
-      const end = box.bottom - viewTop - el.clientHeight;
-      const delta = start < 0 || box.height >= el.clientHeight ? start : Math.max(0, end);
-      cancelFrame();
-      correction = null;
-      scrollInput = false;
-      if (delta !== 0) write(el, el.scrollTop + delta);
-      intent = { kind: "reading", anchor: anchor(el) };
+    reveal,
+    // openToolCall handles a click that opens a tool call's disclosure and keeps the opened call in view.
+    openToolCall(event: MouseEvent) {
+      if (event.defaultPrevented || !(event.target instanceof Element)) return;
+      const call = event.target.closest("summary")?.parentElement;
+      if (!(call instanceof window.HTMLDetailsElement) || !call.hasAttribute("data-tool-key") || call.open) return;
+      // Apply the native disclosure before measuring its expanded bounds.
+      event.preventDefault();
+      call.open = true;
+      reveal(call);
     },
     restoreAnchor(key: string, top: number | undefined) {
       const el = area();

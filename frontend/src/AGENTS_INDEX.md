@@ -16,12 +16,14 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TaskNumberMap.ts`: Bidirectional caic task ID ↔ active-first 1-based voice number mapping.
 - `TaskTimelineContext.tsx`: Owns active conversation history and transcript links across its persistent workspace subviews.
 - `VoiceTaskFocus.tsx`: Registers voice task focus and navigates to the active conversation's selected task.
+- `activityIndex.ts`: Correlates canonical subagents and detached commands with the tool calls that launched them.
 - `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
 - `agentRuns.ts`: Splits native subagents into their runs and reads the background work that the server places in each turn's row.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
 - `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
 - `api.test.ts`: Tests session-bound CSRF requests and atomic multipart prompt submissions.
 - `api.ts`: Browser API clients attach CSRF protection, submit prompt files atomically, bind logout to its session, and time stream silence.
+- `arrowStepping.ts`: Steps a task view between sibling items with the left and right arrow keys.
 - `backgroundActivity.test.ts`: Tests background-work counts, summary tooltip labels, and detail items derived from history.
 - `backgroundActivity.ts`: Formats background-work summaries and derives the running items shown in task details.
 - `bambu3mf.ts`: Parses Bambu filament assignments, painted faces, and printing plates while preserving standard materials.
@@ -80,6 +82,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded SVG caching, safe insertion, and source toggling.
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
+- `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.
@@ -142,7 +145,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `timing.ts`: Tracks preceding visual events and bounded block spans within a loaded context.
 - `tooltipText.test.ts`: Tests tooltip text bounds for long lines, many lines, and multi-line labels.
 - `tooltipText.ts`: Bounds tooltip text so agent-supplied labels such as multi-line commands cannot grow a tooltip without limit.
-- `transcriptLinks.ts`: Links turn-view spans to transcript items in both directions: span activation reveals an item; item hover marks spans.
+- `transcriptLinks.ts`: Links turn-view spans and tool calls to transcript items: activation reveals an item; item hover marks spans.
 - `turnTime.ts`: Turn time is the agent's time: a turn's wall time without the time it only waited for the user's answers to its questions.
 - `turnTimelineLoad.test.ts`: Tests that a turn timeline refreshes on task-stream changes only while it can still change, one request at a time and spaced, keeping unchanged spans, catches a completion its reads missed, backs off failed refreshes, and reports a refresh in flight.
 - `turnTimelineLoad.ts`: Loads one turn's timeline and refreshes it after task-stream changes while the shown timeline can still change.

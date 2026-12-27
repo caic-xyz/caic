@@ -57,24 +57,6 @@
   color: var(--color-text-muted);
 }
 
-.timedItemContent {
-  display: flow-root;
-  min-width: 0;
-  contain: layout style;
-}
-
-/* The Markdown raw toolbar floats inside the text, so it lands left of this. */
-.messageTiming {
-  position: relative;
-  z-index: 2;
-  float: right;
-  margin: 0.15rem 0.5rem 0;
-}
-
-.messageTiming:empty {
-  display: none;
-}
-
 .inputForm {
   display: flex;
   flex-wrap: wrap;
@@ -163,28 +145,6 @@
 
 .safetyWarning li {
   margin-bottom: 0.15rem;
-}
-
-/* A background chip marks the element it revealed; the mark fades unless motion is reduced. */
-.revealed {
-  outline: 2px solid var(--color-focus-border);
-  outline-offset: -2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .revealed {
-    animation: reveal-fade 1.6s ease-in forwards;
-  }
-}
-
-@keyframes reveal-fade {
-  60% {
-    outline-color: var(--color-focus-border);
-  }
-
-  100% {
-    outline-color: transparent;
-  }
 }
 
 @media (width <= 768px) {

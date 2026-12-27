@@ -179,7 +179,7 @@ for (const width of [390, 1280]) {
         const agent = page.locator(`[data-testid="native-subagent-card"][data-background="true"]`);
         await chips.nth(1).click();
         await expect(agent).toBeInViewport();
-        await expect(agent.locator("summary")).toBeFocused();
+        await expect(agent).toBeFocused();
         // Keyboard navigation between chips shows the focus ring.
         await chips.nth(2).focus();
         await page.keyboard.press("Shift+Tab");
@@ -234,16 +234,18 @@ for (const width of [390, 1280]) {
     // An agent whose harness reports no kind keeps the generic name.
     await expect(chip("Profile the build")).toHaveAccessibleName(/^Agent Profile the build /);
 
-    await test.step("a command in an agent's transcript opens the agent card", async () => {
+    await test.step("a command in an agent's transcript opens the agent's view", async () => {
       const agent = page.locator('[data-native-id="claude:task:edge7agent"]');
       const call = toolCall(page, "toolu_edge_child");
       await expect(call).toHaveCount(0);
       await chip("Profile build").click();
-      await expect(agent).toHaveAttribute("open", "");
+      await expect(agent).toHaveAttribute("aria-current", "page");
       await expect(call).toBeInViewport({ ratio: shown });
       await expect(call.locator("summary")).toBeFocused();
       await expect(call).toHaveClass(/revealed/);
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-agent-${width}.png`) });
+      await page.keyboard.press("Escape");
+      await expect(call).toHaveCount(0);
     });
 
     await test.step("a command without a call reveals the row current at its start", async () => {
@@ -262,9 +264,7 @@ for (const width of [390, 1280]) {
       await expect(chips).toHaveCount(3);
       await api.sendInput(id, { prompt: { text: "FAKE_SKILLS compact" } });
       await expect(page.getByTestId("history-section")).toHaveCount(1);
-      // A reload drops the card the earlier reveal pinned open. The collapsed
-      // context then only counts the agent and draws when it worked.
-      await page.reload();
+      // The collapsed context only counts the agent and draws when it worked.
       await expect(page.locator('[data-native-id="claude:task:edge7agent"]')).toHaveCount(0);
       const archived = page.getByTestId("history-section");
       await expect(archived.getByTestId("agent-time")).toContainText("1");
@@ -278,11 +278,10 @@ for (const width of [390, 1280]) {
       await page.screenshot({ path: testInfo.outputPath(`background-reveal-archived-${width}.png`) });
     });
 
-    await test.step("a command of a settled agent in a compacted context opens its card there", async () => {
-      const agent = page.getByTestId("history-section").locator('[data-native-id="claude:task:edge7agent"]');
+    await test.step("a command of a settled agent in a compacted context opens the agent's view", async () => {
       const call = toolCall(page, "toolu_edge_child");
       await chip("Profile build").click();
-      await expect(agent).toHaveAttribute("open", "");
+      await expect(page).toHaveURL(/\/agents\//);
       await expect(call).toBeInViewport({ ratio: shown });
       await expect(call.locator("summary")).toBeFocused();
       await expect(call).toHaveClass(/revealed/);

@@ -779,8 +779,8 @@ test("generate documentation screenshots", async ({ page, api }) => {
     .toBeLessThanOrEqual(0);
   await captureScreenshotPair(page, "mobile", "task-list-scrolled-mobile");
 
-  // Screenshot 10: Native subagents — inline lifecycle cards anchored to the
-  // parent narration that preceded each run settling.
+  // Screenshot 10: Native subagents — rows anchored to the parent narration
+  // that preceded each run settling, beside the completed run's view.
   const nativeId = await createTask("Delegate the auth review to three parallel subagents");
   await waitForTaskState(api, nativeId, "waiting", 30_000);
   await waitForCISettle(api, [nativeId]);
@@ -792,10 +792,9 @@ test("generate documentation screenshots", async ({ page, api }) => {
   await nativeTaskCard.click();
   const nativeCards = page.getByTestId("native-subagent-card");
   await expect(nativeCards).toHaveCount(4);
-  // Expand the completed run so the showcase includes the card content.
-  await nativeCards.first().locator("summary").click();
+  await nativeCards.first().click();
   await expect(
-    nativeCards.first().getByText("Confirmed token expiry validation and added a regression test."),
+    page.getByTestId("agent-detail").getByText("Confirmed token expiry validation and added a regression test."),
   ).toBeVisible();
   const nativeMessageArea = page.getByTestId("task-message-area");
   await nativeMessageArea.evaluate((el) => {

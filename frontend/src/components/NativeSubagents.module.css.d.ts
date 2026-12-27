@@ -6,6 +6,7 @@ declare const classes: {
   readonly "duration": string;
   readonly "label": string;
   readonly "model": string;
+  readonly "openIcon": string;
   readonly "scopeIcon": string;
   readonly "status": string;
   readonly "statusIcon": string;

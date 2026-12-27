@@ -292,8 +292,8 @@ for (const width of [390, 1280]) {
     const open = async () => {
       await toggle.click();
       await expect(section.locator('[data-anchor-key^="turn:"]').first()).toBeVisible();
-      const actor = section.locator('[data-native-id="codex:thread:child-a"]');
-      await actor.locator(":scope > summary").click();
+      await section.locator('[data-native-id="codex:thread:child-a"]').click();
+      const actor = page.getByTestId("agent-detail");
       await expect(actor.getByRole("listitem").filter({ hasText: "A bowtie uses" })).toBeVisible();
       await expect(actor.getByRole("status", { name: "Loading subagent history" })).toHaveCount(0);
     };
@@ -324,17 +324,22 @@ for (const width of [390, 1280]) {
     const actorPrefixRequests = () =>
       requests.filter((url) => url.includes("/activity/codex%3Athread%3Achild-a/") && !url.includes("afterRecordID"));
     const beforeRouting = (await api.getHistoryManifest(id)).metadata.routingRevision;
-    const childSummary = section.locator('[data-native-id="codex:thread:child-a"] > summary');
-    await childSummary.focus();
+    const childView = page.getByRole("region", { name: "Subagent transcript" });
+    await childView.focus();
     await api.sendInput(id, { prompt: { text: "FAKE_NATIVE_SUBAGENTS unrelated actor relationships" } });
     await waitForTaskState(api, id, "waiting");
     await expect
       .poll(async () => (await api.getHistoryManifest(id)).metadata.routingRevision)
       .toBeGreaterThan(beforeRouting);
-    await expect(page.locator('[data-native-id="joker"]')).toBeVisible();
-    await expect(childSummary).toBeFocused();
+    await expect(page.locator('[data-native-id="joker"]')).toBeVisible({ visible: width === 1280 });
+    await expect(childView).toBeFocused();
     expect(actorPrefixRequests()).toHaveLength(1);
-    await toggle.click();
+    const close = async () => {
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("agent-detail")).toHaveCount(0);
+      await toggle.click();
+    };
+    await close();
     await expect(section.locator('[data-anchor-key^="turn:"]')).toHaveCount(0);
     const collapsed = await retainedChildOutputs(page, cdp);
     console.log(JSON.stringify({ width, baseline, expanded, collapsed }));
@@ -353,7 +358,7 @@ for (const width of [390, 1280]) {
       const warm = await bodyTransfers();
       expectCachedBodies(warm);
       warmTransfers.push(warm);
-      await toggle.click();
+      await close();
       const retained = await retainedChildOutputs(page, cdp);
       cycles.push(retained);
       expect(retained.count).toBe(0);
@@ -374,14 +379,14 @@ for (const width of [390, 1280]) {
     await open();
     const reloaded = await bodyTransfers();
     expectCachedBodies(reloaded);
-    await toggle.click();
+    await close();
     await cdp.send("Network.clearBrowserCache");
     await page.evaluate(() => performance.clearResourceTimings());
     await open();
     const evicted = await bodyTransfers();
     expect(evicted.some((entry) => archivedRequest(entry.url) && entry.transferSize > 0)).toBe(true);
     expect(evicted.some((entry) => entry.url === actorURL && entry.transferSize > 0)).toBe(true);
-    await toggle.click();
+    await close();
     await page.getByTestId("new-task-button").click();
     await expect(page).toHaveURL(/\/$/);
     const disposed = await retainedChildOutputs(page, cdp);

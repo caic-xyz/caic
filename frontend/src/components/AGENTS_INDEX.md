@@ -7,6 +7,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.module.css`: Shared compact toolbar actions with selection, focus, and disabled feedback.
 - `ActionButton.test.tsx`: Tests toolbar action naming, keyboard activation, pressed state, disabled behavior, and safe form use.
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
+- `AgentDetail.module.css`: Styles for one subagent run's view: header summary, run stepper, and scrolling transcript.
+- `AgentDetail.test.tsx`: Tests one subagent run's view: per-run content, live suffixes, cancellation, result echoes, and the revealed tool call.
+- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs.
 - `AgentTimeLabel.module.css`: Styles for the subagent count and time on collapsible transcript rows.
 - `AgentTimeLabel.tsx`: AgentTimeLabel shows on a turn's or context's row how many subagents ran and the time background work adds to its turn time.
 - `AgentTimeline.module.css`: Styles for the two lanes under a collapsed row, in the hues of the task states.
@@ -104,16 +107,16 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ModalDialog.tsx`: Shared native modal dialog behavior: dismissal, Escape isolation, and visual elevation.
 - `NamedIcon.module.css`: Named symbol drawn larger than the surrounding text but laid out as 1em, so it never changes a row's height.
 - `NamedIcon.tsx`: Material Symbol named for assistive technology and on hover, sized to the surrounding transcript text.
-- `NativeSubagents.module.css`: Native activity cards and state badges anchored inline in the task transcript.
-- `NativeSubagents.test.tsx`: Tests scope icons, reported model and effort, disclosure-only actor fetches, suffix updates, cancellation, and payload-free lifecycle summaries.
-- `NativeSubagents.tsx`: Native activity disclosures show scope and status icons and the reported model and effort, keep summaries mounted, and build child transcripts and results only while open.
+- `NativeSubagents.module.css`: Subagent rows, the run summary they share with its view, and state badges.
+- `NativeSubagents.test.tsx`: Tests subagent rows: links to each run, the open run's mark, scope icons, reported model and effort, and status text.
+- `NativeSubagents.tsx`: Subagent rows link from the transcript to each run's view and show scope and status icons, the reported model and effort, and the duration.
 - `PageNotice.module.css`: Page or pane notice: title, detail, and actions in one readable column.
 - `PageNotice.tsx`: Fills a page or pane that cannot show its content: what happened, then what to do.
 - `PdfPreview.module.css`: Styles for responsive PDF page navigation, zoom, canvas, and selectable text.
 - `PdfPreview.tsx`: Previews PDFs one page at a time with selectable text, URL-backed navigation, zoom, and cancelled rendering.
 - `PerformanceDetail.module.css`: Styles for the Performance view's usage, analytics, and resource sections.
 - `PerformanceDetail.test.tsx`: Tests the Performance view's section naming, usage summary, charts, resource samples, and their text alternatives.
-- `PerformanceDetail.tsx`: Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view, and steps its child views.
+- `PerformanceDetail.tsx`: Renders compact task usage, turn/tool analytics, and bounded resource history for the Performance view.
 - `PlotHost.module.css`: Styles for the shared Observable Plot host that owns each chart figure.
 - `PlotHost.tsx`: Observable Plot host: measures width, names the figure, rebuilds only on width or data change.
 - `ProcessDetail.module.css`: Styles for continuous depth-indented process trees, subtle row rules, and bottom-aligned headers.
@@ -240,4 +243,4 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `forgeLink.test.ts`: Tests for forge commit browse URL construction.
 - `forgeLink.ts`: Forge browse URLs for a repository remote, limited to forges with a known URL layout.
 - `promptSubmitShortcut.ts`: Handles Ctrl+Enter prompt submission or steering without activating the focused control.
-- `transcriptPrimitives.module.css`: Shared transcript primitives: disclosure loading indicator, turn indent, and user prompt bubble.
+- `transcriptPrimitives.module.css`: Shared transcript primitives: disclosure loading indicator, turn indent, user prompt bubble, timed messages, and the reveal mark.

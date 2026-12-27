@@ -6,7 +6,7 @@ import { useCurrentMatches, useLocation, useParams } from "@solidjs/router";
 import { taskIdFromParam } from "./taskPath";
 
 /** Subviews that routes.tsx mounts under /task/:taskId, each named by its route's info. */
-export const taskSubviews = ["diff", "info", "perf", "processes", "view", "vnc"] as const;
+export const taskSubviews = ["agents", "diff", "info", "perf", "processes", "view", "vnc"] as const;
 
 export type TaskSubview = (typeof taskSubviews)[number];
 

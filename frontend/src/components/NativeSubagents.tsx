@@ -1,27 +1,19 @@
-// Native activity disclosures show scope and status icons and the reported model and effort, keep summaries mounted, and build child transcripts and results only while open.
+// Subagent rows link from the transcript to each run's view and show scope and status icons, the reported model and effort, and the duration.
 
-import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import type { HistoryActivity, HistoryBackgroundCommand } from "@sdk/types.gen";
-import { inRun, type AgentRun } from "../agentRuns";
-import { createActivityHistory } from "../historyDisclosure";
-import { NativeActivityTracker } from "../nativeSubagents";
-import RetryAlert from "./RetryAlert";
-import { loadFailed } from "../failures";
+import type { AgentRun } from "../agentRuns";
 import Duration from "./Duration";
 import StatusIcon, { type StatusIconState } from "./StatusIcon";
-import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
 import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
+import OpenIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import BatchIcon from "@material-symbols/svg-400/outlined/groups.svg?solid";
 import NamedIcon from "./NamedIcon";
-import { backgroundCommandStatus, nativeActivityStatus, nativeModelEffort, nativeTerminal } from "../nativeSubagents";
+import { backgroundCommandStatus, nativeActivityStatus, nativeModelEffort } from "../nativeSubagents";
 import { formatTimingDuration } from "../timing";
 import { createLiveDuration } from "../liveDuration";
 import styles from "./NativeSubagents.module.css";
-import type { MessageGroup } from "../grouping";
-import { aggregateMessageGroups, IncrementalMessageGrouper } from "../grouping";
-
-type TranscriptRenderer = (groups: () => MessageGroup[]) => JSX.Element;
 
 // nativeStatusIcon maps a reported state to its icon. A running observation
 // under a settled parent and an unreported completion have none: their outcome
@@ -51,17 +43,10 @@ export function NativeActivityStatus(props: { activity: Pick<HistoryActivity, "s
   );
 }
 
-// NativeAgentCard renders one run's folded lifecycle: identity, lifecycle status, the
-// model and effort, and the result the harness reported. It is a details/summary so keyboard users can
-// expand it without a pointer.
-export function NativeAgentCard(props: {
-  run: AgentRun;
-  settled: boolean;
-  renderTranscript?: TranscriptRenderer;
-  onOpenChange?: (open: boolean) => void;
-}) {
+// NativeAgentSummary identifies one run: its scope, name, lifecycle status,
+// reported model and effort, and duration.
+export function NativeAgentSummary(props: { run: AgentRun; settled: boolean }) {
   const activity = () => props.run.activity;
-  const [open, setOpen] = createSignal(false);
   const duration = createLiveDuration(
     () => {
       return activity().startedAt?.getTime() ?? null;
@@ -73,54 +58,35 @@ export function NativeAgentCard(props: {
     () => !props.settled && activity().status === "running",
   );
   return (
-    <details
-      class={styles.card}
-      data-testid="native-subagent-card"
-      data-native-id={activity().id}
-      data-native-run={props.run.key}
-      data-started-at={activity().startedAt?.getTime()}
-      data-background={activity().background ? "true" : undefined}
-      onToggle={(event) => {
-        const expanded = event.currentTarget.open;
-        setOpen(expanded);
-        props.onOpenChange?.(expanded);
-      }}
-    >
-      <summary>
-        <span class={styles.summaryContent}>
-          <span class={styles.label}>
-            <Show
-              when={activity().scope === "batch"}
-              fallback={<NamedIcon icon={AgentIcon} label="Subagent" class={styles.scopeIcon} />}
-            >
-              <NamedIcon icon={BatchIcon} label="Batch" class={styles.scopeIcon} />
-            </Show>
-            {activity().label || "Unnamed"}
-          </span>
-          <NativeActivityStatus activity={activity()} settled={props.settled} />
-          <Show when={nativeModelEffort(activity())}>{(value) => <ModelEffort value={value()} />}</Show>
-          <Show when={activity().background}>
-            <span class={styles.background}>background</span>
-          </Show>
-          <Show when={duration() !== null}>
-            <Duration class={styles.duration} data-testid="native-subagent-duration">
-              {formatTimingDuration(duration() ?? 0)}
-            </Duration>
-          </Show>
-        </span>
-      </summary>
-      <Show when={open()}>
-        <NativeAgentDetails run={props.run} renderTranscript={props.renderTranscript} />
+    <span class={styles.summaryContent}>
+      <span class={styles.label}>
+        <Show
+          when={activity().scope === "batch"}
+          fallback={<NamedIcon icon={AgentIcon} label="Subagent" class={styles.scopeIcon} />}
+        >
+          <NamedIcon icon={BatchIcon} label="Batch" class={styles.scopeIcon} />
+        </Show>
+        {activity().label || "Unnamed"}
+      </span>
+      <NativeActivityStatus activity={activity()} settled={props.settled} />
+      <Show when={nativeModelEffort(activity())}>{(value) => <ModelEffort value={value()} />}</Show>
+      <Show when={activity().background}>
+        <span class={styles.background}>background</span>
       </Show>
-    </details>
+      <Show when={duration() !== null}>
+        <Duration class={styles.duration} data-testid="native-subagent-duration">
+          {formatTimingDuration(duration() ?? 0)}
+        </Duration>
+      </Show>
+    </span>
   );
 }
 
 // ModelEffort shows the reported model and effort. Its hover title shows the
 // full value only when the text hides part of it: a provider prefix, or an
 // ellipsis, measured when the pointer enters because the row width changes. It
-// is a native title, not Tooltip: a focusable trigger inside the summary would
-// nest a control in the disclosure's button.
+// is a native title, not Tooltip: a focusable trigger would nest a control in
+// the row's link.
 function ModelEffort(props: { value: { text: string; full: string; prefixed: boolean } }) {
   const [cut, setCut] = createSignal(false);
   return (
@@ -134,87 +100,14 @@ function ModelEffort(props: { value: { text: string; full: string; prefixed: boo
   );
 }
 
-function NativeAgentDetails(props: { run: AgentRun; renderTranscript?: TranscriptRenderer }) {
-  const activity = () => props.run.activity;
-  const body = createActivityHistory(activity);
-  // The history holds every run of the agent; the card shows its own.
-  const messages = createMemo(
-    () => {
-      const run = props.run;
-      return run.from === null && run.until === null
-        ? body.messages()
-        : body.messages().filter((event) => inRun(run, event));
-    },
-    undefined,
-    { equals: false },
-  );
-  const tracker = new NativeActivityTracker();
-  const folded = createMemo(() => tracker.derive(messages()).find((value) => value.id === activity().id));
-
-  const grouper = new IncrementalMessageGrouper();
-  const groups = createMemo(() => {
-    if (!props.renderTranscript) return [];
-    const grouped = grouper.group(
-      messages().filter(
-        (event) =>
-          event.kind !== "nativeSubagent" && event.kind !== "backgroundCommand" && event.kind !== "backgroundRetired",
-      ),
-    );
-    return aggregateMessageGroups(nativeTerminal(activity().status) ? grouper.finish() : grouped);
-  });
-  const showResult = createMemo(() => {
-    if (!groups().length) return true;
-    const result = folded()?.result?.trim();
-    if (!result) return false;
-    return !groups().some((group) => {
-      if (group.content) return group.kind === "text" && group.content.complete && group.content.text.trim() === result;
-      return group.events.findLast((event) => event.kind === "text")?.text?.text.trim() === result;
-    });
-  });
-  return (
-    <>
-      <Show when={body.loading()}>
-        <span role="status" aria-label="Loading subagent history">
-          <LoadingIcon width="13" height="13" aria-hidden="true" />
-        </span>
-      </Show>
-      <Show when={body.error()}>
-        {(error) => (
-          <RetryAlert
-            message={loadFailed("subagent history", error())}
-            label="Retry subagent history"
-            onRetry={body.retry}
-          />
-        )}
-      </Show>
-      <dl>
-        <dt>Identity</dt>
-        <dd>{activity().id}</dd>
-        <Show when={activity().groupID}>
-          <dt>Group</dt>
-          <dd>{activity().groupID}</dd>
-        </Show>
-      </dl>
-      <Show when={folded()?.prompt}>
-        <h4>Prompt</h4>
-        <pre>{folded()?.prompt}</pre>
-      </Show>
-      <Show when={groups().length}>{props.renderTranscript?.(groups)}</Show>
-      <Show when={showResult()}>
-        <h4>Result</h4>
-        <pre>{folded()?.result || "No result reported by the harness."}</pre>
-      </Show>
-    </>
-  );
-}
-
-// NativeAgents renders the cards anchored to one transcript item. It renders
-// nothing when the item has no anchored run.
+// NativeAgents renders the rows anchored to one transcript item, each a link to
+// its run's view. It renders nothing when the item has no anchored run.
 export default function NativeAgents(props: {
   runs: AgentRun[];
   settled: boolean;
-  renderTranscript?: TranscriptRenderer;
-  onOpenChange?: (key: string, open: boolean) => void;
+  href: (run: AgentRun) => string;
+  // openKey is the key of the run whose view is open beside the conversation.
+  openKey: string | null;
 }) {
   const byKey = createMemo(() => new Map(props.runs.map((run) => [run.key, run])));
   const keys = createMemo(() => props.runs.map((run) => run.key));
@@ -225,12 +118,22 @@ export default function NativeAgents(props: {
           {(key) => (
             <Show when={byKey().get(key)}>
               {(run) => (
-                <NativeAgentCard
-                  run={run()}
-                  settled={props.settled}
-                  renderTranscript={props.renderTranscript}
-                  onOpenChange={(open) => props.onOpenChange?.(key, open)}
-                />
+                // Not A: it would mark every run of a resumed agent, whose
+                // links differ only in their query.
+                <a
+                  link
+                  class={styles.card}
+                  href={props.href(run())}
+                  aria-current={props.openKey === key ? "page" : undefined}
+                  data-testid="native-subagent-card"
+                  data-native-id={run().activity.id}
+                  data-native-run={key}
+                  data-started-at={run().activity.startedAt?.getTime()}
+                  data-background={run().activity.background ? "true" : undefined}
+                >
+                  <NativeAgentSummary run={run()} settled={props.settled} />
+                  <OpenIcon class={styles.openIcon} width="16" height="16" aria-hidden="true" />
+                </a>
               )}
             </Show>
           )}

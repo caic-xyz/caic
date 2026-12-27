@@ -2,6 +2,7 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
+- `AgentPage.tsx`: AgentPage is the /task/:taskId/agents/:agentId route for one subagent run.
 - `DeviceLoginPage.module.css`: Host tokens and responsive page spacing for shared device pairing views.
 - `DeviceLoginPage.tsx`: Public pairing pages host the shared display and approval with normal caic cookie sessions, re-reading a refused approver in place and keeping an entered code through sign-in.
 - `DiffPage.tsx`: DiffPage is the /task/:taskId/diff route for a task's file changes.

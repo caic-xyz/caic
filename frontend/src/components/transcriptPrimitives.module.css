@@ -1,4 +1,4 @@
-/* Shared transcript primitives: disclosure loading indicator, turn indent, and user prompt bubble. */
+/* Shared transcript primitives: disclosure loading indicator, turn indent, user prompt bubble, timed messages, and the reveal mark. */
 
 .userInputMsg {
   padding: 0.4rem 0.6rem;
@@ -14,6 +14,46 @@
   padding-left: 6px;
   margin-left: 2px;
   border-left: 2px solid var(--color-border-light);
+}
+
+.timedItemContent {
+  display: flow-root;
+  min-width: 0;
+  contain: layout style;
+}
+
+/* The Markdown raw toolbar floats inside the text, so it lands left of this. */
+.messageTiming {
+  position: relative;
+  z-index: 2;
+  float: right;
+  margin: 0.15rem 0.5rem 0;
+}
+
+.messageTiming:empty {
+  display: none;
+}
+
+/* A revealed element carries a mark; the mark fades unless motion is reduced. */
+.revealed {
+  outline: 2px solid var(--color-focus-border);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .revealed {
+    animation: reveal-fade 1.6s ease-in forwards;
+  }
+}
+
+@keyframes reveal-fade {
+  60% {
+    outline-color: var(--color-focus-border);
+  }
+
+  100% {
+    outline-color: transparent;
+  }
 }
 
 .historyLoading {

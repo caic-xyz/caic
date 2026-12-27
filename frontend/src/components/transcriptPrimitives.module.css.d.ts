@@ -3,6 +3,10 @@ declare const classes: {
   readonly "history-loading": string;
   readonly "historyLoading": string;
   readonly "indentTurn": string;
+  readonly "messageTiming": string;
+  readonly "reveal-fade": string;
+  readonly "revealed": string;
+  readonly "timedItemContent": string;
   readonly "userInputMsg": string;
 };
 export default classes;

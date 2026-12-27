@@ -5,13 +5,14 @@ import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?so
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 
 import type { HistoryRunningTurn, HistorySection, HistoryTurn } from "@sdk/types.gen";
+import { useArrowStepping } from "../arrowStepping";
 import { contextEndDetail } from "../contextEnd";
 import { formatChangeStat, formatMoney, formatTime, formatTokens, formatUSD } from "../formatting";
 import { formatExactSeconds, formatTotalDuration } from "../timing";
 import { turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
 import ChartDataTable from "./ChartDataTable";
-import { PerformanceBody, PerformanceSection, useArrowStepping } from "./PerformanceDetail";
+import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
 import Table from "./Table";
 import TurnStrip, { createRunningElapsed, type TurnStripLane } from "./TurnStrip";
 import styles from "./ContextDetail.module.css";

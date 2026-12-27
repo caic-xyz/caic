@@ -9,3 +9,13 @@ export const idleTaskStates: ReadonlySet<string> = new Set<TaskState>([
   "asking",
   "has_plan",
 ]);
+
+/** States in which the task's session is live, so its open background work is current rather than stale. */
+export const liveTaskStates: ReadonlySet<string> = new Set<TaskState>([
+  ...(idleTaskStates as ReadonlySet<TaskState>),
+  "branching",
+  "provisioning",
+  "purging",
+  "running",
+  "starting",
+]);

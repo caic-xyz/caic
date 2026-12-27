@@ -2,6 +2,7 @@
 import { ok } from "node:assert/strict";
 import { createServer, request as httpRequest, type ServerResponse } from "node:http";
 import { once } from "node:events";
+import type { Page } from "@playwright/test";
 
 import { test, expect, createTaskAPI, waitForTaskState, resizeViewport, API_PREFIX } from "../helpers";
 
@@ -70,13 +71,18 @@ for (const width of [390, 1280]) {
       const cards = page.getByTestId("native-subagent-card");
       const cardA = page.locator('[data-native-id="codex:thread:child-a"]');
       const cardB = page.locator('[data-native-id="codex:thread:child-b"]');
-      const tool = (thread: string) =>
-        page.locator(`[data-tool-key='${JSON.stringify([thread, "", "review-turn", "", "shared-tool"])}']`);
-      const toolA = tool("child-a");
-      const toolB = tool("child-b");
-      const rootTool = tool("parent");
-      const groupA = cardA.locator("details").filter({ has: toolA }).first();
-      const groupB = cardB.locator("details").filter({ has: toolB }).first();
+      // A view shows one subagent, so a second tab follows child B live.
+      const pageB = await page.context().newPage();
+      await resizeViewport(pageB, { width, height: 900 });
+      const viewA = page.getByTestId("agent-detail");
+      const viewB = pageB.getByTestId("agent-detail");
+      const tool = (tab: Page, thread: string) =>
+        tab.locator(`[data-tool-key='${JSON.stringify([thread, "", "review-turn", "", "shared-tool"])}']`);
+      const toolA = tool(page, "child-a");
+      const toolB = tool(pageB, "child-b");
+      const rootTool = tool(page, "parent");
+      const groupA = viewA.locator("details").filter({ has: toolA }).first();
+      const groupB = viewB.locator("details").filter({ has: toolB }).first();
       const totals = async () => {
         const task = await api.getTask(id);
         return {
@@ -87,21 +93,23 @@ for (const width of [390, 1280]) {
           cost: task.costUSD,
         };
       };
-      const message = (thread: string, item: string, kind: string) =>
-        page.locator(`[data-message-key='${JSON.stringify([thread, "review-turn", item, kind])}']`);
-      const answerA = message("child-a", "polygon", "text");
-      const answerB = message("child-b", "assembly", "text");
-      const discarded = message("child-a", "discarded", "text");
-      const reasoning = message("parent", "reasoning", "thinking");
+      const message = (tab: Page, thread: string, item: string, kind: string) =>
+        tab.locator(`[data-message-key='${JSON.stringify([thread, "review-turn", item, kind])}']`);
+      const answerA = message(page, "child-a", "polygon", "text");
+      const answerB = message(pageB, "child-b", "assembly", "text");
+      const discarded = message(page, "child-a", "discarded", "text");
+      const reasoning = message(page, "parent", "reasoning", "thinking");
 
       await expect(cards).toHaveCount(2);
-      await cardB.locator(":scope > summary").press("Enter");
-      await cardA.locator(":scope > summary").press("Enter");
+      const hrefB = await cardB.getAttribute("href");
+      ok(hrefB);
+      await pageB.goto(hrefB);
+      await cardA.press("Enter");
       await expect(answerA).toContainText("A bow");
       await expect(answerB).toContainText("Assembly draft");
       await expect(discarded).toContainText("Discarded draft");
       await expect(reasoning.locator("details")).not.toHaveAttribute("open");
-      const originalCard = await cardA.elementHandle();
+      const originalCard = await viewA.elementHandle();
       const originalMessage = await answerA.elementHandle();
       expect(originalCard).not.toBeNull();
       expect(originalMessage).not.toBeNull();
@@ -132,13 +140,13 @@ for (const width of [390, 1280]) {
       await expect(discarded).toBeEmpty();
       await expect(reasoning.locator("pre")).toHaveText("Considering validation while children research.");
       await expect(reasoning.locator("pre")).not.toBeVisible();
-      await expect(cardA).not.toContainText("Assembly draft");
-      await expect(cardB).not.toContainText("bowtie");
-      await expect(cardA).not.toContainText("Considering validation");
+      await expect(viewA).not.toContainText("Assembly draft");
+      await expect(viewB).not.toContainText("bowtie");
+      await expect(viewA).not.toContainText("Considering validation");
       await expect(toolA.locator(":scope > summary")).toBeFocused();
-      expect(await cardA.evaluate((el, original) => el === original, originalCard)).toBe(true);
+      expect(await viewA.evaluate((el, original) => el === original, originalCard)).toBe(true);
       expect(await answerA.evaluate((el, original) => el === original, originalMessage)).toBe(true);
-      await expect(cardA).toHaveAttribute("open", "");
+      await expect(cardA).toHaveAttribute("aria-current", "page");
 
       await expect(groupA.locator(":scope > summary")).toContainText("0/1 tools");
       await expect(groupB.locator(":scope > summary")).toContainText("0/1 tools");
@@ -147,7 +155,7 @@ for (const width of [390, 1280]) {
       );
       expect(await toolA.evaluate((el, original) => el === original, originalTool)).toBe(true);
       await expect(toolA).toHaveAttribute("open", "");
-      await expect(cardB.locator(":scope > summary").getByRole("img", { name: "Running" })).toBeVisible();
+      await expect(viewB.getByLabel("Subagent controls").getByRole("img", { name: "Running" })).toBeVisible();
       expect((await api.getTask(id)).state).toBe("running");
 
       // The burst can close a bounded live subscription. Wait for its recovery
@@ -189,7 +197,6 @@ for (const width of [390, 1280]) {
         await reader.cancel();
       }
       await expect(toolA).not.toContainText("child-a missed output");
-      await expect(toolB).not.toContainText("child-b missed output");
       await expect(rootTool).not.toContainText("parent missed output");
       reconnectGate.resolve();
       reconnectGate = null;
@@ -208,43 +215,43 @@ for (const width of [390, 1280]) {
       await expect(groupB.locator(":scope > summary")).toContainText("0/1 tools");
       expect((await api.getTask(id)).state).toBe("running");
       await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS_FINISH" } });
-      await expect(cardA.locator(":scope > summary").getByRole("img", { name: "Completed" })).toBeVisible();
-      await expect(cardB.locator(":scope > summary").getByRole("img", { name: "Failed" })).toBeVisible();
+      await expect(viewA.getByLabel("Subagent controls").getByRole("img", { name: "Completed" })).toBeVisible();
+      await expect(viewB.getByLabel("Subagent controls").getByRole("img", { name: "Failed" })).toBeVisible();
       expect((await api.getTask(id)).state).toBe("running");
       await expect(toolA.locator(":scope > summary")).toBeFocused();
-      await expect(cardB).toContainText("Assembly command failed");
-      await expect(cardB).toContainText("Assembly child failed independently");
-      await expect(cardA.getByTestId("orphan-tool")).toHaveCount(1);
-      await expect(cardB.getByTestId("orphan-tool")).toHaveCount(1);
-      await cardA.getByTestId("orphan-tool").locator("summary").press("Enter");
-      await cardB.getByTestId("orphan-tool").locator("summary").press("Enter");
-      await expect(cardA).toContainText("Unmatched result remains visible");
-      await expect(cardB).toContainText("Unmatched output remains visible");
+      await expect(viewB).toContainText("Assembly command failed");
+      await expect(viewB).toContainText("Assembly child failed independently");
+      await expect(viewA.getByTestId("orphan-tool")).toHaveCount(1);
+      await expect(viewB.getByTestId("orphan-tool")).toHaveCount(1);
+      await viewA.getByTestId("orphan-tool").locator("summary").press("Enter");
+      await viewB.getByTestId("orphan-tool").locator("summary").press("Enter");
+      await expect(viewA).toContainText("Unmatched result remains visible");
+      await expect(viewB).toContainText("Unmatched output remains visible");
       await toolA.locator(":scope > summary").focus();
       await api.sendInput(id, { prompt: { text: "FAKE_CONCURRENT_STREAMS_ROOT_FINISH" } });
       await waitForTaskState(api, id, "waiting");
-      await expect(cardA.locator(":scope > summary").getByRole("img", { name: "Completed" })).toBeVisible();
-      await expect(cardB.locator(":scope > summary").getByRole("img", { name: "Failed" })).toBeVisible();
+      await expect(viewA.getByLabel("Subagent controls").getByRole("img", { name: "Completed" })).toBeVisible();
+      await expect(viewB.getByLabel("Subagent controls").getByRole("img", { name: "Failed" })).toBeVisible();
       await expect(answerB).toContainText("Assembly frames preserve local transforms.");
-      await expect(cardB).not.toContainText("Assembly draft");
-      await expect(cardB.getByText("Assembly frames preserve local transforms.", { exact: true })).toHaveCount(1);
-      await expect(cardA.getByText("Polygon review finished; evidence preserved.", { exact: true })).toBeVisible();
+      await expect(viewB).not.toContainText("Assembly draft");
+      await expect(viewB.getByText("Assembly frames preserve local transforms.", { exact: true })).toHaveCount(1);
+      await expect(viewA.getByText("Polygon review finished; evidence preserved.", { exact: true })).toBeVisible();
       await expect(toolA.locator(":scope > summary")).toBeFocused();
-      expect(await cardA.evaluate((el, original) => el === original, originalCard)).toBe(true);
+      expect(await viewA.evaluate((el, original) => el === original, originalCard)).toBe(true);
       expect(await answerA.evaluate((el, original) => el === original, originalMessage)).toBe(true);
-      await expect(cardA).toHaveAttribute("open", "");
-      await expect(page.getByText("Parent summary remains separate.", { exact: true })).toBeVisible();
+      await expect(cardA).toHaveAttribute("aria-current", "page");
+      await expect(page.getByText("Parent summary remains separate.", { exact: true })).toBeAttached();
 
       const expectedTotals = { input: 123, output: 45, created: 6, read: 78, cost: 0.37 };
       expect(await totals()).toEqual(expectedTotals);
       expect((await api.getTask(id)).reportedModel).toBe("root-model");
-      await expect(page.getByTestId("tool-call")).toHaveCount(3);
+      await expect(page.getByTestId("tool-call")).toHaveCount(2);
 
-      await cardA.locator(":scope > summary").press("Enter");
+      await page.keyboard.press("Escape");
       await expect(answerA).toHaveCount(0);
       await expect(toolA).toHaveCount(0);
-      await expect(cardA.locator(":scope > summary").getByRole("img", { name: "Completed" })).toBeVisible();
-      await cardA.locator(":scope > summary").press("Enter");
+      await expect(cardA.getByRole("img", { name: "Completed" })).toBeVisible();
+      await cardA.press("Enter");
       await expect(answerA.locator("li")).toHaveText([
         "A bowtie uses Earcut.",
         "Validate contours before triangulation.",
@@ -256,26 +263,26 @@ for (const width of [390, 1280]) {
       // scrolling or otherwise asking the conversation to load older records.
       await expect(page.getByText("Setup logs", { exact: true })).toHaveCount(1);
       await expect(cards).toHaveCount(2);
-      await cardB.locator(":scope > summary").press("Enter");
-      await cardA.locator(":scope > summary").press("Enter");
+      await expect(page.getByTestId("agent-detail")).toHaveCount(1);
+      await pageB.reload();
       await expect(answerA.locator("li")).toHaveText([
         "A bowtie uses Earcut.",
         "Validate contours before triangulation.",
       ]);
       await expect(answerA.locator("code")).toHaveText("Earcut");
       await expect(discarded).toBeEmpty();
-      await expect(cardB.getByText("Assembly frames preserve local transforms.", { exact: true })).toHaveCount(1);
-      await expect(cardA.getByText("Polygon review finished; evidence preserved.", { exact: true })).toBeVisible();
+      await expect(viewB.getByText("Assembly frames preserve local transforms.", { exact: true })).toHaveCount(1);
+      await expect(viewA.getByText("Polygon review finished; evidence preserved.", { exact: true })).toBeVisible();
       await expect(reasoning.locator("details")).not.toHaveAttribute("open");
       await expect(reasoning.locator("pre")).toHaveText("Considering validation while children research.");
       for (const card of await cards.all()) {
         expect(await card.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      await expect(cardA.locator(":scope > summary").getByRole("img", { name: "Completed" })).toBeVisible();
-      await expect(cardB.locator(":scope > summary").getByRole("img", { name: "Failed" })).toBeVisible();
+      await expect(viewA.getByLabel("Subagent controls").getByRole("img", { name: "Completed" })).toBeVisible();
+      await expect(viewB.getByLabel("Subagent controls").getByRole("img", { name: "Failed" })).toBeVisible();
       expect(await totals()).toEqual(expectedTotals);
-      await expect(page.getByTestId("tool-call")).toHaveCount(3);
+      await expect(page.getByTestId("tool-call")).toHaveCount(2);
       await groupA.locator(":scope > summary").press("Enter");
       await groupB.locator(":scope > summary").press("Enter");
       await toolA.locator(":scope > summary").press("Enter");
@@ -287,13 +294,13 @@ for (const width of [390, 1280]) {
       await expect(toolB).toContainText("Assembly command failed");
       await expect(rootTool).not.toContainText("child-a output");
       await toolA.locator(":scope > summary").focus();
-      await cardA.scrollIntoViewIfNeeded();
+      await viewA.scrollIntoViewIfNeeded();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
       await toolB.locator(":scope > summary").focus();
-      await cardB.scrollIntoViewIfNeeded();
+      await viewB.scrollIntoViewIfNeeded();
       await expect(toolB.locator(":scope > summary")).toBeFocused();
-      expect(await cardB.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+      expect(await viewB.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
 
       expect(appErrors).toEqual([]);
     } finally {

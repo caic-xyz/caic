@@ -9,7 +9,6 @@ declare const classes: {
   readonly "inputForm": string;
   readonly "messageArea": string;
   readonly "messageContent": string;
-  readonly "messageTiming": string;
   readonly "pendingInput": string;
   readonly "placeholder": string;
   readonly "promptControlIcon": string;
@@ -27,13 +26,10 @@ declare const classes: {
   readonly "quotaRecoveryActions": string;
   readonly "quotaRecoveryText": string;
   readonly "quotaRecoveryTitle": string;
-  readonly "reveal-fade": string;
-  readonly "revealed": string;
   readonly "safetyTitle": string;
   readonly "safetyWarning": string;
   readonly "taskPrompt": string;
   readonly "taskPromptTitle": string;
   readonly "textInput": string;
-  readonly "timedItemContent": string;
 };
 export default classes;

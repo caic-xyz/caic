@@ -1,4 +1,4 @@
-// Links turn-view spans to transcript items in both directions: span activation reveals an item; item hover marks spans.
+// Links turn-view spans and tool calls to transcript items: activation reveals an item; item hover marks spans.
 
 import { createSignal, type Accessor } from "solid-js";
 
@@ -9,7 +9,7 @@ export interface TranscriptTarget {
   toolKey: string | null;
   // nativeID is the HistoryActivity whose card is the target.
   nativeID: string | null;
-  // ownerAgentID names the HistoryActivity whose transcript holds the call.
+  // ownerAgentID names the HistoryActivity whose own view holds the call.
   ownerAgentID: string | null;
   // at, in epoch milliseconds, places a target that no element identifies,
   // such as model time, and finds the archived context that holds a target.
@@ -18,10 +18,9 @@ export interface TranscriptTarget {
 
 // TranscriptRevealer is the conversation's side of the link.
 export interface TranscriptRevealer {
-  // visible reports whether the conversation is on screen beside the caller.
-  visible: () => boolean;
   // reveal scrolls to the target and marks it; focus moves keyboard focus to
-  // it. A conversation that is not visible yet waits until it is.
+  // it. When a view covers the conversation, reveal closes that view first and
+  // always moves focus. A call that a subagent made opens in the subagent's view.
   reveal: (target: TranscriptTarget, focus: boolean) => void;
 }
 

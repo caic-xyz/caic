@@ -62,7 +62,6 @@ function TurnRoute(props: { costUpdating: boolean; running: HistoryRunningTurn |
           running={props.running}
           href={href}
           contextHref={contextHref}
-          conversationHref="/task/@abc"
           costUpdating={props.costUpdating}
         />
       )}

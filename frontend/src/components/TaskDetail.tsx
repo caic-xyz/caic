@@ -16,7 +16,7 @@ import {
   type Accessor,
   type Setter,
 } from "solid-js";
-import { A } from "@solidjs/router";
+import { A, useNavigate } from "@solidjs/router";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import EditIcon from "@material-symbols/svg-400/outlined/edit.svg?solid";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -29,8 +29,6 @@ import {
   type EventMessage,
   type ForgeCheck,
   type GitRepositoryState,
-  type HistoryActivity,
-  type HistoryBackgroundCommand,
   type HistoryEvent,
   type ImageConstraints,
   type PendingInput,
@@ -42,7 +40,15 @@ import {
 import { useHostMode } from "@gomodedev/gomode/web/HostMode";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 
-import { agentRuns, longestAgentTime, sumAgentTime, turnAgentTime as readAgentTime, type AgentRun } from "../agentRuns";
+import { activitiesByTool, commandsByTool } from "../activityIndex";
+import {
+  longestAgentTime,
+  runAt,
+  runsInRowOrder,
+  sumAgentTime,
+  turnAgentTime as readAgentTime,
+  type AgentRun,
+} from "../agentRuns";
 import { anchorRow, groupAnchor, sessionAnchor, turnAnchor } from "../anchorKeys";
 import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
@@ -64,11 +70,13 @@ import type { DraftImage } from "../images";
 import { createLiveDuration } from "../liveDuration";
 import { assignAnchorsFromIndex, assignNativeAnchors, buildAnchorIndex } from "../nativeSubagents";
 import { formatQuotaCountdown } from "../quota";
-import { abortOnUserScroll, revealElement, waitForElement, whenVisible } from "../revealElement";
+import { abortOnUserScroll, revealElement, REVEAL_TIMEOUT_MS, waitForElement, whenVisible } from "../revealElement";
 import { RootConversationProjection } from "../rootConversation";
 import { inputImageViewURL } from "../runtimePath";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
-import { idleTaskStates } from "../taskStates";
+import { idleTaskStates, liveTaskStates } from "../taskStates";
+import { agentToolPath, taskAgentPath } from "../taskPath";
+import { useOpenAgentRun } from "../openAgent";
 import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
 import { isTaskViewEscape, useTaskView } from "../taskView";
 import { VisualTimingTracker } from "../timing";
@@ -105,7 +113,6 @@ const expandedTurnsByTask = new Map<string, Set<string>>();
 const expandedSessionsByTask = new Map<string, Set<string>>();
 
 // A chip waits this long for a lazily loaded body to render its target.
-const REVEAL_TIMEOUT_MS = 10_000;
 
 interface Props {
   taskId: string;
@@ -178,6 +185,7 @@ interface Props {
 export default function TaskDetail(props: Props) {
   const hostMode = useHostMode();
   const view = useTaskView();
+  const navigate = useNavigate();
   const fullscreen = view.conversationFullscreen;
   const toggleFullscreen = useTaskFullscreenToggle(fullscreen);
   const timeline = useTaskTimeline();
@@ -190,35 +198,10 @@ export default function TaskDetail(props: Props) {
       .slice(0, -1)
       .map((section) => section.id),
   );
-  const [openRunKeys, setOpenRunKeys] = createSignal<ReadonlySet<string>>(new Set());
-  const runs = createMemo(() => (metadata()?.activities ?? []).flatMap(agentRuns));
-  const incarnation = createMemo(() => `${props.taskId}:${timeline.manifest()?.bootstrap.generation ?? ""}`);
-  createEffect(() => {
-    incarnation();
-    setOpenRunKeys(new Set<string>());
-  });
-  const pinRun = (key: string, open: boolean) => {
-    const activity = runs().find((run) => run.key === key)?.activity;
-    const home = activity ? activity.sectionID : null;
-    const focused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement.closest<HTMLElement>("[data-native-id]")
-        : null;
-    const restore =
-      !open && activity?.status !== "running" && home !== currentSection()?.id && focused?.dataset.nativeRun === key;
-    setOpenRunKeys((previous) => {
-      const next = new Set(previous);
-      if (open) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-    if (restore && home)
-      queueMicrotask(() => {
-        const area = messageArea();
-        if (!area?.isConnected) return;
-        anchorRow(area, sessionAnchor(home))?.querySelector("button")?.focus();
-      });
-  };
+  const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
+  const openRun = useOpenAgentRun(runs);
+  const runHref = (run: AgentRun) =>
+    taskAgentPath(view.route()?.path ?? `/task/@${props.taskId}`, run.activity.id, run.activity.runID || null);
   const displayedAtRoot = (event: EventMessage) => historyRoot(event, metadata()?.routing ?? []);
   // Rebuilt from the record stream, so a reload during a push restores its entry.
   const syncTracker = new SyncActivityTracker();
@@ -663,18 +646,7 @@ export default function TaskDetail(props: Props) {
   // Detail SSE can show an ask before the task-list SSE patches the task state.
   const isPendingAsk = () => props.taskState === "pending" && hasUnansweredAsk();
 
-  const isActive = () => {
-    const s = props.taskState;
-    return (
-      s === "running" ||
-      s === "branching" ||
-      s === "provisioning" ||
-      s === "starting" ||
-      idleTaskStates.has(s) ||
-      s === "purging" ||
-      isPendingAsk()
-    );
-  };
+  const isActive = () => liveTaskStates.has(props.taskState) || isPendingAsk();
 
   const isWaiting = () => idleTaskStates.has(props.taskState) || isPendingAsk();
   const isRecoverable = () => props.taskState === "stopped" || props.taskState === "crashed";
@@ -738,51 +710,8 @@ export default function TaskDetail(props: Props) {
 
   // Payload-free lifecycle summaries remain available across context boundaries.
   const nativeSettled = () => !isActive();
-  const renderNativeTranscript = (groups: () => MessageGroup[]) => (
-    <Index each={groups()}>
-      {(group) => (
-        <div data-testid="stream-message" data-message-key={group().messageKey}>
-          <Show when={hasGroupTiming(group())}>
-            <div class={styles.timedItemContent}>
-              <span class={styles.messageTiming}>
-                <GroupTiming
-                  group={group()}
-                  backgroundByToolUseID={backgroundByToolUseID}
-                  backgroundSettled={backgroundSettled}
-                />
-              </span>
-              <GroupContent
-                group={group}
-                taskId={props.taskId}
-                isWaiting={() => false}
-                lastAskGroup={() => null}
-                answer={props.answer}
-                currentPlan={null}
-                turnTiming={() => undefined}
-                now={() => props.now}
-                nativeByToolUseID={nativeByToolUseID}
-                nativeSettled={nativeSettled}
-                backgroundByToolUseID={backgroundByToolUseID}
-                backgroundSettled={backgroundSettled}
-              />
-            </div>
-          </Show>
-        </div>
-      )}
-    </Index>
-  );
   // Correlate canonical native activity with the tool card that spawned it.
-  const nativeByToolUseID = createMemo(() => {
-    const byTool = new Map<string, HistoryActivity[]>();
-    for (const activity of metadata()?.activities ?? []) {
-      if (!activity.toolUseID) continue;
-      const key = toolIdentity(activity.source, activity.toolUseID);
-      const list = byTool.get(key);
-      if (list) list.push(activity);
-      else byTool.set(key, [activity]);
-    }
-    return byTool;
-  });
+  const nativeByToolUseID = createMemo(() => activitiesByTool(metadata()));
   // Index completed transcript anchors once per structural change and extend
   // with only the live tail during streaming so anchor lookups stay O(log N).
   const completedAnchors = createMemo(() => buildAnchorIndex(completedTranscriptItems(), null));
@@ -796,8 +725,8 @@ export default function TaskDetail(props: Props) {
     const holdFuture = moreCompletedTurnsLoading();
     const loadedEndTs = holdFuture ? transcriptAnchors().lastEndTs : 0;
     return runs().filter(
-      ({ key, activity }) =>
-        (activity.status === "running" || openRunKeys().has(key) || activity.sectionID === currentID) &&
+      ({ activity }) =>
+        (activity.status === "running" || activity.sectionID === currentID) &&
         (!holdFuture || activity.anchorAt.getTime() <= loadedEndTs),
     );
   });
@@ -920,30 +849,35 @@ export default function TaskDetail(props: Props) {
   // command that outlives its call, from the server-owned lifecycle metadata.
   const backgroundSettled = () => !isActive();
   // Each detached command belongs to the one tool call that launched it.
-  const backgroundByToolUseID = createMemo(() => {
-    const byTool = new Map<string, HistoryBackgroundCommand>();
-    for (const command of metadata()?.backgroundCommands ?? []) {
-      if (command.toolUseID) byTool.set(toolIdentity(command.source, command.toolUseID), command);
-    }
-    return byTool;
-  });
+  const backgroundByToolUseID = createMemo(() => commandsByTool(metadata()));
   const backgroundItems = createMemo(() => activeBackgroundItems(metadata(), backgroundSettled()));
   // A chip or a turn-view span reveals its transcript element in the first
   // place that holds it: the current transcript (expanding its past turn), the
-  // owning agent's card, the archived context that predates it, or the
-  // transcript row nearest its time. The tool call or agent card it names
-  // opens too. Each step lands on the closest visible
+  // archived context that predates it, or the transcript row nearest its time.
+  // The tool call it names opens too. A call that a subagent made opens in that
+  // subagent's view instead. Each step lands on the closest visible
   // ancestor while lazily rendered bodies load. User scrolling cancels the
-  // remaining steps. A hidden conversation, such as behind a full-screen turn
-  // view, waits until navigation shows it.
+  // remaining steps. A conversation behind another view, such as a full-screen
+  // turn view, shows first.
   let revealAbort: AbortController | null = null;
   onCleanup(() => revealAbort?.abort());
   const reveal = (target: TranscriptTarget, focus: boolean) => {
     revealAbort?.abort();
+    const taskPath = view.route()?.path;
+    if (target.ownerAgentID !== null && target.toolKey !== null && taskPath) {
+      const owner = metadata()?.activities?.find((activity) => activity.id === target.ownerAgentID);
+      const run = owner && runAt(owner, target.at);
+      const path = taskAgentPath(taskPath, target.ownerAgentID, run?.activity.runID || null);
+      const href = agentToolPath(path, target.toolKey);
+      navigate(view.mode() === "fullscreen" ? `${href}&fullscreen=1` : href);
+      return;
+    }
+    const covered = !conversationVisible();
     const abort = new AbortController();
     revealAbort = abort;
     abortOnUserScroll(abort);
-    void revealTarget(target, focus, abort.signal).finally(() => abort.abort());
+    if (covered && taskPath) navigate(taskPath);
+    void revealTarget(target, focus || covered, abort.signal).finally(() => abort.abort());
   };
   const revealBackground = (item: BackgroundItem) => reveal(backgroundTarget(item), true);
   // The workspace makes a conversation hidden behind a subview inert.
@@ -952,7 +886,7 @@ export default function TaskDetail(props: Props) {
     return !!area && !area.closest("[inert]");
   };
   const links = useTranscriptLinks();
-  const revealer = { visible: conversationVisible, reveal };
+  const revealer = { reveal };
   links.setRevealer(revealer);
   onCleanup(() => {
     if (links.revealer() === revealer) links.setRevealer(null);
@@ -966,7 +900,11 @@ export default function TaskDetail(props: Props) {
     const land = (el: HTMLElement, open = false) => {
       if (signal.aborted) return;
       const desktopTool = el.hasAttribute("data-tool-key") && !shellViewport();
-      revealElement(el, styles.revealed, { focus, open, scroll: desktopTool ? historyScroll.reveal : undefined });
+      revealElement(el, transcriptStyles.revealed, {
+        focus,
+        open,
+        scroll: desktopTool ? historyScroll.reveal : undefined,
+      });
     };
     const wait = (find: () => HTMLElement | null) => waitForElement(root, find, signal, REVEAL_TIMEOUT_MS);
     const toolKey = target.toolKey;
@@ -991,14 +929,6 @@ export default function TaskDetail(props: Props) {
     if (turn) toggleTurn(turn.key);
     const direct = findTarget();
     if (direct) return land(direct, true);
-    const card = target.ownerAgentID ? agentCardAt(root, target.ownerAgentID, target.at) : null;
-    if (card) {
-      land(card);
-      card.open = true;
-      const call = await wait(findTarget);
-      if (call) land(call, true);
-      return;
-    }
     const section = archivedSectionAt(target.at);
     if (section) {
       if (!expandedSessionKeys().has(section.id)) toggleSession(section.id);
@@ -1008,17 +938,8 @@ export default function TaskDetail(props: Props) {
       if (!turnRow) return;
       land(turnRow);
       if (!identified) return;
-      // A settled agent's card renders only inside its archived context.
-      const { ownerAgentID } = target;
-      if (ownerAgentID) {
-        const owner = await wait(() => agentCardAt(root, ownerAgentID, target.at));
-        if (!owner || signal.aborted) return;
-        land(owner);
-        if (owner instanceof HTMLDetailsElement) owner.open = true;
-      } else {
-        const key = (turnRow.dataset.anchorKey ?? "").slice(turnAnchor("").length);
-        if (!expandedTurnKeys().has(key)) toggleTurn(key);
-      }
+      const key = (turnRow.dataset.anchorKey ?? "").slice(turnAnchor("").length);
+      if (!expandedTurnKeys().has(key)) toggleTurn(key);
       const call = await wait(findTarget);
       if (call) land(call, true);
       return;
@@ -1075,9 +996,9 @@ export default function TaskDetail(props: Props) {
     return (
       <Index each={groups()}>
         {(group) => (
-          <div class={styles.timedItemContent}>
+          <div class={transcriptStyles.timedItemContent}>
             <Show when={hasGroupTiming(group()) && !group().events.some((event) => event.kind === "result")}>
-              <span class={styles.messageTiming}>
+              <span class={transcriptStyles.messageTiming}>
                 <GroupTiming
                   group={group()}
                   segments={group().timingSegments}
@@ -1112,11 +1033,8 @@ export default function TaskDetail(props: Props) {
     );
   };
   const renderArchivedRuns = (id: string) => {
-    const archived = () =>
-      runs().filter(
-        ({ key, activity }) => activity.status !== "running" && activity.sectionID === id && !openRunKeys().has(key),
-      );
-    return <NativeAgents runs={archived()} settled={nativeSettled()} renderTranscript={renderNativeTranscript} />;
+    const archived = () => runs().filter(({ activity }) => activity.status !== "running" && activity.sectionID === id);
+    return <NativeAgents runs={archived()} settled={nativeSettled()} href={runHref} openKey={openRun()?.key ?? null} />;
   };
   const agentTimes = createMemo(
     () => new Map((metadata()?.turns ?? []).map((turn) => [turn.number, readAgentTime(turn, nativeSettled())])),
@@ -1242,14 +1160,7 @@ export default function TaskDetail(props: Props) {
             tabIndex={0}
             role="region"
             onClick={(event) => {
-              if (event.defaultPrevented || shellViewport() || !(event.target instanceof Element)) return;
-              const call = event.target.closest("summary")?.parentElement;
-              if (!(call instanceof window.HTMLDetailsElement) || !call.hasAttribute("data-tool-key") || call.open)
-                return;
-              // Apply the native disclosure before measuring its expanded bounds.
-              event.preventDefault();
-              call.open = true;
-              historyScroll.reveal(call);
+              if (!shellViewport()) historyScroll.openToolCall(event);
             }}
             aria-label="Task conversation"
             data-testid="task-message-area"
@@ -1330,8 +1241,8 @@ export default function TaskDetail(props: Props) {
                               : []
                           }
                           settled={nativeSettled()}
-                          renderTranscript={renderNativeTranscript}
-                          onOpenChange={pinRun}
+                          href={runHref}
+                          openKey={openRun()?.key ?? null}
                         />
                       </Match>
                       {/* Session boundary: init, compaction, or clear rendered as a separator. */}
@@ -1368,7 +1279,7 @@ export default function TaskDetail(props: Props) {
                             data-message-key={gi().group.messageKey}
                             data-anchor-key={groupAnchor(gi().group)}
                           >
-                            <div class={styles.timedItemContent}>
+                            <div class={transcriptStyles.timedItemContent}>
                               <Show
                                 when={
                                   hasGroupTiming(gi().group) &&
@@ -1376,7 +1287,7 @@ export default function TaskDetail(props: Props) {
                                   (gi().group.kind !== "action" || gi().group.toolCalls.length !== 1)
                                 }
                               >
-                                <span class={styles.messageTiming}>
+                                <span class={transcriptStyles.messageTiming}>
                                   <GroupTiming
                                     group={gi().group}
                                     segments={gi().group.timingSegments}
@@ -1678,8 +1589,8 @@ function QueuedImage(props: { taskId: string; url: string; src: string; index: n
 
 // agentCardAt is the card of the agent's run that was current at startedAt, or
 // of its latest run when the start is unknown.
-function agentCardAt(root: HTMLElement, id: string, startedAt: number | null): HTMLDetailsElement | null {
-  const cards = [...root.querySelectorAll<HTMLDetailsElement>(`[data-native-id="${CSS.escape(id)}"]`)];
+function agentCardAt(root: HTMLElement, id: string, startedAt: number | null): HTMLElement | null {
+  const cards = [...root.querySelectorAll<HTMLElement>(`[data-native-id="${CSS.escape(id)}"]`)];
   const current =
     startedAt === null ? undefined : cards.findLast((card) => Number(card.dataset.startedAt) <= startedAt);
   return current ?? cards.at(-1) ?? null;

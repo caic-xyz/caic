@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import { expect } from "@tests/expect";
 
-import { taskIdFromParam, taskPathForTask } from "./taskPath";
+import { agentIdFromParam, agentToolPath, taskAgentPath, taskIdFromParam, taskPathForTask } from "./taskPath";
 
 describe("taskPathForTask", () => {
   it("builds a task URL from its repository, branch, and title", () => {
@@ -32,5 +32,25 @@ describe("taskIdFromParam", () => {
     expect(taskIdFromParam("@")).toBeNull();
     expect(taskIdFromParam("@+slug")).toBeNull();
     expect(taskIdFromParam(undefined)).toBeNull();
+  });
+});
+
+describe("taskAgentPath", () => {
+  it("keeps a harness ID in one path segment and reads it back", () => {
+    const id = "pi:run/a b%:1";
+    const segment = taskAgentPath("/task/@abc", id, null).split("/agents/")[1];
+    expect(segment).not.toContain("/");
+    expect(agentIdFromParam(segment)).toBe(id);
+    expect(agentIdFromParam("%")).toBeNull();
+  });
+
+  it("adds the run and the tool call to reveal as separate query values", () => {
+    const toolKey = '["child","","turn","","a&b"]';
+    for (const runID of [null, "00&2"]) {
+      const url = new URL(agentToolPath(taskAgentPath("/task/@abc", "child", runID), toolKey), "http://localhost");
+      expect(url.pathname).toBe("/task/@abc/agents/child");
+      expect(url.searchParams.get("run")).toBe(runID);
+      expect(url.searchParams.get("tool")).toBe(toolKey);
+    }
   });
 });

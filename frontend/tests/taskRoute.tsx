@@ -23,7 +23,7 @@ export function taskRoutes(component: Component): JSX.Element {
     <Route path="/task/:taskId" component={Workspace}>
       <Route path="/" />
       {taskSubviews.map((taskSubview) => (
-        <Route path={`/${taskSubview}/*`} info={{ taskSubview }} />
+        <Route path={taskSubview === "agents" ? "/agents/:agentId" : `/${taskSubview}/*`} info={{ taskSubview }} />
       ))}
     </Route>
   );

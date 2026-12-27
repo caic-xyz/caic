@@ -2,8 +2,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { HistoryActivity, HistoryActivityRun, HistoryTurn, HistoryTurnRow } from "@sdk/types.gen";
-import { agentRuns, longestAgentTime, sumAgentTime, turnAgentTime, withoutSpans } from "./agentRuns";
+import type { HistoryActivity, HistoryActivityRun, HistoryManifest, HistoryTurn, HistoryTurnRow } from "@sdk/types.gen";
+import { agentRuns, longestAgentTime, runsInRowOrder, sumAgentTime, turnAgentTime, withoutSpans } from "./agentRuns";
 
 function run(runID: string, status: string, start: number, end: number | null): HistoryActivityRun {
   return {
@@ -63,6 +63,29 @@ describe("agentRuns", () => {
         ["running", 5_000, 5_000, null],
       ],
     );
+  });
+});
+
+describe("runsInRowOrder", () => {
+  it("orders runs by where their rows sit, not by when they started", () => {
+    const at = (id: string, sectionID: string, status: string, start: number, anchor: number): HistoryActivity => ({
+      ...agent(id, [run("", status, start, null)]),
+      sectionID,
+      anchorAt: new Date(anchor),
+    });
+    const section = (id: string) => ({ id, turnCount: 1, toolCount: 0 });
+    const activities = [
+      at("slow", "2", "completed", 10, 90),
+      at("quick", "2", "completed", 20, 30),
+      // Running work shows in the current context, after the archived ones.
+      at("carried", "1", "running", 1, 1),
+      at("archived", "1", "completed", 5, 50),
+    ];
+    const ids = (sections: string[]) =>
+      runsInRowOrder({ metadata: { activities }, sections: sections.map(section) } as unknown as HistoryManifest).map(
+        ({ activity }) => activity.id,
+      );
+    assert.deepEqual(ids(["1", "2"]), ["archived", "carried", "quick", "slow"]);
   });
 });
 

@@ -2,7 +2,6 @@
 
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { useNavigate } from "@solidjs/router";
 
 import type { HistoryTurnSpan, HistoryTurnSpanKind, HistoryTurnTimeline } from "@sdk/types.gen";
 import { isChildEvent, toolIdentity } from "../grouping";
@@ -259,13 +258,11 @@ export default function TurnTimeline(props: {
   // refreshes it extends the axis, so the axis end matches the view's other
   // running figures. Null for a completed turn.
   runningMs: number | null;
-  conversationHref: string;
   // children draw more lanes on the same axis, below the spans.
   children: JSX.Element;
 }) {
   const links = useTranscriptLinks();
   const startDir = useTaskStartDir();
-  const navigate = useNavigate();
   const start = () => props.timeline.startedAt.getTime();
   const running = () => !props.timeline.endedAt;
   const duration = () => Math.max(0, props.timeline.durationMs, running() ? (props.runningMs ?? 0) : 0);
@@ -369,15 +366,7 @@ export default function TurnTimeline(props: {
   };
   const activate = (item: TimelineSpan) => {
     setActive(item.key);
-    const revealer = links.revealer();
-    if (!revealer) return;
-    const target = spanTarget(item.span, start());
-    if (revealer.visible()) revealer.reveal(target, false);
-    else {
-      // The conversation is behind this view: show it, then reveal there.
-      revealer.reveal(target, true);
-      navigate(props.conversationHref);
-    }
+    links.revealer()?.reveal(spanTarget(item.span, start()), false);
   };
   const omitted = () => props.timeline.omitted ?? [];
 

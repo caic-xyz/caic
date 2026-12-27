@@ -46,6 +46,30 @@ export function taskContextPath(task: string, section: string): string {
 }
 
 /**
+ * Build the path of one run of a task's subagent. A resumed agent has several
+ * runs under one agent ID; runID is null when its harness names none.
+ */
+export function taskAgentPath(task: string, agentID: string, runID: string | null): string {
+  const path = `${task}/agents/${encodeURIComponent(agentID)}`;
+  return runID === null ? path : `${path}?${new URLSearchParams({ run: runID })}`;
+}
+
+/** Decode an :agentId param, or null when it is absent or malformed. */
+export function agentIdFromParam(param: string | undefined): string | null {
+  if (!param) return null;
+  try {
+    return decodeURIComponent(param);
+  } catch {
+    return null;
+  }
+}
+
+/** Add the tool call to reveal, by its toolIdentity, to a path from taskAgentPath. */
+export function agentToolPath(agentPath: string, toolKey: string): string {
+  return `${agentPath}${agentPath.includes("?") ? "&" : "?"}${new URLSearchParams({ tool: toolKey })}`;
+}
+
+/**
  * Extract the task ID from a route's :taskId param value (@{id}+{slug}), or
  * null. The @ marks the segment as a task ID, so a segment without it is not one.
  */

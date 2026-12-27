@@ -6,13 +6,14 @@ import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?so
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 
 import type { HistoryRunningTurn, HistoryTurn, HistoryTurnTimeline } from "@sdk/types.gen";
+import { useArrowStepping } from "../arrowStepping";
 import { formatChangeStat, formatMoney, formatTime, formatTokens, formatUSD } from "../formatting";
 import { durationTickStep, formatExactSeconds, formatTimingDuration, formatTotalDuration } from "../timing";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTurnTimelineLoad } from "../turnTimelineLoad";
 import { runningAskMs, runningTurnTimeMs, turnTimeMs } from "../turnTime";
 import ActionButton from "./ActionButton";
-import { PerformanceBody, PerformanceSection, useArrowStepping } from "./PerformanceDetail";
+import { PerformanceBody, PerformanceSection } from "./PerformanceDetail";
 import RetryAlert from "./RetryAlert";
 import Table from "./Table";
 import TurnCalls from "./TurnCalls";
@@ -50,8 +51,6 @@ export default function TurnDetail(props: {
   running: HistoryRunningTurn | null;
   href: (turn: number) => string;
   contextHref: (section: string) => string;
-  // conversationHref shows the conversation when this view hides it.
-  conversationHref: string;
   // costUpdating marks the cost figures while their estimates refresh.
   costUpdating: boolean;
 }) {
@@ -242,7 +241,7 @@ export default function TurnDetail(props: {
         <Show when={timeline()}>
           {(ready) => (
             <>
-              <TurnTimeline timeline={ready()} runningMs={viewedRunningMs()} conversationHref={props.conversationHref}>
+              <TurnTimeline timeline={ready()} runningMs={viewedRunningMs()}>
                 <TurnResources
                   stats={history.resources().samples}
                   startMs={ready().startedAt.getTime()}

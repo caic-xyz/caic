@@ -1,0 +1,83 @@
+/* Styles for one subagent run's view: header summary, run stepper, and scrolling transcript. */
+
+.container {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.stepper {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.position {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+/* The same reading surface as the task transcript. */
+.transcript {
+  flex: 1;
+  min-height: 0;
+  padding: 0.75rem;
+  overflow: hidden auto;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  background: var(--color-bg-conversation);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.content {
+  display: flow-root;
+}
+
+.content h4 {
+  margin: 0.6rem 0 0.3rem;
+}
+
+.content > section:first-child > h4 {
+  margin-top: 0;
+}
+
+.identity {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.15rem 0.5rem;
+  margin: 1rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-tertiary);
+}
+
+.identity dd {
+  margin: 0;
+}
+
+.notFound {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-secondary);
+}
+
+/* The stepper moves under the summary, which keeps its line and Close beside it. */
+@container (width <= 36rem) {
+  .stepper {
+    flex-basis: 100%;
+    order: 1;
+  }
+}

@@ -26,7 +26,6 @@ interface PerformanceState {
   overviewHref: () => string;
   turnHref: (turn: number) => string;
   contextHref: (section: string) => string;
-  conversationHref: () => string;
 }
 
 const PerformanceContext = createContext<PerformanceState>();
@@ -57,7 +56,6 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
     overviewHref: () => `${taskPerformancePath(route.path())}${location.search}`,
     turnHref: (turn) => `${taskTurnPath(route.path(), turn)}${location.search}`,
     contextHref: (section) => `${taskContextPath(route.path(), section)}${location.search}`,
-    conversationHref: () => route.path(),
   };
   const childLabel = () => {
     if (params.section !== undefined) {
@@ -86,7 +84,7 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
     <PerformanceContext.Provider value={value}>
       <div class={styles.container}>
         <TaskViewHeader
-          taskPath={value.conversationHref()}
+          taskPath={route.path()}
           label="Performance controls"
           actions={
             <Show when={analytics.historyError()}>
@@ -246,7 +244,6 @@ export function TurnPerformance() {
           running={perf.analytics.running()}
           href={perf.turnHref}
           contextHref={perf.contextHref}
-          conversationHref={perf.conversationHref()}
           costUpdating={perf.analytics.pricing()}
         />
       )}
