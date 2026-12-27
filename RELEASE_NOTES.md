@@ -105,7 +105,7 @@
 - Claude Code tasks start with Claude Code's own sandbox turned off (`sandbox.enabled: false`), since the task's container already isolates them; their commands reach the network and files the container allows.
 - DeepSeek Harness (dsh) tasks start with dsh's own sandbox turned off (`DSH_PERMISSION_MODE=danger-full-access`), since the task's container already isolates them; their commands can now write outside the workspace.
 - Stopping or purging the open task no longer opens a task that stopped while the request was pending; it opens the next one still alive.
-- The **Stopped** and **Purged** rows of the task list use the interface font instead of the browser's default. Screen readers announce each repository of the list as a group.
+- The **Stopped** and **Purged** rows and the **Fix CI** button of the task list use the interface font instead of the browser's default. Screen readers announce each repository of the list as a group.
 
 ## Documentation updates
 

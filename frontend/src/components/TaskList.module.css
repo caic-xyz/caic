@@ -160,6 +160,7 @@
 .fixCIBtn {
   flex-shrink: 0;
   padding: 1px 5px;
+  font-family: inherit;
   font-size: 0.65rem;
   line-height: 1.2;
   color: var(--color-danger);
