@@ -30,6 +30,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/image-attach.spec.ts`: E2E tests for image drafts: captures, limits, retry, task switching, and preview cleanup.
 - `tests/image-viewer.spec.ts`: Browser coverage for fitted document images, actual-size zoom, scrolling, and keyboard access.
 - `tests/keyboard-navigation.spec.ts`: End-to-end keyboard-only navigation through repository selection, task creation, and task focus.
+- `tests/mcp-clients.spec.ts`: Browser journeys cover the MCP clients settings: a client authorized through caic's OAuth server, its revocation,
 - `tests/media-files.spec.ts`: Browser coverage for document audio/video autoplay, responsive native controls, failures, and cleanup.
 - `tests/mermaid.spec.ts`: Browser coverage, optional stylesheet parity, and cold-load measurements for inline Mermaid diagrams.
 - `tests/monitoring.spec.ts`: Browser coverage for Monitoring navigation, lazy sections, history, and inactive request cleanup.
