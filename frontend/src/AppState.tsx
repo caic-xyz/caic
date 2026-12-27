@@ -1336,7 +1336,7 @@ function createAppStore() {
     });
   }
   const setTaskActionError = (id: string, message: string | null) =>
-    putTaskActionError(id, message === null ? null : { message, syncID: null });
+    putTaskActionError(id, message === null ? null : { message, syncID: null, safetyIssues: [] });
 
   // The open task shows a failed answer beside its question. The card stands in
   // for both that and the task's failed action while the task is closed.
@@ -1346,7 +1346,7 @@ function createAppStore() {
   };
   function taskCardError(id: string): TaskActionError | null {
     const message = answerError(id);
-    return taskActionError(id) ?? (message === null ? null : { message, syncID: null });
+    return taskActionError(id) ?? (message === null ? null : { message, syncID: null, safetyIssues: [] });
   }
   /** dismissTaskCardError clears only the failure the card shows, so one behind it shows next. */
   function dismissTaskCardError(id: string) {

@@ -36,9 +36,17 @@ describe("failed sync", () => {
 
   it("names the timeline entry that records it, if any", () => {
     const message = "Sync failed: the push to the task branch failed";
-    expect(syncFailed(rejected({ syncID: "s1", cancelled: false }))).toEqual({ message, syncID: "s1" });
-    expect(syncFailed(rejected({}))).toEqual({ message, syncID: null });
-    expect(syncFailed(new Error("offline"))).toEqual({ message: "Sync failed: offline", syncID: null });
+    expect(syncFailed(rejected({ syncID: "s1", cancelled: false }))).toEqual({
+      message,
+      syncID: "s1",
+      safetyIssues: [],
+    });
+    expect(syncFailed(rejected({}))).toEqual({ message, syncID: null, safetyIssues: [] });
+    expect(syncFailed(new Error("offline"))).toEqual({
+      message: "Sync failed: offline",
+      syncID: null,
+      safetyIssues: [],
+    });
   });
 
   it("reports nothing when the user cancelled it", () => {

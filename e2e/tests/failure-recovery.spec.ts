@@ -149,6 +149,34 @@ test("a sync that fails after its task is left shows once, on the card or in the
   await expect(alert).toHaveCount(1);
 });
 
+test("a push refused after its task is left shows on the card, and can be forced from the task", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("refused push"));
+  await waitForTaskState(api, id, "waiting");
+  const release = Promise.withResolvers<void>();
+  await page.route(apiRoute(`/tasks/${id}/sync`), async (route) => {
+    await release.promise;
+    const safetyIssues = [{ file: "key.env", kind: "secret", detail: "possible API key detected" }];
+    await route.fulfill({ json: { syncID: "refused", status: "blocked", safetyIssues } });
+  });
+  await page.goto(`/task/@${id}`);
+  await page.getByRole("button", { name: "Task actions" }).click();
+  await page.getByRole("menuitem", { name: "Push", exact: true }).click();
+  await page.getByTestId("new-task-button").click();
+  await expect(page.getByTestId("task-detail-form")).toHaveCount(0);
+  release.resolve();
+  const card = page.locator(`[data-task-id="${id}"]`);
+  const reason = "blocked by safety checks: key.env: possible API key detected";
+  await expect(card.getByRole("alert")).toHaveText(`Sync failed: ${reason}`);
+  await card.click();
+  await expect(page.getByRole("button", { name: /^Force Push/ })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByRole("alert")).toContainText("key.env: possible API key detected");
+});
+
 test("a failed answer shows on the card once its task is left", async ({ page, api, uniquePrompt }) => {
   const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK left answer"));
   await waitForTaskState(api, id, "asking", 20_000);

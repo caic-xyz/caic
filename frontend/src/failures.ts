@@ -1,13 +1,15 @@
 // Words every failure message the same way: what failed, then the cause.
 
 import { APIError } from "@sdk/api.gen";
-import type { SyncResp } from "@sdk/types.gen";
+import type { SafetyIssue, SyncResp } from "@sdk/types.gen";
 
 /** TaskActionError is the latest failed action of a task. */
 export interface TaskActionError {
   message: string;
   /** syncID names the timeline entry that also reports this failure, if any. */
   syncID: string | null;
+  /** safetyIssues lists what made the safety checks refuse a push; the open task offers to force it. */
+  safetyIssues: readonly SafetyIssue[];
 }
 
 /** failureCause returns the cause carried by a rejected request or a thrown value. */
@@ -32,13 +34,18 @@ export function syncFailed(error: unknown): TaskActionError | null {
   const details = error instanceof APIError ? error.details : undefined;
   if (details?.["cancelled"] === true) return null;
   const syncID = details?.["syncID"];
-  return { message: actionFailed("Sync", error), syncID: typeof syncID === "string" ? syncID : null };
+  return { message: actionFailed("Sync", error), syncID: typeof syncID === "string" ? syncID : null, safetyIssues: [] };
 }
 
 /** syncBlocked describes a sync that the safety checks refused. */
 export function syncBlocked(response: SyncResp): TaskActionError {
-  const issues = (response.safetyIssues ?? []).map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
-  return { message: actionFailed("Sync", `blocked by safety checks: ${issues}`), syncID: response.syncID };
+  const safetyIssues = response.safetyIssues ?? [];
+  const reasons = safetyIssues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
+  return {
+    message: actionFailed("Sync", `blocked by safety checks: ${reasons}`),
+    syncID: response.syncID,
+    safetyIssues,
+  };
 }
 
 /** loadFailed describes content that did not load, such as "Could not load task info: not found". */

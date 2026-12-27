@@ -29,6 +29,7 @@ declare const classes: {
   readonly "quotaRecoveryTitle": string;
   readonly "reveal-fade": string;
   readonly "revealed": string;
+  readonly "safetyTitle": string;
   readonly "safetyWarning": string;
   readonly "taskPrompt": string;
   readonly "taskPromptTitle": string;

@@ -1027,6 +1027,10 @@ describe("TaskCard", () => {
         message:
           "Sync failed: blocked by safety checks: key.env: possible API key detected; large.bin: binary file is 600.0 KB",
         syncID: "s1",
+        safetyIssues: [
+          { file: "key.env", kind: "secret", detail: "possible API key detected" },
+          { file: "large.bin", kind: "large_binary", detail: "binary file is 600.0 KB" },
+        ],
       }),
     );
   });

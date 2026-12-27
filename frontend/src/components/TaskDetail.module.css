@@ -146,6 +146,12 @@
   border-radius: var(--radius-lg);
 }
 
+.safetyTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .safetyWarning strong {
   color: var(--color-warning-text);
 }

@@ -34,7 +34,6 @@ import {
   type HistoryEvent,
   type ImageConstraints,
   type PendingInput,
-  type SafetyIssue,
   type SyncTarget,
   type TaskPlan,
   type TaskRateLimit,
@@ -82,7 +81,7 @@ import Dropdown from "./Dropdown";
 import InlineError from "./InlineError";
 import FailureBox from "./FailureBox";
 import type { AnswerControls } from "../answerDraft";
-import { actionFailed, syncFailed, type TaskActionError } from "../failures";
+import { actionFailed, syncBlocked, syncFailed, type TaskActionError } from "../failures";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
@@ -235,7 +234,7 @@ export default function TaskDetail(props: Props) {
     const recorded = timeline.loading() || syncEntries().some((e) => e.id === error.syncID && e.status !== null);
     return recorded ? undefined : error.message;
   };
-  const [safetyIssues, setSafetyIssues] = createSignal<SafetyIssue[]>([]);
+  const safetyIssues = () => props.actionError?.safetyIssues ?? [];
   const [actionsMenuOpen, setActionsMenuOpen] = createSignal(false);
 
   // The prompt may appear after the task fetch; focus it whenever its ref attaches.
@@ -701,15 +700,12 @@ export default function TaskDetail(props: Props) {
     if (pendingAction()) return;
     setPendingAction("sync");
     props.onActionError(null);
-    setSafetyIssues([]);
     try {
       const resp = await api.syncTask(props.taskId, {
         force,
         ...(target ? { target } : {}),
       });
-      if (resp.status === "blocked" && resp.safetyIssues?.length) {
-        setSafetyIssues(resp.safetyIssues);
-      }
+      if (resp.status === "blocked") props.onSyncError(syncBlocked(resp));
     } catch (e) {
       props.onSyncError(syncFailed(e));
     } finally {
@@ -1497,7 +1493,8 @@ export default function TaskDetail(props: Props) {
               class={styles.inputForm}
               data-testid="task-detail-form"
             >
-              {actionErrorLine()}
+              {/* The panel below the prompt shows a refused push. */}
+              <Show when={safetyIssues().length === 0}>{actionErrorLine()}</Show>
               <BackgroundStrip items={backgroundItems()} onReveal={revealBackground} />
               <PromptInput
                 ref={setPromptRef}
@@ -1620,8 +1617,13 @@ export default function TaskDetail(props: Props) {
               />
             </form>
             <Show when={safetyIssues().length > 0}>
-              <div class={styles.safetyWarning}>
-                <strong>Safety issues detected:</strong>
+              <div class={styles.safetyWarning} role="alert">
+                <div class={styles.safetyTitle}>
+                  <strong>Safety issues detected:</strong>
+                  <ActionButton label="Dismiss error" onClick={() => props.onActionError(null)}>
+                    <CloseIcon width={16} height={16} />
+                  </ActionButton>
+                </div>
                 <ul>
                   <For each={safetyIssues()}>
                     {(issue) => (
@@ -1636,10 +1638,7 @@ export default function TaskDetail(props: Props) {
                   variant="red"
                   loading={pendingAction() === "sync"}
                   disabled={!!pendingAction()}
-                  onClick={() => {
-                    setSafetyIssues([]);
-                    void doSync(true);
-                  }}
+                  onClick={() => void doSync(true)}
                 >
                   Force Push to {props.branch}
                 </Button>

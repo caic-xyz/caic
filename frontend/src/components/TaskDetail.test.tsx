@@ -157,7 +157,9 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
             <TaskDetail
               {...baseProps}
               actionError={actionError()}
-              onActionError={(message) => setActionError(message === null ? null : { message, syncID: null })}
+              onActionError={(message) =>
+                setActionError(message === null ? null : { message, syncID: null, safetyIssues: [] })
+              }
               onSyncError={setActionError}
               {...props}
             />
@@ -2827,6 +2829,40 @@ describe("push timeline", () => {
     expect(await screen.findByTestId("sync-error")).toHaveTextContent("hook rejected");
     await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Push" })).not.toBeInTheDocument());
     expect(screen.queryByText(/^Sync failed:/)).not.toBeInTheDocument();
+  });
+
+  it("shows a refused push once, with its reasons and a way to force it", async () => {
+    seedTurns([]);
+    const sync = vi
+      .spyOn(api, "syncTask")
+      .mockResolvedValueOnce({
+        syncID: "s1",
+        status: "blocked",
+        safetyIssues: [{ file: "key.env", kind: "secret", detail: "possible API key detected" }],
+      })
+      .mockResolvedValueOnce({ syncID: "s2", status: "synced" });
+    await renderTaskDetail({ taskId: "push-refused" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Push" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("key.env: possible API key detected");
+    expect(screen.queryByText(/^Sync failed:/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Force Push/ }));
+    await waitFor(() => expect(sync).toHaveBeenLastCalledWith("push-refused", { force: true }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("dismisses a refused push without pushing", async () => {
+    seedTurns([]);
+    const safetyIssues = [{ file: "key.env", kind: "secret", detail: "possible API key detected" }];
+    const sync = vi.spyOn(api, "syncTask").mockResolvedValue({ syncID: "s1", status: "blocked", safetyIssues });
+    await renderTaskDetail({ taskId: "push-dismissed" });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Task actions" }));
+    await user.click(screen.getByRole("menuitem", { name: "Push" }));
+    await user.click(await screen.findByRole("button", { name: "Dismiss error" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(sync).not.toHaveBeenCalledWith("push-dismissed", expect.objectContaining({ force: true }));
   });
 
   it("shows a recorded failure whose timeline entry never ended", async () => {
