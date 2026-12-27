@@ -45,12 +45,17 @@ export function taskContextPath(task: string, section: string): string {
   return `${task}/perf/contexts/${section}`;
 }
 
+/** Build the path of the list of a task's subagent runs. */
+export function taskAgentsPath(task: string): string {
+  return `${task}/agents`;
+}
+
 /**
  * Build the path of one run of a task's subagent. A resumed agent has several
  * runs under one agent ID; runID is null when its harness names none.
  */
 export function taskAgentPath(task: string, agentID: string, runID: string | null): string {
-  const path = `${task}/agents/${encodeURIComponent(agentID)}`;
+  const path = `${taskAgentsPath(task)}/${encodeURIComponent(agentID)}`;
   return runID === null ? path : `${path}?${new URLSearchParams({ run: runID })}`;
 }
 

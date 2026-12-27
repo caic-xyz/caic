@@ -1,6 +1,8 @@
-// AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs.
+// AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
 
 import { createEffect, createMemo, createSignal, Index, on, onCleanup, Show } from "solid-js";
+import { A } from "@solidjs/router";
+import ListIcon from "@material-symbols/svg-400/outlined/list.svg?solid";
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
@@ -13,6 +15,7 @@ import { useArrowStepping } from "../arrowStepping";
 import { loadFailed } from "../failures";
 import { aggregateMessageGroups, IncrementalMessageGrouper } from "../grouping";
 import { createActivityHistory } from "../historyDisclosure";
+import type { AgentListNavigationState } from "../openAgent";
 import { createHistoryScroll } from "../historyScroll";
 import { NativeActivityTracker, nativeTerminal } from "../nativeSubagents";
 import { abortOnUserScroll, REVEAL_TIMEOUT_MS, revealElement, waitForElement } from "../revealElement";
@@ -36,6 +39,7 @@ export interface AgentDetailProps {
   // runs lists every run of the task's subagents in the order of their rows.
   runs: readonly AgentRun[];
   href: (run: AgentRun) => string;
+  listHref: string;
   // toolKey is the toolIdentity of the call to reveal once it loads.
   toolKey: string | null;
   // settled marks a task without a live session, whose running records are stale.
@@ -66,6 +70,15 @@ export default function AgentDetail(props: AgentDetailProps) {
             actions={
               <Show when={props.run && props.runs.length > 1}>
                 <span class={styles.stepper}>
+                  <A
+                    class={styles.listLink}
+                    href={props.listHref}
+                    state={{ agentRunKey: props.run?.key } satisfies AgentListNavigationState}
+                    aria-label="All subagents"
+                    title="All subagents"
+                  >
+                    <ListIcon width={20} height={20} aria-hidden="true" />
+                  </A>
                   <ActionButton label="Previous subagent" disabled={previous() === null} onClick={() => go(previous())}>
                     <PreviousIcon width={20} height={20} aria-hidden="true" />
                   </ActionButton>

@@ -4,6 +4,7 @@ declare const classes: {
   readonly "content": string;
   readonly "heading": string;
   readonly "identity": string;
+  readonly "listLink": string;
   readonly "notFound": string;
   readonly "position": string;
   readonly "stepper": string;

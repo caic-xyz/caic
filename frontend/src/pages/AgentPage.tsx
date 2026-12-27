@@ -3,12 +3,12 @@
 import { createMemo, Show } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
-import { runsInRowOrder, type AgentRun } from "../agentRuns";
+import { runsInRowOrder } from "../agentRuns";
 import { useAppState } from "../AppState";
 import AgentDetail from "../components/AgentDetail";
 import { DetailPane } from "../components/Layout";
-import { useOpenAgentRun } from "../openAgent";
-import { taskAgentPath } from "../taskPath";
+import { useAgentRunHref, useOpenAgentRun } from "../openAgent";
+import { taskAgentsPath } from "../taskPath";
 import { liveTaskStates } from "../taskStates";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { useTaskRoute, useTaskView } from "../taskView";
@@ -21,13 +21,8 @@ export default function AgentPage() {
   const [query] = useSearchParams<{ tool?: string }>();
   const runs = createMemo(() => runsInRowOrder(timeline.manifest()));
   const run = useOpenAgentRun(runs);
-  // Stepping keeps full screen but not the call to reveal, which belongs to one run.
-  const href = (target: AgentRun) => {
-    const path = taskAgentPath(route.path(), target.activity.id, target.activity.runID || null);
-    if (view.mode() !== "fullscreen") return path;
-    return `${path}${path.includes("?") ? "&" : "?"}fullscreen=1`;
-  };
-
+  const href = useAgentRunHref();
+  const listHref = () => `${taskAgentsPath(route.path())}${view.mode() === "fullscreen" ? "?fullscreen=1" : ""}`;
   return (
     <Show when={route.id()} keyed>
       {(taskId) => (
@@ -38,6 +33,7 @@ export default function AgentPage() {
             run={run()}
             runs={runs()}
             href={href}
+            listHref={listHref()}
             toolKey={query.tool ?? null}
             settled={!liveTaskStates.has(s.taskById(taskId)?.state ?? "pending")}
             now={s.now()}

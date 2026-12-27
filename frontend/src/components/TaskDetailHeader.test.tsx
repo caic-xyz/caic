@@ -9,6 +9,8 @@ import { render, screen, waitFor, within } from "@solidjs/testing-library";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "solid-js";
 
+import type { HistoryActivity } from "@sdk/types.gen";
+import type { AgentRun } from "../agentRuns";
 import { api } from "../api";
 import { TaskTimelineProvider } from "../TaskTimelineContext";
 import { FakeEventSource } from "@tests/eventSource";
@@ -43,6 +45,7 @@ const baseProps: TaskDetailHeaderProps = {
   stoppedDiskUsedBytes: -1,
   now: Date.parse("2026-07-08T12:00:00Z"),
   repoStates: pushedRepoStates,
+  agentRuns: [],
   fullscreen: false,
   onPurge: () => {},
   onClose: () => {},
@@ -92,6 +95,20 @@ describe("TaskDetailHeader", () => {
     await renderHeader();
 
     expect(screen.getByRole("link", { name: "Task performance" })).toHaveAttribute("href", "/task/@abc+test-task/perf");
+  });
+
+  it("links to the subagent list, or straight to the only run", async () => {
+    const run = (id: string): AgentRun => ({
+      key: id,
+      activity: { id, status: "completed", sectionID: "1", anchorAt: new Date(0) } as HistoryActivity,
+      from: null,
+      until: null,
+    });
+    const view = await renderHeader({ agentRuns: [run("a"), run("b")] });
+    expect(screen.getByRole("link", { name: "Subagents: 2" })).toHaveAttribute("href", "/task/@abc+test-task/agents");
+    view.unmount();
+    await renderHeader({ agentRuns: [run("a")] });
+    expect(screen.getByRole("link", { name: "Subagents: 1" })).toHaveAttribute("href", "/task/@abc+test-task/agents/a");
   });
 
   it("shows the loading spinner in the header next to task performance while loading", async () => {

@@ -82,7 +82,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded SVG caching, safe insertion, and source toggling.
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
-- `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows.
+- `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.

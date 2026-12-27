@@ -157,6 +157,11 @@ a.headerPR:hover {
   outline-offset: 2px;
 }
 
+.agentsLink {
+  gap: 0.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .repoLinks {
   display: inline-flex;
   gap: 0.75rem;

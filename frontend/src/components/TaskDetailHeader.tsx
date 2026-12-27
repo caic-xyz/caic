@@ -7,12 +7,14 @@ import CopyIcon from "@material-symbols/svg-400/outlined/content_copy.svg?solid"
 import DeleteIcon from "@material-symbols/svg-400/outlined/delete.svg?solid";
 import InfoIcon from "@material-symbols/svg-400/outlined/info.svg?solid";
 import ProcessesIcon from "@material-symbols/svg-400/outlined/account_tree.svg?solid";
+import AgentIcon from "@material-symbols/svg-400/outlined/smart_toy.svg?solid";
 import type { CIStatus, DiffFileStat, ForgeCheck, GitRepositoryState, UnmappedRepository } from "@sdk/types.gen";
 
+import type { AgentRun } from "../agentRuns";
 import { api } from "../api";
 import { prefetchTaskDiff } from "../diffCache";
 import { formatBytes, formatElapsed } from "../formatting";
-import { taskPerformancePath } from "../taskPath";
+import { taskAgentPath, taskAgentsPath, taskPerformancePath } from "../taskPath";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { useTaskRoute } from "../taskView";
 import ActionButton from "./ActionButton";
@@ -108,6 +110,8 @@ interface TaskDetailHeaderProps {
   vncPort?: number;
   sudoPassword?: string;
   inPlanMode?: boolean;
+  // agentRuns lists the task's subagent runs, including those in collapsed contexts.
+  agentRuns: readonly AgentRun[];
   now: number;
   fullscreen: boolean;
   toggleFullscreen?: () => void;
@@ -120,6 +124,13 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const route = useTaskRoute();
   const taskPath = () => route.path();
   const timeline = useTaskTimeline();
+  // A list of one run would only repeat the click.
+  const agentsHref = () => {
+    const [run, ...others] = props.agentRuns;
+    return run && !others.length
+      ? taskAgentPath(taskPath(), run.activity.id, run.activity.runID || null)
+      : taskAgentsPath(taskPath());
+  };
   const [passwordCopyError, setPasswordCopyError] = createSignal(false);
   const [fixingPR, setFixingPR] = createSignal(false);
   const [ciOpen, setCIOpen] = createSignal(false);
@@ -483,6 +494,17 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             title="Task processes"
           >
             <ProcessesIcon width="13" height="13" aria-hidden="true" />
+          </A>
+        </Show>
+        <Show when={props.agentRuns.length > 0}>
+          <A
+            class={`${styles.glyphLink} ${styles.agentsLink}`}
+            href={agentsHref()}
+            aria-label={`Subagents: ${props.agentRuns.length}`}
+            title="Subagents"
+          >
+            <AgentIcon width="13" height="13" aria-hidden="true" />
+            {props.agentRuns.length}
           </A>
         </Show>
         <Show when={(props.vncPort ?? 0) > 0}>

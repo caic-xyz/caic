@@ -9,7 +9,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `ActionButton.tsx`: Clean toolbar action button with an accessible name, tooltip, and consistent interaction states.
 - `AgentDetail.module.css`: Styles for one subagent run's view: header summary, run stepper, and scrolling transcript.
 - `AgentDetail.test.tsx`: Tests one subagent run's view: per-run content, live suffixes, cancellation, result echoes, and the revealed tool call.
-- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs.
+- `AgentDetail.tsx`: AgentDetail shows one subagent run beside the conversation: its prompt, live transcript, and result, with steps to the task's other runs and a link to their list.
+- `AgentList.module.css`: Styles for the list of a task's subagent runs.
+- `AgentList.tsx`: AgentList lists every subagent run of a task in the order of its conversation rows, including runs inside collapsed contexts.
 - `AgentTimeLabel.module.css`: Styles for the subagent count and time on collapsible transcript rows.
 - `AgentTimeLabel.tsx`: AgentTimeLabel shows on a turn's or context's row how many subagents ran and the time background work adds to its turn time.
 - `AgentTimeline.module.css`: Styles for the two lanes under a collapsed row, in the hues of the task states.

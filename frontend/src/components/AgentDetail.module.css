@@ -23,6 +23,24 @@
   align-items: center;
 }
 
+.listLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.listLink:hover {
+  background: var(--color-bg-hover);
+}
+
+.listLink:focus-visible {
+  outline: 2px solid var(--color-focus-border);
+}
+
 .position {
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;

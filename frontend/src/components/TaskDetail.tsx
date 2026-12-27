@@ -1068,6 +1068,7 @@ export default function TaskDetail(props: Props) {
         <div class={styles.container}>
           <TaskDetailHeader
             taskId={props.taskId}
+            agentRuns={runs()}
             taskState={props.taskState}
             isActive={isActive()}
             cpuThrottled={props.cpuThrottled}

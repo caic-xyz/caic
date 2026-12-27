@@ -56,6 +56,24 @@ for (const width of [390, 1280]) {
       await page.keyboard.press("Escape");
       await expect(cards.first()).toBeFocused();
     });
+    await test.step("the header lists every run, and a run links back to its place in the list", async () => {
+      const list = page.getByTestId("agent-list");
+      const rows = list.getByTestId("native-subagent-card");
+      const entry = page.getByRole("link", { name: "Subagents: 4", exact: true });
+      await entry.click();
+      await expect(page).toHaveURL(/\/agents$/);
+      await expect(rows).toHaveCount(4);
+      await page.screenshot({ path: testInfo.outputPath("subagent-list.png") });
+      await rows.nth(1).click();
+      const view = page.getByTestId("agent-detail");
+      await expect(view.getByText("2 of 4", { exact: true })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath("subagent-from-list.png") });
+      await view.getByRole("link", { name: "All subagents" }).click();
+      await expect(rows.nth(1)).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(list).toHaveCount(0);
+      await expect(entry).toBeFocused();
+    });
     await page.reload();
     await expect(cards).toHaveCount(4);
     await expect(cards.getByRole("img", { name: "Completed", exact: true })).toBeVisible();
@@ -141,6 +159,19 @@ for (const width of [390, 1280]) {
     );
   });
 }
+
+test("the header reaches subagents whose context collapsed", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("FAKE_NATIVE_SUBAGENTS"));
+  await waitForTaskState(api, id, "waiting");
+  await api.sendInput(id, { prompt: { text: "FAKE_COMPACT" } });
+  await page.goto(`/task/@${id}`);
+  const conversation = page.getByTestId("conversation-pane");
+  await expect(conversation.getByTestId("history-section")).toHaveCount(1);
+  await expect(conversation.getByTestId("native-subagent-card")).toHaveCount(0);
+  await page.getByRole("link", { name: "Subagents: 4", exact: true }).click();
+  await page.getByTestId("agent-list").getByTestId("native-subagent-card").first().click();
+  await expect(page.getByTestId("agent-detail").getByText("Read me before you judge me.")).toBeVisible();
+});
 
 test("background work counts follow each notification turn", async ({ api, uniquePrompt }) => {
   const id = await createTaskAPI(api, uniquePrompt("FAKE_BACKGROUND_WORK"));

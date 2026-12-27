@@ -24,6 +24,7 @@ const detailProps = {
   taskId: "task",
   taskPath: "/task/@task",
   href: () => "/task/@task/agents/child",
+  listHref: "/task/@task/agents",
   toolKey: null,
   settled: false,
   now: 0,

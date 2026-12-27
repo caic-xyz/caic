@@ -161,6 +161,7 @@ function OpenAgent(props: { taskId: string }) {
         run={run()}
         runs={runs()}
         href={() => ""}
+        listHref="/task/@abc+test-task/agents"
         toolKey={null}
         settled={false}
         now={baseProps.now}
