@@ -28,10 +28,8 @@ export default function BrowserVoiceShell() {
             fetchVoiceAuthorization(endpoint, {
               service: "caic",
               method: "GET",
-              failureMessage: "Voice authorization failed.",
             })
           }
-          setupFailed="Voice assistant unavailable."
         >
           {({ session }) => <VoiceTaskUpdates tasks={s.tasks} session={session} />}
         </SharedBrowserVoiceShell>

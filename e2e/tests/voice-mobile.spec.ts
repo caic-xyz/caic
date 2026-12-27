@@ -163,7 +163,7 @@ test("browser voice selects a text choice on mobile and displays a failed choice
   await overlay.getByRole("button", { name: "Close voice settings", exact: true }).click();
   includeTextChoice = false;
   await overlay.getByRole("button", { name: "Connect voice assistant", exact: true }).click();
-  const failure = overlay.getByText("The voice gateway has no model for the selected recognition and speech output", {
+  const failure = overlay.getByText("The voice gateway has no model for the selected recognition and speech output.", {
     exact: true,
   });
   await expect(failure.filter({ visible: true })).toHaveCount(1);
