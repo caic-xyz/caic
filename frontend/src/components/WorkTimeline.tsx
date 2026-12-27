@@ -1,0 +1,315 @@
+// WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, and lists each run's time, tokens, and cost.
+
+import { createMemo, For, Show } from "solid-js";
+
+import type { HistoryAgentUsage, HistoryRunningTurn, HistoryTurn } from "@sdk/types.gen";
+import { runSpan, type AgentRun } from "../agentRuns";
+import { countLabel, formatTokens, formatUSD } from "../formatting";
+import { nativeActivityStatus } from "../nativeSubagents";
+import { durationTickStep, formatExactSeconds, formatTotalDuration } from "../timing";
+import { boundTooltipText } from "../tooltipText";
+import { axisTicks, workAxis, type WorkAxis, type WorkSpan } from "../workAxis";
+import { NativeActivityStatus } from "./NativeSubagents";
+import Table from "./Table";
+import styles from "./WorkTimeline.module.css";
+
+// Beyond this many runs, rows are shared and only the table names each run.
+const maxNamedRows = 12;
+// A digit of a tick label takes at most this share of a phone's axis.
+const digitShare = 0.028;
+// Shorter marks still draw 2px wide, so packing keeps them this far apart.
+const minShare = 0.008;
+
+interface Mark extends WorkSpan {
+  key: string;
+  href: string;
+  label: string;
+  text: string;
+  failed: boolean;
+}
+
+interface RunRow {
+  run: AgentRun;
+  span: WorkSpan | null;
+}
+
+function runTime({ run, span }: RunRow, settled: boolean): string {
+  if (!span) return "—";
+  if (run.activity.endedAt || (run.activity.status === "running" && !settled))
+    return formatTotalDuration(span.end - span.start);
+  return "—";
+}
+
+function tokenText(usage: HistoryAgentUsage | undefined): string {
+  if (!usage) return "—";
+  const total = usage.inputTokens + usage.cacheCreationInputTokens + usage.cacheReadInputTokens + usage.outputTokens;
+  return `${usage.tokensPartial ? "≥ " : ""}${formatTokens(total)}`;
+}
+
+function costText(usage: HistoryAgentUsage | undefined): string {
+  if (!usage?.cost) return "—";
+  return `${usage.costPartial ? "≥ " : ""}${usage.cost.source === "estimated" ? "~" : ""}${formatUSD(usage.cost.usd)}`;
+}
+
+function tokenTitle(usage: HistoryAgentUsage | undefined): string | undefined {
+  if (!usage) return undefined;
+  return [
+    countLabel(usage.calls, "API call"),
+    `${formatTokens(usage.inputTokens)} new input`,
+    `${formatTokens(usage.cacheCreationInputTokens)} cache write`,
+    `${formatTokens(usage.cacheReadInputTokens)} cache read`,
+    `${usage.tokensPartial ? "at least " : ""}${formatTokens(usage.outputTokens)} output`,
+  ].join(" · ");
+}
+
+function pack(marks: readonly Mark[], axis: WorkAxis): Mark[][] {
+  const rows: { end: number; marks: Mark[] }[] = [];
+  for (const mark of marks) {
+    const start = axis.share(mark.start);
+    const end = Math.max(axis.share(mark.end), start + minShare);
+    const row = rows.find((candidate) => candidate.end <= start);
+    if (row) {
+      row.marks.push(mark);
+      row.end = end;
+    } else rows.push({ end, marks: [mark] });
+  }
+  return rows.map((row) => row.marks);
+}
+
+export default function WorkTimeline(props: {
+  turns: readonly HistoryTurn[];
+  running: HistoryRunningTurn | null;
+  runs: readonly AgentRun[];
+  // bounds clips the runs to a context, or is null for the whole task.
+  bounds: WorkSpan | null;
+  usage: ReadonlyMap<string, HistoryAgentUsage>;
+  usageUpdating: boolean;
+  // settled marks a task without a live session, whose running records are stale.
+  settled: boolean;
+  now: number;
+  turnHref: (turn: number) => string;
+  runHref: (run: AgentRun) => string;
+}) {
+  const rows = createMemo((): RunRow[] =>
+    props.runs
+      .map((run) => ({ run, span: runSpan(run, props.settled, props.now) }))
+      .sort((a, b) => (a.span?.start ?? Infinity) - (b.span?.start ?? Infinity)),
+  );
+  const clip = (span: WorkSpan): WorkSpan =>
+    props.bounds
+      ? { start: Math.max(span.start, props.bounds.start), end: Math.min(span.end, props.bounds.end) }
+      : span;
+  const turnMarks = createMemo((): Mark[] => {
+    const marks = props.turns.map((turn): Mark => {
+      const start = turn.startedAt.getTime();
+      const end = Math.max(start, turn.at.getTime());
+      return {
+        key: String(turn.number),
+        start,
+        end,
+        href: props.turnHref(turn.number),
+        label: `Turn ${turn.number}, ${formatExactSeconds(end - start)}`,
+        text: String(turn.number),
+        failed: false,
+      };
+    });
+    const running = props.running;
+    if (running && !props.settled) {
+      const start = running.startedAt.getTime();
+      const end = Math.max(start, props.now);
+      marks.push({
+        key: String(running.number),
+        start,
+        end,
+        href: props.turnHref(running.number),
+        label: `Turn ${running.number}, running for ${formatTotalDuration(end - start)}`,
+        text: String(running.number),
+        failed: false,
+      });
+    }
+    return marks;
+  });
+  const runMarks = createMemo(() =>
+    rows().flatMap(({ run, span }): Mark[] => {
+      if (!span) return [];
+      const name = run.activity.label || "Unnamed";
+      const time = runTime({ run, span }, props.settled);
+      const status = nativeActivityStatus(run.activity, props.settled);
+      const outside = [
+        props.bounds && span.start < props.bounds.start ? "started before this context" : "",
+        props.bounds && span.end > props.bounds.end ? "continued after this context" : "",
+      ];
+      return [
+        {
+          key: run.key,
+          ...clip(span),
+          href: props.runHref(run),
+          label: [name, status, time === "—" ? "" : time, ...outside].filter(Boolean).join(", "),
+          text: name,
+          failed: run.activity.status === "failed",
+        },
+      ];
+    }),
+  );
+  const axis = createMemo(() => workAxis([...turnMarks(), ...runMarks()]));
+  const axisStart = () => axis()?.start ?? 0;
+  const runTitle = ({ run, span }: RunRow) => {
+    const name = run.activity.label || "Unnamed";
+    return span ? `${name} · started at ${formatTotalDuration(span.start - axisStart())}` : name;
+  };
+  const lanes = (on: WorkAxis) => {
+    const runs = runMarks();
+    const named = runs.length <= maxNamedRows;
+    const shared = named ? runs.map((mark) => [mark]) : pack(runs, on);
+    return [
+      { kind: "turns", label: "Turns", marks: turnMarks() },
+      ...shared.map((marks, i) => ({
+        kind: "runs",
+        label: named ? (marks[0]?.text ?? "") : i === 0 ? countLabel(runs.length, "subagent") : "",
+        marks,
+      })),
+    ];
+  };
+  const step = (on: WorkAxis) =>
+    durationTickStep(
+      on.work.reduce((sum, piece) => sum + piece.end - piece.start, 0),
+      5,
+    );
+  const labelShare = (on: WorkAxis) => (formatTotalDuration(on.end - on.start).length + 1) * digitShare;
+  const pausedMs = (on: WorkAxis) => on.pauses.reduce((sum, pause) => sum + pause.end - pause.start, 0);
+
+  return (
+    <div class={styles.timeline} data-testid="work-timeline">
+      <Show when={axis()}>
+        {(on) => (
+          <>
+            {/* The strip of turns and the table below hold the same links in the Tab order. */}
+            <div
+              class={styles.plot}
+              role="group"
+              aria-label={`Turns and subagents over ${formatTotalDuration(on().end - on().start)}`}
+              data-testid="work-timeline-plot"
+            >
+              <div class={styles.axis} aria-hidden="true">
+                <For each={axisTicks(on(), step(on()), labelShare(on()))}>
+                  {(tick) => (
+                    <span class={styles.tick} style={{ "--at": tick.share }}>
+                      {formatTotalDuration(tick.elapsed)}
+                    </span>
+                  )}
+                </For>
+                <span class={styles.end}>{formatTotalDuration(on().end - on().start)}</span>
+              </div>
+              <div class={styles.pauses} style={{ "--rows": lanes(on()).length }}>
+                <For each={on().pauses}>
+                  {(pause) => (
+                    <span
+                      class={styles.pause}
+                      style={{ "--start": pause.from, "--length": pause.length }}
+                      title={`${formatTotalDuration(pause.end - pause.start)} without turns or subagents`}
+                      data-testid="work-timeline-pause"
+                    />
+                  )}
+                </For>
+              </div>
+              <For each={lanes(on())}>
+                {(lane, i) => (
+                  <>
+                    <span
+                      class={styles.label}
+                      style={{ "--row": i() + 2 }}
+                      title={lane.kind === "runs" ? boundTooltipText(lane.label) : undefined}
+                    >
+                      {lane.label}
+                    </span>
+                    <div
+                      class={styles.track}
+                      style={{ "--row": i() + 2 }}
+                      data-lane={lane.kind}
+                      data-testid="work-timeline-lane"
+                    >
+                      <For each={lane.marks}>
+                        {(mark) => {
+                          const from = () => on().share(mark.start);
+                          const length = () => on().share(mark.end) - from();
+                          return (
+                            <a
+                              link
+                              class={styles.mark}
+                              classList={{ [styles.failed]: mark.failed }}
+                              style={{ "--start": from(), "--length": length() }}
+                              href={mark.href}
+                              tabIndex={-1}
+                              aria-label={mark.label}
+                              title={boundTooltipText(mark.label)}
+                              data-testid="work-timeline-mark"
+                            >
+                              {lane.kind === "turns" && length() > 0.08 ? mark.text : ""}
+                            </a>
+                          );
+                        }}
+                      </For>
+                    </div>
+                  </>
+                )}
+              </For>
+            </div>
+            <Show when={on().pauses.length > 0}>
+              <p class={styles.note} data-testid="work-timeline-note">
+                <span class={styles.pauseSwatch} aria-hidden="true" /> {countLabel(on().pauses.length, "pause")}{" "}
+                shortened, {formatTotalDuration(pausedMs(on()))} in total
+              </p>
+            </Show>
+          </>
+        )}
+      </Show>
+      <Table label="Subagent runs" class={styles.runs}>
+        <thead>
+          <tr>
+            <th scope="col" data-align="text">
+              Subagent
+            </th>
+            <th scope="col">Time</th>
+            <th scope="col">Tokens</th>
+            <th scope="col">Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          <For each={rows()}>
+            {(row) => {
+              const usage = () => props.usage.get(row.run.key);
+              return (
+                <tr data-testid="work-timeline-run">
+                  <td class={styles.name} data-align="text">
+                    <span class={styles.nameContent}>
+                      <a
+                        link
+                        class={styles.runLink}
+                        href={props.runHref(row.run)}
+                        title={boundTooltipText(runTitle(row))}
+                      >
+                        {row.run.activity.label || "Unnamed"}
+                      </a>
+                      <NativeActivityStatus activity={row.run.activity} settled={props.settled} />
+                    </span>
+                  </td>
+                  <td>{runTime(row, props.settled)}</td>
+                  <td
+                    class="updating-value"
+                    aria-busy={props.usageUpdating ? "true" : undefined}
+                    title={tokenTitle(usage())}
+                  >
+                    {tokenText(usage())}
+                  </td>
+                  <td class="updating-value" aria-busy={props.usageUpdating ? "true" : undefined}>
+                    {costText(usage())}
+                  </td>
+                </tr>
+              );
+            }}
+          </For>
+        </tbody>
+      </Table>
+    </div>
+  );
+}

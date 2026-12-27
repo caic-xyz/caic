@@ -82,6 +82,7 @@ function ContextRoute(props: { running: HistoryRunningTurn | null }) {
           href={href}
           turnHref={turnHref}
           costUpdating={false}
+          work={() => null}
         />
       )}
     </Show>

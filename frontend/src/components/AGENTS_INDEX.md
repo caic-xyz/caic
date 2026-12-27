@@ -241,6 +241,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `VncViewer.tsx`: noVNC-based container display within the URL-backed task workspace.
 - `WidgetCard.module.css`: WidgetCard: sandboxed iframe for agent-generated HTML widgets.
 - `WidgetCard.tsx`: Sandboxed iframe widget card for agent-generated HTML widgets.
+- `WorkTimeline.module.css`: Turns and subagent runs on one wall-clock axis with shortened pauses, and the table of runs.
+- `WorkTimeline.test.tsx`: Tests the turns-and-subagents timeline: runs across, between, and outside turns, shortened pauses, shared rows, context clipping, and usage figures.
+- `WorkTimeline.tsx`: WorkTimeline draws turns and subagent runs on one wall-clock axis, so runs that outlive or fall between turns show, and lists each run's time, tokens, and cost.
 - `detailsOpenState.ts`: Module-level store for <details> open/closed state that survives remounts on task switching.
 - `diffLines.ts`: Unified diff parsing, moved-block annotation, and review line locations.
 - `forgeLink.test.ts`: Tests for forge commit browse URL construction.

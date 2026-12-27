@@ -365,6 +365,25 @@ func (h *historyHandlers) handleHistoryTurn(w http.ResponseWriter, r *http.Reque
 	writeHistoryJSON(w, r, timeline)
 }
 
+func (h *historyHandlers) handleHistoryAgentUsage(w http.ResponseWriter, r *http.Request) {
+	e, s, _, release, err := h.historySource(w, r, false, apidto.MediaTypeJSON)
+	if err != nil {
+		writeError(r.Context(), w, err)
+		return
+	}
+	defer release()
+	if _, err := h.historySnapshot(r.Context(), e, s, 0, true); err != nil {
+		writeError(r.Context(), w, err)
+		return
+	}
+	totals, err := s.AgentUsage(r.Context(), e.Task().Pricer)
+	if err != nil {
+		writeError(r.Context(), w, err)
+		return
+	}
+	writeHistoryJSON(w, r, totals)
+}
+
 func historyCacheHeaders(w http.ResponseWriter) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Add("Vary", "Cookie")

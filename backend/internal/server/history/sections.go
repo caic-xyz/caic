@@ -507,6 +507,19 @@ func (s *sectionIndex) runsOf(a *v2.HistoryActivity) []v2.HistoryActivityRun {
 	return out
 }
 
+// ownership returns what [activityOwner] needs to resolve a source's subagent.
+func (s *sectionIndex) ownership() (routes []activityRoute, pending map[string]int) {
+	routes = make([]activityRoute, 0, len(s.routing))
+	for route := range s.routing {
+		routes = append(routes, route)
+	}
+	pending = make(map[string]int, len(s.pendingScopes))
+	for tool, scopes := range s.pendingScopes {
+		pending[tool] = len(scopes)
+	}
+	return routes, pending
+}
+
 // startRun makes the run that e reports first the current run of a. The first
 // lifecycle report names the initial run, which transcript may have opened.
 func (s *sectionIndex) startRun(a *v2.HistoryActivity, e *v2.HistoryEvent) {
@@ -841,14 +854,7 @@ func (s *sectionIndex) observeBackgroundCommand(m *v2.EventMessage) {
 }
 
 func (s *sectionIndex) reanchorActivities() {
-	routes := make([]activityRoute, 0, len(s.routing))
-	for route := range s.routing {
-		routes = append(routes, route)
-	}
-	pending := map[string]int{}
-	for tool, scopes := range s.pendingScopes {
-		pending[tool] = len(scopes)
-	}
+	routes, pending := s.ownership()
 	first := map[string]transcriptObservation{}
 	for origin, observation := range s.transcriptOrigins {
 		source := v2.EventMessageSource{AgentID: origin.agent, DelegationToolUseID: origin.tool, ThreadID: origin.namespace}
@@ -936,14 +942,7 @@ func (s *sectionIndex) addFact(m *v2.EventMessage) {
 
 func (s *sectionIndex) factGroups(facts []summaryFact) []summaryGroup {
 	counter := summaryCounter{identified: map[string]int{}, legacy: map[string]legacySummaryTool{}, warnings: map[string]int{}, lastLegacy: -1}
-	routes := make([]activityRoute, 0, len(s.routing))
-	for route := range s.routing {
-		routes = append(routes, route)
-	}
-	pending := map[string]int{}
-	for tool, scopes := range s.pendingScopes {
-		pending[tool] = len(scopes)
-	}
+	routes, pending := s.ownership()
 	for i := range facts {
 		f := &facts[i]
 		if !f.globalQuota {

@@ -222,7 +222,7 @@ const (
 	// also contains harness overhead between calls. In a running turn, the
 	// model span after the last root tool call is provisional and has no EndMS.
 	HistoryTurnSpanKindModel HistoryTurnSpanKind = "model"
-	// HistoryTurnSpanKindSubagent is a native subagent started in the turn.
+	// HistoryTurnSpanKindSubagent is a native subagent run at work in the turn.
 	HistoryTurnSpanKindSubagent HistoryTurnSpanKind = "subagent"
 	// HistoryTurnSpanKindTool is a tool call by the root agent or a child actor.
 	HistoryTurnSpanKindTool HistoryTurnSpanKind = "tool"
@@ -233,7 +233,8 @@ const (
 // still open when the turn ended or still running, a subagent or command whose
 // Status is running or unknown, or the provisional model span of a running
 // turn. A subagent or command can end after the turn: EndMS then exceeds the
-// turn duration.
+// turn duration. A subagent can start before the turn: StartMS is then
+// negative.
 //
 // The identity locates the span's transcript item. A tool span has Source and
 // ToolUseID, which scope the call as tool cards do. A command span has
@@ -325,9 +326,9 @@ type HistoryTurnTool struct {
 // ends at the later of the server's clock and the turn's latest observation
 // when the server derived the timeline; open spans and model time then grow
 // with each request. It includes tool calls
-// that start in the turn, from the root agent and from child actors, and the
-// subagents and detached commands that start in it, including those that
-// outlive it. Model spans fill the turn time outside root tool calls; ModelMS
+// that start in the turn, from the root agent and from child actors, the
+// detached commands that start in it, and the subagent runs at work in it,
+// including those that started before it or outlive it. Model spans fill the turn time outside root tool calls; ModelMS
 // is their exact total. Background work and child calls run beside the root
 // agent, so they do not reduce model time.
 //
@@ -356,6 +357,26 @@ type HistoryTurnTimeline struct {
 	OmittedCalls HistoryTurnCallOmission `json:"omittedCalls,omitzero"`
 	Unattributed HistoryTurnTokens       `json:"unattributed,omitzero"`
 	Tools        []HistoryTurnTool       `json:"tools"`
+}
+
+// HistoryAgentUsage totals the API calls of one subagent run, excluding those of
+// subagents it started itself. RunID is absent when the harness names no runs. A
+// run whose harness attributes no usage to it has no entry.
+//
+// TokensPartial marks token counts that are lower bounds: the harness reported a
+// call's usage only while the call ran, as Claude Code does for a subagent's
+// output. CostPartial marks a cost that is a lower bound, because the tokens are
+// or because a call has no price. Cost is reported when the harness priced every
+// call, otherwise estimated, and absent when no call has a price.
+type HistoryAgentUsage struct {
+	HistoryTurnTokens
+
+	ActivityID    string    `json:"activityID"`
+	RunID         string    `json:"runID,omitempty"`
+	Calls         int       `json:"calls"`
+	TokensPartial bool      `json:"tokensPartial,omitzero"`
+	Cost          EventCost `json:"cost,omitzero"`
+	CostPartial   bool      `json:"costPartial,omitzero"`
 }
 
 // HistoryToolTiming aggregates completed tools across root and child actors.

@@ -3,7 +3,9 @@
 import { createContext, createMemo, Show, useContext, type JSX } from "solid-js";
 import { A, useLocation, useParams } from "@solidjs/router";
 
-import type { Task } from "@sdk/types.gen";
+import type { HistoryRunningTurn, HistorySection, HistoryTurn, Task } from "@sdk/types.gen";
+import { runSpan, runsInRowOrder } from "../agentRuns";
+import { createAgentUsageLoad } from "../agentUsageLoad";
 import { useAppState } from "../AppState";
 import { DetailPane } from "../components/Layout";
 import PerformanceContent, { PerformanceBody, PerformanceSection } from "../components/PerformanceDetail";
@@ -14,6 +16,11 @@ import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
 import HistoryStatus from "../components/HistoryStatus";
 import Alert from "../components/Alert";
 import RetryButton from "../components/RetryButton";
+import WorkTimeline from "../components/WorkTimeline";
+import { errorMessage } from "../errors";
+import { useAgentRunHref } from "../openAgent";
+import { liveTaskStates } from "../taskStates";
+import type { WorkSpan } from "../workAxis";
 import { useTaskTimeline } from "../TaskTimelineContext";
 import { createTaskAnalytics } from "../createTaskAnalytics";
 import { taskContextPath, taskPerformancePath, taskTurnPath } from "../taskPath";
@@ -168,6 +175,58 @@ export default function PerformancePage(props: { children?: JSX.Element }) {
   );
 }
 
+// SubagentWork is the section that places subagent runs beside the turns, over
+// the whole task or within a context's bounds. It renders nothing without a run
+// there.
+function SubagentWork(props: {
+  turns: readonly HistoryTurn[];
+  running: HistoryRunningTurn | null;
+  bounds: WorkSpan | null;
+}) {
+  const perf = usePerformance();
+  const state = useAppState();
+  const history = useTaskTimeline();
+  const runHref = useAgentRunHref();
+  const settled = () => !liveTaskStates.has(perf.task()?.state ?? "pending");
+  const all = createMemo(() => runsInRowOrder(history.manifest()));
+  const runs = createMemo(() => {
+    const bounds = props.bounds;
+    if (!bounds) return all();
+    return all().filter((run) => {
+      const span = runSpan(run, settled(), state.now());
+      return span !== null && span.start <= bounds.end && span.end >= bounds.start;
+    });
+  });
+  const shown = createMemo(() => runs().length > 0);
+  const working = createMemo(() => !settled() && runs().some((run) => run.activity.status === "running"));
+  const load = createAgentUsageLoad(history, shown, working);
+  return (
+    <Show when={shown()}>
+      <PerformanceSection title="Turns and subagents" testId="performance-subagents">
+        <Show when={load.error()}>
+          {(error) => (
+            <Alert actions={<RetryButton label="Retry subagent usage" pending={load.pending()} onRetry={load.retry} />}>
+              {errorMessage(error().cause, "load the subagent usage")}
+            </Alert>
+          )}
+        </Show>
+        <WorkTimeline
+          turns={props.turns}
+          running={props.running}
+          runs={runs()}
+          bounds={props.bounds}
+          usage={load.usage()}
+          usageUpdating={load.pending()}
+          settled={settled()}
+          now={state.now()}
+          turnHref={perf.turnHref}
+          runHref={runHref}
+        />
+      </PerformanceSection>
+    </Show>
+  );
+}
+
 // PerformanceOverview is the index view: the turn strip leads to each turn.
 export function PerformanceOverview() {
   const perf = usePerformance();
@@ -191,6 +250,7 @@ export function PerformanceOverview() {
       }}
       costUpdating={perf.analytics.pricing()}
     >
+      <SubagentWork turns={snapshot().turns} running={perf.analytics.running()} bounds={null} />
       <PerformanceSection
         title={`${snapshot().turns.length} ${snapshot().turns.length === 1 ? "turn" : "turns"}`}
         testId="performance-turns"
@@ -255,11 +315,20 @@ export function TurnPerformance() {
   );
 }
 
+// contextBounds is when a context was current: from the boundary that opened
+// it, or its first turn, until the boundary that ended it, or now.
+function contextBounds(section: HistorySection, firstTurn: Date | undefined, now: number): WorkSpan {
+  const opened = section.boundary?.message.ts ?? 0;
+  const first = firstTurn?.getTime() ?? now;
+  return { start: opened > 0 ? Math.min(opened, first) : first, end: section.endBoundary?.message.ts ?? now };
+}
+
 // ContextPerformance is /contexts/:section, one root context section of the
 // task, numbered from 1.
 export function ContextPerformance() {
   const perf = usePerformance();
   const params = useParams();
+  const state = useAppState();
   const sections = () => perf.analytics.sections();
   const section = () =>
     turnNumber(params.section) === null ? undefined : sections().find((candidate) => candidate.id === params.section);
@@ -286,6 +355,13 @@ export function ContextPerformance() {
           href={perf.contextHref}
           turnHref={perf.turnHref}
           costUpdating={perf.analytics.pricing()}
+          work={(turns, running) => (
+            <SubagentWork
+              turns={turns()}
+              running={running()}
+              bounds={contextBounds(current(), (turns()[0] ?? running())?.startedAt, state.now())}
+            />
+          )}
         />
       )}
     </Show>

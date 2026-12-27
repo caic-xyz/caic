@@ -2912,12 +2912,38 @@ export interface HistoryTurnEstimate {
 }
 
 /**
+ * HistoryAgentUsage totals the API calls of one subagent run, excluding those of
+ * subagents it started itself. RunID is absent when the harness names no runs. A
+ * run whose harness attributes no usage to it has no entry.
+ *
+ * TokensPartial marks token counts that are lower bounds: the harness reported a
+ * call's usage only while the call ran, as Claude Code does for a subagent's
+ * output. CostPartial marks a cost that is a lower bound, because the tokens are
+ * or because a call has no price. Cost is reported when the harness priced every
+ * call, otherwise estimated, and absent when no call has a price.
+ */
+export interface HistoryAgentUsage {
+  inputTokens: number /* int */;
+  cacheCreationInputTokens: number /* int */;
+  cacheReadInputTokens: number /* int */;
+  outputTokens: number /* int */;
+  reasoningOutputTokens: number /* int */;
+  activityID: string;
+  runID?: string;
+  calls: number /* int */;
+  tokensPartial?: boolean;
+  cost?: EventCost;
+  costPartial?: boolean;
+}
+
+/**
  * HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the
  * turn start. EndMS is absent when the span has no observed end: a tool call
  * still open when the turn ended or still running, a subagent or command whose
  * Status is running or unknown, or the provisional model span of a running
  * turn. A subagent or command can end after the turn: EndMS then exceeds the
- * turn duration.
+ * turn duration. A subagent can start before the turn: StartMS is then
+ * negative.
  *
  * The identity locates the span's transcript item. A tool span has Source and
  * ToolUseID, which scope the call as tool cards do. A command span has
@@ -3025,9 +3051,9 @@ export interface HistoryTurnTool {
  * ends at the later of the server's clock and the turn's latest observation
  * when the server derived the timeline; open spans and model time then grow
  * with each request. It includes tool calls
- * that start in the turn, from the root agent and from child actors, and the
- * subagents and detached commands that start in it, including those that
- * outlive it. Model spans fill the turn time outside root tool calls; ModelMS
+ * that start in the turn, from the root agent and from child actors, the
+ * detached commands that start in it, and the subagent runs at work in it,
+ * including those that started before it or outlive it. Model spans fill the turn time outside root tool calls; ModelMS
  * is their exact total. Background work and child calls run beside the root
  * agent, so they do not reduce model time.
  *

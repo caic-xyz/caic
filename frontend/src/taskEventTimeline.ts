@@ -5,6 +5,7 @@ import type {
   EventMessage,
   EventStats,
   HistoryActivity,
+  HistoryAgentUsage,
   HistoryEvent,
   HistoryManifest,
   HistoryPosition,
@@ -41,6 +42,8 @@ export interface TaskHistory {
   // readTurn fetches root turn number's server-derived timeline: a completed
   // turn, or the running one as far as the server has observed it.
   readTurn: (number: number, signal: AbortSignal) => Promise<HistoryTurnTimeline>;
+  // readAgentUsage totals each subagent run whose harness attributes usage to it.
+  readAgentUsage: (signal: AbortSignal) => Promise<HistoryAgentUsage[]>;
 }
 
 export function createTaskEventTimeline(options: { taskId: Accessor<string> }): TaskHistory {
@@ -70,5 +73,6 @@ export function createTaskEventTimeline(options: { taskId: Accessor<string> }): 
     readActivity: (activity, through, after, signal) => source().readActivity(activity, through, after, signal),
     readCosts: (signal) => source().readCosts(signal),
     readTurn: (number, signal) => source().readTurn(number, signal),
+    readAgentUsage: (signal) => source().readAgentUsage(signal),
   };
 }

@@ -212,3 +212,39 @@ test("background work counts follow each notification turn", async ({ api, uniqu
     "Watch ended",
   ]);
 });
+
+for (const width of [390, 1280]) {
+  test(`Performance places a subagent across the turns it works through at ${width}px`, async ({
+    page,
+    api,
+    uniquePrompt,
+  }, testInfo) => {
+    await resizeViewport(page, { width, height: 900 });
+    const id = await createTaskAPI(api, uniquePrompt("FAKE_BACKGROUND_WORK"));
+    await expect.poll(async () => (await api.getTask(id)).numTurns).toBe(1);
+    await api.sendInput(id, { prompt: { text: "FAKE_BACKGROUND_SETTLE_WORK" } });
+    await waitForTaskState(api, id, "waiting");
+    await page.goto(`/task/@${id}/perf`);
+    const work = page.getByTestId("performance-subagents");
+    await expect(work.getByTestId("work-timeline-lane")).toHaveCount(2);
+    const rows = work.getByTestId("work-timeline-run");
+    await expect(rows).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath("work-timeline.png") });
+
+    await test.step("a later turn shows the run that started before it", async () => {
+      await work.getByRole("link", { name: /^Turn 2, / }).click({ force: true });
+      await expect(page).toHaveURL(/\/perf\/turns\/2$/);
+      const lane = page.getByTestId("turn-timeline").locator('[data-lane="subagents"]');
+      await expect(lane.getByTestId("turn-timeline-earlier")).toHaveCount(1);
+      await expect(lane.getByTestId("turn-timeline-span")).toHaveAccessibleName(/started .* before the turn/);
+      await page.goBack();
+    });
+    await test.step("the context view holds the same run, whose link opens it", async () => {
+      await page.goto(`/task/@${id}/perf/contexts/1`);
+      await expect(page.getByTestId("context-detail").getByTestId("work-timeline-run")).toHaveCount(1);
+      await rows.getByRole("link").click();
+      await expect(page.getByTestId("agent-detail")).toBeVisible();
+    });
+  });
+}

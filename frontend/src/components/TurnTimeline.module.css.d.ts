@@ -4,6 +4,7 @@ declare const classes: {
   readonly "axis": string;
   readonly "busy": string;
   readonly "caption": string;
+  readonly "earlier": string;
   readonly "end": string;
   readonly "endCell": string;
   readonly "failed": string;

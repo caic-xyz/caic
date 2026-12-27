@@ -1,6 +1,6 @@
 // ContextDetail shows one context section from its server-derived summary: each turn's duration and end context on one turn axis, why it ended, and totals.
 
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, Show, type Accessor, type JSX } from "solid-js";
 import PreviousIcon from "@material-symbols/svg-400/outlined/chevron_left.svg?solid";
 import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 
@@ -110,6 +110,8 @@ export default function ContextDetail(props: {
   turnHref: (turn: number) => string;
   // costUpdating marks the cost figures while their estimates refresh.
   costUpdating: boolean;
+  // work renders the context's subagents beside its turns, after the turn strip.
+  work: (turns: Accessor<readonly HistoryTurn[]>, running: Accessor<HistoryRunningTurn | null>) => JSX.Element;
 }) {
   const position = () => props.sections.findIndex((section) => section.id === props.section.id) + 1;
   const previous = () => (position() > 1 ? position() - 1 : null);
@@ -277,6 +279,7 @@ export default function ContextDetail(props: {
           </Show>
         </div>
       </PerformanceSection>
+      {props.work(turns, running)}
       <PerformanceSection label={`Context ${props.section.id}`} testId="context-summary">
         <p class={styles.summary} data-testid="context-summary-line">
           <For each={summary()}>

@@ -31,6 +31,7 @@ function setup(readCosts: TaskHistory["readCosts"]) {
       readSetup: async () => [],
       readActivity: async () => [],
       readCosts,
+      readAgentUsage: () => Promise.resolve([]),
       readTurn: async () => {
         throw new Error("Analytics must not read turn timelines");
       },

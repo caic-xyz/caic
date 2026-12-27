@@ -19,6 +19,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `activityIndex.ts`: Correlates canonical subagents and detached commands with the tool calls that launched them.
 - `agentRuns.test.ts`: Tests run splitting and the background work that rows show around root turns.
 - `agentRuns.ts`: Splits native subagents into their runs and reads the background work that the server places in each turn's row.
+- `agentUsageLoad.test.ts`: Tests the subagent usage loader: first read, spaced refreshes, kept totals after a failure, and no requests without runs.
+- `agentUsageLoad.ts`: Loads the token and cost totals of a task's subagent runs and refreshes them as the task changes.
 - `anchorKeys.ts`: Owns the data-anchor-key namespace and the lookups that keep a conversation scroll position stable.
 - `answerDraft.ts`: A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
 - `api.test.ts`: Tests session-bound CSRF requests and atomic multipart prompt submissions.
@@ -155,3 +157,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `usageDashboard.test.ts`: Tests usage dashboard range selection and additive rollup aggregation.
 - `usageDashboard.ts`: Usage dashboard aggregation preserves additive cost provenance across ranges and drill-downs.
 - `voiceTaskState.ts`: Caic task numbering and conversational focus for browser and native voice sessions.
+- `workAxis.test.ts`: Tests the wall-clock axis: scaled work, shortened pauses, and ticks.
+- `workAxis.ts`: Lays work out on a wall-clock axis that shortens long pauses, so an overnight wait does not flatten the work around it.

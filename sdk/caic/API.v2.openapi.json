@@ -2701,6 +2701,76 @@
         }
       }
     },
+    "/api/caic/v2/tasks/{id}/history/agents": {
+      "get": {
+        "operationId": "getHistoryAgentUsage",
+        "tags": [
+          "Tasks"
+        ],
+        "description": "Returns the token and cost totals of each subagent run, for the runs whose harness attributes usage to them. It is mutable: a running subagent adds calls, and cost estimates follow current prices. An optional generation must match the manifest bootstrap.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "generation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HistoryAgentUsage"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error404"
+          },
+          "406": {
+            "description": "No offered success media type is acceptable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "$ref": "#/components/responses/error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/error500"
+          }
+        }
+      }
+    },
     "/api/caic/v2/tasks/{id}/history/costs": {
       "get": {
         "operationId": "getHistoryCosts",
@@ -3056,7 +3126,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap.",
+        "description": "Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents at work in it, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands can end after the turn, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap.",
         "parameters": [
           {
             "name": "id",
@@ -6886,6 +6956,60 @@
           "status"
         ]
       },
+      "HistoryAgentUsage": {
+        "type": "object",
+        "description": "HistoryAgentUsage totals the API calls of one subagent run, excluding those of\nsubagents it started itself. RunID is absent when the harness names no runs. A\nrun whose harness attributes no usage to it has no entry.\n\nTokensPartial marks token counts that are lower bounds: the harness reported a\ncall's usage only while the call ran, as Claude Code does for a subagent's\noutput. CostPartial marks a cost that is a lower bound, because the tokens are\nor because a call has no price. Cost is reported when the harness priced every\ncall, otherwise estimated, and absent when no call has a price.",
+        "properties": {
+          "activityID": {
+            "type": "string"
+          },
+          "cacheCreationInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cacheReadInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "$ref": "#/components/schemas/EventCost"
+          },
+          "costPartial": {
+            "type": "boolean"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reasoningOutputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runID": {
+            "type": "string"
+          },
+          "tokensPartial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inputTokens",
+          "cacheCreationInputTokens",
+          "cacheReadInputTokens",
+          "outputTokens",
+          "reasoningOutputTokens",
+          "activityID",
+          "calls"
+        ]
+      },
       "HistoryBackgroundCommand": {
         "type": "object",
         "description": "HistoryBackgroundCommand is a detached command's folded, payload-free\nlifecycle. Clients attach it to the tool call identified by Source and\nToolUseID; OutputRef names the container file holding its output.",
@@ -7623,7 +7747,7 @@
       },
       "HistoryTurnSpan": {
         "type": "object",
-        "description": "HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the\nturn start. EndMS is absent when the span has no observed end: a tool call\nstill open when the turn ended or still running, a subagent or command whose\nStatus is running or unknown, or the provisional model span of a running\nturn. A subagent or command can end after the turn: EndMS then exceeds the\nturn duration.\n\nThe identity locates the span's transcript item. A tool span has Source and\nToolUseID, which scope the call as tool cards do. A command span has\nCommandID, plus the Source and ToolUseID of the call that launched it. A\nsubagent span has ActivityID, a `HistoryActivity` ID; a tool or command span by\na child actor names its owning activity there when known. A model span has\nonly times.\n\nLabel is the tool name, subagent label, or command label; Detail is the tool\ncard's short detail. Status is completed, failed, or interrupted for a tool;\nsubagents and commands use their `HistoryActivity` and `HistoryBackgroundCommand`\nstatus values.",
+        "description": "HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the\nturn start. EndMS is absent when the span has no observed end: a tool call\nstill open when the turn ended or still running, a subagent or command whose\nStatus is running or unknown, or the provisional model span of a running\nturn. A subagent or command can end after the turn: EndMS then exceeds the\nturn duration. A subagent can start before the turn: StartMS is then\nnegative.\n\nThe identity locates the span's transcript item. A tool span has Source and\nToolUseID, which scope the call as tool cards do. A command span has\nCommandID, plus the Source and ToolUseID of the call that launched it. A\nsubagent span has ActivityID, a `HistoryActivity` ID; a tool or command span by\na child actor names its owning activity there when known. A model span has\nonly times.\n\nLabel is the tool name, subagent label, or command label; Detail is the tool\ncard's short detail. Status is completed, failed, or interrupted for a tool;\nsubagents and commands use their `HistoryActivity` and `HistoryBackgroundCommand`\nstatus values.",
         "properties": {
           "activityID": {
             "type": "string"
@@ -7672,11 +7796,11 @@
           "subagent",
           "tool"
         ],
-        "description": "HistoryTurnSpanKind names the lane of a turn timeline span.\n\n- `ask`: HistoryTurnSpanKindAsk is the root agent waiting for the user's answer to its question. It has no EndMS while the question is open.\n- `background`: HistoryTurnSpanKindBackground is a detached command started in the turn.\n- `model`: HistoryTurnSpanKindModel is turn time that no root tool call or question covers. It is inferred: harnesses report a model call only when it ends, so this time also contains harness overhead between calls. In a running turn, the model span after the last root tool call is provisional and has no EndMS.\n- `subagent`: HistoryTurnSpanKindSubagent is a native subagent started in the turn.\n- `tool`: HistoryTurnSpanKindTool is a tool call by the root agent or a child actor."
+        "description": "HistoryTurnSpanKind names the lane of a turn timeline span.\n\n- `ask`: HistoryTurnSpanKindAsk is the root agent waiting for the user's answer to its question. It has no EndMS while the question is open.\n- `background`: HistoryTurnSpanKindBackground is a detached command started in the turn.\n- `model`: HistoryTurnSpanKindModel is turn time that no root tool call or question covers. It is inferred: harnesses report a model call only when it ends, so this time also contains harness overhead between calls. In a running turn, the model span after the last root tool call is provisional and has no EndMS.\n- `subagent`: HistoryTurnSpanKindSubagent is a native subagent run at work in the turn.\n- `tool`: HistoryTurnSpanKindTool is a tool call by the root agent or a child actor."
       },
       "HistoryTurnTimeline": {
         "type": "object",
-        "description": "HistoryTurnTimeline places one root turn's work on one time axis of\nDurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match\nits `HistoryTurn`'s StartedAt and At. For the `HistoryRunningTurn`, EndedAt is absent and the axis\nends at the later of the server's clock and the turn's latest observation\nwhen the server derived the timeline; open spans and model time then grow\nwith each request. It includes tool calls\nthat start in the turn, from the root agent and from child actors, and the\nsubagents and detached commands that start in it, including those that\noutlive it. Model spans fill the turn time outside root tool calls; ModelMS\nis their exact total. Background work and child calls run beside the root\nagent, so they do not reduce model time.\n\nSpans holds at most 500 spans sorted by start: the longest ones, with spans\nlacking an end kept first. Omitted counts the shorter spans left out, per\nkind. The server derives the timeline from its own history index, so archived\ncontext sections need no transcript download. Durations within the turn count\nup to the axis end.\n\nCalls holds at most 500 API calls sorted by Number: those with the most\ntokens. OmittedCalls sums the rest. Calls is empty when the harness reports\nusage only per turn. Unattributed sums the root agent's usage reports that\ncover no single call, such as cumulative deltas spanning several requests\nafter a missed event; they are not priced per call. Tools sums every tool\ncall in the turn by name, longest total first, including calls that Spans\nomits.",
+        "description": "HistoryTurnTimeline places one root turn's work on one time axis of\nDurationMS from StartedAt. For a completed turn, StartedAt and EndedAt match\nits `HistoryTurn`'s StartedAt and At. For the `HistoryRunningTurn`, EndedAt is absent and the axis\nends at the later of the server's clock and the turn's latest observation\nwhen the server derived the timeline; open spans and model time then grow\nwith each request. It includes tool calls\nthat start in the turn, from the root agent and from child actors, the\ndetached commands that start in it, and the subagent runs at work in it,\nincluding those that started before it or outlive it. Model spans fill the turn time outside root tool calls; ModelMS\nis their exact total. Background work and child calls run beside the root\nagent, so they do not reduce model time.\n\nSpans holds at most 500 spans sorted by start: the longest ones, with spans\nlacking an end kept first. Omitted counts the shorter spans left out, per\nkind. The server derives the timeline from its own history index, so archived\ncontext sections need no transcript download. Durations within the turn count\nup to the axis end.\n\nCalls holds at most 500 API calls sorted by Number: those with the most\ntokens. OmittedCalls sums the rest. Calls is empty when the harness reports\nusage only per turn. Unattributed sums the root agent's usage reports that\ncover no single call, such as cumulative deltas spanning several requests\nafter a missed event; they are not priced per call. Tools sums every tool\ncall in the turn by name, longest total first, including calls that Spans\nomits.",
         "properties": {
           "calls": {
             "type": "array",

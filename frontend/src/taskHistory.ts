@@ -674,5 +674,11 @@ export function createTaskHistory(id: string): TaskHistory {
       const { value, signal } = capture(request);
       return client(signal).getHistoryTurn(id, String(number), value.bootstrap.generation);
     },
+    readAgentUsage: (request) => {
+      const { value, signal } = capture(request);
+      return client(signal)
+        .getHistoryAgentUsage(id, value.bootstrap.generation)
+        .then((usage) => usage ?? []);
+    },
   };
 }

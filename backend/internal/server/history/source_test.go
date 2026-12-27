@@ -1850,6 +1850,7 @@ func TestSource(t *testing.T) {
 			}
 		})
 	})
+	t.Run("AgentUsage", testAgentUsage)
 	t.Run("TurnTimeline", func(t *testing.T) {
 		t.Parallel()
 		root := taskslogv4.MessageSource{}

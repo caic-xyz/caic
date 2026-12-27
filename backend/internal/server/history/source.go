@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"math"
 	"os"
 	"slices"
@@ -533,6 +534,66 @@ func (s *Source) TurnTimeline(ctx context.Context, number int, now time.Time, pr
 		b.observeFact(&fact)
 	}
 	return b.timeline(now, pricer), nil
+}
+
+// AgentUsage totals the API calls of each subagent run through the projected
+// prefix, ordered by subagent ID, then by run. It reads the compact pricing
+// journal, not the transcript. [v2.HistoryAgentUsage] documents the totals.
+func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2.HistoryAgentUsage, error) {
+	if err := s.lock(ctx); err != nil {
+		return nil, err
+	}
+	if s.err != nil {
+		err := s.err
+		s.unlock()
+		return nil, err
+	}
+	b := agentUsageBuilder{runs: make(map[string][]v2.HistoryActivityRun, len(s.sections.activities)), totals: map[agentRunKey]*v2.HistoryAgentUsage{}}
+	for id := range s.sections.activities {
+		a := s.sections.activities[id]
+		b.runs[id] = s.sections.runsOf(&a)
+	}
+	if len(b.runs) == 0 {
+		s.unlock()
+		return []v2.HistoryAgentUsage{}, nil
+	}
+	b.routes, b.pending = s.sections.ownership()
+	if err := s.journal.writer.Flush(); err != nil {
+		s.err = err
+		s.unlock()
+		return nil, err
+	}
+	end, through := s.journal.end, s.through
+	s.unlock()
+
+	calls := callFold{latest: map[v2.EventMessageSource]int{}}
+	for fact, err := range s.journal.facts(ctx, 0, end, through) {
+		if err != nil {
+			return nil, err
+		}
+		src := v2.EventMessageSource(fact.Source)
+		if fact.Kind != data.KindUsage || !historyChild(&src) || calls.observe(&fact) {
+			continue
+		}
+		// The tokens span an unknown number of requests, so they have no price.
+		if t := b.total(&src, fact.At.AsTime()); t != nil {
+			u := usageFromData(fact.Usage)
+			addTokens(&t.HistoryTurnTokens, tokensOf(&u))
+			t.CostPartial = true
+		}
+	}
+	for i := range calls.calls {
+		b.add(&calls.calls[i], pricer)
+	}
+	out := make([]v2.HistoryAgentUsage, 0, len(b.totals))
+	for _, id := range slices.Sorted(maps.Keys(b.runs)) {
+		for i := range b.runs[id] {
+			if t := b.totals[agentRunKey{id: id, run: i}]; t != nil {
+				out = append(out, *t)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (s *Source) lock(ctx context.Context) error {

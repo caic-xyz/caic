@@ -697,6 +697,18 @@ func TestHistoryResources(t *testing.T) {
 			}
 		}
 	})
+	t.Run("agent usage", func(t *testing.T) {
+		t.Parallel()
+		s, tk, _ := historyHTTPFixture(t)
+		b := historyBootstrap(t, s, tk)
+		base := "/tasks/" + tk.ID.String() + "/history/agents"
+		if w := historyRequest(t, s, base+"?generation="+b.Generation, ""); w.Code != 200 || strings.TrimSpace(w.Body.String()) != "[]" {
+			t.Fatalf("usage without subagents: %d %s", w.Code, w.Body)
+		}
+		if w := historyRequest(t, s, base+"?generation=expired", ""); w.Code != 409 {
+			t.Fatalf("expired generation: %d %s", w.Code, w.Body)
+		}
+	})
 	t.Run("account isolation including legacy shared task", func(t *testing.T) {
 		t.Parallel()
 		s, tk, _ := historyHTTPFixture(t)
@@ -717,7 +729,7 @@ func TestHistoryResources(t *testing.T) {
 			t.Fatalf("cross-account resource %d %s", w.Code, w.Body)
 		}
 		tk.OwnerID = "alice"
-		for _, target := range []string{"/tasks/" + tk.ID.String() + "/history/manifest", recentHistoryURL(t, &bm), "/tasks/" + tk.ID.String() + "/history/events?cursor=" + b.Cursor, "/tasks/" + tk.ID.String() + "/history/costs", "/tasks/" + tk.ID.String() + "/history/turns/1"} {
+		for _, target := range []string{"/tasks/" + tk.ID.String() + "/history/manifest", recentHistoryURL(t, &bm), "/tasks/" + tk.ID.String() + "/history/events?cursor=" + b.Cursor, "/tasks/" + tk.ID.String() + "/history/costs", "/tasks/" + tk.ID.String() + "/history/agents", "/tasks/" + tk.ID.String() + "/history/turns/1"} {
 			w := historyRequest(t, s, target, "bob")
 			if w.Code != 403 || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("unauthorized %s: %d", target, w.Code)

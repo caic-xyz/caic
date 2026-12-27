@@ -171,7 +171,7 @@ export async function prepareVisualPage(page: Page): Promise<VisualPage> {
     const at = visualPositionTime(historyClock(task).start, turn);
     const length = visualTurnLengthMs(turn);
     const trim = turn.at.getTime() - turn.startedAt.getTime() - length;
-    const offset = (ms: number) => Math.max(0, ms - trim);
+    const offset = (ms: number) => (ms < 0 ? ms : Math.max(0, ms - trim));
     timeline.startedAt = new Date(at - length);
     if (timeline.endedAt) timeline.endedAt = new Date(at);
     timeline.durationMs = offset(timeline.durationMs);

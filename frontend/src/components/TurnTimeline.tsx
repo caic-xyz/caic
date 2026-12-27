@@ -41,8 +41,11 @@ interface TimelineSpan {
   key: string;
   span: HistoryTurnSpan;
   lane: LaneID;
-  // Display end clipped to the turn; the span continues past it when beyond.
+  // Display start and end clipped to the turn; the span began before it when
+  // earlier and continues past it when beyond.
+  start: number;
   end: number;
+  earlier: boolean;
   beyond: boolean;
   name: string;
   timing: string;
@@ -94,6 +97,12 @@ function endText(span: HistoryTurnSpan, duration: number, running: boolean): str
   return `lasts ${formatExactSeconds(span.endMs - span.startMs)}`;
 }
 
+// startText states where a span starts relative to the turn.
+function startText(span: HistoryTurnSpan): string {
+  if (span.startMs < 0) return `started ${formatExactSeconds(-span.startMs)} before the turn`;
+  return span.startMs > 0 ? `at ${formatExactSeconds(span.startMs)}` : "from the turn start";
+}
+
 // outcome names a failed or interrupted span; endText covers the others.
 function outcome(span: HistoryTurnSpan): string {
   return span.status === "failed" || span.status === "interrupted" ? `, ${span.status}` : "";
@@ -139,7 +148,8 @@ function spanKey(span: HistoryTurnSpan): string {
     case "model":
       return `model:${span.startMs}`;
     case "subagent":
-      return `subagent:${span.activityID ?? span.startMs}`;
+      // A resumed subagent can run twice in one turn.
+      return `subagent:${span.activityID ?? ""}:${span.startMs}`;
     case "background":
       return `background:${span.commandID ?? span.startMs}`;
     case "ask":
@@ -160,8 +170,8 @@ function pack(spans: readonly TimelineSpan[], duration: number): TimelineSpan[][
   const gap = duration * minShare;
   const rows: { end: number; spans: TimelineSpan[] }[] = [];
   for (const item of spans) {
-    const end = Math.max(item.end, item.span.startMs + gap);
-    const row = rows.find((candidate) => candidate.end <= item.span.startMs);
+    const end = Math.max(item.end, item.start + gap);
+    const row = rows.find((candidate) => candidate.end <= item.start);
     if (row) {
       row.spans.push(item);
       row.end = end;
@@ -183,7 +193,7 @@ function tickLabel(at: number, step: number): string {
 function busyIntervals(spans: readonly HistoryTurnSpan[], duration: number): [number, number][] {
   const intervals = spans
     .filter((span) => span.kind !== "model" && span.kind !== "ask")
-    .map((span): [number, number] => [span.startMs, Math.min(span.endMs ?? duration, duration)])
+    .map((span): [number, number] => [Math.max(0, span.startMs), Math.min(span.endMs ?? duration, duration)])
     .filter(([start, end]) => end > start)
     .sort((a, b) => a[0] - b[0]);
   const merged: [number, number][] = [];
@@ -200,12 +210,13 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
   const byLane = new Map<LaneID, TimelineSpan[]>();
   for (const span of timeline.spans ?? []) {
     const lane = laneOf(span);
-    const end = Math.max(Math.min(span.endMs ?? duration, duration), span.startMs);
-    const length = end - span.startMs;
+    const start = Math.max(0, span.startMs);
+    const end = Math.max(Math.min(span.endMs ?? duration, duration), start);
+    const length = end - start;
     const overlaps =
       lane === "ask" && length > 0
         ? busy
-            .map(([from, to]): [number, number] => [Math.max(from, span.startMs), Math.min(to, end)])
+            .map(([from, to]): [number, number] => [Math.max(from, start), Math.min(to, end)])
             .filter(([from, to]) => to > from)
         : [];
     const busyMs = overlaps.reduce((sum, [from, to]) => sum + to - from, 0);
@@ -213,12 +224,14 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
       key: spanKey(span),
       span: { ...span },
       lane,
+      start,
       end,
+      earlier: span.startMs < 0,
       beyond: span.endMs === undefined || span.endMs > duration,
       name: spanName(span, startDir),
-      timing: `${span.startMs > 0 ? `at ${formatExactSeconds(span.startMs)}` : "from the turn start"}, ${endText(span, duration, running)}${busyMs > 0 ? `, other work ran ${formatExactSeconds(busyMs)} of it` : ""}`,
+      timing: `${startText(span)}, ${endText(span, duration, running)}${busyMs > 0 ? `, other work ran ${formatExactSeconds(busyMs)} of it` : ""}`,
       linkKeys: linkKeys(span),
-      busy: overlaps.map(([from, to]) => ({ from: (from - span.startMs) / length, length: (to - from) / length })),
+      busy: overlaps.map(([from, to]) => ({ from: (from - start) / length, length: (to - from) / length })),
       idleMs: length - busyMs,
     };
     const list = byLane.get(lane);
@@ -229,7 +242,7 @@ function timelineLanes(timeline: HistoryTurnTimeline, duration: number, running:
   // questions take theirs out of the tool lane's share. The question lane
   // reports only the time the turn waited on nothing else.
   const asks = byLane.get("ask") ?? [];
-  const askMs = asks.reduce((sum, item) => sum + item.end - item.span.startMs, 0);
+  const askMs = asks.reduce((sum, item) => sum + item.end - item.start, 0);
   const idleMs = asks.reduce((sum, item) => sum + item.idleMs, 0);
   const lanes: Lane[] = [];
   for (const lane of laneOrder) {
@@ -420,8 +433,8 @@ export default function TurnTimeline(props: {
                               [styles.linked]: item.linkKeys.includes(links.hovered() ?? ""),
                             }}
                             style={{
-                              "--start": duration() > 0 ? item.span.startMs / duration() : 0,
-                              "--length": duration() > 0 ? (item.end - item.span.startMs) / duration() : 1,
+                              "--start": duration() > 0 ? item.start / duration() : 0,
+                              "--length": duration() > 0 ? (item.end - item.start) / duration() : 1,
                             }}
                             tabIndex={item.key === tabStop() ? 0 : -1}
                             aria-label={`${laneNames[lane.key]}: ${item.name}, ${item.timing}${outcome(item.span)}`}
@@ -440,6 +453,9 @@ export default function TurnTimeline(props: {
                                 />
                               )}
                             </For>
+                            <Show when={item.earlier}>
+                              <span class={`${styles.arrow} ${styles.earlier}`} data-testid="turn-timeline-earlier" />
+                            </Show>
                             <Show when={item.beyond}>
                               <span class={styles.arrow} data-testid="turn-timeline-beyond" />
                             </Show>
@@ -490,7 +506,11 @@ export default function TurnTimeline(props: {
                       {item.name}
                     </button>
                   </td>
-                  <td>{formatExactSeconds(item.span.startMs)}</td>
+                  <td>
+                    {item.earlier
+                      ? `${formatExactSeconds(-item.span.startMs)} before the turn`
+                      : formatExactSeconds(item.span.startMs)}
+                  </td>
                   <td class={styles.endCell}>
                     {item.span.endMs === undefined
                       ? endText(item.span, duration(), running())

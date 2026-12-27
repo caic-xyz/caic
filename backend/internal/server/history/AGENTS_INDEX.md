@@ -2,6 +2,8 @@
 
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
+- `agentusage.go`: Totals the token usage and cost of each subagent run from the pricing journal.
+- `agentusage_test.go`: Tests per-run subagent usage: attribution to resumed runs, partial counts, and unpriced tokens.
 - `clock.go`: Records when a task's background work ran and when it waited, from the fold the live task uses, and lays both out by turn.
 - `clock_test.go`: Tests that idle spans carry the states the live task publishes, and that rows add up to its work time.
 - `compact.go`: Compacts superseded and consecutive completed text, thinking, and tool output deltas during history projection.

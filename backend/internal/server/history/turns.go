@@ -29,11 +29,11 @@ const (
 // nor the running one.
 var ErrUnknownTurn = errors.New("unknown history turn")
 
-// newTurnBuilder collects the lifecycles of subagents and commands that start in
-// root turn number: a completed turn, or the running turn through the projected
-// record through. The caller holds the source lock.
+// newTurnBuilder collects the lifecycles of subagents that run in root turn
+// number and of commands that start in it: a completed turn, or the running
+// turn through the projected record through. The caller holds the source lock.
 func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, error) {
-	b := &turnBuilder{open: map[toolKey]int{}, pending: make(map[string]int, len(x.pendingScopes)), latest: map[v2.EventMessageSource]int{}}
+	b := &turnBuilder{open: map[toolKey]int{}, calls: callFold{latest: map[v2.EventMessageSource]int{}}}
 	if running := x.runningTurn(); running != nil && number == running.Number {
 		// The axis end is unknown until the timeline observes the turn's records.
 		b.turn = v2.HistoryTurn{Number: number, SectionID: running.SectionID, StartedAt: running.StartedAt, Model: x.model}
@@ -46,16 +46,11 @@ func newTurnBuilder(x *sectionIndex, through uint64, number int) (*turnBuilder, 
 	} else {
 		return nil, ErrUnknownTurn
 	}
-	for route := range x.routing {
-		b.routes = append(b.routes, route)
-	}
-	for tool, scopes := range x.pendingScopes {
-		b.pending[tool] = len(scopes)
-	}
+	b.routes, b.pending = x.ownership()
 	for _, id := range slices.Sorted(maps.Keys(x.activities)) {
 		a := x.activities[id]
 		for _, r := range x.runsOf(&a) {
-			if !r.StartedAt.IsZero() && b.within(r.StartedAt.UnixMilli()) {
+			if b.overlaps(&r) {
 				b.spans = append(b.spans, v2.HistoryTurnSpan{Kind: v2.HistoryTurnSpanKindSubagent, StartMS: r.StartedAt.UnixMilli() - b.start, EndMS: b.offset(r.EndedAt), Label: a.Label, Status: r.Status, Source: a.Source, ActivityID: a.ID})
 			}
 		}
@@ -84,9 +79,7 @@ type turnBuilder struct {
 	open     map[toolKey]int
 	routes   []activityRoute
 	pending  map[string]int
-	calls    []turnCall
-	// latest indexes each source's most recent call in calls.
-	latest map[v2.EventMessageSource]int
+	calls    callFold
 	// window is the latest root context window the turn reports.
 	window int
 	// unattributed sums root usage reports that cover no single call.
@@ -99,19 +92,9 @@ func (b *turnBuilder) contains(p v2.HistoryPosition) bool {
 	return !positionBefore(p, b.first) && !positionBefore(b.last, p)
 }
 
-// observeFact folds one journaled usage or result fact into the turn's calls.
-//
-// A record the harness marks PerCall is one deduplicated call. A record with a
-// model the harness reported, not derived, is a call too, but a harness can
-// repeat it while the call runs: Claude Code sends the request's usage with
-// each content block, then the final counts in an unmarked, model-derived
-// message delta. A record without PerCall from the same source whose input
-// classes equal its source's latest unmarked call reports that call again, so
-// it replaces the call's counts instead of adding one. Any other unmarked
-// record without a reported model covers no single call: Codex sends a
-// cumulative delta that can span several requests after a missed event, and
-// those requests have no call of their own. It adds no call and no per-call
-// cost; a root record's tokens add to the turn's unattributed usage instead.
+// observeFact folds one journaled usage or result fact into the turn's calls. A
+// root usage record that covers no single call adds to the turn's unattributed
+// usage.
 func (b *turnBuilder) observeFact(f *data.Fact) {
 	if !b.contains(v2.HistoryPosition{RecordID: f.RecordID, Index: f.Index}) {
 		return
@@ -119,65 +102,20 @@ func (b *turnBuilder) observeFact(f *data.Fact) {
 	b.observed = max(b.observed, f.At.UnixMilli())
 	src := v2.EventMessageSource(f.Source)
 	root := !historyChild(&src)
-	if f.Kind == data.KindResult {
-		if root && f.ContextWindow > 0 {
-			b.window = f.ContextWindow
-		}
-		return
-	}
-	if f.Kind != data.KindUsage {
-		return
-	}
-	if root && f.ContextWindow > 0 {
+	if (f.Kind == data.KindResult || f.Kind == data.KindUsage) && root && f.ContextWindow > 0 {
 		b.window = f.ContextWindow
 	}
-	u := usageFromData(f.Usage)
-	if u.Equal(agent.Usage{}) {
-		return
+	if f.Kind == data.KindUsage && !b.calls.observe(f) && root {
+		b.unattributed.Add(usageFromData(f.Usage))
 	}
-	c := turnCall{source: src, at: f.At.AsTime(), model: f.Model, usage: u, perCall: f.PerCall, window: f.ContextWindow, reportedUSD: f.ReportedCostUSD}
-	if !f.PerCall {
-		if i, ok := b.latest[src]; ok && !b.calls[i].perCall && sameInput(&b.calls[i].usage, &u) {
-			prior := &b.calls[i]
-			if !f.ModelDerived && f.Model != "" || prior.model == "" {
-				prior.model = f.Model
-			}
-			prior.at, prior.usage = f.At.AsTime(), u
-			if f.ContextWindow > 0 {
-				prior.window = f.ContextWindow
-			}
-			if f.ReportedCostUSD != nil {
-				prior.reportedUSD = f.ReportedCostUSD
-			}
-			return
-		}
-		if f.ModelDerived || f.Model == "" {
-			if root {
-				b.unattributed.Add(u)
-			}
-			return
-		}
-	}
-	b.latest[src] = len(b.calls)
-	b.calls = append(b.calls, c)
-}
-
-// tokensOf copies the token classes a timeline reports.
-func tokensOf(u *agent.Usage) v2.HistoryTurnTokens {
-	return v2.HistoryTurnTokens{InputTokens: u.InputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheReadInputTokens: u.CacheReadInputTokens, OutputTokens: u.OutputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens}
-}
-
-// sameInput reports whether two reports carry the same input context.
-func sameInput(a, b *agent.Usage) bool {
-	return a.InputTokens == b.InputTokens && a.CacheCreationInputTokens == b.CacheCreationInputTokens && a.CacheReadInputTokens == b.CacheReadInputTokens
 }
 
 // apiCalls prices the folded calls and bounds them.
 func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v2.HistoryTurnCall, v2.HistoryTurnCallOmission) {
 	duration := b.end - b.start
-	calls := make([]v2.HistoryTurnCall, 0, len(b.calls))
-	for i := range b.calls {
-		c := &b.calls[i]
+	calls := make([]v2.HistoryTurnCall, 0, len(b.calls.calls))
+	for i := range b.calls.calls {
+		c := &b.calls.calls[i]
 		root := !historyChild(&c.source)
 		model := c.model
 		if model == "" && root {
@@ -197,14 +135,7 @@ func (b *turnBuilder) apiCalls(pricer usage.ModelPricer) ([]v2.HistoryTurnCall, 
 		if !root {
 			out.ActivityID = activityOwner(&c.source, b.routes, b.pending)
 		}
-		switch {
-		case c.reportedUSD != nil && *c.reportedUSD >= 0:
-			out.Cost = v2.EventCost{USD: *c.reportedUSD, Source: v2.EventCostSource(task.CostReported)}
-		case model != "" && pricer != nil:
-			if price, ok := pricer.ModelPrice(model, c.at); ok {
-				out.Cost = v2.EventCost{USD: price.RequestCost(c.usage), Source: v2.EventCostSource(task.CostEstimated)}
-			}
-		}
+		out.Cost = c.cost(model, pricer)
 		calls = append(calls, out)
 	}
 	var omitted v2.HistoryTurnCallOmission
@@ -304,6 +235,18 @@ func (b *turnBuilder) within(ts int64) bool {
 	return ts > 0 && ts >= b.start && ts <= b.end
 }
 
+// overlaps reports whether a subagent run was at work during the turn. A run
+// that ended without a report counts only where it started.
+func (b *turnBuilder) overlaps(r *v2.HistoryActivityRun) bool {
+	if r.StartedAt.IsZero() || r.StartedAt.UnixMilli() > b.end {
+		return false
+	}
+	if r.EndedAt.IsZero() {
+		return r.Status == string(v2.EventNativeSubagentStatusRunning) || r.StartedAt.UnixMilli() >= b.start
+	}
+	return r.EndedAt.UnixMilli() >= b.start
+}
+
 func (b *turnBuilder) offset(at apidto.Time) *int64 {
 	if at.IsZero() {
 		return nil
@@ -397,13 +340,92 @@ func (b *turnBuilder) timeline(now time.Time, pricer usage.ModelPricer) v2.Histo
 	return v2.HistoryTurnTimeline{Number: b.turn.Number, StartedAt: b.turn.StartedAt, EndedAt: b.turn.At, DurationMS: duration, ModelMS: model, Spans: spans, Omitted: omitted, Calls: calls, OmittedCalls: omittedCalls, Unattributed: tokensOf(&b.unattributed), Tools: tools}
 }
 
+// callFold folds journaled usage facts into deduplicated API calls.
+type callFold struct {
+	calls []turnCall
+	// latest indexes each source's most recent call in calls.
+	latest map[v2.EventMessageSource]int
+}
+
+// observe folds one usage fact and reports whether a call accounts for it.
+//
+// A record the harness marks PerCall is one deduplicated call. A record with a
+// model the harness reported, not derived, is a call too, but a harness can
+// repeat it while the call runs: Claude Code sends the request's usage with
+// each content block, then the final counts in an unmarked, model-derived
+// message delta. A record without PerCall from the same source whose input
+// classes equal its source's latest unmarked call reports that call again, so
+// it replaces the call's counts instead of adding one. Any other unmarked
+// record without a reported model covers no single call: Codex sends a
+// cumulative delta that can span several requests after a missed event, and
+// those requests have no call of their own. It adds no call and no per-call
+// cost.
+func (c *callFold) observe(f *data.Fact) bool {
+	u := usageFromData(f.Usage)
+	if u.Equal(agent.Usage{}) {
+		return true
+	}
+	src := v2.EventMessageSource(f.Source)
+	if !f.PerCall {
+		if i, ok := c.latest[src]; ok && !c.calls[i].perCall && sameInput(&c.calls[i].usage, &u) {
+			prior := &c.calls[i]
+			if !f.ModelDerived && f.Model != "" || prior.model == "" {
+				prior.model = f.Model
+			}
+			prior.at = f.At.AsTime()
+			prior.usage = u
+			prior.final = f.ModelDerived
+			if f.ContextWindow > 0 {
+				prior.window = f.ContextWindow
+			}
+			if f.ReportedCostUSD != nil {
+				prior.reportedUSD = f.ReportedCostUSD
+			}
+			return true
+		}
+		if f.ModelDerived || f.Model == "" {
+			return false
+		}
+	}
+	c.latest[src] = len(c.calls)
+	c.calls = append(c.calls, turnCall{source: src, at: f.At.AsTime(), model: f.Model, usage: u, perCall: f.PerCall, final: f.PerCall, window: f.ContextWindow, reportedUSD: f.ReportedCostUSD})
+	return true
+}
+
+// tokensOf copies the token classes a timeline reports.
+func tokensOf(u *agent.Usage) v2.HistoryTurnTokens {
+	return v2.HistoryTurnTokens{InputTokens: u.InputTokens, CacheCreationInputTokens: u.CacheCreationInputTokens, CacheReadInputTokens: u.CacheReadInputTokens, OutputTokens: u.OutputTokens, ReasoningOutputTokens: u.ReasoningOutputTokens}
+}
+
+// sameInput reports whether two reports carry the same input context.
+func sameInput(a, b *agent.Usage) bool {
+	return a.InputTokens == b.InputTokens && a.CacheCreationInputTokens == b.CacheCreationInputTokens && a.CacheReadInputTokens == b.CacheReadInputTokens
+}
+
 // turnCall is one API call before pricing.
 type turnCall struct {
-	source      v2.EventMessageSource
-	at          time.Time
-	model       string
-	usage       agent.Usage
-	perCall     bool
+	source  v2.EventMessageSource
+	at      time.Time
+	model   string
+	usage   agent.Usage
+	perCall bool
+	// final marks counts reported after the call ended. A report during the call
+	// can still undercount its output.
+	final       bool
 	window      int
 	reportedUSD *float64
+}
+
+// cost is the call's reported cost, or its estimate at model's price. It is
+// zero when neither is known.
+func (c *turnCall) cost(model string, pricer usage.ModelPricer) v2.EventCost {
+	if c.reportedUSD != nil && *c.reportedUSD >= 0 {
+		return v2.EventCost{USD: *c.reportedUSD, Source: v2.EventCostSource(task.CostReported)}
+	}
+	if model != "" && pricer != nil {
+		if price, ok := pricer.ModelPrice(model, c.at); ok {
+			return v2.EventCost{USD: price.RequestCost(c.usage), Source: v2.EventCostSource(task.CostEstimated)}
+		}
+	}
+	return v2.EventCost{}
 }

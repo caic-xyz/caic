@@ -91,7 +91,8 @@ Type notation: `JSONValue` means any valid JSON value.
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/slice/{first}/{firstIndex}/{last}/{lastIndex}` | Returns an immutable inclusive normalized-position slice, excluding adjacent outputs within the same raw record. FirstIndex zero starts at a physical record even when it has no outputs. LastIndex may be end to include the entire last physical record, including one with no outputs. Page section bodies using HistorySection.Slices; use exact section positions at its edges. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/{scope}/{version}/{generation}/activity/{activity}/{through}` | Returns a native subagent body through a finite raw prefix. Optional afterRecordID and afterIndex must be paired and select an exclusive suffix; index 4294967295 skips the whole record. Current status belongs to manifest metadata. |  | `HistoryEvent[]` |
 | GET | `/api/caic/v2/tasks/{id}/history/costs` | Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. |  | `HistoryTurnEstimate[]` |
-| GET | `/api/caic/v2/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands started in the turn can end later, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
+| GET | `/api/caic/v2/tasks/{id}/history/agents` | Returns the token and cost totals of each subagent run, for the runs whose harness attributes usage to them. It is mutable: a running subagent adds calls, and cost estimates follow current prices. An optional generation must match the manifest bootstrap. |  | `HistoryAgentUsage[]` |
+| GET | `/api/caic/v2/tasks/{id}/history/turns/{n}` | Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents at work in it, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands can end after the turn, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. |  | `HistoryTurnTimeline` |
 | GET | `/api/caic/v2/tasks/{id}/history/events` | Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. |  | `HistoryEvent` SSE<br>Named events: `heartbeat` (`StreamHeartbeat`), `manifest` (`HistoryManifest`), `checkpoint` (`HistoryCheckpoint`), `statsSnapshot` (`HistoryStats`), `stats` (`EventStats`), `reset` (`HistoryReset`), `error` (`TaskHistoryStreamError`) |
 
 ## Processes
@@ -430,7 +431,7 @@ HistoryTurnSpanKind names the lane of a turn timeline span.
 | `ask` | HistoryTurnSpanKindAsk is the root agent waiting for the user's answer to its question. It has no EndMS while the question is open. |
 | `background` | HistoryTurnSpanKindBackground is a detached command started in the turn. |
 | `model` | HistoryTurnSpanKindModel is turn time that no root tool call or question covers. It is inferred: harnesses report a model call only when it ends, so this time also contains harness overhead between calls. In a running turn, the model span after the last root tool call is provisional and has no EndMS. |
-| `subagent` | HistoryTurnSpanKindSubagent is a native subagent started in the turn. |
+| `subagent` | HistoryTurnSpanKindSubagent is a native subagent run at work in the turn. |
 | `tool` | HistoryTurnSpanKindTool is a tool call by the root agent or a child actor. |
 
 ### ImageRefreshState
@@ -2974,6 +2975,32 @@ pricing is unknown; canonical output bytes are unchanged.
 | `cost` | `EventCost` |  |  |
 | `totalUSD` | `float64` |  | yes |
 
+### HistoryAgentUsage
+
+HistoryAgentUsage totals the API calls of one subagent run, excluding those of
+subagents it started itself. RunID is absent when the harness names no runs. A
+run whose harness attributes no usage to it has no entry.
+
+TokensPartial marks token counts that are lower bounds: the harness reported a
+call's usage only while the call ran, as Claude Code does for a subagent's
+output. CostPartial marks a cost that is a lower bound, because the tokens are
+or because a call has no price. Cost is reported when the harness priced every
+call, otherwise estimated, and absent when no call has a price.
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `inputTokens` | `int` |  | yes |
+| `cacheCreationInputTokens` | `int` |  | yes |
+| `cacheReadInputTokens` | `int` |  | yes |
+| `outputTokens` | `int` |  | yes |
+| `reasoningOutputTokens` | `int` |  | yes |
+| `activityID` | `string` |  | yes |
+| `runID` | `string` |  |  |
+| `calls` | `int` |  | yes |
+| `tokensPartial` | `boolean` |  |  |
+| `cost` | `EventCost` |  |  |
+| `costPartial` | `boolean` |  |  |
+
 ### HistoryTurnSpan
 
 HistoryTurnSpan is one interval of a turn timeline, in milliseconds from the
@@ -2981,7 +3008,8 @@ turn start. EndMS is absent when the span has no observed end: a tool call
 still open when the turn ended or still running, a subagent or command whose
 Status is running or unknown, or the provisional model span of a running
 turn. A subagent or command can end after the turn: EndMS then exceeds the
-turn duration.
+turn duration. A subagent can start before the turn: StartMS is then
+negative.
 
 The identity locates the span's transcript item. A tool span has Source and
 ToolUseID, which scope the call as tool cards do. A command span has
@@ -3097,9 +3125,9 @@ its `HistoryTurn`'s StartedAt and At. For the `HistoryRunningTurn`, EndedAt is a
 ends at the later of the server's clock and the turn's latest observation
 when the server derived the timeline; open spans and model time then grow
 with each request. It includes tool calls
-that start in the turn, from the root agent and from child actors, and the
-subagents and detached commands that start in it, including those that
-outlive it. Model spans fill the turn time outside root tool calls; ModelMS
+that start in the turn, from the root agent and from child actors, the
+detached commands that start in it, and the subagent runs at work in it,
+including those that started before it or outlive it. Model spans fill the turn time outside root tool calls; ModelMS
 is their exact total. Background work and child calls run beside the root
 agent, so they do not reduce model time.
 

@@ -21,7 +21,8 @@ export interface AgentRun {
   until: number | null;
 }
 
-function runKey(id: string, runID: string | undefined): string {
+// runKey is the key of the run that an agent ID and a run ID name.
+export function runKey(id: string, runID: string | undefined): string {
   return runID ? `${id}:${runID}` : id;
 }
 
@@ -73,6 +74,18 @@ export function runAt(activity: HistoryActivity, at: number | null): AgentRun | 
   const runs = agentRuns(activity);
   const current = at === null ? undefined : runs.findLast((run) => (run.activity.startedAt?.getTime() ?? NaN) <= at);
   return current ?? runs.at(-1);
+}
+
+// runSpan is when a run worked, in epoch milliseconds, up to now while it works.
+// A run that ended without a report counts only where it started, and one
+// without a known start has no span. settled marks a task without a live
+// session, whose running records are stale.
+export function runSpan(run: AgentRun, settled: boolean, now: number): { start: number; end: number } | null {
+  const { startedAt, endedAt, status } = run.activity;
+  if (!startedAt) return null;
+  const start = startedAt.getTime();
+  const open = status === "running" && !settled ? now : start;
+  return { start, end: Math.max(start, endedAt?.getTime() ?? open) };
 }
 
 // inRun reports whether an event of the agent's history belongs to the run. A

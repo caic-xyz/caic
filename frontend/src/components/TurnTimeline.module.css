@@ -211,6 +211,15 @@
   transform: translateY(-50%);
 }
 
+/* The mirrored arrow marks a span that began before the turn. It takes the
+   section's padding, so the axis stays aligned with the resource lanes. */
+.earlier {
+  right: 100%;
+  left: auto;
+  border-right: 0.4rem solid var(--lane-color);
+  border-left: none;
+}
+
 .failed {
   box-shadow: inset 0 -3px 0 var(--color-danger);
 }
