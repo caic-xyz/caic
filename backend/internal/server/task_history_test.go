@@ -305,7 +305,7 @@ func TestTaskHistoryBoundedLeases(t *testing.T) {
 	t.Cleanup(func() { owner.prune(true) })
 	var held *history.Source
 	var releaseHeld func()
-	for i := range 10 {
+	for i := range maxIdleProjections + 2 {
 		tk := mustNewTask(t, ksid.NewID(), agent.Prompt{Text: "history"}, harness.Claude)
 		taskruntest.SetState(tk, task.StatePurged)
 		entry := s.taskMgr.NewEntry(tk, nil)
@@ -327,8 +327,8 @@ func TestTaskHistoryBoundedLeases(t *testing.T) {
 	owner.mu.Lock()
 	retained := len(owner.sources)
 	owner.mu.Unlock()
-	if retained != 9 {
-		t.Fatalf("retained %d projectors, want eight idle and one active", retained)
+	if retained != maxIdleProjections+1 {
+		t.Fatalf("retained %d projectors, want %d idle and one active", retained, maxIdleProjections)
 	}
 	releaseHeld()
 	if _, err := held.Snapshot(t.Context()); !errors.Is(err, os.ErrClosed) {
@@ -337,7 +337,7 @@ func TestTaskHistoryBoundedLeases(t *testing.T) {
 	owner.mu.Lock()
 	retained = len(owner.sources)
 	owner.mu.Unlock()
-	if retained != 8 {
-		t.Fatalf("retained %d idle projectors", retained)
+	if retained != maxIdleProjections {
+		t.Fatalf("retained %d idle projectors, want %d", retained, maxIdleProjections)
 	}
 }

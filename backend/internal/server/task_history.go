@@ -25,8 +25,14 @@ type taskHistorySource struct {
 	retired        bool
 }
 
-// taskHistory retains at most eight idle projections in addition to currently
-// leased sources. Retirement prevents new use; the last caller closes the
+// maxIdleProjections keeps switching among a few dozen tasks from rebuilding
+// their projections. On local logs, a rebuild took 0.16 s at the median and 11.5 s for
+// the largest, while 20 idle projections held under 40 MB of heap and 131 MB of
+// spool.
+const maxIdleProjections = 32
+
+// taskHistory retains at most maxIdleProjections idle projections in addition to
+// currently leased sources. Retirement prevents new use; the last caller closes the
 // projector after its request finishes, including requests spanning compression.
 type taskHistory struct {
 	ctx     context.Context
@@ -156,7 +162,7 @@ func (h *taskHistory) evictLocked() {
 				oldest, key = cached, id
 			}
 		}
-		if idle <= 8 {
+		if idle <= maxIdleProjections {
 			return
 		}
 		h.retireLocked(key, oldest)

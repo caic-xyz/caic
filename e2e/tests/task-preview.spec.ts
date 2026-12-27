@@ -109,9 +109,9 @@ for (const { width, state } of [
     });
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS MULTI_SLICE cached window");
-    // Read no history until the turn ends. The server keeps eight idle projections
-    // for all tests; one that served an unfinished output gets a new generation, and
-    // so new URLs, once other tests evict it.
+    // Read no history until the turn ends. The server evicts idle projections that
+    // all tests share; one that served an unfinished output gets a new generation,
+    // and so new URLs, when it is rebuilt.
     await waitForTaskState(api, id, "running");
     for (const gate of ["CONTINUE", "RECONNECT", "A_COMPLETE", "FINISH", "ROOT_FINISH"]) {
       await api.sendInput(id, { prompt: { text: `FAKE_CONCURRENT_STREAMS_${gate}` } });
