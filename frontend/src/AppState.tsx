@@ -1810,7 +1810,7 @@ function createAppStore() {
     updateImageRefresh(runtimeName, { status: { state: "running" }, startError: "" });
     try {
       await settingsSaveQueue;
-      if (settingsError()) throw new Error("the settings were not saved");
+      if (settingsError()) throw new Error("The settings were not saved.");
       const status = await api.startImageRefresh(runtimeName, {});
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
       updateImageRefresh(runtimeName, { status });
@@ -1858,7 +1858,7 @@ function createAppStore() {
   const inputImages = (id: string) => inputImageDrafts().get(id) ?? [];
   const inputImageGeneration = (id: string) => inputImageGenerations().get(id) ?? 0;
   const addInputImages = (id: string, blobs: Blob[]) => {
-    if (!taskMembership.has(id)) throw new Error("the task list has not loaded the task yet");
+    if (!taskMembership.has(id)) throw new Error("The task list has not loaded the task yet.");
     const images = imageOwner.adopt(inputImages(id), blobs);
     setInputImageDrafts((prev) => new Map(prev).set(id, images));
   };
@@ -1881,7 +1881,7 @@ function createAppStore() {
   // the draft even if the user navigates away during the request.
   async function editQueuedInput(id: string, queued: PendingInput) {
     if (inputConversions.has(id) || inputDraft(id).trim() || inputImages(id).length) {
-      throw new Error("the prompt holds a draft; send or clear it first");
+      throw new Error("The prompt holds a draft. Send or clear it first.");
     }
     const controller = new AbortController();
     inputConversions.set(id, controller);
@@ -1897,7 +1897,7 @@ function createAppStore() {
       }
       signal.throwIfAborted();
       if (inputDraft(id).trim() || inputImages(id).length) {
-        throw new Error("the prompt holds a draft; send or clear it first");
+        throw new Error("The prompt holds a draft. Send or clear it first.");
       }
       if (blobs.length) images = imageOwner.restore(blobs);
       dispatchedInputs.add(id);
@@ -1923,7 +1923,7 @@ function createAppStore() {
 
   async function sendTaskInput(id: string, steer: boolean) {
     if (inputConversions.has(id)) {
-      setTaskActionError(id, errorMessage("a message is already being sent to this task", "send the message"));
+      setTaskActionError(id, errorMessage("A message is already being sent to this task.", "send the message"));
       return;
     }
     const text = inputDraft(id).trim();

@@ -100,14 +100,14 @@ export function createTaskHistory(id: string): TaskHistory {
     signal.throwIfAborted();
     if (response.status === 409) {
       void discover();
-      throw new Error("the history changed; reloading it");
+      throw new Error("The history changed. Reloading it.");
     }
     if (!response.ok) {
       const failure = await responseError(response);
       signal.throwIfAborted();
       throw failure;
     }
-    if (!response.body) throw new Error("the server sent no history");
+    if (!response.body) throw new Error("The server sent no history.");
     const events: HistoryEvent[] = [];
     let batchStart = performance.now();
     for await (const outputs of readHistoryBatches(response.body, signal)) {

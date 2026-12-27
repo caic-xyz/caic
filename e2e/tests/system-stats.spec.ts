@@ -123,7 +123,7 @@ for (const width of [390, 1280]) {
       });
       await expect(page.getByLabel("CPU utilization over time")).toBeVisible();
       await expect(page.getByLabel("Memory utilization over time")).toBeVisible();
-      await expect(page.getByRole("alert")).toContainText("memory unavailable");
+      await expect(page.getByRole("alert")).toContainText("Could not sample system utilization. Memory unavailable.");
       await expect(page.getByTestId("resource-charts")).toContainText("127% · 1.27 / 4 CPUs");
       await expect(page.getByTestId("resource-charts")).toContainText("31.8% of capacity");
       await expect(page.getByTestId("resource-charts")).toContainText("2428 GiB / 3662 GiB");
@@ -171,7 +171,7 @@ for (const width of [390, 1280]) {
       await test.step("retain charts when a new warning arrives", async () => {
         fixture.error = "filesystem unavailable";
         publish({ error: fixture.error });
-        await expect(page.getByRole("alert")).toContainText(fixture.error);
+        await expect(page.getByRole("alert")).toContainText("Filesystem unavailable.");
         expect(await mountedCharts?.evaluate((el) => el.isConnected)).toBe(true);
         expect(requests).toBe(5);
       });

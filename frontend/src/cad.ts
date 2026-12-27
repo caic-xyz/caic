@@ -150,7 +150,7 @@ export function parse3mf(buffer: ArrayBuffer): ParsedCad {
   const group = new ThreeMFLoader().parse(buffer);
   const plates = applyBambuMetadata(group, buffer);
   if (computeModelInfo(group).triangleCount === 0) {
-    throw new Error("the 3MF file has no triangles in its build");
+    throw new Error("The 3MF file has no triangles in its build.");
   }
   return { group, plates };
 }
@@ -169,7 +169,7 @@ export async function parseCad(buffer: ArrayBuffer | Uint8Array<ArrayBuffer>, fi
         : buffer.slice().buffer;
   if (isStlPath(filename)) return { group: createStlGroup(parseStl(data)), plates: [] };
   if (/\.3mf$/i.test(filename)) return parse3mf(data);
-  throw new Error("caic does not read this CAD format");
+  throw new Error("The file is not a CAD format that the viewer reads.");
 }
 
 /** Computes triangle counts and bounding dimensions for a model group. */
@@ -211,7 +211,7 @@ function createPlateGrid(outline: CadPlate["outline"]): THREE.BufferGeometry {
   const size = bounds.getSize(new THREE.Vector2());
   // Bound intersection work for dimensions supplied by untrusted project files.
   if ((Math.ceil(size.x / 10) + Math.ceil(size.y / 10)) * outline.length > 1_000_000) {
-    throw new Error("the printing plate is too large for a 10 mm grid");
+    throw new Error("The printing plate is too large for a 10 mm grid.");
   }
   const points: THREE.Vector3[] = [];
   for (const axis of ["x", "y"] as const) {
@@ -316,7 +316,7 @@ function createPlateLabel(
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("the browser could not draw the plate text");
+  if (!context) throw new Error("The browser could not draw the plate text.");
   context.font = "48px sans-serif";
   const lines: string[] = [];
   let line = "";

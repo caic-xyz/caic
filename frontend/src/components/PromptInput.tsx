@@ -147,7 +147,7 @@ export default function PromptInput(props: Props) {
   }
 
   function handleCameraCapture(img: Blob) {
-    if (cameraGeneration !== props.imageGeneration) throw new Error("the draft it belonged to is closed");
+    if (cameraGeneration !== props.imageGeneration) throw new Error("The draft it belonged to is closed.");
     adopt([img]);
   }
 

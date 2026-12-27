@@ -36,7 +36,7 @@ for (const size of [
     await page.getByRole("menuitem", { name: "Stop" }).click();
 
     const alert = page.getByRole("alert");
-    await expect(alert).toHaveText("Could not stop the task: runtime unreachable");
+    await expect(alert).toHaveText("Could not stop the task. Runtime unreachable.");
     await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
     await expectApart(alert, prompt);
     await expect(prompt).toBeInViewport({ ratio: 1 });
@@ -44,7 +44,7 @@ for (const size of [
 
     await page.getByTestId("new-task-button").click();
     const card = page.locator(`[data-task-id="${id}"]`);
-    await expect(card.getByRole("alert")).toHaveText("Could not stop the task: runtime unreachable");
+    await expect(card.getByRole("alert")).toHaveText("Could not stop the task. Runtime unreachable.");
     await expect(alert).toHaveCount(1);
     // Dismissing on the card leaves the card closed.
     await card.getByRole("button", { name: "Dismiss error" }).click();
@@ -68,7 +68,7 @@ test("a failed fork keeps the dialog and its prompt, and forks on retry", async 
   const prompt = dialog.getByTestId("fork-prompt-input");
   await prompt.fill("Try the other approach");
   await dialog.getByTestId("fork-submit").click();
-  await expect(dialog.getByRole("alert")).toHaveText("Could not fork the task: disk full");
+  await expect(dialog.getByRole("alert")).toHaveText("Could not fork the task. Disk full.");
   await expect(prompt).toHaveText("Try the other approach");
   await dialog.getByTestId("fork-submit").click();
   await expect(dialog).toHaveCount(0);
@@ -107,7 +107,7 @@ test("a failed VNC connection reads on one or two lines and shows its retry runn
   await resizeViewport(page, { width: 390, height: 844 });
   await page.goto(`/task/@${id}/vnc`);
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("Could not connect to the display: the task has no virtual display");
+  await expect(alert).toContainText("Could not connect to the display. The task has no virtual display.");
   await expect(alert).toContainText("Fork the task with the virtual display enabled to see its screen.");
   const line = alert.getByText("Could not connect to the display");
   const message = await line.boundingBox();
@@ -145,7 +145,7 @@ test("a sync that fails after its task is left shows once, on the card or in the
   release.resolve();
   const alert = page.getByRole("alert");
   const card = page.locator(`[data-task-id="${id}"]`);
-  await expect(card.getByRole("alert")).toHaveText("Could not sync: a sync of this task is already running");
+  await expect(card.getByRole("alert")).toHaveText("Could not sync. A sync of this task is already running.");
   await expect(alert).toHaveCount(1);
   await card.click();
   await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
@@ -172,8 +172,8 @@ test("a push refused after its task is left shows on the card, and can be forced
   await expect(page.getByTestId("task-detail-form")).toHaveCount(0);
   release.resolve();
   const card = page.locator(`[data-task-id="${id}"]`);
-  const reason = "the safety checks flagged key.env: possible API key detected";
-  await expect(card.getByRole("alert")).toHaveText(`Could not sync: ${reason}`);
+  const reason = "The safety checks flagged key.env: possible API key detected.";
+  await expect(card.getByRole("alert")).toHaveText(`Could not sync. ${reason}`);
   await card.click();
   await expect(page.getByRole("button", { name: /^Force Push/ })).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(1);
@@ -194,7 +194,7 @@ test("a failed answer shows on the card once its task is left", async ({ page, a
   await expect(alert).toHaveCount(1);
   await page.getByTestId("new-task-button").click();
   const card = page.locator(`[data-task-id="${id}"]`);
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer: agent is not running");
+  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
   await expect(alert).toHaveCount(1);
 });
 
@@ -216,17 +216,17 @@ test("a failed answer shows on the card after a failed push, and outlives the ne
     await page.getByRole("menuitem", { name: "Push", exact: true }).click();
   };
   await push();
-  await expect(card.getByRole("alert")).toHaveText("Could not sync: push rejected");
+  await expect(card.getByRole("alert")).toHaveText("Could not sync. Push rejected.");
   await card.click();
   await page.getByTestId("ask-option-Redis").click();
   await page.getByTestId("ask-submit").click();
   await expect(page.getByTestId("task-message-area").getByRole("alert")).toBeVisible();
   await page.getByTestId("new-task-button").click();
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer: agent is not running");
+  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
   await push();
-  await expect(card.getByRole("alert")).toHaveText("Could not sync: push rejected");
+  await expect(card.getByRole("alert")).toHaveText("Could not sync. Push rejected.");
   await card.getByRole("button", { name: "Dismiss error" }).click();
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer: agent is not running");
+  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
 });
 
 test("a failed answer keeps the choice and sends on retry", async ({ page, api, uniquePrompt }) => {
@@ -242,7 +242,7 @@ test("a failed answer keeps the choice and sends on retry", async ({ page, api, 
   await page.getByTestId("ask-option-Redis").click();
   const submit = page.getByTestId("ask-submit");
   await submit.click();
-  await expect(page.getByRole("alert")).toHaveText("Could not send the answer: agent is not running");
+  await expect(page.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
   await expect(submit).toBeFocused();
   await submit.click();
   await waitForTaskState(api, id, "waiting", 20_000);
@@ -283,7 +283,7 @@ test("a dropped history connection shows one spinner and moves nothing", async (
   await expect(spinner).toBeVisible();
   expect(await prompt.boundingBox()).toEqual(before);
   await spinner.getByRole("button").hover();
-  await expect(page.getByRole("tooltip")).toContainText("Reconnecting. Could not load the task history: ");
+  await expect(page.getByRole("tooltip")).toContainText("Reconnecting. Could not load the task history. ");
 
   // Performance shares the connection, so it shows the spinner only where the conversation is hidden.
   for (const [width, query] of [

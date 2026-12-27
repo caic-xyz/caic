@@ -137,12 +137,12 @@ function DirListing(props: { taskId: string; listing: Extract<TaskFilePreview, {
 
 // mediaCause words why an audio or video element failed, from its MediaError code.
 function mediaCause(error: MediaError | null): string {
-  if (error?.code === MediaError.MEDIA_ERR_NETWORK) return "the download failed";
-  if (error?.code === MediaError.MEDIA_ERR_DECODE) return "the browser could not decode it";
+  if (error?.code === MediaError.MEDIA_ERR_NETWORK) return "The download failed.";
+  if (error?.code === MediaError.MEDIA_ERR_DECODE) return "The browser could not decode it.";
   if (error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
-    return "the browser does not support its format; open the raw file to download it";
+    return "The browser does not support its format. Open the raw file to download it.";
   }
-  return "the browser stopped playback";
+  return "The browser stopped playback.";
 }
 
 function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "video" }) {
@@ -246,7 +246,7 @@ export default function FileContentViewer(props: Props) {
               when={!imageError()}
               fallback={
                 <Alert actions={<RetryButton label="Retry image" onRetry={() => setImageError(false)} />}>
-                  {errorMessage("the browser could not fetch or decode it", "load the image")}
+                  {errorMessage("The browser could not fetch or decode it.", "load the image")}
                 </Alert>
               }
             >

@@ -89,7 +89,7 @@ it("shows rejected attachment admission without closing the camera, allowing ret
   expect(view.getByRole("button", { name: "Take photo" })).toBeEnabled();
   fireEvent.click(view.getByRole("button", { name: "Take photo" }));
   await vi.waitFor(() =>
-    expect(view.getByRole("alert")).toHaveTextContent("Could not take the photo: the images total more than 20 MiB"),
+    expect(view.getByRole("alert")).toHaveTextContent("Could not take the photo. The images total more than 20 MiB."),
   );
   expect(close).not.toHaveBeenCalled();
   fireEvent.click(view.getByRole("button", { name: "Take photo" }));

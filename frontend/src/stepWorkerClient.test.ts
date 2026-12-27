@@ -67,7 +67,7 @@ describe("STEP worker client", () => {
       const event = new window.ErrorEvent("error", { cancelable: true, message });
       assert.ok(workers[0] !== undefined);
       workers[0].onerror?.(event);
-      await expect(loaded).rejects.toThrow(message || "the STEP import worker did not start");
+      await expect(loaded).rejects.toThrow(message || "The STEP import worker did not start.");
       expect(event.defaultPrevented).toBe(true);
       expect(workers[0].terminate).toHaveBeenCalledTimes(1);
     });
@@ -78,7 +78,7 @@ describe("STEP worker client", () => {
     const loaded = loadStep("task", "/part.step", new AbortController().signal, vi.fn());
     assert.ok(workers[0] !== undefined);
     workers[0].onmessageerror?.();
-    await expect(loaded).rejects.toThrow("the STEP import worker sent an unreadable response");
+    await expect(loaded).rejects.toThrow("The STEP import worker sent an unreadable response.");
     expect(workers[0].terminate).toHaveBeenCalledTimes(1);
   });
 });

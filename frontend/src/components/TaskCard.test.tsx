@@ -173,7 +173,7 @@ describe("TaskCard", () => {
       await user.click(screen.getByText("Task"));
       await user.type(screen.getByRole("textbox", { name: "Task title" }), " renamed{Enter}");
       await vi.waitFor(() =>
-        expect(onActionError).toHaveBeenCalledWith("Could not rename the task: task access denied"),
+        expect(onActionError).toHaveBeenCalledWith("Could not rename the task. Task access denied."),
       );
       expect(screen.getByText("Task")).toBeInTheDocument();
     });
@@ -1071,7 +1071,7 @@ describe("TaskCard", () => {
     await waitFor(() =>
       expect(onSyncError).toHaveBeenCalledWith({
         message:
-          "Could not sync: the safety checks flagged key.env: possible API key detected; large.bin: binary file is 600.0 KB",
+          "Could not sync. The safety checks flagged key.env: possible API key detected; large.bin: binary file is 600.0 KB.",
         syncID: "s1",
         refusal: {
           target: "branch",
@@ -1100,7 +1100,7 @@ describe("TaskCard", () => {
     if (!card) throw new Error("task card not rendered");
     fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
     await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not sync: the push to the task branch failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not sync. The push to the task branch failed.");
     setSelected(true);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     setSelected(false);

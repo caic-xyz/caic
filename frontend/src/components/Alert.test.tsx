@@ -10,10 +10,10 @@ describe("Alert", () => {
   it("announces the message with its recovery actions", () => {
     const onRetry = vi.fn();
     render(() => (
-      <Alert actions={<button onClick={onRetry}>Retry diff</button>}>Could not load the diff: offline</Alert>
+      <Alert actions={<button onClick={onRetry}>Retry diff</button>}>Could not load the diff. Offline.</Alert>
     ));
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Could not load the diff: offline");
+    expect(alert).toHaveTextContent("Could not load the diff. Offline.");
     fireEvent.click(within(alert).getByRole("button", { name: "Retry diff" }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(within(alert).queryByRole("button", { name: "Dismiss error" })).not.toBeInTheDocument();
@@ -21,13 +21,13 @@ describe("Alert", () => {
 
   it("dismisses on request", () => {
     const onDismiss = vi.fn();
-    render(() => <Alert onDismiss={onDismiss}>Could not stop the task: runtime unreachable</Alert>);
+    render(() => <Alert onDismiss={onDismiss}>Could not stop the task. Runtime unreachable.</Alert>);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
   it("keeps technical details collapsed until opened", () => {
-    render(() => <Alert details={"Error: boom\n    at render"}>Could not show this page: boom</Alert>);
+    render(() => <Alert details={"Error: boom\n    at render"}>Could not show this page. Boom.</Alert>);
     const details = screen.getByText("Technical details").closest("details");
     expect(details).not.toHaveAttribute("open");
     expect(details).toHaveTextContent("at render");

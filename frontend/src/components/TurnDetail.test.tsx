@@ -243,7 +243,7 @@ describe("TurnDetail", () => {
     );
     renderTurn(1, false, null);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the timeline: history unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the timeline. History unavailable.");
     expect(screen.queryByTestId("turn-calls")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry timeline" }));
     expect(await screen.findByTestId("turn-timeline")).toBeInTheDocument();

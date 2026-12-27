@@ -1,4 +1,4 @@
-// Words every error the same way: the action that failed, then its cause, such as "Could not stop the task: runtime unreachable".
+// Words every error the same way: the action that failed, then its cause: "Could not <action>. <Cause>."
 
 import { APIError } from "@sdk/api.gen";
 import type { ErrorCode, SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
@@ -21,7 +21,7 @@ export interface TaskActionError {
 /** NetworkError is a request or a response body that the connection lost, which fetch reports as a bare TypeError. */
 export class NetworkError extends Error {
   constructor(cause: unknown) {
-    super("the server is unreachable", { cause });
+    super("The server is unreachable.", { cause });
     this.name = "NetworkError";
   }
 }
@@ -67,68 +67,76 @@ export async function fetchServer(input: RequestInfo | URL, init?: RequestInit):
 // The cause of each error code whose server message is not written for users, such as FORBIDDEN's "history cache
 // scope mismatch" or UNAUTHORIZED's "session changed".
 const codeCauses: Partial<Record<ErrorCode, string>> = {
-  FORBIDDEN: "your account is not allowed to do this",
-  INVALID_OAUTH_STATE: "the sign-in expired; sign in again",
-  OAUTH_GRANT_NOT_FOUND: "the client is no longer connected",
-  OAUTH_PROVIDER_UNAVAILABLE: "the server does not offer this sign-in provider",
-  UNAUTHORIZED: "your session ended; sign in again",
+  FORBIDDEN: "Your account is not allowed to do this.",
+  INVALID_OAUTH_STATE: "The sign-in expired. Sign in again.",
+  OAUTH_GRANT_NOT_FOUND: "The client is no longer connected.",
+  OAUTH_PROVIDER_UNAVAILABLE: "The server does not offer this sign-in provider.",
+  UNAUTHORIZED: "Your session ended. Sign in again.",
 };
 
 /**
- * Returns the one line that reports err: "Could not <action>: <cause>". action is a verb phrase such as "stop the
- * task" or "load the diff". err is anything a failed call throws, or a cause that a server status field reports as a
+ * Returns the line that reports err: "Could not <action>. <Cause>." action is a verb phrase such as "stop the task"
+ * or "load the diff". err is anything a failed call throws, or a cause that a server status field reports as a
  * string, such as an image refresh's error.
  *
  * An APIError keeps the server's message, which the API declares client-facing and which names what the server
- * rejected or which of its steps failed, such as "unknown repository: x", "task has no VNC display", or "the push to
- * the task branch failed". The auth codes, whose messages describe the server's checks, read as codeCauses words
- * instead. A response without the error model, such as a proxy's HTML page, reads by its status, and a 429 states the
- * wait that its Retry-After asks for. A NetworkError, a timeout, a denied browser permission, and a failed device read by their class.
- * Any other Error keeps its message, which caic and its libraries write in English.
+ * rejected or which of its steps failed, such as "unknown repository: x" or "the push to the task branch failed".
+ * The auth codes, whose messages describe the server's checks, read as codeCauses words instead. A response without
+ * the error model, such as a proxy's HTML page, reads by its status, and a 429 states the wait that its Retry-After
+ * asks for. A NetworkError, a timeout, a denied browser permission, and a failed device read by their class. Any
+ * other Error keeps its message, which caic and its libraries write in English. A cause is a sentence: one that
+ * caic does not word itself starts with a capital and ends with a period.
  */
 export function errorMessage(err: unknown, action: string): string {
-  return `Could not ${action}: ${errorCause(err)}`;
+  return `Could not ${action}. ${errorCause(err)}`;
 }
 
 function errorCause(err: unknown): string {
-  if (typeof err === "string") return err || "no cause was reported";
+  if (typeof err === "string") return err ? sentence(err) : "No cause was reported.";
   if (err instanceof APIError) return apiCause(err);
   if (err instanceof NetworkError) {
     return typeof navigator !== "undefined" && navigator.onLine === false
-      ? "the browser is offline"
-      : "the server is unreachable";
+      ? "The browser is offline."
+      : "The server is unreachable.";
   }
   if (err instanceof DOMException) {
     switch (err.name) {
       // The SDK aborts a call with a TimeoutError after its deadline.
       case "TimeoutError":
-        return "the server did not answer in time";
+        return "The server did not answer in time.";
       // getUserMedia rejects with an AbortError when the device fails to start for a reason that no other name covers.
       case "AbortError":
-        return "the device failed to start";
+        return "The device failed to start.";
       case "NotAllowedError":
-        return "the browser denied the permission";
+        return "The browser denied the permission.";
       case "NotFoundError":
-        return "no such device was found";
+        return "No such device was found.";
       case "NotReadableError":
-        return "the device is in use by another application";
+        return "The device is in use by another application.";
     }
   }
-  if (err instanceof Error && err.message) return err.message;
-  return "an unexpected error occurred";
+  if (err instanceof Error && err.message) return sentence(err.message);
+  return "An unexpected error occurred.";
 }
 
 function apiCause(err: APIError): string {
   if (err.status === 429) {
     const seconds = retryAfterSeconds(err.retryAfter);
     return seconds === null
-      ? "too many requests; try again later"
-      : `too many requests; try again in ${formatWait(seconds)}`;
+      ? "Too many requests. Try again later."
+      : `Too many requests. Try again in ${formatWait(seconds)}.`;
   }
   if (err.code === "UNKNOWN") {
-    return err.status >= 500 ? "the server is unavailable" : `the server answered HTTP ${err.status}`;
+    return err.status >= 500 ? "The server is unavailable." : `The server answered HTTP ${err.status}.`;
   }
-  return codeCauses[err.code] ?? (err.message || `the server answered ${err.code}`);
+  return codeCauses[err.code] ?? (err.message ? sentence(err.message) : `The server answered ${err.code}.`);
+}
+
+// Writes text that caic does not word itself, such as a server or library message, as a sentence: capitalized and
+// ending in a period.
+function sentence(text: string): string {
+  const s = text.charAt(0).toUpperCase() + text.slice(1);
+  return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
 // Returns the wait that a Retry-After header asks for, in delay seconds or as an HTTP date, at least one second.
@@ -186,7 +194,7 @@ export function syncBlocked(response: SyncResp, target: SyncTarget): TaskActionE
   const issues = response.safetyIssues ?? [];
   const reasons = issues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
   return {
-    message: errorMessage(`the safety checks flagged ${reasons}`, "sync"),
+    message: errorMessage(`The safety checks flagged ${reasons}.`, "sync"),
     syncID: response.syncID,
     refusal: { target, issues },
   };

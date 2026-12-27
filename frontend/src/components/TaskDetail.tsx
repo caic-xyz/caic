@@ -1134,7 +1134,7 @@ export default function TaskDetail(props: Props) {
               }
             >
               {errorMessage(
-                `its ${props.rateLimit?.window || "current"} quota is exhausted; it resets in ${formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}`,
+                `Its ${props.rateLimit?.window || "current"} quota is exhausted. It resets in ${formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}.`,
                 "continue the agent",
               )}
             </Alert>
@@ -1536,7 +1536,7 @@ export default function TaskDetail(props: Props) {
                 >
                   <p>
                     {errorMessage(
-                      `the safety checks flagged ${refused().issues.length === 1 ? "1 file" : `${refused().issues.length} files`}`,
+                      `The safety checks flagged ${refused().issues.length === 1 ? "1 file" : `${refused().issues.length} files`}.`,
                       "sync",
                     )}
                   </p>

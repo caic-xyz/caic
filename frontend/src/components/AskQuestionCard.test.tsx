@@ -93,9 +93,9 @@ describe("AskQuestionCard", () => {
 
     answer.setDraft({
       ...draft,
-      submission: { kind: "draft", error: "Could not send the answer: agent is not running" },
+      submission: { kind: "draft", error: "Could not send the answer. Agent is not running." },
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not send the answer: agent is not running");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not send the answer. Agent is not running.");
     await user.click(screen.getByTestId("ask-submit"));
     expect(answer.send).toHaveBeenCalledWith(answer.draft(), "Redis");
   });

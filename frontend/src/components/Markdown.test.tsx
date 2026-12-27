@@ -110,8 +110,8 @@ describe("Markdown", () => {
   });
 
   for (const [reason, clipboard, cause] of [
-    ["is rejected", { writeText: () => Promise.reject(new Error("clipboard denied")) }, "clipboard denied"],
-    ["has no clipboard API, as over plain HTTP", undefined, "the browser offers no clipboard on this page"],
+    ["is rejected", { writeText: () => Promise.reject(new Error("clipboard denied")) }, "Clipboard denied."],
+    ["has no clipboard API, as over plain HTTP", undefined, "The browser offers no clipboard on this page."],
   ] as const) {
     it(`shows a failed code block copy on its own block when the write ${reason}`, async () => {
       const user = userEvent.setup();
@@ -121,7 +121,7 @@ describe("Markdown", () => {
       if (!first || !second) throw new Error("code blocks not rendered");
       await user.click(second);
       const alert = await screen.findByRole("alert");
-      expect(alert).toHaveTextContent(`Could not copy the code: ${cause}`);
+      expect(alert).toHaveTextContent(`Could not copy the code. ${cause}`);
       expect(second.closest("[data-code-block]")).toContainElement(alert);
 
       await user.click(first);
@@ -138,7 +138,7 @@ describe("Markdown", () => {
     renderMarkdown("Source");
     await user.click(screen.getByTitle("Show raw"));
     await user.click(screen.getByTitle("Copy to clipboard"));
-    await waitFor(() => expect(screen.getByText("Could not copy the text: clipboard denied")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Could not copy the text. Clipboard denied.")).toBeVisible());
   });
 
   it("reports when the clipboard API is unavailable", async () => {
@@ -147,7 +147,7 @@ describe("Markdown", () => {
     renderMarkdown("Source");
     await user.click(screen.getByTitle("Show raw"));
     await user.click(screen.getByTitle("Copy to clipboard"));
-    expect(screen.getByText("Could not copy the text: the browser offers no clipboard on this page")).toBeVisible();
+    expect(screen.getByText("Could not copy the text. The browser offers no clipboard on this page.")).toBeVisible();
   });
 
   it("renders Mermaid diagrams inline and allows toggling to source code", async () => {

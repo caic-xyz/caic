@@ -21,7 +21,7 @@ export function loadPdf(url: string, signal: AbortSignal) {
   class BinaryDataFactory {
     async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
       const assetURL = assetURLs[`../../node_modules/pdfjs-dist/${directories[kind]}/${filename}`];
-      if (!assetURL) throw new Error(`the build lacks the PDF asset ${filename}`);
+      if (!assetURL) throw new Error(`The build lacks the PDF asset ${filename}.`);
       const response = await fetchServer(assetURL, { signal });
       if (!response.ok) throw await responseError(response);
       return new Uint8Array(await response.arrayBuffer());

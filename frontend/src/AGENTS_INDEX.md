@@ -56,7 +56,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `errorReport.test.ts`: Tests frontend diagnostic reports, original rejection details, and cyclic causes.
 - `errorReport.ts`: Frontend error diagnostics: formats copyable browser context and original causes for failure reports.
 - `errors.test.ts`: Tests errorMessage per error family: API codes, proxy answers, rate limits, lost connections, devices, and syncs.
-- `errors.ts`: Words every error the same way: the action that failed, then its cause, such as "Could not stop the task: runtime unreachable".
+- `errors.ts`: Words every error the same way: the action that failed, then its cause: "Could not <action>. <Cause>."
 - `formatting.test.ts`: Tests for shared formatting utilities.
 - `formatting.ts`: Shared formatting utilities for caic web UI values.
 - `frontMatter.test.ts`: Tests front matter detection for YAML, TOML, and JSON, and the cases that stay body text.

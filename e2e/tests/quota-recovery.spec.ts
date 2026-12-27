@@ -81,7 +81,7 @@ test("mobile quota recovery opens from task detail and navigates to the fork", a
 
   await expect(page.getByTestId("task-list")).toBeHidden();
   const recovery = page.getByTestId("quota-recovery-detail");
-  await expect(recovery).toContainText("Could not continue the agent: its");
+  await expect(recovery).toContainText("Could not continue the agent. Its");
   await recovery.getByTestId("quota-recovery-detail-action").click();
 
   const harnessSelect = page.getByRole("combobox", { name: "Fork Harness" });

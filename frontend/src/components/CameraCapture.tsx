@@ -95,7 +95,7 @@ export default function CameraCapture(props: Props) {
       canvasRef.width = w;
       canvasRef.height = h;
       const ctx = canvasRef.getContext("2d");
-      if (!ctx || !w || !h) throw new Error("the camera is not ready");
+      if (!ctx || !w || !h) throw new Error("The camera is not ready.");
       ctx.drawImage(videoRef, 0, 0, w, h);
       const blob = await canvasToBlob(canvasRef);
       if (!active || request !== generation) return;

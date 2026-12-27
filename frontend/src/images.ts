@@ -19,17 +19,18 @@ export class ImageDraftOwner {
   /** Validate the entire selection before allocating previews or reading any bytes. */
   adopt(current: readonly DraftImage[], blobs: readonly Blob[]): DraftImage[] {
     const limits = this.constraints();
-    if (!limits) throw new Error("the server's image limits have not loaded yet");
+    if (!limits) throw new Error("The server's image limits have not loaded yet.");
     let total = current.reduce((sum, img) => sum + img.blob.size, 0);
     for (const blob of blobs) {
-      if (!limits.allowedMediaTypes?.includes(blob.type)) throw new Error("the server does not accept this image type");
-      if (!blob.size) throw new Error("an image is empty");
+      if (!limits.allowedMediaTypes?.includes(blob.type))
+        throw new Error("The server does not accept this image type.");
+      if (!blob.size) throw new Error("An image is empty.");
       if (blob.size > limits.maxImageBytes) {
-        throw new Error(`an image is larger than ${limits.maxImageBytes / (1024 * 1024)} MiB`);
+        throw new Error(`An image is larger than ${limits.maxImageBytes / (1024 * 1024)} MiB.`);
       }
       total += blob.size;
       if (total > limits.maxPromptImageBytes) {
-        throw new Error(`the images total more than ${limits.maxPromptImageBytes / (1024 * 1024)} MiB`);
+        throw new Error(`The images total more than ${limits.maxPromptImageBytes / (1024 * 1024)} MiB.`);
       }
     }
     return [...current, ...this.restore(blobs)];
@@ -37,7 +38,7 @@ export class ImageDraftOwner {
 
   /** Restore accepted queued attachments without applying image-picker byte budgets. */
   restore(blobs: readonly Blob[]): DraftImage[] {
-    if (this.disposed) throw new Error("the draft it belonged to is closed");
+    if (this.disposed) throw new Error("The draft it belonged to is closed.");
     const added: DraftImage[] = [];
     try {
       for (const blob of blobs) {
@@ -69,7 +70,7 @@ export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
     canvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
-        else reject(new Error("the browser could not encode the image"));
+        else reject(new Error("The browser could not encode the image."));
       },
       "image/jpeg",
       0.9,
@@ -101,7 +102,7 @@ export async function captureScreen(signal: AbortSignal): Promise<Blob | null> {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("the browser could not draw the screen");
+    if (!ctx) throw new Error("The browser could not draw the screen.");
     ctx.drawImage(video, 0, 0);
     const blob = await canvasToBlob(canvas);
     signal.throwIfAborted();

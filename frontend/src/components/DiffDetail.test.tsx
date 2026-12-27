@@ -248,7 +248,7 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff: patch unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff. Patch unavailable.");
     const retryButton = screen.getByRole("button", {
       name: "Retry diff for committed.go",
     });
@@ -281,7 +281,7 @@ describe("DiffDetail", () => {
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff: patch unavailable");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff. Patch unavailable.");
 
     // An index revalidation bumps the version, so the expanded row reloads the
     // failed patch in the background before the user reaches the retry control.
@@ -371,7 +371,7 @@ describe("DiffDetail", () => {
     expect(await screen.findByText("Commits ahead (1)")).toBeInTheDocument();
 
     taskDiffCache.invalidate("task-1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh the diff: refresh failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh the diff. Refresh failed.");
     expect(screen.queryByText("Updating diff...")).not.toBeInTheDocument();
     expect(screen.getByText("Commit subject")).toBeInTheDocument();
   });
@@ -383,7 +383,7 @@ describe("DiffDetail", () => {
 
     taskDiffCache.evictTask("task-1");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not show the diff: the task was purged or left the task list",
+      "Could not show the diff. The task was purged or left the task list.",
     );
     expect(screen.queryByText("Commit subject")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "committed.go" })).not.toBeInTheDocument();
@@ -521,7 +521,8 @@ describe("DiffDetail", () => {
       reopened.reject(err);
       await expect(current).rejects.toThrow("current expanded failure");
       expect(onTaskRefreshError).toHaveBeenCalledExactlyOnceWith("task-1", err);
-      if (status === 500) expect(screen.getByRole("alert")).toHaveTextContent("current expanded failure");
+      if (status === 500)
+        expect(screen.getByRole("alert")).toHaveTextContent("Could not load the file diff. Current expanded failure.");
       else expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   }

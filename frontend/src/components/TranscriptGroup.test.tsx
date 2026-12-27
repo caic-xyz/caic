@@ -265,7 +265,7 @@ describe("GroupContent", () => {
     ]);
 
     expect(screen.getByTestId("compact-error")).toHaveTextContent(
-      "Could not compact the context: summarizer unavailable",
+      "Could not compact the context. Summarizer unavailable.",
     );
   });
 

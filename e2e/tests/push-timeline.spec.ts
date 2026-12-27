@@ -62,7 +62,7 @@ test("a failed push stays in the timeline across a reload", async ({ page, api, 
   const entry = page.getByTestId("sync-activity");
   await expect(entry).toHaveAttribute("data-state", "failed");
   await expect(entry.getByTestId("sync-error")).toContainText("lint failed");
-  await expect(page.getByText(/^Could not sync:/)).toHaveCount(0);
+  await expect(page.getByText(/^Could not sync\./)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Task actions", exact: true })).toBeEnabled();
   await page.reload();
   await expect(entry).toHaveAttribute("data-state", "failed");
@@ -77,7 +77,7 @@ test("cancelling a running push ends it as cancelled, not failed", async ({ page
   await entry.getByRole("button", { name: "Cancel push" }).click();
   await expect(entry).toHaveAttribute("data-state", "cancelled");
   await expect(entry.getByTestId("sync-error")).toHaveCount(0);
-  await expect(page.getByText(/^Could not sync:/)).toHaveCount(0);
+  await expect(page.getByText(/^Could not sync\./)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Task actions", exact: true })).toBeEnabled();
 });
 

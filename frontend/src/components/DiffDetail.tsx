@@ -211,7 +211,7 @@ export default function DiffDetail(props: Props) {
             class={styles.diffAlert}
             actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
           >
-            {errorMessage("the task was purged or left the task list", "show the diff")}
+            {errorMessage("The task was purged or left the task list.", "show the diff")}
           </Alert>
         </Show>
         <Show when={error()}>

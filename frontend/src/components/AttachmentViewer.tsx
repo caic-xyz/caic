@@ -34,7 +34,7 @@ export default function AttachmentViewer(props: {
           when={!failed()}
           fallback={
             <Alert actions={<RetryButton label="Retry image" onRetry={() => setFailed(false)} />}>
-              {errorMessage("the browser could not fetch or decode it", "load the image")}
+              {errorMessage("The browser could not fetch or decode it.", "load the image")}
             </Alert>
           }
         >

@@ -1208,7 +1208,7 @@ describe("TaskDetail", () => {
     try {
       await renderTaskDetail({ sudoPassword: "secret", taskState: "stopped" });
       await user.click(screen.getByTitle("Copy password"));
-      await waitFor(() => expect(screen.getByText("Could not copy the password: clipboard denied")).toBeVisible());
+      await waitFor(() => expect(screen.getByText("Could not copy the password. Clipboard denied.")).toBeVisible());
     } finally {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
     }
@@ -1222,7 +1222,7 @@ describe("TaskDetail", () => {
       await renderTaskDetail({ sudoPassword: "secret", taskState: "stopped" });
       await user.click(screen.getByTitle("Copy password"));
       expect(
-        screen.getByText("Could not copy the password: the browser offers no clipboard on this page"),
+        screen.getByText("Could not copy the password. The browser offers no clipboard on this page."),
       ).toBeVisible();
     } finally {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
@@ -1265,7 +1265,7 @@ describe("TaskDetail", () => {
     });
 
     expect(screen.getByTestId("quota-recovery-detail")).toHaveTextContent(
-      "its 5h quota is exhausted; it resets in 42m",
+      "Its 5h quota is exhausted. It resets in 42m.",
     );
     await user.click(screen.getByTestId("quota-recovery-detail-action"));
     expect(onQuotaRecovery).toHaveBeenCalledWith("abc");
@@ -2313,7 +2313,7 @@ describe("streamed conversation", () => {
     fireEvent.error(image);
     expect(within(queue).getByText("Attachment 1: preview unavailable")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId("task-detail-prompt"), { key: "ArrowUp" });
-    await waitFor(() => expect(screen.getByText("Could not edit the queued message: Offline")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Could not edit the queued message. Offline.")).toBeInTheDocument());
     expect(edit).toHaveBeenCalledOnce();
     expect(within(queue).getByText("follow up")).toBeInTheDocument();
   });
@@ -2796,7 +2796,7 @@ describe("push timeline", () => {
     vi.spyOn(api, "cancelTaskSync").mockRejectedValue(new Error("no sync of this task is running"));
     await renderTaskDetail({ taskId: "push-cancel-failed" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Cancel push" }));
-    expect(await screen.findByText("Could not cancel the sync: no sync of this task is running")).toBeInTheDocument();
+    expect(await screen.findByText("Could not cancel the sync. No sync of this task is running.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel push" })).toBeEnabled();
   });
 
@@ -2808,7 +2808,7 @@ describe("push timeline", () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Task actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
-    expect(await screen.findByText("Could not sync: a sync of this task is already running")).toBeInTheDocument();
+    expect(await screen.findByText("Could not sync. A sync of this task is already running.")).toBeInTheDocument();
     expect(timers.mock.calls.filter(([, delay]) => delay === 5000)).toHaveLength(0);
   });
 
@@ -2836,7 +2836,7 @@ describe("push timeline", () => {
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
     expect(await screen.findByTestId("sync-error")).toHaveTextContent("hook rejected");
     await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Push" })).not.toBeInTheDocument());
-    expect(screen.queryByText(/^Could not sync:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Could not sync\./)).not.toBeInTheDocument();
   });
 
   it("shows a refused push once, with its reasons and a way to force it", async () => {
@@ -2897,7 +2897,7 @@ describe("push timeline", () => {
       taskId: "push-unfinished",
       actionError: syncFailed(syncError({ syncID: "s1", cancelled: false })),
     });
-    expect(screen.getByText("Could not sync: INTERNAL_ERROR")).toBeInTheDocument();
+    expect(screen.getByText("Could not sync. INTERNAL_ERROR.")).toBeInTheDocument();
   });
 });
 
@@ -3040,11 +3040,11 @@ it("reports a failed history load while it reconnects on its own", async () => {
     // The icon is a focusable disclosure, so the cause is reachable without hover.
     fireEvent.click(
       within(status).getByRole("button", {
-        name: "Reconnecting. Could not load the task history: the server is unavailable",
+        name: "Reconnecting. Could not load the task history. The server is unavailable.",
       }),
     );
     expect(screen.getByRole("tooltip")).toHaveTextContent(
-      "Reconnecting. Could not load the task history: the server is unavailable",
+      "Reconnecting. Could not load the task history. The server is unavailable.",
     );
     fail = false;
     await waitFor(() => expect(screen.queryByRole("status", { name: "Reconnecting" })).not.toBeInTheDocument(), {

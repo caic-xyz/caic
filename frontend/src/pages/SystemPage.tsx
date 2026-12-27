@@ -92,7 +92,7 @@ export default function SystemPage() {
       diskTotal: s.diskTotal,
     }));
   }, []);
-  const retained = () => (stats().length > 0 ? ". Shown samples may be out of date." : "");
+  const retained = () => (stats().length > 0 ? " Shown samples may be out of date." : "");
   return (
     <section class={styles.page} aria-label="System">
       <Show when={loadError()}>

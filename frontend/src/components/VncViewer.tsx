@@ -50,7 +50,7 @@ export default function VncViewer(props: Props) {
       const de = e as CustomEvent<{ clean: boolean }>;
       setConnecting(false);
       if (!de.detail.clean) {
-        const cause = props.display === false ? "the task has no virtual display" : "the display connection closed";
+        const cause = props.display === false ? "The task has no virtual display." : "The display connection closed.";
         setError(errorMessage(cause, "connect to the display"));
       }
     }

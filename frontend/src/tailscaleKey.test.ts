@@ -61,7 +61,7 @@ describe("createTailscaleKey", () => {
     stubFetch(() => failure(500, "INTERNAL_ERROR", "boom"));
     const { key } = setup();
     await key.load();
-    expect(key.loadError()).toBe("Could not load the Tailscale token: boom");
+    expect(key.loadError()).toBe("Could not load the Tailscale token. Boom.");
   });
 
   it("saves a trimmed token and reports rejection", async () => {
@@ -81,7 +81,7 @@ describe("createTailscaleKey", () => {
     expect(key.pending()).toBeNull();
 
     expect(await key.save("tskey-api-kBad-s")).toBe(false);
-    expect(key.actionError()).toBe("Could not save the token: unusable tailscale API access token: rejected");
+    expect(key.actionError()).toBe("Could not save the token. Unusable tailscale API access token: rejected.");
     expect(key.status()).toEqual(saved);
     key.clearActionError();
     expect(key.actionError()).toBe("");
@@ -102,7 +102,7 @@ describe("createTailscaleKey", () => {
     expect(changes).toEqual([saved]);
 
     expect(await key.saveTags(["ci"])).toBe(false);
-    expect(key.tagsError()).toBe('Could not save the tags: invalid Tailscale tag "ci"');
+    expect(key.tagsError()).toBe('Could not save the tags. Invalid Tailscale tag "ci".');
     expect(key.actionError()).toBe("");
     expect(key.status()).toEqual(saved);
   });

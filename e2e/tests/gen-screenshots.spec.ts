@@ -942,7 +942,7 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
   await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
   await page.reload();
-  await expect(turnView.getByRole("alert")).toHaveText(`Could not load the timeline: ${turnFailure.error.message}`);
+  await expect(turnView.getByRole("alert")).toHaveText(`Could not load the timeline. ${turnFailure.error.message}`);
   await captureScreenshotPair(page, "desktop", "task-turn-retry");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-turn-retry");

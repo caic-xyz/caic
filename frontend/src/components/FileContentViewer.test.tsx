@@ -90,7 +90,7 @@ describe("FileContentViewer", () => {
     );
     renderViewer("/missing.md");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("file not found");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file. File not found.");
   });
 
   it("uses sniffed image type even when the filename says Markdown", async () => {
@@ -214,7 +214,7 @@ describe("FileContentViewer", () => {
     fetchMock.mockResolvedValue(listingResponse({ path: "/x", entries: "nope", truncated: false }));
     renderViewer("/x");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("invalid directory listing");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file. Invalid directory listing.");
   });
 
   it("treats plain JSON as an ordinary file", async () => {
