@@ -2429,6 +2429,33 @@ describe("App repo chips: No repository", () => {
     expect(await screen.findByText("#1")).toBeInTheDocument();
   });
 
+  it("leaves Tab to the browser on a mobile voice list link", async () => {
+    window.goModeHost = { isVoiceConnected: () => true };
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+      matches: query === "(max-width: 768px)",
+      media: query,
+      onchange: null,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      dispatchEvent: () => false,
+    }));
+    const { history } = renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({
+      kind: "snapshot",
+      snapshot: [makeTask({ id: "task1", state: "waiting" }), makeTask({ id: "task2", state: "waiting" })],
+    });
+    const links = within(await screen.findByTestId("mobile-voice-tasks")).getAllByRole("link");
+    links[0]?.focus();
+
+    await userEvent.setup().tab();
+
+    expect(links[1]).toHaveFocus();
+    expect(history.get()).toBe("/");
+  });
+
   it("opens task details from the mobile voice list", async () => {
     window.goModeHost = { isVoiceConnected: () => true };
     vi.spyOn(window, "matchMedia").mockImplementation((query) => ({

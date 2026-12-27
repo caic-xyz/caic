@@ -54,6 +54,7 @@ import { clearDrafts, saveDrafts, takeDrafts } from "./draftStorage";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
 import { QuotaRecoveryTracker } from "./quota";
+import { taskCard } from "./taskCards";
 import { nextAliveTask, taskIdsAfter } from "./taskSections";
 import { idleTaskStates } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
@@ -646,9 +647,7 @@ function createAppStore() {
   });
 
   function focusTaskCard(id: string) {
-    deferFocus(() =>
-      Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find((el) => el.dataset.taskId === id),
-    );
+    deferFocus(() => taskCard(id));
   }
 
   function focusPrompt() {

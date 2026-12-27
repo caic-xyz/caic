@@ -2,6 +2,7 @@
 
 import { onCleanup, onMount, type JSX } from "solid-js";
 
+import { taskCard } from "../taskCards";
 import styles from "./ModalDialog.module.css";
 
 interface Props {
@@ -30,13 +31,8 @@ export default function ModalDialog(props: Props) {
         // instead of pulling the user back to the opener.
         const active = document.activeElement;
         if (active !== null && active !== document.body && !dialogRef.contains(active)) return;
-        const currentTaskCard = openerTaskId
-          ? [...document.querySelectorAll<HTMLElement>("[data-task-id]")].find(
-              (card) => card.dataset.taskId === openerTaskId,
-            )
-          : undefined;
         if (props.restoreFocus) props.restoreFocus();
-        else (opener?.isConnected ? opener : currentTaskCard)?.focus();
+        else (opener?.isConnected ? opener : taskCard(openerTaskId))?.focus();
       });
     };
     const handleClose = () => {

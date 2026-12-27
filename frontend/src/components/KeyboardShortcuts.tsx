@@ -6,6 +6,7 @@ import { isTaskViewEscape, useTaskView } from "../taskView";
 
 import { useAppState } from "../AppState";
 import { deferFocus } from "../deferFocus";
+import { isTaskCard, taskCard, taskCards } from "../taskCards";
 import { taskPathForTask } from "../taskPath";
 import ModalDialog from "./ModalDialog";
 import styles from "./KeyboardShortcuts.module.css";
@@ -66,9 +67,7 @@ export default function KeyboardShortcuts(props: Props) {
       shortcutOpener.focus();
       return;
     }
-    taskCards()
-      .find((card) => card.dataset.taskId === shortcutOpenerTaskId)
-      ?.focus();
+    taskCard(shortcutOpenerTaskId)?.focus();
   }
 
   function focusNewTaskControl(selector: string) {
@@ -108,13 +107,9 @@ export default function KeyboardShortcuts(props: Props) {
     if (!focusPrompt) card.focus();
     deferFocus(() => {
       if (focusPrompt) return document.querySelector<HTMLElement>("[data-testid='task-detail-prompt']");
-      return Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
-        (el) => el.dataset.taskId === task.id,
-      );
+      return taskCard(task.id);
     });
   }
-
-  const taskCards = () => Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]"));
 
   // navigateTask reports whether a task list was there to move through.
   function navigateTask(
@@ -145,7 +140,7 @@ export default function KeyboardShortcuts(props: Props) {
 
       const target = event.target instanceof HTMLElement ? event.target : null;
       const taskPrompt = target?.closest("[data-testid='task-detail-prompt'], [data-testid='prompt-input']");
-      const focusedCard = target?.matches("[data-task-id]") ? target : null;
+      const focusedCard = target && isTaskCard(target) ? target : null;
       // Subview keys stay within the active pane instead of navigating the task list.
       if (view.mode() !== "closed" && !target?.closest("[data-testid='conversation-pane']") && !focusedCard) return;
       if (event.key === "/" && (!isEditing(target) || target?.matches("input[type='checkbox']"))) {

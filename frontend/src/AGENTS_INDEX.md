@@ -124,6 +124,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `syncActivity.ts`: Folds the records of each push attempt into one entry anchored in the transcript, outside elidable turns.
 - `tailscaleKey.test.ts`: Tests token loading, non-admin hiding, verified saves, tag saves, superseded responses, and expiry wording.
 - `tailscaleKey.ts`: Loads, saves, and removes the server's Tailscale API access token, and saves its node tags, on behalf of an administrator.
+- `taskCards.ts`: Finds the cards of the sidebar task list. The voice task list marks its links with the same attribute.
 - `taskEventTimeline.ts`: Shares current-context history, server summaries, disclosure reads, and turn timelines across selected-task subviews.
 - `taskFile.test.ts`: Tests bounded text and compressed STEP reads, sniffed previews, and transfer cancellation.
 - `taskFile.ts`: Streams bounded STEP downloads with progress and reads task-file previews and other CAD formats.

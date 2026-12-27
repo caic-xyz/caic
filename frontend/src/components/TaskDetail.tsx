@@ -54,6 +54,7 @@ import { api } from "../api";
 import { activeBackgroundItems, backgroundTarget, type BackgroundItem } from "../backgroundActivity";
 import { ConversationViewportContext } from "../ConversationViewportContext";
 import { deferFocus } from "../deferFocus";
+import { taskCard } from "../taskCards";
 import {
   buildTurnItems,
   isChildEvent,
@@ -257,9 +258,7 @@ export default function TaskDetail(props: Props) {
       return;
     }
     if (event.key !== "Tab" || !event.shiftKey) return;
-    const currentCard = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
-      (candidate) => candidate.dataset.taskId === props.taskId,
-    );
+    const currentCard = taskCard(props.taskId);
     if (
       !currentCard ||
       currentCard.getClientRects().length === 0 ||
@@ -271,12 +270,7 @@ export default function TaskDetail(props: Props) {
     event.stopPropagation();
     // Task updates can replace the card while this handler runs. Focus the
     // current card after Solid has applied that update.
-    requestAnimationFrame(() => {
-      const card = Array.from(document.querySelectorAll<HTMLElement>("[data-task-id]")).find(
-        (candidate) => candidate.dataset.taskId === props.taskId,
-      );
-      card?.focus();
-    });
+    requestAnimationFrame(() => taskCard(props.taskId)?.focus());
   }
 
   onMount(() => {

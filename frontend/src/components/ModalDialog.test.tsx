@@ -80,9 +80,11 @@ describe("ModalDialog", () => {
       const [open, setOpen] = createSignal(false);
       return (
         <>
-          <button type="button" data-task-id="task-1" onClick={() => setOpen(true)}>
-            Open task dialog
-          </button>
+          <div data-testid="task-list">
+            <button type="button" data-task-id="task-1" onClick={() => setOpen(true)}>
+              Open task dialog
+            </button>
+          </div>
           <Show when={open()}>
             <ModalDialog onClose={() => setOpen(false)} data-testid="modal-dialog">
               <p>Dialog content</p>
