@@ -109,9 +109,10 @@ for (const { width, state } of [
     });
     page.on("pageerror", (error) => errors.push(error.message));
     const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS MULTI_SLICE cached window");
-    // Running is published after the task opens its authoritative raw log.
+    // Read no history until the turn ends. The server keeps eight idle projections
+    // for all tests; one that served an unfinished output gets a new generation, and
+    // so new URLs, once other tests evict it.
     await waitForTaskState(api, id, "running");
-    await expect.poll(async () => (await api.getHistoryManifest(id)).bootstrap.through).toBeGreaterThan(10);
     for (const gate of ["CONTINUE", "RECONNECT", "A_COMPLETE", "FINISH", "ROOT_FINISH"]) {
       await api.sendInput(id, { prompt: { text: `FAKE_CONCURRENT_STREAMS_${gate}` } });
     }
@@ -294,7 +295,8 @@ for (const width of [390, 1280]) {
       await expect(section.locator('[data-anchor-key^="turn:"]').first()).toBeVisible();
       await section.locator('[data-native-id="codex:thread:child-a"]').click();
       const actor = page.getByTestId("agent-detail");
-      await expect(actor.getByRole("listitem").filter({ hasText: "A bowtie uses" })).toBeVisible();
+      // This transcript renders about 10,000 nodes: 1 s on an idle host, 8 s at a twelfth of its CPU.
+      await expect(actor.getByRole("listitem").filter({ hasText: "A bowtie uses" })).toBeVisible({ timeout: 60_000 });
       await expect(actor.getByRole("status", { name: "Loading subagent history" })).toHaveCount(0);
     };
     await page.evaluate(() => performance.clearResourceTimings());
