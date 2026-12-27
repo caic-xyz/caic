@@ -317,10 +317,9 @@ test("drafts survive the reload that loads a new build", async ({ page, api, uni
   await page.getByTestId("prompt-input").fill("Unsent new task");
   await page.locator(`[data-task-id="${id}"]`).click();
   await page.getByTestId("task-detail-prompt").fill("Unsent follow-up");
-  const origin = await page.evaluate(() => performance.timeOrigin);
 
-  await reconnectToNewBuild(page);
-  await expect.poll(() => page.evaluate(() => performance.timeOrigin), { timeout: 15_000 }).not.toBe(origin);
+  // Evaluating in the page would race the reload, which destroys its context.
+  await Promise.all([page.waitForEvent("load", { timeout: 30_000 }), reconnectToNewBuild(page)]);
   await expect(page.getByTestId("task-detail-prompt")).toHaveText("Unsent follow-up");
   await page.getByTestId("new-task-button").click();
   await expect(page.getByTestId("prompt-input")).toHaveText("Unsent new task");
