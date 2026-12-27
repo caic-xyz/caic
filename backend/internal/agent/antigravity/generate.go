@@ -16,4 +16,5 @@ package antigravity
 //go:generate go run ../../cmd/record-trace --harness antigravity --scenario native-subagent-model --model gemini-helium
 //go:generate go run ../../cmd/record-trace --harness antigravity --scenario read-edit-bash --model gemini-helium
 //go:generate go run ../../cmd/record-trace --harness antigravity --scenario session-turns --model gemini-helium
+//go:generate go run ../../cmd/record-trace --harness antigravity --scenario skill-compact --model gemini-helium
 //go:generate go run ../../cmd/record-trace --harness antigravity --scenario tool-error --model gemini-helium

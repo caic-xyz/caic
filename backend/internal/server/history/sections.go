@@ -131,7 +131,9 @@ func (s *sectionIndex) append(e *v2.HistoryEvent) {
 			}
 			b := *e
 			s.current.Boundary = &b
-			if boundary {
+			// Harnesses such as Claude Code send an init for every turn. A compaction
+			// keeps the native session, so the next init continues its context.
+			if boundary && m.System.Subtype == v2.EventSystemSubtypeContextCleared {
 				s.sessionID = ""
 			}
 		}
@@ -389,6 +391,9 @@ func (s *sectionIndex) runningTurn() *v2.HistoryRunningTurn {
 func (s *sectionIndex) addSkill(load v2.EventSkillLoad) {
 	for _, seen := range s.current.Skills {
 		if load.Path != "" && seen.Path == load.Path || load.Path == "" && seen.Path == "" && seen.Skill == load.Skill {
+			return
+		}
+		if seen.Skill == load.Skill && (homeRelative(load.Path, seen.Path) || homeRelative(seen.Path, load.Path)) {
 			return
 		}
 	}
@@ -1442,6 +1447,14 @@ func scopedTool(src *v2.EventMessageSource, id string) toolKey {
 		agentID = ""
 	}
 	return toolKey{src.ThreadID, src.DelegationToolUseID, src.TurnID, agentID, id}
+}
+
+// homeRelative reports whether rel is a `~/` path that can name the absolute
+// path abs. The index does not know the task's home, so it compares what
+// follows it.
+func homeRelative(rel, abs string) bool {
+	rest, ok := strings.CutPrefix(rel, "~")
+	return ok && strings.HasPrefix(rest, "/") && strings.HasPrefix(abs, "/") && strings.HasSuffix(abs, rest)
 }
 
 func resolvedSkills(loads []v2.EventSkillLoad) []v2.EventSkillLoad {

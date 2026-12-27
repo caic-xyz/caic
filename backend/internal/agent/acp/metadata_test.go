@@ -305,6 +305,8 @@ func TestMetadataParser(t *testing.T) {
 			{"first report", []record{{true, prompt}, {false, used("0")}}, nil, 0},
 			// The explicit boundary already discarded the context it measured.
 			{"after explicit", []record{{true, compact}, {false, used("525589")}, {false, completed}, {true, prompt}, {false, used("9134")}}, [][2]int64{{0, 0}}, 9134},
+			// Minimized from the OpenCode skill-compact recording.
+			{"during explicit", []record{{true, prompt}, {false, used("14091")}, {false, completed}, {true, compact}, {false, used("2211")}, {false, completed}, {true, prompt}, {false, used("7998")}}, [][2]int64{{0, 0}}, 7998},
 			{"after session load", []record{{true, prompt}, {false, used("525589")}, {false, completed}, {true, resume}, {false, resumed}, {true, prompt}, {false, used("9134")}}, nil, 9134},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

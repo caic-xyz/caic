@@ -193,6 +193,16 @@ successful call, Claude Code 2.1 injects a user record with
 `isSynthetic: true` whose text starts with `Base directory for this skill:
 <dir>`. A failed call (`is_error`) loads nothing.
 
+A compaction does not unload a skill that the `Skill` tool loaded. Claude Code
+2.1.346 and 2.1.358 attach the content of each one to the new context as an
+`invoked_skills` attachment. They write it to their own transcript and omit it
+from the stream-json output. In `testdata/skill-compact.jsonl`, the model
+answers from the skill's list after `/compact` without a reload. The next
+`Skill` call then injects `Skill /<name> was loaded earlier (see the
+invoked-skills reminder above)`, which names no directory. In a session with
+six automatic compactions, the attachments listed the skills that the `Skill`
+tool loaded and omitted one opened only with `cat`.
+
 A subagent's assistant and user records carry `parent_tool_use_id`, the
 delegating tool use. Its `Skill` calls and file reads load nothing into the
 main context. A `role: user` record's inline `tool_result.tool_use_id` pairs

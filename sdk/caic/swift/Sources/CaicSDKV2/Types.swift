@@ -5034,9 +5034,10 @@ public struct EventCommitSnapshot: Codable {
     }
 }
 
-/// EventSkillLoad is emitted when a skill enters the main agent's context. A
-/// failed call and a subagent's load emit none; an inferred load is emitted
-/// once the tool that opened the file succeeds.
+/// EventSkillLoad is emitted when a skill enters the main agent's context, and
+/// after a compaction boundary for each skill that the harness kept. A failed
+/// call and a subagent's load emit none; an inferred load is emitted once the
+/// tool that opened the file succeeds.
 public struct EventSkillLoad: Codable {
     public let skill: String
     /// SKILL.md in the task runtime; empty when the harness did not report it.

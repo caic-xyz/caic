@@ -86,7 +86,9 @@ may alter or reject that request.
 
 ## Skill reads
 
-OpenCode has no Skill tool. The model reads a skill with the `read` tool's
+OpenCode 1.19.6 has a native `skill` tool. Its `rawInput` holds the skill's
+`name`, and its completed `rawOutput.metadata` holds `name` and `dir`, the
+directory of `SKILL.md`. The model can also read a skill with the `read` tool's
 `filePath` or the `shell` tool's `command`. The first `tool_call` carries an
 empty `rawInput`, and the arguments arrive on an `in_progress` update. OpenCode
 can repeat that update with the same input.
@@ -111,6 +113,11 @@ inferred load is therefore the main agent's.
 
 `available_commands_update` lists skills as commands. It advertises what is
 available, not what was loaded.
+
+A compaction drops a loaded skill: in `testdata/skill-compact.jsonl`, the
+model answers `UNKNOWN` when asked for an entry of the skill's list after the
+compaction, and answers correctly once it calls the `skill` tool again.
+OpenCode sends the smaller `usage_update` before the response to `/compact`.
 
 ## Not yet exposed
 

@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
+	v4 "github.com/caic-xyz/caic/backend/internal/taskslog/data/v4"
 )
 
 // TimedMessages supplies semantic fixture messages with zero producer timestamps.
@@ -148,4 +149,22 @@ func Name(m agent.Message) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// SkillLoadPaths returns the path of each skill load in a recorded task log, in
+// order, with "compact" for each compaction boundary. It returns inferred loads
+// even when no tool result confirms them.
+func SkillLoadPaths(t testing.TB, path string, parser agent.MessageParser) []string {
+	var out []string
+	for _, msg := range ParseJSONL(t, path, parser) {
+		switch m := msg.(type) {
+		case *agent.SkillLoadMessage:
+			out = append(out, m.Path)
+		case *agent.SystemMessage:
+			if m.Subtype == v4.SystemSubtypeCompactBoundary {
+				out = append(out, "compact")
+			}
+		}
+	}
+	return out
 }

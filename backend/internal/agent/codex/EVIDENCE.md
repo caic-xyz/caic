@@ -184,6 +184,10 @@ A spawned child thread streams its items on the root session's wire, each
 `TurnInputTypeSkill` is a client-to-Codex input type, and caic sends plain text
 prompts. Neither proves a load.
 
+A compaction drops a loaded skill: in `testdata/skill-compact.jsonl`, the
+model answers `UNKNOWN` when asked for an entry of the skill's list after the
+compaction, and answers correctly once it reads the file again.
+
 ## Not yet exposed
 
 JSON-RPC requests the app-server accepts that caic does not send. caic already

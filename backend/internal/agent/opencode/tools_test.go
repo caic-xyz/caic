@@ -5,6 +5,7 @@ package opencode
 import (
 	"encoding/json/v2"
 	"regexp"
+	"slices"
 	"testing"
 
 	"github.com/caic-xyz/caic/backend/internal/agent"
@@ -51,6 +52,14 @@ func TestTools(t *testing.T) {
 		wantLoad := agent.SkillLoadMessage{Skill: "customize-opencode", Path: "/home/user/.config/opencode/skill/customize-opencode/SKILL.md", SourceToolUseID: "call_2"}
 		if load, ok := msgs[2].(*agent.SkillLoadMessage); !ok || *load != wantLoad {
 			t.Errorf("msgs[2] = %#v, want %#v", msgs[2], wantLoad)
+		}
+	})
+	t.Run("skill tool loads and one boundary", func(t *testing.T) {
+		t.Parallel()
+		skill := "/workspace/.agents/skills/recording-marker/SKILL.md"
+		want := []string{skill, "compact", skill}
+		if got := agenttest.SkillLoadPaths(t, "testdata/skill-compact.jsonl", New("", nil).NewWire()); !slices.Equal(got, want) {
+			t.Errorf("loads = %q, want %q", got, want)
 		}
 	})
 	t.Run("read edit bash fixture normalizes edit", func(t *testing.T) {

@@ -112,6 +112,10 @@ with a 1048576-token window show `used` falling from about 525000 to 21000-25000
 between two `usage_update`s, with only a thought chunk between them and no
 other evidence.
 
+A compaction drops a loaded skill: in `testdata/skill-compact.jsonl`, the
+model answers `UNKNOWN` when asked for an entry of the skill's list after the
+compaction, and answers correctly once it reads the file again.
+
 ## Native subagents
 
 agy delegates with its `invoke_subagent` tool. In

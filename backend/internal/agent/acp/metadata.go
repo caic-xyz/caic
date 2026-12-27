@@ -366,7 +366,8 @@ func applyConfigValue(metadata *agent.SessionMetadata, id acp.ConfigOptionID, va
 // usage_update's smaller used. Without this boundary, the transcript shows no
 // compaction and history indexes the context before and after it as one. A
 // compaction that shrinks the context by less than compactionDropFactor goes
-// undetected. The boundary precedes that [agent.UsageMessage] and carries both
+// undetected. While a [Config.CompactPrompt] is pending, its response reports
+// the boundary, so usage infers none. The boundary precedes that [agent.UsageMessage] and carries both
 // sizes.
 func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.SystemMessage {
 	if usage.ContextUsed == nil {
@@ -376,8 +377,12 @@ func (w *metadataState) inferredCompaction(usage *agent.UsageMessage) *agent.Sys
 	w.mu.Lock()
 	before := w.used
 	w.used = after
+	requested := false
+	for _, r := range w.requests {
+		requested = requested || r.compact
+	}
 	w.mu.Unlock()
-	if after >= before/compactionDropFactor {
+	if requested || after >= before/compactionDropFactor {
 		return nil
 	}
 	return &agent.SystemMessage{Subtype: v4.SystemSubtypeCompactBoundary, ContextTokensBefore: int64(before), ContextTokensAfter: int64(after)}

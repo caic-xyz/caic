@@ -50,8 +50,13 @@ func decodeDSHModel(value string) (string, error) {
 	return route[0] + "/" + route[1], nil
 }
 
-// TODO: Enable compaction after proving a native ACP command and its context
-// boundary and accounting semantics.
+// TODO: Set CompactPrompt to "/compact" once dsh's ACP server runs commands. dsh
+// has a /compact command, but as of 0.3.0-rc.5 its ACP server never uses the
+// command registry and sends the text to the model as a prompt. Check the
+// unsupported surfaces listed in
+// https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.5/packages/acp/acp/README.md
+// Then record the skill-compact scenario of record-trace to prove the context
+// boundary and its accounting.
 // TODO: Native usage_update reports only context occupancy and size. Billed
 // tokens or native cost remain unavailable, so task cost stays unknown until
 // upstream reports prompt usage or usage_update.cost.
@@ -67,8 +72,7 @@ type Backend struct{ *agentacp.Backend }
 // deepseek-v4-flash default is absent from DEFAULT_MODELS and disables inline
 // images); routes without image input reject image prompts. Start also forwards
 // opts.CompactionBudget to dsh's compaction-basic plugin via the same patch.
-// Manual ACP compaction is not yet verified for caic task sessions, so this
-// backend does not advertise it.
+// ACP offers no manual compaction, so this backend does not advertise it.
 func New(cacheDir string, envVars []string) *Backend {
 	b := &Backend{Backend: agentacp.New(harness.Dsh, &agentacp.Config{
 		ResumeMethod: acp.MethodSessionResume, Images: true,

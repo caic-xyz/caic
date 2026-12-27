@@ -365,6 +365,40 @@ func TestWireFormatSkillAndModel(t *testing.T) {
 		}
 	})
 
+	t.Run("CompactionKeepsSkillToolLoads", func(t *testing.T) {
+		t.Parallel()
+		const (
+			fileUse    = `{"type":"assistant","parent_tool_use_id":null,"message":{"model":"m","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"cat ~/.claude/skills/review/SKILL.md"}}],"usage":{}}}`
+			boundary   = `{"type":"system","subtype":"compact_boundary","session_id":"s","compact_metadata":{"trigger":"auto","pre_tokens":2,"post_tokens":1}}`
+			failed     = `{"type":"system","subtype":"compact_boundary","session_id":"s","compact_error":"no"}`
+			newSession = `{"type":"system","subtype":"init","session_id":"s2","model":"m"}`
+		)
+		perLine := parse(t, mainUse, mainResult, injection, childUse, childResult, childInjection, fileUse, otherResult, failed, boundary, boundary, newSession, boundary)
+		want := []agent.SkillLoadMessage{{Skill: "code-quality", Path: "/home/user/.claude/skills/code-quality/SKILL.md"}}
+		for i, w := range map[int][]agent.SkillLoadMessage{8: nil, 9: want, 10: want, 12: nil} {
+			got := loads(perLine[i : i+1])
+			for j := range got {
+				got[j].Source = v4.MessageSource{}
+			}
+			if !reflect.DeepEqual(got, w) {
+				t.Errorf("line %d loads = %+v, want %+v", i, got, w)
+			}
+		}
+		if _, ok := perLine[9][0].(*agent.SystemMessage); !ok {
+			t.Errorf("the boundary must precede the loads: %#v", perLine[9])
+		}
+	})
+
+	t.Run("CompactRecording", func(t *testing.T) {
+		t.Parallel()
+		// The skill loads once, stays through the compaction, and loads again.
+		skillPath := "/workspace/.claude/skills/recording-marker/SKILL.md"
+		want := []string{skillPath, "compact", skillPath, skillPath}
+		if got := agenttest.SkillLoadPaths(t, "testdata/skill-compact.jsonl", newWireFormat()); !slices.Equal(got, want) {
+			t.Errorf("loads = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("SkillPendingUsesClearedAtResult", func(t *testing.T) {
 		t.Parallel()
 		b := newWireFormat()

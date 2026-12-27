@@ -5796,7 +5796,7 @@
       },
       "EventSkillLoad": {
         "type": "object",
-        "description": "EventSkillLoad is emitted when a skill enters the main agent's context. A\nfailed call and a subagent's load emit none; an inferred load is emitted\nonce the tool that opened the file succeeds.",
+        "description": "EventSkillLoad is emitted when a skill enters the main agent's context, and\nafter a compaction boundary for each skill that the harness kept. A failed\ncall and a subagent's load emit none; an inferred load is emitted once the\ntool that opened the file succeeds.",
         "properties": {
           "path": {
             "type": "string",

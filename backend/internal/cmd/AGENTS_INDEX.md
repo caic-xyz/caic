@@ -14,4 +14,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mcp-auth-smoke/main.go`: Smoke-test local MCP OAuth compatibility with shipped MCP clients.
 - `record-trace/main.go`: Records ordered single-turn, follow-up, compaction, and resumed agent journals through relay.py and validates golden evidence.
 - `record-trace/main_test.go`: Tests for the record-trace command helpers.
+- `record-trace/recording-marker/SKILL.md`: Sample project skill that record-trace installs in the recorded checkout; its list is too long for a compaction summary to keep.
 - `upnp-dump/main.go`: upnp-dump prints the WAN service and current port mappings reported by a UPnP IGD.

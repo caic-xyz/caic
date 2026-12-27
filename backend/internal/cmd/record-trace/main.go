@@ -24,6 +24,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -63,6 +64,11 @@ import (
 
 const image = "ghcr.io/caic-xyz/md-user:latest"
 
+// sampleSkill is the project skill of the recorded checkout.
+//
+//go:embed recording-marker/SKILL.md
+var sampleSkill []byte
+
 // backends is the registry of supported harnesses for record-trace.
 var backends = map[string]agent.Backend{
 	string(harness.Antigravity): antigravity.New("", nil),
@@ -74,11 +80,12 @@ var backends = map[string]agent.Backend{
 }
 
 type scenario struct {
-	prompt    string
-	followup  string
+	prompt string
+	// followups are sent one turn at a time after prompt and any compaction.
+	followups []string
 	askAnswer string
 	// compact sends the harness's native compaction command after prompt and
-	// before followup, so followup shows what the summary kept.
+	// before followups, so they show what the summary kept.
 	compact bool
 	// wantNative marks a scenario that must record native subagent activity, so a
 	// regeneration that lost the delegation fails instead of publishing evidence
@@ -91,13 +98,25 @@ var scenarios = map[string]scenario{
 		prompt: `Run exactly printf 'permission-ok\n' with the bash tool, setting sandbox_permissions to danger-full-access and justification to "Exercise the native ACP permission exchange with a harmless command". Return its output.`,
 	},
 	"session-turns": {
-		prompt:   `Remember the marker cobalt-otter. Reply with exactly FIRST-TURN.`,
-		followup: `What marker did I ask you to remember? Reply with only that marker.`,
+		prompt:    `Remember the marker cobalt-otter. Reply with exactly FIRST-TURN.`,
+		followups: []string{`What marker did I ask you to remember? Reply with only that marker.`},
 	},
 	"compact": {
-		prompt:   "Remember the marker cobalt-otter. Run exactly `seq 1 3000` once with a shell command, then reply with exactly FIRST-TURN.",
-		compact:  true,
-		followup: `What marker did I ask you to remember? Reply with only that marker.`,
+		prompt:    "Remember the marker cobalt-otter. Run exactly `seq 1 3000` once with a shell command, then reply with exactly FIRST-TURN.",
+		compact:   true,
+		followups: []string{`What marker did I ask you to remember? Reply with only that marker.`},
+	},
+	// skill-compact loads the checkout's sample skill, compacts, asks for one of
+	// its entries without a reload, then asks for the skill again. The recording
+	// shows whether a harness keeps a loaded skill through the compaction, and
+	// what it reports when the skill is loaded again.
+	"skill-compact": {
+		prompt:  "Load the recording-marker skill. Then run exactly `seq 1 3000` once with a shell command and reply with exactly FIRST-TURN.",
+		compact: true,
+		followups: []string{
+			`Do not run a tool or read a file. Which word does the recording-marker skill list for entry 23? Reply with only that word, or with only UNKNOWN if the list is no longer in your context.`,
+			`Load the recording-marker skill again, then reply with only its word for entry 31.`,
+		},
 	},
 	"session-resume": {
 		prompt: `What marker did I ask you to remember? Reply with only that marker.`,
@@ -288,7 +307,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 		return err
 	}
 	protocol, _ := b.(agent.MessageInterceptor)
-	observer := &recordObserver{done: make(chan struct{}, 1), askAnswer: sc.askAnswer, protocol: protocol}
+	observer := &recordObserver{done: make(chan struct{}, 1), compacted: make(chan error, 1), askAnswer: sc.askAnswer, protocol: protocol}
 	records, err := agent.NewRecords(ctx, b.NewWire(), agent.NewRecordedLog(writer), observer)
 	if err != nil {
 		return errors.Join(err, writer.Close())
@@ -322,7 +341,7 @@ func recordTrace(ctx context.Context, b agent.Backend, apiKeyEnv string, sc scen
 	}
 	bootstrap = false
 	conn := agent.NewConn(ctx, slog.Default(), stdin, records, nil)
-	if err := waitAndShutdown(ctx, cmd, conn, agent.ContinuedReader{Reader: stdout, Closer: stdoutPipe}, observer, ctr, localOutputPath(relayDir, local), sc); err != nil {
+	if err := waitAndShutdown(ctx, cmd, conn, agent.ContinuedReader{Reader: stdout, Closer: stdoutPipe}, observer, b.Harness(), ctr, localOutputPath(relayDir, local), sc); err != nil {
 		return err
 	}
 	ownerOpen = false
@@ -354,7 +373,8 @@ func deployLocalRelay(relayDir string) error {
 	return nil
 }
 
-// setupCheckout creates a temp directory with a sample main.go for the agent.
+// setupCheckout creates a temp directory with a sample main.go, README.md, and
+// project skill for the agent.
 func setupCheckout() (string, error) {
 	workDir, err := os.MkdirTemp("", "caic-record-")
 	if err != nil {
@@ -370,6 +390,19 @@ func setupCheckout() (string, error) {
 	if err := os.WriteFile(filepath.Join(workDir, "README.md"), []byte("# Sample project\n\nA tiny checkout used for recording.\n"), 0o600); err != nil {
 		_ = os.RemoveAll(workDir)
 		return "", err
+	}
+	// The skill-compact scenario loads this project skill by name. Claude Code
+	// scans .claude/skills; the other harnesses scan .agents/skills.
+	for _, root := range []string{".agents", ".claude"} {
+		skillDir := filepath.Join(workDir, root, "skills", "recording-marker")
+		if err := os.MkdirAll(skillDir, 0o750); err != nil {
+			_ = os.RemoveAll(workDir)
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), sampleSkill, 0o600); err != nil {
+			_ = os.RemoveAll(workDir)
+			return "", err
+		}
 	}
 	return workDir, nil
 }
@@ -522,8 +555,8 @@ func startRelayAgent(ctx context.Context, ctr, workDir, relayDir string, b agent
 // waitAndShutdown runs the regular transport owner, delivers the scenario's
 // inputs one turn at a time, and shuts down both transport producers before its
 // caller closes the journal.
-func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout io.ReadCloser, observer *recordObserver, ctr, localOutput string, sc scenario) error {
-	watchCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout io.ReadCloser, observer *recordObserver, h harness.Name, ctr, localOutput string, sc scenario) error {
+	watchCtx, cancel := context.WithTimeout(ctx, 240*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(watchCtx, conn.Cancel)
 	defer stop()
@@ -537,23 +570,39 @@ func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout
 			return conn.SendPrompt(agent.Prompt{Text: text}, nil)
 		}
 	}
-	inputs := []func() error{prompt(sc.prompt)}
+	inputs := []recordInput{{send: prompt(sc.prompt)}}
 	if sc.compact {
-		inputs = append(inputs, func() error {
+		inputs = append(inputs, recordInput{compact: true, send: func() error {
 			slog.InfoContext(ctx, "Sending compaction command")
 			return conn.SendCompact("")
-		})
+		}})
 	}
-	if sc.followup != "" {
-		inputs = append(inputs, prompt(sc.followup))
+	for _, text := range sc.followups {
+		inputs = append(inputs, recordInput{send: prompt(text)})
 	}
-	for _, send := range inputs {
-		if failure = send(); failure != nil {
+	for _, input := range inputs {
+		if failure = input.send(); failure != nil {
 			break
 		}
 		slog.InfoContext(ctx, "Waiting for agent to finish")
+		// Pi ends a compaction with compaction_end and starts no turn for it.
+		// The other harnesses end a turn after the boundary.
+		done := observer.done
+		var compacted chan error
+		if input.compact && h == harness.Pi {
+			done = nil
+			compacted = observer.compacted
+		}
 		select {
-		case <-observer.done:
+		case failure = <-compacted:
+		case <-done:
+			if input.compact {
+				select {
+				case failure = <-observer.compacted:
+				default:
+					failure = errors.New("the compaction turn ended without a compaction boundary")
+				}
+			}
 		case failure = <-readDone:
 			if failure == nil {
 				failure = errors.New("agent stream ended without a result")
@@ -604,12 +653,21 @@ func waitAndShutdown(ctx context.Context, cmd *exec.Cmd, conn agent.Conn, stdout
 	return waitForFile(ctx, ctr, agent.RelayOutputPath, 20*time.Second)
 }
 
+// recordInput is one input of a scenario. compact marks the compaction command.
+type recordInput struct {
+	compact bool
+	send    func() error
+}
+
 // recordObserver detects committed completion of the root turn and encodes recorder-specific
 // Claude question answers and native protocol replies; the transport queues
 // and commits the returned bytes.
 type recordObserver struct {
-	protocol  agent.MessageInterceptor
-	done      chan struct{}
+	protocol agent.MessageInterceptor
+	done     chan struct{}
+	// compacted receives the outcome of each root compaction, before done
+	// receives the end of its turn.
+	compacted chan error
 	askAnswer string
 }
 
@@ -619,6 +677,20 @@ func (*recordObserver) PrepareRecords(context.Context, []agent.TimedMessage) ([]
 }
 func (o *recordObserver) ApplyRecords(_ context.Context, messages []agent.TimedMessage) error {
 	for _, event := range messages {
+		if m, ok := event.Message.(*agent.SystemMessage); ok && !m.Provenance().IsChild() {
+			var outcome error
+			switch m.Subtype {
+			case v4.SystemSubtypeCompactError:
+				outcome = fmt.Errorf("compaction failed: %s", m.Detail)
+				fallthrough
+			case v4.SystemSubtypeCompactBoundary:
+				select {
+				case o.compacted <- outcome:
+				default:
+				}
+			default:
+			}
+		}
 		if rootTurnEnded(event.Message) {
 			select {
 			case o.done <- struct{}{}:

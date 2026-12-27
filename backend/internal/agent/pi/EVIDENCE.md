@@ -190,6 +190,15 @@ therefore the main agent's.
 `CommandSourceSkill` marks a slash command's origin in the command catalog. It
 advertises what is available, not what was loaded.
 
+A compaction drops a loaded skill: in `testdata/skill-compact.jsonl`, the
+model answers `UNKNOWN` when asked for an entry of the skill's list after the
+compaction, and answers correctly once it reads the file again. The recording
+sets `keepRecentTokens` to 100. Pi keeps that many tokens of recent messages
+verbatim, 20000 by default, so a skill read shortly before a compaction can
+survive it. A `compact` command on a shorter session fails with `Nothing to
+compact (session too small)` in `compaction_end`, and no turn follows a manual
+compaction.
+
 ## Not yet exposed
 
 RPC commands caic does not send. caic already uses `set_model`,

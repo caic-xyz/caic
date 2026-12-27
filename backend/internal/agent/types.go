@@ -223,8 +223,9 @@ type SkillReadMessage struct {
 	Inferred bool `json:"inferred,omitzero"`
 }
 
-// SkillLoadMessage records that a skill entered the main agent's context. A
-// failed call and a subagent's load produce none. It is never rendered as a
+// SkillLoadMessage records that a skill entered the main agent's context, or
+// stayed in it through a compaction. The loads after a compaction boundary are
+// the skills of the new context. A failed call and a subagent's load produce none. It is never rendered as a
 // timeline entry.
 //
 // A harness-reported load (Claude Code's Skill tool) is emitted confirmed. An

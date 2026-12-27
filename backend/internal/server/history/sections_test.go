@@ -23,6 +23,36 @@ func (rejectedSliceWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPi
 
 func TestSectionIndex(t *testing.T) {
 	t.Parallel()
+	t.Run("AddSkill", func(t *testing.T) {
+		t.Parallel()
+		const abs = "/home/user/.claude/skills/review/SKILL.md"
+		const rel = "~/.claude/skills/review/SKILL.md"
+		other := "/repo/.claude/skills/review/SKILL.md"
+		for _, tc := range []struct {
+			name  string
+			paths []string
+			want  []string
+		}{
+			{"absolute then home-relative", []string{abs, rel}, []string{abs}},
+			{"home-relative then absolute", []string{rel, abs}, []string{rel}},
+			{"another root", []string{abs, other}, []string{abs, other}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				s := newSectionIndex()
+				for _, p := range tc.paths {
+					s.addSkill(v2.EventSkillLoad{Skill: "review", Path: p})
+				}
+				got := make([]string, 0, len(s.current.Skills))
+				for _, l := range s.current.Skills {
+					got = append(got, l.Path)
+				}
+				if !slices.Equal(got, tc.want) {
+					t.Errorf("paths = %q, want %q", got, tc.want)
+				}
+			})
+		}
+	})
 	t.Run("legacy tools preserve model message boundaries", func(t *testing.T) {
 		t.Parallel()
 		for _, c := range []struct {

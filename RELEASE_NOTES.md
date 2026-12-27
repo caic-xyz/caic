@@ -53,6 +53,9 @@
 - Unsent text in the new-task prompt and in each task's prompt survives a page reload, including the automatic reload after a caic update. With an attached image, an open fork or clone dialog, or an unsent answer to a question, caic asks you to reload instead of reloading by itself, because a reload loses them; with a dialog open, it asks once you close it. The text stays in the browser tab's session storage and is removed when you sign out.
 - The CI status in a task's header opens its list of checks. The list was cut off by the header.
 - Double-clicking **Stop** on a task card stops the task once. The advertised double-click purge never worked on a waiting task; use **Purge** in the task's menu, or Shift-click **Stop**.
+- A Claude Code task keeps showing its loaded skills after a compaction. Claude Code keeps every skill that its `Skill` tool loaded, but the list emptied. A skill loaded again after a compaction links to its file.
+- The first turn after a compaction no longer ends its context. Claude Code tasks showed the next turns as a new session, which split one context into two and hid its loaded skills.
+- An OpenCode task shows the skills that OpenCode's `skill` tool loads, and a requested compaction no longer adds an empty context.
 - The sign-in page and the signed-out device approval page use the interface font instead of the browser's serif default.
 - A task keeps its changed files and line counts when git fails in its container while the agent works. They disappeared until the next successful check. This applies to agents started after the upgrade.
 - New files show in a task's changed files while the agent works when the repository contains a nested Git repository without commits. A new file that the agent cannot read no longer blocks the changed files of the whole repository; it is left out of the diff. Changes seen while a tool runs need an agent started after the upgrade.

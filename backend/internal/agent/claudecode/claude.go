@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/buger/jsonparser"
@@ -215,6 +216,10 @@ type wireFormat struct {
 	// loadedSkill is the skill whose Skill call succeeded. Its load waits one
 	// record for the synthetic injection that names the skill directory.
 	loadedSkill *agent.SkillLoadMessage
+	// skills lists the skills that the Skill tool loaded in this session, each
+	// once. Claude Code re-attaches them to the context after a compaction and
+	// reports that only in its own transcript; see EVIDENCE.md.
+	skills []agent.SkillFile
 }
 
 // newWireFormat builds a live wireFormat with fresh per-session state for use by
@@ -244,8 +249,11 @@ func newWireFormat() *wireFormat {
 // The analytics SkillReadMessage stays at the Skill invocation. A main-agent
 // call that succeeds also yields a SkillLoadMessage on the record that follows
 // its tool result: Claude Code names the skill directory only in that
-// synthetic injection, and another record leaves the load without a path. A
-// subagent record carries parent_tool_use_id; its loads are not in the main
+// synthetic injection. For a skill loaded before a compaction, the injection
+// names no directory and the load takes the earlier path. Each compaction
+// boundary is followed by a load of every skill that the Skill tool loaded,
+// because they stay in context; a skill opened as a file does not. A subagent
+// record carries parent_tool_use_id; its loads are not in the main
 // context, so the wire layer drops them.
 func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	msgs, record, err := parseMessageWithTracker(line, w.widgetTracker)
@@ -259,6 +267,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 			if init.SessionID != w.sessionID {
 				clear(w.askSources)
 				clear(w.questionRequests)
+				w.skills = nil
 			}
 		}
 	}
@@ -407,10 +416,26 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	if loaded != nil && agent.ToolKeyForSource(loaded.Provenance(), "") == agent.ToolKeyForSource(&record.source, "") {
 		loaded.Path = skillPath(record.user)
 	}
+	if loaded != nil {
+		i := slices.IndexFunc(w.skills, func(f agent.SkillFile) bool { return f.Name == loaded.Skill })
+		switch {
+		case i < 0:
+			w.skills = append(w.skills, agent.SkillFile{Name: loaded.Skill, Path: loaded.Path})
+		case loaded.Path == "":
+			loaded.Path = w.skills[i].Path
+		default:
+			w.skills[i].Path = loaded.Path
+		}
+	}
+	var boundary *agent.SystemMessage
 	out := msgs[:0]
 	for _, msg := range msgs {
 		keep := true
 		switch m := msg.(type) {
+		case *agent.SystemMessage:
+			if m.Subtype == v4.SystemSubtypeCompactBoundary && !m.Source.IsChild() {
+				boundary = m
+			}
 		case *agent.SkillReadMessage:
 			// Track the read so its paired tool result stays suppressed, even
 			// when the read itself is dropped below for lacking a skill name.
@@ -454,6 +479,11 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 		}
 		if keep {
 			out = append(out, msg)
+		}
+	}
+	if boundary != nil {
+		for _, f := range w.skills {
+			out = append(out, &agent.SkillLoadMessage{Source: *boundary.Provenance(), Skill: f.Name, Path: f.Path})
 		}
 	}
 	if len(retired) != 0 {
