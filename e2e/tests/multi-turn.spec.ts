@@ -31,7 +31,7 @@ test("raw copy reports clipboard failures", async ({ page, api, uniquePrompt }) 
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
-      value: { writeText: () => Promise.reject(new Error("clipboard denied")) },
+      value: { writeText: () => Promise.reject(new DOMException("clipboard denied", "NotAllowedError")) },
     });
   });
   await page.goto(`/task/@${id}`);
@@ -39,5 +39,5 @@ test("raw copy reports clipboard failures", async ({ page, api, uniquePrompt }) 
   await markdown.hover();
   await markdown.getByTitle("Show raw").click();
   await markdown.getByTitle("Copy to clipboard").click();
-  await expect(markdown.getByRole("alert")).toHaveText("Could not copy the text. Clipboard denied.");
+  await expect(markdown.getByRole("alert")).toHaveText("Could not copy the text. The browser denied the permission.");
 });

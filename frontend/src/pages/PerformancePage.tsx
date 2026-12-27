@@ -141,7 +141,8 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
                     onRetry={analytics.retryPricing}
                   />
                 }
-              >{`Cost estimates incomplete: ${message()}`}</Alert>
+                error={message()}
+              />
             </div>
           )}
         </Show>
@@ -208,9 +209,10 @@ function SubagentWork(props: {
       <PerformanceSection title="Turns and subagents" testId="performance-subagents">
         <Show when={load.error()}>
           {(error) => (
-            <Alert actions={<RetryButton label="Retry subagent usage" pending={load.pending()} onRetry={load.retry} />}>
-              {errorMessage(error().cause, "load the subagent usage")}
-            </Alert>
+            <Alert
+              actions={<RetryButton label="Retry subagent usage" pending={load.pending()} onRetry={load.retry} />}
+              error={errorMessage(error().cause, "load the subagent usage")}
+            />
           )}
         </Show>
         <WorkTimeline

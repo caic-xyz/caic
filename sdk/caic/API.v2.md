@@ -74,7 +74,7 @@ Type notation: `JSONValue` means any valid JSON value.
 | POST | `/api/caic/v2/tasks/{id}/stop` | Requests graceful stop of a running task. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/purge` | Stops a task, then deletes its runtime instance after the configured recovery window unless revived. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/revive` | Reconnects to an orphaned task runtime instance. |  | `StatusResp` |
-| POST | `/api/caic/v2/tasks/{id}/sync` | Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled. | `SyncReq` | `SyncResp` |
+| POST | `/api/caic/v2/tasks/{id}/sync` | Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID. | `SyncReq` | `SyncResp` |
 | POST | `/api/caic/v2/tasks/{id}/sync/cancel` | Cancels the task's running sync. Responds 409 when no sync is running. |  | `StatusResp` |
 | POST | `/api/caic/v2/tasks/{id}/fork` | Forks a task by snapshotting its runtime instance and creating a new task on a derived branch. | `ForkTaskReq` | `Task` |
 | GET | `/api/caic/v2/tasks/{id}/handoff` | Builds an editable handoff prompt for continuing a task in a fresh agent session. |  | `TaskHandoffResp` |
@@ -128,22 +128,46 @@ All errors return:
 | HTTP | Code |
 |------|------|
 | 400 | `BAD_REQUEST` |
+| 400 | `INVALID_MOUNT` |
+| 400 | `INVALID_OAUTH_STATE` |
+| 400 | `INVALID_TAILSCALE_TAGS` |
+| 400 | `TAILSCALE_KEY_REJECTED` |
+| 400 | `TAILSCALE_NOT_CONFIGURED` |
+| 400 | `UNKNOWN_CACHE` |
 | 400 | `UNKNOWN_HARNESS` |
 | 400 | `UNKNOWN_REPOSITORY` |
-| 400 | `UNSUPPORTED_MODEL` |
-| 400 | `INVALID_OAUTH_STATE` |
-| 400 | `UNKNOWN_CACHE` |
 | 400 | `UNKNOWN_RUNTIME` |
+| 400 | `UNSUPPORTED_MODEL` |
 | 401 | `UNAUTHORIZED` |
 | 403 | `FORBIDDEN` |
 | 404 | `NOT_FOUND` |
 | 404 | `OAUTH_GRANT_NOT_FOUND` |
 | 404 | `OAUTH_PROVIDER_UNAVAILABLE` |
+| 409 | `ACCOUNT_DISABLED` |
+| 409 | `AGENT_UNAVAILABLE` |
 | 409 | `CONFLICT` |
+| 409 | `FORGE_NOT_CONFIGURED` |
+| 409 | `HISTORY_EXPIRED` |
+| 409 | `INVALID_TASK_STATE` |
+| 409 | `NO_CI_FAILURE` |
+| 409 | `NO_CONTAINER` |
+| 409 | `NO_PULL_REQUEST` |
+| 409 | `NO_REPOSITORY` |
+| 409 | `NO_VNC_DISPLAY` |
+| 409 | `QUEUED_INPUT_GONE` |
 | 409 | `REPOSITORY_PATH_CONFLICT` |
+| 409 | `SYNC_CANCELLED` |
+| 409 | `TASK_BUSY` |
+| 409 | `UNKNOWN_OWNER` |
+| 413 | `PAYLOAD_TOO_LARGE` |
+| 429 | `QUOTA_EXCEEDED` |
 | 500 | `INTERNAL_ERROR` |
 | 500 | `UPDATE_CHECK_FAILED` |
 | 500 | `UPDATE_UNAVAILABLE` |
+| 502 | `MODEL_REFRESH_FAILED` |
+| 502 | `REMOTE_FAILED` |
+| 502 | `RUNTIME_UNAVAILABLE` |
+| 503 | `FEATURE_UNAVAILABLE` |
 
 ## Types
 
@@ -211,22 +235,46 @@ ErrorCode is a machine-readable API error identifier.
 | Value | Description |
 |-------|-------------|
 | `BAD_REQUEST` |  |
+| `INVALID_MOUNT` |  |
+| `INVALID_OAUTH_STATE` |  |
+| `INVALID_TAILSCALE_TAGS` |  |
+| `TAILSCALE_KEY_REJECTED` |  |
+| `TAILSCALE_NOT_CONFIGURED` |  |
+| `UNKNOWN_CACHE` |  |
 | `UNKNOWN_HARNESS` |  |
 | `UNKNOWN_REPOSITORY` |  |
-| `UNSUPPORTED_MODEL` |  |
-| `INVALID_OAUTH_STATE` |  |
-| `UNKNOWN_CACHE` |  |
 | `UNKNOWN_RUNTIME` |  |
+| `UNSUPPORTED_MODEL` |  |
 | `UNAUTHORIZED` |  |
 | `FORBIDDEN` |  |
 | `NOT_FOUND` |  |
 | `OAUTH_GRANT_NOT_FOUND` |  |
 | `OAUTH_PROVIDER_UNAVAILABLE` |  |
+| `ACCOUNT_DISABLED` |  |
+| `AGENT_UNAVAILABLE` |  |
 | `CONFLICT` |  |
+| `FORGE_NOT_CONFIGURED` |  |
+| `HISTORY_EXPIRED` |  |
+| `INVALID_TASK_STATE` |  |
+| `NO_CI_FAILURE` |  |
+| `NO_CONTAINER` |  |
+| `NO_PULL_REQUEST` |  |
+| `NO_REPOSITORY` |  |
+| `NO_VNC_DISPLAY` |  |
+| `QUEUED_INPUT_GONE` |  |
 | `REPOSITORY_PATH_CONFLICT` |  |
+| `SYNC_CANCELLED` |  |
+| `TASK_BUSY` |  |
+| `UNKNOWN_OWNER` |  |
+| `PAYLOAD_TOO_LARGE` |  |
+| `QUOTA_EXCEEDED` |  |
 | `INTERNAL_ERROR` |  |
 | `UPDATE_CHECK_FAILED` |  |
 | `UPDATE_UNAVAILABLE` |  |
+| `MODEL_REFRESH_FAILED` |  |
+| `REMOTE_FAILED` |  |
+| `RUNTIME_UNAVAILABLE` |  |
+| `FEATURE_UNAVAILABLE` |  |
 
 ### EventCostSource
 

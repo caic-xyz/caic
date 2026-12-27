@@ -37,6 +37,7 @@ FRONTEND_SCENES = frozenset(
         "desktop/settings-general",
         "desktop/settings-mounts",
         "desktop/settings-server-error",
+        "desktop/settings-server-error-details",
         "desktop/settings-server",
         "desktop/task-ask",
         "desktop/task-background",

@@ -51,7 +51,7 @@ import { BackgroundCommandStatusChip, NativeActivityStatus } from "./NativeSubag
 import StatusIcon from "./StatusIcon";
 import FailureBox from "./FailureBox";
 import Alert from "./Alert";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import ThinkingCard from "./ThinkingCard";
 import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import styles from "./ToolCallCard.module.css";
@@ -310,7 +310,7 @@ function ToolCallCard(props: {
 }) {
   const [loadedInput, setLoadedInput] = createSignal<Record<string, unknown> | null>(null);
   const [loading, setLoading] = createSignal(false);
-  const [inputError, setInputError] = createSignal("");
+  const [inputError, setInputError] = createSignal<ErrorMessage | null>(null);
   let inputRequest = 0;
   const inputOwner = createMemo(() =>
     JSON.stringify([props.taskId, toolIdentity(props.call.source, props.call.use.toolUseID)]),
@@ -320,7 +320,7 @@ function ToolCallCard(props: {
     inputRequest++;
     setLoadedInput(null);
     setLoading(false);
-    setInputError("");
+    setInputError(null);
   });
   onCleanup(() => inputRequest++);
 
@@ -383,7 +383,7 @@ function ToolCallCard(props: {
   async function loadInput() {
     const request = ++inputRequest;
     setLoading(true);
-    setInputError("");
+    setInputError(null);
     try {
       const source = props.call.source;
       const resp = await api.getTaskToolInput(
@@ -502,9 +502,7 @@ function ToolCallCard(props: {
         <Show when={error()}>
           <FailureBox message={error()} output />
         </Show>
-        <Show when={inputError()}>
-          <Alert>{inputError()}</Alert>
-        </Show>
+        <Show when={inputError()}>{(failure) => <Alert error={failure()} />}</Show>
         <Show when={props.call.output}>
           <pre class={styles.toolOutputDelta}>{props.call.output}</pre>
         </Show>

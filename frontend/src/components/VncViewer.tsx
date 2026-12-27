@@ -2,7 +2,7 @@
 
 import { createEffect, createSignal, onCleanup, Show } from "solid-js";
 import RFB from "@novnc/novnc";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import TaskViewHeader from "./TaskViewHeader";
@@ -19,7 +19,7 @@ interface Props {
 }
 
 export default function VncViewer(props: Props) {
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [connecting, setConnecting] = createSignal(false);
   let canvasRef: HTMLDivElement | undefined;
 
@@ -86,6 +86,7 @@ export default function VncViewer(props: Props) {
         <Show when={error()}>
           {(message) => (
             <Alert
+              error={message()}
               actions={
                 <RetryButton
                   label="Reconnect"
@@ -94,7 +95,6 @@ export default function VncViewer(props: Props) {
                 />
               }
             >
-              <p>{message()}</p>
               <Show when={props.display === false}>
                 <p>Fork the task with the virtual display enabled to see its screen.</p>
               </Show>

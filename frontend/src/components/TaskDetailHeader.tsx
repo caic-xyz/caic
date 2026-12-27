@@ -23,7 +23,7 @@ import HistoryStatus from "./HistoryStatus";
 import Alert from "./Alert";
 import RepoStateIcons, { diffStatState, repoStateLabel, UnmappedReposMarker } from "./RepoStateIcons";
 import { copyText } from "../clipboard";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import StatsIcon from "./StatsIcon";
 import { createTaskTitleEditor } from "./TaskTitleEditor";
 import TaskViewControls from "./TaskViewControls";
@@ -118,7 +118,7 @@ interface TaskDetailHeaderProps {
   toggleFullscreen?: () => void;
   onPurge: (id: string) => void;
   onClose: () => void;
-  onActionError: (message: string | null) => void;
+  onActionError: (error: ErrorMessage | null) => void;
 }
 
 export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
@@ -133,7 +133,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
       ? taskAgentPath(taskPath(), run.activity.id, run.activity.runID || null)
       : taskAgentsPath(taskPath());
   };
-  const [passwordCopyError, setPasswordCopyError] = createSignal("");
+  const [passwordCopyError, setPasswordCopyError] = createSignal<ErrorMessage | null>(null);
   const [fixingPR, setFixingPR] = createSignal(false);
   const [ciOpen, setCIOpen] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
@@ -524,7 +524,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
               onClick={(e) => {
                 const btn = e.currentTarget;
                 if (!props.sudoPassword) return;
-                setPasswordCopyError("");
+                setPasswordCopyError(null);
                 copyText(props.sudoPassword)
                   .then(() => {
                     const copiedClass = styles.copied;
@@ -537,9 +537,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
               <CopyIcon width={14} height={14} class={styles.copyIcon} />
               <CheckIcon width={14} height={14} class={styles.checkIcon} />
             </button>
-            <Show when={passwordCopyError()}>
-              <Alert>{passwordCopyError()}</Alert>
-            </Show>
+            <Show when={passwordCopyError()}>{(error) => <Alert error={error()} />}</Show>
           </span>
         </Show>
         <Show when={props.inPlanMode}>

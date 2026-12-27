@@ -638,7 +638,7 @@ func (m *Manager) RegisteredLogPaths() map[string]struct{} {
 func (m *Manager) Create(ctx context.Context, p CreateParams) (ksid.ID, error) { //nolint:gocritic // CreateParams is a request-shaped value bag
 	admission, release, ownerErr := m.OwnerContext(context.WithoutCancel(ctx), p.OwnerID)
 	if ownerErr != nil {
-		return 0, conflictErr(ownerErr, "task owner cannot create work")
+		return 0, ownerRefusal(ownerErr, "task owner cannot create work")
 	}
 	keepAdmission := false
 	defer func() {
@@ -1501,7 +1501,7 @@ func (m *Manager) publishEntry(ctx context.Context, entry *Entry, reserveOnly in
 		}
 		if children >= maxDelegatedTasksPerParent {
 			m.mu.Unlock()
-			return conflict(fmt.Sprintf("delegating task already has %d non-purged child tasks", maxDelegatedTasksPerParent))
+			return &QuotaError{Limit: maxDelegatedTasksPerParent}
 		}
 	}
 	m.tasks[t.ID] = entry

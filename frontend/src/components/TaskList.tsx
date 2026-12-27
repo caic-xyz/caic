@@ -10,7 +10,7 @@ import ArrowDropDown from "@material-symbols/svg-400/outlined/arrow_drop_down.sv
 import type { Repo, ServerHealth, Task, UsageResp } from "@sdk/types.gen";
 
 import { focusTransitionPending } from "../deferFocus";
-import type { TaskActionError } from "../errors";
+import type { ErrorMessage, TaskActionError } from "../errors";
 import { hostPressure, isSampleFresh, sameHostPressure } from "../resourceLevel";
 import { groupTasksByRepo } from "../taskSections";
 
@@ -42,7 +42,7 @@ export interface TaskListProps {
   onFork: (id: string) => void;
   onQuotaRecovery: (id: string) => void;
   actionError: (id: string) => TaskActionError | null;
-  onActionError: (id: string, message: string | null) => void;
+  onActionError: (id: string, error: ErrorMessage | null) => void;
   onDismissError: (id: string) => void;
   onSyncError: (id: string, error: TaskActionError | null) => void;
   supportsCompact: (harness: string) => boolean;
@@ -52,7 +52,7 @@ export interface TaskListProps {
   autoFixPR: Accessor<boolean>;
   onFixCI?: (repoPath: string) => void;
   /** Why the repository's latest CI repair did not start; empty without a failure. */
-  fixCIError: (repoPath: string) => string;
+  fixCIError: (repoPath: string) => ErrorMessage | null;
   voiceConnected: Accessor<boolean>;
   getTaskNumber: (id: string) => number | undefined;
 }
@@ -418,7 +418,7 @@ export default function TaskList(props: TaskListProps) {
                     )}
                   </Show>
                 </div>
-                <Show when={props.fixCIError(repo)}>{(message) => <Alert>{message()}</Alert>}</Show>
+                <Show when={props.fixCIError(repo)}>{(message) => <Alert error={message()} />}</Show>
                 <For each={group().active.map((task) => task.id)}>{renderTask}</For>
 
                 <Show when={group().stopped.length > 0}>

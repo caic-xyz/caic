@@ -93,7 +93,7 @@ describe("AskQuestionCard", () => {
 
     answer.setDraft({
       ...draft,
-      submission: { kind: "draft", error: "Could not send the answer. Agent is not running." },
+      submission: { kind: "draft", error: { text: "Could not send the answer. Agent is not running.", details: null } },
     });
     expect(screen.getByRole("alert")).toHaveTextContent("Could not send the answer. Agent is not running.");
     await user.click(screen.getByTestId("ask-submit"));

@@ -928,7 +928,7 @@ func TestHandleTaskInput(t *testing.T) {
 			name:       "NotRunning",
 			bodyJSON:   `{"prompt":{"text":"hello"}}`,
 			wantStatus: http.StatusConflict,
-			wantCode:   api.CodeConflict,
+			wantCode:   api.CodeAgentUnavailable,
 		},
 		{
 			name:       "EmptyPrompt",
@@ -985,7 +985,7 @@ func TestHandleRestart(t *testing.T) {
 	t.Parallel()
 	t.Run("NotWaiting", func(t *testing.T) {
 		t.Parallel()
-		testRestart(t, task.StateRunning, `{"prompt":{"text":"new plan"}}`, http.StatusConflict, api.CodeConflict)
+		testRestart(t, task.StateRunning, `{"prompt":{"text":"new plan"}}`, http.StatusConflict, api.CodeInvalidTaskState)
 	})
 
 	t.Run("EmptyPrompt", func(t *testing.T) {
@@ -1011,8 +1011,8 @@ func TestHandlePurge(t *testing.T) {
 			t.Errorf("status = %d, want %d", w.Code, http.StatusConflict)
 		}
 		e := decodeError(t, w)
-		if e.Code != api.CodeConflict {
-			t.Errorf("code = %q, want %q", e.Code, api.CodeConflict)
+		if e.Code != api.CodeInvalidTaskState {
+			t.Errorf("code = %q, want %q", e.Code, api.CodeInvalidTaskState)
 		}
 	})
 

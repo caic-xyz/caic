@@ -87,10 +87,10 @@ func (e *Entry) AutomationContext(ctx context.Context) (context.Context, context
 		return work, release, nil
 	case task.StateStopped, task.StateStopping, task.StatePurging, task.StatePurged, task.StateFailed, task.StateCrashed:
 		release()
-		return nil, nil, conflict("task is suspended for automation")
+		return nil, nil, conflict(CodeInvalidTaskState, "task is suspended for automation")
 	}
 	release()
-	return nil, nil, conflict("task state does not admit automation")
+	return nil, nil, conflict(CodeInvalidTaskState, "task state does not admit automation")
 }
 
 // SendInput serializes automated input through the task lifecycle authority fence.

@@ -295,6 +295,17 @@ type preferenceTokenBudget struct {
 	value *int
 }
 
+// invalidMount reports the entry at index of the mount list setting whose host
+// or container path md refuses.
+func invalidMount(setting string, index int, err error) *api.Error {
+	return &api.Error{
+		Status:  http.StatusBadRequest,
+		Code:    api.CodeInvalidMount,
+		Message: fmt.Sprintf("%s[%d]: %s", setting, index, err),
+		Details: map[string]any{"setting": setting, "index": index},
+	}
+}
+
 // validatePreferenceSettings verifies settings whose valid values a domain package owns.
 func validatePreferenceSettings(settings *v2.UserSettings) error {
 	if err := preferences.ValidatePurgeDelay(settings.PurgeDelay.AsDuration()); err != nil {
@@ -324,12 +335,12 @@ func validatePreferenceSettings(settings *v2.UserSettings) error {
 	}
 	for i, m := range settings.CacheMappings {
 		if _, err := md.ResolveMountTarget(m.HostPath, m.ContainerPath); err != nil {
-			return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("cacheMappings[%d]: %s", i, err)}
+			return invalidMount("cacheMappings", i, err)
 		}
 	}
 	for i, m := range settings.CustomMounts {
 		if _, err := md.ResolveMountTarget(m.HostPath, m.ContainerPath); err != nil {
-			return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("customMounts[%d]: %s", i, err)}
+			return invalidMount("customMounts", i, err)
 		}
 	}
 	return nil
@@ -452,10 +463,10 @@ func (h *serverHandlers) refreshHarness(ctx context.Context, req *v2.RefreshHarn
 		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeUnknownHarness, Message: err.Error()}
 	}
 	if h.harnessModels == nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "model refresh is unavailable"}
+		return nil, &api.Error{Status: http.StatusServiceUnavailable, Code: api.CodeFeatureUnavailable, Message: "model refresh is unavailable"}
 	}
 	if err := h.harnessModels.Refresh(ctx, agentHarness); err != nil {
-		return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: fmt.Sprintf("failed to refresh the %s models", agentHarness), Cause: err}
+		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeModelRefreshFailed, Message: fmt.Sprintf("failed to refresh the %s models", agentHarness), Cause: err}
 	}
 	harnesses, err := h.listHarnesses(ctx, &api.EmptyReq{})
 	if err != nil {
@@ -471,7 +482,7 @@ func (h *serverHandlers) refreshHarness(ctx context.Context, req *v2.RefreshHarn
 
 func (h *serverHandlers) startImageRefresh(ctx context.Context, req *v2.ImageRefreshReq) (*v2.ImageRefreshStatus, error) {
 	if h.imageRefresh == nil {
-		return nil, &api.Error{Status: http.StatusServiceUnavailable, Code: api.CodeInternalError, Message: "image refresh is unavailable"}
+		return nil, &api.Error{Status: http.StatusServiceUnavailable, Code: api.CodeFeatureUnavailable, Message: "image refresh is unavailable"}
 	}
 	// The build must outlive this request and stop with the server.
 	status, err := h.imageRefresh.Start(h.serverCtx, userIDFromCtx(ctx), req.Runtime) //nolint:contextcheck // background job uses server lifetime
@@ -640,7 +651,7 @@ func (h *serverHandlers) cloneRepo(ctx context.Context, req *v2.CloneRepoReq) (*
 	}
 	info, err := repo.Clone(ctx, h.log.With("repo", target.relPath), req.URL, target.dir, req.Depth)
 	if err != nil {
-		return nil, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to clone the repository", Cause: err}
+		return nil, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRemoteFailed, Message: "failed to clone the repository", Cause: err}
 	}
 	info.RelPath = target.relPath
 	if err := h.checkouts.RegisterCheckout(info); err != nil {
@@ -770,7 +781,7 @@ func (h *serverHandlers) setTailscaleKey(ctx context.Context, req *v2.SetTailsca
 	}
 	if err := h.tailscale.Save(ctx, strings.TrimSpace(req.APIKey)); err != nil {
 		if errors.Is(err, tailscale.ErrUnusableKey) {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: tailscale.ErrUnusableKey.Error(), Cause: err}
+			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeTailscaleKeyRejected, Message: tailscale.ErrUnusableKey.Error(), Cause: err}
 		}
 		return nil, err
 	}
@@ -793,7 +804,7 @@ func (h *serverHandlers) setTailscaleTags(ctx context.Context, req *v2.SetTailsc
 	}
 	if err := h.tailscale.SaveTags(ctx, req.Tags); err != nil {
 		if errors.Is(err, tailscale.ErrInvalidTags) {
-			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: tailscale.ErrInvalidTags.Error(), Cause: err}
+			return nil, &api.Error{Status: http.StatusBadRequest, Code: api.CodeInvalidTailscaleTags, Message: err.Error(), Cause: err}
 		}
 		return nil, err
 	}

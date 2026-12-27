@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { APIError } from "@sdk/api.gen";
 import { expect, vi } from "@tests/expect";
-import { errorMessage, fetchServer, NetworkError, responseError, syncBlocked, syncFailed } from "./errors";
+import * as types from "@sdk/types.gen";
+import { CauseError, errorMessage, fetchServer, NetworkError, responseError, syncBlocked, syncFailed } from "./errors";
 
 function apiError(status: number, code: string, message: string): APIError {
   const e = new APIError(status, code);
@@ -11,38 +12,56 @@ function apiError(status: number, code: string, message: string): APIError {
 }
 
 describe("errorMessage", () => {
-  it("keeps the server's message, which names what it rejected or which step failed", () => {
-    expect(errorMessage(apiError(409, "CONFLICT", "task has no VNC display"), "connect to the display")).toBe(
-      "Could not connect to the display. Task has no VNC display.",
-    );
-    expect(errorMessage(apiError(400, "UNKNOWN_REPOSITORY", "unknown repository: x"), "create the task")).toBe(
-      "Could not create the task. Unknown repository: x.",
-    );
-    expect(errorMessage(apiError(500, "INTERNAL_ERROR", "the push to the task branch failed"), "sync")).toBe(
-      "Could not sync. The push to the task branch failed.",
-    );
-  });
-
-  it("replaces the server's message for an auth code, whose messages describe the server's checks", () => {
-    expect(errorMessage(apiError(403, "FORBIDDEN", "history cache scope mismatch"), "load the diff")).toBe(
+  it("reads an API error by its code, with the server's message and the request ID as its details", () => {
+    const busy = new APIError(409, "TASK_BUSY", undefined, null, "r1");
+    busy.message = "a sync of this task is already running";
+    expect(errorMessage(busy, "sync")).toEqual({
+      text: "Could not sync. Another action on this task is still running. Try again when it ends.",
+      details: "TASK_BUSY: a sync of this task is already running\nRequest ID: r1",
+    });
+    expect(errorMessage(apiError(500, "INTERNAL_ERROR", "failed to save preferences"), "save the settings")).toEqual({
+      text: "Could not save the settings. Something went wrong on the server.",
+      details: "INTERNAL_ERROR: failed to save preferences",
+    });
+    expect(errorMessage(apiError(403, "FORBIDDEN", "history cache scope mismatch"), "load the diff").text).toBe(
       "Could not load the diff. Your account is not allowed to do this.",
     );
-    expect(errorMessage(apiError(401, "UNAUTHORIZED", "session changed"), "load the diff")).toBe(
-      "Could not load the diff. Your session ended. Sign in again.",
+  });
+
+  it("words each code that the SDK declares", () => {
+    const codes = Object.entries(types)
+      .filter(([name]) => name.startsWith("ErrorCode"))
+      .map(([, code]) => code as string);
+    expect(codes).toContain("INTERNAL_ERROR");
+    const unworded = codes.filter((code) =>
+      errorMessage(new APIError(400, code), "x").text.includes("The server answered"),
+    );
+    expect(unworded).toEqual([]);
+  });
+
+  it("states the limit that the details carry", () => {
+    const tooLarge = new APIError(413, "PAYLOAD_TOO_LARGE", { maxBytes: 32 << 20 });
+    expect(errorMessage(tooLarge, "send the message").text).toBe(
+      "Could not send the message. The request is larger than the server's 32 MiB limit.",
+    );
+    const mount = new APIError(400, "INVALID_MOUNT", { setting: "cacheMappings", index: 0 });
+    expect(errorMessage(mount, "save the settings").text).toBe(
+      "Could not save the settings. Custom cache 1 has an invalid path.",
     );
   });
 
-  it("names the code of a server error without a message", () => {
-    expect(errorMessage(apiError(500, "INTERNAL_ERROR", ""), "sync")).toBe(
-      "Could not sync. The server answered INTERNAL_ERROR.",
+  it("names a code that this build does not know", () => {
+    expect(errorMessage(apiError(500, "NEW_CODE", "new failure"), "sync").text).toBe(
+      "Could not sync. The server answered NEW_CODE.",
     );
   });
 
   it("reads a response without the error model by its status", () => {
-    expect(errorMessage(apiError(502, "UNKNOWN", "<html>Bad gateway</html>"), "load the usage")).toBe(
-      "Could not load the usage. The server is unavailable.",
-    );
-    expect(errorMessage(apiError(413, "UNKNOWN", "too big"), "send the message")).toBe(
+    expect(errorMessage(apiError(502, "UNKNOWN", "<html>Bad gateway</html>"), "load the usage")).toEqual({
+      text: "Could not load the usage. The server is unavailable.",
+      details: "HTTP 502",
+    });
+    expect(errorMessage(apiError(413, "UNKNOWN", "too big"), "send the message").text).toBe(
       "Could not send the message. The server answered HTTP 413.",
     );
   });
@@ -53,12 +72,16 @@ describe("errorMessage", () => {
 
     it("states the wait that Retry-After asks for", () => {
       const limited = (retryAfter: string | null) => new APIError(429, "UNKNOWN", undefined, retryAfter);
-      expect(errorMessage(limited("30"), "sync")).toBe("Could not sync. Too many requests. Try again in 30 seconds.");
-      expect(errorMessage(limited("90"), "sync")).toBe("Could not sync. Too many requests. Try again in 2 minutes.");
-      expect(errorMessage(limited("Thu, 01 Jan 2026 01:00:00 GMT"), "sync")).toBe(
+      expect(errorMessage(limited("30"), "sync").text).toBe(
+        "Could not sync. Too many requests. Try again in 30 seconds.",
+      );
+      expect(errorMessage(limited("90"), "sync").text).toBe(
+        "Could not sync. Too many requests. Try again in 2 minutes.",
+      );
+      expect(errorMessage(limited("Thu, 01 Jan 2026 01:00:00 GMT"), "sync").text).toBe(
         "Could not sync. Too many requests. Try again in 1 hour.",
       );
-      expect(errorMessage(limited(null), "sync")).toBe("Could not sync. Too many requests. Try again later.");
+      expect(errorMessage(limited(null), "sync").text).toBe("Could not sync. Too many requests. Try again later.");
     });
   });
 
@@ -66,11 +89,13 @@ describe("errorMessage", () => {
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
     try {
       const unreachable = await fetchServer("/api/caic/v2/tasks/a/stop").catch((err: unknown) => err);
-      expect(errorMessage(unreachable, "stop the task")).toBe("Could not stop the task. The server is unreachable.");
+      expect(errorMessage(unreachable, "stop the task").text).toBe(
+        "Could not stop the task. The server is unreachable.",
+      );
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(errorMessage(new DOMException("signal timed out", "TimeoutError"), "stop the task")).toBe(
+    expect(errorMessage(new DOMException("signal timed out", "TimeoutError"), "stop the task").text).toBe(
       "Could not stop the task. The server did not answer in time.",
     );
   });
@@ -88,7 +113,7 @@ describe("errorMessage", () => {
     try {
       const response = await fetchServer("/api/caic/v2/tasks/a/raw/file.txt");
       const dropped = await response.text().catch((err: unknown) => err);
-      expect(errorMessage(dropped, "load the file")).toBe("Could not load the file. The server is unreachable.");
+      expect(errorMessage(dropped, "load the file").text).toBe("Could not load the file. The server is unreachable.");
     } finally {
       vi.unstubAllGlobals();
     }
@@ -98,7 +123,7 @@ describe("errorMessage", () => {
     const onLine = Object.getOwnPropertyDescriptor(globalThis.navigator, "onLine");
     Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, value: false });
     try {
-      expect(errorMessage(new NetworkError(new TypeError("Failed to fetch")), "send the message")).toBe(
+      expect(errorMessage(new NetworkError(new TypeError("Failed to fetch")), "send the message").text).toBe(
         "Could not send the message. The browser is offline.",
       );
     } finally {
@@ -115,22 +140,28 @@ describe("errorMessage", () => {
       ["AbortError", "The device failed to start."],
     ];
     for (const [name, cause] of cases) {
-      expect(errorMessage(new DOMException("getUserMedia failed", name), "open the camera")).toBe(
+      expect(errorMessage(new DOMException("getUserMedia failed", name), "open the camera").text).toBe(
         `Could not open the camera. ${cause}`,
       );
     }
   });
 
-  it("keeps another error's message, and names a cause when there is none", () => {
-    expect(errorMessage(new Error("the camera is not ready"), "take the photo")).toBe(
-      "Could not take the photo. The camera is not ready.",
+  it("keeps the cause that caic writes, and reads any other error as unexpected with its message as details", () => {
+    expect(errorMessage(new CauseError("The camera is not ready."), "take the photo")).toEqual({
+      text: "Could not take the photo. The camera is not ready.",
+      details: null,
+    });
+    expect(errorMessage(new TypeError("Settings module evaluation failed"), "load the page code")).toEqual({
+      text: "Could not load the page code. An unexpected error occurred.",
+      details: "TypeError: Settings module evaluation failed",
+    });
+    expect(errorMessage(new Error(""), "stop the task").text).toBe(
+      "Could not stop the task. An unexpected error occurred.",
     );
-    expect(errorMessage(new TypeError("Settings module evaluation failed"), "load the page code")).toBe(
-      "Could not load the page code. Settings module evaluation failed.",
+    expect(errorMessage(undefined, "stop the task").text).toBe(
+      "Could not stop the task. An unexpected error occurred.",
     );
-    expect(errorMessage(new Error(""), "stop the task")).toBe("Could not stop the task. An unexpected error occurred.");
-    expect(errorMessage(undefined, "stop the task")).toBe("Could not stop the task. An unexpected error occurred.");
-    expect(errorMessage("", "compact the context")).toBe("Could not compact the context. No cause was reported.");
+    expect(errorMessage("", "compact the context").text).toBe("Could not compact the context. No cause was reported.");
   });
 });
 
@@ -142,11 +173,11 @@ describe("responseError", () => {
     );
     const e = await responseError(served);
     expect([e.status, e.code, e.message, e.requestId]).toEqual([404, "NOT_FOUND", "image not found", "r2"]);
-    expect(errorMessage(await responseError(new Response("Bad gateway", { status: 502 })), "load the file")).toBe(
+    expect(errorMessage(await responseError(new Response("Bad gateway", { status: 502 })), "load the file").text).toBe(
       "Could not load the file. The server is unavailable.",
     );
     const limited = new Response("slow down", { status: 429, headers: { "Retry-After": "5" } });
-    expect(errorMessage(await responseError(limited), "load the file")).toBe(
+    expect(errorMessage(await responseError(limited), "load the file").text).toBe(
       "Could not load the file. Too many requests. Try again in 5 seconds.",
     );
   });
@@ -154,28 +185,31 @@ describe("responseError", () => {
 
 describe("failed sync", () => {
   function rejected(details: Record<string, unknown>) {
-    const error = new APIError(409, "CONFLICT", details);
-    error.message = "a sync of this task is already running";
+    const error = new APIError(502, "REMOTE_FAILED", details);
+    error.message = "the push to the task branch failed";
     return error;
   }
 
   it("names the timeline entry that records it, if any", () => {
-    const message = "Could not sync. A sync of this task is already running.";
-    expect(syncFailed(rejected({ syncID: "s1", cancelled: false }))).toEqual({
-      message,
+    const failure = {
+      text: "Could not sync. The Git remote refused the request or could not be reached.",
+      details: "REMOTE_FAILED: the push to the task branch failed",
+    };
+    expect(syncFailed(rejected({ syncID: "s1" }))).toEqual({
+      ...failure,
       syncID: "s1",
       refusal: null,
     });
-    expect(syncFailed(rejected({}))).toEqual({ message, syncID: null, refusal: null });
+    expect(syncFailed(rejected({}))).toEqual({ ...failure, syncID: null, refusal: null });
   });
 
   it("reports nothing when the user cancelled it", () => {
-    expect(syncFailed(rejected({ syncID: "s1", cancelled: true }))).toBeNull();
+    expect(syncFailed(new APIError(409, "SYNC_CANCELLED", { syncID: "s1" }))).toBeNull();
   });
 
   it("names each file that the safety checks flagged", () => {
     const issue = { file: ".env", kind: "secret", detail: "holds a token" };
-    expect(syncBlocked({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch").message).toBe(
+    expect(syncBlocked({ status: "blocked", syncID: "s2", safetyIssues: [issue] }, "branch").text).toBe(
       "Could not sync. The safety checks flagged .env: holds a token.",
     );
   });

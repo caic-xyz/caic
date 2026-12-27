@@ -71,43 +71,91 @@ export const DiffBaseParentPin = "parent-pin";
 
 export type ErrorCode =
   | "BAD_REQUEST"
+  | "INVALID_MOUNT"
+  | "INVALID_OAUTH_STATE"
+  | "INVALID_TAILSCALE_TAGS"
+  | "TAILSCALE_KEY_REJECTED"
+  | "TAILSCALE_NOT_CONFIGURED"
+  | "UNKNOWN_CACHE"
   | "UNKNOWN_HARNESS"
   | "UNKNOWN_REPOSITORY"
-  | "UNSUPPORTED_MODEL"
-  | "INVALID_OAUTH_STATE"
-  | "UNKNOWN_CACHE"
   | "UNKNOWN_RUNTIME"
+  | "UNSUPPORTED_MODEL"
   | "UNAUTHORIZED"
   | "FORBIDDEN"
   | "NOT_FOUND"
   | "OAUTH_GRANT_NOT_FOUND"
   | "OAUTH_PROVIDER_UNAVAILABLE"
+  | "ACCOUNT_DISABLED"
+  | "AGENT_UNAVAILABLE"
   | "CONFLICT"
+  | "FORGE_NOT_CONFIGURED"
+  | "HISTORY_EXPIRED"
+  | "INVALID_TASK_STATE"
+  | "NO_CI_FAILURE"
+  | "NO_CONTAINER"
+  | "NO_PULL_REQUEST"
+  | "NO_REPOSITORY"
+  | "NO_VNC_DISPLAY"
+  | "QUEUED_INPUT_GONE"
   | "REPOSITORY_PATH_CONFLICT"
+  | "SYNC_CANCELLED"
+  | "TASK_BUSY"
+  | "UNKNOWN_OWNER"
+  | "PAYLOAD_TOO_LARGE"
+  | "QUOTA_EXCEEDED"
   | "INTERNAL_ERROR"
   | "UPDATE_CHECK_FAILED"
   | "UPDATE_UNAVAILABLE"
+  | "MODEL_REFRESH_FAILED"
+  | "REMOTE_FAILED"
+  | "RUNTIME_UNAVAILABLE"
+  | "FEATURE_UNAVAILABLE"
   | (string & {});
 /**
  * Supported values.
  */
 export const ErrorCodeBadRequest = "BAD_REQUEST";
+export const ErrorCodeInvalidMount = "INVALID_MOUNT";
+export const ErrorCodeInvalidOauthState = "INVALID_OAUTH_STATE";
+export const ErrorCodeInvalidTailscaleTags = "INVALID_TAILSCALE_TAGS";
+export const ErrorCodeTailscaleKeyRejected = "TAILSCALE_KEY_REJECTED";
+export const ErrorCodeTailscaleNotConfigured = "TAILSCALE_NOT_CONFIGURED";
+export const ErrorCodeUnknownCache = "UNKNOWN_CACHE";
 export const ErrorCodeUnknownHarness = "UNKNOWN_HARNESS";
 export const ErrorCodeUnknownRepository = "UNKNOWN_REPOSITORY";
-export const ErrorCodeUnsupportedModel = "UNSUPPORTED_MODEL";
-export const ErrorCodeInvalidOauthState = "INVALID_OAUTH_STATE";
-export const ErrorCodeUnknownCache = "UNKNOWN_CACHE";
 export const ErrorCodeUnknownRuntime = "UNKNOWN_RUNTIME";
+export const ErrorCodeUnsupportedModel = "UNSUPPORTED_MODEL";
 export const ErrorCodeUnauthorized = "UNAUTHORIZED";
 export const ErrorCodeForbidden = "FORBIDDEN";
 export const ErrorCodeNotFound = "NOT_FOUND";
 export const ErrorCodeOauthGrantNotFound = "OAUTH_GRANT_NOT_FOUND";
 export const ErrorCodeOauthProviderUnavailable = "OAUTH_PROVIDER_UNAVAILABLE";
+export const ErrorCodeAccountDisabled = "ACCOUNT_DISABLED";
+export const ErrorCodeAgentUnavailable = "AGENT_UNAVAILABLE";
 export const ErrorCodeConflict = "CONFLICT";
+export const ErrorCodeForgeNotConfigured = "FORGE_NOT_CONFIGURED";
+export const ErrorCodeHistoryExpired = "HISTORY_EXPIRED";
+export const ErrorCodeInvalidTaskState = "INVALID_TASK_STATE";
+export const ErrorCodeNoCiFailure = "NO_CI_FAILURE";
+export const ErrorCodeNoContainer = "NO_CONTAINER";
+export const ErrorCodeNoPullRequest = "NO_PULL_REQUEST";
+export const ErrorCodeNoRepository = "NO_REPOSITORY";
+export const ErrorCodeNoVncDisplay = "NO_VNC_DISPLAY";
+export const ErrorCodeQueuedInputGone = "QUEUED_INPUT_GONE";
 export const ErrorCodeRepositoryPathConflict = "REPOSITORY_PATH_CONFLICT";
+export const ErrorCodeSyncCancelled = "SYNC_CANCELLED";
+export const ErrorCodeTaskBusy = "TASK_BUSY";
+export const ErrorCodeUnknownOwner = "UNKNOWN_OWNER";
+export const ErrorCodePayloadTooLarge = "PAYLOAD_TOO_LARGE";
+export const ErrorCodeQuotaExceeded = "QUOTA_EXCEEDED";
 export const ErrorCodeInternalError = "INTERNAL_ERROR";
 export const ErrorCodeUpdateCheckFailed = "UPDATE_CHECK_FAILED";
 export const ErrorCodeUpdateUnavailable = "UPDATE_UNAVAILABLE";
+export const ErrorCodeModelRefreshFailed = "MODEL_REFRESH_FAILED";
+export const ErrorCodeRemoteFailed = "REMOTE_FAILED";
+export const ErrorCodeRuntimeUnavailable = "RUNTIME_UNAVAILABLE";
+export const ErrorCodeFeatureUnavailable = "FEATURE_UNAVAILABLE";
 
 export type EventCostSource =
   | "estimated"

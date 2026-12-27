@@ -11,7 +11,7 @@ import MetricDistribution from "../components/MetricDistribution";
 import Alert from "../components/Alert";
 import Table from "../components/Table";
 import SectionControls from "../components/SectionControls";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import { formatBytes, formatDuration } from "../formatting";
 import styles from "./MetricsPage.module.css";
 
@@ -57,14 +57,14 @@ function formatAttrs(attrs: MetricSeries["attrs"]): string {
 
 export default function MetricsPage() {
   const [metrics, setMetrics] = createSignal<MetricsResp | null>(null);
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(false);
 
   const refresh = async () => {
     setLoading(true);
     try {
       setMetrics(await api.getMetrics());
-      setError("");
+      setError(null);
     } catch (e: unknown) {
       setError(errorMessage(e, "load metrics"));
     } finally {
@@ -102,9 +102,7 @@ export default function MetricsPage() {
         <Show when={meta()}>
           <p class={styles.metricsMeta}>{meta()}</p>
         </Show>
-        <Show when={error()}>
-          <Alert>{error()}</Alert>
-        </Show>
+        <Show when={error()}>{(failure) => <Alert error={failure()} />}</Show>
         <Show
           when={series().length > 0}
           fallback={

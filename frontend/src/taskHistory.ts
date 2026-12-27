@@ -10,7 +10,7 @@ import type {
   HistorySection,
 } from "@sdk/types.gen";
 import { createApiClient } from "@sdk/api.gen";
-import { errorMessage, fetchServer, responseError } from "./errors";
+import { CauseError, errorMessage, type ErrorMessage, fetchServer, responseError } from "./errors";
 import { isChildEvent } from "./grouping";
 import { localServer } from "./localServer";
 import type { TaskHistory, TaskResourceHistory } from "./taskEventTimeline";
@@ -83,7 +83,7 @@ export function createTaskHistory(id: string): TaskHistory {
   const [through, setThrough] = createSignal(0);
   const [epoch, setEpoch] = createSignal(0);
   const [loading, setLoading] = createSignal(true);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   let positions = new WeakMap<EventMessage, HistoryPosition>();
   let publishedReads = new AbortController();
   let attempt: HistoryAttempt | null = null;
@@ -100,14 +100,14 @@ export function createTaskHistory(id: string): TaskHistory {
     signal.throwIfAborted();
     if (response.status === 409) {
       void discover();
-      throw new Error("The history changed. Reloading it.");
+      throw new CauseError("The history changed. Reloading it.");
     }
     if (!response.ok) {
       const failure = await responseError(response);
       signal.throwIfAborted();
       throw failure;
     }
-    if (!response.body) throw new Error("The server sent no history.");
+    if (!response.body) throw new CauseError("The server sent no history.");
     const events: HistoryEvent[] = [];
     let batchStart = performance.now();
     for await (const outputs of readHistoryBatches(response.body, signal)) {

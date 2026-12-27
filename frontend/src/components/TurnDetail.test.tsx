@@ -239,11 +239,13 @@ describe("TurnDetail", () => {
   it("reports a failed timeline load and retries it", async () => {
     const user = userEvent.setup();
     responses.push(async () =>
-      wireResponse({ error: { code: "internal", message: "history unavailable" } }, { status: 500 }),
+      wireResponse({ error: { code: "INTERNAL_ERROR", message: "history unavailable" } }, { status: 500 }),
     );
     renderTurn(1, false, null);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the timeline. History unavailable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load the timeline. Something went wrong on the server.",
+    );
     expect(screen.queryByTestId("turn-calls")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Retry timeline" }));
     expect(await screen.findByTestId("turn-timeline")).toBeInTheDocument();

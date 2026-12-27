@@ -19,7 +19,7 @@ import CheckIcon from "@material-symbols/svg-400/outlined/check.svg?solid";
 
 import Alert from "./Alert";
 import { copyText } from "../clipboard";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import styles from "./Markdown.module.css";
 import { MarkdownConversationContext } from "../MarkdownConversationContext";
 import { conversationIdFromHref, runtimeFilePath, runtimeFileTarget, taskRawURL, taskViewURL } from "../runtimePath";
@@ -210,17 +210,15 @@ function isLocalPath(dest: string): boolean {
 // keyboard focus, or when a hovered ancestor is marked data-raw-scope.
 export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle: () => void }) {
   const [copied, setCopied] = createSignal(false);
-  const [copyError, setCopyError] = createSignal("");
+  const [copyError, setCopyError] = createSignal<ErrorMessage | null>(null);
   return (
     <div class={styles.rawToolbar} data-raw-active={props.raw ? "" : undefined}>
-      <Show when={props.raw && copyError()}>
-        <Alert>{copyError()}</Alert>
-      </Show>
+      <Show when={props.raw && copyError()}>{(error) => <Alert error={error()} />}</Show>
       <button
         class={styles.rawToolbarBtn}
         onClick={() => {
           props.onToggle();
-          setCopyError("");
+          setCopyError(null);
         }}
         title={props.raw ? "Show rendered" : "Show raw"}
       >
@@ -230,7 +228,7 @@ export function MarkdownRawToolbar(props: { text: string; raw: boolean; onToggle
         <button
           class={`${styles.rawCopyBtn} ${copied() ? styles.copied : ""}`}
           onClick={() => {
-            setCopyError("");
+            setCopyError(null);
             copyText(props.text)
               .then(() => {
                 setCopied(true);
@@ -301,7 +299,7 @@ export default function Markdown(props: {
   let wrapperRef: HTMLDivElement | undefined;
   const [markdownEl, setMarkdownEl] = createSignal<HTMLDivElement>();
   // The code block whose last copy failed, and why.
-  const [copyFailure, setCopyFailure] = createSignal<{ block: HTMLElement; message: string } | null>(null);
+  const [copyFailure, setCopyFailure] = createSignal<{ block: HTMLElement; message: ErrorMessage } | null>(null);
   let renderedEl: HTMLDivElement | null = null;
   let lastConfigKey = "";
   let renderedBlocks: { key: string; html: string; nodes: ChildNode[] }[] | null = null;
@@ -455,7 +453,7 @@ export default function Markdown(props: {
       <Show when={copyFailure()} keyed>
         {(failure) => (
           <Portal mount={failure.block}>
-            <Alert>{failure.message}</Alert>
+            <Alert error={failure.message} />
           </Portal>
         )}
       </Show>

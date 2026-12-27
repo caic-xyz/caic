@@ -7,7 +7,7 @@ import SwitchCameraIcon from "@material-symbols/svg-400/outlined/cameraswitch.sv
 import { canvasToBlob } from "../images";
 
 import Alert from "./Alert";
-import { errorMessage } from "../errors";
+import { CauseError, errorMessage, type ErrorMessage } from "../errors";
 import ModalDialog from "./ModalDialog";
 import styles from "./CameraCapture.module.css";
 
@@ -20,7 +20,7 @@ export default function CameraCapture(props: Props) {
   let videoRef!: HTMLVideoElement;
   let canvasRef!: HTMLCanvasElement;
   const [stream, setStream] = createSignal<MediaStream | null>(null);
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [facingMode, setFacingMode] = createSignal<"environment" | "user">("environment");
   const [hasMultiple, setHasMultiple] = createSignal(false);
 
@@ -46,7 +46,7 @@ export default function CameraCapture(props: Props) {
       setStream(s);
       videoRef.srcObject = s;
       await videoRef.play();
-      if (active && request === generation) setError("");
+      if (active && request === generation) setError(null);
     } catch (err) {
       if (active && request === generation) {
         stream()
@@ -95,7 +95,7 @@ export default function CameraCapture(props: Props) {
       canvasRef.width = w;
       canvasRef.height = h;
       const ctx = canvasRef.getContext("2d");
-      if (!ctx || !w || !h) throw new Error("The camera is not ready.");
+      if (!ctx || !w || !h) throw new CauseError("The camera is not ready.");
       ctx.drawImage(videoRef, 0, 0, w, h);
       const blob = await canvasToBlob(canvasRef);
       if (!active || request !== generation) return;
@@ -110,9 +110,7 @@ export default function CameraCapture(props: Props) {
 
   return (
     <ModalDialog class={styles.dialog} onClose={props.onClose}>
-      <Show when={error()}>
-        <Alert class={styles.alert}>{error()}</Alert>
-      </Show>
+      <Show when={error()}>{(failure) => <Alert class={styles.alert} error={failure()} />}</Show>
       <>
         <video
           ref={(el) => {

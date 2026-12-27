@@ -52,6 +52,14 @@ export default function MessageIndicator(props: {
                       </ul>
                     </details>
                   </Show>
+                  <Show when={w.technical}>
+                    {(technical) => (
+                      <details>
+                        <summary>Technical details</summary>
+                        <pre class={styles.technical}>{technical()}</pre>
+                      </details>
+                    )}
+                  </Show>
                 </div>
                 <ActionButton label="Dismiss message" onClick={() => dismiss(w.id)}>
                   <CloseIcon width={16} height={16} />

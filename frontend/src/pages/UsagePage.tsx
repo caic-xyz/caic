@@ -14,7 +14,7 @@ import ActionButton from "../components/ActionButton";
 import Alert from "../components/Alert";
 import SectionControls from "../components/SectionControls";
 import Table from "../components/Table";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import { formatCostShort, formatPercent, formatTokens } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatTotalDuration } from "../timing";
@@ -41,14 +41,14 @@ export default function UsagePage() {
     const model = typeof search.model === "string" ? search.model : undefined;
     return harness || model ? { harness, model } : null;
   });
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(false);
 
   const refresh = async () => {
     setLoading(true);
     try {
       setDashboard(await api.getUsageDashboard());
-      setError("");
+      setError(null);
     } catch (e: unknown) {
       setError(errorMessage(e, "load usage"));
     } finally {
@@ -100,9 +100,7 @@ export default function UsagePage() {
           </ActionButton>
         </div>
       </SectionControls>
-      <Show when={error()}>
-        <Alert>{error()}</Alert>
-      </Show>
+      <Show when={error()}>{(failure) => <Alert error={failure()} />}</Show>
 
       <Show
         when={dashboard()}

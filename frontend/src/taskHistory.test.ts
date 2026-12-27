@@ -222,7 +222,7 @@ describe("section history owner", () => {
       sendReset(owner);
       for (let i = 0; owner.loading() && i < 30; i++) await yieldToTasks();
       assert.equal(owner.loading(), false);
-      assert.equal(owner.error(), "Could not load the task history. Recovery read failed.");
+      assert.equal(owner.error()?.text, "Could not load the task history. An unexpected error occurred.");
       assert.deepEqual(values(owner), ["retained"]);
       assert.equal(owner.manifest(), shown);
       fetchMock.mockImplementation(original);
@@ -576,7 +576,7 @@ describe("section history owner", () => {
         await loaded(owner);
         const first = defined(owner.connections[0]);
         first.source.fail(state);
-        assert.equal(owner.error(), "Could not load the task history. The stream disconnected.");
+        assert.equal(owner.error()?.text, "Could not load the task history. The stream disconnected.");
         await vi.advanceTimersByTimeAsync(delay - 1);
         assert.equal(owner.connections.length, 1);
         await vi.advanceTimersByTimeAsync(1);
@@ -615,7 +615,7 @@ describe("section history owner", () => {
         for (let i = 0; owner.connections.length === connections && i < 30; i++) await yieldToTasks();
         assert.equal(owner.connections.length, connections + 1);
         assert.equal(owner.loading(), false);
-        assert.equal(owner.error(), "Could not load the task history. The stream disconnected.");
+        assert.equal(owner.error()?.text, "Could not load the task history. The stream disconnected.");
         assert.deepEqual(values(owner), ["retained"]);
       }
     } finally {
@@ -1145,7 +1145,7 @@ it("aborts sibling pages and surfaces the failing page error instead of AbortErr
     for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
     assert.equal(owner.loading(), false);
     assert.equal((firstSignal as AbortSignal | null)?.aborted, true);
-    assert.equal(owner.error(), "Could not load the task history. The server is unavailable.");
+    assert.equal(owner.error()?.text, "Could not load the task history. The server is unavailable.");
   } finally {
     owner.dispose();
   }
@@ -1271,7 +1271,7 @@ it("recovers cleanly when any page slot fails after earlier pages streamed", asy
       defined(gates[failIndex]).resolve(new Response("boom", { status: 500 }));
       for (let i = 0; owner.loading() && i < 20; i++) await yieldToTasks();
       assert.equal(owner.loading(), false);
-      assert.equal(owner.error(), "Could not load the task history. The server is unavailable.");
+      assert.equal(owner.error()?.text, "Could not load the task history. The server is unavailable.");
       for (let i = failIndex + 1; i < 4; i++) assert.equal(signals[i]?.aborted, true);
       assert.deepEqual(
         values(owner),

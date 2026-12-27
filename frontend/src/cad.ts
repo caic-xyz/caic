@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
+import { CauseError } from "./errors";
 import { isStlPath, isStepPath } from "./runtimePath";
 import type { StepLoadTimings } from "./stepTimings";
 import { loadStep } from "./stepWorkerClient";
@@ -316,7 +317,7 @@ function createPlateLabel(
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("The browser could not draw the plate text.");
+  if (!context) throw new CauseError("The browser could not draw the plate text.");
   context.font = "48px sans-serif";
   const lines: string[] = [];
   let line = "";

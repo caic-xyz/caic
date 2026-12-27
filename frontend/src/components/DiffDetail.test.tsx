@@ -248,7 +248,9 @@ describe("DiffDetail", () => {
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff. Patch unavailable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load the file diff. An unexpected error occurred.",
+    );
     const retryButton = screen.getByRole("button", {
       name: "Retry diff for committed.go",
     });
@@ -281,7 +283,9 @@ describe("DiffDetail", () => {
     renderWithRouter(() => <DiffDetail taskId="task-1" taskPath="/task/task-1" />);
     const row = await screen.findByRole("button", { name: "committed.go" });
     await userEvent.setup().click(row);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the file diff. Patch unavailable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not load the file diff. An unexpected error occurred.",
+    );
 
     // An index revalidation bumps the version, so the expanded row reloads the
     // failed patch in the background before the user reaches the retry control.
@@ -371,7 +375,9 @@ describe("DiffDetail", () => {
     expect(await screen.findByText("Commits ahead (1)")).toBeInTheDocument();
 
     taskDiffCache.invalidate("task-1");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not refresh the diff. Refresh failed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not refresh the diff. An unexpected error occurred.",
+    );
     expect(screen.queryByText("Updating diff...")).not.toBeInTheDocument();
     expect(screen.getByText("Commit subject")).toBeInTheDocument();
   });
@@ -522,7 +528,9 @@ describe("DiffDetail", () => {
       await expect(current).rejects.toThrow("current expanded failure");
       expect(onTaskRefreshError).toHaveBeenCalledExactlyOnceWith("task-1", err);
       if (status === 500)
-        expect(screen.getByRole("alert")).toHaveTextContent("Could not load the file diff. Current expanded failure.");
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "Could not load the file diff. An unexpected error occurred.",
+        );
       else expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
   }

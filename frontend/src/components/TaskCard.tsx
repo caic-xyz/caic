@@ -59,7 +59,7 @@ import { formatQuotaCountdown } from "../quota";
 import { idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
-import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import { errorMessage, syncBlocked, syncFailed, type ErrorMessage, type TaskActionError } from "../errors";
 import { moveMenuFocus } from "../menuFocus";
 import Alert from "./Alert";
 import { taskPerformancePath } from "../taskPath";
@@ -131,7 +131,7 @@ export interface TaskCardProps {
   // actionError is the task's latest failed action or answer. onActionError replaces or clears the
   // failed action when another one starts; onDismissError clears the failure on display.
   actionError: TaskActionError | null;
-  onActionError: (message: string | null) => void;
+  onActionError: (error: ErrorMessage | null) => void;
   onDismissError: () => void;
   onSyncError: (error: TaskActionError | null) => void;
   /** Task number for voice mode display. Shown only when voice is connected. */
@@ -733,7 +733,7 @@ export default function TaskCard(props: TaskCardProps) {
         <Show when={!props.selected && props.actionError}>
           {(error) => (
             <div onClick={(event) => event.stopPropagation()}>
-              <Alert onDismiss={() => props.onDismissError()}>{error().message}</Alert>
+              <Alert onDismiss={() => props.onDismissError()} error={error()} />
             </div>
           )}
         </Show>

@@ -236,13 +236,21 @@ test("generate settings screenshots", async ({ page, api }) => {
   await captureScreenshotPair(page, "mobile", "settings-server-mobile");
   await resizeViewport(page, { width: 1600, height: 900 });
   await captureScreenshotPair(page, "desktop", "settings-server");
-  const failure = { error: { code: "INTERNAL_ERROR", message: "Model provider unavailable." } } satisfies ErrorResponse;
-  await page.route("**/server/harnesses/pi/refresh", (route) => route.fulfill({ status: 503, json: failure }), {
-    times: 1,
-  });
+  const failure = { error: { code: "MODEL_REFRESH_FAILED", message: "pi: exit status 1" } } satisfies ErrorResponse;
+  // A fixed request ID keeps the Technical details identical across renders.
+  await page.route(
+    "**/server/harnesses/pi/refresh",
+    (route) => route.fulfill({ status: 502, json: failure, headers: { "X-Request-ID": "r-visual" } }),
+    { times: 1 },
+  );
   await reloadModels.getByRole("button", { name: "pi", exact: true }).click();
-  await expect(reloadModels.getByRole("alert")).toContainText(failure.error.message);
+  await expect(reloadModels.getByRole("alert")).toContainText("The agent harness could not list its models.");
   await captureScreenshotPair(page, "desktop", "settings-server-error");
+  const technical = reloadModels.getByRole("alert").getByText("Technical details", { exact: true });
+  await technical.click();
+  await expect(reloadModels.getByRole("alert").getByText("MODEL_REFRESH_FAILED: pi: exit status 1")).toBeVisible();
+  await captureScreenshotPair(page, "desktop", "settings-server-error-details");
+  await technical.click();
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "settings-server-error-mobile");
   await convertPngsToWebp(screenshotDir("desktop"));
@@ -942,7 +950,9 @@ test("generate documentation screenshots", async ({ page, api }) => {
   const turnFailure = { error: { code: "INTERNAL_ERROR", message: "Turn scan failed." } } satisfies ErrorResponse;
   await page.route("**/history/turns/1?**", (route) => route.fulfill({ status: 500, json: turnFailure }));
   await page.reload();
-  await expect(turnView.getByRole("alert")).toHaveText(`Could not load the timeline. ${turnFailure.error.message}`);
+  await expect(turnView.getByRole("alert")).toContainText(
+    "Could not load the timeline. Something went wrong on the server.",
+  );
   await captureScreenshotPair(page, "desktop", "task-turn-retry");
   await resizeViewport(page, { width: 390, height: 844 });
   await captureScreenshotPair(page, "mobile", "task-turn-retry");

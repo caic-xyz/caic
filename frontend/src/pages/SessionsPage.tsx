@@ -7,7 +7,7 @@ import { Layout } from "../components/Layout";
 import Button from "../components/Button";
 import Alert from "../components/Alert";
 import RetryButton from "../components/RetryButton";
-import { errorMessage, fetchServer } from "../errors";
+import { errorMessage, type ErrorMessage, fetchServer } from "../errors";
 import styles from "./SessionsPage.module.css";
 
 export default function SessionsPage() {
@@ -44,7 +44,7 @@ export default function SessionsPage() {
     const data = sessions.latest;
     return data.sid === auth.user()?.sessionID ? data : null;
   };
-  const [error, setError] = createSignal("");
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [revoking, setRevoking] = createSignal("");
   let revokeOperation = 0;
   async function revoke(id: string, current: boolean) {
@@ -54,7 +54,7 @@ export default function SessionsPage() {
     const operation = ++revokeOperation;
     const client = sessionClient(sid);
     setRevoking(id);
-    setError("");
+    setError(null);
     try {
       await client.revokeSession(id);
       if (!isCurrent()) return;
@@ -82,11 +82,12 @@ export default function SessionsPage() {
           <p role="status">Loading sessions…</p>
         </Show>
         <Show when={sessions.error as unknown}>
-          <Alert actions={<RetryButton label="Retry sessions" onRetry={() => void refetch()} />}>
-            {errorMessage(sessions.error, "load sessions")}
-          </Alert>
+          <Alert
+            actions={<RetryButton label="Retry sessions" onRetry={() => void refetch()} />}
+            error={errorMessage(sessions.error, "load sessions")}
+          />
         </Show>
-        <Show when={error()}>{(message) => <Alert>{message()}</Alert>}</Show>
+        <Show when={error()}>{(message) => <Alert error={message()} />}</Show>
         <Show when={!sessions.error}>
           <ul class={styles.list}>
             <For each={sessionData()?.response.sessions}>

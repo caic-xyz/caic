@@ -17,23 +17,54 @@ type ErrorResponse = apidto.ErrorResponse[ErrorCode]
 // ErrorDetails is the error object of a caic error response.
 type ErrorDetails = apidto.ErrorDetails[ErrorCode]
 
-// Error codes.
+// Error codes. Each names a cause that a client words for users; the message
+// of an [Error] is English for logs and technical details. [CodeInternalError]
+// is a failure without a user-facing cause.
 const (
-	CodeBadRequest               ErrorCode = "BAD_REQUEST"
-	CodeUnknownHarness           ErrorCode = "UNKNOWN_HARNESS"
-	CodeUnknownRepository        ErrorCode = "UNKNOWN_REPOSITORY"
-	CodeUnsupportedModel         ErrorCode = "UNSUPPORTED_MODEL"
+	CodeAccountDisabled    ErrorCode = "ACCOUNT_DISABLED"
+	CodeAgentUnavailable   ErrorCode = "AGENT_UNAVAILABLE"
+	CodeBadRequest         ErrorCode = "BAD_REQUEST"
+	CodeConflict           ErrorCode = "CONFLICT"
+	CodeFeatureUnavailable ErrorCode = "FEATURE_UNAVAILABLE"
+	CodeForbidden          ErrorCode = "FORBIDDEN"
+	CodeForgeNotConfigured ErrorCode = "FORGE_NOT_CONFIGURED"
+	CodeHistoryExpired     ErrorCode = "HISTORY_EXPIRED"
+	CodeInternalError      ErrorCode = "INTERNAL_ERROR"
+	// CodeInvalidMount details carry the setting, cacheMappings or
+	// customMounts, and the index of its entry whose path md refuses.
+	CodeInvalidMount             ErrorCode = "INVALID_MOUNT"
 	CodeInvalidOAuthState        ErrorCode = "INVALID_OAUTH_STATE"
+	CodeInvalidTailscaleTags     ErrorCode = "INVALID_TAILSCALE_TAGS"
+	CodeInvalidTaskState         ErrorCode = "INVALID_TASK_STATE"
+	CodeModelRefreshFailed       ErrorCode = "MODEL_REFRESH_FAILED"
+	CodeNoCIFailure              ErrorCode = "NO_CI_FAILURE"
+	CodeNoContainer              ErrorCode = "NO_CONTAINER"
+	CodeNoPullRequest            ErrorCode = "NO_PULL_REQUEST"
+	CodeNoRepository             ErrorCode = "NO_REPOSITORY"
+	CodeNoVNCDisplay             ErrorCode = "NO_VNC_DISPLAY"
+	CodeNotFound                 ErrorCode = "NOT_FOUND"
 	CodeOAuthGrantNotFound       ErrorCode = "OAUTH_GRANT_NOT_FOUND"
 	CodeOAuthProviderUnavailable ErrorCode = "OAUTH_PROVIDER_UNAVAILABLE"
-	CodeRepositoryPathConflict   ErrorCode = "REPOSITORY_PATH_CONFLICT"
-	CodeUnknownCache             ErrorCode = "UNKNOWN_CACHE"
-	CodeUnknownRuntime           ErrorCode = "UNKNOWN_RUNTIME"
-	CodeUpdateCheckFailed        ErrorCode = "UPDATE_CHECK_FAILED"
-	CodeUpdateUnavailable        ErrorCode = "UPDATE_UNAVAILABLE"
-	CodeUnauthorized             ErrorCode = "UNAUTHORIZED"
-	CodeForbidden                ErrorCode = "FORBIDDEN"
-	CodeNotFound                 ErrorCode = "NOT_FOUND"
-	CodeConflict                 ErrorCode = "CONFLICT"
-	CodeInternalError            ErrorCode = "INTERNAL_ERROR"
+	// CodePayloadTooLarge details carry maxBytes, the request body limit.
+	CodePayloadTooLarge ErrorCode = "PAYLOAD_TOO_LARGE"
+	CodeQueuedInputGone ErrorCode = "QUEUED_INPUT_GONE"
+	// CodeQuotaExceeded details carry limit, the most delegated tasks that a
+	// task may have.
+	CodeQuotaExceeded          ErrorCode = "QUOTA_EXCEEDED"
+	CodeRemoteFailed           ErrorCode = "REMOTE_FAILED"
+	CodeRepositoryPathConflict ErrorCode = "REPOSITORY_PATH_CONFLICT"
+	CodeRuntimeUnavailable     ErrorCode = "RUNTIME_UNAVAILABLE"
+	CodeSyncCancelled          ErrorCode = "SYNC_CANCELLED"
+	CodeTailscaleKeyRejected   ErrorCode = "TAILSCALE_KEY_REJECTED"
+	CodeTailscaleNotConfigured ErrorCode = "TAILSCALE_NOT_CONFIGURED"
+	CodeTaskBusy               ErrorCode = "TASK_BUSY"
+	CodeUnauthorized           ErrorCode = "UNAUTHORIZED"
+	CodeUnknownCache           ErrorCode = "UNKNOWN_CACHE"
+	CodeUnknownHarness         ErrorCode = "UNKNOWN_HARNESS"
+	CodeUnknownOwner           ErrorCode = "UNKNOWN_OWNER"
+	CodeUnknownRepository      ErrorCode = "UNKNOWN_REPOSITORY"
+	CodeUnknownRuntime         ErrorCode = "UNKNOWN_RUNTIME"
+	CodeUnsupportedModel       ErrorCode = "UNSUPPORTED_MODEL"
+	CodeUpdateCheckFailed      ErrorCode = "UPDATE_CHECK_FAILED"
+	CodeUpdateUnavailable      ErrorCode = "UPDATE_UNAVAILABLE"
 )

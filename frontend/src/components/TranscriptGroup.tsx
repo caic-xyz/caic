@@ -228,7 +228,7 @@ const systemPresentations: Record<EventSystemSubtype, (sys: EventSystem) => JSX.
     return <div class={styles.contextCleared}>Conversation compacted{summary ? ` · ${summary}` : ""}</div>;
   },
   compact_error: (sys) => (
-    <FailureBox message={errorMessage(sys.detail ?? "", "compact the context")} data-testid="compact-error" />
+    <FailureBox message={errorMessage(sys.detail ?? "", "compact the context").text} data-testid="compact-error" />
   ),
   compact_start: (sys) => (
     <div class={styles.systemMsg} data-testid="compact-start">

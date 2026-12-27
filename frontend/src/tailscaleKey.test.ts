@@ -53,7 +53,7 @@ describe("createTailscaleKey", () => {
     const { key, changes } = setup();
     await key.load();
     expect(key.status()).toBeNull();
-    expect(key.loadError()).toBe("");
+    expect(key.loadError()).toBeNull();
     expect(changes).toEqual([]);
   });
 
@@ -61,7 +61,7 @@ describe("createTailscaleKey", () => {
     stubFetch(() => failure(500, "INTERNAL_ERROR", "boom"));
     const { key } = setup();
     await key.load();
-    expect(key.loadError()).toBe("Could not load the Tailscale token. Boom.");
+    expect(key.loadError()?.text).toBe("Could not load the Tailscale token. Something went wrong on the server.");
   });
 
   it("saves a trimmed token and reports rejection", async () => {
@@ -71,7 +71,7 @@ describe("createTailscaleKey", () => {
       bodies.push(body);
       return method === "POST" && (body as { apiKey: string }).apiKey === "tskey-api-kNew-s"
         ? json(saved)
-        : failure(400, "BAD_REQUEST", "unusable tailscale API access token: rejected");
+        : failure(400, "TAILSCALE_KEY_REJECTED", "unusable tailscale API access token");
     });
     const { key, changes } = setup();
     expect(await key.save("  tskey-api-kNew-s\n")).toBe(true);
@@ -81,10 +81,10 @@ describe("createTailscaleKey", () => {
     expect(key.pending()).toBeNull();
 
     expect(await key.save("tskey-api-kBad-s")).toBe(false);
-    expect(key.actionError()).toBe("Could not save the token. Unusable tailscale API access token: rejected.");
+    expect(key.actionError()?.text).toBe("Could not save the token. Tailscale does not accept the API access token.");
     expect(key.status()).toEqual(saved);
     key.clearActionError();
-    expect(key.actionError()).toBe("");
+    expect(key.actionError()).toBeNull();
   });
 
   it("saves tags and reports their rejection apart from token errors", async () => {
@@ -94,7 +94,7 @@ describe("createTailscaleKey", () => {
       bodies.push(body);
       return url.endsWith("/server/tailscale-tags") && (body as { tags: string[] }).tags[0] === "tag:ci"
         ? json(saved)
-        : failure(400, "BAD_REQUEST", 'invalid Tailscale tag "ci"');
+        : failure(400, "INVALID_TAILSCALE_TAGS", 'invalid tag "ci": must start with "tag:"');
     });
     const { key, changes } = setup();
     expect(await key.saveTags(["tag:ci"])).toBe(true);
@@ -102,8 +102,11 @@ describe("createTailscaleKey", () => {
     expect(changes).toEqual([saved]);
 
     expect(await key.saveTags(["ci"])).toBe(false);
-    expect(key.tagsError()).toBe('Could not save the tags. Invalid Tailscale tag "ci".');
-    expect(key.actionError()).toBe("");
+    expect(key.tagsError()?.text).toBe(
+      'Could not save the tags. Tailscale does not accept a tag. Each tag starts with "tag:".',
+    );
+    expect(key.tagsError()?.details).toContain('INVALID_TAILSCALE_TAGS: invalid tag "ci": must start with "tag:"');
+    expect(key.actionError()).toBeNull();
     expect(key.status()).toEqual(saved);
   });
 

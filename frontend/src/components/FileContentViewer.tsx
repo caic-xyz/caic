@@ -24,7 +24,7 @@ import ImagePreview from "./ImagePreview";
 import FileViewerHeader from "./FileViewerHeader";
 
 import styles from "./FileContentViewer.module.css";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
@@ -147,7 +147,7 @@ function mediaCause(error: MediaError | null): string {
 
 function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "video" }) {
   let media!: HTMLMediaElement;
-  const [failed, setFailed] = createSignal("");
+  const [failed, setFailed] = createSignal<ErrorMessage | null>(null);
   onCleanup(() => {
     media.pause();
     media.removeAttribute("src");
@@ -169,19 +169,20 @@ function MediaPreview(props: { taskId: string; path: string; kind: "audio" | "vi
         onError={() => setFailed(errorMessage(mediaCause(media.error), `play this ${props.kind} file`))}
       />
       <Show when={failed()}>
-        <Alert
-          actions={
-            <RetryButton
-              label={`Retry ${props.kind}`}
-              onRetry={() => {
-                setFailed("");
-                media.load();
-              }}
-            />
-          }
-        >
-          {failed()}
-        </Alert>
+        {(error) => (
+          <Alert
+            actions={
+              <RetryButton
+                label={`Retry ${props.kind}`}
+                onRetry={() => {
+                  setFailed(null);
+                  media.load();
+                }}
+              />
+            }
+            error={error()}
+          />
+        )}
       </Show>
     </div>
   );
@@ -237,17 +238,19 @@ export default function FileContentViewer(props: Props) {
       >
         <Switch>
           <Match when={file.state === "errored"}>
-            <Alert actions={<RetryButton label="Retry file" onRetry={() => void refetch()} />}>
-              {errorMessage(file.error, "load the file")}
-            </Alert>
+            <Alert
+              actions={<RetryButton label="Retry file" onRetry={() => void refetch()} />}
+              error={errorMessage(file.error, "load the file")}
+            />
           </Match>
           <Match when={file.state === "ready" && file()?.kind === "image"}>
             <Show
               when={!imageError()}
               fallback={
-                <Alert actions={<RetryButton label="Retry image" onRetry={() => setImageError(false)} />}>
-                  {errorMessage("The browser could not fetch or decode it.", "load the image")}
-                </Alert>
+                <Alert
+                  actions={<RetryButton label="Retry image" onRetry={() => setImageError(false)} />}
+                  error={errorMessage("The browser could not fetch or decode it.", "load the image")}
+                />
               }
             >
               <ImagePreview

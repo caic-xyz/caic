@@ -39,8 +39,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -78,8 +90,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -117,8 +141,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -166,8 +202,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -225,6 +273,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -235,8 +286,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -294,6 +354,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -304,8 +367,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -361,8 +433,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -400,8 +484,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -459,8 +555,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -518,8 +626,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -595,6 +715,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -605,8 +728,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -654,8 +786,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -703,8 +847,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -752,8 +908,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -804,8 +972,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -873,6 +1053,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -883,8 +1066,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -932,8 +1124,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -981,8 +1185,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       },
@@ -1038,6 +1254,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1048,8 +1267,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1100,8 +1328,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       },
@@ -1157,6 +1397,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1167,8 +1410,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1226,8 +1478,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1285,8 +1549,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       },
@@ -1352,6 +1628,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1362,8 +1641,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1411,8 +1699,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1460,8 +1760,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       },
@@ -1517,6 +1829,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1527,8 +1842,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1576,8 +1900,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1635,6 +1971,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1645,8 +1984,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1694,8 +2042,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1743,8 +2103,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1795,8 +2167,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       },
@@ -1852,6 +2236,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -1862,8 +2249,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -1944,8 +2340,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2036,8 +2444,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2095,8 +2515,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2154,8 +2586,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2223,6 +2667,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -2233,8 +2680,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2300,8 +2756,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2399,8 +2867,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2458,8 +2938,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2557,8 +3049,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2626,6 +3130,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -2636,8 +3143,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2695,8 +3211,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2765,8 +3293,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -2843,8 +3383,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3055,8 +3607,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3114,8 +3678,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3189,8 +3765,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3307,8 +3895,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3401,8 +4001,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3519,8 +4131,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3578,8 +4202,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3647,6 +4283,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -3657,8 +4296,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3726,6 +4374,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -3736,8 +4387,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3795,8 +4455,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3854,8 +4526,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3923,6 +4607,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -3933,8 +4620,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -3992,8 +4688,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4051,8 +4759,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4063,7 +4783,7 @@
         "tags": [
           "Tasks"
         ],
-        "description": "Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled.",
+        "description": "Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID.",
         "parameters": [
           {
             "name": "id",
@@ -4120,6 +4840,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -4130,8 +4853,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4189,8 +4921,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4258,6 +5002,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -4268,8 +5015,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4367,8 +5123,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4416,8 +5184,20 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -4475,6 +5255,9 @@
           "409": {
             "$ref": "#/components/responses/error409"
           },
+          "413": {
+            "$ref": "#/components/responses/error413"
+          },
           "415": {
             "description": "The request body media type is unsupported.",
             "content": {
@@ -4485,8 +5268,17 @@
               }
             }
           },
+          "429": {
+            "$ref": "#/components/responses/error429"
+          },
           "500": {
             "$ref": "#/components/responses/error500"
+          },
+          "502": {
+            "$ref": "#/components/responses/error502"
+          },
+          "503": {
+            "$ref": "#/components/responses/error503"
           }
         }
       }
@@ -5217,22 +6009,46 @@
         "type": "string",
         "enum": [
           "BAD_REQUEST",
+          "INVALID_MOUNT",
+          "INVALID_OAUTH_STATE",
+          "INVALID_TAILSCALE_TAGS",
+          "TAILSCALE_KEY_REJECTED",
+          "TAILSCALE_NOT_CONFIGURED",
+          "UNKNOWN_CACHE",
           "UNKNOWN_HARNESS",
           "UNKNOWN_REPOSITORY",
-          "UNSUPPORTED_MODEL",
-          "INVALID_OAUTH_STATE",
-          "UNKNOWN_CACHE",
           "UNKNOWN_RUNTIME",
+          "UNSUPPORTED_MODEL",
           "UNAUTHORIZED",
           "FORBIDDEN",
           "NOT_FOUND",
           "OAUTH_GRANT_NOT_FOUND",
           "OAUTH_PROVIDER_UNAVAILABLE",
+          "ACCOUNT_DISABLED",
+          "AGENT_UNAVAILABLE",
           "CONFLICT",
+          "FORGE_NOT_CONFIGURED",
+          "HISTORY_EXPIRED",
+          "INVALID_TASK_STATE",
+          "NO_CI_FAILURE",
+          "NO_CONTAINER",
+          "NO_PULL_REQUEST",
+          "NO_REPOSITORY",
+          "NO_VNC_DISPLAY",
+          "QUEUED_INPUT_GONE",
           "REPOSITORY_PATH_CONFLICT",
+          "SYNC_CANCELLED",
+          "TASK_BUSY",
+          "UNKNOWN_OWNER",
+          "PAYLOAD_TOO_LARGE",
+          "QUOTA_EXCEEDED",
           "INTERNAL_ERROR",
           "UPDATE_CHECK_FAILED",
-          "UPDATE_UNAVAILABLE"
+          "UPDATE_UNAVAILABLE",
+          "MODEL_REFRESH_FAILED",
+          "REMOTE_FAILED",
+          "RUNTIME_UNAVAILABLE",
+          "FEATURE_UNAVAILABLE"
         ],
         "description": "ErrorCode is a machine-readable API error identifier."
       },
@@ -11188,7 +12004,7 @@
     },
     "responses": {
       "error400": {
-        "description": "Error codes: `BAD_REQUEST`, `UNKNOWN_HARNESS`, `UNKNOWN_REPOSITORY`, `UNSUPPORTED_MODEL`, `INVALID_OAUTH_STATE`, `UNKNOWN_CACHE`, `UNKNOWN_RUNTIME`.",
+        "description": "Error codes: `BAD_REQUEST`, `INVALID_MOUNT`, `INVALID_OAUTH_STATE`, `INVALID_TAILSCALE_TAGS`, `TAILSCALE_KEY_REJECTED`, `TAILSCALE_NOT_CONFIGURED`, `UNKNOWN_CACHE`, `UNKNOWN_HARNESS`, `UNKNOWN_REPOSITORY`, `UNKNOWN_RUNTIME`, `UNSUPPORTED_MODEL`.",
         "content": {
           "application/json": {
             "schema": {
@@ -11228,7 +12044,27 @@
         }
       },
       "error409": {
-        "description": "Error codes: `CONFLICT`, `REPOSITORY_PATH_CONFLICT`.",
+        "description": "Error codes: `ACCOUNT_DISABLED`, `AGENT_UNAVAILABLE`, `CONFLICT`, `FORGE_NOT_CONFIGURED`, `HISTORY_EXPIRED`, `INVALID_TASK_STATE`, `NO_CI_FAILURE`, `NO_CONTAINER`, `NO_PULL_REQUEST`, `NO_REPOSITORY`, `NO_VNC_DISPLAY`, `QUEUED_INPUT_GONE`, `REPOSITORY_PATH_CONFLICT`, `SYNC_CANCELLED`, `TASK_BUSY`, `UNKNOWN_OWNER`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "error413": {
+        "description": "Error codes: `PAYLOAD_TOO_LARGE`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "error429": {
+        "description": "Error codes: `QUOTA_EXCEEDED`.",
         "content": {
           "application/json": {
             "schema": {
@@ -11239,6 +12075,26 @@
       },
       "error500": {
         "description": "Error codes: `INTERNAL_ERROR`, `UPDATE_CHECK_FAILED`, `UPDATE_UNAVAILABLE`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "error502": {
+        "description": "Error codes: `MODEL_REFRESH_FAILED`, `REMOTE_FAILED`, `RUNTIME_UNAVAILABLE`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "error503": {
+        "description": "Error codes: `FEATURE_UNAVAILABLE`.",
         "content": {
           "application/json": {
             "schema": {

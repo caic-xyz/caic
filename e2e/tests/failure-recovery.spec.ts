@@ -27,7 +27,7 @@ for (const size of [
     await waitForTaskState(api, id, "waiting");
     await resizeViewport(page, size);
     await page.route(apiRoute(`/tasks/${id}/stop`), (route) =>
-      route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "runtime unreachable" } } }),
+      route.fulfill({ status: 502, json: { error: { code: "RUNTIME_UNAVAILABLE", message: "runtime unreachable" } } }),
     );
     await page.goto(`/task/@${id}`);
     const prompt = page.getByTestId("task-detail-prompt");
@@ -36,7 +36,7 @@ for (const size of [
     await page.getByRole("menuitem", { name: "Stop" }).click();
 
     const alert = page.getByRole("alert");
-    await expect(alert).toHaveText("Could not stop the task. Runtime unreachable.");
+    await expect(alert).toContainText("Could not stop the task. The task's container did not respond.");
     await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
     await expectApart(alert, prompt);
     await expect(prompt).toBeInViewport({ ratio: 1 });
@@ -44,7 +44,9 @@ for (const size of [
 
     await page.getByTestId("new-task-button").click();
     const card = page.locator(`[data-task-id="${id}"]`);
-    await expect(card.getByRole("alert")).toHaveText("Could not stop the task. Runtime unreachable.");
+    await expect(card.getByRole("alert")).toContainText(
+      "Could not stop the task. The task's container did not respond.",
+    );
     await expect(alert).toHaveCount(1);
     // Dismissing on the card leaves the card closed.
     await card.getByRole("button", { name: "Dismiss error" }).click();
@@ -68,7 +70,13 @@ test("a failed fork keeps the dialog and its prompt, and forks on retry", async 
   const prompt = dialog.getByTestId("fork-prompt-input");
   await prompt.fill("Try the other approach");
   await dialog.getByTestId("fork-submit").click();
-  await expect(dialog.getByRole("alert")).toHaveText("Could not fork the task. Disk full.");
+  const failure = dialog.getByRole("alert");
+  await expect(failure).toContainText("Could not fork the task. Something went wrong on the server.");
+  // The server's message stays out of the sentence and shows only under the collapsed technical details.
+  const details = failure.getByText("INTERNAL_ERROR: disk full");
+  await expect(details).toBeHidden();
+  await failure.getByText("Technical details").click();
+  await expect(details).toBeVisible();
   await expect(prompt).toHaveText("Try the other approach");
   await dialog.getByTestId("fork-submit").click();
   await expect(dialog).toHaveCount(0);
@@ -134,7 +142,7 @@ test("a sync that fails after its task is left shows once, on the card or in the
     await release.promise;
     await route.fulfill({
       status: 409,
-      json: { error: { code: "CONFLICT", message: "a sync of this task is already running" } },
+      json: { error: { code: "TASK_BUSY", message: "a sync of this task is already running" } },
     });
   });
   await page.goto(`/task/@${id}`);
@@ -145,7 +153,9 @@ test("a sync that fails after its task is left shows once, on the card or in the
   release.resolve();
   const alert = page.getByRole("alert");
   const card = page.locator(`[data-task-id="${id}"]`);
-  await expect(card.getByRole("alert")).toHaveText("Could not sync. A sync of this task is already running.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not sync. Another action on this task is still running. Try again when it ends.",
+  );
   await expect(alert).toHaveCount(1);
   await card.click();
   await expect(page.getByTestId("task-detail-form").getByRole("alert")).toBeVisible();
@@ -184,7 +194,7 @@ test("a failed answer shows on the card once its task is left", async ({ page, a
   const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK left answer"));
   await waitForTaskState(api, id, "asking", 20_000);
   await page.route(apiRoute(`/tasks/${id}/input`), (route) =>
-    route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "agent is not running" } } }),
+    route.fulfill({ status: 409, json: { error: { code: "AGENT_UNAVAILABLE", message: "agent is not running" } } }),
   );
   await page.goto(`/task/@${id}`);
   await page.getByTestId("ask-option-Redis").click();
@@ -194,7 +204,9 @@ test("a failed answer shows on the card once its task is left", async ({ page, a
   await expect(alert).toHaveCount(1);
   await page.getByTestId("new-task-button").click();
   const card = page.locator(`[data-task-id="${id}"]`);
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not send the answer. The agent is not accepting input right now.",
+  );
   await expect(alert).toHaveCount(1);
 });
 
@@ -205,10 +217,10 @@ test("a failed answer shows on the card after a failed push, and outlives the ne
 }) => {
   const id = await createTaskAPI(api, uniquePrompt("FAKE_ASK answer after push"));
   await waitForTaskState(api, id, "asking", 20_000);
-  const fail = (message: string) => (route: Route) =>
-    route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message } } });
-  await page.route(apiRoute(`/tasks/${id}/sync`), fail("push rejected"));
-  await page.route(apiRoute(`/tasks/${id}/input`), fail("agent is not running"));
+  const fail = (status: number, code: string, message: string) => (route: Route) =>
+    route.fulfill({ status, json: { error: { code, message } } });
+  await page.route(apiRoute(`/tasks/${id}/sync`), fail(502, "REMOTE_FAILED", "push rejected"));
+  await page.route(apiRoute(`/tasks/${id}/input`), fail(409, "AGENT_UNAVAILABLE", "agent is not running"));
   await page.goto("/");
   const card = page.locator(`[data-task-id="${id}"]`);
   const push = async () => {
@@ -216,17 +228,25 @@ test("a failed answer shows on the card after a failed push, and outlives the ne
     await page.getByRole("menuitem", { name: "Push", exact: true }).click();
   };
   await push();
-  await expect(card.getByRole("alert")).toHaveText("Could not sync. Push rejected.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not sync. The Git remote refused the request or could not be reached.",
+  );
   await card.click();
   await page.getByTestId("ask-option-Redis").click();
   await page.getByTestId("ask-submit").click();
   await expect(page.getByTestId("task-message-area").getByRole("alert")).toBeVisible();
   await page.getByTestId("new-task-button").click();
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not send the answer. The agent is not accepting input right now.",
+  );
   await push();
-  await expect(card.getByRole("alert")).toHaveText("Could not sync. Push rejected.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not sync. The Git remote refused the request or could not be reached.",
+  );
   await card.getByRole("button", { name: "Dismiss error" }).click();
-  await expect(card.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
+  await expect(card.getByRole("alert")).toContainText(
+    "Could not send the answer. The agent is not accepting input right now.",
+  );
 });
 
 test("a failed answer keeps the choice and sends on retry", async ({ page, api, uniquePrompt }) => {
@@ -235,14 +255,16 @@ test("a failed answer keeps the choice and sends on retry", async ({ page, api, 
   await page.route(
     apiRoute(`/tasks/${id}/input`),
     (route) =>
-      route.fulfill({ status: 500, json: { error: { code: "INTERNAL_ERROR", message: "agent is not running" } } }),
+      route.fulfill({ status: 409, json: { error: { code: "AGENT_UNAVAILABLE", message: "agent is not running" } } }),
     { times: 1 },
   );
   await page.goto(`/task/@${id}`);
   await page.getByTestId("ask-option-Redis").click();
   const submit = page.getByTestId("ask-submit");
   await submit.click();
-  await expect(page.getByRole("alert")).toHaveText("Could not send the answer. Agent is not running.");
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not send the answer. The agent is not accepting input right now.",
+  );
   await expect(submit).toBeFocused();
   await submit.click();
   await waitForTaskState(api, id, "waiting", 20_000);

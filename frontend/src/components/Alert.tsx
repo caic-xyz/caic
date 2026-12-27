@@ -2,6 +2,7 @@
 import { Show, type JSX } from "solid-js";
 import CloseIcon from "@material-symbols/svg-400/outlined/close.svg?solid";
 import ErrorIcon from "@material-symbols/svg-400/outlined/error.svg?solid";
+import type { ErrorMessage } from "../errors";
 import ActionButton from "./ActionButton";
 import styles from "./Alert.module.css";
 
@@ -11,14 +12,14 @@ import styles from "./Alert.module.css";
  * FailureBox, and a failure with no control on screen goes to the navbar's MessageIndicator.
  */
 export default function Alert(props: {
-  // children is the message, such as errorMessage's line, and any list it introduces.
-  children: JSX.Element;
+  // error is what errorMessage returns: its text is the message, and its details show collapsed under it.
+  error: ErrorMessage;
+  // children is content that the message introduces, such as a list of the files that a check flagged.
+  children?: JSX.Element;
   // actions are recovery controls, such as a RetryButton, placed after the message; they wrap below it when narrow.
   actions?: JSX.Element;
   // onDismiss adds a dismiss button, for a failure that no later step clears.
   onDismiss?: () => void;
-  // details is diagnostic text, such as a stack, shown collapsed under "Technical details".
-  details?: string;
   // class places the alert in its host, such as its margins.
   class?: string;
   "data-testid"?: string;
@@ -26,7 +27,10 @@ export default function Alert(props: {
   return (
     <div class={`${styles.alert} ${props.class ?? ""}`} role="alert" data-testid={props["data-testid"]}>
       <ErrorIcon class={styles.icon} aria-hidden="true" />
-      <div class={styles.message}>{props.children}</div>
+      <div class={styles.message}>
+        <span>{props.error.text}</span>
+        {props.children}
+      </div>
       <Show when={props.actions || props.onDismiss}>
         <div class={styles.actions}>
           {props.actions}
@@ -37,7 +41,7 @@ export default function Alert(props: {
           </Show>
         </div>
       </Show>
-      <Show when={props.details}>
+      <Show when={props.error.details}>
         {(details) => (
           <details class={styles.details}>
             <summary>Technical details</summary>

@@ -353,7 +353,7 @@ var Routes = []apispec.Route{
 	},
 	{
 		Name:     "syncTask",
-		Doc:      "Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled.",
+		Doc:      "Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID.",
 		Method:   "POST",
 		Category: "Tasks",
 		Path:     "/api/caic/v2/tasks/{id}/sync",

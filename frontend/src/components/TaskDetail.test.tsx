@@ -190,8 +190,8 @@ async function renderTaskDetail(props: Partial<Parameters<typeof TaskDetail>[0]>
             <TaskDetail
               {...baseProps}
               actionError={actionError()}
-              onActionError={(message) =>
-                setActionError(message === null ? null : { message, syncID: null, refusal: null })
+              onActionError={(error) =>
+                setActionError(error === null ? null : { ...error, syncID: null, refusal: null })
               }
               onSyncError={setActionError}
               {...props}
@@ -1208,7 +1208,9 @@ describe("TaskDetail", () => {
     try {
       await renderTaskDetail({ sudoPassword: "secret", taskState: "stopped" });
       await user.click(screen.getByTitle("Copy password"));
-      await waitFor(() => expect(screen.getByText("Could not copy the password. Clipboard denied.")).toBeVisible());
+      await waitFor(() =>
+        expect(screen.getByText("Could not copy the password. An unexpected error occurred.")).toBeVisible(),
+      );
     } finally {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: originalClipboard });
     }
@@ -2313,7 +2315,9 @@ describe("streamed conversation", () => {
     fireEvent.error(image);
     expect(within(queue).getByText("Attachment 1: preview unavailable")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId("task-detail-prompt"), { key: "ArrowUp" });
-    await waitFor(() => expect(screen.getByText("Could not edit the queued message. Offline.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Could not edit the queued message. An unexpected error occurred.")).toBeInTheDocument(),
+    );
     expect(edit).toHaveBeenCalledOnce();
     expect(within(queue).getByText("follow up")).toBeInTheDocument();
   });
@@ -2793,22 +2797,26 @@ describe("push timeline", () => {
 
   it("reports a failed cancel request", async () => {
     seedTurns([syncStart]);
-    vi.spyOn(api, "cancelTaskSync").mockRejectedValue(new Error("no sync of this task is running"));
+    vi.spyOn(api, "cancelTaskSync").mockRejectedValue(new APIError(409, "INVALID_TASK_STATE"));
     await renderTaskDetail({ taskId: "push-cancel-failed" });
     await userEvent.setup().click(screen.getByRole("button", { name: "Cancel push" }));
-    expect(await screen.findByText("Could not cancel the sync. No sync of this task is running.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not cancel the sync. The task's state does not allow it."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cancel push" })).toBeEnabled();
   });
 
   it("keeps an unrecorded sync failure until the next action", async () => {
     seedTurns([]);
-    vi.spyOn(api, "syncTask").mockRejectedValue(new Error("a sync of this task is already running"));
+    vi.spyOn(api, "syncTask").mockRejectedValue(new APIError(409, "TASK_BUSY"));
     const timers = vi.spyOn(globalThis, "setTimeout");
     await renderTaskDetail({ taskId: "push-unrecorded" });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Task actions" }));
     await user.click(screen.getByRole("menuitem", { name: "Push" }));
-    expect(await screen.findByText("Could not sync. A sync of this task is already running.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Could not sync. Another action on this task is still running. Try again when it ends."),
+    ).toBeInTheDocument();
     expect(timers.mock.calls.filter(([, delay]) => delay === 5000)).toHaveLength(0);
   });
 
@@ -2828,7 +2836,7 @@ describe("push timeline", () => {
         ts: 2600,
         syncActivity: { syncID: "s1", phase: "end", status: "failed", error: "hook rejected", durationMS: 100 },
       });
-      throw syncError({ syncID: "s1", cancelled: false });
+      throw syncError({ syncID: "s1" });
     });
     await renderTaskDetail({ taskId: "push-recorded" });
     const user = userEvent.setup();
@@ -2895,9 +2903,9 @@ describe("push timeline", () => {
     seedTurns([syncStart]);
     await renderTaskDetail({
       taskId: "push-unfinished",
-      actionError: syncFailed(syncError({ syncID: "s1", cancelled: false })),
+      actionError: syncFailed(syncError({ syncID: "s1" })),
     });
-    expect(screen.getByText("Could not sync. INTERNAL_ERROR.")).toBeInTheDocument();
+    expect(screen.getByText("Could not sync. Something went wrong on the server.")).toBeInTheDocument();
   });
 });
 

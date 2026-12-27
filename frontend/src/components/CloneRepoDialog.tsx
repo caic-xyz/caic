@@ -5,12 +5,13 @@ import { createSignal, Show } from "solid-js";
 
 import Button from "./Button";
 import Alert from "./Alert";
+import type { ErrorMessage } from "../errors";
 import ModalDialog from "./ModalDialog";
 import styles from "./CloneRepoDialog.module.css";
 
 interface Props {
   loading: boolean;
-  error: string;
+  error: ErrorMessage | null;
   onClone: (url: string, path?: string) => void;
   onClose: () => void;
 }
@@ -70,7 +71,7 @@ export default function CloneRepoDialog(props: Props) {
           }}
         />
       </label>
-      <Show when={props.error}>{(message) => <Alert>{message()}</Alert>}</Show>
+      <Show when={props.error}>{(message) => <Alert error={message()} />}</Show>
       <div class={styles.actions}>
         <button type="button" class={styles.cancelBtn} onClick={() => props.onClose()} disabled={props.loading}>
           Cancel

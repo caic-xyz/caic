@@ -503,7 +503,7 @@ func (h *taskHandlers) handleVNCWebSocket(w http.ResponseWriter, r *http.Request
 	log := h.log.With("task", t.ID)
 	snap := t.Snapshot()
 	if snap.RuntimeInstanceID == "" || snap.VNCPort == 0 {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no VNC display"})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusConflict, Code: api.CodeNoVNCDisplay, Message: "task has no VNC display"})
 		return
 	}
 	log.InfoContext(r.Context(), "VNC proxy start", "instance", snap.RuntimeInstanceID, "port", snap.VNCPort)
@@ -513,7 +513,7 @@ func (h *taskHandlers) handleVNCWebSocket(w http.ResponseWriter, r *http.Request
 	d.Timeout = 10 * time.Second
 	vncConn, err := d.DialContext(r.Context(), "tcp", vncAddr)
 	if err != nil {
-		writeError(r.Context(), w, &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "cannot reach instance VNC", Cause: err})
+		writeError(r.Context(), w, &api.Error{Status: http.StatusBadGateway, Code: api.CodeRuntimeUnavailable, Message: "cannot reach instance VNC", Cause: err})
 		return
 	}
 	defer func() { _ = vncConn.Close() }()

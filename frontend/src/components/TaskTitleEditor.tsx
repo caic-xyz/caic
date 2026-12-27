@@ -5,7 +5,7 @@ import type { JSX } from "solid-js";
 
 import styles from "./TaskTitleEditor.module.css";
 import { api } from "../api";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 
 export interface TaskTitleEditorOptions {
   taskId: () => string;
@@ -13,7 +13,7 @@ export interface TaskTitleEditorOptions {
   title: () => string;
   /** A user set the title; clearing it turns automatic titling back on. */
   titleManual: () => boolean;
-  onError: (message: string) => void;
+  onError: (error: ErrorMessage) => void;
 }
 
 export interface TaskTitleEditor {

@@ -137,7 +137,7 @@ export default function AskQuestionCard(props: {
         >
           {submission().kind === "sending" ? "Sending…" : "Submit"}
         </button>
-        <Show when={sendError()}>{(message) => <Alert>{message()}</Alert>}</Show>
+        <Show when={sendError()}>{(message) => <Alert error={message()} />}</Show>
       </Show>
       <Show when={sentAnswer() !== null}>
         <div class={styles.askSubmitted} data-testid="ask-submitted-answer">

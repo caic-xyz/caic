@@ -22,7 +22,7 @@ import { HostModeProvider } from "@gomodedev/gomode/web/HostMode";
 
 import { currentErrorReport } from "./errorReport";
 import { copyText } from "./clipboard";
-import { errorMessage, NetworkError } from "./errors";
+import { errorMessage, type ErrorMessage, NetworkError } from "./errors";
 import { CodeLoadError } from "./codeLoad";
 import { AppStateProvider, useAppState } from "./AppState";
 import { accountKey, useAuth } from "./AuthContext";
@@ -44,7 +44,7 @@ import { useTaskView } from "./taskView";
 
 /** Fallback UI shown when an ErrorBoundary catches a render error. */
 function ErrorFallback(props: { error: unknown; reset: () => void }) {
-  const [copyError, setCopyError] = createSignal("");
+  const [copyError, setCopyError] = createSignal<ErrorMessage | null>(null);
   const [copied, setCopied] = createSignal(false);
   const codeLoadFailure = () => props.error instanceof CodeLoadError;
   const reloadRequired = () => props.error instanceof CodeLoadError && !props.error.canRetry;
@@ -62,7 +62,7 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
     try {
       await copyText(report());
       setCopied(true);
-      setCopyError("");
+      setCopyError(null);
     } catch (error) {
       setCopyError(errorMessage(error, "copy the details"));
     }
@@ -87,13 +87,9 @@ function ErrorFallback(props: { error: unknown; reset: () => void }) {
           </Button>
         </>
       }
-      footer={
-        <Show when={copyError()}>
-          <Alert>{copyError()}</Alert>
-        </Show>
-      }
+      footer={<Show when={copyError()}>{(error) => <Alert error={error()} />}</Show>}
     >
-      <Alert details={report()}>{message()}</Alert>
+      <Alert error={{ text: message().text, details: report() }} />
     </PageNotice>
   );
 }
@@ -147,7 +143,7 @@ function SessionCheckPage() {
             </Button>
           }
         >
-          <Alert>{errorMessage(failure().cause, "check your session")}</Alert>
+          <Alert error={errorMessage(failure().cause, "check your session")} />
         </PageNotice>
       )}
     </Show>
@@ -266,7 +262,7 @@ function Shell(props: { children?: JSX.Element }) {
               onClone={s.submitClone}
               onClose={() => {
                 s.setCloneOpen(false);
-                s.setCloneError("");
+                s.setCloneError(null);
               }}
             />
           </Show>

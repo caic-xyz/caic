@@ -6,7 +6,7 @@ import TaskViewHeader from "./TaskViewHeader";
 
 import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
 
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Table from "./Table";
@@ -219,7 +219,7 @@ function cacheRows(data: TaskInfoData): TaskInfoCacheMount[] | undefined {
 
 export default function TaskInfo(props: Props) {
   const [info, setInfo] = createSignal<TaskInfoData | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(false);
 
   async function load(id: string) {
@@ -259,9 +259,8 @@ export default function TaskInfo(props: Props) {
               actions={
                 <RetryButton label="Retry task info" pending={loading()} onRetry={() => void load(props.taskId)} />
               }
-            >
-              {message()}
-            </Alert>
+              error={message()}
+            />
           )}
         </Show>
         <Show

@@ -99,7 +99,7 @@ describe("server task analytics", () => {
       state.setManifest(manifestValue());
       vi.advanceTimersByTime(250);
       await yieldToTasks();
-      assert.equal(state.pricingError(), "price unavailable");
+      assert.equal(state.pricingError()?.text, "Could not estimate all costs. An unexpected error occurred.");
       state.retryPricing();
       await yieldToTasks();
       assert.equal(state.pricingError(), null);
@@ -160,7 +160,7 @@ describe("server task analytics", () => {
       checkReplacement();
       replacement.reject(new Error("replacement prices unavailable"));
       await yieldToTasks();
-      assert.equal(state.pricingError(), "replacement prices unavailable");
+      assert.equal(state.pricingError()?.details, "Error: replacement prices unavailable");
       assert.equal(state.pricing(), false);
       checkReplacement();
       const third = manifestValue();

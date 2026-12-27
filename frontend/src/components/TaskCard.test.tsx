@@ -8,6 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { createSignal, type JSX } from "solid-js";
 import { expect, vi } from "@tests/expect";
 
+import { APIError } from "@sdk/api.gen";
 import type { EventStats } from "@sdk/types.gen";
 import type { TaskCardProps } from "./TaskCard";
 
@@ -166,14 +167,17 @@ describe("TaskCard", () => {
     });
 
     it("restores the title and reports a failed save", async () => {
-      vi.spyOn(api, "setTaskTitle").mockRejectedValue(new Error("task access denied"));
+      vi.spyOn(api, "setTaskTitle").mockRejectedValue(new APIError(403, "FORBIDDEN"));
       const onActionError = vi.fn();
       renderCard(() => <TaskCard {...props({ selected: true, onActionError })} />);
       const user = userEvent.setup();
       await user.click(screen.getByText("Task"));
       await user.type(screen.getByRole("textbox", { name: "Task title" }), " renamed{Enter}");
       await vi.waitFor(() =>
-        expect(onActionError).toHaveBeenCalledWith("Could not rename the task. Task access denied."),
+        expect(onActionError).toHaveBeenCalledWith({
+          text: "Could not rename the task. Your account is not allowed to do this.",
+          details: "FORBIDDEN",
+        }),
       );
       expect(screen.getByText("Task")).toBeInTheDocument();
     });
@@ -1070,8 +1074,8 @@ describe("TaskCard", () => {
     await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
     await waitFor(() =>
       expect(onSyncError).toHaveBeenCalledWith({
-        message:
-          "Could not sync. The safety checks flagged key.env: possible API key detected; large.bin: binary file is 600.0 KB.",
+        text: "Could not sync. The safety checks flagged key.env: possible API key detected; large.bin: binary file is 600.0 KB.",
+        details: null,
         syncID: "s1",
         refusal: {
           target: "branch",
@@ -1085,7 +1089,7 @@ describe("TaskCard", () => {
   });
 
   it("shows a failed menu sync on the card until dismissed, unless the open task shows it", async () => {
-    vi.spyOn(api, "syncTask").mockRejectedValue(new Error("the push to the task branch failed"));
+    vi.spyOn(api, "syncTask").mockRejectedValue(new APIError(502, "REMOTE_FAILED"));
     const [actionError, setActionError] = createSignal<TaskActionError | null>(null);
     const [selected, setSelected] = createSignal(false);
     const { container } = renderCard(() => (
@@ -1100,7 +1104,9 @@ describe("TaskCard", () => {
     if (!card) throw new Error("task card not rendered");
     fireEvent.contextMenu(card, { clientX: 20, clientY: 30 });
     await userEvent.setup().click(screen.getByRole("menuitem", { name: "Push" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not sync. The push to the task branch failed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not sync. The Git remote refused the request or could not be reached.",
+    );
     setSelected(true);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     setSelected(false);

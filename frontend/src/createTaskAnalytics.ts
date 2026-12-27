@@ -9,6 +9,7 @@ import type {
 } from "@sdk/types.gen";
 import type { TaskHistory } from "./taskEventTimeline";
 import { historyPositionKey } from "./historyPosition";
+import { errorMessage, type ErrorMessage } from "./errors";
 
 function sameFacts<T extends object>(a: T | undefined, b: T | undefined): boolean {
   if (a === b) return true;
@@ -44,7 +45,7 @@ interface PricingSnapshot {
   resourceBase: string;
   estimates: ReadonlyMap<string, HistoryTurnEstimate>;
   pending: boolean;
-  error: string | null;
+  error: ErrorMessage | null;
 }
 
 export function createTaskAnalytics(history: TaskHistory) {
@@ -80,7 +81,7 @@ export function createTaskAnalytics(history: TaskHistory) {
           resourceBase: resource,
           estimates,
           pending: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error, "estimate all costs"),
         });
     }
   }

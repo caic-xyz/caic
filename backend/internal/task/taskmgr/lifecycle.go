@@ -92,7 +92,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 		case task.StateStopping, task.StateStopped, task.StatePurging:
 			return nil
 		default:
-			return conflict("task is no longer stopped for scheduled purge")
+			return conflict(CodeInvalidTaskState, "task is no longer stopped for scheduled purge")
 		}
 	}
 
@@ -110,7 +110,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 		allowed = []task.State{state}
 	default:
 		if !slices.Contains(allowed, state) {
-			return conflict("task is not running, waiting, stopped, or crashed")
+			return conflict(CodeInvalidTaskState, "task is not running, waiting, stopped, or crashed")
 		}
 	}
 	state, accepted, err := r.agentRuntime.RecordLifecycleIntent(ctx, t, task.StatePurging, runtimeState, allowed...)
@@ -118,7 +118,7 @@ func (r *Lifecycle) Purge(ctx context.Context, delay time.Duration) error {
 		return fmt.Errorf("persist purge intent: %w", err)
 	}
 	if !accepted {
-		return conflict("task state changed while scheduling purge")
+		return conflict(CodeInvalidTaskState, "task state changed while scheduling purge")
 	}
 	purgeStoppedImmediately := state == task.StateStopped
 	r.purgeScheduled = true
@@ -182,7 +182,7 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	}
 	defer release()
 	if !r.lockOperation() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 	if err := ctx.Err(); err != nil {
 		r.operationMu.Unlock()
@@ -191,7 +191,7 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	t := r.entry.Task()
 	if (t.GetState() == task.StateFailed || t.GetState() == task.StateCrashed) && t.RuntimeInstanceID() == "" {
 		r.operationMu.Unlock()
-		return conflict("task has no runtime instance to stop")
+		return conflict(CodeNoContainer, "task has no runtime instance to stop")
 	}
 	// Accept durable user intent before publishing a runtime transition or
 	// stopping the relay, so interrupted shutdown remains intentional.
@@ -203,7 +203,7 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 	}
 	if !accepted {
 		r.operationMu.Unlock()
-		return conflict("task is not running or waiting")
+		return conflict(CodeInvalidTaskState, "task is not running or waiting")
 	}
 	r.manager.NotifyTaskUpdate(r.entry.Task().ID)
 	r.manager.log.InfoContext(ctx, "stop requested", "task", t.ID, "instance", t.RuntimeInstanceID(), "state", state)
@@ -223,11 +223,11 @@ func (r *Lifecycle) Stop(ctx context.Context) error {
 func (r *Lifecycle) Revive(ctx context.Context) error {
 	work, release, ownerErr := r.ownerContext(ctx)
 	if ownerErr != nil {
-		return conflictErr(ownerErr, "task owner cannot revive")
+		return ownerRefusal(ownerErr, "task owner cannot revive")
 	}
 	defer release()
 	if !r.operationMu.TryLock() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 
 	if err := work.Err(); err != nil {
@@ -237,7 +237,7 @@ func (r *Lifecycle) Revive(ctx context.Context) error {
 	t := r.entry.Task()
 	if state := t.GetState(); state != task.StateStopped && state != task.StateCrashed {
 		r.operationMu.Unlock()
-		return conflict("task is not stopped or crashed")
+		return conflict(CodeInvalidTaskState, "task is not stopped or crashed")
 	}
 	r.reviveLocked() //nolint:contextcheck // The accepted revive and watcher use the manager lifetime while operationMu joins suspension.
 	return nil
@@ -247,11 +247,11 @@ func (r *Lifecycle) Revive(ctx context.Context) error {
 func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 	work, release, err := r.ownerContext(ctx)
 	if err != nil {
-		return conflictErr(err, "task owner cannot restart")
+		return ownerRefusal(err, "task owner cannot restart")
 	}
 	defer release()
 	if !r.lockOperation() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
 	if err := work.Err(); err != nil {
@@ -259,7 +259,7 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 	}
 	t := r.entry.Task()
 	if !t.GetState().IsIdle() {
-		return conflict("task is not waiting or asking")
+		return conflict(CodeInvalidTaskState, "task is not waiting or asking")
 	}
 	if prompt.Text == "" {
 		readCtx, cancelRead := context.WithTimeout(work, 30*time.Second)
@@ -283,11 +283,11 @@ func (r *Lifecycle) Restart(ctx context.Context, prompt agent.Prompt) error {
 func (r *Lifecycle) ClearContext(ctx context.Context) error {
 	work, release, ownerErr := r.ownerContext(ctx)
 	if ownerErr != nil {
-		return conflictErr(ownerErr, "task owner cannot clear context")
+		return ownerRefusal(ownerErr, "task owner cannot clear context")
 	}
 	defer release()
 	if !r.lockOperation() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
 	if err := work.Err(); err != nil {
@@ -295,7 +295,7 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 	}
 	t := r.entry.Task()
 	if !t.GetState().IsIdle() {
-		return conflict("task is not waiting or asking")
+		return conflict(CodeInvalidTaskState, "task is not waiting or asking")
 	}
 	if r.agentRuntime.Checkout == nil {
 		return &Error{Kind: KindInternal, Msg: "the task checkout is unavailable"}
@@ -313,7 +313,7 @@ func (r *Lifecycle) ClearContext(ctx context.Context) error {
 func (r *Lifecycle) Compact(ctx context.Context, instructions string) error {
 	ctx, release, err := r.ownerContext(ctx)
 	if err != nil {
-		return conflictErr(err, "task owner cannot execute")
+		return ownerRefusal(err, "task owner cannot execute")
 	}
 	defer release()
 	r.operationMu.Lock()
@@ -323,9 +323,9 @@ func (r *Lifecycle) Compact(ctx context.Context, instructions string) error {
 			return &Error{Kind: KindBadRequest, Msg: "the harness does not support custom compaction instructions", Err: err}
 		}
 		if errors.Is(err, taskrun.ErrNoActiveSession) {
-			return conflictErr(err, "the task has no active agent session")
+			return conflictErr(CodeAgentUnavailable, err, "the task has no active agent session")
 		}
-		return conflictErr(err, "the agent session did not accept the compaction request")
+		return conflictErr(CodeAgentUnavailable, err, "the agent session did not accept the compaction request")
 	}
 	return nil
 }
@@ -377,7 +377,7 @@ func (r *Lifecycle) Start(ctx context.Context, resolvedGitHubToken string, gitTa
 func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 	admission, release, ownerErr := r.ownerContext(context.WithoutCancel(ctx))
 	if ownerErr != nil {
-		return 0, conflictErr(ownerErr, "task owner cannot fork")
+		return 0, ownerRefusal(ownerErr, "task owner cannot fork")
 	}
 	keepAdmission := false
 	defer func() {
@@ -390,10 +390,10 @@ func (r *Lifecycle) Fork(ctx context.Context, p *ForkParams) (ksid.ID, error) {
 	switch state {
 	case task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan, task.StateStopped, task.StateCrashed:
 	default:
-		return 0, conflict("task must be active, stopped, or crashed to fork")
+		return 0, conflict(CodeInvalidTaskState, "task must be active, stopped, or crashed to fork")
 	}
 	if source.RuntimeInstanceID() == "" {
-		return 0, conflict("task has no instance")
+		return 0, conflict(CodeNoContainer, "task has no instance")
 	}
 	sourceRepos := source.ReposSnapshot()
 	if len(sourceRepos) == 0 {
@@ -567,12 +567,12 @@ func (r *Lifecycle) ForkDelegatedFor(ctx context.Context, parentTaskID ksid.ID, 
 // fails after that returns a [*SyncError] naming those records.
 func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*SyncResult, error) {
 	if !r.syncMu.TryLock() {
-		return nil, conflict("a sync of this task is already running")
+		return nil, conflict(CodeTaskBusy, "a sync of this task is already running")
 	}
 	defer r.syncMu.Unlock()
 	ctx, release, ownerErr := r.ownerContext(ctx)
 	if ownerErr != nil {
-		return nil, conflictErr(ownerErr, "task owner cannot sync")
+		return nil, ownerRefusal(ownerErr, "task owner cannot sync")
 	}
 	defer release()
 	r.operationMu.Lock()
@@ -580,19 +580,19 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	t := r.entry.Task()
 	switch t.GetState() {
 	case task.StatePending:
-		return nil, conflict("task has no instance yet")
+		return nil, conflict(CodeNoContainer, "task has no instance yet")
 	case task.StateStopping, task.StateStopped, task.StatePurging, task.StateCrashed, task.StateFailed, task.StatePurged:
-		return nil, conflict("task is in a terminal state")
+		return nil, conflict(CodeInvalidTaskState, "task is in a terminal state")
 	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 		// Syncable states; continue below.
 	}
 	checkout := r.agentRuntime.Checkout
 	if checkout == nil {
-		return nil, conflict("task has no checkout")
+		return nil, conflict(CodeNoRepository, "task has no checkout")
 	}
 	pushOwnerCtx, releasePush, ownerErr := r.ownerContext(context.WithoutCancel(ctx))
 	if ownerErr != nil {
-		return nil, conflictErr(ownerErr, "task owner cannot sync")
+		return nil, ownerRefusal(ownerErr, "task owner cannot sync")
 	}
 	defer releasePush()
 	pushCtx, cancel := context.WithCancelCause(pushOwnerCtx)
@@ -647,16 +647,16 @@ func (r *Lifecycle) Sync(ctx context.Context, target SyncTarget, force bool) (*S
 	}
 	recorder.finish(outcome, outcomeErr)
 	if err != nil {
-		syncErr := &SyncError{SyncID: recorder.id, Cancelled: cancelled}
+		syncErr := &SyncError{SyncID: recorder.id}
 		switch {
 		case cancelled && updated:
-			syncErr.Err = conflictErr(err, "sync cancelled")
+			syncErr.Err = conflictErr(CodeSyncCancelled, err, "sync cancelled")
 		case cancelled:
-			syncErr.Err = conflict("sync cancelled")
+			syncErr.Err = conflict(CodeSyncCancelled, "sync cancelled")
 		case target == SyncTargetDefault:
-			syncErr.Err = internalErr(err, "the push to the default branch failed")
+			syncErr.Err = remoteErr(err, "the push to the default branch failed")
 		default:
-			syncErr.Err = internalErr(err, "the push to the task branch failed")
+			syncErr.Err = remoteErr(err, "the push to the task branch failed")
 		}
 		return nil, syncErr
 	}
@@ -679,7 +679,7 @@ func (r *Lifecycle) CancelSync() error {
 	r.syncCancelMu.Lock()
 	defer r.syncCancelMu.Unlock()
 	if r.syncCancel == nil {
-		return conflict("no sync of this task is running")
+		return conflict(CodeInvalidTaskState, "no sync of this task is running")
 	}
 	r.syncCancel(errSyncCancelled)
 	return nil
@@ -692,7 +692,7 @@ func (r *Lifecycle) CancelSync() error {
 func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, error) {
 	ctx, release, err := r.ownerContext(ctx)
 	if err != nil {
-		return false, conflictErr(err, "task owner cannot queue input")
+		return false, ownerRefusal(err, "task owner cannot queue input")
 	}
 	defer release()
 	// Busy tasks can enqueue independently of a blocked transport write. Only
@@ -712,7 +712,7 @@ func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, 
 	switch t.GetState() {
 	case task.StateBranching, task.StateProvisioning, task.StateStarting, task.StateRunning, task.StateWaiting, task.StateOutOfQuota, task.StateAsking, task.StateHasPlan:
 	default:
-		return false, conflict("task is not ready for queued input")
+		return false, conflict(CodeInvalidTaskState, "task is not ready for queued input")
 	}
 	m.inputMu.Lock()
 	if err := ctx.Err(); err != nil {
@@ -722,7 +722,7 @@ func (r *Lifecycle) QueueInput(ctx context.Context, prompt agent.Prompt) (bool, 
 	pending := r.entry.PendingInput()
 	if pending != nil && (pending.Delivering || pending.Delivered) {
 		m.inputMu.Unlock()
-		return false, conflict("pending prompt is being delivered or was already sent")
+		return false, conflict(CodeQueuedInputGone, "pending prompt is being delivered or was already sent")
 	}
 	if pending == nil && sendNow && t.GetState() == task.StateWaiting {
 		m.inputMu.Unlock()
@@ -763,10 +763,10 @@ func (r *Lifecycle) CancelQueuedInput(ctx context.Context, id ksid.ID) error {
 	}
 	q := r.entry.PendingInput()
 	if q == nil || q.ID != id {
-		return conflict("pending prompt was already sent or canceled")
+		return conflict(CodeQueuedInputGone, "pending prompt was already sent or canceled")
 	}
 	if q.Delivering {
-		return conflict("pending prompt is being delivered")
+		return conflict(CodeQueuedInputGone, "pending prompt is being delivered")
 	}
 	if err := m.updatePendingInputsLocked(map[*Entry]*PendingInput{r.entry: nil}); err != nil {
 		return internalErr(err, "failed to cancel the pending prompt")
@@ -778,7 +778,7 @@ func (r *Lifecycle) CancelQueuedInput(ctx context.Context, id ksid.ID) error {
 func (r *Lifecycle) sendInputLocked(ctx context.Context, prompt agent.Prompt) error {
 	ctx, release, ownerErr := r.ownerContext(ctx)
 	if ownerErr != nil {
-		return conflictErr(ownerErr, "task owner cannot receive input")
+		return ownerRefusal(ownerErr, "task owner cannot receive input")
 	}
 	defer release()
 	if err := ctx.Err(); err != nil {
@@ -792,14 +792,14 @@ func (r *Lifecycle) sendInputLocked(ctx context.Context, prompt agent.Prompt) er
 	}
 	if err := t.SendInput(ctx, prompt); err != nil {
 		if !errors.Is(err, taskrun.ErrNoActiveSession) {
-			return conflictErr(err, "the agent session did not accept the input")
+			return conflictErr(CodeAgentUnavailable, err, "the agent session did not accept the input")
 		}
 		var failedReconnect error
 		if reconnectErr := r.reconnectForInput(); reconnectErr == nil { //nolint:contextcheck // The replacement session belongs to the server lifetime.
 			if retryErr := t.SendInput(ctx, prompt); retryErr == nil {
 				return nil
 			} else if !errors.Is(retryErr, taskrun.ErrNoActiveSession) {
-				return conflictErr(retryErr, "the agent session did not accept the input")
+				return conflictErr(CodeAgentUnavailable, retryErr, "the agent session did not accept the input")
 			} else {
 				err = retryErr
 			}
@@ -859,7 +859,7 @@ func (r *Lifecycle) scheduleImportedRecovery() {
 // recovery intent, stops the retained instance, and restores one execution.
 func (r *Lifecycle) recoverImportedSession() error {
 	if !r.operationMu.TryLock() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
 	t := r.entry.Task()
@@ -905,7 +905,7 @@ func (r *Lifecycle) reviveLocked() {
 
 func (r *Lifecycle) reconnectForInput() error {
 	if !r.operationMu.TryLock() {
-		return conflict("task lifecycle operation is in progress")
+		return conflict(CodeTaskBusy, "task lifecycle operation is in progress")
 	}
 	defer r.operationMu.Unlock()
 	verify, endVerify := r.beginSessionVerification(r.manager.serverCtx)
@@ -915,7 +915,7 @@ func (r *Lifecycle) reconnectForInput() error {
 		return nil
 	}
 	if st := t.GetState(); !st.IsIdle() && st != task.StateRunning {
-		return conflict("task is not ready for input")
+		return conflict(CodeInvalidTaskState, "task is not ready for input")
 	}
 	// The replacement session survives the request that triggered attachment.
 	previousResult := r.entry.Result()

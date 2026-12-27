@@ -91,7 +91,7 @@ import Dropdown from "./Dropdown";
 import Alert from "./Alert";
 import FailureBox from "./FailureBox";
 import type { AnswerControls } from "../answerDraft";
-import { errorMessage, syncBlocked, syncFailed, type TaskActionError } from "../errors";
+import { errorMessage, syncBlocked, syncFailed, type ErrorMessage, type TaskActionError } from "../errors";
 import Markdown, { MarkdownTaskContext } from "./Markdown";
 import NativeAgents from "./NativeSubagents";
 import ProgressPanel from "./ProgressPanel";
@@ -168,7 +168,7 @@ interface Props {
   onClose: () => void;
   // actionError is the task's latest failed action; onActionError replaces or clears it.
   actionError: TaskActionError | null;
-  onActionError: (message: string | null) => void;
+  onActionError: (error: ErrorMessage | null) => void;
   onSyncError: (error: TaskActionError | null) => void;
   answer: AnswerControls;
   inputDraft: string;
@@ -216,9 +216,9 @@ export default function TaskDetail(props: Props) {
   // history loads, that entry may still arrive.
   const actionError = () => {
     const error = props.actionError;
-    if (!error?.syncID) return error?.message;
+    if (!error?.syncID) return error;
     const recorded = timeline.loading() || syncEntries().some((e) => e.id === error.syncID && e.status !== null);
-    return recorded ? undefined : error.message;
+    return recorded ? null : error;
   };
   const refusal = () => props.actionError?.refusal ?? null;
   const [actionsMenuOpen, setActionsMenuOpen] = createSignal(false);
@@ -631,11 +631,7 @@ export default function TaskDetail(props: Props) {
   // the form stays on screen while a phone scrolls or shows its keyboard.
   const actionErrorLine = (placement: string) => (
     <Show when={actionError()}>
-      {(message) => (
-        <Alert class={placement} onDismiss={() => props.onActionError(null)}>
-          {message()}
-        </Alert>
-      )}
+      {(message) => <Alert class={placement} onDismiss={() => props.onActionError(null)} error={message()} />}
     </Show>
   );
 
@@ -1132,12 +1128,11 @@ export default function TaskDetail(props: Props) {
                   </Button>
                 </Show>
               }
-            >
-              {errorMessage(
+              error={errorMessage(
                 `Its ${props.rateLimit?.window || "current"} quota is exhausted. It resets in ${formatQuotaCountdown(props.rateLimit?.resetsAt, props.now)}.`,
                 "continue the agent",
               )}
-            </Alert>
+            />
           </Show>
           <Show when={props.error} keyed>
             {(error) => <FailureBox message={error} label="Task error" output />}
@@ -1339,7 +1334,11 @@ export default function TaskDetail(props: Props) {
                         </For>
                       </div>
                     </Show>
-                    <Show when={q().error}>{(message) => <Alert class={styles.queuedAlert}>{message()}</Alert>}</Show>
+                    <Show when={q().error}>
+                      {(cause) => (
+                        <Alert class={styles.queuedAlert} error={errorMessage(cause(), "send the queued message")} />
+                      )}
+                    </Show>
                   </div>
                   <div class={styles.queuedActions}>
                     <ActionButton
@@ -1533,13 +1532,11 @@ export default function TaskDetail(props: Props) {
                       Force Push to {refused().target === SyncTargetDefault ? props.baseBranch : props.branch}
                     </Button>
                   }
+                  error={errorMessage(
+                    `The safety checks flagged ${refused().issues.length === 1 ? "1 file" : `${refused().issues.length} files`}.`,
+                    "sync",
+                  )}
                 >
-                  <p>
-                    {errorMessage(
-                      `The safety checks flagged ${refused().issues.length === 1 ? "1 file" : `${refused().issues.length} files`}.`,
-                      "sync",
-                    )}
-                  </p>
                   <ul class={styles.safetyIssues}>
                     <For each={refused().issues}>
                       {(issue) => (

@@ -74,3 +74,10 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+.technical {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+}

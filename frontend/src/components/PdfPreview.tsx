@@ -7,7 +7,7 @@ import NextIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid
 import ActionButton from "./ActionButton";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import { loadPdf } from "../pdf";
 import { useTaskView } from "../taskView";
 import { taskRawURL } from "../runtimePath";
@@ -26,7 +26,7 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
   const [pdf, setPdf] = createSignal<PDFDocumentProxy | null>(null);
   const [width, setWidth] = createSignal(0);
   const [busy, setBusy] = createSignal(true);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   // Each retry loads the document again.
   const [attempt, setAttempt] = createSignal(0);
   const pageNumber = createMemo(() => {
@@ -179,9 +179,10 @@ export default function PdfPreview(props: { taskId: string; path: string; scroll
       </Show>
       <Show when={error()}>
         {(message) => (
-          <Alert actions={<RetryButton label="Retry PDF" onRetry={() => setAttempt((count) => count + 1)} />}>
-            {message()}
-          </Alert>
+          <Alert
+            actions={<RetryButton label="Retry PDF" onRetry={() => setAttempt((count) => count + 1)} />}
+            error={message()}
+          />
         )}
       </Show>
       <Show when={busy() && !error()}>

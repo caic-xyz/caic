@@ -14,7 +14,7 @@ import ActionButton from "./ActionButton";
 import CameraCapture from "./CameraCapture";
 import Dropdown from "./Dropdown";
 import Alert from "./Alert";
-import { errorMessage } from "../errors";
+import { CauseError, errorMessage, type ErrorMessage } from "../errors";
 import styles from "./PromptInput.module.css";
 
 interface Props {
@@ -57,7 +57,7 @@ export default function PromptInput(props: Props) {
   const [menuFlipped, setMenuFlipped] = createSignal(false);
   const [cameraOpen, setCameraOpen] = createSignal(false);
 
-  const [imageError, setImageError] = createSignal("");
+  const [imageError, setImageError] = createSignal<ErrorMessage | null>(null);
   let captureController = new AbortController();
   let active = true;
   onCleanup(() => {
@@ -79,7 +79,7 @@ export default function PromptInput(props: Props) {
   function adopt(blobs: Blob[]) {
     if (!active || props.disabled || !props.supportsImages) return;
     props.onAddImages(blobs);
-    setImageError("");
+    setImageError(null);
   }
 
   function addImages(blobs: Blob[]) {
@@ -147,7 +147,7 @@ export default function PromptInput(props: Props) {
   }
 
   function handleCameraCapture(img: Blob) {
-    if (cameraGeneration !== props.imageGeneration) throw new Error("The draft it belonged to is closed.");
+    if (cameraGeneration !== props.imageGeneration) throw new CauseError("The draft it belonged to is closed.");
     adopt([img]);
   }
 
@@ -247,9 +247,7 @@ export default function PromptInput(props: Props) {
       <Show when={props.children}>
         <div class={styles.actionRow}>{props.children}</div>
       </Show>
-      <Show when={imageError()}>
-        <Alert>{imageError()}</Alert>
-      </Show>
+      <Show when={imageError()}>{(error) => <Alert error={error()} />}</Show>
       <Show when={props.supportsImages && !props.imageConstraints}>
         <p role="status" class={styles.imageStatus}>
           Image attachments are unavailable until server limits load.

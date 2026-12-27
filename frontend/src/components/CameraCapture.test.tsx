@@ -4,6 +4,7 @@ import { afterEach, it } from "node:test";
 import { fireEvent, render } from "@solidjs/testing-library";
 import { expect, vi } from "@tests/expect";
 import CameraCapture from "./CameraCapture";
+import { CauseError } from "../errors";
 
 let originalDevices: PropertyDescriptor | undefined;
 afterEach(() => {
@@ -79,7 +80,7 @@ it("shows rejected attachment admission without closing the camera, allowing ret
   );
   const close = vi.fn();
   const capture = vi.fn().mockImplementationOnce(() => {
-    throw new Error("the images total more than 20 MiB");
+    throw new CauseError("The images total more than 20 MiB.");
   });
   const view = render(() => <CameraCapture onCapture={capture} onClose={close} />);
   const video = view.container.querySelector("video");

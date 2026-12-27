@@ -190,7 +190,7 @@ class ApiClient(
     suspend fun reviveTask(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/revive")
     /** Returns the log tail of a failed CI check run. */
     suspend fun getTaskCILog(id: String, jobID: String): CILogResp = request("GET", "/api/caic/v2/ci/log/$id?jobID=${java.net.URLEncoder.encode(jobID, "UTF-8")}")
-    /** Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled. */
+    /** Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID. */
     suspend fun syncTask(id: String, req: SyncReq): SyncResp = request("POST", "/api/caic/v2/tasks/$id/sync", json.encodeToString(req))
     /** Cancels the task's running sync. Responds 409 when no sync is running. */
     suspend fun cancelTaskSync(id: String): StatusResp = request("POST", "/api/caic/v2/tasks/$id/sync/cancel")

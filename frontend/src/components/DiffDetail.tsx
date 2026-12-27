@@ -29,7 +29,7 @@ import UnifiedDiffBlock from "./UnifiedDiffBlock";
 import NamedIcon from "./NamedIcon";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import { forgeCommitURL } from "./forgeLink";
 import styles from "./DiffDetail.module.css";
 
@@ -84,10 +84,10 @@ export default function DiffDetail(props: Props) {
   const view = useTaskView();
   let repositorySelect: HTMLSelectElement | undefined;
   const [repositories, setRepositories] = createStore<ViewRepository[]>([]);
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [stale, setStale] = createSignal(false);
-  const [refreshError, setRefreshError] = createSignal<string | null>(null);
+  const [refreshError, setRefreshError] = createSignal<ErrorMessage | null>(null);
   const [unavailable, setUnavailable] = createSignal(false);
   const [indexVersion, setIndexVersion] = createSignal(0);
   const [query, setQuery] = useSearchParams();
@@ -201,27 +201,24 @@ export default function DiffDetail(props: Props) {
             <Alert
               class={styles.diffAlert}
               actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
-            >
-              {message()}
-            </Alert>
+              error={message()}
+            />
           )}
         </Show>
         <Show when={unavailable()}>
           <Alert
             class={styles.diffAlert}
             actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
-          >
-            {errorMessage("The task was purged or left the task list.", "show the diff")}
-          </Alert>
+            error={errorMessage("The task was purged or left the task list.", "show the diff")}
+          />
         </Show>
         <Show when={error()}>
           {(message) => (
             <Alert
               class={styles.diffAlert}
               actions={<RetryButton label="Retry diff" onRetry={() => void retryIndex()} />}
-            >
-              {message()}
-            </Alert>
+              error={message()}
+            />
           )}
         </Show>
         <Show when={!loading() && !error()}>
@@ -489,7 +486,7 @@ function FileDiffRow(props: FileDiffRowProps) {
   let retryButton: HTMLButtonElement | undefined;
   let cancelFocus: (() => void) | undefined;
   const [diff, setDiff] = createSignal<string | null>(null);
-  const [loadError, setLoadError] = createSignal<string | null>(null);
+  const [loadError, setLoadError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(false);
   let loadedVersion = -1;
   let pendingVersion = -1;
@@ -626,9 +623,8 @@ function FileDiffRow(props: FileDiffRowProps) {
                     }}
                   />
                 }
-              >
-                {message()}
-              </Alert>
+                error={message()}
+              />
             )}
           </Show>
           <Show when={loading() && !loadError()}>

@@ -8,7 +8,7 @@ import { useAppState } from "../AppState";
 import { api } from "../api";
 import Alert from "../components/Alert";
 import type { ResourceSample } from "../components/StatsCharts";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import styles from "./SystemPage.module.css";
 
 const ResourceCharts = lazy(() =>
@@ -18,7 +18,7 @@ const ResourceCharts = lazy(() =>
 export default function SystemPage() {
   const state = useAppState();
   const [data, setData] = createSignal<SystemStatsResp | null>(null);
-  const [loadError, setLoadError] = createSignal("");
+  const [loadError, setLoadError] = createSignal<ErrorMessage | null>(null);
   const sampleTime = createMemo(() => state.serverHealth()?.time?.getTime());
   const samplingError = createMemo(() => {
     const health = state.serverHealth();
@@ -53,7 +53,7 @@ export default function SystemPage() {
         const result = await api.getSystemStats(lifetime.signal);
         if (!lifetime.signal.aborted) {
           setData(result);
-          setLoadError("");
+          setLoadError(null);
         }
       } catch (e: unknown) {
         if (!lifetime.signal.aborted) setLoadError(errorMessage(e, "load system utilization"));
@@ -97,10 +97,13 @@ export default function SystemPage() {
     <section class={styles.page} aria-label="System">
       <Show when={loadError()}>
         {/* The next health event loads the samples again. */}
-        <Alert>{`${loadError()}${retained()}`}</Alert>
+        {(error) => <Alert error={{ ...error(), text: `${error().text}${retained()}` }} />}
       </Show>
       <Show when={!loadError() && data()?.error}>
-        {(cause) => <Alert>{`${errorMessage(cause(), "sample system utilization")}${retained()}`}</Alert>}
+        {(cause) => {
+          const error = () => errorMessage(cause(), "sample system utilization");
+          return <Alert error={{ ...error(), text: `${error().text}${retained()}` }} />;
+        }}
       </Show>
       <Show
         when={stats().length > 0}

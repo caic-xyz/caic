@@ -563,7 +563,7 @@ public final class ApiClient {
     public func getTaskCILog(id: String, jobID: String) async throws -> CILogResp {
         try await request("GET", path: "/api/caic/v2/ci/log/\(id)?jobID=\(jobID.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? "")")
     }
-    /// Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled.
+    /// Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID.
     public func syncTask(id: String, req: SyncReq) async throws -> SyncResp {
         try await request("POST", path: "/api/caic/v2/tasks/\(id)/sync", body: try encoder.encode(req))
     }

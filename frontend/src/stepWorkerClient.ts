@@ -1,5 +1,6 @@
 // Runs one cancellable STEP worker per load and releases its WASM heap after completion or cancellation.
 
+import { CauseError } from "./errors";
 import type { StepLoadTimings } from "./stepTimings";
 import type { CadProgress, StepMesh, StepMessage, StepRequest } from "./stepProtocol";
 
@@ -46,7 +47,8 @@ export function loadStep(
     worker.onerror = (event) => {
       event.preventDefault();
       cleanup();
-      reject(new Error(event.message || "The STEP import worker did not start."));
+      // A worker script that did not load reports no message; one that threw reports its error.
+      reject(event.message ? new Error(event.message) : new CauseError("The STEP import worker did not start."));
     };
     worker.onmessageerror = () => {
       cleanup();

@@ -1,11 +1,12 @@
 // Spinner for a task history that is loading, or reconnecting on its own after a failure.
 import LoadingIcon from "@material-symbols/svg-400/outlined/progress_activity.svg?solid";
+import type { ErrorMessage } from "../errors";
 import Tooltip from "./Tooltip";
 import styles from "./HistoryStatus.module.css";
 
 // cause is why the connection failed, or null while the history loads.
-export default function HistoryStatus(props: { cause: string | null }) {
-  const reconnecting = () => (props.cause ? `Reconnecting. ${props.cause}` : undefined);
+export default function HistoryStatus(props: { cause: ErrorMessage | null }) {
+  const reconnecting = () => (props.cause ? `Reconnecting. ${props.cause.text}` : undefined);
   return (
     <span
       class={styles.status}

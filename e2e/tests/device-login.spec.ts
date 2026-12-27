@@ -231,7 +231,9 @@ test("session management revokes another device while retaining local loading an
       }),
     );
     await approval.goto("/sessions");
-    await expect(approval.getByRole("alert")).toHaveText("Could not load sessions. Injected failure.");
+    await expect(approval.getByRole("alert")).toContainText(
+      "Could not load sessions. Something went wrong on the server.",
+    );
     await approval.unroute(apiRoute("/auth/sessions"));
     const initial = Promise.withResolvers<void>();
     const refreshed = Promise.withResolvers<void>();

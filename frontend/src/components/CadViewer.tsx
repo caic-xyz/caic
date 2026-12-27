@@ -6,7 +6,7 @@ import FileViewerHeader from "./FileViewerHeader";
 import ActionButton from "./ActionButton";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import CadViewControls from "./CadViewControls";
 import WireframeIcon from "@material-symbols/svg-400/outlined/view_in_ar.svg?solid";
 import SolidIcon from "@material-symbols/svg-400/outlined/deployed_code.svg?solid";
@@ -111,7 +111,7 @@ export default function CadViewer(props: Props) {
     }
     return "";
   });
-  const [error, setError] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
   const [modelInfo, setModelInfo] = createSignal<CadModelInfo | null>(null);
   const [viewMode, setViewMode] = createSignal<CadViewMode>("solid");
   const [axesVisible, setAxesVisible] = createSignal(true);
@@ -294,9 +294,8 @@ export default function CadViewer(props: Props) {
                     }}
                   />
                 }
-              >
-                {message()}
-              </Alert>
+                error={message()}
+              />
             </div>
           )}
         </Show>

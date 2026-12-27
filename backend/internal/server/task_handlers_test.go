@@ -386,8 +386,8 @@ func TestTaskHandlersVNCWithoutDisplay(t *testing.T) {
 		t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
 	}
 	err := decodeError(t, w)
-	if err.Code != api.CodeConflict {
-		t.Errorf("code = %q, want %q", err.Code, api.CodeConflict)
+	if err.Code != api.CodeNoVNCDisplay {
+		t.Errorf("code = %q, want %q", err.Code, api.CodeNoVNCDisplay)
 	}
 }
 

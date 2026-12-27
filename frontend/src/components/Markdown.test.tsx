@@ -110,7 +110,11 @@ describe("Markdown", () => {
   });
 
   for (const [reason, clipboard, cause] of [
-    ["is rejected", { writeText: () => Promise.reject(new Error("clipboard denied")) }, "Clipboard denied."],
+    [
+      "is rejected",
+      { writeText: () => Promise.reject(new DOMException("Write permission denied.", "NotAllowedError")) },
+      "The browser denied the permission.",
+    ],
     ["has no clipboard API, as over plain HTTP", undefined, "The browser offers no clipboard on this page."],
   ] as const) {
     it(`shows a failed code block copy on its own block when the write ${reason}`, async () => {
@@ -138,7 +142,9 @@ describe("Markdown", () => {
     renderMarkdown("Source");
     await user.click(screen.getByTitle("Show raw"));
     await user.click(screen.getByTitle("Copy to clipboard"));
-    await waitFor(() => expect(screen.getByText("Could not copy the text. Clipboard denied.")).toBeVisible());
+    await waitFor(() =>
+      expect(screen.getByText("Could not copy the text. An unexpected error occurred.")).toBeVisible(),
+    );
   });
 
   it("reports when the clipboard API is unavailable", async () => {

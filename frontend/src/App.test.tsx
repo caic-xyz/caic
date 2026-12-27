@@ -646,13 +646,13 @@ describe("structured warnings", () => {
     handlers.onError(new Error("malformed event"));
     handlers.onError(new Error("malformed event"));
     const listed = () => Array.from(screen.getByTestId("message-announcements").children, (item) => item.textContent);
-    expect(listed()).toEqual([updated.message, "Could not receive task updates. Malformed event."]);
+    expect(listed()).toEqual([updated.message, "Could not receive task updates. An unexpected error occurred."]);
 
     // Dismissing one of several messages keeps the keyboard at the list.
     const [first] = messages.getAllByRole("button", { name: "Dismiss message" });
     if (!first) throw new Error("Messages have no dismiss button");
     fireEvent.click(first);
-    expect(listed()).toEqual(["Could not receive task updates. Malformed event."]);
+    expect(listed()).toEqual(["Could not receive task updates. An unexpected error occurred."]);
     expect(screen.getByRole("button", { name: "1 message" })).toHaveFocus();
   });
 });
@@ -1949,7 +1949,7 @@ describe("App keyboard shortcuts", () => {
     const user = userEvent.setup();
     const task = makeTask({ state: "waiting" });
     vi.mocked(api.getTask).mockResolvedValue(task);
-    vi.mocked(api.clearContext).mockRejectedValueOnce(new Error("task is not waiting or asking"));
+    vi.mocked(api.clearContext).mockRejectedValueOnce(new APIError(409, "INVALID_TASK_STATE"));
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     renderApp("/task/@task1+do-something");
     await waitForTaskEventsSubscription();
@@ -1966,7 +1966,7 @@ describe("App keyboard shortcuts", () => {
     await clear();
     expect(api.clearContext).toHaveBeenCalledWith("task1");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not clear the context. Task is not waiting or asking.",
+      "Could not clear the context. The task's state does not allow it.",
     );
   });
 
@@ -1992,8 +1992,10 @@ describe("App keyboard shortcuts", () => {
     await user.click(stop("task2"));
     expect(vi.mocked(api.stopTask).mock.calls).toEqual([["task1"], ["task2"]]);
 
-    pending.reject(new Error("runtime unreachable"));
-    expect(await card("task1").findByRole("alert")).toHaveTextContent("Could not stop the task. Runtime unreachable.");
+    pending.reject(new APIError(502, "RUNTIME_UNAVAILABLE"));
+    expect(await card("task1").findByRole("alert")).toHaveTextContent(
+      "Could not stop the task. The task's container did not respond.",
+    );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     expect(stop("task1")).toBeEnabled();
     // The next attempt clears the failure.
@@ -2817,9 +2819,11 @@ describe("App repo chips: No repository", () => {
     expect(await screen.findByText(/\(update available\)/)).toBeInTheDocument();
     expect(api.getVersion).toHaveBeenCalledTimes(2);
 
-    vi.mocked(api.getVersion).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(api.getVersion).mockRejectedValueOnce(new APIError(500, "UPDATE_CHECK_FAILED"));
     await user.click(screen.getByRole("button", { name: "Check for updates" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Could not check for updates. Offline.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not check for updates. The server could not reach GitHub to check for updates.",
+    );
   });
 
   it("opens Monitoring on Usage and only loads the selected section", async () => {
@@ -3035,9 +3039,13 @@ describe("App repo chips: No repository", () => {
     first.resolve(original);
     await waitFor(() => expect(api.updatePreferences).toHaveBeenCalledTimes(2));
     expect(status).toHaveTextContent("Saving settings…");
-    second.reject(new Error("Settings storage unavailable"));
+    const storageFailure = new APIError(500, "INTERNAL_ERROR");
+    storageFailure.message = "failed to save preferences";
+    second.reject(storageFailure);
     await waitFor(() => expect(status).toHaveTextContent("Settings not saved"));
-    expect(screen.getByRole("alert")).toHaveTextContent("Could not save the settings. Settings storage unavailable.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Could not save the settings. Something went wrong on the server.Technical detailsINTERNAL_ERROR: failed to save preferences",
+    );
     await user.click(screen.getByRole("checkbox", { name: "Auto-fix CI failures" }));
     expect(status).toHaveTextContent("Saving settings…");
     retry.resolve(original);
@@ -3121,10 +3129,10 @@ describe("App repo chips: No repository", () => {
     const { history } = renderApp("/settings");
     const docker = within(await screen.findByRole("group", { name: "docker" }));
     expect(await docker.findByRole("alert")).toHaveTextContent(
-      "Could not load the image refresh status. Runtime unavailable.",
+      "Could not load the image refresh status. An unexpected error occurred.",
     );
     await user.click(docker.getByRole("button", { name: "Refresh image and coding agents for docker" }));
-    await docker.findByText("Could not refresh the image. Disk full.");
+    await docker.findByText("Could not refresh the image. An unexpected error occurred.");
 
     // The page checks the status again when it opens, and on a timer after that.
     vi.mocked(api.getImageRefresh).mockResolvedValue({ state: "idle" });
@@ -3133,7 +3141,7 @@ describe("App repo chips: No repository", () => {
     history.set({ value: "/settings" });
     const reopened = within(await screen.findByRole("group", { name: "docker" }));
     await waitFor(() => expect(reopened.getAllByRole("alert")).toHaveLength(1));
-    expect(reopened.getByRole("alert")).toHaveTextContent("Could not refresh the image. Disk full.");
+    expect(reopened.getByRole("alert")).toHaveTextContent("Could not refresh the image. An unexpected error occurred.");
   });
 
   it("shows scheduled image warmup in settings", async () => {
@@ -3380,7 +3388,7 @@ describe("App repo chips: No repository", () => {
   it("shows mapping validation failures and sends only editable mapping fields", async () => {
     const user = userEvent.setup();
     vi.mocked(api.updatePreferences).mockRejectedValueOnce(
-      new Error("cacheMappings[0]: host path must be absolute or home-relative"),
+      new APIError(400, "INVALID_MOUNT", { setting: "cacheMappings", index: 0 }),
     );
     renderApp("/settings?section=storage");
 
@@ -3401,7 +3409,7 @@ describe("App repo chips: No repository", () => {
       }),
     );
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Could not save the settings. CacheMappings[0]: host path must be absolute or home-relative.",
+      "Could not save the settings. Custom cache 1 has an invalid path.",
     );
   });
 
@@ -4270,7 +4278,7 @@ describe("account-owned image drafts", () => {
     editDraft(prompt, "retry prompt");
     chooseDraftImage(form, new File(["image"], "image.png", { type: "image/png" }));
     fireEvent.click(within(form).getByTestId("submit-task"));
-    await screen.findByText("Could not create the task. Offline.");
+    await screen.findByText("Could not create the task. An unexpected error occurred.");
     expect(revoke).not.toHaveBeenCalled();
     expect(prompt).toHaveTextContent("retry prompt");
     expect(within(form).getByRole("img", { name: "attached" })).toBeInTheDocument();
@@ -4462,7 +4470,7 @@ it("reports a dispatched message failure after navigation and retains the origin
   view.history.set({ value: "/" });
   await waitFor(() => expect(screen.queryByTestId("task-detail-form")).not.toBeInTheDocument());
   sent.reject(new Error("Connection interrupted"));
-  await screen.findByText("Could not send the message. Connection interrupted.");
+  await screen.findByText("Could not send the message. An unexpected error occurred.");
   expect(revoke).not.toHaveBeenCalled();
   view.history.set({ value: "/task/@task1+task" });
   const retry = await screen.findByTestId("task-detail-form");
@@ -4697,15 +4705,16 @@ it("keeps what the user answered when the send fails, and drops it with the task
     const draft = { ...newAnswerDraft("ask1"), selections: new Map([[0, new Set(["Redis"])]]) };
     answer.send(draft, "Redis");
     expect(answer.draft()?.submission).toEqual({ kind: "sending" });
-    sent.reject(new Error("agent is not running"));
+    sent.reject(new APIError(409, "AGENT_UNAVAILABLE"));
+    const failure = "Could not send the answer. The agent is not accepting input right now.";
     await waitFor(() =>
       expect(answer.draft()).toEqual({
         ...draft,
-        submission: { kind: "draft", error: "Could not send the answer. Agent is not running." },
+        submission: { kind: "draft", error: { text: failure, details: "AGENT_UNAVAILABLE" } },
       }),
     );
     // The card shows the failure while the task is closed; dismissing it keeps the choice.
-    expect(store.taskCardError("task1")?.message).toBe("Could not send the answer. Agent is not running.");
+    expect(store.taskCardError("task1")?.text).toBe(failure);
     store.dismissTaskCardError("task1");
     expect(store.taskCardError("task1")).toBeNull();
     expect(answer.draft()).toEqual(draft);
@@ -4719,21 +4728,21 @@ it("keeps what the user answered when the send fails, and drops it with the task
 });
 
 it("shows a failed answer on the card after another action of the task failed", async () => {
-  vi.mocked(api.sendInput).mockRejectedValueOnce(new Error("agent is not running"));
+  vi.mocked(api.sendInput).mockRejectedValueOnce(new APIError(409, "AGENT_UNAVAILABLE"));
+  const answerFailure = "Could not send the answer. The agent is not accepting input right now.";
+  const compactFailure = "Could not compact the context. The agent is not accepting input right now.";
   const { store, view } = await renderStore();
   try {
     dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ state: "asking" })] });
-    store.setTaskActionError("task1", "Could not sync. Push rejected.");
+    store.setTaskActionError("task1", { text: "Could not sync. Push rejected.", details: null });
     store.answerControls("task1").send(newAnswerDraft("ask1"), "Redis");
-    await waitFor(() =>
-      expect(store.taskCardError("task1")?.message).toBe("Could not send the answer. Agent is not running."),
-    );
+    await waitFor(() => expect(store.taskCardError("task1")?.text).toBe(answerFailure));
 
     // A later failure covers the answer's until it is dismissed.
-    store.setTaskActionError("task1", "Could not compact the context. Agent is not running.");
-    expect(store.taskCardError("task1")?.message).toBe("Could not compact the context. Agent is not running.");
+    store.setTaskActionError("task1", { text: compactFailure, details: null });
+    expect(store.taskCardError("task1")?.text).toBe(compactFailure);
     store.dismissTaskCardError("task1");
-    expect(store.taskCardError("task1")?.message).toBe("Could not send the answer. Agent is not running.");
+    expect(store.taskCardError("task1")?.text).toBe(answerFailure);
     store.dismissTaskCardError("task1");
     expect(store.taskCardError("task1")).toBeNull();
   } finally {
@@ -4769,7 +4778,7 @@ it("drops restored drafts and late failures of tasks missing from a complete sna
   });
   const { store, view } = await renderStore();
   try {
-    store.setTaskActionError("gone", "Could not stop the task. Task not found.");
+    store.setTaskActionError("gone", { text: "Could not stop the task. It does not exist.", details: null });
     dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})], complete: false });
     expect(store.inputDraft("gone")).toBe("unlisted");
     dispatchSSE({ kind: "snapshot", snapshot: [makeTask({})] });
@@ -5231,7 +5240,7 @@ it("retries an ordinary component-render failure without replacing the document"
     </AuthProvider>
   ));
   try {
-    await screen.findByText("Could not show this page. Temporary render failure.");
+    await screen.findByText("Could not show this page. An unexpected error occurred.");
     expect(screen.getByRole("button", { name: "Reload page" })).toBeVisible();
     const user = userEvent.setup();
     // Plain HTTP has no clipboard API.

@@ -148,9 +148,10 @@ function ArchivedSessionBody(props: {
       </Show>
       <Show when={body.error()}>
         {(error) => (
-          <Alert actions={<RetryButton label="Retry session history" onRetry={body.retry} />}>
-            {errorMessage(error().cause, "load the session history")}
-          </Alert>
+          <Alert
+            actions={<RetryButton label="Retry session history" onRetry={body.retry} />}
+            error={errorMessage(error().cause, "load the session history")}
+          />
         )}
       </Show>
       <For each={turns()}>

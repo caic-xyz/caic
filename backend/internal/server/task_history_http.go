@@ -397,7 +397,7 @@ func historyScope(ctx context.Context) string {
 }
 
 func historyConflict() error {
-	return &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "history reference expired; fetch history/manifest"}
+	return &api.Error{Status: http.StatusConflict, Code: api.CodeHistoryExpired, Message: "history reference expired; fetch history/manifest"}
 }
 
 func historyBadRange() error {

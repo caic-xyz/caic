@@ -659,7 +659,7 @@ func TestMCPTools(t *testing.T) {
 			code    api.ErrorCode
 		}{
 			{name: "empty_message_preserves_pending", state: task.StateRunning, code: api.CodeBadRequest},
-			{name: "enqueue_failure_reports_canceled_prompt", message: "replacement", state: task.StateStopped, code: api.CodeConflict},
+			{name: "enqueue_failure_reports_canceled_prompt", message: "replacement", state: task.StateStopped, code: api.CodeInvalidTaskState},
 		} {
 			t.Run("error/replace/"+tc.name, func(t *testing.T) {
 				t.Parallel()

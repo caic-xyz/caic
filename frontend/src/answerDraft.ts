@@ -1,7 +1,8 @@
 // A task's unconfirmed answer to an agent question, which outlives the question card that edits it.
+import type { ErrorMessage } from "./errors";
 
 export type AnswerSubmission =
-  { kind: "draft"; error: string | null } | { kind: "sending" } | { kind: "sent"; answer: string };
+  { kind: "draft"; error: ErrorMessage | null } | { kind: "sending" } | { kind: "sent"; answer: string };
 
 /** AnswerDraft is what the user entered for one question card, and what became of it. */
 export interface AnswerDraft {

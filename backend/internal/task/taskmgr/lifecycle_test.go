@@ -725,7 +725,7 @@ func TestLifecycle(t *testing.T) {
 					t.Fatal("Sync succeeded despite the rejected hook")
 				}
 				got := loggedSyncRecords(t, e)
-				if se, ok := errors.AsType[*SyncError](err); !ok || se.Cancelled || len(got) == 0 || se.SyncID != got[0].SyncID {
+				if se, ok := errors.AsType[*SyncError](err); !ok || se.Err.Code == CodeSyncCancelled || len(got) == 0 || se.SyncID != got[0].SyncID {
 					t.Fatalf("Sync error = %#v, want one naming the sync of records %+v", err, got)
 				}
 				if len(got) != 3 || got[0].Phase != v4.SyncPhaseStart || got[1].Output != "lint failed\n" {
@@ -744,8 +744,8 @@ func TestLifecycle(t *testing.T) {
 				dir := e.Task().Repos[0].GitRoot
 				want := preparationGit(t, dir, "rev-parse", "refs/heads/main")
 				_, err := e.Lifecycle.Sync(t.Context(), SyncTargetDefault, true)
-				if te, ok := errors.AsType[*Error](err); !ok || te.Kind != KindInternal {
-					t.Fatalf("err = %v, want KindInternal", err)
+				if te, ok := errors.AsType[*Error](err); !ok || te.Kind != KindRemote {
+					t.Fatalf("err = %v, want KindRemote", err)
 				}
 				if got := preparationGit(t, dir, "rev-parse", "refs/heads/main"); got != want {
 					t.Fatalf("main = %s, want it unchanged at %s", got, want)
@@ -832,8 +832,8 @@ func TestLifecycle(t *testing.T) {
 				if got, ok := errors.AsType[*Error](err); !ok || got.Kind != KindConflict || !strings.Contains(got.Msg, "cancelled") {
 					t.Fatalf("Sync error = %v, want a cancelled conflict", err)
 				}
-				if se, ok := errors.AsType[*SyncError](err); !ok || !se.Cancelled {
-					t.Fatalf("Sync error = %#v, want one marked cancelled", err)
+				if se, ok := errors.AsType[*SyncError](err); !ok || se.Err.Code != CodeSyncCancelled {
+					t.Fatalf("Sync error = %#v, want one coded SYNC_CANCELLED", err)
 				}
 				got := loggedSyncRecords(t, e)
 				if len(got) != 2 || got[1].Phase != v4.SyncPhaseEnd || got[1].Status != v4.SyncStatusCancelled || got[1].Error != "" {

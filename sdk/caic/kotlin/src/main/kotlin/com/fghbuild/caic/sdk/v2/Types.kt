@@ -305,6 +305,30 @@ sealed interface ErrorCode {
         override val value = "BAD_REQUEST"
     }
     @Serializable
+    data object InvalidMount : ErrorCode {
+        override val value = "INVALID_MOUNT"
+    }
+    @Serializable
+    data object InvalidOauthState : ErrorCode {
+        override val value = "INVALID_OAUTH_STATE"
+    }
+    @Serializable
+    data object InvalidTailscaleTags : ErrorCode {
+        override val value = "INVALID_TAILSCALE_TAGS"
+    }
+    @Serializable
+    data object TailscaleKeyRejected : ErrorCode {
+        override val value = "TAILSCALE_KEY_REJECTED"
+    }
+    @Serializable
+    data object TailscaleNotConfigured : ErrorCode {
+        override val value = "TAILSCALE_NOT_CONFIGURED"
+    }
+    @Serializable
+    data object UnknownCache : ErrorCode {
+        override val value = "UNKNOWN_CACHE"
+    }
+    @Serializable
     data object UnknownHarness : ErrorCode {
         override val value = "UNKNOWN_HARNESS"
     }
@@ -313,20 +337,12 @@ sealed interface ErrorCode {
         override val value = "UNKNOWN_REPOSITORY"
     }
     @Serializable
-    data object UnsupportedModel : ErrorCode {
-        override val value = "UNSUPPORTED_MODEL"
-    }
-    @Serializable
-    data object InvalidOauthState : ErrorCode {
-        override val value = "INVALID_OAUTH_STATE"
-    }
-    @Serializable
-    data object UnknownCache : ErrorCode {
-        override val value = "UNKNOWN_CACHE"
-    }
-    @Serializable
     data object UnknownRuntime : ErrorCode {
         override val value = "UNKNOWN_RUNTIME"
+    }
+    @Serializable
+    data object UnsupportedModel : ErrorCode {
+        override val value = "UNSUPPORTED_MODEL"
     }
     @Serializable
     data object Unauthorized : ErrorCode {
@@ -349,12 +365,76 @@ sealed interface ErrorCode {
         override val value = "OAUTH_PROVIDER_UNAVAILABLE"
     }
     @Serializable
+    data object AccountDisabled : ErrorCode {
+        override val value = "ACCOUNT_DISABLED"
+    }
+    @Serializable
+    data object AgentUnavailable : ErrorCode {
+        override val value = "AGENT_UNAVAILABLE"
+    }
+    @Serializable
     data object Conflict : ErrorCode {
         override val value = "CONFLICT"
     }
     @Serializable
+    data object ForgeNotConfigured : ErrorCode {
+        override val value = "FORGE_NOT_CONFIGURED"
+    }
+    @Serializable
+    data object HistoryExpired : ErrorCode {
+        override val value = "HISTORY_EXPIRED"
+    }
+    @Serializable
+    data object InvalidTaskState : ErrorCode {
+        override val value = "INVALID_TASK_STATE"
+    }
+    @Serializable
+    data object NoCiFailure : ErrorCode {
+        override val value = "NO_CI_FAILURE"
+    }
+    @Serializable
+    data object NoContainer : ErrorCode {
+        override val value = "NO_CONTAINER"
+    }
+    @Serializable
+    data object NoPullRequest : ErrorCode {
+        override val value = "NO_PULL_REQUEST"
+    }
+    @Serializable
+    data object NoRepository : ErrorCode {
+        override val value = "NO_REPOSITORY"
+    }
+    @Serializable
+    data object NoVncDisplay : ErrorCode {
+        override val value = "NO_VNC_DISPLAY"
+    }
+    @Serializable
+    data object QueuedInputGone : ErrorCode {
+        override val value = "QUEUED_INPUT_GONE"
+    }
+    @Serializable
     data object RepositoryPathConflict : ErrorCode {
         override val value = "REPOSITORY_PATH_CONFLICT"
+    }
+    @Serializable
+    data object SyncCancelled : ErrorCode {
+        override val value = "SYNC_CANCELLED"
+    }
+    @Serializable
+    data object TaskBusy : ErrorCode {
+        override val value = "TASK_BUSY"
+    }
+    @Serializable
+    data object UnknownOwner : ErrorCode {
+        override val value = "UNKNOWN_OWNER"
+    }
+    @Serializable
+    data object PayloadTooLarge : ErrorCode {
+        override val value = "PAYLOAD_TOO_LARGE"
+    }
+    @Serializable
+    data object QuotaExceeded : ErrorCode {
+        override val value = "QUOTA_EXCEEDED"
     }
     @Serializable
     data object InternalError : ErrorCode {
@@ -369,6 +449,22 @@ sealed interface ErrorCode {
         override val value = "UPDATE_UNAVAILABLE"
     }
     @Serializable
+    data object ModelRefreshFailed : ErrorCode {
+        override val value = "MODEL_REFRESH_FAILED"
+    }
+    @Serializable
+    data object RemoteFailed : ErrorCode {
+        override val value = "REMOTE_FAILED"
+    }
+    @Serializable
+    data object RuntimeUnavailable : ErrorCode {
+        override val value = "RUNTIME_UNAVAILABLE"
+    }
+    @Serializable
+    data object FeatureUnavailable : ErrorCode {
+        override val value = "FEATURE_UNAVAILABLE"
+    }
+    @Serializable
     data class Other(override val value: String) : ErrorCode
 }
 
@@ -379,22 +475,46 @@ object ErrorCodeSerializer : KSerializer<ErrorCode> {
         val v = decoder.decodeString()
         return when (v) {
             "BAD_REQUEST" -> ErrorCode.BadRequest
+            "INVALID_MOUNT" -> ErrorCode.InvalidMount
+            "INVALID_OAUTH_STATE" -> ErrorCode.InvalidOauthState
+            "INVALID_TAILSCALE_TAGS" -> ErrorCode.InvalidTailscaleTags
+            "TAILSCALE_KEY_REJECTED" -> ErrorCode.TailscaleKeyRejected
+            "TAILSCALE_NOT_CONFIGURED" -> ErrorCode.TailscaleNotConfigured
+            "UNKNOWN_CACHE" -> ErrorCode.UnknownCache
             "UNKNOWN_HARNESS" -> ErrorCode.UnknownHarness
             "UNKNOWN_REPOSITORY" -> ErrorCode.UnknownRepository
-            "UNSUPPORTED_MODEL" -> ErrorCode.UnsupportedModel
-            "INVALID_OAUTH_STATE" -> ErrorCode.InvalidOauthState
-            "UNKNOWN_CACHE" -> ErrorCode.UnknownCache
             "UNKNOWN_RUNTIME" -> ErrorCode.UnknownRuntime
+            "UNSUPPORTED_MODEL" -> ErrorCode.UnsupportedModel
             "UNAUTHORIZED" -> ErrorCode.Unauthorized
             "FORBIDDEN" -> ErrorCode.Forbidden
             "NOT_FOUND" -> ErrorCode.NotFound
             "OAUTH_GRANT_NOT_FOUND" -> ErrorCode.OauthGrantNotFound
             "OAUTH_PROVIDER_UNAVAILABLE" -> ErrorCode.OauthProviderUnavailable
+            "ACCOUNT_DISABLED" -> ErrorCode.AccountDisabled
+            "AGENT_UNAVAILABLE" -> ErrorCode.AgentUnavailable
             "CONFLICT" -> ErrorCode.Conflict
+            "FORGE_NOT_CONFIGURED" -> ErrorCode.ForgeNotConfigured
+            "HISTORY_EXPIRED" -> ErrorCode.HistoryExpired
+            "INVALID_TASK_STATE" -> ErrorCode.InvalidTaskState
+            "NO_CI_FAILURE" -> ErrorCode.NoCiFailure
+            "NO_CONTAINER" -> ErrorCode.NoContainer
+            "NO_PULL_REQUEST" -> ErrorCode.NoPullRequest
+            "NO_REPOSITORY" -> ErrorCode.NoRepository
+            "NO_VNC_DISPLAY" -> ErrorCode.NoVncDisplay
+            "QUEUED_INPUT_GONE" -> ErrorCode.QueuedInputGone
             "REPOSITORY_PATH_CONFLICT" -> ErrorCode.RepositoryPathConflict
+            "SYNC_CANCELLED" -> ErrorCode.SyncCancelled
+            "TASK_BUSY" -> ErrorCode.TaskBusy
+            "UNKNOWN_OWNER" -> ErrorCode.UnknownOwner
+            "PAYLOAD_TOO_LARGE" -> ErrorCode.PayloadTooLarge
+            "QUOTA_EXCEEDED" -> ErrorCode.QuotaExceeded
             "INTERNAL_ERROR" -> ErrorCode.InternalError
             "UPDATE_CHECK_FAILED" -> ErrorCode.UpdateCheckFailed
             "UPDATE_UNAVAILABLE" -> ErrorCode.UpdateUnavailable
+            "MODEL_REFRESH_FAILED" -> ErrorCode.ModelRefreshFailed
+            "REMOTE_FAILED" -> ErrorCode.RemoteFailed
+            "RUNTIME_UNAVAILABLE" -> ErrorCode.RuntimeUnavailable
+            "FEATURE_UNAVAILABLE" -> ErrorCode.FeatureUnavailable
             else -> ErrorCode.Other(v)
         }
     }

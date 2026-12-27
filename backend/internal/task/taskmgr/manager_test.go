@@ -3457,7 +3457,7 @@ func TestManager(t *testing.T) {
 				m.Insert(child.ID, m.NewEntry(child, nil))
 			}
 			_, err := src.Lifecycle.ForkDelegated(t.Context(), &ForkParams{Prompt: agent.Prompt{Text: "one too many"}})
-			if err == nil || !strings.Contains(err.Error(), "10 non-purged child tasks") {
+			if q, ok := errors.AsType[*QuotaError](err); !ok || q.Limit != maxDelegatedTasksPerParent {
 				t.Fatalf("ForkDelegated() error = %v, want child-task limit", err)
 			}
 		})
@@ -9682,7 +9682,7 @@ func runPreparationTests(t *testing.T) {
 		rejected := 0
 		for range entries {
 			if err := <-results; err != nil {
-				if te, ok := errors.AsType[*Error](err); !ok || te.Kind != KindConflict {
+				if _, ok := errors.AsType[*QuotaError](err); !ok {
 					t.Fatal(err)
 				}
 				rejected++

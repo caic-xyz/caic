@@ -350,18 +350,20 @@ func TestToDTO(t *testing.T) {
 		cases := []struct {
 			name       string
 			kind       taskmgr.ErrorKind
+			code       taskmgr.Code
 			wantStatus int
 			wantCode   api.ErrorCode
 		}{
-			{"not_found", taskmgr.KindNotFound, http.StatusNotFound, api.CodeNotFound},
-			{"conflict", taskmgr.KindConflict, http.StatusConflict, api.CodeConflict},
-			{"bad_request", taskmgr.KindBadRequest, http.StatusBadRequest, api.CodeBadRequest},
-			{"internal", taskmgr.KindInternal, http.StatusInternalServerError, api.CodeInternalError},
+			{"not_found", taskmgr.KindNotFound, "", http.StatusNotFound, api.CodeNotFound},
+			{"conflict", taskmgr.KindConflict, taskmgr.CodeTaskBusy, http.StatusConflict, api.CodeTaskBusy},
+			{"bad_request", taskmgr.KindBadRequest, "", http.StatusBadRequest, api.CodeBadRequest},
+			{"internal", taskmgr.KindInternal, "", http.StatusInternalServerError, api.CodeInternalError},
+			{"remote", taskmgr.KindRemote, "", http.StatusBadGateway, api.CodeRemoteFailed},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
-				got := toDTO(&taskmgr.Error{Kind: tc.kind, Msg: "boom"})
+				got := toDTO(&taskmgr.Error{Kind: tc.kind, Code: tc.code, Msg: "boom"})
 				apiErr, ok := errors.AsType[*api.Error](got)
 				if !ok {
 					t.Fatalf("toDTO returned %T, want *api.Error", got)
@@ -415,16 +417,16 @@ func TestToDTO(t *testing.T) {
 
 	t.Run("sync_names_its_record", func(t *testing.T) {
 		t.Parallel()
-		got := toDTO(&taskmgr.SyncError{SyncID: "sync1", Cancelled: true, Err: &taskmgr.Error{Kind: taskmgr.KindConflict, Msg: "sync cancelled"}})
+		got := toDTO(&taskmgr.SyncError{SyncID: "sync1", Err: &taskmgr.Error{Kind: taskmgr.KindConflict, Code: taskmgr.CodeSyncCancelled, Msg: "sync cancelled"}})
 		apiErr, ok := errors.AsType[*api.Error](got)
 		if !ok {
 			t.Fatalf("toDTO returned %T, want *api.Error", got)
 		}
-		if apiErr.Status != http.StatusConflict || apiErr.Message != "sync cancelled" {
-			t.Errorf("Status, Message = %d, %q; want those of the wrapped taskmgr error", apiErr.Status, apiErr.Message)
+		if apiErr.Status != http.StatusConflict || apiErr.Code != api.CodeSyncCancelled || apiErr.Message != "sync cancelled" {
+			t.Errorf("Status, Code, Message = %d, %q, %q; want those of the wrapped taskmgr error", apiErr.Status, apiErr.Code, apiErr.Message)
 		}
-		if apiErr.Details["syncID"] != "sync1" || apiErr.Details["cancelled"] != true {
-			t.Errorf("Details = %v, want the sync's ID and cancellation", apiErr.Details)
+		if !reflect.DeepEqual(apiErr.Details, map[string]any{"syncID": "sync1"}) {
+			t.Errorf("Details = %v, want the sync's ID", apiErr.Details)
 		}
 	})
 
@@ -599,8 +601,8 @@ func TestReadAndDecodeBody(t *testing.T) {
 						if err := json.UnmarshalRead(w.Body, &response); err != nil {
 							t.Fatal(err)
 						}
-						if response.Error.Code != api.CodeBadRequest {
-							t.Fatalf("error code: %s", response.Error.Code)
+						if response.Error.Code != api.CodePayloadTooLarge || response.Details["maxBytes"] != float64(maxJSONRequestBytes) {
+							t.Fatalf("error = %s %v", response.Error.Code, response.Details)
 						}
 					} else if !ok {
 						t.Fatalf("boundary rejected: %d", w.Code)

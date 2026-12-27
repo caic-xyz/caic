@@ -62,7 +62,14 @@ import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
 import { antigravityConversationTranscriptPath, taskViewURL } from "./runtimePath";
 import { isUnsentAnswer, type AnswerControls, type AnswerDraft, type AnswerSubmission } from "./answerDraft";
-import { errorMessage, fetchServer, responseError, type TaskActionError } from "./errors";
+import {
+  CauseError,
+  errorMessage,
+  fetchServer,
+  responseError,
+  type ErrorMessage,
+  type TaskActionError,
+} from "./errors";
 import { evictTaskDiff, invalidateTaskDiff, taskDiffCache } from "./diffCache";
 import { deferFocus } from "./deferFocus";
 import { api, streamSilenceLimitMs } from "./api";
@@ -117,6 +124,8 @@ type AppMessage = {
   id: string;
   message: string;
   details: WarningDetail[];
+  // technical is diagnostic text of a local failure, such as the server's message, shown collapsed.
+  technical: string | null;
   category: WarningCategory | null;
   // notice marks a message that reports no failure.
   notice: boolean;
@@ -140,11 +149,11 @@ function updateTaskDiffCache(previous: Task | undefined, next: Task): void {
 export interface ImageRefresh {
   status: ImageRefreshStatus;
   // startError stays until the next start; status polls do not clear it.
-  startError: string;
+  startError: ErrorMessage | null;
   // statusError stays until a status poll succeeds.
-  statusError: string;
+  statusError: ErrorMessage | null;
 }
-const noImageRefresh: ImageRefresh = { status: { state: "idle" }, startError: "", statusError: "" };
+const noImageRefresh: ImageRefresh = { status: { state: "idle" }, startError: null, statusError: null };
 
 function createAppStore() {
   const navigate = useNavigate();
@@ -215,7 +224,7 @@ function createAppStore() {
   const [settledLoading, setSettledLoading] = createSignal(false);
   const [settledError, setSettledError] = createSignal("");
   const [submitting, setSubmitting] = createSignal(false);
-  const [createError, setCreateError] = createSignal("");
+  const [createError, setCreateError] = createSignal<ErrorMessage | null>(null);
   const [initializing, setInitializing] = createSignal(true);
   const [repos, setRepos] = createSignal<Repo[]>([]);
   const [selectedRepos, setSelectedRepos] = createSignal<RepoEntry[]>([]);
@@ -260,23 +269,22 @@ function createAppStore() {
   const [wellKnownCacheSizes, setWellKnownCacheSizes] = createSignal<Record<string, CacheSize | undefined>>({});
   const [cacheMappings, setCacheMappings] = createSignal<CacheMappingResp[]>([]);
   const [customMounts, setCustomMounts] = createSignal<MountMappingResp[]>([]);
-  const [settingsError, setSettingsError] = createSignal("");
+  const [settingsError, setSettingsError] = createSignal<ErrorMessage | null>(null);
   const [settingsSavePhase, setSettingsSavePhase] = createSignal<"idle" | "saving" | "saved">("idle");
   const [settingsDraftDirty, setSettingsDraftDirty] = createSignal(false);
   const settingsSaveState = () => (settingsDraftDirty() ? "dirty" : settingsSavePhase());
   const [oauthGrants, setOAuthGrants] = createSignal<OAuthGrantResp[]>([]);
-  const [oauthGrantError, setOAuthGrantError] = createSignal("");
-  const [oauthRevokeError, setOAuthRevokeError] = createSignal<{ grantID: string; message: string } | null>(null);
+  const [oauthGrantError, setOAuthGrantError] = createSignal<ErrorMessage | null>(null);
+  const [oauthRevokeError, setOAuthRevokeError] = createSignal<{ grantID: string; error: ErrorMessage } | null>(null);
   const [revokingOAuthGrantID, setRevokingOAuthGrantID] = createSignal<string | null>(null);
   const [versionInfo, setVersionInfo] = createSignal<VersionResp | null>(null);
-  const [versionCheckError, setVersionCheckError] = createSignal("");
+  const [versionCheckError, setVersionCheckError] = createSignal<ErrorMessage | null>(null);
   const [updateStatus, setUpdateStatus] = createSignal<string>("");
-  const [updateError, setUpdateError] = createSignal("");
+  const [updateError, setUpdateError] = createSignal<ErrorMessage | null>(null);
   const [refreshingHarness, setRefreshingHarness] = createSignal<Harness | null>(null);
-  const [modelRefreshStatus, setModelRefreshStatus] = createSignal<{
-    state: "error" | "success";
-    message: string;
-  } | null>(null);
+  const [modelRefreshStatus, setModelRefreshStatus] = createSignal<
+    { state: "success"; message: string } | { state: "error"; error: ErrorMessage } | null
+  >(null);
   const [imageRefreshes, setImageRefreshes] = createSignal<Record<string, ImageRefresh>>({});
   const imageRefresh = (runtimeName: string) => imageRefreshes()[runtimeName] ?? noImageRefresh;
   const updateImageRefresh = (runtimeName: string, patch: Partial<ImageRefresh>) =>
@@ -333,7 +341,7 @@ function createAppStore() {
   // Clone repo dialog state.
   const [cloneOpen, setCloneOpen] = createSignal(false);
   const [cloning, setCloning] = createSignal(false);
-  const [cloneError, setCloneError] = createSignal("");
+  const [cloneError, setCloneError] = createSignal<ErrorMessage | null>(null);
 
   // Images attached to the new-task prompt.
   const [imageConstraints, setImageConstraints] = createSignal<ImageConstraints | null>(null);
@@ -482,14 +490,14 @@ function createAppStore() {
   function dismissWarning(id: string) {
     setWarningState("items", (items) => items.filter((w) => w.id !== id));
   }
-  const showWarning = (message: string) => showLocalWarning(message, false);
-  const showNotice = (message: string) => showLocalWarning(message, true);
-  function showLocalWarning(message: string, notice: boolean) {
+  const showWarning = (error: ErrorMessage) => showLocalWarning(error.text, error.details, false);
+  const showNotice = (message: string) => showLocalWarning(message, null, true);
+  function showLocalWarning(message: string, technical: string | null, notice: boolean) {
     // A repeated failure replaces its previous message: the list stays bounded
     // while assistive technology still announces the repeat.
     setWarningState("items", (items) => [
       ...items.filter((w) => w.category !== null || w.message !== message),
-      { id: `local-${nextWarningId++}`, message, details: [], category: null, notice },
+      { id: `local-${nextWarningId++}`, message, details: [], technical, category: null, notice },
     ]);
   }
   function showServerWarning(warning: ServerWarning) {
@@ -505,7 +513,7 @@ function createAppStore() {
     latestWarningIDs.set(warning.category, warning.id);
     setWarningState("items", (items) => [
       ...items.filter((w) => w.category !== warning.category),
-      { ...warning, details: warning.details ?? [], notice: false },
+      { ...warning, details: warning.details ?? [], technical: null, notice: false },
     ]);
   }
 
@@ -826,7 +834,7 @@ function createAppStore() {
 
   async function checkForUpdate() {
     setCheckingUpdate(true);
-    setVersionCheckError("");
+    setVersionCheckError(null);
     try {
       setVersionInfo(await api.getVersion());
     } catch (e: unknown) {
@@ -840,7 +848,7 @@ function createAppStore() {
     try {
       const grants = await api.listOAuthGrants();
       setOAuthGrants(grants.grants ?? []);
-      setOAuthGrantError("");
+      setOAuthGrantError(null);
     } catch (e: unknown) {
       setOAuthGrantError(errorMessage(e, "load the MCP clients"));
     }
@@ -1334,8 +1342,8 @@ function createAppStore() {
       return next;
     });
   }
-  const setTaskActionError = (id: string, message: string | null) =>
-    putTaskActionError(id, message === null ? null : { message, syncID: null, refusal: null });
+  const setTaskActionError = (id: string, error: ErrorMessage | null) =>
+    putTaskActionError(id, error === null ? null : { ...error, syncID: null, refusal: null });
 
   // The open task shows a failed answer beside its question. The card stands in
   // for both that and the task's failed action while the task is closed.
@@ -1344,8 +1352,8 @@ function createAppStore() {
     return submission?.kind === "draft" && awaitsAnswer(id) ? submission.error : null;
   };
   function taskCardError(id: string): TaskActionError | null {
-    const message = answerError(id);
-    return taskActionError(id) ?? (message === null ? null : { message, syncID: null, refusal: null });
+    const error = answerError(id);
+    return taskActionError(id) ?? (error === null ? null : { ...error, syncID: null, refusal: null });
   }
   /** dismissTaskCardError clears only the failure the card shows, so one behind it shows next. */
   function dismissTaskCardError(id: string) {
@@ -1419,9 +1427,9 @@ function createAppStore() {
   const [forkQuotaRecovery, setForkQuotaRecovery] = createSignal(false);
   const [forkPrompt, setForkPrompt] = createSignal("");
   const [forkHandoffLoading, setForkHandoffLoading] = createSignal(false);
-  const [forkHandoffError, setForkHandoffError] = createSignal("");
+  const [forkHandoffError, setForkHandoffError] = createSignal<ErrorMessage | null>(null);
   const [forkSubmitting, setForkSubmitting] = createSignal(false);
-  const [forkError, setForkError] = createSignal("");
+  const [forkError, setForkError] = createSignal<ErrorMessage | null>(null);
   const [forkHarness, setForkHarness] = createSignal("");
   const [forkModel, setForkModel] = createSignal("");
   const [forkEffort, setForkEffort] = createSignal("");
@@ -1502,9 +1510,9 @@ function createAppStore() {
     setForkQuotaRecovery(quotaRecovery);
     setForkPrompt("");
     setForkHandoffLoading(false);
-    setForkHandoffError("");
+    setForkHandoffError(null);
     setForkSubmitting(false);
-    setForkError("");
+    setForkError(null);
     applyForkHarness(harness);
     setForkExtraRepos([]);
     setForkTailscale(task?.runtime?.tailscale === "true" || task?.runtime?.tailscale?.startsWith("https://") || false);
@@ -1541,7 +1549,7 @@ function createAppStore() {
   async function generateForkHandoffFor(id: string, generation: number) {
     if (forkHandoffLoading()) return;
     setForkHandoffLoading(true);
-    setForkHandoffError("");
+    setForkHandoffError(null);
     try {
       const resp = await api.getTaskHandoff(id);
       if (forkTaskId() === id && forkDialogGeneration === generation) {
@@ -1562,7 +1570,7 @@ function createAppStore() {
     if (!id || !text || forkSubmitting()) return;
     const generation = forkDialogGeneration;
     setForkSubmitting(true);
-    setForkError("");
+    setForkError(null);
     try {
       const h = forkHarness();
       const m = forkModel();
@@ -1612,7 +1620,7 @@ function createAppStore() {
       enabled: hostMode.browserNotificationsEnabled(),
     });
     setSubmitting(true);
-    setCreateError("");
+    setCreateError(null);
     // Pending captures are outside this snapshot; captures started afterwards belong to the next draft.
     setPendingImageGeneration((value) => value + 1);
     {
@@ -1686,7 +1694,7 @@ function createAppStore() {
 
   async function submitClone(url: string, path?: string) {
     setCloning(true);
-    setCloneError("");
+    setCloneError(null);
     try {
       const repo = await api.cloneRepo({ url, ...(path ? { path } : {}) });
       // Insert at the start of "All repositories" (after recent repos) without
@@ -1714,7 +1722,7 @@ function createAppStore() {
     const saveID = ++latestSettingsSave;
     const editRevision = settingsEditRevision;
     const settings = currentSettings(overrides);
-    setSettingsError("");
+    setSettingsError(null);
     setSettingsSavePhase("saving");
     settingsSaveQueue = settingsSaveQueue.then(async () => {
       try {
@@ -1740,7 +1748,7 @@ function createAppStore() {
       await api.revokeOAuthGrant(grantID, {});
       await loadOAuthGrants();
     } catch (e: unknown) {
-      setOAuthRevokeError({ grantID, message: errorMessage(e, "disconnect the client") });
+      setOAuthRevokeError({ grantID, error: errorMessage(e, "disconnect the client") });
     } finally {
       setRevokingOAuthGrantID(null);
     }
@@ -1749,7 +1757,7 @@ function createAppStore() {
   async function triggerServerUpdate() {
     setUpdating(true);
     setUpdateStatus("");
-    setUpdateError("");
+    setUpdateError(null);
     try {
       const resp = await api.triggerUpdate();
       setUpdateStatus(
@@ -1773,7 +1781,7 @@ function createAppStore() {
       if (selectedHarness() === harness) selectHarness(harness);
       setModelRefreshStatus({ state: "success", message: `${harnessLabel(harness)} models refreshed.` });
     } catch (e: unknown) {
-      setModelRefreshStatus({ state: "error", message: errorMessage(e, `reload the ${harnessLabel(harness)} models`) });
+      setModelRefreshStatus({ state: "error", error: errorMessage(e, `reload the ${harnessLabel(harness)} models`) });
     } finally {
       setRefreshingHarness(null);
     }
@@ -1788,7 +1796,7 @@ function createAppStore() {
     try {
       const status = await api.getImageRefresh(runtimeName);
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
-      updateImageRefresh(runtimeName, { status, statusError: "" });
+      updateImageRefresh(runtimeName, { status, statusError: null });
       if (status.state === "running") {
         imageRefreshPolls.set(
           runtimeName,
@@ -1807,10 +1815,10 @@ function createAppStore() {
     imageRefreshPolls.delete(runtimeName);
     const request = (imageRefreshRequests.get(runtimeName) ?? 0) + 1;
     imageRefreshRequests.set(runtimeName, request);
-    updateImageRefresh(runtimeName, { status: { state: "running" }, startError: "" });
+    updateImageRefresh(runtimeName, { status: { state: "running" }, startError: null });
     try {
       await settingsSaveQueue;
-      if (settingsError()) throw new Error("The settings were not saved.");
+      if (settingsError()) throw new CauseError("The settings were not saved.");
       const status = await api.startImageRefresh(runtimeName, {});
       if (imageRefreshDisposed || request !== imageRefreshRequests.get(runtimeName)) return;
       updateImageRefresh(runtimeName, { status });
@@ -1830,8 +1838,8 @@ function createAppStore() {
     navigate(found ? taskPathForTask(found) : `/task/@${id}`);
   };
   // Failed CI repairs, by repository path, shown under the repository's header.
-  const [fixCIErrors, setFixCIErrors] = createSignal<Readonly<Record<string, string>>>({});
-  const fixCIError = (repoPath: string) => fixCIErrors()[repoPath] ?? "";
+  const [fixCIErrors, setFixCIErrors] = createSignal<Readonly<Record<string, ErrorMessage>>>({});
+  const fixCIError = (repoPath: string) => fixCIErrors()[repoPath] ?? null;
   const fixCI = (repoPath: string) => {
     setFixCIErrors(({ [repoPath]: _, ...rest }) => rest);
     void api
@@ -1858,7 +1866,7 @@ function createAppStore() {
   const inputImages = (id: string) => inputImageDrafts().get(id) ?? [];
   const inputImageGeneration = (id: string) => inputImageGenerations().get(id) ?? 0;
   const addInputImages = (id: string, blobs: Blob[]) => {
-    if (!taskMembership.has(id)) throw new Error("The task list has not loaded the task yet.");
+    if (!taskMembership.has(id)) throw new CauseError("The task list has not loaded the task yet.");
     const images = imageOwner.adopt(inputImages(id), blobs);
     setInputImageDrafts((prev) => new Map(prev).set(id, images));
   };
@@ -1881,7 +1889,7 @@ function createAppStore() {
   // the draft even if the user navigates away during the request.
   async function editQueuedInput(id: string, queued: PendingInput) {
     if (inputConversions.has(id) || inputDraft(id).trim() || inputImages(id).length) {
-      throw new Error("The prompt holds a draft. Send or clear it first.");
+      throw new CauseError("The prompt holds a draft. Send or clear it first.");
     }
     const controller = new AbortController();
     inputConversions.set(id, controller);
@@ -1897,7 +1905,7 @@ function createAppStore() {
       }
       signal.throwIfAborted();
       if (inputDraft(id).trim() || inputImages(id).length) {
-        throw new Error("The prompt holds a draft. Send or clear it first.");
+        throw new CauseError("The prompt holds a draft. Send or clear it first.");
       }
       if (blobs.length) images = imageOwner.restore(blobs);
       dispatchedInputs.add(id);

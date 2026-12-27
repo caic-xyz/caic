@@ -4,7 +4,7 @@ import { createSignal, type Accessor } from "solid-js";
 import { APIError } from "@sdk/api.gen";
 import type { TailscaleKeyResp } from "@sdk/types.gen";
 import { api } from "./api";
-import { errorMessage } from "./errors";
+import { errorMessage, type ErrorMessage } from "./errors";
 
 /** Tailscale admin console page that creates API access tokens. */
 export const TAILSCALE_KEYS_URL = "https://console.tailscale.com/admin/settings/keys";
@@ -21,13 +21,13 @@ export interface TailscaleKey {
   /** The active token's description; null until loaded and for non-administrators. */
   status: Accessor<TailscaleKeyResp | null>;
   /** Why the description could not be loaded. */
-  loadError: Accessor<string>;
+  loadError: Accessor<ErrorMessage | null>;
   pending: Accessor<"save" | "remove" | "tags" | null>;
   /** Why the latest token save or removal failed; cleared by the next one or by clearActionError. */
-  actionError: Accessor<string>;
+  actionError: Accessor<ErrorMessage | null>;
   clearActionError: () => void;
   /** Why the latest tags save failed; cleared by the next one or by clearTagsError. */
-  tagsError: Accessor<string>;
+  tagsError: Accessor<ErrorMessage | null>;
   clearTagsError: () => void;
   load: () => Promise<void>;
   /** Resolves true once the server verified and saved apiKey. */
@@ -44,15 +44,15 @@ export interface TailscaleKey {
  */
 export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void): TailscaleKey {
   const [status, setStatus] = createSignal<TailscaleKeyResp | null>(null);
-  const [loadError, setLoadError] = createSignal("");
+  const [loadError, setLoadError] = createSignal<ErrorMessage | null>(null);
   const [pending, setPending] = createSignal<"save" | "remove" | "tags" | null>(null);
-  const [actionError, setActionError] = createSignal("");
-  const [tagsError, setTagsError] = createSignal("");
+  const [actionError, setActionError] = createSignal<ErrorMessage | null>(null);
+  const [tagsError, setTagsError] = createSignal<ErrorMessage | null>(null);
   let generation = 0;
 
   const apply = (resp: TailscaleKeyResp) => {
     setStatus(resp);
-    setLoadError("");
+    setLoadError(null);
     onChange(resp);
   };
 
@@ -65,7 +65,7 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
       if (gen !== generation) return;
       setStatus(null);
       // Only administrators manage the token; others see no section.
-      setLoadError(e instanceof APIError && e.status === 403 ? "" : errorMessage(e, "load the Tailscale token"));
+      setLoadError(e instanceof APIError && e.status === 403 ? null : errorMessage(e, "load the Tailscale token"));
     }
   }
 
@@ -75,7 +75,7 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
     const gen = ++generation;
     const setError = kind === "tags" ? setTagsError : setActionError;
     setPending(kind);
-    setError("");
+    setError(null);
     try {
       const resp = await call();
       if (gen === generation) apply(resp);
@@ -93,9 +93,9 @@ export function createTailscaleKey(onChange: (status: TailscaleKeyResp) => void)
     loadError,
     pending,
     actionError,
-    clearActionError: () => setActionError(""),
+    clearActionError: () => setActionError(null),
     tagsError,
-    clearTagsError: () => setTagsError(""),
+    clearTagsError: () => setTagsError(null),
     load,
     save: (apiKey) => act("save", () => api.setTailscaleKey({ apiKey: apiKey.trim() })),
     remove: async () => {

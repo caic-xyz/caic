@@ -237,9 +237,10 @@ export default function TurnDetail(props: {
           </p>
         </Show>
         <Show when={load.state() === "error"}>
-          <Alert actions={<RetryButton label="Retry timeline" pending={load.refreshing()} onRetry={load.retry} />}>
-            {errorMessage(load.cause(), timeline() ? "refresh the timeline" : "load the timeline")}
-          </Alert>
+          <Alert
+            actions={<RetryButton label="Retry timeline" pending={load.refreshing()} onRetry={load.retry} />}
+            error={errorMessage(load.cause(), timeline() ? "refresh the timeline" : "load the timeline")}
+          />
         </Show>
         <Show when={timeline()}>
           {(ready) => (

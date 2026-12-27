@@ -61,13 +61,13 @@ test("server model reload shows progress, success, and recoverable failure", asy
     .toContain("fake-model-fast");
 
   const successColor = await status.evaluate((element) => getComputedStyle(element).color);
-  const failure = { error: { code: "INTERNAL_ERROR", message: "Model provider unavailable." } } satisfies ErrorResponse;
-  await page.route("**/server/harnesses/pi/refresh", (route) => route.fulfill({ status: 503, json: failure }), {
+  const failure = { error: { code: "MODEL_REFRESH_FAILED", message: "pi: exit status 1" } } satisfies ErrorResponse;
+  await page.route("**/server/harnesses/pi/refresh", (route) => route.fulfill({ status: 502, json: failure }), {
     times: 1,
   });
   await pi.click();
   const error = models.getByRole("alert");
-  await expect(error).toHaveText("Could not reload the pi models. Model provider unavailable.");
+  await expect(error).toContainText("Could not reload the pi models. The agent harness could not list its models.");
   expect(await error.evaluate((element) => getComputedStyle(element).color)).not.toBe(successColor);
   await expect(codex).toBeEnabled();
   await expect(pi).toBeEnabled();
@@ -566,7 +566,9 @@ test("a failed save stays in view while the settings scroll", async ({ page }) =
     await resizeViewport(page, size);
     await page.goto("/settings");
     await page.getByRole("checkbox", { name: "Review and fix new PRs" }).click();
-    const alert = page.getByRole("alert").filter({ hasText: "Could not save the settings. Disk full." });
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: "Could not save the settings. Something went wrong on the server." });
     await expect(alert).toBeInViewport({ ratio: 1 });
     await alert.getByText("Could not save the settings").click({ trial: true });
   }

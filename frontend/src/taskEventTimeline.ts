@@ -14,6 +14,7 @@ import type {
   HistoryTurnTimeline,
 } from "@sdk/types.gen";
 import { createTaskHistory } from "./taskHistory";
+import type { ErrorMessage } from "./errors";
 
 export interface TaskResourceHistory {
   samples: EventStats[];
@@ -28,7 +29,7 @@ export interface TaskHistory {
   through: Accessor<number>;
   epoch: Accessor<number>;
   loading: Accessor<boolean>;
-  error: Accessor<string | null>;
+  error: Accessor<ErrorMessage | null>;
   position: (message: EventMessage) => HistoryPosition | null;
   readSection: (section: HistorySection, signal: AbortSignal) => Promise<HistoryEvent[]>;
   readSetup: (signal: AbortSignal) => Promise<HistoryEvent[]>;

@@ -4,6 +4,7 @@ package taskmgr
 
 import (
 	"errors"
+	"os"
 	"testing"
 )
 
@@ -70,7 +71,7 @@ func TestError(t *testing.T) {
 	t.Run("conflictErr", func(t *testing.T) {
 		t.Parallel()
 		inner := errors.New("timeout")
-		e := conflictErr(inner, "no active session to compact")
+		e := conflictErr(CodeAgentUnavailable, inner, "no active session to compact")
 		if got, want := e.Error(), "no active session to compact: timeout"; got != want {
 			t.Errorf("Error() = %q, want %q", got, want)
 		}
@@ -103,9 +104,29 @@ func TestError(t *testing.T) {
 	})
 	t.Run("unwrap_nil", func(t *testing.T) {
 		t.Parallel()
-		e := conflict("nope")
+		e := conflict(CodeInvalidTaskState, "nope")
 		if e.Unwrap() != nil {
 			t.Error("Unwrap() should be nil when no wrapped error")
 		}
 	})
+}
+
+func TestOwnerRefusal(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		err  error
+		want Code
+	}{
+		{"unknown", os.ErrNotExist, CodeUnknownOwner},
+		{"disabled", errors.New("account is disabled"), CodeAccountDisabled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := ownerRefusal(tc.err, "task owner cannot sync")
+			if got.Kind != KindConflict || got.Code != tc.want || !errors.Is(got, tc.err) {
+				t.Errorf("ownerRefusal = %#v, want a %s conflict wrapping %v", got, tc.want, tc.err)
+			}
+		})
+	}
 }

@@ -2,6 +2,7 @@
 declare const classes: {
   readonly "list": string;
   readonly "message": string;
+  readonly "technical": string;
   readonly "text": string;
   readonly "toggle": string;
 };

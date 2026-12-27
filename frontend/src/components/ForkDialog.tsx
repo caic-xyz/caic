@@ -54,7 +54,7 @@ export default function ForkDialog() {
               : "Creates an editable summary for the new agent."}
           </span>
         </div>
-        <Show when={s.forkHandoffError()}>{(message) => <Alert>{message()}</Alert>}</Show>
+        <Show when={s.forkHandoffError()}>{(message) => <Alert error={message()} />}</Show>
         <Show
           when={s.forkAvailableRecent().length > 0 || s.forkAvailableRest().length > 0 || s.forkExtraRepos().length > 0}
         >
@@ -115,7 +115,7 @@ export default function ForkDialog() {
             </ToggleChip>
           </Show>
         </div>
-        <Show when={s.forkError()}>{(message) => <Alert>{message()}</Alert>}</Show>
+        <Show when={s.forkError()}>{(message) => <Alert error={message()} />}</Show>
         <div class={styles.forkActions}>
           <button type="button" class={styles.forkCancel} onClick={s.closeFork}>
             Cancel

@@ -63,7 +63,9 @@ component.
 | A connection or a background save   | The color or motion of its icon, without words                | The indicator      |
 
 - Say what failed, then the cause, in two sentences: `Could not <action>. <Cause>.`
-  `errorMessage` in `src/errors.ts` writes every message.
+  `errorMessage` in `src/errors.ts` writes every message. The cause comes from
+  the error's code, never from the server's English message. The server's
+  message and the request ID go under the collapsed technical details.
 - Show each failure once. A task action shows its failure beside the prompt
   while the task is open, and on the task's card otherwise. A failure that the
   task's history records shows there instead of beside the prompt.

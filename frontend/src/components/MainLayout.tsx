@@ -74,7 +74,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
           availableRest={s.availableRest}
           onClone={() => {
             s.setCloneOpen(true);
-            s.setCloneError("");
+            s.setCloneError(null);
           }}
           data-testid="repo-chips"
         />
@@ -211,7 +211,7 @@ export default function MainLayout(props: { children?: JSX.Element }) {
             </ActionButton>
           }
         />
-        <Show when={s.createError()}>{(message) => <Alert class={styles.createAlert}>{message()}</Alert>}</Show>
+        <Show when={s.createError()}>{(message) => <Alert class={styles.createAlert} error={message()} />}</Show>
       </form>
 
       <Layout>

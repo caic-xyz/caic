@@ -806,7 +806,7 @@ func (s *taskService) sendInput(ctx context.Context, entry *taskmgr.Entry, req *
 	)
 	return nil, &api.Error{
 		Status:  http.StatusConflict,
-		Code:    api.CodeConflict,
+		Code:    api.CodeAgentUnavailable,
 		Message: "task has no active agent session",
 		Details: map[string]any{
 			"state": taskState.String(),
@@ -1062,7 +1062,7 @@ func (s *taskService) taskDiffIndex(ctx context.Context, entry *taskmgr.Entry) (
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	primaryName := ""
 	if primary := t.Primary(); primary != nil {
@@ -1159,7 +1159,7 @@ func (s *taskService) taskFilePatch(ctx context.Context, entry *taskmgr.Entry, r
 
 	t := entry.Task()
 	if t.RuntimeInstanceID() == "" {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	repos := t.ReposSnapshot()
 	if repository >= len(repos) {
@@ -1184,7 +1184,7 @@ func (s *taskService) taskDiff(ctx context.Context, entry *taskmgr.Entry, filePa
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	diffPrimaryName := ""
 	if p := t.Primary(); p != nil {
@@ -1276,7 +1276,7 @@ func (s *taskService) taskRepoStatus(ctx context.Context, entry *taskmgr.Entry) 
 	t := entry.Task()
 	target := t.GitTarget()
 	if target.InstanceID == "" {
-		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
+		return nil, &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	primaryName := ""
 	if primary := t.Primary(); primary != nil {
@@ -1468,12 +1468,12 @@ func taskFilePath(entry *taskmgr.Entry, name string) (runtime.ID, string, error)
 	t := entry.Task()
 	id := t.RuntimeInstanceID()
 	if id == "" {
-		return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no instance"}
+		return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeNoContainer, Message: "task has no instance"}
 	}
 	if !path.IsAbs(name) {
 		repos := t.ReposSnapshot()
 		if len(repos) == 0 {
-			return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeConflict, Message: "task has no checkout"}
+			return "", "", &api.Error{Status: http.StatusConflict, Code: api.CodeNoRepository, Message: "task has no checkout"}
 		}
 		name = path.Join(md.ResolveContainerPath(repos[0].ContainerPath), name)
 	}
@@ -1491,18 +1491,22 @@ func taskFileError(err error) error {
 	case errors.Is(err, fs.ErrInvalid):
 		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "path is not a regular file"}
 	default:
-		return &api.Error{Status: http.StatusBadGateway, Code: api.CodeInternalError, Message: "failed to read the file from the task container", Cause: err}
+		return &api.Error{Status: http.StatusBadGateway, Code: api.CodeRuntimeUnavailable, Message: "failed to read the file from the task container", Cause: err}
 	}
 }
 
 // tailscaleUnavailable reports a task request for Tailscale that the access
-// token cannot serve. Only a missing token has a client-facing explanation.
+// token cannot serve: a missing token, one that Tailscale refuses, or a failed
+// check.
 func tailscaleUnavailable(err error) *api.Error {
-	msg := "failed to check the Tailscale API access token"
-	if errors.Is(err, tailscale.ErrNoAPIKey) {
-		msg = tailscale.ErrNoAPIKey.Error()
+	switch {
+	case errors.Is(err, tailscale.ErrNoAPIKey):
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeTailscaleNotConfigured, Message: tailscale.ErrNoAPIKey.Error(), Cause: err}
+	case errors.Is(err, tailscale.ErrUnusableKey):
+		return &api.Error{Status: http.StatusBadRequest, Code: api.CodeTailscaleKeyRejected, Message: tailscale.ErrUnusableKey.Error(), Cause: err}
+	default:
+		return &api.Error{Status: http.StatusInternalServerError, Code: api.CodeInternalError, Message: "failed to check the Tailscale API access token", Cause: err}
 	}
-	return &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: msg, Cause: err}
 }
 
 // inheritedTailscale resolves Tailscale for a delegated child. Task-scoped

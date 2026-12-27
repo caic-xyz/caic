@@ -12,7 +12,7 @@ import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.s
 import type { ProcessInfo } from "@sdk/types.gen";
 
 import { formatBytes, formatElapsed, formatTime } from "../formatting";
-import { errorMessage } from "../errors";
+import { errorMessage, type ErrorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import Table from "./Table";
@@ -286,8 +286,8 @@ function ProcessRow(props: RowProps) {
 
 export default function ProcessDetail(props: Props) {
   const [processes, setProcesses] = createSignal<ProcessInfo[] | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [signalError, setSignalError] = createSignal("");
+  const [error, setError] = createSignal<ErrorMessage | null>(null);
+  const [signalError, setSignalError] = createSignal<ErrorMessage | null>(null);
   const [loading, setLoading] = createSignal(true);
   const [signallingPid, setSignallingPid] = createSignal<number | null>(null);
   const [now, setNow] = createSignal(Date.now());
@@ -368,7 +368,7 @@ export default function ProcessDetail(props: Props) {
     const id = props.taskId;
     const onTaskRefreshError = props.onTaskRefreshError;
     setSignallingPid(pid);
-    setSignalError("");
+    setSignalError(null);
     try {
       await api.signalProcess(id, String(pid), { signal: sig });
       await refresh();
@@ -404,12 +404,13 @@ export default function ProcessDetail(props: Props) {
         </Show>
         <Show when={error()}>
           {(message) => (
-            <Alert actions={<RetryButton label="Retry processes" pending={loading()} onRetry={() => void refresh()} />}>
-              {message()}
-            </Alert>
+            <Alert
+              actions={<RetryButton label="Retry processes" pending={loading()} onRetry={() => void refresh()} />}
+              error={message()}
+            />
           )}
         </Show>
-        <Show when={signalError()}>{(message) => <Alert>{message()}</Alert>}</Show>
+        <Show when={signalError()}>{(message) => <Alert error={message()} />}</Show>
         <Show when={!loading() && !error()}>
           <Show when={tree()} keyed fallback={<div class={styles.empty}>No running processes</div>}>
             {(roots) => (

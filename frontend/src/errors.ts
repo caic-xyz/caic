@@ -1,7 +1,8 @@
 // Words every error the same way: the action that failed, then its cause: "Could not <action>. <Cause>."
 
 import { APIError } from "@sdk/api.gen";
-import type { ErrorCode, SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
+import type { SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
+import { formatBytes } from "./formatting";
 
 /** PushRefusal is a push that the safety checks refused. */
 export interface PushRefusal {
@@ -9,13 +10,31 @@ export interface PushRefusal {
   issues: readonly SafetyIssue[];
 }
 
+/** ErrorMessage reports a failure: the line that names it and, behind a cause that does not say it all, diagnostics. */
+export interface ErrorMessage {
+  /** text is "Could not <action>. <Cause>." */
+  text: string;
+  /** details is diagnostic text that the Alert shows collapsed, such as the server's message and the request ID. */
+  details: string | null;
+}
+
 /** TaskActionError is the latest failed action of a task. */
-export interface TaskActionError {
-  message: string;
+export interface TaskActionError extends ErrorMessage {
   /** syncID names the timeline entry that also reports this failure, if any. */
   syncID: string | null;
   /** refusal is set when the action was a refused push; the open task lists its issues and offers to force it. */
   refusal: PushRefusal | null;
+}
+
+/**
+ * CauseError is a failure that caic detects in the browser, whose message is its cause written for users: a sentence,
+ * such as "The camera is not ready.".
+ */
+export class CauseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CauseError";
+  }
 }
 
 /** NetworkError is a request or a response body that the connection lost, which fetch reports as a bare TypeError. */
@@ -64,63 +83,103 @@ export async function fetchServer(input: RequestInfo | URL, init?: RequestInit):
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-// The cause of each error code whose server message is not written for users, such as FORBIDDEN's "history cache
-// scope mismatch" or UNAUTHORIZED's "session changed".
-const codeCauses: Partial<Record<ErrorCode, string>> = {
+// The cause of each API error code. The server's message is English for logs and shows only in the details.
+// errors.test.ts checks that every code the SDK declares has one.
+const codeCauses: Readonly<Record<string, string>> = {
+  ACCOUNT_DISABLED: "The task owner's account is disabled.",
+  AGENT_UNAVAILABLE: "The agent is not accepting input right now.",
+  BAD_REQUEST: "The server rejected the request.",
+  CONFLICT: "It conflicts with a change on the server. Reload and try again.",
+  FEATURE_UNAVAILABLE: "This server does not offer it.",
   FORBIDDEN: "Your account is not allowed to do this.",
+  FORGE_NOT_CONFIGURED: "The server has no forge token for this repository.",
+  HISTORY_EXPIRED: "The history changed on the server.",
+  INTERNAL_ERROR: "Something went wrong on the server.",
+  INVALID_MOUNT: "A custom cache or mount has an invalid path.",
   INVALID_OAUTH_STATE: "The sign-in expired. Sign in again.",
+  INVALID_TAILSCALE_TAGS: 'Tailscale does not accept a tag. Each tag starts with "tag:".',
+  INVALID_TASK_STATE: "The task's state does not allow it.",
+  MODEL_REFRESH_FAILED: "The agent harness could not list its models.",
+  NO_CI_FAILURE: "CI has no failing check.",
+  NO_CONTAINER: "The task has no container.",
+  NO_PULL_REQUEST: "The task has no pull request.",
+  NO_REPOSITORY: "The task has no repository.",
+  NO_VNC_DISPLAY: "The task has no virtual display.",
+  NOT_FOUND: "It does not exist.",
   OAUTH_GRANT_NOT_FOUND: "The client is no longer connected.",
   OAUTH_PROVIDER_UNAVAILABLE: "The server does not offer this sign-in provider.",
+  PAYLOAD_TOO_LARGE: "The request is too large for the server.",
+  QUEUED_INPUT_GONE: "The queued message was already sent or removed.",
+  QUOTA_EXCEEDED: "It would exceed a limit of the server.",
+  REMOTE_FAILED: "The Git remote refused the request or could not be reached.",
+  REPOSITORY_PATH_CONFLICT: "A directory or repository already uses this path or name.",
+  RUNTIME_UNAVAILABLE: "The task's container did not respond.",
+  SYNC_CANCELLED: "The sync was cancelled.",
+  TAILSCALE_KEY_REJECTED: "Tailscale does not accept the API access token.",
+  TAILSCALE_NOT_CONFIGURED: "Tailscale needs an API access token. Add one in the settings.",
+  TASK_BUSY: "Another action on this task is still running. Try again when it ends.",
   UNAUTHORIZED: "Your session ended. Sign in again.",
+  UNKNOWN_CACHE: "The server does not know this cache.",
+  UNKNOWN_HARNESS: "The server does not offer this agent harness.",
+  UNKNOWN_OWNER: "The server does not know the task's owner.",
+  UNKNOWN_REPOSITORY: "The server does not know this repository.",
+  UNKNOWN_RUNTIME: "The server does not offer this runtime.",
+  UNSUPPORTED_MODEL: "The agent harness does not offer this model.",
+  UPDATE_CHECK_FAILED: "The server could not reach GitHub to check for updates.",
+  UPDATE_UNAVAILABLE: "The server needs a GitHub token to check for updates.",
 };
 
 /**
- * Returns the line that reports err: "Could not <action>. <Cause>." action is a verb phrase such as "stop the task"
- * or "load the diff". err is anything a failed call throws, or a cause that a server status field reports as a
+ * Returns the message that reports err: "Could not <action>. <Cause>." action is a verb phrase such as "stop the
+ * task" or "load the diff". err is anything a failed call throws, or a cause that a server status field reports as a
  * string, such as an image refresh's error.
  *
- * An APIError keeps the server's message, which the API declares client-facing and which names what the server
- * rejected or which of its steps failed, such as "unknown repository: x" or "the push to the task branch failed".
- * The auth codes, whose messages describe the server's checks, read as codeCauses words instead. A response without
- * the error model, such as a proxy's HTML page, reads by its status, and a 429 states the wait that its Retry-After
- * asks for. A NetworkError, a timeout, a denied browser permission, and a failed device read by their class. Any
- * other Error keeps its message, which caic and its libraries write in English. A cause is a sentence: one that
- * caic does not word itself starts with a capital and ends with a period.
+ * An APIError reads by its code, through codeCauses, and its details, such as the limit of PAYLOAD_TOO_LARGE or the
+ * entry of INVALID_MOUNT; the
+ * server's message, which is English for logs, and the request ID are the details. A response without the error
+ * model, such as a proxy's HTML page, reads by its status, and a 429 states the wait that its Retry-After asks for.
+ * A NetworkError, a timeout, a denied browser permission, and a failed device read by their class, and a CauseError
+ * by its message. Any other Error, such as a library's, is unexpected: its message is the details. A cause is a
+ * sentence: a string that caic does not word itself starts with a capital and ends with a period.
  */
-export function errorMessage(err: unknown, action: string): string {
-  return `Could not ${action}. ${errorCause(err)}`;
+export function errorMessage(err: unknown, action: string): ErrorMessage {
+  const { cause, details } = errorCause(err);
+  return { text: `Could not ${action}. ${cause}`, details };
 }
 
-function errorCause(err: unknown): string {
-  if (typeof err === "string") return err ? sentence(err) : "No cause was reported.";
-  if (err instanceof APIError) return apiCause(err);
+interface Cause {
+  cause: string;
+  details: string | null;
+}
+
+function errorCause(err: unknown): Cause {
+  if (typeof err === "string") return { cause: err ? sentence(err) : "No cause was reported.", details: null };
+  if (err instanceof APIError) return { cause: apiCause(err), details: apiDetails(err) };
+  if (err instanceof CauseError) return { cause: err.message, details: null };
   if (err instanceof NetworkError) {
-    return typeof navigator !== "undefined" && navigator.onLine === false
-      ? "The browser is offline."
-      : "The server is unreachable.";
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+    return { cause: offline ? "The browser is offline." : "The server is unreachable.", details: null };
   }
   if (err instanceof DOMException) {
-    switch (err.name) {
-      // The SDK aborts a call with a TimeoutError after its deadline.
-      case "TimeoutError":
-        return "The server did not answer in time.";
-      // getUserMedia rejects with an AbortError when the device fails to start for a reason that no other name covers.
-      case "AbortError":
-        return "The device failed to start.";
-      case "NotAllowedError":
-        return "The browser denied the permission.";
-      case "NotFoundError":
-        return "No such device was found.";
-      case "NotReadableError":
-        return "The device is in use by another application.";
-    }
+    const cause = domCauses[err.name];
+    if (cause) return { cause, details: null };
   }
-  if (err instanceof Error && err.message) return sentence(err.message);
-  return "An unexpected error occurred.";
+  const details = err instanceof Error && err.message ? `${err.name}: ${err.message}` : null;
+  return { cause: "An unexpected error occurred.", details };
 }
 
+const domCauses: Readonly<Record<string, string>> = {
+  // getUserMedia rejects with an AbortError when the device fails to start for a reason that no other name covers.
+  AbortError: "The device failed to start.",
+  NotAllowedError: "The browser denied the permission.",
+  NotFoundError: "No such device was found.",
+  NotReadableError: "The device is in use by another application.",
+  // The SDK aborts a call with a TimeoutError after its deadline.
+  TimeoutError: "The server did not answer in time.",
+};
+
 function apiCause(err: APIError): string {
-  if (err.status === 429) {
+  if (err.status === 429 && err.code === "UNKNOWN") {
     const seconds = retryAfterSeconds(err.retryAfter);
     return seconds === null
       ? "Too many requests. Try again later."
@@ -129,10 +188,27 @@ function apiCause(err: APIError): string {
   if (err.code === "UNKNOWN") {
     return err.status >= 500 ? "The server is unavailable." : `The server answered HTTP ${err.status}.`;
   }
-  return codeCauses[err.code] ?? (err.message ? sentence(err.message) : `The server answered ${err.code}.`);
+  const maxBytes = err.details?.["maxBytes"];
+  if (err.code === "PAYLOAD_TOO_LARGE" && typeof maxBytes === "number") {
+    return `The request is larger than the server's ${formatBytes(maxBytes)} limit.`;
+  }
+  const { index, setting } = err.details ?? {};
+  if (err.code === "INVALID_MOUNT" && typeof index === "number") {
+    return `${setting === "cacheMappings" ? "Custom cache" : "Custom mount"} ${index + 1} has an invalid path.`;
+  }
+  return codeCauses[err.code] ?? `The server answered ${err.code}.`;
 }
 
-// Writes text that caic does not word itself, such as a server or library message, as a sentence: capitalized and
+// Returns the code, the server's message, and the request ID under which the server logs the cause.
+function apiDetails(err: APIError): string {
+  const lines = [
+    err.code === "UNKNOWN" ? `HTTP ${err.status}` : err.message === err.code ? err.code : `${err.code}: ${err.message}`,
+  ];
+  if (err.requestId) lines.push(`Request ID: ${err.requestId}`);
+  return lines.join("\n");
+}
+
+// Writes a cause that a server status field reports, such as an image build's error, as a sentence: capitalized and
 // ending in a period.
 function sentence(text: string): string {
   const s = text.charAt(0).toUpperCase() + text.slice(1);
@@ -183,10 +259,9 @@ export async function responseError(response: Response): Promise<APIError> {
 
 /** syncFailed describes a failed sync, or returns null for one that the user cancelled. */
 export function syncFailed(error: unknown): TaskActionError | null {
-  const details = error instanceof APIError ? error.details : undefined;
-  if (details?.["cancelled"] === true) return null;
-  const syncID = details?.["syncID"];
-  return { message: errorMessage(error, "sync"), syncID: typeof syncID === "string" ? syncID : null, refusal: null };
+  if (error instanceof APIError && error.code === "SYNC_CANCELLED") return null;
+  const syncID = error instanceof APIError ? error.details?.["syncID"] : undefined;
+  return { ...errorMessage(error, "sync"), syncID: typeof syncID === "string" ? syncID : null, refusal: null };
 }
 
 /** syncBlocked describes a sync to target that the safety checks refused. */
@@ -194,7 +269,7 @@ export function syncBlocked(response: SyncResp, target: SyncTarget): TaskActionE
   const issues = response.safetyIssues ?? [];
   const reasons = issues.map((issue) => `${issue.file}: ${issue.detail}`).join("; ");
   return {
-    message: errorMessage(`The safety checks flagged ${reasons}.`, "sync"),
+    ...errorMessage(`The safety checks flagged ${reasons}.`, "sync"),
     syncID: response.syncID,
     refusal: { target, issues },
   };

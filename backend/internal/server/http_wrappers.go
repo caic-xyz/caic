@@ -124,12 +124,23 @@ func contentNegotiationError(h http.Header, r *http.Request, requestTypes []stri
 	}
 }
 
-// toDTO maps a taskmgr.Error to the matching API error so the HTTP layer can
-// emit the correct status code. The message is the taskmgr message; its wrapped
-// error becomes the cause, which only the server log shows. Any other error
-// is returned unchanged; writeError reports one that is not an API error as a
-// 500.
+// toDTO maps a taskmgr failure to the API error that reports it, so the HTTP
+// layer emits its status and the code that names its cause: a
+// [taskmgr.QuotaError] is a 429 QUOTA_EXCEEDED with its limit, a
+// [taskmgr.Error] takes the status of its kind and the code of its Code, a
+// failed push a 502 REMOTE_FAILED, and a [taskmgr.SyncError] names its sync. The message is the taskmgr message; its
+// wrapped error becomes the cause, which only the server log shows. Any other
+// error is returned unchanged; writeError reports one that is not an API error
+// as a 500.
 func toDTO(err error) error {
+	if q, ok := errors.AsType[*taskmgr.QuotaError](err); ok {
+		return &api.Error{
+			Status:  http.StatusTooManyRequests,
+			Code:    api.CodeQuotaExceeded,
+			Message: q.Error(),
+			Details: map[string]any{"limit": q.Limit},
+		}
+	}
 	te, ok := errors.AsType[*taskmgr.Error](err)
 	if !ok {
 		return err
@@ -139,23 +150,46 @@ func toDTO(err error) error {
 	case taskmgr.KindNotFound:
 		e.Status, e.Code = http.StatusNotFound, api.CodeNotFound
 	case taskmgr.KindConflict:
-		e.Status, e.Code = http.StatusConflict, api.CodeConflict
+		// Every conflict has a Code, which the switch below maps.
+		e.Status = http.StatusConflict
 	case taskmgr.KindBadRequest:
 		e.Status, e.Code = http.StatusBadRequest, api.CodeBadRequest
-		switch te.Code {
-		case taskmgr.CodeUnknownHarness:
-			e.Code = api.CodeUnknownHarness
-		case taskmgr.CodeUnknownRepository:
-			e.Code = api.CodeUnknownRepository
-		case taskmgr.CodeUnsupportedModel:
-			e.Code = api.CodeUnsupportedModel
-		case taskmgr.CodeUnknownRuntime:
-			e.Code = api.CodeUnknownRuntime
-		}
+	case taskmgr.KindRemote:
+		e.Status, e.Code = http.StatusBadGateway, api.CodeRemoteFailed
 	case taskmgr.KindInternal:
 	}
+	switch te.Code {
+	case "":
+		// The kind's code stands.
+	case taskmgr.CodeAccountDisabled:
+		e.Code = api.CodeAccountDisabled
+	case taskmgr.CodeAgentUnavailable:
+		e.Code = api.CodeAgentUnavailable
+	case taskmgr.CodeInvalidTaskState:
+		e.Code = api.CodeInvalidTaskState
+	case taskmgr.CodeNoContainer:
+		e.Code = api.CodeNoContainer
+	case taskmgr.CodeNoRepository:
+		e.Code = api.CodeNoRepository
+	case taskmgr.CodeQueuedInputGone:
+		e.Code = api.CodeQueuedInputGone
+	case taskmgr.CodeSyncCancelled:
+		e.Code = api.CodeSyncCancelled
+	case taskmgr.CodeTaskBusy:
+		e.Code = api.CodeTaskBusy
+	case taskmgr.CodeUnknownHarness:
+		e.Code = api.CodeUnknownHarness
+	case taskmgr.CodeUnknownOwner:
+		e.Code = api.CodeUnknownOwner
+	case taskmgr.CodeUnknownRepository:
+		e.Code = api.CodeUnknownRepository
+	case taskmgr.CodeUnknownRuntime:
+		e.Code = api.CodeUnknownRuntime
+	case taskmgr.CodeUnsupportedModel:
+		e.Code = api.CodeUnsupportedModel
+	}
 	if se, ok := errors.AsType[*taskmgr.SyncError](err); ok {
-		e.Details = map[string]any{"syncID": se.SyncID, "cancelled": se.Cancelled}
+		e.Details = map[string]any{"syncID": se.SyncID}
 	}
 	return e
 }
@@ -182,13 +216,11 @@ func readAndDecodeBody[In any](w http.ResponseWriter, r *http.Request, input *In
 	_, drainErr := io.Copy(io.Discard, &reader)
 	readErr := errors.Join(reader.err, drainErr, body.Close(), r.Context().Err())
 	if readErr != nil {
-		status := http.StatusBadRequest
-		message := "failed to read request body"
+		e := &api.Error{Status: http.StatusBadRequest, Code: api.CodeBadRequest, Message: "failed to read request body"}
 		if _, ok := errors.AsType[*http.MaxBytesError](readErr); ok {
-			status = http.StatusRequestEntityTooLarge
-			message = fmt.Sprintf("request body exceeds %d MiB limit", maxJSONRequestBytes>>20)
+			e = payloadTooLarge(maxJSONRequestBytes)
 		}
-		writeError(r.Context(), w, &api.Error{Status: status, Code: api.CodeBadRequest, Message: message})
+		writeError(r.Context(), w, e)
 		return false
 	}
 	if decodeErr != nil && (!errors.Is(decodeErr, io.EOF) || reader.n != 0) {
@@ -197,6 +229,16 @@ func readAndDecodeBody[In any](w http.ResponseWriter, r *http.Request, input *In
 		return false
 	}
 	return true
+}
+
+// payloadTooLarge reports a request body above maxBytes.
+func payloadTooLarge(maxBytes int64) *api.Error {
+	return &api.Error{
+		Status:  http.StatusRequestEntityTooLarge,
+		Code:    api.CodePayloadTooLarge,
+		Message: fmt.Sprintf("request body exceeds %d MiB limit", maxBytes>>20),
+		Details: map[string]any{"maxBytes": maxBytes},
+	}
 }
 
 // populatePathParams extracts path parameters from the request and populates

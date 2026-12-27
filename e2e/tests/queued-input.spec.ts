@@ -123,12 +123,16 @@ for (const mobile of [false, true]) {
       route.fulfill({
         status: 409,
         contentType: "application/json",
-        body: JSON.stringify({ error: { code: "CONFLICT", message: "Try again" } } satisfies ErrorResponse),
+        body: JSON.stringify({
+          error: { code: "QUEUED_INPUT_GONE", message: "no pending prompt" },
+        } satisfies ErrorResponse),
       }),
     );
     if (mobile) await queue.getByRole("button", { name: "Edit pending prompt" }).click();
     else await prompt.press("ArrowUp");
-    await expect(page.getByText("Could not edit the queued message. Try again.")).toBeVisible();
+    await expect(
+      page.getByText("Could not edit the queued message. The queued message was already sent or removed."),
+    ).toBeVisible();
     await expect(queue).toContainText("send this after the answer");
     await expect(prompt).toHaveText("");
     await page.unroute(cancelPath);

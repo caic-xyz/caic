@@ -76,9 +76,10 @@ function SetupHistoryBody() {
       </Show>
       <Show when={body.error()}>
         {(error) => (
-          <Alert actions={<RetryButton label="Retry setup logs" onRetry={body.retry} />}>
-            {errorMessage(error().cause, "load the setup logs")}
-          </Alert>
+          <Alert
+            actions={<RetryButton label="Retry setup logs" onRetry={body.retry} />}
+            error={errorMessage(error().cause, "load the setup logs")}
+          />
         )}
       </Show>
       <pre class={styles.taskSetupLogs} data-testid="task-setup-logs">

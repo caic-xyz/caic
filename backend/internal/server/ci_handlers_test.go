@@ -56,8 +56,8 @@ func TestCIHandlers(t *testing.T) {
 				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
 			}
 			err := decodeError(t, w)
-			if err.Code != api.CodeConflict {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeConflict)
+			if err.Code != api.CodeForgeNotConfigured {
+				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
 			}
 			if err.Message != "no repository metadata configured for this path" {
 				t.Errorf("message = %q, want repository metadata guidance", err.Message)
@@ -79,8 +79,8 @@ func TestCIHandlers(t *testing.T) {
 				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
 			}
 			err := decodeError(t, w)
-			if err.Code != api.CodeConflict {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeConflict)
+			if err.Code != api.CodeForgeNotConfigured {
+				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
 			}
 			if err.Message != "no forge token configured for this repo" {
 				t.Errorf("message = %q, want forge access guidance", err.Message)
@@ -124,8 +124,8 @@ func TestCIHandlers(t *testing.T) {
 			if !ok {
 				t.Fatalf("error = %v, want API error", err)
 			}
-			if apiErr.Status != http.StatusConflict || apiErr.Code != api.CodeConflict {
-				t.Errorf("error = (%d, %q), want (%d, %q)", apiErr.Status, apiErr.Code, http.StatusConflict, api.CodeConflict)
+			if apiErr.Status != http.StatusConflict || apiErr.Code != api.CodeNoPullRequest {
+				t.Errorf("error = (%d, %q), want (%d, %q)", apiErr.Status, apiErr.Code, http.StatusConflict, api.CodeNoPullRequest)
 			}
 		})
 	})
@@ -149,8 +149,8 @@ func TestCIHandlers(t *testing.T) {
 				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
 			}
 			err := decodeError(t, w)
-			if err.Code != api.CodeConflict {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeConflict)
+			if err.Code != api.CodeForgeNotConfigured {
+				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
 			}
 			if err.Message != "no repo info found" {
 				t.Errorf("message = %q, want repository metadata guidance", err.Message)
@@ -176,8 +176,8 @@ func TestCIHandlers(t *testing.T) {
 				t.Fatalf("status = %d, want %d", w.Code, http.StatusConflict)
 			}
 			err := decodeError(t, w)
-			if err.Code != api.CodeConflict {
-				t.Errorf("code = %q, want %q", err.Code, api.CodeConflict)
+			if err.Code != api.CodeForgeNotConfigured {
+				t.Errorf("code = %q, want %q", err.Code, api.CodeForgeNotConfigured)
 			}
 			if err.Message != "no forge token configured for this repo" {
 				t.Errorf("message = %q, want forge access guidance", err.Message)

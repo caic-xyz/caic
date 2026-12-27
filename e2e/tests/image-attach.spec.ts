@@ -283,9 +283,10 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
     requests.push(JSON.parse(String(form.get("request"))));
     if (requests.length === 1) {
       await route.fulfill({
-        status: 400,
+        status: 413,
         json: {
-          error: { code: "BAD_REQUEST", message: "Please retry this image" },
+          error: { code: "PAYLOAD_TOO_LARGE", message: "request body too large" },
+          details: { maxBytes: 32 << 20 },
         } satisfies import("../../sdk/caic/ts/v2/types.gen").ErrorResponse,
       });
     } else await route.continue();
@@ -294,7 +295,9 @@ test("UI: Blob drafts reject oversized selections and preserve edits through fai
     window.draftProbe.holdUploads = false;
     window.draftProbe.resume?.();
   });
-  await expect(page.getByText("Could not create the task. Please retry this image.")).toBeVisible();
+  await expect(
+    page.getByText("Could not create the task. The request is larger than the server's 32 MiB limit."),
+  ).toBeVisible();
   ok(requests[0]);
   expect(requests[0].initialPrompt).toEqual({
     text: "first image draft",

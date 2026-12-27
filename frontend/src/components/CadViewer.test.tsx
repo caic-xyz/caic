@@ -261,6 +261,6 @@ endsolid sample
     renderViewer("/missing.stl");
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Could not load the 3D model. File not found.");
+    expect(alert).toHaveTextContent("Could not load the 3D model. It does not exist.");
   });
 });

@@ -342,7 +342,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     reviveTask: (id: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v2/tasks/${encodeURIComponent(id)}/revive`, undefined, undefined, signal),
     /** Returns the log tail of a failed CI check run. */
     getTaskCILog: (id: string, jobID: string, signal?: AbortSignal): Promise<CILogResp> => request<CILogResp>("GET", `/api/caic/v2/ci/log/${encodeURIComponent(id)}?jobID=${encodeURIComponent(jobID)}`, undefined, undefined, signal),
-    /** Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID, and whether the sync was cancelled. */
+    /** Pushes task changes to the remote repository. When the task history records the failure, the error details carry that record's syncID. */
     syncTask: (id: string, req: SyncReq, signal?: AbortSignal): Promise<SyncResp> => request<SyncResp>("POST", `/api/caic/v2/tasks/${encodeURIComponent(id)}/sync`, req, undefined, signal),
     /** Cancels the task's running sync. Responds 409 when no sync is running. */
     cancelTaskSync: (id: string, signal?: AbortSignal): Promise<StatusResp> => request<StatusResp>("POST", `/api/caic/v2/tasks/${encodeURIComponent(id)}/sync/cancel`, undefined, undefined, signal),

@@ -266,9 +266,10 @@ function AgentTranscript(props: {
         </Show>
         <Show when={body.error()}>
           {(error) => (
-            <Alert actions={<RetryButton label="Retry subagent history" onRetry={body.retry} />}>
-              {errorMessage(error().cause, "load the subagent history")}
-            </Alert>
+            <Alert
+              actions={<RetryButton label="Retry subagent history" onRetry={body.retry} />}
+              error={errorMessage(error().cause, "load the subagent history")}
+            />
           )}
         </Show>
         <Show when={showResult() && (folded()?.result || !(activity().status === "running" && !props.settled))}>
