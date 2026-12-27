@@ -2,7 +2,7 @@
 import { ok } from "node:assert/strict";
 import type { Locator, Page } from "@playwright/test";
 import type { Config } from "../../sdk/caic/ts/v2/types.gen";
-import { test, expect, waitForTaskState, createTaskAPI, resizeViewport, API_PREFIX } from "../helpers";
+import { test, expect, waitForTaskState, createTaskAPI, revealTaskCard, resizeViewport, API_PREFIX } from "../helpers";
 import { toWire } from "../../frontend/tests/wire";
 
 test("create task, verify streaming text and result, then purge", async ({ page, api, uniquePrompt }) => {
@@ -255,17 +255,7 @@ test("mobile stopped task card exposes Revive without selection", async ({ page,
   await waitForTaskState(api, id, "stopped");
 
   await page.goto("/");
-  const repo = (await api.getTask(id)).repos?.[0]?.name ?? "";
-  const stopped = page
-    .getByTestId("task-list")
-    .getByRole("group", { name: repo, exact: true })
-    .getByRole("button", { name: /^Stopped \(/ });
-  const card = page.locator(`[data-task-id="${id}"]`);
-  // A task that another test stops meanwhile expands the section by itself.
-  await expect(async () => {
-    if (!(await card.isVisible())) await stopped.click();
-    await expect(card).toBeVisible({ timeout: 1_000 });
-  }).toPass();
+  const card = await revealTaskCard(page, api, id, "Stopped");
   const revive = card.getByRole("button", { name: "Revive", exact: true });
   await expect(revive).toBeVisible();
   await expect.poll(() => revive.evaluate((button) => getComputedStyle(button.parentElement!).opacity)).toBe("1");

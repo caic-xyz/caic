@@ -1,5 +1,5 @@
 // Browser coverage for lazy archived transcripts, stable actor caching, and released decoded payloads.
-import { test, expect, createTaskAPI, waitForTaskState, resizeViewport } from "../helpers";
+import { test, expect, createTaskAPI, revealTaskCard, waitForTaskState, resizeViewport } from "../helpers";
 import { writeFile } from "node:fs/promises";
 import type { CDPSession, Page } from "@playwright/test";
 
@@ -138,9 +138,10 @@ for (const { width, state } of [
         await page.getByTestId("new-task-button").click();
         await expect(page).toHaveURL(/\/$/);
         await page.evaluate(() => performance.clearResourceTimings());
-        const card = page.locator(`[data-task-id='${taskID}']`);
-        if (taskID === id && state === "purged" && !(await card.isVisible()))
-          for (const group of await page.getByRole("button", { name: /^Purged \(/ }).all()) await group.click();
+        const card =
+          taskID === id && state !== "waiting"
+            ? await revealTaskCard(page, api, id, state === "stopped" ? "Stopped" : "Purged")
+            : page.locator(`[data-task-id='${taskID}']`);
         await card.focus();
         await card.press("Enter");
       }

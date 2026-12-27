@@ -1,6 +1,13 @@
 // Shared e2e fixtures: browser diagnostics, isolated task choices and cleanup, typed API client, and utilities.
 import { ok } from "node:assert/strict";
-import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type APIRequestContext,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
@@ -326,6 +333,29 @@ export async function createTaskAPI(api: APIClient, prompt: string): Promise<str
     harness: "claude",
   });
   return resp.id;
+}
+
+// revealTaskCard expands the section that lists a stopped or purged task and
+// returns the task's card. Tasks of parallel tests share the section, and one
+// that stops expands it, so only a hidden card warrants a click.
+export async function revealTaskCard(
+  page: Page,
+  api: APIClient,
+  id: string,
+  section: "Stopped" | "Purged",
+): Promise<Locator> {
+  const repo = (await api.getTask(id)).repos?.[0]?.name;
+  ok(repo);
+  const list = page.getByTestId("task-list");
+  const card = list.locator(`[data-task-id="${id}"]`);
+  const disclosure = list
+    .getByRole("group", { name: repo, exact: true })
+    .getByRole("button", { name: new RegExp(`${section} \\(`) });
+  await expect(async () => {
+    if (!(await card.isVisible())) await disclosure.click({ timeout: 1_000 });
+    await expect(card).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  return card;
 }
 
 // pauseClockNow freezes the page clock at the current wall time. install()
