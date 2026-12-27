@@ -11,7 +11,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `export_golden_test.go`: Golden-file tests for ExportDiscussion using the Claude Code parser.
 - `generate.go`: Generate directives for recording golden-file test traces.
 - `metadata.go`: Projects payload-free Claude input/activity timing, session metadata, and ordered token accounting.
-- `metadata_test.go`: Tests Claude token-accounting normalization shared by inventory and live parsing.
+- `metadata_test.go`: Tests Claude token-accounting normalization and subagent compaction inference, shared by inventory and live parsing.
 - `native_subagent.go`: Resolves Claude native ownership, correlates Agent invocations with task updates, attaches each subagent's model and requested effort, folds detached shell commands outside subagent cards, retires cards Claude stops listing, and reports turn starts, including those Claude Code starts by itself.
 - `native_subagent_test.go`: Tests native Claude lifecycle correlation, detached shell folding, queued turns, and snapshot retirement from recorded evidence.
 - `ownership_test.go`: Tests Claude delegation ownership, child tool pairing, controls, and isolated widget streams.

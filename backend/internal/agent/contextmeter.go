@@ -61,7 +61,7 @@ func (c *ContextMeter) Tokens() int {
 	if c.Used != nil {
 		return *c.Used
 	}
-	return c.API.InputTokens + c.API.CacheCreationInputTokens + c.API.CacheReadInputTokens
+	return c.API.ContextTokens()
 }
 
 // ContextChange is what one record did to a [ContextMeter].

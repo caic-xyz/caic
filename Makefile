@@ -1,7 +1,7 @@
 # Build, verify, test, and development workflow targets for the Go backend and TypeScript frontend.
 
 .DEFAULT_GOAL := help
-.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-update test test-e2e test-frontend test-smoke upgrade verify
+.PHONY: help benchmark build custom-gcl fix generate-sdks git-hooks frontend-build frontend-deps lint-variants playwright-browser screenshots-check screenshots-update test test-e2e test-frontend test-smoke upgrade verify
 
 QUIET_TEST_REPORTER = --test-reporter=./scripts/quiet-test-reporter.mjs --test-reporter-destination=stdout
 FRONTEND_UNIT_TEST = NODE_OPTIONS=--no-experimental-webstorage pnpm exec tsx --test --test-concurrency=4 --conditions=browser --test-force-exit $(QUIET_TEST_REPORTER) --import ./frontend/tests/setup-dom.ts
@@ -20,6 +20,7 @@ help:
 	@printf '  %-36s - %s\n' 'make test-smoke' 'Run real runtime smoke test (slow, needs md containers)'
 	@printf '  %-36s - %s\n' 'make benchmark' 'Run Go and frontend benchmarks'
 	@printf '  %-36s - %s\n' 'make build' 'Build Go server (includes frontend build)'
+	@printf '  %-36s - %s\n' 'make screenshots-check' 'Render once and compare with the documentation screenshots'
 	@printf '  %-36s - %s\n' 'make screenshots-update' 'Render twice and publish the documentation screenshots'
 	@printf '  %-36s - %s\n' 'make git-hooks' 'Install git hooks and the pnpm packages they run'
 	@printf '  %-36s - %s\n' 'make upgrade' 'Upgrade Go and pnpm dependencies'
@@ -176,9 +177,12 @@ playwright-browser: frontend-deps
 	@pnpm --silent exec tsx e2e/browser.ts --install
 
 # Browser setup and screenshot rendering must both select the bundled shell.
-# The tracked images encode the development container's font stack, so publish
-# them from that container.
-screenshots-update: export CAIC_E2E_VISUALS := 1
+# e2e/fonts.conf pins the fonts, so CI checks the images that a development
+# container publishes. A check takes about two minutes, and an update three.
+screenshots-check screenshots-update: export CAIC_E2E_VISUALS := 1
+screenshots-check: frontend-build playwright-browser
+	@uv run --locked python scripts/visual_screenshots.py --check
+
 screenshots-update: frontend-build playwright-browser
 	@uv run --locked python scripts/visual_screenshots.py
 

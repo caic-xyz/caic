@@ -87,11 +87,33 @@ const cells = () =>
   );
 
 describe("WorkTimeline", () => {
+  it("leaves out a run's compactions outside the context", () => {
+    const only = run("a", "completed", 0, 30);
+    const usage: HistoryAgentUsage = {
+      activityID: "a",
+      calls: 1,
+      compactedAt: [at(5), at(25)],
+      inputTokens: 100,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+      outputTokens: 0,
+      reasoningOutputTokens: 0,
+    };
+    show({
+      turns: [turn(2, 20, 30)],
+      runs: [only],
+      bounds: { start: at(20).getTime(), end: at(30).getTime() },
+      usage: new Map([[only.key, usage]]),
+    });
+    expect(screen.getAllByTestId("compaction-line")).toHaveLength(1);
+    expect(cells()[0]?.at(-1)).toBe("2");
+  });
+
   it("marks compactions by the clock and counts each run's once a run has one", () => {
-    const usage = (id: string, count?: number): HistoryAgentUsage => ({
+    const usage = (id: string, ...minutes: number[]): HistoryAgentUsage => ({
       activityID: id,
       calls: 1,
-      compactions: count,
+      compactedAt: minutes.map(at),
       inputTokens: 100,
       cacheCreationInputTokens: 0,
       cacheReadInputTokens: 0,
@@ -102,10 +124,22 @@ describe("WorkTimeline", () => {
     const keyed = (values: HistoryAgentUsage[]) =>
       new Map(runs.flatMap((r) => values.filter((v) => v.activityID === r.activity.id).map((v) => [r.key, v])));
     const compactions = [{ at: at(5).getTime(), detail: "Compacted session · from 9 tokens" }];
-    show({ turns: [turn(1, 0, 10)], runs, compactions, usage: keyed([usage("a", 2), usage("b")]) });
-    const line = screen.getByTestId("compaction-line");
-    expect(Number(line.style.getPropertyValue("--at"))).toBe(0.5);
-    expect(line.getAttribute("title")).toBe("Compacted session · from 9 tokens");
+    show({ turns: [turn(1, 0, 10)], runs, compactions, usage: keyed([usage("a", 2, 4), usage("b")]) });
+    const lines = lanes().map((lane) =>
+      within(lane)
+        .queryAllByTestId("compaction-line")
+        .map((line) => [Number(line.style.getPropertyValue("--at")), line.getAttribute("title")]),
+    );
+    expect(lines).toEqual([
+      [[0.5, "Compacted session · from 9 tokens"]],
+      [
+        [0.2, "Agent a compacted"],
+        [0.4, "Agent a compacted"],
+      ],
+      [],
+      [],
+    ]);
+    expect(screen.getByTestId("compaction-note").textContent?.trim()).toBe("3 compactions");
     expect(screen.getByRole("columnheader", { name: "Compactions" })).toBeTruthy();
     expect(cells().map((row) => row.at(-1))).toEqual(["2", "0", "—"]);
     cleanup();

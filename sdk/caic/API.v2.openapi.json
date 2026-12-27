@@ -6958,7 +6958,7 @@
       },
       "HistoryAgentUsage": {
         "type": "object",
-        "description": "HistoryAgentUsage totals the API calls of one subagent run, excluding those of\nsubagents it started itself. RunID is absent when the harness names no runs. A\nrun to which the harness attributes neither usage nor a compaction has no\nentry.\n\nCompactions counts the compactions of the run's own context. It is absent when\nthe harness reported none, which does not prove that none happened: Claude Code\ndoes not report a subagent's compactions.\n\nTokensPartial marks token counts that are lower bounds: the harness reported a\ncall's usage only while the call ran, as Claude Code does for a subagent's\noutput. CostPartial marks a cost that is a lower bound, because the tokens are\nor because a call has no price. Cost is reported when the harness priced every\ncall, otherwise estimated, and absent when no call has a price.",
+        "description": "HistoryAgentUsage totals the API calls of one subagent run, excluding those of\nsubagents it started itself. RunID is absent when the harness names no runs. A\nrun to which the harness attributes neither usage nor a compaction has no\nentry.\n\nCompactedAt holds the time of each compaction of the run's own context, in\norder. It is absent when none is known, which does not prove that none\nhappened: a harness may not report a subagent's compactions.\n\nTokensPartial marks token counts that are lower bounds: the harness reported a\ncall's usage only while the call ran, as Claude Code does for a subagent's\noutput. CostPartial marks a cost that is a lower bound, because the tokens are\nor because a call has no price. Cost is reported when the harness priced every\ncall, otherwise estimated, and absent when no call has a price.",
         "properties": {
           "activityID": {
             "type": "string"
@@ -6975,9 +6975,12 @@
             "type": "integer",
             "format": "int64"
           },
-          "compactions": {
-            "type": "integer",
-            "format": "int64"
+          "compactedAt": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "description": "Seconds since the Unix epoch, with millisecond precision."
+            }
           },
           "cost": {
             "$ref": "#/components/schemas/EventCost"

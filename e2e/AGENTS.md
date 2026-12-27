@@ -3,7 +3,8 @@
 ## Documentation captures
 
 Run `make screenshots-update` to regenerate `screenshots/frontend/` and
-`screenshots/glasses/`. Change frontend scenes in
+`screenshots/glasses/`. CI runs `make screenshots-check`, which fails when a
+tracked image no longer matches the interface. Change frontend scenes in
 [tests/gen-screenshots.spec.ts](tests/gen-screenshots.spec.ts) and their
 inventory in [visual_screenshots.py](../scripts/visual_screenshots.py). Change
 glasses cards in `TestGlassesScreenshots` in

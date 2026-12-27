@@ -490,6 +490,11 @@ func (u *Usage) HasTokens() bool {
 	return u.InputTokens != 0 || u.OutputTokens != 0 || u.CacheCreationInputTokens != 0 || u.CacheReadInputTokens != 0 || u.ReasoningOutputTokens != 0
 }
 
+// ContextTokens is the context that one call read: every input token class.
+func (u *Usage) ContextTokens() int {
+	return u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens
+}
+
 // Clone returns usage whose duration buckets can be independently owned.
 func (u *Usage) Clone() Usage {
 	out := *u

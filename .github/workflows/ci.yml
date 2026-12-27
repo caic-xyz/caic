@@ -69,6 +69,33 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage.out,frontend/coverage/lcov.info
 
+  screenshots:
+    name: "screenshots: ubuntu-latest"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/setup@v3
+        with:
+          cache: true
+          require-lockfile: true
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+      - name: Install ffmpeg and the fonts of e2e/fonts.conf
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fontconfig fonts-dejavu-core fonts-dejavu-mono fonts-liberation fonts-noto-color-emoji
+      - name: Check that the documentation screenshots are current
+        id: screenshots
+        run: make screenshots-check
+      - name: Upload the differing screenshots
+        if: failure() && steps.screenshots.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-differences
+          path: visual-screenshots-failures/
+          if-no-files-found: ignore
+          retention-days: 3
+
   smoke:
     name: "smoke: ubuntu-latest"
     runs-on: ubuntu-latest

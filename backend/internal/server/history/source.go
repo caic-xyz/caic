@@ -575,9 +575,9 @@ func (s *Source) AgentUsage(ctx context.Context, pricer usage.ModelPricer) ([]v2
 		if !historyChild(&src) {
 			continue
 		}
-		if fact.Kind == data.KindSystem && v2.EventSystemSubtype(fact.Subtype) == v2.EventSystemSubtypeCompactBoundary {
+		if fact.Kind == data.KindSystem && taskslogv4.SystemSubtype(fact.Subtype) == taskslogv4.SystemSubtypeCompactBoundary {
 			if t := b.total(&src, fact.At.AsTime()); t != nil {
-				t.Compactions++
+				t.CompactedAt = append(t.CompactedAt, fact.At)
 			}
 			continue
 		}

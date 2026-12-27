@@ -26,4 +26,4 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `summarize_playwright_trace.py`: Summarize Playwright failures and correlate cleanup errors with server logs.
 - `update_agents_file_index.py`: AGENTS_INDEX.md generation, first-line topic validation
 - `update_backend_architecture.py`: Update backend architecture diagrams from production and unit-test imports.
-- `visual_screenshots.py`: Render and publish deterministic frontend light and dark and glasses card documentation screenshots.
+- `visual_screenshots.py`: Render, then publish or check, deterministic frontend light and dark and glasses card documentation screenshots.

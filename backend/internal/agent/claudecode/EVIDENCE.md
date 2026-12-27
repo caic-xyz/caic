@@ -203,6 +203,15 @@ invoked-skills reminder above)`, which names no directory. In a session with
 six automatic compactions, the attachments listed the skills that the `Skill`
 tool loaded and omitted one opened only with `cat`.
 
+The stream-json output omits a subagent's compactions, which its own transcript
+records as `compact_boundary`. The subagent's next call shows one as a smaller
+context. In 510 local subagent transcripts with 50,311 calls, 137 of 142
+recorded compactions cut the next call's context from 346,000-369,000 tokens to
+31,000-76,000; the other 5 precede the first call of a forked transcript. No
+other call read less than 95% of the context before it. In local task logs with
+59,922 subagent calls, a cut below two thirds found every compaction that a
+matching transcript records.
+
 A subagent's assistant and user records carry `parent_tool_use_id`, the
 delegating tool use. Its `Skill` calls and file reads load nothing into the
 main context. A `role: user` record's inline `tool_result.tool_use_id` pairs

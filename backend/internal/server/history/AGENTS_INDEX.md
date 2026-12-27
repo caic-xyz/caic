@@ -3,7 +3,6 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `agentusage.go`: Totals the token usage, cost, and compactions of each subagent run from the pricing journal.
-- `agentusage_test.go`: Tests per-run subagent usage: attribution to resumed runs, partial counts, unpriced tokens, and compactions.
 - `clock.go`: Records when a task's background work ran and when it waited, from the fold the live task uses, and lays both out by turn.
 - `clock_test.go`: Tests that idle spans carry the states the live task publishes, and that rows add up to its work time.
 - `compact.go`: Compacts superseded and consecutive completed text, thinking, and tool output deltas during history projection.
@@ -15,7 +14,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `sections_test.go`: Tests the section index: message boundaries, turn numbering and durations, activity ownership, and compact metadata.
 - `slice.go`: Frames projected events and resolves namespace-aware activity ownership for immutable resources.
 - `source.go`: history Source: incremental projection, disk spool, sparse record index, range slicing, snapshots
-- `source_test.go`: Tests raw-record projection ranges, shared recovery, cancellation, cold/warm history costs, context manifests and exact slices, and turn timelines.
+- `source_test.go`: Tests raw-record projection ranges, shared recovery, cancellation, cold/warm history costs, context manifests and exact slices, turn timelines, and subagent run usage.
 - `spool_unix.go`: Opens anonymous projection spools that the operating system releases after process exit.
 - `spool_windows.go`: Opens delete-on-close projection spools so process exit cannot orphan their contents.
 - `turns.go`: Builds one root turn's timeline, completed or still running, from projected tool and question events, indexed lifecycles, and journaled per-call usage, with inferred model gaps, per-tool time, and caps.

@@ -72,6 +72,10 @@ function decodeHistoryEvent(v: unknown): unknown {
   return decodeObject(v, [["message", decodeEventMessage]]);
 }
 
+function decodeHistoryAgentUsage(v: unknown): unknown {
+  return decodeObject(v, [["compactedAt", (v) => decodeArray(v, decodeTime)]]);
+}
+
 function decodeHistoryTurnTimeline(v: unknown): unknown {
   return decodeObject(v, [["startedAt", decodeTime], ["endedAt", decodeTime]]);
 }
@@ -401,7 +405,7 @@ export function createApiClient(fetchFn: FetchFn = (globalThis as any).fetch.bin
     /** Streams mutable pricing estimates in one fold over raw records 1 through the requested snapshot end; do not reprice each chunk independently. */
     getHistoryCosts: (id: string, generation: string, through: string, signal?: AbortSignal): Promise<HistoryTurnEstimate[]> => request<HistoryTurnEstimate[]>("GET", `/api/caic/v2/tasks/${encodeURIComponent(id)}/history/costs?generation=${encodeURIComponent(generation)}&through=${encodeURIComponent(through)}`, undefined, undefined, signal),
     /** Returns the token and cost totals of each subagent run, for the runs whose harness attributes usage to them. It is mutable: a running subagent adds calls, and cost estimates follow current prices. An optional generation must match the manifest bootstrap. */
-    getHistoryAgentUsage: (id: string, generation: string, signal?: AbortSignal): Promise<HistoryAgentUsage[]> => request<HistoryAgentUsage[]>("GET", `/api/caic/v2/tasks/${encodeURIComponent(id)}/history/agents?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal),
+    getHistoryAgentUsage: (id: string, generation: string, signal?: AbortSignal): Promise<HistoryAgentUsage[]> => request<HistoryAgentUsage[]>("GET", `/api/caic/v2/tasks/${encodeURIComponent(id)}/history/agents?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal, (v) => decodeArray(v, decodeHistoryAgentUsage)),
     /** Returns root turn n's timeline, counted from 1 across context sections: tool calls, subagents at work in it, detached commands, and inferred model time on one axis relative to the turn start, plus per-call token usage and per-tool time. n is a completed turn or the manifest's running turn, whose timeline grows until it completes. It is mutable: subagents and commands can end after the turn, and cost estimates follow current prices. Archived sections need no transcript download. An optional generation must match the manifest bootstrap. */
     getHistoryTurn: (id: string, n: string, generation: string, signal?: AbortSignal): Promise<HistoryTurnTimeline> => request<HistoryTurnTimeline>("GET", `/api/caic/v2/tasks/${encodeURIComponent(id)}/history/turns/${encodeURIComponent(n)}?generation=${encodeURIComponent(generation)}`, undefined, undefined, signal, decodeHistoryTurnTimeline),
     /** Streams strictly after an opaque raw-record cursor. Initial cursor query is overridden by Last-Event-ID on reconnect. Every connection sends a heartbeat that announces the stream's liveness period and repeats once per period, then a bounded statsSnapshot before history, followed by live stats revisions and replacement snapshots on CPU throttle changes; none of them carries a raw ID. Checkpoints advance through outputless records. Close and rediscover bootstrap on reset/error. */

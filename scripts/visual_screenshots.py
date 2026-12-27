@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Render and publish deterministic frontend light and dark and glasses card documentation screenshots.
+"""Render, then publish or check, deterministic frontend light and dark and glasses card documentation screenshots.
 
-Renders twice, requires both passes to match, and publishes the first. The
-tracked frontend images encode the development container's font stack, so
-publish them from that container. The glasses cards are drawn in Go with an
-embedded font, so both passes must match byte for byte."""
+Publishing renders twice, requires both passes to match, and publishes the
+first. --check renders once and fails when a tracked image no longer matches.
+e2e/fonts.conf pins the frontend's fonts. The glasses cards are drawn in Go with
+an embedded font, so they must match byte for byte."""
 
 import argparse
 import concurrent.futures
@@ -81,6 +81,14 @@ VISUAL_SEED = "caic-visual-v1"
 # live beside it instead of inside it: they have to survive a re-run to be
 # inspected.
 FAILURE_DIR = ROOT_DIR / "visual-screenshots-failures"
+FONTS_CONFIG = ROOT_DIR / "e2e" / "fonts.conf"
+# The families that e2e/fonts.conf serves, with their packages.
+FONT_PACKAGES = {
+    "DejaVu Sans": "fonts-dejavu-core",
+    "DejaVu Sans Mono": "fonts-dejavu-mono",
+    "Liberation Sans": "fonts-liberation",
+    "Noto Color Emoji": "fonts-noto-color-emoji",
+}
 GLASSES_DIR = ROOT_DIR / "e2e" / "screenshots" / "glasses"
 # TestGlassesScreenshots in backend/internal/server/mcp_glasses_test.go draws these.
 GLASSES_FILES = frozenset(
@@ -282,6 +290,7 @@ def render_frontend(output_dir: Path, port: int, binary: Path) -> None:
             "CAIC_E2E_VISUALS": "1",
             "CAIC_SCREENSHOT_DIR": str(output_dir),
             "CI": "",
+            "FONTCONFIG_FILE": str(FONTS_CONFIG),
             "LC_ALL": "C.UTF-8",
             "TZ": "UTC",
         },
@@ -387,8 +396,47 @@ def update_glasses(tmp_dir: Path) -> bool:
     return True
 
 
+def missing_font_packages() -> list[str]:
+    """Return the packages of the pinned fonts that this host lacks."""
+    result = subprocess.run(
+        ["fc-list", ":", "family"],
+        env={**os.environ, "FONTCONFIG_FILE": str(FONTS_CONFIG)},
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    families = {family for line in result.stdout.splitlines() for family in line.split(",")}
+    return sorted({package for family, package in FONT_PACKAGES.items() if family not in families})
+
+
+def check_screenshots(tmp_dir: Path, binary: Path) -> bool:
+    """Render every image once and report the tracked ones that no longer match."""
+    glasses = tmp_dir / "glasses"
+    frontend = tmp_dir / "frontend"
+    print("Rendering screenshots to compare with the tracked ones...")
+    render_glasses(glasses)
+    require_available_loopback_ports(FRONTEND_VISUAL_PORTS[:1])
+    render_frontend(frontend, FRONTEND_VISUAL_PORTS[0], binary)
+    differences = [
+        *compare_images(glasses, GLASSES_DIR, "glasses"),
+        *compare_images(frontend, SCREENSHOT_DIR, "frontend"),
+    ]
+    if not differences:
+        print("The tracked screenshots are current.")
+        return True
+    print("\n".join(differences), file=sys.stderr)
+    for platform, rendered, tracked in (("glasses", glasses, GLASSES_DIR), ("frontend", frontend, SCREENSHOT_DIR)):
+        preserve_failure(platform, rendered, tracked)
+    print(
+        f"Run make screenshots-update and commit e2e/screenshots. {FAILURE_DIR} holds the new renders in first/ and "
+        "the tracked images in second/.",
+        file=sys.stderr,
+    )
+    return False
+
+
 def preserve_failure(platform: str, first: Path, second: Path) -> Path:
-    """Preserve failed render passes in the ignored failure directory."""
+    """Preserve both compared image sets in the ignored failure directory."""
     destination = FAILURE_DIR / platform
     if destination.exists():
         shutil.rmtree(destination)
@@ -398,23 +446,33 @@ def preserve_failure(platform: str, first: Path, second: Path) -> Path:
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="compare one render with the tracked images")
+    args = parser.parse_args()
     started = time.monotonic()
     # The renderers encode webp and the repeatability comparison decodes it.
-    for executable in ("ffmpeg", "ffprobe"):
+    for executable in ("fc-list", "ffmpeg", "ffprobe"):
         if shutil.which(executable) is None:
             print(f"{executable} is required for documentation screenshots", file=sys.stderr)
             return 1
-    recover_images(ROOT_DIR, SCREENSHOT_DIR, validate_previous_images)
+    if missing := missing_font_packages():
+        print(f"Documentation screenshots need these packages: {' '.join(missing)}", file=sys.stderr)
+        return 1
+    if not args.check:
+        recover_images(ROOT_DIR, SCREENSHOT_DIR, validate_previous_images)
 
     with tempfile.TemporaryDirectory(prefix="caic-visual-") as tmp:
         tmp_dir = Path(tmp)
-        if not update_glasses(tmp_dir):
+        if not args.check and not update_glasses(tmp_dir):
             return 1
         binary = tmp_dir / "caic-fake"
         subprocess.run(
             ["go", "build", "-tags", "e2e", "-o", str(binary), "./backend/cmd/caic"], cwd=ROOT_DIR, check=True
         )
+        if args.check:
+            current = check_screenshots(tmp_dir, binary)
+            print(f"Screenshots check: {time.monotonic() - started:.2f}s")
+            return 0 if current else 1
         first = tmp_dir / "frontend" / "first"
         second = tmp_dir / "frontend" / "second"
         print("Rendering frontend screenshots (passes 1/2 and 2/2)...")

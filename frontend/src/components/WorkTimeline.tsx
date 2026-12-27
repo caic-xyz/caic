@@ -30,6 +30,8 @@ interface Mark extends WorkSpan {
   label: string;
   text: string;
   failed: boolean;
+  // compactions are those of a subagent run, within the mark.
+  compactions: readonly Compaction[];
 }
 
 interface RunRow {
@@ -91,7 +93,7 @@ export default function WorkTimeline(props: {
   runs: readonly AgentRun[];
   // bounds clips the runs to a context, or is null for the whole task.
   bounds: WorkSpan | null;
-  // The root compactions to mark, in time order.
+  // The root compactions to mark on the turns, in time order.
   compactions: readonly Compaction[];
   usage: ReadonlyMap<string, HistoryAgentUsage>;
   usageUpdating: boolean;
@@ -122,6 +124,7 @@ export default function WorkTimeline(props: {
         label: `Turn ${turn.number}, ${formatExactSeconds(end - start)}`,
         text: String(turn.number),
         failed: false,
+        compactions: [],
       };
     });
     const running = props.running;
@@ -136,6 +139,7 @@ export default function WorkTimeline(props: {
         label: `Turn ${running.number}, running for ${formatTotalDuration(end - start)}`,
         text: String(running.number),
         failed: false,
+        compactions: [],
       });
     }
     return marks;
@@ -150,10 +154,16 @@ export default function WorkTimeline(props: {
         props.bounds && span.start < props.bounds.start ? "started before this context" : "",
         props.bounds && span.end > props.bounds.end ? "continued after this context" : "",
       ];
+      const clipped = clip(span);
+      const compactions = (props.usage.get(run.key)?.compactedAt ?? [])
+        .map((date) => date.getTime())
+        .filter((ms) => ms >= clipped.start && ms <= clipped.end)
+        .map((ms) => ({ at: ms, detail: `${name} compacted` }));
       return [
         {
           key: run.key,
-          ...clip(span),
+          ...clipped,
+          compactions,
           href: props.runHref(run),
           label: [name, status, time === "—" ? "" : time, ...outside].filter(Boolean).join(", "),
           text: name,
@@ -162,6 +172,8 @@ export default function WorkTimeline(props: {
       ];
     }),
   );
+  const compactionCount = () =>
+    runMarks().reduce((sum, mark) => sum + mark.compactions.length, props.compactions.length);
   const axis = createMemo(() => workAxis([...turnMarks(), ...runMarks()]));
   const axisStart = () => axis()?.start ?? 0;
   const runTitle = ({ run, span }: RunRow) => {
@@ -183,7 +195,7 @@ export default function WorkTimeline(props: {
   };
   // A harness that reports no subagent compactions looks like one whose
   // subagents had none, so counts show only once a run has one.
-  const showCompactions = () => rows().some(({ run }) => (props.usage.get(run.key)?.compactions ?? 0) > 0);
+  const showCompactions = () => rows().some(({ run }) => (props.usage.get(run.key)?.compactedAt ?? []).length > 0);
   const step = (on: WorkAxis) =>
     durationTickStep(
       on.work.reduce((sum, piece) => sum + piece.end - piece.start, 0),
@@ -263,20 +275,24 @@ export default function WorkTimeline(props: {
                           );
                         }}
                       </For>
-                      {/* Only the turns' context compacted, so the lines stay off the runs. */}
-                      <Show when={lane.kind === "turns"}>
-                        <For each={props.compactions}>
-                          {(compaction) => (
-                            <CompactionLine share={on().share(compaction.at)} title={compaction.detail} />
-                          )}
-                        </For>
-                      </Show>
+                      <For
+                        each={
+                          lane.kind === "turns" ? props.compactions : lane.marks.flatMap((mark) => mark.compactions)
+                        }
+                      >
+                        {(compaction) => (
+                          <CompactionLine
+                            share={on().share(compaction.at)}
+                            title={boundTooltipText(compaction.detail)}
+                          />
+                        )}
+                      </For>
                     </div>
                   </>
                 )}
               </For>
             </div>
-            <CompactionNote count={props.compactions.length} />
+            <CompactionNote count={compactionCount()} />
             <Show when={on().pauses.length > 0}>
               <p class={styles.note} data-testid="work-timeline-note">
                 <span class={styles.pauseSwatch} aria-hidden="true" /> {countLabel(on().pauses.length, "pause")}{" "}
@@ -334,7 +350,7 @@ export default function WorkTimeline(props: {
                   </td>
                   <Show when={showCompactions()}>
                     <td class="updating-value" aria-busy={props.usageUpdating ? "true" : undefined}>
-                      {usage() ? (usage()?.compactions ?? 0) : "—"}
+                      {usage() ? (usage()?.compactedAt ?? []).length : "—"}
                     </td>
                   </Show>
                 </tr>

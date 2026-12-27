@@ -364,9 +364,9 @@ type HistoryTurnTimeline struct {
 // run to which the harness attributes neither usage nor a compaction has no
 // entry.
 //
-// Compactions counts the compactions of the run's own context. It is absent when
-// the harness reported none, which does not prove that none happened: Claude Code
-// does not report a subagent's compactions.
+// CompactedAt holds the time of each compaction of the run's own context, in
+// order. It is absent when none is known, which does not prove that none
+// happened: a harness may not report a subagent's compactions.
 //
 // TokensPartial marks token counts that are lower bounds: the harness reported a
 // call's usage only while the call ran, as Claude Code does for a subagent's
@@ -376,13 +376,13 @@ type HistoryTurnTimeline struct {
 type HistoryAgentUsage struct {
 	HistoryTurnTokens
 
-	ActivityID    string    `json:"activityID"`
-	RunID         string    `json:"runID,omitempty"`
-	Calls         int       `json:"calls"`
-	Compactions   int       `json:"compactions,omitzero"`
-	TokensPartial bool      `json:"tokensPartial,omitzero"`
-	Cost          EventCost `json:"cost,omitzero"`
-	CostPartial   bool      `json:"costPartial,omitzero"`
+	ActivityID    string        `json:"activityID"`
+	RunID         string        `json:"runID,omitempty"`
+	Calls         int           `json:"calls"`
+	CompactedAt   []apidto.Time `json:"compactedAt,omitempty"`
+	TokensPartial bool          `json:"tokensPartial,omitzero"`
+	Cost          EventCost     `json:"cost,omitzero"`
+	CostPartial   bool          `json:"costPartial,omitzero"`
 }
 
 // HistoryToolTiming aggregates completed tools across root and child actors.

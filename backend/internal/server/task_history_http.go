@@ -34,7 +34,7 @@ import (
 // instance published uncompacted live-tail deltas; clean eviction,
 // invalidation, revival, and terminal compression preserve the same generation
 // and immutable cache URLs.
-const historyProjectionVersion = "9"
+const historyProjectionVersion = "10"
 
 // historyHandlers serves task history for every task state.
 type historyHandlers struct {

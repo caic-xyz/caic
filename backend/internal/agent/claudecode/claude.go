@@ -177,7 +177,7 @@ func (*Backend) NewWire() agent.WireFormat {
 
 // NewMetadataParser creates a session/accounting parser with bounded native stream state.
 func (*Backend) NewMetadataParser() agent.MessageParser {
-	return &metadataParser{childModels: make(map[agent.ToolKey]string)}
+	return &metadataParser{childModels: make(map[agent.ToolKey]string), childContexts: make(map[agent.ToolKey]int)}
 }
 
 var _ agent.Backend = (*Backend)(nil)
@@ -239,6 +239,7 @@ func newWireFormat() *wireFormat {
 		askSources:         make(map[agent.ToolKey]v4.MessageSource),
 		questionRequests:   make(map[string]recordedQuestion),
 		childModels:        make(map[agent.ToolKey]string),
+		childContexts:      make(map[agent.ToolKey]int),
 	}
 }
 
@@ -412,7 +413,7 @@ func (w *wireFormat) ParseOutput(line []byte) ([]agent.Message, error) {
 	if record.cancelRequestID != "" {
 		w.retireQuestion(record.cancelRequestID)
 	}
-	w.apply(&record.source, record.reasoningEstimate, msgs, line)
+	msgs = w.apply(&record.source, record.reasoningEstimate, msgs, line)
 	if loaded != nil && agent.ToolKeyForSource(loaded.Provenance(), "") == agent.ToolKeyForSource(&record.source, "") {
 		loaded.Path = skillPath(record.user)
 	}

@@ -5883,9 +5883,9 @@ public struct HistoryTurnEstimate: Codable {
 /// run to which the harness attributes neither usage nor a compaction has no
 /// entry.
 ///
-/// Compactions counts the compactions of the run's own context. It is absent when
-/// the harness reported none, which does not prove that none happened: Claude Code
-/// does not report a subagent's compactions.
+/// CompactedAt holds the time of each compaction of the run's own context, in
+/// order. It is absent when none is known, which does not prove that none
+/// happened: a harness may not report a subagent's compactions.
 ///
 /// TokensPartial marks token counts that are lower bounds: the harness reported a
 /// call's usage only while the call ran, as Claude Code does for a subagent's
@@ -5901,12 +5901,27 @@ public struct HistoryAgentUsage: Codable {
     public let activityID: String
     public let runID: String?
     public let calls: Int
-    public let compactions: Int?
+    public let compactedAt: [Date]?
     public let tokensPartial: Bool?
     public let cost: EventCost?
     public let costPartial: Bool?
 
-    public init(inputTokens: Int, cacheCreationInputTokens: Int, cacheReadInputTokens: Int, outputTokens: Int, reasoningOutputTokens: Int, activityID: String, runID: String? = nil, calls: Int, compactions: Int? = nil, tokensPartial: Bool? = nil, cost: EventCost? = nil, costPartial: Bool? = nil) {
+    private enum CodingKeys: String, CodingKey {
+        case inputTokens
+        case cacheCreationInputTokens
+        case cacheReadInputTokens
+        case outputTokens
+        case reasoningOutputTokens
+        case activityID
+        case runID
+        case calls
+        case compactedAt
+        case tokensPartial
+        case cost
+        case costPartial
+    }
+
+    public init(inputTokens: Int, cacheCreationInputTokens: Int, cacheReadInputTokens: Int, outputTokens: Int, reasoningOutputTokens: Int, activityID: String, runID: String? = nil, calls: Int, compactedAt: [Date]? = nil, tokensPartial: Bool? = nil, cost: EventCost? = nil, costPartial: Bool? = nil) {
         self.inputTokens = inputTokens
         self.cacheCreationInputTokens = cacheCreationInputTokens
         self.cacheReadInputTokens = cacheReadInputTokens
@@ -5915,10 +5930,42 @@ public struct HistoryAgentUsage: Codable {
         self.activityID = activityID
         self.runID = runID
         self.calls = calls
-        self.compactions = compactions
+        self.compactedAt = compactedAt
         self.tokensPartial = tokensPartial
         self.cost = cost
         self.costPartial = costPartial
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Self.CodingKeys.self)
+        self.inputTokens = try c.decode(Int.self, forKey: .inputTokens)
+        self.cacheCreationInputTokens = try c.decode(Int.self, forKey: .cacheCreationInputTokens)
+        self.cacheReadInputTokens = try c.decode(Int.self, forKey: .cacheReadInputTokens)
+        self.outputTokens = try c.decode(Int.self, forKey: .outputTokens)
+        self.reasoningOutputTokens = try c.decode(Int.self, forKey: .reasoningOutputTokens)
+        self.activityID = try c.decode(String.self, forKey: .activityID)
+        self.runID = try c.decodeIfPresent(String.self, forKey: .runID)
+        self.calls = try c.decode(Int.self, forKey: .calls)
+        self.compactedAt = try c.decodeIfPresent([Double].self, forKey: .compactedAt).map { $0.map { Date(apiSeconds: $0) } }
+        self.tokensPartial = try c.decodeIfPresent(Bool.self, forKey: .tokensPartial)
+        self.cost = try c.decodeIfPresent(EventCost.self, forKey: .cost)
+        self.costPartial = try c.decodeIfPresent(Bool.self, forKey: .costPartial)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Self.CodingKeys.self)
+        try c.encode(self.inputTokens, forKey: .inputTokens)
+        try c.encode(self.cacheCreationInputTokens, forKey: .cacheCreationInputTokens)
+        try c.encode(self.cacheReadInputTokens, forKey: .cacheReadInputTokens)
+        try c.encode(self.outputTokens, forKey: .outputTokens)
+        try c.encode(self.reasoningOutputTokens, forKey: .reasoningOutputTokens)
+        try c.encode(self.activityID, forKey: .activityID)
+        try c.encodeIfPresent(self.runID, forKey: .runID)
+        try c.encode(self.calls, forKey: .calls)
+        try c.encodeIfPresent(self.compactedAt.map { $0.map { $0.apiSeconds } }, forKey: .compactedAt)
+        try c.encodeIfPresent(self.tokensPartial, forKey: .tokensPartial)
+        try c.encodeIfPresent(self.cost, forKey: .cost)
+        try c.encodeIfPresent(self.costPartial, forKey: .costPartial)
     }
 }
 

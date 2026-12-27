@@ -4108,9 +4108,9 @@ data class HistoryTurnEstimate(
  * run to which the harness attributes neither usage nor a compaction has no
  * entry.
  *
- * Compactions counts the compactions of the run's own context. It is absent when
- * the harness reported none, which does not prove that none happened: Claude Code
- * does not report a subagent's compactions.
+ * CompactedAt holds the time of each compaction of the run's own context, in
+ * order. It is absent when none is known, which does not prove that none
+ * happened: a harness may not report a subagent's compactions.
  *
  * TokensPartial marks token counts that are lower bounds: the harness reported a
  * call's usage only while the call ran, as Claude Code does for a subagent's
@@ -4128,7 +4128,7 @@ data class HistoryAgentUsage(
     @SerialName("activityID") val activityID: String,
     @SerialName("runID") @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val runID: String? = null,
     val calls: Int,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val compactions: Int? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val compactedAt: List<Instant>? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val tokensPartial: Boolean? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val cost: EventCost? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER) val costPartial: Boolean? = null,

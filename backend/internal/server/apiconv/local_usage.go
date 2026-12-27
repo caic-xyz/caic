@@ -41,7 +41,7 @@ func LocalUsage(inputs []LocalUsageInput, now time.Time) v2.LocalUsage {
 			continue
 		}
 		usage := input.Usage
-		totalInput := usage.InputTokens + usage.CacheCreationInputTokens + usage.CacheReadInputTokens
+		totalInput := usage.ContextTokens()
 		for i, w := range localUsageWindows {
 			if input.StartedAt.After(now.Add(-w.duration)) {
 				out.Windows[i].CostUSD += input.CostUSD
