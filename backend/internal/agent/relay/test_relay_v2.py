@@ -24,6 +24,9 @@ from pathlib import Path
 from types import ModuleType
 
 RELAY_PY = Path(__file__).with_name("relay_v2.py")
+# Seconds that a wait for an event may last before the relay counts as hung. Passing
+# runs never reach it; limits of 5 to 15 s expired on a host at load 100.
+HANG_TIMEOUT = 60
 # The Go backend tests check the same files.
 TESTDATA = Path(__file__).with_name("testdata")
 _AGENT_RECORD = re.compile(rb'^\{"t":"agent","ts":(?:0|[1-9][0-9]*)\.[0-9]{3},"msg":.+\}\n$')
@@ -265,8 +268,8 @@ def _make_env(relay_dir: str) -> dict[str, str]:
     return env
 
 
-def _wait_for_socket(sock_path: str, timeout: float = 5) -> None:
-    deadline = time.monotonic() + timeout
+def _wait_for_socket(sock_path: str) -> None:
+    deadline = time.monotonic() + HANG_TIMEOUT
     while time.monotonic() < deadline:
         if os.path.exists(sock_path):
             try:
@@ -280,8 +283,8 @@ def _wait_for_socket(sock_path: str, timeout: float = 5) -> None:
     raise TimeoutError("relay socket did not appear")
 
 
-def _wait_for_daemon_exit(pid_path: str, timeout: float = 15) -> None:
-    deadline = time.monotonic() + timeout
+def _wait_for_daemon_exit(pid_path: str) -> None:
+    deadline = time.monotonic() + HANG_TIMEOUT
     while time.monotonic() < deadline:
         if not os.path.exists(pid_path):
             return
@@ -292,13 +295,13 @@ def _wait_for_daemon_exit(pid_path: str, timeout: float = 15) -> None:
         except OSError:
             return
         time.sleep(0.1)
-    raise AssertionError(f"relay daemon did not exit within {timeout}s")
+    raise AssertionError(f"relay daemon did not exit within {HANG_TIMEOUT}s")
 
 
-def _read_stdout_to_eof(proc: subprocess.Popen[bytes], timeout: float) -> bytes:
+def _read_stdout_to_eof(proc: subprocess.Popen[bytes]) -> bytes:
     """Drain relay output with a deadline while keeping stdin open."""
     assert proc.stdout is not None
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + HANG_TIMEOUT
     stdout = bytearray()
     while True:
         remaining = deadline - time.monotonic()
@@ -381,8 +384,8 @@ def test_harness_caic_mcp_integrations() -> None:
                 proc.stdin.write(b"\x00\n")
                 proc.stdin.flush()
                 proc.stdin.close()
-                proc.wait(timeout=15)
-                deadline = time.monotonic() + 5
+                proc.wait(timeout=HANG_TIMEOUT)
+                deadline = time.monotonic() + HANG_TIMEOUT
                 owned_paths = (config_path, extension_path, os.path.join(relay_dir, "caic-mcp.sock"))
                 while any(os.path.exists(path) for path in owned_paths):
                     assert time.monotonic() < deadline, "MCP teardown did not finish"
@@ -390,7 +393,7 @@ def test_harness_caic_mcp_integrations() -> None:
             finally:
                 if proc.poll() is None:
                     proc.kill()
-                    proc.wait(timeout=15)
+                    proc.wait(timeout=HANG_TIMEOUT)
     finally:
         _cleanup(relay_dir)
 
@@ -418,7 +421,7 @@ def test_harness_without_caic_mcp() -> None:
                 input=b"",
                 capture_output=True,
                 env=_make_env(relay_dir),
-                timeout=15,
+                timeout=HANG_TIMEOUT,
             )
             # Empty stdin detaches the client like an SSH drop, possibly before
             # the agent prints, so read the durable log once the daemon exits.
@@ -432,7 +435,7 @@ def test_harness_without_caic_mcp() -> None:
             [sys.executable, str(RELAY_PY), "serve-attach", "--dir", root, "--caic-mcp", "--", "true"],
             capture_output=True,
             env=_make_env(os.path.join(root, "invalid")),
-            timeout=5,
+            timeout=HANG_TIMEOUT,
         )
         assert result.returncode == 2
         assert b"--caic-mcp requires --harness" in result.stderr
@@ -463,7 +466,7 @@ def test_caic_mcp_bridge() -> None:
         local.sendall((json.dumps(request) + "\n").encode())
         thread = threading.Thread(target=daemon._handle_caic_mcp, args=(server,))
         thread.start()
-        thread.join(timeout=1)
+        thread.join(timeout=HANG_TIMEOUT)
         assert not thread.is_alive()
         assert _decode_records(bytes(client.sent)) == [
             {
@@ -592,7 +595,7 @@ def test_caic_mcp_stdio_server() -> None:
                 "structuredContent": {"taskID": "child-1"},
             },
         }
-        thread.join(timeout=1)
+        thread.join(timeout=HANG_TIMEOUT)
         assert not thread.is_alive()
         assert len(received) == 2
         assert received[0]["method"] == "tools/list"
@@ -604,7 +607,7 @@ def test_caic_mcp_stdio_server() -> None:
             proc.kill()
         except OSError:
             pass
-        proc.wait(timeout=5)
+        proc.wait(timeout=HANG_TIMEOUT)
         server.close()
         _cleanup(relay_dir)
 
@@ -641,7 +644,7 @@ def test_exit_control_members() -> None:
 
 
 def _wait_until(condition: Callable[[], bool]) -> None:
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + HANG_TIMEOUT
     while not condition():
         assert time.monotonic() < deadline, "timed out"
         time.sleep(0.01)
@@ -702,7 +705,7 @@ def test_diff_watcher_control() -> None:
             _wait_until(lambda: len(output.data) > len(first) and output.data.endswith(b"\n"))
             proc.returncode = 0
             daemon.diff_activity.set()
-            thread.join(timeout=10)
+            thread.join(timeout=HANG_TIMEOUT)
             assert not thread.is_alive()
             records = _decode_records(bytes(output.data))
             assert [record["diff_stat"] for record in records] == [
@@ -1051,7 +1054,7 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
         live = proc.stdout.readline()
         assert _AGENT_RECORD.fullmatch(live), live
 
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_TIMEOUT
         lines: list[bytes] = []
         while time.monotonic() < deadline:
             try:
@@ -1071,11 +1074,11 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
 
         # Plain EOF preserves the daemon and agent, preserving SSH-drop semantics.
         proc.stdin.close()
-        proc.wait(timeout=10)
-        _wait_for_socket(sock_path, timeout=3)
+        proc.wait(timeout=HANG_TIMEOUT)
+        _wait_for_socket(sock_path)
 
         full_replay = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        full_replay.settimeout(5)
+        full_replay.settimeout(HANG_TIMEOUT)
         full_replay.connect(sock_path)
         full_replay.sendall(b'{"offset": 0}\n')
         replay = b""
@@ -1093,21 +1096,21 @@ def test_real_relay_output_superset_no_stdin_echo_and_attach_offset() -> None:
             input=b"",
             capture_output=True,
             env=_make_env(relay_dir),
-            timeout=30,
+            timeout=HANG_TIMEOUT,
             check=True,
         )
         assert attach.stdout == b"", attach.stdout
         assert attach.stderr.decode().splitlines()[0] == "caic-relay: attached", attach.stderr
 
         conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        conn.settimeout(5)
+        conn.settimeout(HANG_TIMEOUT)
         conn.connect(sock_path)
         conn.sendall(json.dumps({"offset": len(lines[0]) + len(lines[1])}).encode() + b"\n")
         replay = conn.recv(65536)
         assert replay.startswith(lines[2]), (replay, lines)
         conn.sendall(b"\x00\n")
         conn.close()
-        _wait_for_daemon_exit(pid_path, timeout=10)
+        _wait_for_daemon_exit(pid_path)
     finally:
         if proc is not None:
             try:
@@ -1144,7 +1147,7 @@ def test_exit_and_environment_controls() -> None:
                 "-c",
                 (
                     "import os, sys, time\n"
-                    "deadline = time.monotonic() + 10\n"
+                    f"deadline = time.monotonic() + {HANG_TIMEOUT}\n"
                     "while not os.path.exists(sys.argv[1]):\n"
                     "    if time.monotonic() >= deadline: raise SystemExit('child was not released')\n"
                     "    time.sleep(0.01)\n"
@@ -1169,7 +1172,7 @@ def test_exit_and_environment_controls() -> None:
         assert proc.stdout is not None
         # Force the live-attach path: a fast child can otherwise exit before
         # attachment and exercise only the durable-log fallback.
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + HANG_TIMEOUT
         stdout = b""
         while not stdout.endswith(b"\n"):
             remaining = deadline - time.monotonic()
@@ -1180,9 +1183,9 @@ def test_exit_and_environment_controls() -> None:
         assert json.loads(stdout)["t"] == "relay_start", stdout
         assert json.loads(stdout)["protocol"] == _load_relay().PROTOCOL
         Path(release_path).touch()
-        stdout += _read_stdout_to_eof(proc, timeout=5)
+        stdout += _read_stdout_to_eof(proc)
         proc.stdin.close()
-        proc.wait(timeout=10)
+        proc.wait(timeout=HANG_TIMEOUT)
         if proc.stderr is not None:
             proc.stderr.read()
         with open(output_path, "rb") as output_file:
@@ -1221,7 +1224,7 @@ def test_start_failure_before_handshake() -> None:
                 "    connections.extend(srv.accept()[0] for _ in range(2))\n"
                 "    connected.set()\n"
                 "def command_after_connect(cmd):\n"
-                "    assert connected.wait(5), 'client did not connect'\n"
+                f"    assert connected.wait({HANG_TIMEOUT}), 'client did not connect'\n"
                 "    return cmd\n"
                 "relay['_Daemon'].accept_thread = accept_without_handshake\n"
                 "relay['serve'].__globals__['_oom_adjusted_command'] = command_after_connect\n"
@@ -1239,8 +1242,8 @@ def test_start_failure_before_handshake() -> None:
             env=_make_env(relay_dir),
         )
         try:
-            out = _read_stdout_to_eof(proc, timeout=10)
-            _, err = proc.communicate(timeout=10)
+            out = _read_stdout_to_eof(proc)
+            _, err = proc.communicate(timeout=HANG_TIMEOUT)
             records = _decode_records(out)
             assert [record["t"] for record in records] == ["relay_start", "exit"], (out, err)
             assert records[1]["exit_code"] != 0
@@ -1248,7 +1251,7 @@ def test_start_failure_before_handshake() -> None:
         finally:
             if proc.poll() is None:
                 proc.kill()
-                proc.wait(timeout=5)
+                proc.wait(timeout=HANG_TIMEOUT)
 
 
 def test_caic_mcp_stdio_errors() -> None:
@@ -1266,7 +1269,7 @@ def test_caic_mcp_stdio_errors() -> None:
         input="\n".join(messages) + "\n",
         text=True,
         capture_output=True,
-        timeout=5,
+        timeout=HANG_TIMEOUT,
     )
     assert proc.returncode == 0, proc.stderr
     responses = [json.loads(line) for line in proc.stdout.splitlines()]
