@@ -1,5 +1,6 @@
 // Owns STEP downloads, decompression, throttled parsing progress, and transfer of mesh buffers from an expendable worker.
 
+import { ModelError } from "./modelError";
 import { importStep } from "./stepImport";
 import { readStepInput } from "./stepPipeline";
 import { timingNow } from "./stepTimings";
@@ -78,7 +79,9 @@ globalThis.onmessage = async (event: MessageEvent<StepRequest>) => {
     timings.sentAt = timingNow();
     send({ type: "result", meshes, timings }, [...transfers]);
   } catch (error) {
-    send({ type: "error", message: error instanceof Error ? error.message : "the STEP import failed" }, []);
+    const model = error instanceof ModelError ? error : null;
+    const message = error instanceof Error ? error.message : String(error);
+    send({ type: "error", message, failure: model?.failure ?? null, limitBytes: model?.limitBytes ?? null }, []);
   } finally {
     clearTimeout(timer);
   }

@@ -1,6 +1,7 @@
 // Runs one cancellable STEP worker per load and releases its WASM heap after completion or cancellation.
 
 import { CauseError } from "./errors";
+import { ModelError } from "./modelError";
 import type { StepLoadTimings } from "./stepTimings";
 import type { CadProgress, StepMesh, StepMessage, StepRequest } from "./stepProtocol";
 
@@ -40,7 +41,11 @@ export function loadStep(
           break;
         case "error":
           cleanup();
-          reject(new Error(message.message));
+          reject(
+            message.failure === null
+              ? new Error(message.message)
+              : new ModelError(message.failure, message.message, message.limitBytes),
+          );
           break;
       }
     };

@@ -84,6 +84,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `menuFocus.ts`: Moves keyboard focus between the enabled items of an open menu.
 - `mermaid.test.ts`: Tests Pele diagram compatibility, security limits, cached accessibility, streaming replacement, and source toggling.
 - `mermaid.ts`: Lazy-loaded Pele renderer for Mermaid syntax: bounded SVG caching, safe insertion, and source toggling.
+- `modelError.ts`: Types 3D-model parsing failures by the cause users can act on, with the parser's text as technical detail.
 - `nativeSubagents.test.ts`: Tests canonical native lifecycle folding, replay identity, timing, partial observability, and background status labels.
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.

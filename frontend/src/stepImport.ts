@@ -5,6 +5,7 @@ import type { OcctInstance, OcctResult } from "occt-import-js";
 import occtWasmUrl from "occt-import-js/dist/occt-import-js.wasm?url";
 import type { CadProgress, StepImportTimings, StepMesh } from "./stepProtocol";
 import type { FacetedStepReader } from "./stepFacets";
+import { ModelError } from "./modelError";
 import { createStepMesh } from "./stepMesh";
 
 let occtPromise: Promise<OcctInstance> | null = null;
@@ -52,7 +53,8 @@ async function readStep(
 }
 
 function packStepMeshes(result: OcctResult): StepMesh[] {
-  if (!result?.success || !result.meshes.length) throw new Error("The STEP file has invalid geometry or syntax.");
+  if (!result?.success) throw new ModelError("corrupt", "OCCT could not read the STEP geometry or syntax", null);
+  if (!result.meshes.length) throw new ModelError("empty", "The STEP file has no meshes", null);
   const meshes: StepMesh[] = new Array<StepMesh>(result.meshes.length);
   // Remove each source mesh as it is packed so the original numeric arrays
   // can be collected instead of retaining two complete geometry representations.

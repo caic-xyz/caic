@@ -1,5 +1,7 @@
 // Defines STEP worker requests, transferable geometry, loading progress, and identity-free timing diagnostics.
 
+import type { ModelFailure } from "./modelError";
+
 export interface CadLoadProgress {
   stage: "download" | "parse" | "meshes" | "render";
   // Parse counts belong to this substep, never to overall model readiness.
@@ -51,4 +53,5 @@ export interface StepRequest {
 export type StepMessage =
   | { type: "progress"; progress: CadLoadProgress }
   | { type: "result"; meshes: StepMesh[]; timings: StepWorkerTimings }
-  | { type: "error"; message: string };
+  // failure and limitBytes rebuild a ModelError; any other error carries only its message.
+  | { type: "error"; message: string; failure: ModelFailure | null; limitBytes: number | null };

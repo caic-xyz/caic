@@ -4,6 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import { expect, vi } from "@tests/expect";
 import { stubStepWorkers } from "../tests/step-worker";
 import { createStepMesh } from "./stepMesh";
+import { ModelError } from "./modelError";
 import { loadStep } from "./stepWorkerClient";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -54,8 +55,13 @@ describe("STEP worker client", () => {
     const controller = new AbortController();
     const loaded = loadStep("task", "/broken.step", controller.signal, vi.fn());
     assert.ok(workers[0] !== undefined);
-    workers[0].send({ type: "error", message: "Invalid STEP geometry" });
-    await expect(loaded).rejects.toThrow("Invalid STEP geometry");
+    workers[0].send({
+      type: "error",
+      message: "STEP file exceeds 512 MiB",
+      failure: "tooLarge",
+      limitBytes: 512 << 20,
+    });
+    await assert.rejects(loaded, new ModelError("tooLarge", "STEP file exceeds 512 MiB", 512 << 20));
     controller.abort();
     expect(workers[0].terminate).toHaveBeenCalledTimes(1);
   });

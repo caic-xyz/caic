@@ -3,6 +3,7 @@ import { Color, Matrix4, ShapeUtils, SRGBColorSpace, Vector2, Vector3 } from "th
 import { createStepMesh } from "./stepMesh";
 import { StepBytes } from "./stepBytes";
 import type { CadProgress, StepImportTimings, StepMesh } from "./stepProtocol";
+import { ModelError } from "./modelError";
 
 // Only this closed subset can bypass OCCT. In particular, curves, holes,
 // mapped representations, face styles, and alternate surface types must never
@@ -670,7 +671,8 @@ class FacetedAssembly {
           bodyInfo.set(body, info);
         }
         outputBytes += info.count * 9 * 4 * 2;
-        if (outputBytes > outputLimit) throw new Error("STEP preview geometry exceeds 256 MiB");
+        if (outputBytes > outputLimit)
+          throw new ModelError("tooLarge", "STEP preview geometry exceeds 256 MiB", outputLimit);
         jobs.push({ body, ...info, matrix });
         total += info.count;
         used.add(body);
@@ -694,7 +696,8 @@ class FacetedAssembly {
       for (const face of faces) {
         const triangles = this.triangles(reference(face));
         outputBytes += (triangles.length - 3) * 3 * 4 * 2;
-        if (outputBytes > outputLimit) throw new Error("STEP preview geometry exceeds 256 MiB");
+        if (outputBytes > outputLimit)
+          throw new ModelError("tooLarge", "STEP preview geometry exceeds 256 MiB", outputLimit);
         const needed = offset + triangles.length * 3;
         if (needed > positions.length) {
           // Only polygonal bodies grow. Triangular imports retain one exact

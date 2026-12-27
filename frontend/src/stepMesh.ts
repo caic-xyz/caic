@@ -1,6 +1,7 @@
 // Packs typed STEP geometry with flat or supplied normals and validated bounds for worker transfer.
 import { BufferAttribute, BufferGeometry } from "three";
 import type { StepImportTimings, StepMesh } from "./stepProtocol";
+import { ModelError } from "./modelError";
 
 export function createStepMesh(
   positions: Float32Array<ArrayBuffer>,
@@ -19,7 +20,8 @@ export function createStepMesh(
   geometry.computeBoundingSphere();
   const box = geometry.boundingBox;
   const sphere = geometry.boundingSphere;
-  if (!box || !sphere || box.isEmpty() || !Number.isFinite(sphere.radius)) throw new Error("Invalid STEP mesh bounds");
+  if (!box || !sphere || box.isEmpty() || !Number.isFinite(sphere.radius))
+    throw new ModelError("corrupt", "Invalid STEP mesh bounds", null);
   if (timings) timings.packingMs += performance.now() - started;
   return {
     positions,

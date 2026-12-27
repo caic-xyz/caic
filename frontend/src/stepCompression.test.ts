@@ -6,6 +6,7 @@ import { crc32, deflateRawSync, gzipSync } from "node:zlib";
 import { Zip, ZipDeflate, zipSync, strToU8 } from "three/addons/libs/fflate.module.js";
 import type { ZipInputFile } from "three/addons/libs/fflate.module.js";
 import { expect } from "@tests/expect";
+import { ModelError } from "./modelError";
 import { StepDecompressor } from "./stepCompression";
 
 async function decompressStep(
@@ -32,6 +33,8 @@ function flipByte(bytes: Uint8Array, index: number) {
   assert.ok(value !== undefined);
   bytes[index] = value ^ 1;
 }
+const isCorrupt = (error: unknown) => error instanceof ModelError && error.failure === "corrupt";
+
 describe("StepDecompressor", () => {
   it("accepts an empty plain STEP stream", async () => {
     const buffer = new ArrayBuffer(0);
@@ -97,11 +100,15 @@ describe("StepDecompressor", () => {
       new Uint8Array([0x50, 0x4b, 3, 4]),
       new Uint8Array([0x1f, 0x8b, 8]),
     ]) {
-      await expect(decompressStep(bytes.buffer as ArrayBuffer, "part.stpz", null)).rejects.toThrow();
+      await assert.rejects(decompressStep(bytes.buffer as ArrayBuffer, "part.stpz", null), isCorrupt);
     }
     const gzip = Uint8Array.from(gzipSync("STEP data"));
     flipByte(gzip, gzip.length - 8);
-    await expect(decompressStep(gzip.buffer, "part.stp.gz", null)).rejects.toThrow();
+    await assert.rejects(decompressStep(gzip.buffer, "part.stp.gz", null), isCorrupt);
+    // fflate's own decoding error, here an invalid deflate block type, reads as a corrupt file too.
+    const invalidBlock = Uint8Array.from(gzipSync("STEP data"));
+    invalidBlock[10] = 0xff;
+    await assert.rejects(decompressStep(invalidBlock.buffer, "part.stp.gz", null), isCorrupt);
   });
 
   it("rejects oversized gzip expansion", async () => {

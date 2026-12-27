@@ -7,6 +7,7 @@ import { expect } from "@tests/expect";
 import { Box3, Color, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial, Vector3 } from "three";
 import type { GeometryGroup } from "three";
 import { strToU8, strFromU8, unzipSync, zipSync } from "three/addons/libs/fflate.module.js";
+import { ModelError } from "./modelError";
 import { create3mfFixture, createBambu3mfFixture, createPaintedBambu3mfFixture } from "../tests/cad-fixture";
 import {
   computeModelInfo,
@@ -284,6 +285,9 @@ endsolid test_triangle
   });
 
   it("rejects malformed 3MF archives", async () => {
-    await expect(parseCad(new TextEncoder().encode("not a zip").buffer, "broken.3mf")).rejects.toThrow();
+    await assert.rejects(
+      parseCad(new TextEncoder().encode("not a zip").buffer, "broken.3mf"),
+      (error) => error instanceof ModelError && error.failure === "corrupt",
+    );
   });
 });

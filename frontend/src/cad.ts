@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { ThreeMFLoader } from "three/addons/loaders/3MFLoader.js";
 import { CauseError } from "./errors";
+import { ModelError, parseWith } from "./modelError";
 import { isStlPath, isStepPath } from "./runtimePath";
 import type { StepLoadTimings } from "./stepTimings";
 import { loadStep } from "./stepWorkerClient";
@@ -57,8 +58,7 @@ export function isWebGLSupported(): boolean {
 
 /** Parses an STL binary or ASCII buffer into a Three.js BufferGeometry. */
 export function parseStl(buffer: ArrayBuffer): THREE.BufferGeometry {
-  const loader = new STLLoader();
-  const geometry = loader.parse(buffer);
+  const geometry = parseWith(() => new STLLoader().parse(buffer));
   if (!geometry.attributes.normal) {
     geometry.computeVertexNormals();
   }
@@ -148,10 +148,10 @@ export async function loadCadFile(
 
 // Parses a 3MF archive while preserving build transforms and materials.
 export function parse3mf(buffer: ArrayBuffer): ParsedCad {
-  const group = new ThreeMFLoader().parse(buffer);
+  const group = parseWith(() => new ThreeMFLoader().parse(buffer));
   const plates = applyBambuMetadata(group, buffer);
   if (computeModelInfo(group).triangleCount === 0) {
-    throw new Error("The 3MF file has no triangles in its build.");
+    throw new ModelError("empty", "The 3MF build has no triangles", null);
   }
   return { group, plates };
 }
@@ -170,7 +170,7 @@ export async function parseCad(buffer: ArrayBuffer | Uint8Array<ArrayBuffer>, fi
         : buffer.slice().buffer;
   if (isStlPath(filename)) return { group: createStlGroup(parseStl(data)), plates: [] };
   if (/\.3mf$/i.test(filename)) return parse3mf(data);
-  throw new Error("The file is not a CAD format that the viewer reads.");
+  throw new ModelError("unsupported", `No CAD parser reads ${filename}`, null);
 }
 
 /** Computes triangle counts and bounding dimensions for a model group. */
@@ -212,7 +212,7 @@ function createPlateGrid(outline: CadPlate["outline"]): THREE.BufferGeometry {
   const size = bounds.getSize(new THREE.Vector2());
   // Bound intersection work for dimensions supplied by untrusted project files.
   if ((Math.ceil(size.x / 10) + Math.ceil(size.y / 10)) * outline.length > 1_000_000) {
-    throw new Error("The printing plate is too large for a 10 mm grid.");
+    throw new ModelError("tooLarge", "The printing plate is too large for a 10 mm grid", null);
   }
   const points: THREE.Vector3[] = [];
   for (const axis of ["x", "y"] as const) {

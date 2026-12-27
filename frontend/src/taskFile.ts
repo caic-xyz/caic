@@ -3,6 +3,7 @@
 import type { TaskDirEntry, TaskDirListing } from "@sdk/types.gen";
 import { fetchServer, responseError } from "./errors";
 import { isCompressedStepPath, taskRawURL } from "./runtimePath";
+import { ModelError } from "./modelError";
 
 const maxTextBytes = 1 << 20;
 // Mirrors v1.TaskDirListingMediaType; the raw endpoint serves listings under it.
@@ -144,8 +145,13 @@ export async function streamTaskStepFile(
       if (done) break;
       size += value.byteLength;
       if (size > limit)
-        throw new Error(compressed ? "Compressed STEP file exceeds 64 MiB" : "STEP file exceeds 512 MiB");
-      if (!compressed && total !== null && size > total) throw new Error("STEP download exceeds Content-Length");
+        throw new ModelError(
+          "tooLarge",
+          compressed ? "Compressed STEP file exceeds 64 MiB" : "STEP file exceeds 512 MiB",
+          limit,
+        );
+      if (!compressed && total !== null && size > total)
+        throw new ModelError("corrupt", "STEP download exceeds Content-Length", null);
       const expected = total !== null && size <= total ? total : null;
       // Publish the first receipt before inflation and indexing occupy the worker.
       if (size === value.byteLength && size > 0) progress(size, expected);

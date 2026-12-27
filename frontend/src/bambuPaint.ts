@@ -1,6 +1,7 @@
 // Streams Bambu face-paint provenance and renders indexed, material-grouped painted triangles.
 import * as THREE from "three";
 import { SaxesParser } from "saxes";
+import { ModelError } from "./modelError";
 
 export interface BambuMeshInfo {
   triangleCount: number;
@@ -12,7 +13,8 @@ export interface BambuMeshInfo {
 // A second geometry DOM is expensive for large models. Retain only sparse paint
 // assignments and property provenance, and feed the XML parser bounded chunks.
 export function readBambuMeshInfo(bytes: Uint8Array): Map<string, BambuMeshInfo> | null {
-  if (bytes.byteLength > 256 * 1024 * 1024) throw new Error("3MF paint source exceeds 256 MiB");
+  if (bytes.byteLength > 256 * 1024 * 1024)
+    throw new ModelError("tooLarge", "3MF paint source exceeds 256 MiB", 256 * 1024 * 1024);
   const chunkSize = 64 * 1024;
   const probe = new TextDecoder();
   let carry = "";
@@ -48,7 +50,8 @@ export function readBambuMeshInfo(bytes: Uint8Array): Map<string, BambuMeshInfo>
   });
   parser.on("closetag", (tag) => {
     if (tag.local === "object" && current) {
-      if (id === null || objects.has(id)) throw new Error("Invalid object ID in 3MF paint source");
+      if (id === null || objects.has(id))
+        throw new ModelError("corrupt", "Invalid object ID in 3MF paint source", null);
       objects.set(id, current);
       current = null;
       id = null;
@@ -71,14 +74,15 @@ type PaintNode = { kind: "leaf"; state: number } | { kind: "split"; side: number
 // Source: BambuStudio TriangleSelector::serialize/deserialize and perform_split,
 // https://github.com/bambulab/BambuStudio/blob/47a13eeb1d9af65ef2371e361c856e21d4f6ca72/src/libslic3r/TriangleSelector.cpp
 function decodePaint(text: string, paletteSize: number): PaintNode {
-  if (text.length > 65_536 || !/^[\dA-F]+$/i.test(text)) throw new Error("Invalid Bambu paint selector");
+  if (text.length > 65_536 || !/^[\dA-F]+$/i.test(text))
+    throw new ModelError("corrupt", "Invalid Bambu paint selector", null);
   let offset = text.length - 1;
   function nibble(): number {
-    if (offset < 0) throw new Error("Truncated Bambu paint selector");
+    if (offset < 0) throw new ModelError("corrupt", "Truncated Bambu paint selector", null);
     return Number.parseInt(text.charAt(offset--), 16);
   }
   function node(depth: number): PaintNode {
-    if (depth > 64) throw new Error("Bambu paint subdivision exceeds 64 levels");
+    if (depth > 64) throw new ModelError("tooLarge", "Bambu paint subdivision exceeds 64 levels", null);
     const code = nibble();
     const split = code & 3;
     if (split === 0) {
@@ -92,18 +96,19 @@ function decodePaint(text: string, paletteSize: number): PaintNode {
         state += extra;
       }
       // Reject invalid metadata rather than silently drop a requested filament.
-      if (state > paletteSize) throw new Error("Bambu face paint exceeds filament palette");
+      if (state > paletteSize) throw new ModelError("corrupt", "Bambu face paint exceeds filament palette", null);
       return { kind: "leaf", state };
     }
     const side = code >> 2;
-    if (side > 2 || (split === 3 && side !== 0)) throw new Error("Invalid Bambu paint split side");
+    if (side > 2 || (split === 3 && side !== 0))
+      throw new ModelError("corrupt", "Invalid Bambu paint split side", null);
     const children: PaintNode[] = new Array<PaintNode>(split + 1);
     for (let i = split; i >= 0; i--) children[i] = node(depth + 1);
     // split is 1, 2, or 3, and the descending loop filled every child.
     return { kind: "split", side, children: children as PaintChildren };
   }
   const root = node(0);
-  if (offset !== -1) throw new Error("Trailing data in Bambu paint selector");
+  if (offset !== -1) throw new ModelError("corrupt", "Trailing data in Bambu paint selector", null);
   return root;
 }
 
@@ -143,7 +148,7 @@ export class BambuFacePainter {
       if (state === 0) return base;
       const material = base.clone();
       const color = this.colors[state - 1];
-      if (!color) throw new Error("Bambu face paint exceeds filament palette");
+      if (!color) throw new ModelError("corrupt", "Bambu face paint exceeds filament palette", null);
       material.color.copy(color);
       return material;
     });
@@ -162,14 +167,16 @@ export class BambuFacePainter {
   private geometry(source: THREE.BufferGeometry, info: BambuMeshInfo): PaintedGeometry {
     const index = source.index;
     const position = source.getAttribute("position");
-    if (!index || index.count !== info.triangleCount * 3) throw new Error("3MF face paint geometry mapping mismatch");
+    if (!index || index.count !== info.triangleCount * 3)
+      throw new ModelError("corrupt", "3MF face paint geometry mapping mismatch", null);
     let extraTriangles = 0;
     function leaves(node: PaintNode): number {
       return node.kind === "leaf" ? 1 : node.children.reduce((total, child) => total + leaves(child), 0);
     }
     for (const text of info.paint.values()) extraTriangles += leaves(this.selector(text)) - 1;
     // Limit expansion independently of the original model's triangle count.
-    if (extraTriangles > 1_000_000) throw new Error("Bambu painted geometry exceeds subdivision budget");
+    if (extraTriangles > 1_000_000)
+      throw new ModelError("tooLarge", "Bambu painted geometry exceeds subdivision budget", null);
     const count = info.triangleCount + extraTriangles;
     const triangles = new Uint32Array(count * 3);
     const assignments = new Uint32Array(count);
@@ -190,7 +197,8 @@ export class BambuFacePainter {
       for (let axis = 0; axis < 3; axis++) {
         const first = vertices[a * 3 + axis];
         const second = vertices[b * 3 + axis];
-        if (first === undefined || second === undefined) throw new Error("Invalid Bambu paint vertex");
+        if (first === undefined || second === undefined)
+          throw new ModelError("corrupt", "Invalid Bambu paint vertex", null);
         vertices.push((first + second) / 2);
       }
       return id;

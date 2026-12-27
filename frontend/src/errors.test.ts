@@ -1,6 +1,7 @@
 // Tests errorMessage per error family: API codes, proxy answers, rate limits, lost connections, devices, and syncs.
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { APIError } from "@sdk/api.gen";
+import { ModelError } from "./modelError";
 import { expect, vi } from "@tests/expect";
 import * as types from "@sdk/types.gen";
 import { CauseError, errorMessage, fetchServer, NetworkError, responseError, syncBlocked, syncFailed } from "./errors";
@@ -144,6 +145,20 @@ describe("errorMessage", () => {
         `Could not open the camera. ${cause}`,
       );
     }
+  });
+
+  it("words a 3D-model failure by its kind and keeps the parser's text as details", () => {
+    expect(errorMessage(new ModelError("corrupt", "Invalid ZIP directory", null), "load the 3D model")).toEqual({
+      text: "Could not load the 3D model. The file is damaged or incomplete.",
+      details: "Invalid ZIP directory",
+    });
+    expect(
+      errorMessage(new ModelError("tooLarge", "Decompressed STEP file exceeds 512 MiB", 512 << 20), "load the 3D model")
+        .text,
+    ).toBe("Could not load the 3D model. The model is larger than the viewer's 512 MiB limit.");
+    expect(
+      errorMessage(new ModelError("tooLarge", "Bambu paint subdivision exceeds 64 levels", null), "load").text,
+    ).toBe("Could not load. The model is too large for the viewer.");
   });
 
   it("keeps the cause that caic writes, and reads any other error as unexpected with its message as details", () => {

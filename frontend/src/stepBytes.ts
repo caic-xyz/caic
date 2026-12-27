@@ -1,5 +1,7 @@
 // Retains decoded STEP in bounded pages for random entity lookup without whole-file copies.
 
+import { ModelError } from "./modelError";
+
 const pageSize = 256 * 1024;
 const maxBytes = 512 * 1024 * 1024;
 
@@ -13,7 +15,8 @@ export class StepBytes {
   }
 
   append(chunk: Uint8Array) {
-    if (this.size + chunk.length > maxBytes) throw new Error("Decompressed STEP file exceeds 512 MiB");
+    if (this.size + chunk.length > maxBytes)
+      throw new ModelError("tooLarge", "Decompressed STEP file exceeds 512 MiB", maxBytes);
     let offset = 0;
     while (offset < chunk.length) {
       const position = this.size % pageSize;

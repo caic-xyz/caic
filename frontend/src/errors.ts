@@ -3,6 +3,7 @@
 import { APIError } from "@sdk/api.gen";
 import type { SafetyIssue, SyncResp, SyncTarget } from "@sdk/types.gen";
 import { formatBytes } from "./formatting";
+import { ModelError, type ModelFailure } from "./modelError";
 
 /** PushRefusal is a push that the safety checks refused. */
 export interface PushRefusal {
@@ -139,7 +140,8 @@ const codeCauses: Readonly<Record<string, string>> = {
  * server's message, which is English for logs, and the request ID are the details. A response without the error
  * model, such as a proxy's HTML page, reads by its status, and a 429 states the wait that its Retry-After asks for.
  * A NetworkError, a timeout, a denied browser permission, and a failed device read by their class, and a CauseError
- * by its message. Any other Error, such as a library's, is unexpected: its message is the details. A cause is a
+ * by its message. A ModelError reads by its failure, with the parser's text as the details. Any other Error, such
+ * as a library's, is unexpected: its message is the details. A cause is a
  * sentence: a string that caic does not word itself starts with a capital and ends with a period.
  */
 export function errorMessage(err: unknown, action: string): ErrorMessage {
@@ -156,6 +158,7 @@ function errorCause(err: unknown): Cause {
   if (typeof err === "string") return { cause: err ? sentence(err) : "No cause was reported.", details: null };
   if (err instanceof APIError) return { cause: apiCause(err), details: apiDetails(err) };
   if (err instanceof CauseError) return { cause: err.message, details: null };
+  if (err instanceof ModelError) return { cause: modelCause(err), details: err.message };
   if (err instanceof NetworkError) {
     const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     return { cause: offline ? "The browser is offline." : "The server is unreachable.", details: null };
@@ -166,6 +169,20 @@ function errorCause(err: unknown): Cause {
   }
   const details = err instanceof Error && err.message ? `${err.name}: ${err.message}` : null;
   return { cause: "An unexpected error occurred.", details };
+}
+
+const modelCauses: Readonly<Record<ModelFailure, string>> = {
+  corrupt: "The file is damaged or incomplete.",
+  empty: "The file holds no 3D model.",
+  tooLarge: "The model is too large for the viewer.",
+  unsupported: "The file uses a format or feature that the viewer does not read.",
+};
+
+function modelCause(err: ModelError): string {
+  if (err.failure === "tooLarge" && err.limitBytes !== null) {
+    return `The model is larger than the viewer's ${formatBytes(err.limitBytes)} limit.`;
+  }
+  return modelCauses[err.failure];
 }
 
 const domCauses: Readonly<Record<string, string>> = {
