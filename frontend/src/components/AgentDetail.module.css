@@ -73,6 +73,15 @@
   margin-top: 0;
 }
 
+/* A run can hold a thousand rows with a screenful in view: skip layout and paint
+   for the others. The estimate is one collapsed tool call or line of text; a row
+   keeps its real height once shown. */
+.row {
+  contain-intrinsic-size: auto 1.75rem;
+  content-visibility: auto;
+  overflow-clip-margin: 3px; /* Match the global keyboard focus ring. */
+}
+
 .identity {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

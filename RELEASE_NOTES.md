@@ -113,6 +113,7 @@
 - **Stop** and **Purge** on the open task open a task that is out of quota when no other task needs input or runs. They used to open the new-task prompt.
 - On a phone during a voice session, Page Up and Page Down no longer open a task from the hidden task list.
 - Returning to a task is faster when you switch among more than eight: the server keeps the processed history of 32 tasks that are not open, up from 8, instead of processing it again.
+- A subagent's view lays out only the rows on screen, so a long transcript opens a little faster.
 
 ## Documentation updates
 

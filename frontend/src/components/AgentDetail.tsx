@@ -232,7 +232,7 @@ function AgentTranscript(props: {
               data-anchor-key={groupAnchor(group())}
             >
               <Show when={hasGroupTiming(group())}>
-                <div class={transcriptStyles.timedItemContent}>
+                <div class={`${transcriptStyles.timedItemContent} ${styles.row}`}>
                   <span class={transcriptStyles.messageTiming}>
                     <GroupTiming
                       group={group()}

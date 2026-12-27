@@ -311,3 +311,60 @@ for (const width of [390, 1280]) {
     }
   });
 }
+
+test("a long subagent transcript keeps the reading position while its rows render", async ({ page, api }) => {
+  // Building and scrolling 1,000 rows takes minutes when the host starves the renderer.
+  test.slow();
+  await resizeViewport(page, { width: 1280, height: 900 });
+  const id = await createTaskAPI(api, "FAKE_CONCURRENT_STREAMS MULTI_SLICE long subagent transcript");
+  await waitForTaskState(api, id, "running");
+  for (const gate of ["CONTINUE", "RECONNECT", "A_COMPLETE", "FINISH", "ROOT_FINISH"])
+    await api.sendInput(id, { prompt: { text: `FAKE_CONCURRENT_STREAMS_${gate}` } });
+  await waitForTaskState(api, id, "waiting");
+  await page.goto(`/task/@${id}`);
+  await page.locator('[data-native-id="codex:thread:child-a"]').click();
+  const transcript = page.getByRole("region", { name: "Subagent transcript" });
+  const rows = transcript.getByTestId("stream-message");
+  await expect.poll(() => rows.count(), { timeout: 60_000 }).toBeGreaterThan(1000);
+  const fromBottom = () => transcript.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect.poll(fromBottom).toBeLessThan(2);
+  const call = transcript.getByTestId("tool-call").first();
+  const rendered = () => call.evaluate((el) => el.checkVisibility({ contentVisibilityAuto: true }));
+  expect(await rendered()).toBe(false);
+
+  await test.step("scrolling up through rows of estimated height does not jump", async () => {
+    await transcript.hover();
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, -1500);
+      const drift = await transcript.evaluate(async (el) => {
+        const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        // The wheel event may still be in flight: wait for scrolling to stop.
+        for (let last = NaN; last !== el.scrollTop;) {
+          last = el.scrollTop;
+          for (let n = 0; n < 6; n++) await frame();
+        }
+        const middle = el.getBoundingClientRect().top + el.clientHeight / 2;
+        const row = [...el.querySelectorAll("[data-testid='stream-message']")].find(
+          (item) => item.getBoundingClientRect().bottom > middle,
+        );
+        if (!row) throw new Error("No row in view");
+        const before = row.getBoundingClientRect().top;
+        for (let n = 0; n < 6; n++) await frame();
+        return Math.abs(row.getBoundingClientRect().top - before);
+      });
+      expect(drift).toBeLessThan(2);
+    }
+    expect(await fromBottom()).toBeGreaterThan(5000);
+  });
+
+  await test.step("a link to a call above thousands of pixels of estimated rows shows it", async () => {
+    const key = await call.getAttribute("data-tool-key");
+    ok(key);
+    const url = new URL(page.url());
+    url.searchParams.set("tool", key);
+    await page.goto(url.toString());
+    await expect(call.locator(":scope > summary")).toBeFocused();
+    await expect(call).toBeInViewport({ ratio: 0.5 });
+    expect(await rendered()).toBe(true);
+  });
+});

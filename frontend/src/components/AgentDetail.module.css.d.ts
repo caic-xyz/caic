@@ -7,6 +7,7 @@ declare const classes: {
   readonly "listLink": string;
   readonly "notFound": string;
   readonly "position": string;
+  readonly "row": string;
   readonly "stepper": string;
   readonly "transcript": string;
 };
