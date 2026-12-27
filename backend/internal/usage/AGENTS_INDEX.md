@@ -20,10 +20,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `pricing_test.go`: Tests for per-model pricing schedules and quota-provider price resolution.
 - `runinfra.go`: RunInfra API key credit balance fetcher with caching and exponential backoff.
 - `runinfra_test.go`: Tests the RunInfra credits fetcher over an HTTP stub.
-- `tracker_test.go`: Tests for canonical task quota updates merged into provider usage snapshots.
 - `typesafe.go`: TypeSafe API provider stub. No programmatic balance endpoint exists; this
 - `usage.go`: provider quota: fetchers, backoff, rate-limit windows, balances, task quota Tracker
-- `usage_test.go`: Tests cached provider freshness and fetch-failure metadata.
+- `usage_test.go`: Tests cached provider freshness, fetch-failure metadata, and task quota updates merged into provider snapshots.
 - `xiaomi.go`: Xiaomi MiMo API provider stub. No programmatic balance endpoint exists;
 - `zai.go`: Z.ai API key credit balance fetcher with caching and exponential backoff.
 - `zai_test.go`: Tests Z.ai account report parsing and the cached fetcher over an HTTP stub.

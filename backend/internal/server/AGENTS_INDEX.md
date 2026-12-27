@@ -19,7 +19,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `data/audit/v2/data.go`: audit schema v2: OAuth and MCP authorization and tool operation events
 - `data/audit/v2/schema.go`: Storage schema specification for the audit log.
 - `device_login_host.go`: Adapts device pairing to caic login policy, session delivery and revocation, and durable audits.
-- `device_login_test.go`: Tests device pairing, normal credential permissions and lifetime, logout, host policy, and audit persistence.
+- `device_login_host_test.go`: Tests device pairing, normal credential permissions and lifetime, logout, host policy, and audit persistence.
 - `gomode.go`: Go Mode service compatibility settings served by caic.
 - `history/AGENTS_INDEX.md`: Task history projection: turn timelines, sections, delta compaction, cost journal, disk spools
 - `http_wrappers.go`: Generic HTTP handler wrappers: negotiate media types, decode and validate JSON bodies, encode responses or errors, and pace API SSE liveness heartbeats.
@@ -47,7 +47,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `mcp_tools.go`: MCP tool catalogs, schemas, execution, structured task details, pending prompts, and message delivery modes.
 - `mcp_tools_test.go`: Tests and benchmarks MCP tool catalogs, authorization, task commands, schemas, and bounded task details.
 - `mcpschema/AGENTS_INDEX.md`: MCP payload types: tool arguments and results, task details, resources, cursors
-- `metrics_handler_test.go`: Tests for the server operation-latency endpoint.
 - `middleware.go`: HTTP transport middleware: response compression and finalization logging, request decompression, and pprof registration.
 - `middleware_test.go`: Tests for HTTP transport middleware: response compression and request decompression.
 - `model_refresh.go`: Harness model inventory refresh validates catalogs, owns temporary-runtime cleanup, and preserves cached models on failure.
@@ -62,25 +61,20 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `router_test.go`: Tests for the HTTP server request handling and routing.
 - `runtime_processes.go`: HTTP handlers for runtime process inspection and signaling.
 - `server_handlers.go`: HTTP handlers for server configuration, preferences, repos, harnesses, caches, metrics, and voice token.
-- `server_handlers_test.go`: Tests release controls, server configuration, API parity, preferences, and runtime mappings.
+- `server_handlers_test.go`: Tests release controls, server configuration, API parity, preferences, runtime mappings, and operation latency.
 - `skills/tasks/SKILL.md`: MCP Skills task-management instructions for caic's task and repository tools.
 - `static.go`: Serves embedded precompressed assets and caches streamed transcoded variants.
-- `static_stream_test.go`: Tests and benchmarks streamed asset transcoding, failure atomicity, and concurrent variant caching.
-- `static_test.go`: Tests for static file serving middleware.
+- `static_test.go`: Tests and benchmarks static file serving, streamed asset transcoding, failure atomicity, and concurrent variant caching.
 - `system_stats.go`: Samples machine resources according to task activity and publishes retained CPU and memory pressure.
 - `system_stats_test.go`: Tests activity-driven host sampling, bounded history, pressure, shared health updates, and scoped access.
 - `task_access.go`: Request principal authority, new-work ownership, and task access policy shared by HTTP and MCP operations.
 - `task_access_test.go`: Tests request principal authority and shared HTTP and MCP task access policy.
-- `task_file_test.go`: Tests runtime artifact retrieval, safe response headers, and file failures.
 - `task_handlers.go`: HTTP handlers for task/global-health SSE, immutable prompt attachments, file streams, WebSocket proxying, and task lookup.
-- `task_handlers_test.go`: Tests task HTTP preconditions, queued attachment access, diffs, and card-summary refreshes.
+- `task_handlers_test.go`: Tests and benchmarks task HTTP preconditions, attachment and artifact access, diffs, card-summary refreshes, and the task-list SSE stream.
 - `task_history.go`: Owns bounded task-history projections and leases across task lifecycle changes.
 - `task_history_http.go`: Serves account-isolated immutable history, mutable discovery/analytics and turn timelines, and exact raw-cursor SSE.
-- `task_history_http_test.go`: Tests cache-isolated immutable history resources and exact raw-record live handoff.
-- `task_history_restart_test.go`: Tests raw-history generation recovery across an actual HTTP server process restart.
+- `task_history_http_test.go`: Tests cache-isolated immutable history resources, exact raw-record live handoff, and recovery across a server process restart.
 - `task_history_test.go`: Tests bounded history leases, invalidation, and immutable projection inputs.
-- `task_list_replay_test.go`: Tests and benchmarks for replaying short-lived task state transitions on the task-list SSE stream.
-- `task_list_settled_test.go`: Tests task-list restoration, complete snapshots on connect and reconnect, tool focus, and registered membership during DTO failures.
 - `task_service.go`: Task commands, durable prompt queues, accepted input delivery, images, bounded conversation focus, artifacts, DTOs, and Git summaries.
 - `task_service_test.go`: Tests and benchmarks task ordering, bounded conversation focus, recoverable compaction errors, input lifetime, and metadata diagnostics.
 - `usage_handlers.go`: Serves usage snapshots and live updates, reconciling task quota blocks with

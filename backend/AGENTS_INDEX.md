@@ -15,7 +15,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `internal/bot/bot_test.go`: Tests comment watcher cancellation and shutdown.
 - `internal/ci/checks.go`: CI check-run evaluation and complete, bounded failure prompts with linked diagnostic excerpts.
 - `internal/ci/checks_test.go`: Tests and benchmarks CI check evaluation, failure prompts, and streamed log retention.
-- `internal/ci/excerpts_test.go`: Tests bounded CI prompts across provider outcomes and many failed checks.
 - `internal/ci/service.go`: CI service: orchestrates CI monitoring, coalesced polling alerts, auto-fix loops, and PR creation for forge-connected repos.
 - `internal/ci/service_test.go`: Tests CI monitoring and retries, service shutdown, owner admission, and journal-first pull request publication.
 - `internal/ci/status_store.go`: Repository CI status cache and matching helpers.

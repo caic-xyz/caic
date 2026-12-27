@@ -18,13 +18,11 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `history/log_header_cache.go`: Caches parsed task-log headers beside each log so startup skips re-decoding
 - `history/log_header_cache_test.go`: Tests versioned header-cache snapshots, exact disk shapes, and corrupt-cache recovery.
 - `history/log_header_data.go`: Projects runtime task metadata to the independent versioned header-cache schema.
-- `history/metadata_test.go`: Tests native-only session reconstruction agrees across inventory, cache, and full replay.
 - `history/real_task_logs_test.go`: Tests and benchmarks the local caic task-log corpus without modifying its source.
 - `history/record_cursor.go`: Decodes incremental journals with adjacent delivery timing, stable identities, and terminal semantic failures.
 - `history/record_cursor_test.go`: Tests semantic control preservation and descriptor-owned authority in incremental physical history.
-- `history/resolver_test.go`: Test-only parser resolvers adapt focused parser callbacks for task-log tests.
 - `history/store.go`: Owns task inventory, semantic trailers, terminal settlement, and usage projections.
-- `history/store_test.go`: Tests for Store: queued prompts, log authority, result trailers, compression, and startup scans.
+- `history/store_test.go`: Tests for Store: queued prompts, log authority, result trailers, compression, startup scans, and native metadata parity.
 - `history/usage.go`: Usage rollup projections preserve native cost provenance from retained task logs.
 - `history/usage_test.go`: Tests and benchmarks usage rollup projections from retained logs through publication.
 - `rollup.go`: Task usage rollup contract and discard implementation.
@@ -40,8 +38,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `taskmgr/lifecycle.go`: Lifecycle fences owner control, joins execution producers, and delivers durable queued prompts without losing retained history.
 - `taskmgr/lifecycle_test.go`: Tests accepted lifecycle intents, durable prompts, producer shutdown, waiting-input delivery latency, sync records, and sync cancellation.
 - `taskmgr/manager.go`: task manager: registry, Lifecycle, container import, relay recovery, disk and stats polling, purge
-- `taskmgr/manager_preparation_test.go`: Tests task preparation isolation, owned-resource rollback, and atomic publication.
-- `taskmgr/manager_test.go`: Tests task manager registry, pending prompt delivery, and lifecycle behavior.
+- `taskmgr/manager_test.go`: Tests task manager registry, task preparation and rollback, pending prompt delivery, and lifecycle behavior.
 - `taskmgr/sync_activity.go`: Records one sync of a task in its log as a start, bounded hook output chunks and an end.
 - `taskmgr/sync_activity_test.go`: Tests the sync recorder's bounds, ordering, and non-blocking sink, and the end record for a sync a prior process left open.
 - `taskmgr/types.go`: Exported parameter and result types for the Manager API.
@@ -59,7 +56,6 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `taskrun/task.go`: task runtime: Transition, GoLive, message history, background activity, rate limits, repos, PR, CI
 - `taskrun/task_test.go`: Tests, benchmarks, and fixtures for task timelines, delivery evidence, state, accounting, and pending-action recovery.
 - `taskrun/taskruntest/taskruntest.go`: test helpers: SetState through taskrun lifecycle and message fold
-- `taskrun/testutil_test.go`: Shared task test doubles and fixtures: fake agent backends, a fake runtime
 - `turn_metrics.go`: Root turn metrics keep native accounting without waits for answers, bound fallback clocks to root turns, and span detached work.
 - `turn_metrics_test.go`: Tests root turn metrics across context replacement, skill activity, and missing native accounting.
 - `work.go`: Work folds a task's messages into its root turn, open questions, plan, background work, and the work time they add up to.

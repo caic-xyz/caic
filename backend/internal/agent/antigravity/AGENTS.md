@@ -8,7 +8,7 @@ to check a wire claim.
 
 ## ACP
 
-`record-trace` owns regeneration of `testdata/*.jsonl`; `export_golden_test.go`
+`record-trace` owns regeneration of `testdata/*.jsonl`; `antigravity_external_test.go`
 owns the `.md` goldens.
 
 `live_test.go` covers tools, task MCP, SSH reconnect, and resume.

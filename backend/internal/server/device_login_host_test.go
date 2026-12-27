@@ -21,12 +21,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/caic-xyz/caic/backend/internal/auth"
+	"github.com/caic-xyz/caic/backend/internal/logtest"
 	"github.com/gomodedev/gomode/devicelogin"
 	"github.com/gomodedev/gomode/httpserver/geoip"
 	"github.com/gomodedev/gomode/oauth/oauthclient"
-
-	"github.com/caic-xyz/caic/backend/internal/auth"
-	"github.com/caic-xyz/caic/backend/internal/logtest"
 )
 
 //nolint:paralleltest // Virtual polling must isolate KSID's process-wide clock.
@@ -533,6 +532,7 @@ type deviceCompletionHost struct {
 }
 
 func (h *deviceCompletionHost) ClientIP(*http.Request) netip.Addr { return h.ip }
+
 func (h *deviceCompletionHost) CreateSession(r *http.Request, subject string) (devicelogin.Session, error) {
 	if h.failure == "before creation" {
 		return nil, errors.New("creation unavailable")
@@ -552,6 +552,7 @@ func (h *deviceCompletionHost) CreateSession(r *http.Request, subject string) (d
 	}
 	return session, nil
 }
+
 func (h *deviceCompletionHost) Audit(ctx context.Context, e *devicelogin.AuditEvent) error {
 	if h.failure == "created audit" && e.Kind == devicelogin.AuditSessionCreated || h.failure == "response audit" && e.Kind == devicelogin.AuditResponseWritten {
 		return errors.New("audit unavailable")

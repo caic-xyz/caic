@@ -16,10 +16,10 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `agenttest/records.go`: Shared record-handler fake and native-input fixtures for ordered recording tests.
 - `antigravity/AGENTS_INDEX.md`: Antigravity CLI Backend
 - `backend.go`: Defines backend capabilities, model inventories, and fresh full and metadata parser factories.
+- `backend_external_test.go`: Tests configured backend lookup and independent full and metadata parser factories.
 - `backend_test.go`: Tests for the Backend interface's Base defaults and model inventory lookups.
 - `backends/backends.go`: default backend set: harness name to backend constructor registry
 - `backends/backends_test.go`: Tests backend registration, isolated wires, and directional native history decoding.
-- `backends_test.go`: Tests configured backend lookup and independent full and metadata parser factories.
 - `cache.go`: Shared disk cache for per-harness model inventories.
 - `cache_test.go`: Tests model inventories and their shared cache behavior.
 - `claudecode/AGENTS_INDEX.md`: Claude Code Agent Backend

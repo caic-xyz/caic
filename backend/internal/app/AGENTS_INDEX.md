@@ -3,13 +3,12 @@
 Generated from first-line comments by `scripts/update_agents_file_index.py`. Do not edit below the heading.
 
 - `app.go`: backend assembly: App lifetime, runtime init, settled history registration, AI provider, HTTP serve
-- `app_test.go`: Tests application startup readiness, background restoration, and provider ownership.
+- `app_test.go`: Tests application startup readiness, background restoration, settled history, obsolete replay cleanup, and provider ownership.
 - `bot_client.go`: Bot client adapter for task creation and forge comment resolution.
 - `ci_adapter.go`: CI service adapter bridging caic stores to the ci.Backend interface.
 - `data/v1/data.go`: app settings schema v1: session secret, OAuth signing key, Tailscale API key and tags
 - `data/v1/schema.go`: Storage schema specification for settings.json.
 - `import_ci.go`: Import-time wiring of forge/CI monitoring for restored tasks.
-- `legacy_replay_cleanup_test.go`: Tests startup removal of obsolete replay artifacts.
 - `maintenance.go`: Scheduled repository repacking and image pruning, plus the image warmup interval.
 - `providers.go`: Provider setup for usage, historical cost estimates, titles, and forge OAuth tokens.
 - `providers_test.go`: Tests provider setup, historical cost estimation, and auth-to-forge token adaptation.
@@ -19,4 +18,3 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `repo_watcher_test.go`: Tests repository watcher boundaries and removal of stale nested checkouts.
 - `settings.go`: Persistent app startup settings and the administrator-saved Tailscale API access token and tags.
 - `settings_test.go`: Tests for historical startup settings persistence, secret preservation, and the saved Tailscale API access token.
-- `settled_history_test.go`: Tests for the background settled-history pass (runSettledHistory).

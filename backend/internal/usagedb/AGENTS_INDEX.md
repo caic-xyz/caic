@@ -12,9 +12,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `data/v1/data.go`: usage DB schema v1: daily usage rows, quota rows, token buckets, tool timings
 - `data/v1/data_test.go`: Tests persisted usage timestamps and JSON zero-versus-empty field semantics.
 - `data/v1/schema.go`: Storage schema specification for the daily usage files.
-- `schema_test.go`: Tests historical usage and quota storage shapes, backfill, and restart recovery.
 - `store.go`: Store is the usage rollup sink: daily JSONL files, old-day compression, aggregates, resume watermarks, purge discard, and historical backfill.
-- `store_test.go`: Tests and benchmarks Store events, folding, durable flushes, backfill, and recovery.
+- `store_test.go`: Tests and benchmarks Store events, folding, durable flushes, historical row shapes, backfill, and recovery.
 - `tool_timing.go`: Tool timing pairs source-neutral tool starts and results for daily usage rollups.
 - `tool_timing_test.go`: Tests and benchmarks tool timing correlation and the distinction between measured and unknown durations.
 - `usagedb.go`: daily usage rollup types: Event, QuotaChange, day, harness and model rollups, cache-write conversion

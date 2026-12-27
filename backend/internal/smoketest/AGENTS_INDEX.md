@@ -12,9 +12,9 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `fake_agent.py`: Fake agent emits deterministic e2e scenarios with input gates, ordered message identity, and fixture time.
 - `harness_smoke_test.go`: Opt-in live harness smoke check runs one real harness through the server: model discovery, task history and MCP, relay adoption, imported recovery, revival, compaction, fork identity, and purge.
 - `metadata.go`: Projects fixture metadata without retaining fake-agent answer and transcript fields.
-- `native_subagent_replay_test.go`: Retained native-subagent recordings the smoke test replays, with the turn count each delivery must reach.
 - `native_subagent_smoke_test.go`: Native-subagent smoke helpers replay retained recordings through md containers and await full delivery.
 - `replay_agent.go`: Replays retained native-subagent recordings inside a real md container for the smoke test.
+- `replay_agent_test.go`: Retained native-subagent recordings the smoke test replays, with the turn count each delivery must reach.
 - `runtime.go`: smoke and e2e fixtures: fake RuntimeBackend, fixture repos, harness cache seeding, canned processes
 - `runtime_smoke.go`: Real runtime fixtures for the caic smoke test.
 - `runtime_test.go`: Tests for fake agent, runtime, and repository fixtures used by smoke and e2e tests.
