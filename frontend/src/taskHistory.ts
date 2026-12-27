@@ -464,6 +464,12 @@ export function createTaskHistory(id: string): TaskHistory {
   // openStream follows the history after the last checkpoint. A hidden page
   // holds no history stream: the browser allows six HTTP/1.1 connections per
   // server for all its windows, and streams that hold them all block requests.
+  // TODO: Share the event streams between a browser's windows once someone needs
+  // three visible task windows over plain HTTP. A visible window holds this
+  // stream and the task stream (createConnection in AppState.tsx); a hidden one
+  // with notifications on holds the task stream. When these reach six, sending a
+  // prompt gets no answer until a window closes. HTTP/2 has no such limit. Done
+  // when a prompt sent from the third visible window gets an answer.
   function openStream(owner: HistoryAttempt) {
     if (document.hidden || owner.source !== null || owner.retryTimer !== null) return;
     owner.source = api.historyEvents(id, owner.cursor, {
