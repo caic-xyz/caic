@@ -40,12 +40,20 @@ const stats: [EventStats] = [
 
 afterEach(() => vi.restoreAllMocks());
 
-function renderIcon(history: EventStats[]) {
+function renderIcon(history: EventStats[], elideUsage = false) {
   return render(() => (
     <MemoryRouter>
       <Route
         path="*"
-        component={() => <StatsIcon href="/task/@task/perf" stats={history} usage={usage} cpuThrottled={false} />}
+        component={() => (
+          <StatsIcon
+            href="/task/@task/perf"
+            stats={history}
+            usage={usage}
+            cpuThrottled={false}
+            elideUsage={elideUsage}
+          />
+        )}
       />
     </MemoryRouter>
   ));
@@ -72,6 +80,15 @@ describe("StatsIcon", () => {
     expect(trigger).toHaveAttribute("href", "/task/@task/perf");
     expect(trigger).toHaveTextContent("10.5kt");
     expect(trigger).toHaveTextContent("$0.13");
+  });
+
+  it("moves elided figures into the tooltip", () => {
+    const { getByRole } = renderIcon([], true);
+
+    expect(getByRole("link", { name: "Task performance" })).toHaveAttribute(
+      "title",
+      "Task performance · 10.5kt · $0.13",
+    );
   });
 
   it("states the sampled resource figures for assistive technology", () => {

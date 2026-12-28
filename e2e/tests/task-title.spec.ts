@@ -66,6 +66,35 @@ test("the task header names the task only while the sidebar does not", async ({ 
   await expectNamed(true);
 });
 
+test("a docked view names itself, and the task only when nothing beside it does", async ({
+  page,
+  api,
+  uniquePrompt,
+}) => {
+  const id = await createTaskAPI(api, uniquePrompt("name the view"));
+  await waitForTaskState(api, id, "waiting");
+  const branch = (await api.getTask(id)).repos?.[0]?.branch;
+  if (!branch) throw new Error("The task has no branch");
+  for (const [view, label, name] of [
+    ["info", "Task info controls", "Info"],
+    ["processes", "Process controls", "Processes"],
+    ["vnc", "VNC controls", "VNC"],
+    ["perf", "Performance controls", "Performance"],
+  ] as const) {
+    const header = page.getByRole("banner", { name: label });
+    const branchName = header.getByText(branch, { exact: true });
+    await resizeViewport(page, { width: 1280, height: 800 });
+    await page.goto(`/task/@${id}/${view}`);
+    await expect(header.getByText(name, { exact: true })).toBeVisible();
+    await expect(branchName).toBeHidden();
+    await header.getByRole("button", { name: /full screen/i }).click();
+    await expect(branchName).toBeVisible();
+    await resizeViewport(page, { width: 390, height: 844 });
+    await page.goto(`/task/@${id}/${view}`);
+    await expect(branchName).toBeVisible();
+  }
+});
+
 test.describe("phone", () => {
   test.use({ hasTouch: true });
 

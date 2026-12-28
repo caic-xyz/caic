@@ -1,0 +1,35 @@
+/* Task view name, repository, and branch in a view header. */
+
+.task {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.repo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.branch {
+  padding: 0 0.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: monospace;
+  color: var(--color-text-tertiary);
+  background: var(--color-bg-hover);
+  border-radius: var(--radius-sm);
+}
+
+/* The conversation beside a docked view, or the sidebar, names the task. A phone shows the view alone. */
+@media (width > 768px) {
+  .task.docked {
+    display: none;
+  }
+}

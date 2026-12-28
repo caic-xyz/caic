@@ -7,9 +7,6 @@ declare const classes: {
   readonly "disclosure": string;
   readonly "empty": string;
   readonly "expanded": string;
-  readonly "headerBranch": string;
-  readonly "headerMeta": string;
-  readonly "headerRepo": string;
   readonly "loading": string;
   readonly "processCell": string;
   readonly "processCount": string;

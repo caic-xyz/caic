@@ -7,26 +7,6 @@
   min-height: 0;
 }
 
-.headerRepo {
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
-.headerBranch {
-  padding: 0 0.35rem;
-  font-family: monospace;
-  background: var(--color-bg-hover);
-  border-radius: var(--radius-sm);
-}
-
-.headerMeta {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
-
 .content {
   display: flex;
   flex: 1;

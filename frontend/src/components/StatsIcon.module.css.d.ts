@@ -4,6 +4,7 @@ declare const classes: {
   readonly "barIdle": string;
   readonly "barSuccess": string;
   readonly "barWarning": string;
+  readonly "elided": string;
   readonly "iconLink": string;
   readonly "iconSummary": string;
   readonly "iconSummarySeparator": string;

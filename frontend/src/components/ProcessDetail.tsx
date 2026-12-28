@@ -7,6 +7,7 @@
 
 import { createSignal, createEffect, createMemo, For, Show, onMount, onCleanup } from "solid-js";
 import TaskViewHeader from "./TaskViewHeader";
+import TaskViewTitle from "./TaskViewTitle";
 import ChevronRightIcon from "@material-symbols/svg-400/outlined/chevron_right.svg?solid";
 
 import type { ProcessInfo } from "@sdk/types.gen";
@@ -382,10 +383,7 @@ export default function ProcessDetail(props: Props) {
   return (
     <div class={styles.container}>
       <TaskViewHeader taskPath={props.taskPath} label="Process controls">
-        <span class={styles.headerMeta}>
-          <span class={styles.headerRepo}>{props.repo}</span>
-          <span class={styles.headerBranch}>{props.branch}</span>
-        </span>
+        <TaskViewTitle name="Processes" repo={props.repo} branch={props.branch} />
       </TaskViewHeader>
       <Show when={!loading() && !error() && total() > 0}>
         <div class={styles.toolbar}>

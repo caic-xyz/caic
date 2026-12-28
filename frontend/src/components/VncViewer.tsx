@@ -6,6 +6,7 @@ import { errorMessage, type ErrorMessage } from "../errors";
 import Alert from "./Alert";
 import RetryButton from "./RetryButton";
 import TaskViewHeader from "./TaskViewHeader";
+import TaskViewTitle from "./TaskViewTitle";
 
 import styles from "./VncViewer.module.css";
 
@@ -77,10 +78,7 @@ export default function VncViewer(props: Props) {
   return (
     <div class={styles.container}>
       <TaskViewHeader taskPath={props.taskPath} label="VNC controls" keyboardTarget={() => canvasRef}>
-        <span class={styles.headerMeta}>
-          <span class={styles.headerRepo}>{props.repo}</span>
-          <span class={styles.headerBranch}>{props.branch}</span>
-        </span>
+        <TaskViewTitle name="VNC" repo={props.repo} branch={props.branch} />
       </TaskViewHeader>
       <div class={styles.content}>
         <Show when={error()}>

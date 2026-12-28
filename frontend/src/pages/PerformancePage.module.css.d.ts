@@ -3,9 +3,6 @@ declare const classes: {
   readonly "breadcrumb": string;
   readonly "container": string;
   readonly "dockedHistoryStatus": string;
-  readonly "headerBranch": string;
-  readonly "headerMeta": string;
-  readonly "headerRepo": string;
   readonly "loading": string;
   readonly "notFound": string;
   readonly "status": string;

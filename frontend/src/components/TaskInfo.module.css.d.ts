@@ -5,9 +5,6 @@ declare const classes: {
   readonly "content": string;
   readonly "empty": string;
   readonly "grid": string;
-  readonly "headerBranch": string;
-  readonly "headerMeta": string;
-  readonly "headerRepo": string;
   readonly "label": string;
   readonly "lineage": string;
   readonly "lineageGlyph": string;

@@ -10,6 +10,7 @@ import { useAppState } from "../AppState";
 import { DetailPane } from "../components/Layout";
 import PerformanceContent, { PerformanceBody, PerformanceSection } from "../components/PerformanceDetail";
 import TaskViewHeader from "../components/TaskViewHeader";
+import TaskViewTitle from "../components/TaskViewTitle";
 import ContextDetail from "../components/ContextDetail";
 import TurnDetail, { type ViewedTurn } from "../components/TurnDetail";
 import TurnStrip, { createRunningElapsed } from "../components/TurnStrip";
@@ -108,13 +109,11 @@ function PerformanceFrame(props: { taskId: string; children?: JSX.Element }) {
           <Show
             when={!overview()}
             fallback={
-              <>
-                <span>Performance</span>
-                <span class={styles.headerMeta}>
-                  <span class={styles.headerRepo}>{task()?.repos?.[0]?.name ?? ""}</span>
-                  <span class={styles.headerBranch}>{task()?.repos?.[0]?.branch ?? ""}</span>
-                </span>
-              </>
+              <TaskViewTitle
+                name="Performance"
+                repo={task()?.repos?.[0]?.name ?? ""}
+                branch={task()?.repos?.[0]?.branch ?? ""}
+              />
             }
           >
             <nav aria-label="Breadcrumb" class={styles.breadcrumb}>

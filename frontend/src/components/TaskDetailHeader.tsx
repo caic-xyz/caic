@@ -139,6 +139,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   // Compact Git state is pushed with the task over the task-list stream.
   const repoStates = () => props.repoStates ?? [];
   const [elideHeaderGitStats, setElideHeaderGitStats] = createSignal(false);
+  const [elideUsage, setElideUsage] = createSignal(false);
   const [titleTruncated, setTitleTruncated] = createSignal(false);
   const titleEditor = createTaskTitleEditor({
     taskId: () => props.taskId,
@@ -174,16 +175,23 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
     return rows;
   }
 
-  // The header only wraps when its items no longer fit, so the line totals give
-  // way to the repository context once a second row appears.
+  // The header only wraps when its items no longer fit. The line totals give way
+  // to the repository context once a second row appears, then the usage figures
+  // do when that saves a row.
   function scheduleHeaderLayout() {
     if (headerLayoutFrame !== undefined) cancelAnimationFrame(headerLayoutFrame);
     headerLayoutFrame = requestAnimationFrame(() => {
       headerLayoutFrame = undefined;
       // Measure the unwrapped layout in this frame. The browser paints only the
       // final value, so the temporary layout is never displayed.
+      setElideUsage(false);
       setElideHeaderGitStats(false);
       setElideHeaderGitStats(isEllipsized(headerMetaRef) || headerRows() > 1);
+      const rows = headerRows();
+      if (rows > 1) {
+        setElideUsage(true);
+        setElideUsage(headerRows() < rows);
+      }
       setTitleTruncated(isEllipsized(headerTitleRef));
     });
   }
@@ -220,17 +228,6 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   createEffect(() => {
     void props.fullscreen;
     void sidebarOpen();
-    scheduleHeaderLayout();
-  });
-
-  createEffect(() => {
-    timeline.loading();
-    const hasRepositoryState =
-      repoStates().some((state) => repoStateLabel(state)) || repoStateLabel(diffStatState(props.diffStat));
-    if (!hasRepositoryState) {
-      setElideHeaderGitStats(false);
-      return;
-    }
     scheduleHeaderLayout();
   });
 
@@ -550,6 +547,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
           href={taskPerformancePath(taskPath())}
           stats={timeline.resources().samples}
           cpuThrottled={props.isActive && props.cpuThrottled}
+          elideUsage={elideUsage()}
           usage={{
             inputTokens: props.cumulativeInputTokens ?? 0,
             cacheWriteInputTokens: props.cumulativeCacheCreationInputTokens ?? 0,

@@ -49,6 +49,8 @@ export default function StatsIcon(props: {
   stats: EventStats[];
   usage: TaskUsageSummary;
   cpuThrottled: boolean;
+  // elideUsage moves the token and cost figures into the tooltip.
+  elideUsage: boolean;
 }) {
   const latest = () => props.stats.at(-1);
   const label = () => (props.cpuThrottled ? `Task performance: ${cpuThrottleDescription}` : "Task performance");
@@ -64,9 +66,13 @@ export default function StatsIcon(props: {
       : [0, 0, 0, 0];
   };
   const tokens = () => totalTokens(props.usage);
+  const cost = () =>
+    props.usage.costUSD > 0 ? `${props.usage.costComplete ? "" : "≥ "}${formatUSD(props.usage.costUSD)}` : "";
+  const title = () =>
+    props.elideUsage && tokens() > 0 ? [label(), formatTokens(tokens()), cost()].filter(Boolean).join(" · ") : label();
 
   return (
-    <A class={styles.iconLink} href={props.href} title={label()} aria-label={label()}>
+    <A class={styles.iconLink} href={props.href} title={title()} aria-label={label()}>
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" data-generated-svg="">
         <Index each={ratios()}>
           {(ratio, index) => {
@@ -89,11 +95,15 @@ export default function StatsIcon(props: {
       </Show>
       <span class={styles.visuallyHidden}>{resourceAnnouncement(latest())}</span>
       <Show when={tokens() > 0}>
-        <span class={styles.iconSummary} data-testid="task-stats-summary">
+        <span
+          class={styles.iconSummary}
+          classList={{ [styles.elided]: props.elideUsage }}
+          data-testid="task-stats-summary"
+        >
           {formatTokens(tokens())}
-          <Show when={props.usage.costUSD > 0}>
+          <Show when={cost()}>
             <span class={styles.iconSummarySeparator}> · </span>
-            {`${props.usage.costComplete ? "" : "≥ "}${formatUSD(props.usage.costUSD)}`}
+            {cost()}
           </Show>
         </span>
       </Show>

@@ -3,6 +3,7 @@
 import { For, Show, createEffect, createSignal, untrack, type JSX } from "solid-js";
 import { A } from "@solidjs/router";
 import TaskViewHeader from "./TaskViewHeader";
+import TaskViewTitle from "./TaskViewTitle";
 
 import type { TaskInfo as TaskInfoData, TaskInfoCacheMount, TaskInfoMount, TaskInfoRepo } from "@sdk/types.gen";
 
@@ -246,11 +247,7 @@ export default function TaskInfo(props: Props) {
   return (
     <div class={styles.container}>
       <TaskViewHeader taskPath={props.taskPath} label="Task info controls">
-        <span>Info</span>
-        <span class={styles.headerMeta}>
-          <span class={styles.headerRepo}>{props.repo}</span>
-          <span class={styles.headerBranch}>{props.branch}</span>
-        </span>
+        <TaskViewTitle name="Info" repo={props.repo} branch={props.branch} />
       </TaskViewHeader>
       <div class={styles.content}>
         <Show when={error()}>

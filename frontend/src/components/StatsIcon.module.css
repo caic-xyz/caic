@@ -26,6 +26,10 @@
   white-space: nowrap;
 }
 
+.iconSummary.elided {
+  display: none;
+}
+
 .iconSummarySeparator {
   color: var(--color-text-muted);
 }

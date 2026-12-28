@@ -193,6 +193,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TaskViewControls.tsx`: Shared task header actions for full screen and desktop closing.
 - `TaskViewHeader.module.css`: Task-view toolbar layout, hidden for immersive full-screen documents.
 - `TaskViewHeader.tsx`: Task subview header manages immersive documents, return navigation, focus, and Escape.
+- `TaskViewTitle.module.css`: Task view name, repository, and branch in a view header.
+- `TaskViewTitle.tsx`: Names a task view in its header, with the task's repository and branch when nothing beside the view shows them.
 - `TaskWorkspace.module.css`: Persistent conversation and subview panes with responsive and viewport-filling presentation.
 - `TaskWorkspace.tsx`: Keeps the conversation live across task subviews, provides the matched task, returns focus and presentation on close, and marks unknown tasks.
 - `ThinkingCard.module.css`: Collapsible thinking block disclosure, excerpt preview, and prose body.

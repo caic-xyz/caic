@@ -3,8 +3,5 @@ declare const classes: {
   readonly "canvas": string;
   readonly "container": string;
   readonly "content": string;
-  readonly "headerBranch": string;
-  readonly "headerMeta": string;
-  readonly "headerRepo": string;
 };
 export default classes;
