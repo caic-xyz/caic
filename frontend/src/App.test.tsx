@@ -891,10 +891,21 @@ describe("App task-list SSE recovery", () => {
     const link = await screen.findByRole("link", { name: /changed file/ });
     fireEvent.focus(link);
     fireEvent.click(link);
-    const message = "The diff is unavailable while this task is stopped. Revive the task to see its changes.";
+    const message = "The diff is unavailable while this task is stopped.";
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
 
+    const pane = within(screen.getByRole("region", { name: "Diff" }));
+    const pending = deferred<{ status: string }>();
+    vi.mocked(api.reviveTask).mockReturnValueOnce(pending.promise);
+    const revive = pane.getByRole("button", { name: "Revive" });
+    fireEvent.click(revive);
+    expect(api.reviveTask).toHaveBeenCalledWith(task.id);
+    expect(revive).toBeDisabled();
+    pending.resolve({ status: "ok" });
+    dispatchSSE({ kind: "patch", patch: { id: task.id, state: "provisioning" } });
+    expect(await screen.findByText("The diff is unavailable until this task finishes starting.")).toBeInTheDocument();
+    expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
     dispatchSSE({ kind: "patch", patch: { id: task.id, state: "running" } });
     await waitFor(() => expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(message)).toBeNull();
@@ -902,6 +913,73 @@ describe("App task-list SSE recovery", () => {
     dispatchSSE({ kind: "patch", patch: { id: task.id, state: "stopped" } });
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(api.getTaskDiffIndex).toHaveBeenCalledTimes(1);
+  });
+
+  for (const [state, reason] of [
+    ["stopping", "while this task is stopping"],
+    ["failed", "because this task failed"],
+    ["purging", "while this task is being purged"],
+    ["purged", "because this task was purged"],
+  ] as const) {
+    it(`explains a ${state} task's unavailable diff without offering revival`, async () => {
+      initialTaskSnapshot = [makeTask({ state })];
+      renderApp("/task/@task1+do-something/diff");
+      const pane = within(await screen.findByRole("region", { name: "Diff" }));
+      expect(pane.getByRole("status")).toHaveTextContent(`The diff is unavailable ${reason}.`);
+      expect(pane.queryByRole("button", { name: "Revive" })).toBeNull();
+      expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
+    });
+  }
+
+  it("shows a failed revival in the crashed task's diff pane", async () => {
+    initialTaskSnapshot = [makeTask({ state: "crashed" })];
+    vi.mocked(api.reviveTask).mockRejectedValueOnce(apiError(403));
+    renderApp("/task/@task1+do-something/diff");
+    const pane = within(await screen.findByRole("region", { name: "Diff" }));
+    expect(pane.getByRole("status")).toHaveTextContent("The diff is unavailable because this task crashed.");
+    fireEvent.click(pane.getByRole("button", { name: "Revive" }));
+    expect(await pane.findByRole("alert")).toHaveTextContent("Could not revive the task");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(pane.getByRole("button", { name: "Revive" })).toBeEnabled();
+    expect(api.getTaskDiffIndex).not.toHaveBeenCalled();
+  });
+
+  it("reports a late revival failure in the conversation after closing the diff", async () => {
+    initialTaskSnapshot = [makeTask({ state: "stopped" })];
+    const pending = deferred<{ status: string }>();
+    vi.mocked(api.reviveTask).mockReturnValueOnce(pending.promise);
+    renderApp("/task/@task1+do-something/diff");
+    const region = await screen.findByRole("region", { name: "Diff" });
+    fireEvent.click(within(region).getByRole("button", { name: "Revive" }));
+    fireEvent.click(within(region).getByRole("button", { name: "Close view" }));
+    await waitFor(() => expect(region).not.toBeInTheDocument());
+    pending.reject(apiError(403));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not revive the task");
+  });
+
+  for (const [path, name] of [
+    ["processes", "Processes"],
+    ["vnc", "VNC"],
+    ["view?path=notes.md", "Document"],
+    ["view?path=part.step", "Document"],
+  ] as const) {
+    it(`keeps ${path} unavailable while stopped`, async () => {
+      initialTaskSnapshot = [makeTask({ state: "stopped", runtime: { id: "rt1", display: true } })];
+      renderApp(`/task/@task1+do-something/${path}`);
+      const pane = within(await screen.findByRole("region", { name }));
+      expect(pane.getByRole("status")).toHaveTextContent("unavailable while this task is stopped.");
+      expect(pane.getByRole("button", { name: "Revive" })).toBeEnabled();
+      expect(api.getTaskProcesses).not.toHaveBeenCalled();
+    });
+  }
+
+  it("keeps a stopped task's saved attachments available", async () => {
+    initialTaskSnapshot = [makeTask({ state: "stopped" })];
+    renderApp("/task/@task1+do-something/view?attachment=1/0/0");
+    expect(await screen.findByRole("link", { name: "full image" })).toHaveAttribute(
+      "href",
+      "/api/caic/v2/tasks/task1/attachments/1/0/0",
+    );
   });
 
   it("reuses a navigation-intent diff prefetch on route mount", async () => {
@@ -2315,7 +2393,7 @@ describe("App repo chips: No repository", () => {
   ] as const;
   for (const [_name, route, rejectRefresh] of dismissPanes) {
     it(`dismisses the ${_name} pane when its task refresh returns 404`, async () => {
-      initialTaskSnapshot = [makeTask({ id: "task1" })];
+      initialTaskSnapshot = [makeTask({ id: "task1", state: "running" })];
       rejectRefresh();
       const { history } = renderApp(route);
 
@@ -2325,6 +2403,7 @@ describe("App repo chips: No repository", () => {
   }
 
   it("does not dismiss a task pane when its refresh returns 403", async () => {
+    initialTaskSnapshot = [makeTask({ state: "running" })];
     vi.mocked(api.getTaskDiffIndex).mockRejectedValue(apiError(403));
     const { history } = renderApp("/task/@task1+do-something/diff");
 

@@ -12,6 +12,7 @@ import type { CIStatus, DiffFileStat, ForgeCheck, GitRepositoryState, UnmappedRe
 
 import type { AgentRun } from "../agentRuns";
 import { api } from "../api";
+import { runtimeAvailable } from "../taskStates";
 import { prefetchTaskDiff } from "../diffCache";
 import { formatBytes, formatElapsed } from "../formatting";
 import { taskAgentPath, taskAgentsPath, taskPerformancePath } from "../taskPath";
@@ -138,7 +139,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
   const [ciOpen, setCIOpen] = createSignal(false);
   // Compact Git state is pushed with the task over the task-list stream.
   const prefetchDiff = () => {
-    if (props.taskState !== "stopped") void prefetchTaskDiff(props.taskId).catch(() => undefined);
+    if (runtimeAvailable(props.taskState)) void prefetchTaskDiff(props.taskId).catch(() => undefined);
   };
   const repoStates = () => props.repoStates ?? [];
   const [elideHeaderGitStats, setElideHeaderGitStats] = createSignal(false);
@@ -479,18 +480,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             {(repos) => <UnmappedReposMarker repos={repos()} />}
           </Show>
         </span>
-        <Show
-          when={
-            props.taskState !== "pending" &&
-            props.taskState !== "branching" &&
-            props.taskState !== "provisioning" &&
-            props.taskState !== "starting" &&
-            props.taskState !== "stopped" &&
-            props.taskState !== "crashed" &&
-            props.taskState !== "purged" &&
-            props.taskState !== "failed"
-          }
-        >
+        <Show when={runtimeAvailable(props.taskState)}>
           <A
             class={styles.glyphLink}
             href={`${taskPath()}/processes`}
@@ -511,7 +501,7 @@ export default function TaskDetailHeader(props: TaskDetailHeaderProps) {
             {props.agentRuns.length}
           </A>
         </Show>
-        <Show when={(props.vncPort ?? 0) > 0}>
+        <Show when={runtimeAvailable(props.taskState) && (props.vncPort ?? 0) > 0}>
           <A class={styles.diffLink} href={`${taskPath()}/vnc`}>
             VNC
           </A>

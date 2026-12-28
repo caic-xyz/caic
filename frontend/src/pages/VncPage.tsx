@@ -4,6 +4,7 @@ import { loadCode } from "../codeLoad";
 import { Show, Suspense, lazy } from "solid-js";
 
 import { useAppState } from "../AppState";
+import RuntimeView from "../components/RuntimeView";
 import { useTaskRoute } from "../taskView";
 import { DetailPane } from "../components/Layout";
 import styles from "./VncPage.module.css";
@@ -20,15 +21,16 @@ export default function VncPage() {
         const t = () => s.taskById(taskId);
         return (
           <DetailPane>
-            <Suspense fallback={<div class={styles.loading}>Loading VNC viewer…</div>}>
-              <VncViewer
-                taskPath={route.path()}
-                taskId={taskId}
-                repo={t()?.repos?.[0]?.name ?? ""}
-                branch={t()?.repos?.[0]?.branch ?? ""}
-                display={t() ? (t()?.runtime.display ?? false) : undefined}
-              />
-            </Suspense>
+            <RuntimeView taskId={taskId} name="VNC">
+              <Suspense fallback={<div class={styles.loading}>Loading VNC viewer…</div>}>
+                <VncViewer
+                  taskPath={route.path()}
+                  taskId={taskId}
+                  repo={t()?.repos?.[0]?.name ?? ""}
+                  branch={t()?.repos?.[0]?.branch ?? ""}
+                />
+              </Suspense>
+            </RuntimeView>
           </DetailPane>
         );
       }}

@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 
 import DiffDetail from "../components/DiffDetail";
 import { useAppState } from "../AppState";
+import RuntimeView from "../components/RuntimeView";
 import { useTaskRoute } from "../taskView";
 import { DetailPane } from "../components/Layout";
 
@@ -17,15 +18,14 @@ export default function DiffPage() {
         const t = () => s.taskById(taskId);
         return (
           <DetailPane>
-            <Show when={t()}>
+            <RuntimeView taskId={taskId} name="Diff">
               <DiffDetail
                 taskId={taskId}
-                stopped={t()?.state === "stopped"}
                 taskPath={route.path()}
                 taskRepos={t()?.repos}
                 onTaskRefreshError={s.dismissSelectedTaskOnNotFound}
               />
-            </Show>
+            </RuntimeView>
           </DetailPane>
         );
       }}

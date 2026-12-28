@@ -60,7 +60,7 @@ export default function TaskDetailPage() {
               now={s.now()}
               onStop={s.handleStop}
               onPurge={s.handlePurge}
-              onRevive={s.handleRevive}
+              onRevive={(id) => s.handleRevive(id, s.setTaskActionError)}
               onClearContext={s.handleClearContext}
               onFork={s.handleFork}
               onQuotaRecovery={s.handleQuotaRecovery}

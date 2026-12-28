@@ -15,8 +15,6 @@ interface Props {
   taskPath: string;
   repo: string;
   branch: string;
-  /** display tells whether the task has a virtual display; undefined until the task list holds the task. */
-  display: boolean | undefined;
 }
 
 export default function VncViewer(props: Props) {
@@ -51,8 +49,7 @@ export default function VncViewer(props: Props) {
       const de = e as CustomEvent<{ clean: boolean }>;
       setConnecting(false);
       if (!de.detail.clean) {
-        const cause = props.display === false ? "The task has no virtual display." : "The display connection closed.";
-        setError(errorMessage(cause, "connect to the display"));
+        setError(errorMessage("The display connection closed.", "connect to the display"));
       }
     }
 
@@ -92,11 +89,7 @@ export default function VncViewer(props: Props) {
                   onRetry={() => setAttempt((count) => count + 1)}
                 />
               }
-            >
-              <Show when={props.display === false}>
-                <p>Fork the task with the virtual display enabled to see its screen.</p>
-              </Show>
-            </Alert>
+            />
           )}
         </Show>
         <div ref={canvasRef} class={styles.canvas} />

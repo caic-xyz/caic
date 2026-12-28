@@ -19,3 +19,13 @@ export const liveTaskStates: ReadonlySet<string> = new Set<TaskState>([
   "running",
   "starting",
 ]);
+
+/** The runtime can resume a stopped task or recover a crashed one. */
+export function canRevive(state: string): boolean {
+  return state === "stopped" || state === "crashed";
+}
+
+/** Only running and idle tasks have finished startup and are still serving runtime requests. */
+export function runtimeAvailable(state: string): boolean {
+  return state === "running" || idleTaskStates.has(state);
+}

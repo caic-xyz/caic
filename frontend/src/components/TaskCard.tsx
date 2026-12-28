@@ -56,7 +56,7 @@ import {
 } from "../formatting";
 import { harnessLabel } from "../harnessLabels";
 import { formatQuotaCountdown } from "../quota";
-import { idleTaskStates } from "../taskStates";
+import { canRevive, idleTaskStates } from "../taskStates";
 import type { HostPressure } from "../resourceLevel";
 import { api } from "../api";
 import { errorMessage, syncBlocked, syncFailed, type ErrorMessage, type TaskActionError } from "../errors";
@@ -151,7 +151,7 @@ const actionMenuActiveStates = new Set([
 
 export default function TaskCard(props: TaskCardProps) {
   const isTerminal = () => terminalStates.has(props.state);
-  const isRecoverable = () => props.state === "stopped" || props.state === "crashed";
+  const isRecoverable = () => canRevive(props.state);
   const quotaBlocked = () => props.rateLimit?.blocked === true;
   const stale = () =>
     !terminalStates.has(props.state) && props.state !== "running" && isCacheStale(props.now(), props.cacheExpiresAt);

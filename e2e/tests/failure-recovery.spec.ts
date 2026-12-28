@@ -83,12 +83,53 @@ test("a failed fork keeps the dialog and its prompt, and forks on retry", async 
   await expect(page).not.toHaveURL(new RegExp(`/task/@${id}`));
 });
 
+test("a stopped task revives from its open diff", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("revive from diff"));
+  await waitForTaskState(api, id, "waiting");
+  await api.stopTask(id);
+  await waitForTaskState(api, id, "stopped");
+  await page.goto(`/task/@${id}/diff`);
+  const pane = page.getByRole("region", { name: "Diff" });
+  await expect(pane.getByRole("status")).toContainText("while this task is stopped");
+  await pane.getByRole("button", { name: "Revive" }).click();
+  await waitForTaskState(api, id, "waiting");
+  await expect(page.getByRole("button", { name: "Word wrap" })).toBeVisible();
+  await expect(page).toHaveURL(/\/diff$/);
+});
+
+test("VNC explains a missing display without connecting", async ({ page, api, uniquePrompt }) => {
+  const id = await createTaskAPI(api, uniquePrompt("no display"));
+  const task = await waitForTaskState(api, id, "waiting");
+  // The fake runtime exposes the same VNC port for every task.
+  await holdTaskEvents(page, [
+    {
+      kind: "snapshot",
+      snapshot: [{ ...task, runtime: { ...task.runtime, display: false, vncPort: 0 } }],
+      complete: true,
+    },
+  ]);
+  const sockets: string[] = [];
+  page.on("websocket", (socket) => sockets.push(socket.url()));
+  await page.goto(`/task/@${id}/vnc`);
+  const pane = page.getByRole("region", { name: "VNC" });
+  await expect(pane.getByRole("status")).toContainText("Fork the task with the virtual display enabled");
+  await expect(pane.getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+  expect(sockets.filter((url) => url.endsWith("/vnc/ws"))).toEqual([]);
+});
+
 test("a failed VNC connection reads on one or two lines and shows its retry running", async ({
   page,
   api,
   uniquePrompt,
 }) => {
-  const id = await createTaskAPI(api, uniquePrompt("failed vnc"));
+  const repo = (await api.listRepos())?.[0];
+  if (!repo) throw new Error("VNC test requires a repository");
+  const { id } = await api.createTask({
+    initialPrompt: { text: uniquePrompt("failed vnc") },
+    repos: [{ name: repo.path }],
+    harness: "claude",
+    display: true,
+  });
   await waitForTaskState(api, id, "waiting");
   // No route answers the first address, so the browser reports an unclean close.
   // The second connection never opens; noVNC reads these members of a socket.
@@ -115,8 +156,7 @@ test("a failed VNC connection reads on one or two lines and shows its retry runn
   await resizeViewport(page, { width: 390, height: 844 });
   await page.goto(`/task/@${id}/vnc`);
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("Could not connect to the display. The task has no virtual display.");
-  await expect(alert).toContainText("Fork the task with the virtual display enabled to see its screen.");
+  await expect(alert).toContainText("Could not connect to the display. The display connection closed.");
   const line = alert.getByText("Could not connect to the display");
   const message = await line.boundingBox();
   const reconnect = alert.getByRole("button", { name: "Reconnect" });

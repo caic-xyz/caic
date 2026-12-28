@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 
 import ProcessDetail from "../components/ProcessDetail";
 import { useAppState } from "../AppState";
+import RuntimeView from "../components/RuntimeView";
 import { useTaskRoute } from "../taskView";
 import { DetailPane } from "../components/Layout";
 
@@ -17,7 +18,7 @@ export default function ProcessesPage() {
         const t = () => s.taskById(taskId);
         return (
           <DetailPane>
-            <Show when={t()}>
+            <RuntimeView taskId={taskId} name="Processes">
               <ProcessDetail
                 taskId={taskId}
                 repo={t()?.repos?.[0]?.name ?? ""}
@@ -25,7 +26,7 @@ export default function ProcessesPage() {
                 taskPath={route.path()}
                 onTaskRefreshError={s.dismissSelectedTaskOnNotFound}
               />
-            </Show>
+            </RuntimeView>
           </DetailPane>
         );
       }}

@@ -68,7 +68,7 @@ import { abortOnUserScroll, revealElement, REVEAL_TIMEOUT_MS, waitForElement, wh
 import { RootConversationProjection } from "../rootConversation";
 import { inputImageViewURL } from "../runtimePath";
 import { SyncActivityTracker, type SyncEntry } from "../syncActivity";
-import { idleTaskStates, liveTaskStates } from "../taskStates";
+import { canRevive, idleTaskStates, liveTaskStates } from "../taskStates";
 import { agentToolPath } from "../taskPath";
 import { useAgentHref, useAgentRunHref, useOpenAgentRun } from "../openAgent";
 import { useTaskStartDir, useTaskTimeline, useTranscriptLinks } from "../TaskTimelineContext";
@@ -635,7 +635,7 @@ export default function TaskDetail(props: Props) {
   const isActive = () => liveTaskStates.has(props.taskState) || isPendingAsk();
 
   const isWaiting = () => idleTaskStates.has(props.taskState) || isPendingAsk();
-  const isRecoverable = () => props.taskState === "stopped" || props.taskState === "crashed";
+  const isRecoverable = () => canRevive(props.taskState);
   const canSendInput = () => isActive() && props.taskState !== "purging" && !props.inputEditing;
   const queueBlocked = () =>
     !repliesImmediately() && !!(props.pendingInput?.delivering || props.pendingInput?.delivered);

@@ -3,6 +3,7 @@
 import { Match, Show, Switch } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 
+import RuntimeView from "../components/RuntimeView";
 import { useTaskRoute, useTaskView } from "../taskView";
 import AttachmentViewer from "../components/AttachmentViewer";
 import FileContentViewer from "../components/FileContentViewer";
@@ -36,27 +37,29 @@ export default function FileViewerPage() {
           <Switch>
             <Match when={path()} keyed>
               {(filePath) => (
-                <section class={styles.document} aria-label="Document" data-testid="document-pane">
-                  <Switch>
-                    <Match when={isCadPath(filePath)}>
-                      <CadViewer
-                        scrollWithPage={scrollWithPage()}
-                        taskId={taskId}
-                        taskPath={route.path()}
-                        path={filePath}
-                      />
-                    </Match>
-                    <Match when={true}>
-                      <FileContentViewer
-                        scrollWithPage={scrollWithPage()}
-                        taskId={taskId}
-                        taskPath={route.path()}
-                        path={filePath}
-                        line={line()}
-                      />
-                    </Match>
-                  </Switch>
-                </section>
+                <RuntimeView taskId={taskId} name="Document">
+                  <section class={styles.document} aria-label="Document" data-testid="document-pane">
+                    <Switch>
+                      <Match when={isCadPath(filePath)}>
+                        <CadViewer
+                          scrollWithPage={scrollWithPage()}
+                          taskId={taskId}
+                          taskPath={route.path()}
+                          path={filePath}
+                        />
+                      </Match>
+                      <Match when={true}>
+                        <FileContentViewer
+                          scrollWithPage={scrollWithPage()}
+                          taskId={taskId}
+                          taskPath={route.path()}
+                          path={filePath}
+                          line={line()}
+                        />
+                      </Match>
+                    </Switch>
+                  </section>
+                </RuntimeView>
               )}
             </Match>
             <Match when={attachment()} keyed>

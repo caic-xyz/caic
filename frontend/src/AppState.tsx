@@ -57,7 +57,7 @@ import { notifications } from "@gomodedev/gomode/web/notifications";
 import { taskAlert } from "./taskAlerts";
 import { taskCard } from "./taskCards";
 import { nextAliveTask, taskIdsAfter } from "./taskSections";
-import { idleTaskStates } from "./taskStates";
+import { idleTaskStates, runtimeAvailable } from "./taskStates";
 import { quotaRecoveryTargets } from "./quotaTargets";
 import { taskPathForTask } from "./taskPath";
 import { useTaskView } from "./taskView";
@@ -140,7 +140,7 @@ function taskDiffChanged(previous: Task, next: Task): boolean {
 }
 
 function updateTaskDiffCache(previous: Task | undefined, next: Task): void {
-  if (next.state === "purged" || next.state === "stopped") {
+  if (!runtimeAvailable(next.state)) {
     evictTaskDiff(next.id);
   } else if (previous && taskDiffChanged(previous, next)) {
     invalidateTaskDiff(next.id);
@@ -805,7 +805,7 @@ function createAppStore() {
     upsertTask(task);
   };
   const applyTaskPatch = (id: string, patch: Record<string, unknown>) => {
-    if (patch["state"] === "purged" || patch["state"] === "stopped") {
+    if (typeof patch["state"] === "string" && !runtimeAvailable(patch["state"])) {
       evictTaskDiff(id);
     } else if ("diffStat" in patch || "state" in patch) {
       invalidateTaskDiff(id);
@@ -1353,6 +1353,7 @@ function createAppStore() {
   async function runTaskAction(
     id: string,
     action: "stop the task" | "purge the task" | "revive the task" | "clear the context",
+    reportError: (id: string, error: ErrorMessage) => void,
     request: () => Promise<unknown>,
   ) {
     if (pendingActions().has(id)) return;
@@ -1361,7 +1362,7 @@ function createAppStore() {
     try {
       await request();
     } catch (err) {
-      setTaskActionError(id, errorMessage(err, action));
+      reportError(id, errorMessage(err, action));
     } finally {
       setPendingActions((prev) => {
         const next = new Set(prev);
@@ -1377,7 +1378,7 @@ function createAppStore() {
     const task = taskById(id);
     if (task?.state === "running" && !confirmStop(task)) return;
     const following = idsAfterOpenTask(id);
-    void runTaskAction(id, "stop the task", async () => {
+    void runTaskAction(id, "stop the task", setTaskActionError, async () => {
       await api.stopTask(id);
       if (following && selectedId() === id) openNextAliveTask(following);
     });
@@ -1392,21 +1393,21 @@ function createAppStore() {
       if (!task || !confirmPurge(task)) return;
     }
     const following = idsAfterOpenTask(id);
-    void runTaskAction(id, "purge the task", async () => {
+    void runTaskAction(id, "purge the task", setTaskActionError, async () => {
       await api.purgeTask(id);
       if (following && selectedId() === id) openNextAliveTask(following);
     });
   }
 
-  function handleRevive(id: string) {
-    void runTaskAction(id, "revive the task", () => api.reviveTask(id));
+  function handleRevive(id: string, reportError: (id: string, error: ErrorMessage) => void) {
+    void runTaskAction(id, "revive the task", reportError, () => api.reviveTask(id));
   }
 
   function handleClearContext(id: string) {
     if (pendingActions().has(id)) return;
     const task = taskById(id);
     if (!task || !confirmClearContext(task)) return;
-    void runTaskAction(id, "clear the context", () => api.clearContext(id));
+    void runTaskAction(id, "clear the context", setTaskActionError, () => api.clearContext(id));
   }
 
   // Fork dialog state.
