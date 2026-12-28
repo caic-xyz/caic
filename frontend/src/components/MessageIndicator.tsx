@@ -41,6 +41,8 @@ export default function MessageIndicator(props: {
                 <div class={styles.text}>
                   <span>{w.message}</span>
                   <Show when={w.details.length > 0}>
+                    {/* TODO: Render this list through Go Mode's ErrorDetails once it accepts structured children, so
+                        its label meets the 24 px minimum target; the native summary here is about 18 px tall. */}
                     <details>
                       <summary>{defaultErrorMessages.errorDetails}</summary>
                       <ul>

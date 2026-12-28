@@ -1,6 +1,7 @@
 // Tests bounded line-framed history decoding, split UTF-8, early delivery, validation, and reader cancellation.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { InvalidResponseError } from "@gomodedev/gomode/web/Errors";
 import { readHistoryBatches } from "./historyStream";
 import { wireJSON } from "@tests/wire";
 
@@ -119,7 +120,7 @@ describe("readHistoryBatches", () => {
     assert.ok(stream);
     await assert.rejects(async () => {
       for await (const batch of readHistoryBatches(stream, new AbortController().signal)) void batch;
-    });
+    }, InvalidResponseError);
     assert.equal(stream.locked, false);
   });
 
@@ -148,7 +149,7 @@ describe("readHistoryBatches", () => {
       const stream = body(text);
       await assert.rejects(async () => {
         for await (const batch of readHistoryBatches(stream, new AbortController().signal)) void batch;
-      });
+      }, InvalidResponseError);
       assert.equal(stream.locked, false);
     });
 });
