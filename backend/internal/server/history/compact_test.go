@@ -811,7 +811,7 @@ func testSourceDeltaCompaction(t *testing.T) {
 
 	t.Run("ClaudeCode", func(t *testing.T) {
 		t.Parallel()
-		t.Run("coalesces signature-only thinking deltas and elides text deltas", func(t *testing.T) {
+		t.Run("elides thinking and text deltas repeated by final blocks", func(t *testing.T) {
 			t.Parallel()
 			stream := func(ts, parent, ev string) string {
 				return `{"t":"agent","ts":` + ts + `,"msg":{"type":"stream_event","session_id":"s1","parent_tool_use_id":` + parent + `,"event":` + ev + `}}`
@@ -819,12 +819,11 @@ func testSourceDeltaCompaction(t *testing.T) {
 			path := writeFixture(t,
 				claudeHeader,
 				`{"t":"user_input","ts":1.000,"text":"analyze"}`,
-				// Signature-only thinking block: deltas are the sole copy of thinking text.
 				stream("1.100", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"plan A. "}}`),
 				stream("1.150", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"plan B. "}}`),
 				stream("1.200", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"plan C."}}`),
 				stream("1.300", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"c2ln"}}`),
-				`{"t":"agent","ts":1.400,"msg":{"type":"assistant","session_id":"s1","message":{"content":[{"type":"thinking","thinking":"","signature":"c2ln"}],"usage":{"input_tokens":50,"output_tokens":10}}}}`,
+				`{"t":"agent","ts":1.400,"msg":{"type":"assistant","session_id":"s1","message":{"content":[{"type":"thinking","thinking":"plan A. plan B. plan C.","signature":"c2ln"}],"usage":{"input_tokens":50,"output_tokens":10}}}}`,
 				// Interleaved root text deltas and delegated child text deltas.
 				stream("1.500", "null", `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"root "}}`),
 				stream("1.520", `"spawn"`, `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"child "}}`),
@@ -843,21 +842,24 @@ func testSourceDeltaCompaction(t *testing.T) {
 			}
 			events := collectEvents(t, source, snap)
 			kinds := make([]v2.EventKind, 0, len(events))
-			var texts []string
+			var texts, thoughts []string
 			for i := range events {
 				ev := &events[i]
 				kinds = append(kinds, ev.Message.Kind)
 				if ev.Message.Text != nil {
 					texts = append(texts, ev.Message.Text.Text)
 				}
+				if ev.Message.Thinking != nil {
+					thoughts = append(thoughts, ev.Message.Thinking.Text)
+				}
 			}
-			// Root signature-only thinking: first delta kept + 2 remaining coalesced.
+			// Root thinking deltas: first delta kept + 2 remaining elided.
 			// Child text deltas: all 3 elided.
 			// Root text deltas: first delta kept + 2 remaining elided.
 			wantKinds := []v2.EventKind{
 				v2.EventKindUserInput,
 				v2.EventKindThinkingDelta,
-				v2.EventKindThinkingDelta,
+				v2.EventKindThinking,
 				v2.EventKindUsage,
 				v2.EventKindTextDelta,
 				v2.EventKindText,
@@ -868,8 +870,8 @@ func testSourceDeltaCompaction(t *testing.T) {
 			if !slices.Equal(kinds, wantKinds) {
 				t.Fatalf("kinds = %v, want %v", kinds, wantKinds)
 			}
-			if got := concatDeltaText(events, v2.EventKindThinkingDelta); got != "plan A. plan B. plan C." {
-				t.Fatalf("coalesced thinking = %q, want %q", got, "plan A. plan B. plan C.")
+			if !slices.Equal(thoughts, []string{"plan A. plan B. plan C."}) {
+				t.Fatalf("thoughts = %v, want [plan A. plan B. plan C.]", thoughts)
 			}
 			if !slices.Equal(texts, []string{"child is done", "root is done"}) {
 				t.Fatalf("texts = %v, want [child is done, root is done]", texts)
@@ -1366,7 +1368,7 @@ func testSourceDeltaCompaction(t *testing.T) {
 					claudeStream("1.150", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"sig2 "}}`),
 					claudeStream("1.200", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"sig3"}}`),
 					claudeStream("1.250", "null", `{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"c2ln"}}`),
-					`{"t":"agent","ts":1.300,"msg":{"type":"assistant","session_id":"s1","message":{"content":[{"type":"thinking","thinking":"","signature":"c2ln"}],"usage":{"input_tokens":50,"output_tokens":10}}}}`,
+					`{"t":"agent","ts":1.300,"msg":{"type":"assistant","session_id":"s1","message":{"content":[{"type":"thinking","thinking":"sig1 sig2 sig3","signature":"c2ln"}],"usage":{"input_tokens":50,"output_tokens":10}}}}`,
 					claudeStream("1.400", "null", `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"root1 "}}`),
 					claudeStream("1.420", `"spawn"`, `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"child1 "}}`),
 					claudeStream("1.450", "null", `{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"root2 "}}`),

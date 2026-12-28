@@ -14,6 +14,7 @@ func TestStreamTrim(t *testing.T) {
 		return `{"type":"stream_event","event":` + event + `,"session_id":"s","parent_tool_use_id":` + parent + `,"api_message_id":"` + apiMessageID + `"}`
 	}
 	const toolInput = `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"command\":"}}`
+	const thinking = `{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Plan"}}`
 	observed := []string{
 		event(`null`, "m", `{"type":"message_start","message":{"id":"m"}}`),
 		event(`null`, "m", `{"type":"content_block_stop","index":0}`),
@@ -25,6 +26,7 @@ func TestStreamTrim(t *testing.T) {
 		superseded bool
 	}{
 		{"stopped tool input", event(`null`, "m", toolInput), true},
+		{"stopped thinking", event(`null`, "m", thinking), true},
 		{"subagent block with the same index", event(`"spawn"`, "m", toolInput), false},
 		{"other message with the same index", event(`null`, "other", toolInput), false},
 		{"no API message identity", `{"type":"stream_event","event":` + toolInput + `,"session_id":"s","parent_tool_use_id":null}`, false},

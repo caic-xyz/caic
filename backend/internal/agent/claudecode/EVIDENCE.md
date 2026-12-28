@@ -135,14 +135,15 @@ this mapping.
 ## Settled stream trimming
 
 Claude Code emits each content block in full as an `assistant` record when the
-block's `stream_event` `content_block_stop` arrives: text, tool input, and the
-thinking signature. Thinking text is the exception: the final `thinking` block
-carries only `signature`, so `thinking_delta` holds the only copy. Stream
-events name their block by `session_id`, `parent_tool_use_id`,
-`api_message_id`, and `event.index`; message-level events carry no index.
-Across every locally readable Claude v3 log, trimming the `text_delta`,
-`input_json_delta`, and `signature_delta` records of stopped blocks elides 57%
-of the records, and every other message keeps its record and position.
+block's `stream_event` `content_block_stop` arrives: text, tool input, and
+thinking with its signature. In every readable local Claude task log (2.1.270
+to 2.1.358), the final `thinking` block equals its joined `thinking_delta`
+text: 4,748 blocks with text and 39,947 where both are empty. Stream events
+name their block by `session_id`, `parent_tool_use_id`, `api_message_id`, and
+`event.index`; message-level events carry no index. In 16 unsettled local
+Claude logs, trimming the content deltas of stopped blocks elides 73.7% of the
+records and 28.7% of the bytes, and every other message keeps its record and
+position.
 
 ## Prompt cache controls
 

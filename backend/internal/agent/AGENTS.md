@@ -22,6 +22,12 @@ It also prints the newest version each harness ran; when it is newer than the
 release pinned in the genai DTO file, check that release upstream for wire
 changes.
 
+## Harness Versions
+
+Support only recent harness versions: older ones quickly stop working with
+their provider. Do not add version checks or fallbacks for them. Logs they
+wrote stay readable.
+
 ## Harness Evidence
 
 A harness package's `EVIDENCE.md` holds its protocol facts: wire fields and

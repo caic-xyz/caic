@@ -511,12 +511,12 @@ func TestStore(t *testing.T) {
 		stream := func(event string) string {
 			return `{"t":"agent","ts":1.000,"msg":{"type":"stream_event","event":` + event + `,"session_id":"s","parent_tool_use_id":null,"api_message_id":"m"}}` + "\n"
 		}
-		// Block 0 streams thinking, whose final record carries only a signature.
-		// Block 1 streams text and stops, so its final record repeats it. Block
-		// 2 is interrupted before it stops.
+		// Block 0 streams thinking and block 1 text; both stop, so their final
+		// records repeat them. Block 2 is interrupted before it stops.
 		records := []string{
 			stream(`{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"hmm"}}`),
 			stream(`{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig"}}`),
+			`{"t":"agent","ts":1.000,"msg":{"type":"assistant","message":{"id":"m","role":"assistant","content":[{"type":"thinking","thinking":"hmm","signature":"sig"}]},"session_id":"s","parent_tool_use_id":null}}` + "\n",
 			stream(`{"type":"content_block_stop","index":0}`),
 			stream(`{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hello"}}`),
 			stream(`{"type":"content_block_stop","index":1}`),
@@ -543,7 +543,7 @@ func TestStore(t *testing.T) {
 		}
 		// Elision keeps every record's position.
 		const elided = `{"t":"elided"}` + "\n"
-		want := []string{records[0], elided, records[2], elided, records[4], records[5], records[6]}
+		want := []string{elided, elided, records[2], records[3], elided, records[5], records[6], records[7]}
 		if !slices.Equal(kept, want) {
 			t.Fatalf("kept records:\n%s\nwant:\n%s", strings.Join(kept, ""), strings.Join(want, ""))
 		}

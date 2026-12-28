@@ -19,11 +19,9 @@ type streamBlock struct {
 }
 
 // streamTrim drops content deltas of stopped blocks. Claude emits the complete
-// block in an assistant record once the block stops: text, tool input, and the
-// thinking signature. Thinking text is the exception: the final thinking block
-// carries only its signature, so thinking deltas are the sole copy and stay. A
-// block that never stopped, such as one interrupted by a stop request, has no
-// final record and keeps its deltas.
+// block in an assistant record once the block stops: text, tool input, and
+// thinking with its signature. A block that never stopped, such as one
+// interrupted by a stop request, has no final record and keeps its deltas.
 type streamTrim struct {
 	stopped map[streamBlock]struct{}
 }
@@ -46,7 +44,7 @@ func (s *streamTrim) Superseded(line []byte) (bool, error) {
 		return false, err
 	}
 	switch ev.deltaType {
-	case "text_delta", "input_json_delta", "signature_delta":
+	case "text_delta", "thinking_delta", "input_json_delta", "signature_delta":
 		_, stopped := s.stopped[ev.block]
 		return stopped, nil
 	default:
