@@ -53,6 +53,7 @@ import { accountKey, isConfirmedLoggedOut, useAuth } from "./AuthContext";
 import { clearDrafts, saveDrafts, takeDrafts } from "./draftStorage";
 import { browserVoiceConversationID, focusedVoiceTask, setFocusedVoiceTask } from "./voiceTaskState";
 import { notifications } from "@gomodedev/gomode/web/notifications";
+import { announceVisibility, whenNoPageVisible } from "./pageVisibility";
 import { QuotaRecoveryTracker } from "./quota";
 import { taskCard } from "./taskCards";
 import { nextAliveTask, taskIdsAfter } from "./taskSections";
@@ -775,17 +776,33 @@ function createAppStore() {
   // Track previous task states to detect transitions to "waiting".
   let prevStates = new Map<string, string>();
   const notifiedTaskIDs = new Set<string>();
-  onCleanup(() => {
+  const dismissAlerts = () => {
     for (const id of notifiedTaskIDs) notifications.dismissNotification(id);
+    notifiedTaskIDs.clear();
+  };
+  // The visible task list already shows what the alerts announced.
+  const dismissAlertsInView = () => {
+    if (document.visibilityState === "visible") dismissAlerts();
+  };
+  document.addEventListener("visibilitychange", dismissAlertsInView);
+  onCleanup(() => {
+    document.removeEventListener("visibilitychange", dismissAlertsInView);
+    dismissAlerts();
   });
+  onCleanup(announceVisibility());
+  const notifyTask = (id: string, title: string, tag: string) => {
+    notifiedTaskIDs.add(id);
+    void whenNoPageVisible(() => {
+      // The alert may have been dismissed while the other tabs were checked.
+      if (!notifiedTaskIDs.has(id)) return;
+      notifications.notify(id, title, tag, { enabled: hostMode.browserNotificationsEnabled() });
+    });
+  };
   const quotaRecoveryTracker = new QuotaRecoveryTracker();
   const notifyQuotaRecoveries = (currentTasks: Task[]) => {
     for (const task of quotaRecoveryTracker.update(currentTasks)) {
       if (selectedId() === task.id) continue;
-      notifiedTaskIDs.add(task.id);
-      notifications.notify(task.id, `${task.title} quota is available`, `caic-event-${task.id}`, {
-        enabled: hostMode.browserNotificationsEnabled(),
-      });
+      notifyTask(task.id, `${task.title} quota is available`, `caic-event-${task.id}`);
     }
   };
   const checkAndNotify = (task: Task) => {
@@ -794,10 +811,7 @@ function createAppStore() {
     const prevNeedsInput = prevState !== undefined && idleTaskStates.has(prevState);
     if (needsInput && prevState === "running" && selectedId() !== task.id) {
       const outcome = task.state === "out_of_quota" ? "is out of quota" : "is ready";
-      notifiedTaskIDs.add(task.id);
-      notifications.notify(task.id, `${task.title} ${outcome}`, `caic-waiting-${task.id}`, {
-        enabled: hostMode.browserNotificationsEnabled(),
-      });
+      notifyTask(task.id, `${task.title} ${outcome}`, `caic-waiting-${task.id}`);
     } else if (!needsInput && prevNeedsInput) {
       notifiedTaskIDs.delete(task.id);
       notifications.dismissNotification(task.id);

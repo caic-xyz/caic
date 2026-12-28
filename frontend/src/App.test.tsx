@@ -948,6 +948,22 @@ describe("App task-list SSE recovery", () => {
     ]);
   });
 
+  it("closes its browser notifications when the page becomes visible", async () => {
+    const shown = hideWithBrowserAlerts();
+    const close = vi.spyOn(window.Notification.prototype, "close");
+    renderApp();
+    await waitForTaskEventsSubscription();
+    dispatchSSE({ kind: "snapshot", snapshot: [makeTask({ id: "done", state: "running" })], complete: true });
+    dispatchSSE({ kind: "patch", patch: { id: "done", state: "waiting" } });
+    expect(shown).toHaveLength(1);
+    expect(close).not.toHaveBeenCalled();
+
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("uses fetched tasks for derived notification and quota recovery bookkeeping", async () => {
     const blockedTask = makeTask({
       id: "recovered",

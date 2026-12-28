@@ -89,6 +89,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `nativeSubagents.ts`: Folds native lifecycles and routes canonical child messages without building undisclosed transcripts.
 - `newBuild.ts`: Detects that the server serves another frontend build than the one this page runs.
 - `openAgent.ts`: Resolves the subagent run that the task's /agents/:agentId route shows, and links between runs and their list.
+- `pageVisibility.ts`: Shares page visibility between caic tabs, so a hidden tab knows when another one is on screen.
 - `pages/AGENTS_INDEX.md`: Routed pages: task detail, diff, files, performance, processes, VNC, monitoring, settings, login
 - `pdf.ts`: Loads PDF.js with bundled worker, font, CMap, and image-decoder assets on demand.
 - `quota.test.ts`: Tests for task quota countdown helpers.

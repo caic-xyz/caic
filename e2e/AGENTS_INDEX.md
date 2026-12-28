@@ -9,6 +9,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `playwright.config.ts`: Configures fake backend browser tests, optional benchmarks, and pinned Chromium for CI and visuals.
 - `tests/account-menu.spec.ts`: End-to-end tests for account-menu layout and navigation.
 - `tests/background-activity.spec.ts`: Browser coverage for the task-card background tooltip, task-detail chips, reveal fallbacks, and reload while work settles.
+- `tests/background-alerts.spec.ts`: Browser coverage for task alerts from a hidden tab while another caic tab is visible or not.
 - `tests/cad-axes.spec.ts`: Browser coverage for CAD corner hover/tap actions, axis restoration, and drag-through rotation under reduced motion.
 - `tests/cad-translucency.spec.ts`: Browser coverage for camera-depth translucency, icon controls, mode changes, and curved STEP rendering.
 - `tests/concurrent-streams.spec.ts`: Browser tests for concurrent owned tools, bounded output, independent failures, SSE drop/replay, and history totals.

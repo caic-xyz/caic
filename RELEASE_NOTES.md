@@ -125,6 +125,7 @@
 - On a phone during a voice session, Page Up and Page Down no longer open a task from the hidden task list.
 - Returning to a task is faster when you switch among more than eight: the server keeps the processed history of 32 tasks that are not open, up from 8, instead of processing it again.
 - A subagent's view lays out only the rows on screen, so a long transcript opens a little faster.
+- Browser notifications about tasks close when you return to the caic tab that showed them, and a hidden caic tab no longer shows one while another caic tab is visible in the same browser.
 
 ## Documentation updates
 
