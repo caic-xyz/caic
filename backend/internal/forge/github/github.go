@@ -494,17 +494,8 @@ type checkPageStatusError struct {
 
 func newCheckPageStatusError(resp *http.Response) *checkPageStatusError {
 	e := &checkPageStatusError{code: resp.StatusCode}
-	// GitHub also uses 403 for rate limits. A regular permissions error has
-	// neither a retry hint nor an exhausted rate-limit window.
-	if e.code != http.StatusForbidden && e.code != http.StatusTooManyRequests {
-		return e
-	}
-	if delay, ok := roundtrippers.ParseRetryAfter(resp.Header); ok {
-		e.retryAt = time.Now().Add(delay)
-	} else if resp.Header.Get("X-Ratelimit-Remaining") == "0" {
-		if reset, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64); err == nil {
-			e.retryAt = time.Unix(reset, 0)
-		}
+	if retryAt, ok := forge.RateLimitReset(resp); ok {
+		e.retryAt = retryAt
 	}
 	return e
 }

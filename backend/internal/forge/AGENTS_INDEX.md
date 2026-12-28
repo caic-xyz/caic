@@ -12,6 +12,8 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `forgemgr/forgemgr_test.go`: Tests for forge Manager.
 - `github/app.go`: GitHub App authentication via RS256 JWT and installation access tokens.
 - `github/app_test.go`: Tests that GitHub App credentials stay with the GitHub API across redirects.
+- `github/conditional.go`: Conditional GitHub requests: replays an unchanged response on 304, which does not count against the rate limit.
+- `github/conditional_test.go`: Tests that unchanged polled responses are replayed, per credential and with their pagination.
 - `github/github.go`: GitHub REST client: PR create, find and merge, check runs, Actions job logs, HTML error trimming
 - `github/github_test.go`: Tests GitHub check pagination, annotation retries, API errors, and job log extraction.
 - `github/webhook.go`: Signature verification and payload types for GitHub webhook events.
@@ -21,3 +23,5 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `gitlab/webhook.go`: Payload types for GitLab webhook events.
 - `log_excerpt.go`: Bounded CI log excerpts retain failing-step diagnostics and head/tail context while streaming downloads.
 - `log_excerpt_test.go`: Tests bounded streamed CI excerpts, diagnostic selection, UTF-8 and source failures.
+- `ratelimit.go`: Rate-limit gate: reads a forge's reset time and holds back requests until then.
+- `ratelimit_test.go`: Tests that a rate-limited credential sends no request until its reset time.

@@ -150,6 +150,7 @@ func (a *AppClient) DeleteInstallation(ctx context.Context, installationID int64
 
 // RepoInstallation returns the installation ID for the app on the given repository.
 // This is used to obtain an installation token when no installation ID is cached.
+// It returns [forge.ErrNotFound] when the app is not installed there.
 func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (int64, error) {
 	url := fmt.Sprintf("https://api.github.com/repos/%s/%s/installation", owner, repo)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
@@ -164,6 +165,9 @@ func (a *AppClient) RepoInstallation(ctx context.Context, owner, repo string) (i
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return 0, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, fmt.Errorf("github app repo installation: %w", forge.ErrNotFound)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return 0, fmt.Errorf("github app repo installation: status %d: %s", resp.StatusCode, data)

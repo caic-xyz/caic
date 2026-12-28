@@ -68,8 +68,8 @@ func (b *testCIBackend) RepoInfoFor(relPath string) ci.RepoInfo {
 	return ci.RepoInfo{RelPath: checkout.RelPath, BaseBranch: checkout.BaseBranch, ForgeKind: checkout.Repository.ForgeKind, ForgeOwner: checkout.Repository.ForgeOwner, ForgeRepo: checkout.Repository.ForgeRepo}
 }
 
-func (b *testCIBackend) ListActiveRepos() []ci.RepoInfo { return nil }
-func (b *testCIBackend) ListIdleRepos() []ci.RepoInfo   { return nil }
+func (b *testCIBackend) ListActiveRepos(context.Context) []ci.RepoInfo { return nil }
+func (b *testCIBackend) ListIdleRepos(context.Context) []ci.RepoInfo   { return nil }
 
 func (b *testCIBackend) SetRepoCIStatusIfChanged(relPath, sha string, result forgecache.Result) bool {
 	return b.repoStatus.SetResultIfChanged(relPath, sha, result)

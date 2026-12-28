@@ -38,7 +38,7 @@ func TestCIAdapter(t *testing.T) {
 		}
 		root := t.TempDir()
 		checkouts := repo.NewRegistry()
-		for _, name := range []string{"active", "purged", "secondary", "shared", "unused"} {
+		for _, name := range []string{"active", "other", "purged", "secondary", "shared", "unused"} {
 			r := checkouts.RegisterRepository(repo.Repository{Remote: "https://github.com/org/" + name, ForgeOwner: "org", ForgeRepo: name})
 			if err := checkouts.RegisterCheckout(&repo.Checkout{RelPath: name, Dir: filepath.Join(root, name), Repository: r}); err != nil {
 				t.Fatal(err)
@@ -61,11 +61,12 @@ func TestCIAdapter(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		add := func(result *task.Result, names ...string) {
+		add := func(owner string, result *task.Result, names ...string) {
 			tk, err := taskrun.NewTask(ksid.NewID(), agent.Prompt{Text: "p"}, harness.Claude, "", "", "", "", "")
 			if err != nil {
 				t.Fatal(err)
 			}
+			tk.OwnerID = owner
 			for _, name := range names {
 				tk.Repos = append(tk.Repos, repo.Mount{Name: name})
 			}
@@ -76,11 +77,13 @@ func TestCIAdapter(t *testing.T) {
 			m.Insert(tk.ID, e)
 		}
 		purged := &task.Result{State: task.StatePurged}
-		add(nil, "active", "shared")
-		add(purged, "purged", "secondary")
-		add(purged, "shared")
-		add(purged, "local")
-		add(purged)
+		add("", nil, "active", "shared")
+		add("a", purged, "purged", "secondary")
+		add("a", purged, "shared")
+		add("a", purged, "local")
+		add("a", purged)
+		add("b", nil, "purged")
+		add("b", purged, "other")
 
 		names := func(repos []ci.RepoInfo) []string {
 			out := make([]string, 0, len(repos))
@@ -90,11 +93,25 @@ func TestCIAdapter(t *testing.T) {
 			return out
 		}
 		a := &ciAdapter{checkouts: checkouts, taskMgr: m}
-		if got, want := names(a.ListActiveRepos()), []string{"active", "shared"}; !slices.Equal(got, want) {
-			t.Errorf("active = %v, want %v", got, want)
-		}
-		if got, want := names(a.ListIdleRepos()), []string{"purged"}; !slices.Equal(got, want) {
-			t.Errorf("idle = %v, want %v", got, want)
+		for _, tc := range []struct {
+			user         string
+			active, idle []string
+		}{
+			{"", []string{}, []string{}},
+			{"a", []string{"active", "shared"}, []string{"purged"}},
+			{"b", []string{"active", "purged", "shared"}, []string{"other"}},
+			{auth.LocalOperatorID, []string{"active", "purged", "shared"}, []string{"other"}},
+		} {
+			ctx := t.Context()
+			if tc.user != "" {
+				ctx = auth.NewContext(ctx, &auth.User{ID: tc.user})
+			}
+			if got := names(a.ListActiveRepos(ctx)); !slices.Equal(got, tc.active) {
+				t.Errorf("user %q: active = %v, want %v", tc.user, got, tc.active)
+			}
+			if got := names(a.ListIdleRepos(ctx)); !slices.Equal(got, tc.idle) {
+				t.Errorf("user %q: idle = %v, want %v", tc.user, got, tc.idle)
+			}
 		}
 	})
 }

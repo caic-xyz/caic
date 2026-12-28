@@ -86,16 +86,10 @@ func (access taskAccess) canAccess(t *taskrun.Task) bool {
 }
 
 func (access taskAccess) canAccessOwner(ownerID string, parentTaskID ksid.ID) bool {
-	switch {
-	case access.delegatingTaskID != 0:
+	if access.delegatingTaskID != 0 {
 		return parentTaskID == access.delegatingTaskID
-	case access.userID == auth.LocalOperatorID:
-		return true
-	case access.userID != "":
-		return ownerID == "" || ownerID == access.userID
-	default:
-		return false
 	}
+	return auth.CanAccessOwner(access.userID, ownerID)
 }
 
 // canInspect permits stable-ID task detail. A task principal can inspect any

@@ -294,9 +294,9 @@ func (svc *Service) ApplyMonitorCIResult(ctx context.Context, entry TaskEntry, f
 	}
 }
 
-// PollCI checks the default branch CI status of the repos that tasks use. It
-// checks repos with active tasks on every call, then idle repos not checked
-// within idlePollInterval. ctx must carry the user's auth token (via
+// PollCI checks the default branch CI status of the repos of the tasks that the
+// user can access: those with active tasks, then idle ones. It skips a repo that
+// the same account checked within activePollInterval or idlePollInterval. ctx must carry the user's auth token (via
 // [context.WithoutCancel] so it is not cancelled when the SSE request ends).
 func (svc *Service) PollCI(ctx context.Context) {
 	// SSE connections and ticks can overlap. Run one round per account so
@@ -319,9 +319,9 @@ func (svc *Service) PollCI(ctx context.Context) {
 	}()
 
 	r := pollRound{svc: svc, ownerID: ownerID}
-	r.poll(ctx, svc.backend.ListActiveRepos(), false)
+	r.poll(ctx, svc.backend.ListActiveRepos(ctx), false)
 	// List idle repos only now, to include tasks restored in the meantime.
-	r.poll(ctx, svc.backend.ListIdleRepos(), true)
+	r.poll(ctx, svc.backend.ListIdleRepos(ctx), true)
 
 	// Empty/no-access rounds and canceled rounds do not prove recovery.
 	if len(r.details) > 0 {
@@ -468,9 +468,6 @@ func (svc *Service) maybeAutoFix(ctx context.Context, t *taskrun.Task, f forge.F
 func (svc *Service) pollRepoCIOnce(ctx context.Context, info RepoInfo, f forge.Forge) error { //nolint:gocritic // RepoInfo passed by value intentionally
 	sha, err := f.GetDefaultBranchSHA(ctx, info.ForgeOwner, info.ForgeRepo, info.BaseBranch)
 	if err != nil {
-		if !errors.Is(err, forge.ErrNotFound) {
-			svc.log.WarnContext(ctx, "get default branch SHA", "repo", info.RelPath, "err", err)
-		}
 		return err
 	}
 	// Cache hit: use stored terminal result directly.
@@ -481,12 +478,11 @@ func (svc *Service) pollRepoCIOnce(ctx context.Context, info RepoInfo, f forge.F
 	// Fetch check-runs for the new SHA.
 	runs, err := f.GetCheckRuns(ctx, info.ForgeOwner, info.ForgeRepo, sha)
 	if err != nil {
-		if !errors.Is(err, forge.ErrNotFound) {
-			svc.log.WarnContext(ctx, "get check runs", "repo", info.RelPath, "err", err)
-		}
 		return err
 	}
 	if len(runs) == 0 {
+		// Do not keep showing the status of the previous commit.
+		svc.SetRepoCIStatus(info.RelPath, sha, forgecache.Result{Status: forge.CIStatusNone})
 		return nil
 	}
 	result, done := EvaluateCheckRuns(info.ForgeOwner, info.ForgeRepo, runs)
@@ -507,10 +503,13 @@ func (svc *Service) pollRepoCIOnce(ctx context.Context, info RepoInfo, f forge.F
 	return nil
 }
 
-// idlePollInterval is the minimum time between two checks by one account of a
-// repo without active tasks. Purged tasks can list many repos, and each check
-// costs at least one request of the account's forge rate limit.
-const idlePollInterval = 15 * time.Minute
+// Minimum time between two checks of a repo by one account. Every open page
+// polls, and each check can cost requests of the account's forge rate limit.
+const (
+	activePollInterval = time.Minute
+	// idlePollInterval is longer because purged tasks can list many repos.
+	idlePollInterval = 15 * time.Minute
+)
 
 // pollKey identifies a repo checked with one account's forge credentials.
 type pollKey struct {
@@ -526,17 +525,21 @@ type pollOutcome struct {
 
 // pollRound accumulates the outcome of one account's polling round.
 type pollRound struct {
-	svc       *Service
-	ownerID   string
-	details   []WarningDetail
-	succeeded bool // At least one repo was checked successfully.
-	noAccess  bool // A repo with active tasks is inaccessible.
+	svc         *Service
+	ownerID     string
+	details     []WarningDetail
+	succeeded   bool // At least one repo was checked successfully.
+	noAccess    bool // A repo with active tasks is inaccessible.
+	rateLimited bool // At least one check was held back until the rate limit resets.
 }
 
-// poll checks repos in sequence. For idle repos, it skips recent checks but
-// still reports their failures, and it ignores inaccessible repos: a purged
-// task can outlive its remote repository.
+// poll checks repos in sequence. It skips recent checks but still reports their
+// failures.
 func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
+	interval := activePollInterval
+	if idle {
+		interval = idlePollInterval
+	}
 	// A standard check needs up to two API calls, with additional annotation
 	// lookups for cancelled Actions jobs. The budget includes headroom for the
 	// 1 QPS throttle and retry backoff.
@@ -544,14 +547,12 @@ func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
 	defer cancel()
 	for _, info := range repos {
 		key := pollKey{ownerID: r.ownerID, relPath: info.RelPath}
-		if idle {
-			r.svc.pollMu.Lock()
-			last, ok := r.svc.polled[key]
-			r.svc.pollMu.Unlock()
-			if ok && time.Since(last.at) < idlePollInterval {
-				r.addFailure(info.RelPath, last.err)
-				continue
-			}
+		r.svc.pollMu.Lock()
+		last, ok := r.svc.polled[key]
+		r.svc.pollMu.Unlock()
+		if ok && time.Since(last.at) < interval {
+			r.addFailure(info.RelPath, last.err, idle)
+			continue
 		}
 		f := r.svc.backend.ForgeForInfo(ctx, &info)
 		if f == nil {
@@ -562,6 +563,16 @@ func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
 		rctx, rcancel := context.WithTimeout(ctx, 60*time.Second)
 		err := r.svc.pollRepoCIOnce(rctx, info, f)
 		rcancel()
+		if _, ok := errors.AsType[*forge.RateLimitError](err); ok {
+			// The client sent nothing, so check again in the next round. The
+			// other repos of this forge fail alike; report the limit once.
+			if !r.rateLimited {
+				r.svc.log.WarnContext(ctx, "CI polling held back", "repo", info.RelPath, "err", err)
+				r.addFailure(info.RelPath, err, idle)
+			}
+			r.rateLimited = true
+			continue
+		}
 		if ctx.Err() == nil {
 			r.svc.pollMu.Lock()
 			r.svc.polled[key] = pollOutcome{at: at, err: err}
@@ -571,16 +582,22 @@ func (r *pollRound) poll(ctx context.Context, repos []RepoInfo, idle bool) {
 			r.succeeded = true
 			continue
 		}
-		if errors.Is(err, forge.ErrNotFound) {
-			r.noAccess = r.noAccess || !idle
+		if !errors.Is(err, forge.ErrNotFound) {
+			r.svc.log.WarnContext(ctx, "poll repo CI", "repo", info.RelPath, "err", err)
 		}
-		r.addFailure(info.RelPath, err)
+		r.addFailure(info.RelPath, err, idle)
 	}
 }
 
-// addFailure records a check's error unless the repo is inaccessible.
-func (r *pollRound) addFailure(relPath string, err error) {
-	if err != nil && !errors.Is(err, forge.ErrNotFound) {
+// addFailure records the outcome of a failed check. An inaccessible repo is not
+// reported, and an idle one is ignored: a purged task can outlive its remote
+// repository.
+func (r *pollRound) addFailure(relPath string, err error, idle bool) {
+	switch {
+	case err == nil:
+	case errors.Is(err, forge.ErrNotFound):
+		r.noAccess = r.noAccess || !idle
+	default:
 		r.details = append(r.details, WarningDetail{Repo: relPath, Error: err.Error()})
 	}
 }

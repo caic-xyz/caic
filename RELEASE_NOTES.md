@@ -37,7 +37,7 @@
 - An exported task discussion takes the task title as its heading and no longer repeats the prompt in its metadata. Each native subagent appears once, with its final status and the model and effort its harness reported or the agent requested, such as `completed · gpt-5.6-luna · high`, and contains what that subagent said and ran; these messages no longer appear as the main agent's. Output of successful shell and tool calls appears under each call, up to 12 lines, for Codex, Pi, dsh, and Antigravity, and of shell calls for Claude Code and OpenCode. A Codex `wait` call no longer shows an empty prompt.
 - Stopped tasks start collapsed when the page loads, except in the repository of an open stopped task. A task that stops while the page is open still expands its repository's **Stopped** section. Collapsing the **Stopped** or **Purged** section that holds the open task now works: it opens the next alive task, as **Stop** and **Purge** do, or the new-task prompt when none is alive.
 - Diff review shows repositories that an agent cloned or created itself under `~/src`, which caic does not synchronize to the host. Those with changed files, untracked files, or unpushed commits follow the task's repositories in the repository list, compared with their upstream or the remote's default branch. The marker for these repositories in the task header opens the first one's diff. Submodules of such a repository show only as changed links. API v2: `DiffIndexRepository` has `containerPath` and `error`, `repository` is -1 for these repositories, and the `diff/file` and `diff/range` routes take `containerPath` in place of `repository` and `submodule`.
-- The task list shows the default-branch CI status of every repository it lists, including those with only purged or failed tasks. To save GitHub and GitLab rate limits, caic checks those at most every 15 minutes per account.
+- The task list shows the default-branch CI status of every repository it lists, including those with only purged or failed tasks. To save GitHub and GitLab rate limits, each account checks those at most every 15 minutes, the others at most every minute however many pages are open, and only the repositories of tasks it can access. GitHub answers for an unchanged branch no longer count against the limit.
 
 ## Upgrading
 
@@ -145,6 +145,9 @@
 - Browser notifications cover the same task changes as Go Mode's: also a crash and a failure, and also the task that is open in the hidden tab. They used to skip the open task.
 - Task notifications in the browser and in Go Mode read the same: the task's title, then what happened, such as "Has a question". Go Mode's no longer show a task number, which only means something in a voice session.
 - Selecting a browser notification opens its task. It only brought the caic tab to the front.
+- caic sends no request to GitHub or GitLab with a rate-limited token until the forge's reset time. It used to keep polling, which GitHub can answer with a ban.
+- A repository in the task list no longer shows the CI status of an earlier commit when the newest commit of its default branch has no checks.
+- With a GitHub App, a failed installation lookup, such as a timeout, no longer hides the CI status of all of the owner's repositories until the server restarts. Neither does one repository that the App cannot access.
 
 ## Documentation updates
 

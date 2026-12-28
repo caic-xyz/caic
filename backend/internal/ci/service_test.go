@@ -62,18 +62,62 @@ func TestService(t *testing.T) {
 				}
 			}
 			check(1, 1, 1)
+			// Another page polls right after. A skipped repo keeps its failure visible.
+			check(1, 1, 1)
 			clear(b.client.errs)
 			b.client.errs["gone"] = forge.ErrNotFound
-			// A skipped repo keeps its failure visible.
+			time.Sleep(time.Minute)
 			check(2, 1, 1)
-			time.Sleep(15 * time.Minute)
+			time.Sleep(14 * time.Minute)
 			// An inaccessible idle repo does not block recovery.
 			check(3, 2, 0)
 			// A repo that turns idle right after a check waits its interval.
 			b.idle = append(b.idle, b.active...)
 			b.active = nil
+			time.Sleep(time.Minute)
 			check(3, 2, 0)
 		})
+	})
+	t.Run("PollCI reports a rate limit once and retries in the next round", func(t *testing.T) {
+		t.Parallel()
+		cache, err := forgecache.Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		limited := &forge.RateLimitError{ResetAt: time.Now().Add(time.Hour)}
+		b := &pollBackend{
+			active: []RepoInfo{{RelPath: "a", ForgeRepo: "a"}, {RelPath: "b", ForgeRepo: "b"}},
+			client: pollForge{calls: map[string]int{}, errs: map[string]error{"a": limited, "b": limited}},
+		}
+		svc := NewService(logtest.New(t), cache, nil, b)
+		t.Cleanup(svc.Close)
+		svc.PollCI(t.Context())
+		if len(b.warning) != 1 {
+			t.Fatalf("warning = %+v, want one detail", b.warning)
+		}
+		clear(b.client.errs)
+		svc.PollCI(t.Context())
+		if b.client.calls["a"] != 2 || b.client.calls["b"] != 2 || b.warning != nil {
+			t.Fatalf("calls = %v, warning = %+v, want a retry that recovers", b.client.calls, b.warning)
+		}
+	})
+	t.Run("PollCI clears the status when the new commit has no checks", func(t *testing.T) {
+		t.Parallel()
+		cache, err := forgecache.Open("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := &pollBackend{
+			active: []RepoInfo{{RelPath: "a", ForgeRepo: "a"}},
+			client: pollForge{calls: map[string]int{}},
+			status: forge.CIStatusFailure,
+		}
+		svc := NewService(logtest.New(t), cache, nil, b)
+		t.Cleanup(svc.Close)
+		svc.PollCI(t.Context())
+		if b.status != forge.CIStatusNone {
+			t.Fatalf("status = %q, want none", b.status)
+		}
 	})
 	t.Run("automation admission across suspension and reenable", func(t *testing.T) {
 		t.Parallel()
@@ -417,12 +461,14 @@ type pollBackend struct {
 	active, idle []RepoInfo
 	client       pollForge
 	warning      []WarningDetail
+	status       forge.CIStatus
 }
 
-func (b *pollBackend) ListActiveRepos() []RepoInfo                         { return b.active }
-func (b *pollBackend) ListIdleRepos() []RepoInfo                           { return b.idle }
+func (b *pollBackend) ListActiveRepos(context.Context) []RepoInfo          { return b.active }
+func (b *pollBackend) ListIdleRepos(context.Context) []RepoInfo            { return b.idle }
 func (b *pollBackend) ForgeForInfo(context.Context, *RepoInfo) forge.Forge { return &b.client }
-func (b *pollBackend) SetRepoCIStatusIfChanged(string, string, forgecache.Result) bool {
+func (b *pollBackend) SetRepoCIStatusIfChanged(_, _ string, result forgecache.Result) bool {
+	b.status = result.Status
 	return false
 }
 

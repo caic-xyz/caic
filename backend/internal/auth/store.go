@@ -48,6 +48,12 @@ type ownerGeneration struct {
 // that claims this ID, so it never names a persisted account.
 const LocalOperatorID = "local"
 
+// CanAccessOwner reports whether the user may access work owned by ownerID. The
+// local operator may access all work, a user their own and legacy unowned work.
+func CanAccessOwner(userID, ownerID string) bool {
+	return userID == LocalOperatorID || (userID != "" && (ownerID == "" || ownerID == userID))
+}
+
 var errLocalStore = errors.New("auth-free mode has no account or session files")
 
 // Store manages the users.json file with in-memory caching, or the in-memory

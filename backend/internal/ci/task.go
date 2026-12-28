@@ -80,11 +80,12 @@ type Backend interface {
 
 	// Repos.
 	RepoInfoFor(relPath string) RepoInfo
-	// ListActiveRepos returns the forge repos of non-terminal tasks.
-	ListActiveRepos() []RepoInfo
+	// ListActiveRepos returns the forge repos of the non-terminal tasks that the
+	// context's user can access.
+	ListActiveRepos(ctx context.Context) []RepoInfo
 	// ListIdleRepos returns the other forge repos that the task list shows as
-	// a heading: the primary repos of terminal tasks.
-	ListIdleRepos() []RepoInfo
+	// a heading for that user: the primary repos of terminal tasks.
+	ListIdleRepos(ctx context.Context) []RepoInfo
 	SetRepoCIStatusIfChanged(relPath, sha string, result forgecache.Result) bool
 
 	// Notifications.

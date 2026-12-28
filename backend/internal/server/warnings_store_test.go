@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/caic-xyz/caic/backend/internal/auth"
@@ -173,9 +174,12 @@ type pollingWarningBackend struct {
 	client   forge.Forge
 }
 
-func (b *pollingWarningBackend) ListActiveRepos() []ci.RepoInfo { return b.repos }
+func (b *pollingWarningBackend) ListActiveRepos(context.Context) []ci.RepoInfo { return b.repos }
 func (b *pollingWarningBackend) ForgeForInfo(context.Context, *ci.RepoInfo) forge.Forge {
 	return b.client
+}
+func (b *pollingWarningBackend) SetRepoCIStatusIfChanged(string, string, forgecache.Result) bool {
+	return false
 }
 func (b *pollingWarningBackend) UpdateWarning(ctx context.Context, category ci.WarningCategory, message string, details []ci.WarningDetail) error {
 	ownerID := ""
@@ -221,62 +225,69 @@ func TestCIPollWarnings(t *testing.T) {
 	t.Parallel()
 	t.Run("aggregate rounds and recover", func(t *testing.T) {
 		t.Parallel()
-		router := newTestRouter(t, nil)
-		w := NewWarningStore(router.taskMgr)
-		f := &pollingWarningForge{
-			shaErrors:   map[string]error{"a": errors.New("SHA request failed")},
-			checkErrors: map[string]error{"b": errors.New("checks request failed")},
-		}
-		b := &pollingWarningBackend{warnings: w, client: f, repos: []ci.RepoInfo{
-			{RelPath: "b", ForgeRepo: "b"}, {RelPath: "a", ForgeRepo: "a"},
-		}}
-		cache, err := forgecache.Open("")
-		if err != nil {
-			t.Fatal(err)
-		}
-		svc := ci.NewService(logtest.New(t), cache, nil, b)
-		svc.PollCI(t.Context())
-		first := w.Since("", 0)
-		if len(first) != 1 || len(first[0].Details) != 2 || first[0].Details[0].Repo != "a" || first[0].Details[1].Error != "checks request failed" {
-			t.Fatalf("round not aggregated: %+v", first)
-		}
-		f.shaErrors["a"] = errors.New("different failure")
-		svc.PollCI(t.Context())
-		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID || got[0].Details[0].Error != "different failure" {
-			t.Fatalf("ongoing outage changed identity: %+v", got)
-		}
-		b.client = nil
-		svc.PollCI(t.Context())
-		b.client = f
-		f.shaErrors["a"] = forge.ErrNotFound
-		f.checkErrors["b"] = forge.ErrNotFound
-		svc.PollCI(t.Context())
-		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
-			t.Fatalf("no-access round falsely recovered: %+v", got)
-		}
-		clear(f.shaErrors)
-		clear(f.checkErrors)
-		f.shaErrors["a"] = forge.ErrNotFound
-		svc.PollCI(t.Context())
-		if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
-			t.Fatalf("partial access falsely recovered: %+v", got)
-		}
-		clear(f.shaErrors)
-		ctx, cancel := context.WithCancel(t.Context())
-		cancel()
-		svc.PollCI(ctx)
-		if got := w.Since("", 0); len(got) != 1 {
-			t.Fatalf("canceled round falsely recovered: %+v", got)
-		}
-		svc.PollCI(t.Context())
-		if got := w.Since("", 0); len(got) != 0 {
-			t.Fatalf("healthy round did not recover: %+v", got)
-		}
-		f.shaErrors["a"] = errors.New("new outage")
-		svc.PollCI(t.Context())
-		if got := w.Since("", 0); len(got) != 1 || got[0].ID == first[0].ID {
-			t.Fatalf("later outage reused ID: %+v", got)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			router := newTestRouter(t, nil)
+			w := NewWarningStore(router.taskMgr)
+			f := &pollingWarningForge{
+				shaErrors:   map[string]error{"a": errors.New("SHA request failed")},
+				checkErrors: map[string]error{"b": errors.New("checks request failed")},
+			}
+			b := &pollingWarningBackend{warnings: w, client: f, repos: []ci.RepoInfo{
+				{RelPath: "b", ForgeRepo: "b"}, {RelPath: "a", ForgeRepo: "a"},
+			}}
+			cache, err := forgecache.Open("")
+			if err != nil {
+				t.Fatal(err)
+			}
+			svc := ci.NewService(logtest.New(t), cache, nil, b)
+			t.Cleanup(svc.Close)
+			poll := func(ctx context.Context) {
+				time.Sleep(time.Minute) // Let every repo be due.
+				svc.PollCI(ctx)
+			}
+			poll(t.Context())
+			first := w.Since("", 0)
+			if len(first) != 1 || len(first[0].Details) != 2 || first[0].Details[0].Repo != "a" || first[0].Details[1].Error != "checks request failed" {
+				t.Fatalf("round not aggregated: %+v", first)
+			}
+			f.shaErrors["a"] = errors.New("different failure")
+			poll(t.Context())
+			if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID || got[0].Details[0].Error != "different failure" {
+				t.Fatalf("ongoing outage changed identity: %+v", got)
+			}
+			b.client = nil
+			poll(t.Context())
+			b.client = f
+			f.shaErrors["a"] = forge.ErrNotFound
+			f.checkErrors["b"] = forge.ErrNotFound
+			poll(t.Context())
+			if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
+				t.Fatalf("no-access round falsely recovered: %+v", got)
+			}
+			clear(f.shaErrors)
+			clear(f.checkErrors)
+			f.shaErrors["a"] = forge.ErrNotFound
+			poll(t.Context())
+			if got := w.Since("", 0); len(got) != 1 || got[0].ID != first[0].ID {
+				t.Fatalf("partial access falsely recovered: %+v", got)
+			}
+			clear(f.shaErrors)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			poll(ctx)
+			if got := w.Since("", 0); len(got) != 1 {
+				t.Fatalf("canceled round falsely recovered: %+v", got)
+			}
+			poll(t.Context())
+			if got := w.Since("", 0); len(got) != 0 {
+				t.Fatalf("healthy round did not recover: %+v", got)
+			}
+			f.shaErrors["a"] = errors.New("new outage")
+			poll(t.Context())
+			if got := w.Since("", 0); len(got) != 1 || got[0].ID == first[0].ID {
+				t.Fatalf("later outage reused ID: %+v", got)
+			}
+		})
 	})
 	t.Run("overlapping polls share a round", func(t *testing.T) {
 		t.Parallel()

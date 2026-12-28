@@ -6,6 +6,7 @@ package forgemgr
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -69,7 +70,8 @@ type Manager struct {
 	githubAppThrottle    http.RoundTripper
 	gitlabOAuthThrottles map[string]http.RoundTripper // keyed by user ID
 	gitlabPATThrottle    http.RoundTripper
-	githubInstallations  map[string]int64 // owner (lowercase) → installation ID; -1 = not installed
+	githubInstallations  map[string]int64    // owner (lowercase) → installation ID
+	githubUninstalled    map[string]struct{} // "owner/repo" (lowercase) that the app cannot access; ignored once the owner has an ID
 }
 
 // New creates a forge manager for configured forge tokens, an optional GitHub
@@ -88,11 +90,12 @@ func New(log *slog.Logger, githubToken, gitlabToken string, githubApp GitHubAppC
 		githubApp:            githubApp,
 		oauthTokens:          oauthTokens,
 		githubOAuthThrottles: make(map[string]http.RoundTripper),
-		githubPATThrottle:    newThrottle(),
-		githubAppThrottle:    newThrottle(),
+		githubPATThrottle:    newGitHubThrottle(),
+		githubAppThrottle:    newGitHubThrottle(),
 		gitlabOAuthThrottles: make(map[string]http.RoundTripper),
 		gitlabPATThrottle:    newThrottle(),
 		githubInstallations:  make(map[string]int64),
+		githubUninstalled:    make(map[string]struct{}),
 	}
 }
 
@@ -126,17 +129,28 @@ func (m *Manager) ForgeForInfo(ctx context.Context, info *repo.Repository) forge
 	if info.ForgeKind == forge.KindGitHub && m.githubApp != nil {
 		installID := m.InstallationID(info.ForgeOwner)
 		if installID == 0 {
+			key := strings.ToLower(info.ForgeOwner + "/" + info.ForgeRepo)
+			m.mu.Lock()
+			_, uninstalled := m.githubUninstalled[key]
+			m.mu.Unlock()
+			if uninstalled {
+				return nil
+			}
 			id, err := m.githubApp.RepoInstallation(ctx, info.ForgeOwner, info.ForgeRepo)
 			if err != nil {
-				// Cache -1 to avoid repeating the lookup on every call.
-				m.StoreInstallationID(info.ForgeOwner, -1)
+				// Remember only a definitive answer; try again after any other
+				// failure. The owner can have the app on other repos.
+				if errors.Is(err, forge.ErrNotFound) {
+					m.mu.Lock()
+					m.githubUninstalled[key] = struct{}{}
+					m.mu.Unlock()
+				} else {
+					m.log.WarnContext(ctx, "look up GitHub App installation", "repo", key, "err", err)
+				}
 				return nil
 			}
 			m.StoreInstallationID(info.ForgeOwner, id)
 			installID = id
-		}
-		if installID < 0 {
-			return nil // app not installed for this owner
 		}
 		client, err := m.githubApp.ForgeClient(ctx, installID)
 		if err != nil {
@@ -176,7 +190,6 @@ func (m *Manager) ForgeFor(ctx context.Context, kind forge.Kind) forge.Forge {
 }
 
 // StoreInstallationID caches the GitHub App installation ID for the given owner.
-// id == -1 means the app is not installed for that owner.
 func (m *Manager) StoreInstallationID(owner string, id int64) {
 	if id == 0 {
 		return
@@ -187,7 +200,7 @@ func (m *Manager) StoreInstallationID(owner string, id int64) {
 }
 
 // InstallationID returns the cached installation ID for the given owner, or 0 if
-// unknown. Returns -1 if the app is known to not be installed for that owner.
+// unknown.
 func (m *Manager) InstallationID(owner string) int64 {
 	m.mu.Lock()
 	id := m.githubInstallations[strings.ToLower(owner)]
@@ -208,9 +221,15 @@ func (m *Manager) CommenterFor(installationID int64) forge.Commenter {
 	return nil
 }
 
-// newThrottle returns a Throttle transport at 1 QPS backed by http.DefaultTransport.
+// newThrottle returns a transport at 1 QPS backed by http.DefaultTransport that
+// sends nothing while the forge rate limits the credential.
 func newThrottle() http.RoundTripper {
-	return &roundtrippers.Throttle{QPS: 1, Transport: http.DefaultTransport}
+	return &forge.RateLimitTransport{Transport: &roundtrippers.Throttle{QPS: 1, Transport: http.DefaultTransport}}
+}
+
+// newGitHubThrottle returns newThrottle with conditional requests.
+func newGitHubThrottle() http.RoundTripper {
+	return &github.ConditionalTransport{Transport: newThrottle()}
 }
 
 // githubOAuthThrottle returns the per-user throttle for GitHub OAuth.
@@ -221,7 +240,7 @@ func (m *Manager) githubOAuthThrottle(userID string) http.RoundTripper {
 	if t, ok := m.githubOAuthThrottles[userID]; ok {
 		return t
 	}
-	t := newThrottle()
+	t := newGitHubThrottle()
 	m.githubOAuthThrottles[userID] = t
 	return t
 }

@@ -103,16 +103,17 @@ func (a *ciAdapter) RepoInfoFor(relPath string) ci.RepoInfo {
 	return ciRepoInfo(checkout)
 }
 
-// ListActiveRepos returns repos with forge info that have active (non-terminal) tasks.
-func (a *ciAdapter) ListActiveRepos() []ci.RepoInfo {
-	active, _ := a.taskRepos()
+// ListActiveRepos returns repos with forge info that have active (non-terminal)
+// tasks of the context's user.
+func (a *ciAdapter) ListActiveRepos(ctx context.Context) []ci.RepoInfo {
+	active, _ := a.taskRepos(ctx)
 	return a.forgeRepos(active)
 }
 
 // ListIdleRepos returns repos with forge info that are the primary repo of a
-// terminal task and have no active task.
-func (a *ciAdapter) ListIdleRepos() []ci.RepoInfo {
-	_, idle := a.taskRepos()
+// terminal task of the context's user and have no active task.
+func (a *ciAdapter) ListIdleRepos(ctx context.Context) []ci.RepoInfo {
+	_, idle := a.taskRepos(ctx)
 	return a.forgeRepos(idle)
 }
 
@@ -125,11 +126,19 @@ func (a *ciAdapter) SetRepoCIStatusIfChanged(relPath, sha string, result forgeca
 // Prefs returns the user preferences store.
 func (a *ciAdapter) Prefs() *preferences.Store { return a.prefs }
 
-// taskRepos returns the disjoint sets of active and idle repo names.
-func (a *ciAdapter) taskRepos() (active, idle map[string]struct{}) {
+// taskRepos returns the disjoint sets of active and idle repo names among the
+// tasks that the context's user can access.
+func (a *ciAdapter) taskRepos(ctx context.Context) (active, idle map[string]struct{}) {
 	active = make(map[string]struct{})
 	idle = make(map[string]struct{})
+	u, ok := auth.UserFromContext(ctx)
+	if !ok {
+		return active, idle
+	}
 	a.taskMgr.Range(func(_ ksid.ID, e *taskmgr.Entry) bool {
+		if !auth.CanAccessOwner(u.ID, e.Task().OwnerID) {
+			return true
+		}
 		if e.Result() != nil {
 			if p := e.Task().Primary(); p != nil {
 				idle[p.Name] = struct{}{}

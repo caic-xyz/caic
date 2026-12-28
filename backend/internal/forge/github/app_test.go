@@ -7,10 +7,13 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/caic-xyz/caic/backend/internal/forge"
 )
 
 // redirectTransport redirects the first request to location and answers any
@@ -86,6 +89,18 @@ func TestAppClient(t *testing.T) {
 					}
 				})
 			}
+			t.Run("not installed", func(t *testing.T) {
+				t.Parallel()
+				a, err := NewAppClient(1, keyPEM, checkRunsTransport(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody}, nil
+				}))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := a.RepoInstallation(t.Context(), "owner", "repo"); !errors.Is(err, forge.ErrNotFound) {
+					t.Errorf("err = %v, want ErrNotFound", err)
+				}
+			})
 		})
 	})
 	t.Run("idle connections", func(t *testing.T) {
