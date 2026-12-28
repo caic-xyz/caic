@@ -60,7 +60,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `tests/task-card-repo-state.spec.ts`: Browser coverage for task-card tooltips, repository layout, and live diff refreshes.
 - `tests/task-detail-perf.spec.ts`: Browser DOM-churn regression gates and CDP benchmarks for task-detail history loading and live streaming.
 - `tests/task-lifecycle.spec.ts`: End-to-end tests for the task lifecycle using a fake backend.
-- `tests/task-preview.spec.ts`: Browser coverage for lazy archived transcripts, stable actor caching, and released decoded payloads.
+- `tests/task-preview.spec.ts`: Browser coverage for lazy archived transcripts, cached task history, and released decoded payloads.
 - `tests/task-subview-history.spec.ts`: Browser coverage for persistent task views, shared history, and full screen on mobile and desktop.
 - `tests/task-title.spec.ts`: Browser coverage for renaming a task, automatic titling, and when the task header names the task.
 - `tests/tasks-api.spec.ts`: Exercises the generated SDK across concurrent task creation, sync, input, restart, and purge.
