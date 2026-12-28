@@ -184,7 +184,7 @@ Generated from first-line comments by `scripts/update_agents_file_index.py`. Do 
 - `TaskInfo.test.tsx`: Tests for TaskInfo runtime metadata rendering.
 - `TaskInfo.tsx`: Task metadata pane for launch config and runtime facts.
 - `TaskList.module.css`: Sidebar task list panel.
-- `TaskList.test.tsx`: Tests task-list repository ordering, compact purged disclosures, selection visibility, and navigation.
+- `TaskList.test.tsx`: Tests task-list repository ordering, purged sections, selection visibility, and navigation.
 - `TaskList.tsx`: Sidebar task list with active repositories first and collapsible stopped and purged sections.
 - `TaskResourceIndicator.module.css`: Compact task-performance link with stacked CPU and memory status icons.
 - `TaskResourceIndicator.tsx`: Compact CPU and memory levels link to task performance with container-relative readings, colored by host contribution.

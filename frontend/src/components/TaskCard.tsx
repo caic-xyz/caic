@@ -578,7 +578,7 @@ export default function TaskCard(props: TaskCardProps) {
             </>
           );
           return (
-            <div class={styles.metaRow}>
+            <div class={`${styles.metaRow} ${styles.statusRow}`}>
               <span class={styles.timingSummary}>
                 {timePair()}
                 <Show when={props.costKnown}>
@@ -594,7 +594,7 @@ export default function TaskCard(props: TaskCardProps) {
 
         {/* Line 3: harness · model · effort · tokens · background */}
         <Show when={props.harness || props.model}>
-          <div class={styles.metaRow}>
+          <div class={`${styles.metaRow} ${styles.modelRow}`}>
             <span class={styles.meta}>
               <Show when={props.harnessLogoUrl} fallback={displayHarness()}>
                 {(url) => (
@@ -695,7 +695,7 @@ export default function TaskCard(props: TaskCardProps) {
         </Show>
 
         <Show when={repoStateRows().length > 0 || unmappedRepos().length > 0}>
-          <div class={styles.metaRow}>
+          <div class={`${styles.metaRow} ${styles.repoRow}`}>
             <span class={styles.repoStates} data-testid="task-card-repo-states">
               {/* Index keeps each row's elements, and so focus and tooltips, across task snapshots. */}
               <Index each={repoStateRows()}>

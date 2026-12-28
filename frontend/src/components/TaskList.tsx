@@ -76,21 +76,9 @@ function ciDotURL(repo: Repo): string | undefined {
   return isGitLab ? repo.remoteURL + "/-/pipelines" : repo.remoteURL + "/actions";
 }
 
-function SectionDisclosure(props: {
-  class: string;
-  /** Accessible name when the visible text does not name the section. */
-  label?: string;
-  expanded: boolean;
-  onToggle: () => void;
-  children: JSX.Element;
-}) {
+function SectionDisclosure(props: { expanded: boolean; onToggle: () => void; children: JSX.Element }) {
   return (
-    <button
-      class={props.class}
-      aria-label={props.label}
-      aria-expanded={props.expanded}
-      onClick={() => props.onToggle()}
-    >
+    <button class={styles.subGroupHeader} aria-expanded={props.expanded} onClick={() => props.onToggle()}>
       <Show when={props.expanded} fallback={<ArrowRight width={18} height={18} aria-hidden="true" />}>
         <ArrowDropDown width={18} height={18} aria-hidden="true" />
       </Show>
@@ -362,22 +350,12 @@ export default function TaskList(props: TaskListProps) {
             const repoMeta = () => props.repos().find((r) => r.path === repo);
             const stoppedKey = `stopped-${repo}`;
             const purgedKey = `purged-${repo}`;
-            const purgedOnly = () => group().active.length === 0 && group().stopped.length === 0;
             const stoppedExpanded = () => sectionExpanded(stoppedKey, group().stopped);
             const purgedExpanded = () => sectionExpanded(purgedKey, group().purged);
             return (
               <div class={styles.repoGroup} role="group" aria-label={repo || "Other"}>
                 <div class={styles.repoGroupHeader}>
-                  <Show when={purgedOnly()} fallback={<span>{repo || "Other"}</span>}>
-                    <SectionDisclosure
-                      class={styles.repoDisclosure}
-                      label={`${repo || "Other"}: Purged (${group().purged.length})`}
-                      expanded={purgedExpanded()}
-                      onToggle={() => toggleSection(purgedKey, group().purged)}
-                    >
-                      {repo || "Other"} ({group().purged.length})
-                    </SectionDisclosure>
-                  </Show>
+                  <span>{repo || "Other"}</span>
                   <Show when={repoMeta()} keyed>
                     {(meta) => (
                       <Show when={meta.ci} keyed>
@@ -414,7 +392,6 @@ export default function TaskList(props: TaskListProps) {
 
                 <Show when={group().stopped.length > 0}>
                   <SectionDisclosure
-                    class={styles.subGroupHeader}
                     expanded={stoppedExpanded()}
                     onToggle={() => toggleSection(stoppedKey, group().stopped)}
                   >
@@ -428,15 +405,12 @@ export default function TaskList(props: TaskListProps) {
                 </Show>
 
                 <Show when={group().purged.length > 0}>
-                  <Show when={!purgedOnly()}>
-                    <SectionDisclosure
-                      class={styles.subGroupHeader}
-                      expanded={purgedExpanded()}
-                      onToggle={() => toggleSection(purgedKey, group().purged)}
-                    >
-                      Purged ({group().purged.length})
-                    </SectionDisclosure>
-                  </Show>
+                  <SectionDisclosure
+                    expanded={purgedExpanded()}
+                    onToggle={() => toggleSection(purgedKey, group().purged)}
+                  >
+                    Purged ({group().purged.length})
+                  </SectionDisclosure>
                   <Show when={purgedExpanded()}>
                     <Keyed each={group().purged} by={(task) => task.id}>
                       {renderTask}

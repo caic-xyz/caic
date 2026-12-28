@@ -1,7 +1,7 @@
-// Tests task-list repository ordering, compact purged disclosures, selection visibility, and navigation.
+// Tests task-list repository ordering, purged sections, selection visibility, and navigation.
 
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, waitFor, within } from "@solidjs/testing-library";
 import { createSignal, type JSX } from "solid-js";
 import { MemoryRouter, Route } from "@solidjs/router";
 import { expect, vi } from "@tests/expect";
@@ -192,55 +192,35 @@ describe("TaskList", () => {
       "repo1",
       "repo2",
       "repo3",
-      "repo4 (1)",
-      "repo5 (1)",
-      "repo6 (1)",
+      "repo4",
+      "repo5",
+      "repo6",
       "Other",
     ]);
   });
 
-  it("uses the repo name to disclose purged-only tasks, including Other", () => {
-    const tasks: Task[] = [
-      { ...task("1"), state: "purged", repos: [{ name: "archive", branch: "work" }] },
-      { ...task("2"), state: "failed", repos: [{ name: "archive", branch: "work" }] },
-      { ...task("3"), state: "purged" },
-    ];
-    const { container, getByRole, queryByRole } = renderList(() => (
-      <TaskList {...taskListProps(tasks)} selectedId={null} />
-    ));
-    const disclosure = getByRole("button", { name: "archive: Purged (2)" });
-    expect(disclosure).toHaveTextContent("archive (2)");
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(queryByRole("button", { name: /^Purged/ })).toBeNull();
-    expect(container.querySelector("[data-task-id='1']")).toBeNull();
-
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(container.querySelector("[data-task-id='1']")).toBeTruthy();
-    expect(container.querySelector("[data-task-id='2']")).toBeTruthy();
-
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    expect(container.querySelector("[data-task-id='1']")).toBeNull();
-    fireEvent.click(getByRole("button", { name: "Other: Purged (1)" }));
-    expect(container.querySelector("[data-task-id='3']")).toBeTruthy();
-  });
-
-  it("preserves separate purged rows for running or stopped repos and expands selected purged tasks", () => {
+  it("lists purged tasks under their own row in every repo, and expands the selected one", () => {
     const tasks: Task[] = [
       { ...task("1"), repos: [{ name: "running", branch: "work" }] },
       { ...task("2"), state: "purged", repos: [{ name: "running", branch: "work" }] },
-      { ...task("3"), state: "stopped", repos: [{ name: "stopped", branch: "work" }] },
-      { ...task("4"), state: "purged", repos: [{ name: "stopped", branch: "work" }] },
-      { ...task("5"), state: "purged", repos: [{ name: "archive", branch: "work" }] },
+      { ...task("3"), state: "purged", repos: [{ name: "archive", branch: "work" }] },
+      { ...task("4"), state: "failed", repos: [{ name: "archive", branch: "work" }] },
+      { ...task("5"), state: "purged" },
     ];
-    const { container, getAllByRole, getByRole } = renderList(() => (
-      <TaskList {...taskListProps(tasks)} selectedId="5" />
-    ));
-    expect(getAllByRole("button", { name: "Purged (1)" })).toHaveLength(2);
-    expect(getByRole("button", { name: "Stopped (1)" })).toBeTruthy();
-    expect(getByRole("button", { name: "archive: Purged (1)" })).toHaveAttribute("aria-expanded", "true");
+    const { container, getByRole } = renderList(() => <TaskList {...taskListProps(tasks)} selectedId="5" />);
+    const purged = (repo: string, count: number) =>
+      within(getByRole("group", { name: repo })).getByRole("button", { name: `Purged (${count})` });
+    expect(purged("running", 1)).toHaveAttribute("aria-expanded", "false");
+    expect(purged("Other", 1)).toHaveAttribute("aria-expanded", "true");
     expect(container.querySelector("[data-task-id='5']")).toBeTruthy();
+
+    const archive = purged("archive", 2);
+    expect(archive).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelector("[data-task-id='3']")).toBeNull();
+    fireEvent.click(archive);
+    expect(archive).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector("[data-task-id='3']")).toBeTruthy();
+    expect(container.querySelector("[data-task-id='4']")).toBeTruthy();
   });
 
   it("lists stopped tasks newest state change first and breaks same-second ties by ID", () => {

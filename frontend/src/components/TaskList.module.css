@@ -12,6 +12,10 @@
   min-height: 0;
   padding-right: 0.25rem;
   padding-bottom: var(--task-list-bottom-fade);
+
+  /* Task cards choose their layout by this width. The repository groups cannot
+     be the containers: each would shrink to clear the floated collapse button. */
+  container-type: inline-size;
   overflow-y: auto;
   scrollbar-gutter: stable;
   scroll-padding-block: var(--task-list-top-fade) var(--task-list-bottom-fade);
@@ -131,31 +135,6 @@
   background: var(--color-bg-hover);
 }
 
-.repoDisclosure {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-  min-width: 0;
-  padding: 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-}
-
-.repoDisclosure > svg {
-  flex-shrink: 0;
-}
-
-.repoDisclosure:hover {
-  color: var(--color-text-secondary);
-  background: var(--color-bg-hover);
-}
-
 .fixCIBtn {
   flex-shrink: 0;
   padding: 1px 5px;
@@ -192,6 +171,7 @@
        viewport and lets the header scroll out of the way. */
     flex: 1;
     width: 100%;
+    padding-right: 0;
     overflow: visible;
     scrollbar-gutter: auto;
     mask-image: none;

@@ -54,57 +54,6 @@ test("runner unavailable leaves CI gray and hides repair actions", async ({ page
   await expect(page.getByRole("button", { name: "Fix PR", exact: true })).toHaveCount(0);
 });
 
-test("purged-only repos disclose inline while mixed repos keep their task sections", async ({
-  page,
-  api,
-  uniquePrompt,
-}) => {
-  const created = await api.createTask({
-    initialPrompt: { text: uniquePrompt("compact purged repos") },
-    harness: "claude",
-  });
-  await waitForTaskState(api, created.id, "waiting");
-  const task = await api.getTask(created.id);
-  const snapshot = {
-    kind: "snapshot",
-    snapshot: [
-      { ...task, id: "A1", state: "purged", repos: [{ name: "archive", branch: "work" }] },
-      { ...task, id: "A2", state: "purged", repos: [{ name: "archive", branch: "work" }] },
-      { ...task, id: "B1", state: "running", repos: [{ name: "running", branch: "work" }] },
-      { ...task, id: "B2", state: "purged", repos: [{ name: "running", branch: "work" }] },
-      { ...task, id: "C1", state: "stopped", repos: [{ name: "stopped", branch: "work" }] },
-      { ...task, id: "C2", state: "purged", repos: [{ name: "stopped", branch: "work" }] },
-    ],
-  } satisfies TaskListEvent;
-  await page.route(
-    (url) => url.pathname === `${API_PREFIX}/tasks/events`,
-    (route) => route.fulfill({ contentType: "text/event-stream", body: `data: ${wireJSON(snapshot)}\n\n` }),
-  );
-  await page.goto("/");
-  const list = page.getByTestId("task-list");
-  const disclosure = list.getByRole("button", { name: "archive: Purged (2)" });
-  await expect(disclosure).toHaveText("archive (2)");
-  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  await expect(list.getByRole("button", { name: "Purged (1)", exact: true })).toHaveCount(2);
-  await expect(list.getByRole("button", { name: "Stopped (1)", exact: true })).toBeVisible();
-  await disclosure.focus();
-  await page.keyboard.press("Enter");
-  await expect(disclosure).toHaveAttribute("aria-expanded", "true");
-  await expect(list.locator('[data-task-id="A1"]')).toBeVisible();
-  await expect(list.locator('[data-task-id="A2"]')).toBeVisible();
-  await page.keyboard.press("Space");
-  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  await expect(list.locator('[data-task-id="A1"]')).toHaveCount(0);
-  await expect(disclosure).toBeFocused();
-
-  await resizeViewport(page, { width: 375, height: 812 });
-  await disclosure.click();
-  await expect(list.locator('[data-task-id="A1"]')).toBeVisible();
-  await disclosure.click();
-  await expect(disclosure).toHaveAttribute("aria-expanded", "false");
-  await page.screenshot({ path: "test-results/compact-purged-mobile.png", fullPage: true });
-});
-
 test("task navigation reveals the repository when it fits with the selected card", async ({
   page,
   api,
@@ -141,6 +90,10 @@ test("task navigation reveals the repository when it fits with the selected card
   const buttonBox = await collapse.boundingBox();
   ok(nameBox && buttonBox);
   expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(buttonBox.x);
+  // Only the name makes room for the button; the cards below keep the full width.
+  const firstCardBox = await list.locator(`[data-task-id="${first}"]`).boundingBox();
+  ok(firstCardBox);
+  expect(firstCardBox.x + firstCardBox.width).toBeGreaterThan(buttonBox.x);
   expect(buttonBox.y + buttonBox.height / 2).toBeGreaterThanOrEqual(nameBox.y);
   expect(buttonBox.y + buttonBox.height / 2).toBeLessThanOrEqual(nameBox.y + nameBox.height);
   await collapse.click();
@@ -439,6 +392,7 @@ test("task cards keep single- and multi-repository states coherent", async ({ pa
         ].map((el) => getComputedStyle(el).fontSize),
         lineHeight: Number.parseFloat(getComputedStyle(metadata).lineHeight),
         groupGap: first.top - metadata.getBoundingClientRect().bottom,
+        titleOffset: first.top - card.firstElementChild!.getBoundingClientRect().top,
         rowGap: second.top - first.bottom,
         contained: card.scrollWidth <= card.clientWidth,
       };
@@ -450,7 +404,9 @@ test("task cards keep single- and multi-repository states coherent", async ({ pa
     ok(secondHeight !== undefined);
     expect(Math.abs(firstHeight - rhythm.lineHeight)).toBeLessThan(1);
     expect(Math.abs(secondHeight - firstHeight)).toBeLessThan(1);
-    expect(Math.abs(rhythm.groupGap - rhythm.rowGap)).toBeLessThan(1);
+    // A wide list puts the repositories beside the title; a narrow one, below the metadata.
+    if (width === 1280) expect(Math.abs(rhythm.titleOffset)).toBeLessThan(1);
+    else expect(Math.abs(rhythm.groupGap - rhythm.rowGap)).toBeLessThan(1);
     expect(rhythm.rowGap).toBeGreaterThan(0);
     expect(rhythm.rowGap).toBeLessThanOrEqual(3);
     expect(rhythm.contained).toBe(true);

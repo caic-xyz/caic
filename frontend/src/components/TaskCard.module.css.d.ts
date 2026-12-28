@@ -18,6 +18,7 @@ declare const classes: {
   readonly "meta": string;
   readonly "metaRow": string;
   readonly "mobileRevive": string;
+  readonly "modelRow": string;
   readonly "originGlyph": string;
   readonly "originLink": string;
   readonly "originRow": string;
@@ -30,6 +31,7 @@ declare const classes: {
   readonly "quotaCountdown": string;
   readonly "quotaRecovery": string;
   readonly "reference": string;
+  readonly "repoRow": string;
   readonly "repoState": string;
   readonly "repoStateLabel": string;
   readonly "repoStateSummary": string;
@@ -40,6 +42,7 @@ declare const classes: {
   readonly "selected": string;
   readonly "stateGroup": string;
   readonly "statusBadges": string;
+  readonly "statusRow": string;
   readonly "timePair": string;
   readonly "timeSep": string;
   readonly "timerIcon": string;

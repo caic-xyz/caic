@@ -17,6 +17,8 @@
 }
 
 .selected {
+  /* The padding gives back the thicker border, so selection does not move the text. */
+  padding: calc(0.75rem - 1px);
   border: 2px solid var(--color-selected);
 }
 
@@ -480,5 +482,83 @@ a.featureIconBadge:focus-visible {
   .purgeIcon,
   .reviveIcon {
     padding: 0.45rem;
+  }
+}
+
+/* Wide list, as on the home page: the title over one status line, with the
+   repositories in a column beside them. The container is the task list. */
+@container (width >= 45rem) {
+  .card {
+    display: grid;
+
+    /* The last row absorbs the height of repositories beyond the second. */
+    grid-template-rows: auto auto 1fr;
+    grid-template-columns: max-content minmax(0, 1fr) 22rem;
+    column-gap: 0.75rem;
+    align-items: start;
+  }
+
+  .card > * {
+    grid-column: 1 / -1;
+  }
+
+  .card > .header,
+  .card > .originRow {
+    grid-column: 1 / 3;
+  }
+
+  .card > .header {
+    gap: 0.5rem;
+  }
+
+  .card > .statusRow {
+    grid-column: 1;
+    align-self: baseline;
+  }
+
+  .card > .modelRow {
+    grid-column: 2;
+    gap: 0.5rem;
+    align-self: baseline;
+    justify-content: flex-start;
+  }
+
+  .card > .repoRow {
+    grid-row: 1 / span 3;
+    grid-column: 3;
+  }
+
+  /* Badges follow the title; the hover actions stay at the end of its column. */
+  .titleWrapper {
+    flex: 0 1 auto;
+  }
+
+  .stateGroup {
+    flex: 1 0 auto;
+  }
+
+  .purgeBtn,
+  .reviveBtn {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .reviveBtn ~ .purgeBtn {
+    margin-left: 0;
+  }
+
+  /* The state comes first, at the same place on every card. */
+  .statusBadges {
+    order: -1;
+    margin-right: 0.5rem;
+    margin-left: 0;
+  }
+
+  .badge {
+    order: -1;
+  }
+
+  .quotaRecovery {
+    margin-left: 0;
   }
 }
